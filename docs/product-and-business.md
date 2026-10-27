@@ -6,33 +6,65 @@ Start with independent developers, founders, and small teams promoting their own
 
 The product idea is closer to Post Bridge's simple cross-posting workflow. Postiz is the main public technical reference. J-Post should be an independent product with its own UI.
 
+## Why someone switches
+
+"Simpler than Postiz, deeper than Post Bridge" describes features, not a reason to move. The wedge is deployment: J-Post is the scheduler you can run on your own infrastructure in an afternoon, with a managed option for people who would rather not.
+
+- Post Bridge is closed SaaS. Your tokens and content live on their servers, full stop.
+- Postiz can be self-hosted, but its own pricing page calls self-hosting "a secondary option," and a one-click deployment provisions Temporal, Redis, Elasticsearch, and two databases alongside the app.
+- J-Post self-hosts as one container plus PostgreSQL, and the Alchemy profiles put the same thing into your own AWS or Cloudflare account. Your tokens never leave infrastructure you control.
+
+This pitch lands with developers, agencies with client-data obligations, and teams that already run a VPS. It prices up, not down, and it is consistent with every architectural choice in this plan. API and MCP access are expected on every plan in this market (Post Bridge includes both at $39), so they are table stakes, not the wedge.
+
+The alternative considered was agent-first programmatic publishing. It was rejected as the lead because Post Bridge already sells API and MCP access on its entry tier; it stays in the roadmap as a feature.
+
 ## First paid promise
 
-A person can connect their approved social accounts, draft a post, preview the per-network variants, set a schedule, and trust J-Post to publish it or explain why it failed. They can do the same thing through an API later.
+A person can connect their approved social accounts, draft a post, preview the per-network variants, set a schedule, and trust J-Post to publish it or explain why it failed. They can do the same thing through an API.
 
 V1 UI needs five areas: connections, composer, queue/calendar, publishing history, and settings. One Solid web app is enough. Billing appears only on managed cloud.
 
 ## Scope and release gates
 
 1. Local proof: create draft, schedule, publish through a local fake adapter, view result.
-2. Real integrations: Bluesky and Mastodon for early end-to-end coverage. Add image support once text is reliable.
-3. Managed beta: billing, isolated workspaces, protected secrets, backups, operational alerts, provider connection health, terms and privacy policy.
-4. Commercial network expansion: LinkedIn, Instagram, Threads, and other networks only once API access, UX constraints, app verification, quotas, and recurring costs are confirmed.
-5. Later: CLI, REST API, MCP, analytics, video upload, bulk tools, approvals and shared teams.
+2. Real integrations: Bluesky and Mastodon for early end-to-end coverage, with credential encryption and token refresh. Add image support once text is reliable.
+3. Self-host release: Docker Compose profile, documented, with an upgrade path.
+4. Managed beta: billing, isolated workspaces, hosted approved apps, API keys, backups, operational alerts, provider connection health, terms and privacy policy.
+5. Commercial network expansion: LinkedIn, Instagram, Threads, and other networks as each clears API access, UX constraints, app verification, quotas, and recurring costs. Applications are filed during milestone 1.
+6. Later: CLI, MCP, analytics, video upload, bulk tools, approvals and shared teams.
 
 Each social network needs a capability table: auth type, scopes, text limit, image/video constraints, publication visibility, status lookup, idempotency, token expiry, review status, and quota/cost.
 
 TikTok Direct Post limits unaudited apps to private posts. Meta's Instagram publishing endpoints require specific account types and permission scopes. Do not claim support for these networks merely because the HTTP adapter compiles.
 
+## What self-hosting actually includes
+
+A self-hosted J-Post ships with Bluesky, Mastodon, and any network the operator registers an app for and gets approved. Instagram, TikTok, LinkedIn, and X approvals are per-app and cannot be inherited from J-Post's managed apps. Say this plainly in the README and the install guide.
+
+That makes the approved integrations the managed tier's centerpiece, ahead of hosting and backups. Postiz already sells paid app-approval help to its self-hosters, which suggests a later add-on: approved-app access for self-hosted installs, if the networks' terms allow it.
+
 ## Pricing hypothesis, not a commitment
 
+Do not undercut. A $10 gap does not move anyone off Buffer's free plan or Postiz's free self-host, and it signals a weaker product. Price at parity with Postiz per account and win on deployment model.
+
 - Self-host: free application source, with users covering cloud costs and developer-app access; licensing decision remains open.
-- Managed Solo: $19/month for up to five social accounts.
-- Managed Team: $49/month for up to twenty accounts and shared workspaces.
+- Managed Solo: $29/month for up to five social accounts, API included.
+- Managed Team: $49/month for up to twenty-five accounts, shared workspaces, and per-member API keys.
 
 Start with a manual beta before offering yearly contracts. Avoid claims of unlimited media processing or guaranteed availability. Set fair-use and API quota policies after real measurements. Check Stripe fees, OAuth platform charges, media storage/egress, backups, observability, payment disputes, and support per paying workspace.
 
-As of October 2026, public listed monthly comparables include Postiz from $29/month for five channels and Post Bridge Marketer at $39/month for fifteen accounts; both have higher tiers. Prices and included features may change.
+Public monthly list prices as of 27 October 2026:
+
+| Product | Tier | Monthly | Accounts | Notes |
+|---|---|---|---|---|
+| Postiz | Standard | $29 | 5 | Unlimited posts; annual $23 |
+| Postiz | Team | $39 | 10 | Unlimited posts |
+| Postiz | Pro | $49 | 30 | Unlimited posts |
+| Postiz | Ultimate | $99 | 100 | Unlimited posts |
+| Post Bridge | Marketer | $39 | 15 | Unlimited posts, API and MCP included |
+| Post Bridge | Operator | $99 | 99+ | $1 per account beyond 99, team invites |
+
+Postiz is open source and free to self-host. Post Bridge's free tier is five posts. Buffer has a free plan. Prices and included features change; re-check before publishing a comparison.
 
 Sources:
 - https://postiz.com/pricing
@@ -50,7 +82,13 @@ Use Stripe Checkout, customer portal, and signed webhook processing. Persist sub
 
 Postiz source is AGPL-3.0. Do not copy implementation files, source layouts verbatim, branding, screenshots, or UI assets into an independently licensed product. Read and compare public behavior and protocols, then implement our own code.
 
-Before publishing J-Post, decide between AGPL-3.0, Apache-2.0, and a documented dual-license approach. An AGPL project can sell a managed service, but its terms also apply to redistributed or network-accessible derivative software. Get a license review before importing third-party code.
+Choose the license on purpose, before the repository goes public. The options have different consequences for the managed business:
+
+- AGPL-3.0: anyone can self-host; anyone who hosts it as a service for others must publish their changes. This is why Postiz chose it. It protects the managed tier from a competitor running J-Post against us without contributing back.
+- Apache-2.0 or MIT: maximum adoption and the easiest story for contributors and enterprises. It also lets any cloud host J-Post commercially with no obligation to us.
+- Dual licensing or a source-available license: more control, more friction, and a harder sell to contributors.
+
+Default hypothesis is AGPL-3.0 with a contributor license agreement, because the wedge is self-hosting and the revenue is managed hosting; that is the combination AGPL is designed for. Get a license review before importing third-party code.
 
 ## Metrics to track after launch
 
@@ -58,6 +96,7 @@ Before publishing J-Post, decide between AGPL-3.0, Apache-2.0, and a documented 
 - Percentage of scheduled publications successfully delivered
 - Unconfirmed and duplicate publication incidents
 - Time from signup to first successful post
+- Self-host installs that complete the acceptance workflow
 - Trial-to-paid conversion, churn, and monthly gross margin
 
 No AI-generation costs or guaranteed outcomes are assumed in these numbers.
