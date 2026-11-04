@@ -16,8 +16,9 @@ Updated 4 November 2026.
 | 5. Deploy to Cloudflare | Blocked on Cloudflare credentials. The stack deploys with `bun run deploy`. |
 | 6. Threads and Instagram | Not started. Waits on the Meta app setup. |
 | 7. X | Not started. Waits on the X app and credits. |
-| 8. API keys and MCP | Done. |
-| 9. Polish | Partly done: reconnect banner, empty and error states. README setup is written. |
+| 8. API keys and MCP | Done. MCP uses Cloudflare's official stateless handler. |
+| 9. Polish | Partly done: reconnect banner, empty and error states, live queue updates. README setup is written. |
+| Async publishing | Done. Channels publish concurrently, each publication settles on its own, networks that finish later are parked and resumed, and open tabs update as each result lands. |
 
 ## What v1 is
 
@@ -43,7 +44,8 @@ These came from the questions asked before planning. They are fixed for v1 unles
 | Sign-in | Better Auth with email and password, GitHub, and Google. |
 | Database | Cloudflare D1 for everything, including auth tables and the publish queue state. |
 | Hosting | Local through `alchemy dev`, and Cloudflare Workers on `workers.dev` on the Free plan. No custom domain yet. |
-| Publisher | Worker-native. A Cron Trigger claims due rows in D1 every minute and sends them to a Cloudflare Queue. The queue consumer publishes. |
+| Publisher | Worker-native. A Cron Trigger claims due rows in D1 every minute and sends them to a Cloudflare Queue. The queue consumer publishes channels concurrently, and each publication settles on its own. |
+| Live updates | A Durable Object per workspace pushes each publication change to open browser tabs over a hibernating WebSocket. |
 | Media | Text and images. No video. |
 | Networks, in order | Bluesky, Mastodon, Threads, Instagram, X. |
 | Skipped networks | LinkedIn, TikTok, YouTube. Reasons are under "Out of scope". |
@@ -63,9 +65,9 @@ The docs in this PR first described PostgreSQL, a long-lived container publisher
 - Effect 4 is stable now (4.0.0 shipped on 1 October 2026), so the earlier rule about keeping Alchemy on a separate Effect major is gone. The whole workspace uses one pinned `effect` version.
 - There is no Alchemy 1.x. The pre-2.0 line is 0.94.0, which stopped receiving releases in August 2026. Pinning the 2.0 beta exactly is the hedge, not a fallback to an older line.
 - The Worker is a plain module (`fetch`, `scheduled`, `queue`) with bindings declared in the Alchemy stack. Alchemy's Effect-native Worker form would tie application code to Alchemy's beta runtime, so only `infra/alchemy` imports Alchemy.
-- The MCP server is a small hand-written JSON-RPC handler. The official SDK depends on validators that compile code at runtime, which Workers forbid.
+- The MCP server uses Cloudflare's official stateless handler (`createMcpHandler` from `agents/mcp/server`) over the MCP SDK v2. Under workerd the SDK validates with a JSON Schema validator that generates no code, so it runs on Workers without a Durable Object.
 - The web app calls the API through a small typed `fetch` wrapper that uses the domain package's types. Deriving a client from the HttpApi would put the Effect runtime in the browser bundle for little gain.
-- The earlier option answer mentioned a Durable Object per account for serialization. v1 drops it. Setting the queue consumer's `max_concurrency` to 1 serializes all provider calls and token refreshes, which is enough for one user. A Durable Object per channel is the upgrade if concurrency is ever raised.
+- Channels publish concurrently. A lease row in D1 per channel keeps one channel's provider calls and single-use token refreshes from overlapping across invocations. A Durable Object per channel is the upgrade if lease contention ever shows up.
 
 ## Repository layout
 
@@ -149,7 +151,8 @@ Static assets are configured with `not_found_handling: "single-page-application"
 | Worker | none | HTTP, cron, queue consumer |
 | D1 database | `DB` | All data |
 | R2 bucket | `MEDIA` | Original images and per-network renditions |
-| Queue | `PUBLISH_QUEUE` | Publish, reconcile, refresh and health jobs |
+| Queue | `PUBLISH_QUEUE` | Publish, check, reconcile, refresh and health jobs |
+| Durable Object | `EVENTS` | `WorkspaceEvents`, one per workspace: browser WebSockets for live updates |
 | Images | `IMAGES` | Image inspection and resizing |
 | Cron Trigger | none | `* * * * *` |
 
@@ -315,7 +318,8 @@ A post holds content. A publication is one post revision going to one channel at
 |---|---|---|
 | `scheduled` | Waiting for `due_at` | `claimed`, `cancelled` |
 | `claimed` | The cron run took it and sent a queue message | `publishing`, `scheduled` (lease expired before any attempt) |
-| `publishing` | An attempt row exists and the provider call may have happened | `published`, `failed`, `scheduled` (retryable), `unconfirmed` |
+| `publishing` | An attempt row exists and the provider call may have happened | `published`, `failed`, `scheduled` (retryable), `processing`, `unconfirmed` |
+| `processing` | The network accepted the work and finishes it later; a check is queued | `publishing` (a check takes it), `failed` (processing error or gave up on media), `unconfirmed` (gave up after the network committed the post) |
 | `published` | The provider confirmed; `external_id` and `external_url` are set | none |
 | `failed` | The provider rejected it permanently, or attempts ran out | none (the owner can duplicate the post) |
 | `unconfirmed` | The outcome is unknown and reconciliation could not settle it | `published`, `scheduled`, `cancelled` by the owner or by reconciliation |
@@ -340,23 +344,30 @@ The cron handler runs every minute with `controller.scheduledTime` as its clock.
 3. Sweep. Rows in `claimed` with an expired lease go back to `scheduled`. No attempt started for them, so this is safe. Rows in `publishing` with an expired lease move to `unconfirmed` and get a `reconcile` message, because their provider call may have happened.
 4. Maintenance, at minute 0 of each hour only. Send `refresh` messages for channels whose tokens expire within 7 days, and `health` messages for channels not checked in 24 hours.
 
-The queue consumer is configured with `max_batch_size: 1`, `max_concurrency: 1` and `max_retries: 3`. It catches every provider error itself and acks the message; queue retries only happen if the consumer crashes, and the claim token check makes a redelivery harmless. For a `publish` message:
+The queue consumer takes batches of up to 4 messages (`maxWaitTimeMs` 1000, `maxRetries` 5) and leaves concurrency to Queues autoscaling. Four messages keep a batch under the Free plan's 50 external subrequests per invocation. In `apps/worker/src/publisher/consume.ts`, `consumeBatch` groups a batch by channel, runs the groups concurrently and each group's messages in order. Every message settles on its own: it is acked as soon as its work commits, retried alone if it hits a defect, and announced to open tabs. One slow or failing channel cannot hold up or fail the others.
 
-1. Load the publication. If its state is not `claimed` or its claim token differs, ack and stop. This handles duplicate delivery.
-2. In one `db.batch()`, insert a `publish_attempt` row with a new ULID as the idempotency key, and set the publication to `publishing` where its state is `claimed` and the token matches. If the update changed no row, stop.
-3. Load and decrypt the channel credentials. Refresh them first if the access token expires within 5 minutes.
-4. Call the adapter's `publish` with the snapshot, the rendition streams and the idempotency key.
-5. Record the result in one `db.batch()` that finishes the attempt row and moves the publication:
-   - Published: `published`, with external id and URL.
+Every message except `health` runs under the channel's lease: a conditional `UPDATE channel SET lock_token, lock_until` that only one invocation can win, released by token on success, failure or interruption. Refreshed credentials are saved only while the lease is still held, so an expired holder can never overwrite a newer single-use refresh token. A message that finds the channel busy retries after 10, 20, 30, 40 and 50 seconds, which outlasts a lease left by a crashed invocation, then gives up and leaves the work to the sweep.
+
+Each message has a 90-second budget, and each provider call 60 seconds. A provider call that runs out of time counts as ambiguous and goes through reconciliation. The channel lease lasts 120 seconds and a publication's lease 5 minutes, so a live consumer never outlasts either.
+
+For a `publish` message:
+
+1. Load the publication. If its state is not `claimed` or its claim token differs, stop. This handles duplicate delivery.
+2. In one `db.batch()`, set the publication to `publishing` where its state is `claimed` and the token matches, and insert a `publish_attempt` row with a new ULID as the idempotency key only if that update moved the row.
+3. Load and decrypt the channel credentials. Refresh them first if the access token expires within 10 minutes.
+4. Call the adapter's `publish` with the snapshot, the rendition bytes and the idempotency key.
+5. Record the result in one `db.batch()`:
+   - Done: `published`, with external id and URL.
+   - Wait: `processing`, with `next_check_at`, `give_up_at` (set by the attempt's first wait only) and the provider ref on the attempt. A `check` message is sent with that delay. No worker waits on the network.
    - Rejected permanently: `failed`, with the provider's code and message.
-   - Retryable (rate limit, 5xx before the request was accepted): back to `scheduled` with `due_at` set by backoff, until `attempt_count` reaches 5, then `failed`.
+   - Rate limited: back to `scheduled` at the provider's reset time or by backoff, until `attempt_count` reaches 5, then `failed`.
    - Unauthorized: `failed` for this publication, and the channel moves to `needs_reconnect`.
-   - Ambiguous (timeout, dropped connection, 5xx after the body was sent): `unconfirmed`, then run step 6 at once.
-6. Reconcile. Call the adapter's `reconcile` with the attempt. Found means `published`. Proven absent means back to `scheduled` for a new attempt. Unknown means it stays `unconfirmed` and the UI shows it under "Needs review", where the owner can paste the live URL, retry anyway, or cancel. J-Post never retries automatically out of `unconfirmed`.
+   - Ambiguous (timeout, dropped connection, 5xx): `unconfirmed`, then reconcile at once.
+6. Reconcile. Found means `published`. Proven absent means back to `scheduled` for a new attempt. Unknown means it stays `unconfirmed` and the UI shows it under "Needs review", where the owner can paste the live URL, retry anyway, or cancel. J-Post never retries automatically out of `unconfirmed`.
 
-Backoff for retryable errors is `min(30 s × 2^(attempt − 1), 30 min)`, with ±20% jitter, or the provider's reset time when it sends one. Effect's `Schedule` is not used here because the wait happens across invocations, stored in `due_at`, not inside one fiber.
+A `check` message is fenced on `check_count`, so a duplicate does nothing. It moves the row from `processing` to `publishing` under a lease before calling the adapter's `resume`, because resume may make the final, non-idempotent publish call; a crash then goes through the usual lease sweep and reconciliation. Past `give_up_at` the publication fails (media phase) or becomes unconfirmed (post phase). The cron sweep re-sends checks that are more than a minute overdue, which covers lost messages and waits longer than the 15-minute queue delay J-Post uses.
 
-`refresh`, `health` and `reconcile` messages go through the same consumer. With `max_concurrency: 1`, two refreshes of one channel can never run at the same time. This matters for Bluesky and X, which issue single-use refresh tokens; replaying one ends the session.
+Backoff for retryable errors is `min(30 s × 2^(attempt − 1), 30 min)`, with ±20% jitter, or the provider's reset time when it sends one. The wait is stored in `due_at` or `next_check_at`, never slept inside an invocation.
 
 The queue is a delivery mechanism, not state. Local dev runs an in-memory queue that loses messages on restart. That is acceptable because every message can be rebuilt from D1 by the sweep.
 
@@ -368,7 +379,8 @@ The queue is a delivery mechanism, not state. Local dev runs an in-memory queue 
 interface Adapter {
   network: Network
   connect: PasswordConnect | OAuthConnect
-  publish(input: PublishInput): Effect<Published, PublishError>
+  publish(input: PublishInput): Effect<Step, PublishError>        // Done | Wait
+  resume?(input: ResumeInput): Effect<Step, PublishError>         // one status check, never sleeps
   reconcile(input: ReconcileInput): Effect<Reconciled, never>   // Found | Absent | Unknown
   refresh?(credentials: Credentials): Effect<Credentials, RefreshError>
   health(credentials: Credentials): Effect<HealthResult, never>
@@ -381,7 +393,7 @@ type PublishError =
   | Ambiguous       // the request may have been applied
 ```
 
-Adapters use `fetch` directly. An adapter never touches D1 or R2; the consumer passes in everything it needs, including an `onProviderRef` callback that stores a provider reference (a Bluesky rkey, a Meta container id) on the attempt row before the risky call. Every adapter reads its base URL from configuration so the end-to-end suite can point it at the fake provider.
+Adapters use `fetch` directly. An adapter never touches D1 or R2; the consumer passes in everything it needs, including a `saveProviderRef` callback that stores a provider reference (a Bluesky rkey, a Meta container id) on the attempt row before the risky call. Every adapter reads its base URL from configuration so the end-to-end suite can point it at the fake provider.
 
 The capability table in `packages/domain/src/networks.ts` drives composer validation and server validation from the same data.
 
@@ -462,16 +474,15 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 
 ### MCP server
 
-`/mcp` serves the Model Context Protocol over Streamable HTTP, stateless, authenticated with the same bearer API key. Each tool calls the same domain functions as the REST handlers.
+`/mcp` serves the Model Context Protocol through Cloudflare's stateless `createMcpHandler` (agents 0.33.0, `@modelcontextprotocol/server` 2.4.0, zod 4.6.7; upgrade them together). It speaks both the 2026-07-28 per-request protocol and older `initialize` clients, needs no Durable Object, and accepts only a bearer API key; a session cookie is refused, and requests from another origin get 403. Tool inputs are Effect Schemas exposed as Standard Schema with JSON Schema. Each tool calls the same domain functions as the REST handlers, and changes are announced to open tabs.
 
 | Tool | Does |
 |---|---|
-| `list_channels` | Channels with network, handle and status |
-| `get_network_rules` | Text limits and media rules, so an agent can write within them |
+| `list_channels` | Channels with network, handle, status and resolved text limits |
 | `create_post` | Text, optional per-channel overrides, optional media ids |
 | `schedule_post` | Post id, channel ids, ISO 8601 time or now |
-| `list_publications` | Filter by state and date |
-| `get_publication` | Status, URL and last error |
+| `list_publications` | Filter by state |
+| `get_publication` | Status, URL and last error; each publication finishes on its own, so an agent polls this per publication |
 | `cancel_post` | Cancel live publications |
 
 Image upload stays on the REST API in v1. An agent uploads with `POST /v1/media` and passes the id to `create_post`.
@@ -493,7 +504,7 @@ The composer has one shared text area and a row of channel chips. Each selected 
 
 Use native elements where they exist: `<dialog>` for confirmations, the `popover` attribute for menus, `<input type="datetime-local">` for time. No component library has a stable Solid 2 release.
 
-Network state reaches the UI through `apps/web/src/api.ts`: router `query` functions for reads and mutations that revalidate the affected queries. The queue does not poll.
+Network state reaches the UI through `apps/web/src/api.ts`: router `query` functions for reads and mutations that revalidate the affected queries. While signed in, `apps/web/src/events.ts` keeps a WebSocket to `/v1/events`. Each publication change refetches the open views, coalesced over 100 ms, so every result appears the moment its own work commits. Events are hints; the page also refetches after reconnecting or regaining focus, so a missed event only delays an update. The queue does not poll. Recently published posts stay on the queue for an hour, so a batch's results stay visible together.
 
 ### Local runtime and testing
 
@@ -588,6 +599,17 @@ Failure matrix for milestone 2. List these before writing any spec, as AGENTS.md
 | 12 | Cancel before due | `cancelled`, no receipt |
 | 13 | Schedule across a DST change in `America/New_York` | Due time in UTC matches the wall time the owner picked |
 
+Async publishing specs, added with the concurrency change:
+
+| Spec | Scenario | Expected |
+|---|---|---|
+| fanout | Two posts are scheduled at the same moment to ten channels: three with an image, delays from 0.3 to 4.8 s, one rejected, one processed by the network first | Each result appears on the queue page within 1.5 s of the network answering, the failure shows while five or more are still working, the processing channel shows Processing while others publish, one post per channel, no navigation |
+| concurrency | A slow channel beside two fast ones; one channel failing; two posts to one channel | Fast ones publish while the slow one is still publishing; the failure leaves the other alone; same-channel calls do not overlap |
+| async | Container processed in 4 s; a duplicate check; a processing error; a network that never finishes | Parked then published once; one post; `processing_failed`; `processing_timeout` after the give-up time |
+| live | Events endpoint without a session, from another origin, without an upgrade; a result landing on an open queue page | 401, 403, 426; the item changes state with no reload |
+| agents | The official MCP client in legacy and auto negotiation, scheduling to three channels | Tool list accepted, each publication followed on its own, the fastest finishes first, bad arguments return errors |
+
+
 ### Milestone 3: Bluesky and Mastodon, text
 
 **3.1 Text tools in the domain package.** Grapheme counting with `Intl.Segmenter`, Mastodon URL weighting, Bluesky facet detection for links, mentions and hashtags with UTF-8 byte offsets. Use `@atproto/api`'s `RichText` if 0.8 showed it runs in workerd; otherwise write the detector, and resolve mention handles to DIDs at publish time. Check (e2e): composer counters match the limits on sample texts with emoji, links and CJK.
@@ -634,11 +656,11 @@ Before starting, the owner confirms in the Meta app dashboard: the Threads use c
 
 **6.2 Threads connect.** Authorization code flow with scopes `threads_basic,threads_content_publish`, exchange the short-lived token for a 60-day token, store the user id. `refresh` uses the Threads refresh endpoint once the token is at least 24 hours old; the hourly maintenance run refreshes anything expiring within 7 days. Check (live script): connect.
 
-**6.3 Threads adapter.** Create the container (`TEXT`, `IMAGE`, or `CAROUSEL` with 2 to 20 children), store its id with `onProviderRef`, poll its status until `FINISHED`, then call `threads_publish`. Polling is the only way Threads reports container readiness; wait 30 seconds first, then check once a minute for up to five minutes inside the consumer, with the reason stated in a code comment. Because the consumer runs one message at a time, this wait holds up other publications for up to six minutes. That is acceptable for one owner. If it becomes a problem, replace the wait with a delayed continuation message that extends the lease. Check `threads_publishing_limit` before creating containers. `reconcile` checks whether the container reached `PUBLISHED`, then lists recent posts. Check (live script): text, single image and carousel posts.
+**6.3 Threads adapter.** Create the container (`TEXT`, `IMAGE`, or `CAROUSEL` with 2 to 20 children), store its id with `saveProviderRef`, and return `Wait` with a 30-second first check and a give-up time about 10 minutes out. `resume` reads the container status once: `IN_PROGRESS` waits another 60 seconds, `FINISHED` calls `threads_publish`, `ERROR` is a rejection. Text posts with `auto_publish_text` are done at once. Check `threads_publishing_limit` before creating containers. `reconcile` checks whether the container reached `PUBLISHED`, then lists recent posts. Check (live script): text, single image and carousel posts.
 
 **6.4 Instagram connect.** Instagram Login with `instagram_business_basic,instagram_business_content_publish`, long-lived 60-day token, refresh the same way as Threads. Check (live script): connect.
 
-**6.5 Instagram adapter.** Image container with `image_url` and caption, or child containers plus a `CAROUSEL` container, poll `status_code` until `FINISHED`, then `media_publish`. Read `content_publishing_limit` and stop at its quota. The composer blocks an Instagram variant without an image and shows the crop. `reconcile` checks the container, then lists recent media by timestamp and caption. Check (live script): single image and carousel posts.
+**6.5 Instagram adapter.** Image container with `image_url` and caption, or child containers plus a `CAROUSEL` container. Return `Wait` (60 seconds, about 6 checks); `resume` reads `status_code` once and calls `media_publish` on `FINISHED`. Read `content_publishing_limit` and stop at its quota. The composer blocks an Instagram variant without an image and shows the crop. `reconcile` checks the container, then lists recent media by timestamp and caption. Check (live script): single image and carousel posts.
 
 ### Milestone 7: X
 
@@ -646,7 +668,7 @@ Before starting, the owner creates an app at console.x.com with OAuth 2.0 user a
 
 **7.1 Counting and cost.** Weighted counting per X's rules (URLs 23, emoji and CJK 2). Use `twitter-text` if it bundles in workerd; otherwise implement the published rules. The composer shows the estimated cost per post: about 1.5 cents, or 20 cents when the text contains a URL. Check (e2e): counters and cost label on sample texts.
 
-**7.2 X connect.** Authorization code with PKCE, scopes `tweet.read tweet.write users.read offline.access media.write`. Access tokens last 2 hours and refresh tokens are single-use, so every refresh stores the new pair before anything else, inside the serialized consumer. Check (live script): connect, wait past expiry or force refresh, publish.
+**7.2 X connect.** Authorization code with PKCE, scopes `tweet.read tweet.write users.read offline.access media.write`. Access tokens last 2 hours and refresh tokens are single-use, so every refresh stores the new pair before anything else, under the channel lease. Check (live script): connect, wait past expiry or force refresh, publish.
 
 **7.3 X adapter.** Upload images with `POST /2/media/upload`, publish with `POST /2/tweets`, store the returned id. A 403 for duplicate content is ambiguous, because the earlier post may exist. `reconcile` reads `GET /2/users/:id/tweets` with `since_id` from before the attempt and matches the text. Check (live script): text and image posts, then delete.
 
@@ -694,6 +716,9 @@ Exit: all five done criteria hold.
 | Analytics | Not part of the publishing promise. |
 
 ## Risks and upgrade triggers
+
+- `alchemy dev` 2.0.0-beta.85 leaves its `workerd` runtime running when stopped, and `workerd` sits in its own process group. `e2e/start-worker.sh` stops the whole process tree; stop a manual `bun run dev` with Ctrl+C and check for a leftover `workerd` if a port stays busy. Re-check on each Alchemy upgrade.
+- The batch size of 4 and the 10 ms Free-plan CPU budget are estimates. After the first deploy, read `cpuTime` and subrequest counts in Workers observability and lower the batch size if invocations exceed limits.
 
 - Solid 2 is at RC 18 and the router at `2.0.0-next.42`. Pin both. Upgrade when Solid 2.0.0 ships, in its own PR, after the e2e suite passes.
 - Alchemy 2 is a beta with breaking changes between betas. Pin it, keep `alchemy.run.ts` short, and read the changelog before every bump.

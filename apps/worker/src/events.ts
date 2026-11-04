@@ -1,0 +1,76 @@
+import type { Publication } from "@j-post/domain/api"
+import { DurableObject } from "cloudflare:workers"
+import { Effect } from "effect"
+import { all } from "./db.ts"
+import { env } from "./env.ts"
+
+/** What the browser hears: one publication changed. It refetches; D1 stays the source of truth. */
+export interface PublicationEvent {
+  readonly type: "publication"
+  readonly publicationId: string
+  readonly postId: string
+  readonly state: Publication["state"]
+  readonly at: number
+}
+
+/**
+ * One per workspace. Holds the owner's browser tabs as hibernatable
+ * WebSockets and forwards each publication change to all of them the moment
+ * it is committed. While no event arrives the object hibernates and costs
+ * nothing; pings are answered by the runtime without waking it.
+ */
+export class WorkspaceEvents extends DurableObject {
+  constructor(ctx: DurableObjectState, env: unknown) {
+    super(ctx, env as never)
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"))
+  }
+
+  override async fetch(request: Request): Promise<Response> {
+    if (request.headers.get("upgrade") !== "websocket") return new Response("Expected a WebSocket upgrade", { status: 426 })
+    const { 0: client, 1: server } = new WebSocketPair()
+    this.ctx.acceptWebSocket(server)
+    return new Response(null, { status: 101, webSocket: client })
+  }
+
+  /** RPC from the publisher and the API after each committed change. */
+  async notify(events: ReadonlyArray<PublicationEvent>): Promise<void> {
+    const data = JSON.stringify(events)
+    for (const socket of this.ctx.getWebSockets()) {
+      try {
+        socket.send(data)
+      } catch {
+        // The socket is closing; its tab reconnects and refetches.
+      }
+    }
+  }
+
+  override async webSocketClose(socket: WebSocket, code: number, reason: string): Promise<void> {
+    socket.close(code, reason)
+  }
+}
+
+/**
+ * Tells open tabs that these publications changed. Call it after the change
+ * is committed. It never fails its caller: a lost event costs one stale view
+ * until the next reconnect, never wrong state.
+ */
+export const announce = (publicationIds: ReadonlyArray<string>) =>
+  publicationIds.length === 0
+    ? Effect.void
+    : Effect.gen(function* () {
+        const rows = yield* all<{ id: string; workspace_id: string; post_id: string; state: Publication["state"]; updated_at: number }>(
+          "SELECT id, workspace_id, post_id, state, updated_at FROM publication WHERE id IN (SELECT value FROM json_each(?1))",
+          JSON.stringify([...new Set(publicationIds)]),
+        )
+        const byWorkspace = Map.groupBy(rows, (r) => r.workspace_id)
+        yield* Effect.forEach(
+          byWorkspace,
+          ([workspaceId, items]) =>
+            Effect.tryPromise(() =>
+              env.EVENTS.getByName(workspaceId).notify(
+                items.map((r) => ({ type: "publication" as const, publicationId: r.id, postId: r.post_id, state: r.state, at: r.updated_at })),
+              ),
+            ),
+          { concurrency: "unbounded", discard: true },
+        )
+      }).pipe(Effect.timeout("2 seconds"), Effect.ignore)

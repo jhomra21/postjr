@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "devDependencies": {
-    "@playwright/test": "catalog:"
+    "@playwright/test": "catalog:",
+    "@modelcontextprotocol/client": "catalog:"
   },
   "scripts": {
     "test": "playwright test",

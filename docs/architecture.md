@@ -20,9 +20,12 @@ browser, curl, MCP client
         |
    D1 (state)    R2 (media)    Images binding
         ^
-   Worker scheduled (every minute): claim due publications, sweep expired leases
+   Worker scheduled (every minute): claim due publications, sweep expired leases, re-send overdue checks
         |
-   Queue  -->  Worker queue consumer (one message at a time): attempt, provider call, record, reconcile
+   Queue  -->  Worker queue consumer: channels in parallel, each message settled on its own
+        |          attempt, provider call, record (published | processing | failed | unconfirmed), reconcile
+        v
+   WorkspaceEvents Durable Object  -->  open browser tabs over WebSocket, one event per change
 ```
 
 Web, CLI and agent clients all call the same API. Publishing never depends on a browser being open.
@@ -47,7 +50,9 @@ The rules below hold for every network and every deployment target.
 - An attempt row with a fresh idempotency key is written before any provider call. Provider references such as a Bluesky rkey or a Meta container id are stored on the attempt before the risky call.
 - Retryable failures wait in D1 with a backoff `due_at`. Permanent failures stop. Unauthorized responses mark the channel for reconnect.
 - An ambiguous outcome is never retried blindly. Reconciliation reads the provider to prove the post exists or does not. If it cannot tell, the publication waits in `unconfirmed` for the owner.
-- Token refreshes run in the same serialized consumer as publishing, so single-use refresh tokens cannot be spent twice.
+- Channels publish concurrently. A lease row in D1 per channel keeps one channel's provider calls and token refreshes from overlapping, so single-use refresh tokens cannot be spent twice.
+- Networks that finish later return a wait. The row parks in `processing` and a delayed check resumes it; no invocation sleeps on a provider.
+- Every committed change is announced to open tabs, so each publication's result shows the moment it lands.
 - Provider create-post calls are not idempotent unless the provider says so. Bluesky (`putRecord` with a client rkey) and Mastodon (`Idempotency-Key` for one hour) are; Threads, Instagram and X are not.
 
 ## Media
@@ -64,7 +69,7 @@ Self-hosted owners register their own developer apps with each network. In pract
 
 - A Postgres and Docker Compose profile for self-hosting outside Cloudflare, behind the same domain package and provider adapters. The publisher logic is written against a small database service so a second implementation is possible.
 - A Cloudflare Container for video renditions and long uploads.
-- A Durable Object per channel if publishing concurrency is ever raised above one.
+- A Durable Object per channel if lease contention in D1 ever shows up.
 - Managed multi-tenant hosting with billing.
 
 ## Reference implementation

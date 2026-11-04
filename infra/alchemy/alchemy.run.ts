@@ -8,7 +8,8 @@ const optional = (name: string) => Config.String(name).pipe(Config.withDefault("
 
 /**
  * One Worker serves the SPA, auth, the API and MCP, runs the cron claim and
- * consumes the publish queue. Values come from .env or the shell; see
+ * consumes the publish queue. A Durable Object per workspace pushes
+ * publication changes to open browser tabs. Values come from .env or the shell; see
  * .env.example.
  */
 export default Alchemy.Stack(
@@ -34,6 +35,7 @@ export default Alchemy.Stack(
         MEDIA: media,
         PUBLISH_QUEUE: queue,
         IMAGES: Cloudflare.Images.Images("IMAGES"),
+        EVENTS: Cloudflare.DurableObject("WorkspaceEvents"),
         APP_URL: Config.String("APP_URL"),
         BETTER_AUTH_SECRET: Config.Redacted("BETTER_AUTH_SECRET"),
         J_POST_MASTER_KEY: Config.Redacted("J_POST_MASTER_KEY"),
@@ -45,11 +47,13 @@ export default Alchemy.Stack(
         FAKE_PROVIDER_TIMEOUT_MS: optional("FAKE_PROVIDER_TIMEOUT_MS"),
       },
     })
-    // One message at a time: provider calls and single-use token refreshes never overlap.
+    // Batches of 4 keep a batch under the Free plan's 50 external subrequests
+    // per invocation. Concurrency is left to Queues autoscaling; the channel
+    // lease in D1 keeps one channel's provider calls from overlapping.
     yield* Cloudflare.Queues.Consumer("PublishConsumer", {
       queueId: queue.queueId,
       scriptName: worker.workerName,
-      settings: { batchSize: 1, maxConcurrency: 1, maxRetries: 3 },
+      settings: { batchSize: 4, maxWaitTimeMs: 1000, maxRetries: 5, retryDelay: 30 },
     })
     return { url: worker.url }
   }),

@@ -1,6 +1,17 @@
-/** Queue messages. Each one can be rebuilt from D1 by the sweep, so losing one only delays work. */
+/**
+ * Queue messages. Every kind names its channel so a batch can be grouped by
+ * channel. Each one can be rebuilt from D1 by the cron sweep, so losing one
+ * only delays work.
+ */
 export type Message =
-  | { readonly kind: "publish"; readonly publicationId: string; readonly claimToken: string }
-  | { readonly kind: "reconcile"; readonly publicationId: string }
+  | { readonly kind: "publish"; readonly channelId: string; readonly publicationId: string; readonly claimToken: string }
+  /** Ask the provider whether waiting work finished. Fenced on check_count, so duplicates do nothing. */
+  | { readonly kind: "check"; readonly channelId: string; readonly publicationId: string; readonly checkCount: number }
+  | { readonly kind: "reconcile"; readonly channelId: string; readonly publicationId: string }
   | { readonly kind: "refresh"; readonly channelId: string }
   | { readonly kind: "health"; readonly channelId: string }
+
+/** Queues accept a delay of up to 12 hours; J-Post keeps it short and lets the sweep cover longer waits. */
+const MAX_DELAY_SECONDS = 900
+
+export const delaySeconds = (ms: number) => Math.min(MAX_DELAY_SECONDS, Math.max(0, Math.ceil(ms / 1000)))

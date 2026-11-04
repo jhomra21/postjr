@@ -1,14 +1,27 @@
-import { backoffMs, LEASE_MS, MAX_ATTEMPTS } from "@j-post/domain/publication"
-import type { Adapter, Credentials, PublishError } from "@j-post/providers/adapter"
+import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS } from "@j-post/domain/publication"
+import { type Adapter, Ambiguous, type Credentials, type PublishError, type Step, type Wait } from "@j-post/providers/adapter"
 import { Effect, Result } from "effect"
 import { ulid } from "ulid"
 import { adapterFor, channelById, type ChannelRow, checkChannel, credentialsOf, markChannel, saveCredentials } from "../channels.ts"
 import { batch, first, run, stmt } from "../db.ts"
+import { env } from "../env.ts"
+import { announce } from "../events.ts"
 import { loadImages } from "../media.ts"
 import { PUBLICATION_SELECT, type PublicationRow, type Snapshot } from "../posts.ts"
-import type { Message } from "./messages.ts"
+import { withChannelLease } from "./lease.ts"
+import { delaySeconds, type Message } from "./messages.ts"
 
 const REFRESH_MARGIN_MS = 10 * 60 * 1000
+/** One provider interaction (publish or resume) may take this long before it counts as ambiguous. */
+const PROVIDER_BUDGET_MS = 60_000
+/**
+ * A message that found its channel busy retries after 10, 20, 30, 40 and 50
+ * seconds, which outlasts a lease left behind by a crashed invocation
+ * (CHANNEL_LEASE_MS). After that it gives up and the sweep or maintenance
+ * picks the work up again. Matches the consumer's maxRetries of 5.
+ */
+const MAX_BUSY_ATTEMPTS = 6
+const busyDelaySeconds = (attempts: number) => Math.min(60, 10 * attempts)
 
 interface AttemptRow {
   readonly id: string
@@ -18,17 +31,26 @@ interface AttemptRow {
 }
 
 const publication = (id: string) => first<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.id = ?1`, id)
+const latestAttempt = (publicationId: string) =>
+  first<AttemptRow>("SELECT id, idempotency_key, provider_ref, started_at FROM publish_attempt WHERE publication_id = ?1 ORDER BY started_at DESC LIMIT 1", publicationId)
 const truncate = (s: string) => s.slice(0, 1000)
 
-/** Refreshes credentials that expire soon. A failed refresh marks the channel for reconnecting. */
-const freshCredentials = (adapter: Adapter, channel: ChannelRow, force = false) =>
+/** Bounds one provider interaction; a hung provider becomes Ambiguous and goes through reconciliation. */
+const bounded = <A>(effect: Effect.Effect<A, PublishError>) =>
+  Effect.timeoutOrElse(effect, {
+    duration: PROVIDER_BUDGET_MS,
+    orElse: () => Effect.fail(new Ambiguous({ message: `The provider did not answer within ${PROVIDER_BUDGET_MS / 1000} seconds.` })),
+  })
+
+/** Refreshes credentials that expire soon, under the channel lease. A failed refresh marks the channel for reconnecting. */
+const freshCredentials = (adapter: Adapter, channel: ChannelRow, lease: string, force = false) =>
   Effect.gen(function* () {
     const current = yield* credentialsOf(channel)
     const due = channel.access_expires_at !== null && channel.access_expires_at < Date.now() + REFRESH_MARGIN_MS
     if (!adapter.refresh || !(force || due)) return Result.succeed(current)
     const refreshed = yield* Effect.result(adapter.refresh(current))
     if (Result.isSuccess(refreshed)) {
-      yield* saveCredentials(channel, refreshed.success)
+      yield* saveCredentials(channel, refreshed.success, lease)
       return Result.succeed(refreshed.success.data)
     }
     if (refreshed.failure._tag === "Unauthorized") yield* markChannel(channel.id, "needs_reconnect", refreshed.failure.message)
@@ -57,13 +79,87 @@ const finishAttempt = (id: string, outcome: string, fields: { status?: number | 
     id, Date.now(), outcome, fields.status ?? null, fields.code ?? null, fields.detail ? truncate(fields.detail) : null,
   )
 
-const failPublication = (row: PublicationRow, code: string, message: string) =>
+const failPublication = (id: string, fromState: string, code: string, message: string) =>
   stmt(
-    "UPDATE publication SET state = 'failed', claim_token = NULL, lease_until = NULL, error_code = ?2, error_message = ?3, updated_at = ?4 WHERE id = ?1 AND state = 'publishing'",
-    row.id, code, truncate(message), Date.now(),
+    "UPDATE publication SET state = 'failed', claim_token = NULL, lease_until = NULL, error_code = ?2, error_message = ?3, updated_at = ?4 WHERE id = ?1 AND state = ?5",
+    id, code, truncate(message), Date.now(), fromState,
   )
 
-const publish = (publicationId: string, claimToken: string) =>
+const toUnconfirmed = (id: string, fromState: string, message: string) =>
+  stmt(
+    "UPDATE publication SET state = 'unconfirmed', claim_token = NULL, lease_until = NULL, error_message = ?2, updated_at = ?3 WHERE id = ?1 AND state = ?4",
+    id, truncate(message), Date.now(), fromState,
+  )
+
+/**
+ * The provider will finish later. Park the row in `processing`, free the
+ * worker, and send a delayed check. The cron sweep re-sends the check if this
+ * message is lost.
+ */
+const park = (row: PublicationRow, channelId: string, attemptId: string, w: Wait) =>
+  Effect.gen(function* () {
+    const now = Date.now()
+    const checkCount = row.check_count + 1
+    const [moved] = yield* batch([
+      stmt(
+        // give_up_at is set by the attempt's first Wait and kept after that, so repeated checks cannot extend it.
+        `UPDATE publication SET state = 'processing', claim_token = NULL, lease_until = NULL, next_check_at = ?2, check_count = ?3,
+           give_up_at = CASE WHEN check_count = 0 THEN ?4 ELSE give_up_at END, processing_phase = ?5, error_message = NULL, updated_at = ?6
+         WHERE id = ?1 AND state = 'publishing'`,
+        row.id, now + w.checkAfterMs, checkCount, w.giveUpAt, w.phase, now,
+      ),
+      stmt("UPDATE publish_attempt SET provider_ref = ?2 WHERE id = ?1", attemptId, w.ref),
+    ])
+    if (moved === 1) {
+      yield* Effect.promise(() =>
+        env.PUBLISH_QUEUE.send({ kind: "check", channelId, publicationId: row.id, checkCount }, { delaySeconds: delaySeconds(w.checkAfterMs) }),
+      )
+    }
+  })
+
+/** Records the outcome of a publish or resume call. The row is in `publishing` and owned by this message. */
+const record = (row: PublicationRow, channel: ChannelRow, attemptId: string, result: Result.Result<Step, PublishError>): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    if (Result.isSuccess(result)) {
+      const step = result.success
+      if (step._tag === "Wait") return yield* park(row, channel.id, attemptId, step)
+      yield* batch([
+        finishAttempt(attemptId, "published"),
+        stmt(
+          `UPDATE publication SET state = 'published', claim_token = NULL, lease_until = NULL, next_check_at = NULL, external_id = ?2,
+             external_url = ?3, error_code = NULL, error_message = NULL, updated_at = ?4 WHERE id = ?1 AND state = 'publishing'`,
+          row.id, step.published.externalId, step.published.url, Date.now(),
+        ),
+      ])
+      return
+    }
+    const e = result.failure
+    switch (e._tag) {
+      case "Rejected":
+        yield* batch([finishAttempt(attemptId, "rejected", { status: e.status, code: e.code, detail: e.message }), failPublication(row.id, "publishing", e.code, e.message)])
+        return
+      case "Unauthorized":
+        yield* batch([finishAttempt(attemptId, "rejected", { status: 401, code: "unauthorized", detail: e.message }), failPublication(row.id, "publishing", "unauthorized", e.message)])
+        yield* markChannel(channel.id, "needs_reconnect", e.message)
+        return
+      case "RateLimited":
+        yield* batch([finishAttempt(attemptId, "retryable", { status: 429, code: "rate_limited", detail: e.message }), retryOrFail(row, "publishing", e.retryAt, e.message)])
+        return
+      case "Ambiguous":
+        yield* batch([finishAttempt(attemptId, "ambiguous", { status: e.status, detail: e.message }), toUnconfirmed(row.id, "publishing", e.message)])
+        return
+    }
+  })
+
+/** Nothing reached the provider, so a failed refresh is never ambiguous. */
+const refreshFailed = (row: PublicationRow, attemptId: string, e: { readonly _tag: string; readonly message: string }) =>
+  batch(
+    e._tag === "Unauthorized"
+      ? [finishAttempt(attemptId, "rejected", { code: "unauthorized", detail: e.message }), failPublication(row.id, "publishing", "unauthorized", e.message)]
+      : [finishAttempt(attemptId, "retryable", { code: "refresh_failed", detail: e.message }), retryOrFail(row, "publishing", null, e.message)],
+  )
+
+const publish = (publicationId: string, claimToken: string, lease: string) =>
   Effect.gen(function* () {
     const row = yield* publication(publicationId)
     // Duplicate or late delivery: someone else owns this row now.
@@ -74,7 +170,7 @@ const publish = (publicationId: string, claimToken: string) =>
     // The update runs first; the insert only happens if it moved the row.
     yield* batch([
       stmt(
-        "UPDATE publication SET state = 'publishing', attempt_count = attempt_count + 1, lease_until = ?3, updated_at = ?4 WHERE id = ?1 AND claim_token = ?2 AND state = 'claimed'",
+        "UPDATE publication SET state = 'publishing', attempt_count = attempt_count + 1, check_count = 0, lease_until = ?3, updated_at = ?4 WHERE id = ?1 AND claim_token = ?2 AND state = 'claimed'",
         row.id, claimToken, now + LEASE_MS, now,
       ),
       stmt(
@@ -85,78 +181,81 @@ const publish = (publicationId: string, claimToken: string) =>
     ])
     const owned = yield* first<{ id: string }>("SELECT id FROM publish_attempt WHERE id = ?1", attemptId)
     if (!owned) return
-    const current = { ...row, attempt_count: row.attempt_count + 1 }
+    yield* announce([row.id])
+    const current: PublicationRow = { ...row, state: "publishing", attempt_count: row.attempt_count + 1, check_count: 0 }
 
     const channel = (yield* channelById(row.channel_id))!
     if (channel.status !== "active") {
-      yield* batch([finishAttempt(attemptId, "rejected", { code: "channel_needs_reconnect" }), failPublication(current, "channel_needs_reconnect", `${channel.handle} needs reconnecting.`)])
+      yield* batch([
+        finishAttempt(attemptId, "rejected", { code: "channel_needs_reconnect" }),
+        failPublication(row.id, "publishing", "channel_needs_reconnect", `${channel.handle} needs reconnecting.`),
+      ])
       return
     }
     const adapter = adapterFor(channel.network)
     const snapshot = JSON.parse(row.snapshot_json) as Snapshot
     const images = yield* loadImages(snapshot.images)
     const attemptPublish = (credentials: Credentials) =>
-      adapter.publish({
-        text: snapshot.text,
-        images,
-        credentials,
-        idempotencyKey: key,
-        saveProviderRef: (ref) => Effect.asVoid(run("UPDATE publish_attempt SET provider_ref = ?2 WHERE id = ?1", attemptId, ref)),
-      })
+      bounded(
+        adapter.publish({
+          text: snapshot.text,
+          images,
+          credentials,
+          idempotencyKey: key,
+          saveProviderRef: (ref) => Effect.asVoid(run("UPDATE publish_attempt SET provider_ref = ?2 WHERE id = ?1", attemptId, ref)),
+        }),
+      )
 
-    const credentials = yield* freshCredentials(adapter, channel)
-    if (Result.isFailure(credentials)) {
-      // Nothing reached the provider, so a failed refresh is never ambiguous.
-      const e = credentials.failure
+    const credentials = yield* freshCredentials(adapter, channel, lease)
+    if (Result.isFailure(credentials)) return yield* refreshFailed(current, attemptId, credentials.failure)
+    let result = yield* Effect.result(attemptPublish(credentials.success))
+    // An expired token means nothing was published: refresh once and try again.
+    if (Result.isFailure(result) && result.failure._tag === "Unauthorized" && adapter.refresh) {
+      const retried = yield* freshCredentials(adapter, (yield* channelById(row.channel_id))!, lease, true)
+      if (Result.isSuccess(retried)) result = yield* Effect.result(attemptPublish(retried.success))
+    }
+    yield* record(current, channel, attemptId, result)
+    if (Result.isFailure(result) && result.failure._tag === "Ambiguous") yield* reconcile(row.id, lease)
+  })
+
+/**
+ * Asks the provider whether parked work finished. The row moves to
+ * `publishing` under a lease before `resume`, because resume may make the
+ * final, non-idempotent publish call; a crash then goes through the usual
+ * lease sweep and reconciliation.
+ */
+const check = (publicationId: string, checkCount: number, lease: string) =>
+  Effect.gen(function* () {
+    const row = yield* publication(publicationId)
+    if (!row || row.state !== "processing" || row.check_count !== checkCount) return
+    const attempt = (yield* latestAttempt(row.id))!
+    const now = Date.now()
+    if (row.give_up_at !== null && now > row.give_up_at) {
+      const message = "The network did not finish processing in time."
       yield* batch(
-        e._tag === "Unauthorized"
-          ? [finishAttempt(attemptId, "rejected", { code: "unauthorized", detail: e.message }), failPublication(current, "unauthorized", e.message)]
-          : [finishAttempt(attemptId, "retryable", { code: "refresh_failed", detail: e.message }), retryOrFail(current, "publishing", null, e.message)],
+        row.processing_phase === "post"
+          ? [finishAttempt(attempt.id, "ambiguous", { code: "processing_timeout", detail: message }), toUnconfirmed(row.id, "processing", message)]
+          : [finishAttempt(attempt.id, "rejected", { code: "processing_timeout", detail: message }), failPublication(row.id, "processing", "processing_timeout", message)],
       )
       return
     }
-    let result: Result.Result<{ externalId: string; url: string }, PublishError> = yield* Effect.result(attemptPublish(credentials.success))
-    // An expired token means nothing was published: refresh once and try again.
-    if (Result.isFailure(result) && result.failure._tag === "Unauthorized" && adapter.refresh) {
-      const retried = yield* freshCredentials(adapter, (yield* channelById(row.channel_id))!, true)
-      if (Result.isSuccess(retried)) result = yield* Effect.result(attemptPublish(retried.success))
-    }
-
-    if (Result.isSuccess(result)) {
-      const { externalId, url } = result.success
-      yield* batch([
-        finishAttempt(attemptId, "published"),
-        stmt(
-          `UPDATE publication SET state = 'published', claim_token = NULL, lease_until = NULL, external_id = ?2, external_url = ?3,
-             error_code = NULL, error_message = NULL, updated_at = ?4 WHERE id = ?1 AND state = 'publishing'`,
-          row.id, externalId, url, Date.now(),
-        ),
-      ])
-      return
-    }
-    const e = result.failure
-    switch (e._tag) {
-      case "Rejected":
-        yield* batch([finishAttempt(attemptId, "rejected", { status: e.status, code: e.code, detail: e.message }), failPublication(current, e.code, e.message)])
-        return
-      case "Unauthorized":
-        yield* batch([finishAttempt(attemptId, "rejected", { status: 401, code: "unauthorized", detail: e.message }), failPublication(current, "unauthorized", e.message)])
-        yield* markChannel(channel.id, "needs_reconnect", e.message)
-        return
-      case "RateLimited":
-        yield* batch([finishAttempt(attemptId, "retryable", { status: 429, code: "rate_limited", detail: e.message }), retryOrFail(current, "publishing", e.retryAt, e.message)])
-        return
-      case "Ambiguous":
-        yield* batch([
-          finishAttempt(attemptId, "ambiguous", { status: e.status, detail: e.message }),
-          stmt(
-            "UPDATE publication SET state = 'unconfirmed', claim_token = NULL, lease_until = NULL, error_message = ?2, updated_at = ?3 WHERE id = ?1 AND state = 'publishing'",
-            row.id, truncate(e.message), Date.now(),
-          ),
-        ])
-        yield* reconcile(row.id)
-        return
-    }
+    const taken = yield* run(
+      "UPDATE publication SET state = 'publishing', lease_until = ?3, updated_at = ?4 WHERE id = ?1 AND state = 'processing' AND check_count = ?2",
+      row.id, checkCount, now + LEASE_MS, now,
+    )
+    if (taken === 0) return
+    const current: PublicationRow = { ...row, state: "publishing" }
+    const channel = (yield* channelById(row.channel_id))!
+    const adapter = adapterFor(channel.network)
+    const credentials = yield* freshCredentials(adapter, channel, lease)
+    if (Result.isFailure(credentials)) return yield* refreshFailed(current, attempt.id, credentials.failure)
+    if (!adapter.resume || !attempt.provider_ref) return yield* Effect.die(new Error(`${channel.network} parked a publication it cannot resume`))
+    const snapshot = JSON.parse(row.snapshot_json) as Snapshot
+    const result = yield* Effect.result(
+      bounded(adapter.resume({ text: snapshot.text, credentials: credentials.success, idempotencyKey: attempt.idempotency_key, ref: attempt.provider_ref })),
+    )
+    yield* record(current, channel, attempt.id, result)
+    if (Result.isFailure(result) && result.failure._tag === "Ambiguous") yield* reconcile(row.id, lease)
   })
 
 /**
@@ -164,17 +263,14 @@ const publish = (publicationId: string, claimToken: string) =>
  * published; proven absent means a new attempt; anything else waits for the
  * owner. Never retries without proof that the post does not exist.
  */
-export const reconcile = (publicationId: string) =>
+const reconcile = (publicationId: string, lease: string) =>
   Effect.gen(function* () {
     const row = yield* publication(publicationId)
     if (!row || row.state !== "unconfirmed") return
-    const attempt = yield* first<AttemptRow>(
-      "SELECT id, idempotency_key, provider_ref, started_at FROM publish_attempt WHERE publication_id = ?1 ORDER BY started_at DESC LIMIT 1",
-      row.id,
-    )
+    const attempt = yield* latestAttempt(row.id)
     const channel = (yield* channelById(row.channel_id))!
     const adapter = adapterFor(channel.network)
-    const credentials = yield* freshCredentials(adapter, channel)
+    const credentials = yield* freshCredentials(adapter, channel, lease)
     if (!attempt || Result.isFailure(credentials)) return
     const snapshot = JSON.parse(row.snapshot_json) as Snapshot
     const outcome = yield* adapter.reconcile({
@@ -205,10 +301,10 @@ export const reconcile = (publicationId: string) =>
     }
   })
 
-const refresh = (channelId: string) =>
+const refresh = (channelId: string, lease: string) =>
   Effect.gen(function* () {
     const channel = yield* channelById(channelId)
-    if (channel?.status === "active") yield* freshCredentials(adapterFor(channel.network), channel, true)
+    if (channel?.status === "active") yield* freshCredentials(adapterFor(channel.network), channel, lease, true)
   })
 
 const health = (channelId: string) =>
@@ -217,15 +313,63 @@ const health = (channelId: string) =>
     if (channel?.status === "active") yield* checkChannel(channel)
   })
 
-export const consume = (message: Message) => {
-  switch (message.kind) {
-    case "publish":
-      return publish(message.publicationId, message.claimToken)
-    case "reconcile":
-      return reconcile(message.publicationId)
-    case "refresh":
-      return refresh(message.channelId)
-    case "health":
-      return health(message.channelId)
-  }
+/** Health checks only read credentials; everything else holds the channel lease. */
+const consume = (message: Message) => {
+  if (message.kind === "health") return health(message.channelId)
+  return withChannelLease(message.channelId, (lease) => {
+    switch (message.kind) {
+      case "publish":
+        return publish(message.publicationId, message.claimToken, lease)
+      case "check":
+        return check(message.publicationId, message.checkCount, lease)
+      case "reconcile":
+        return reconcile(message.publicationId, lease)
+      case "refresh":
+        return refresh(message.channelId, lease)
+    }
+  })
 }
+
+/** A publish whose channel stayed busy goes back to scheduled; no attempt has started for it. */
+const unclaim = (message: Message) =>
+  message.kind === "publish"
+    ? run(
+        "UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, updated_at = ?3 WHERE id = ?1 AND claim_token = ?2 AND state = 'claimed'",
+        message.publicationId, message.claimToken, Date.now(),
+      )
+    : Effect.void
+
+/**
+ * Settles one message on its own: ack as soon as its work commits, retry only
+ * that message if it hits a defect or its channel is busy, and tell open tabs
+ * what changed. It never fails, so one message cannot interrupt the others.
+ */
+const settle = (message: globalThis.Message<Message>) =>
+  Effect.gen(function* () {
+    const body = message.body
+    const outcome = yield* consume(body).pipe(
+      Effect.timeout(MESSAGE_BUDGET_MS),
+      Effect.as("done" as const),
+      Effect.catchTag("ChannelBusy", () => Effect.succeed("busy" as const)),
+      Effect.catchCause((cause) => Effect.sync(() => (console.error("queue message failed", JSON.stringify(body), cause), "retry" as const))),
+    )
+    if (outcome === "done") message.ack()
+    else if (outcome === "retry") message.retry({ delaySeconds: 30 })
+    else if (message.attempts >= MAX_BUSY_ATTEMPTS) {
+      yield* unclaim(body)
+      message.ack()
+    } else message.retry({ delaySeconds: busyDelaySeconds(message.attempts) })
+    if ("publicationId" in body) yield* announce([body.publicationId])
+  }).pipe(Effect.catchCause((cause) => Effect.sync(() => console.error("settling a queue message failed", cause))))
+
+/**
+ * Processes a batch so each publication finishes on its own: channels run
+ * concurrently, one channel's messages run in order, and a slow or failing
+ * channel never holds up the rest.
+ */
+export const consumeBatch = (messages: ReadonlyArray<globalThis.Message<Message>>) =>
+  Effect.forEach(
+    Map.groupBy(messages, (m) => m.body.channelId).values(),
+    (group) => Effect.forEach(group, settle, { discard: true }),
+    { concurrency: "unbounded", discard: true },
+  )

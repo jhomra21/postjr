@@ -1,0 +1,29 @@
+import { CHANNEL_LEASE_MS } from "@j-post/domain/publication"
+import { Data, Effect } from "effect"
+import { ulid } from "ulid"
+import { run } from "../db.ts"
+
+/** Another invocation is working on this channel right now. */
+export class ChannelBusy extends Data.TaggedError("ChannelBusy")<{ readonly channelId: string }> {}
+
+/**
+ * Runs `use` while holding the channel's lease, a row lock in D1 that works
+ * across isolates. Channels publish concurrently; one channel's provider calls
+ * and single-use token refreshes never overlap. The lease is released on
+ * success, failure and interruption.
+ */
+export const withChannelLease = <A, E, R>(channelId: string, use: (token: string) => Effect.Effect<A, E, R>) =>
+  Effect.acquireUseRelease(
+    Effect.gen(function* () {
+      const token = ulid()
+      const now = Date.now()
+      const changed = yield* run(
+        "UPDATE channel SET lock_token = ?2, lock_until = ?3 WHERE id = ?1 AND (lock_until IS NULL OR lock_until < ?4)",
+        channelId, token, now + CHANNEL_LEASE_MS, now,
+      )
+      if (changed === 0) return yield* new ChannelBusy({ channelId })
+      return token
+    }),
+    use,
+    (token) => Effect.asVoid(run("UPDATE channel SET lock_token = NULL, lock_until = NULL WHERE id = ?1 AND lock_token = ?2", channelId, token)),
+  )

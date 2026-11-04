@@ -11,7 +11,7 @@ export const PublicationItem = (props: { publication: Publication }) => {
   const run = (action: () => Promise<unknown>) => action().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
 
   return (
-    <li class="card p-4" data-testid="publication" data-state={p().state}>
+    <li class="card p-4" data-testid="publication" data-state={p().state} data-handle={p().handle}>
       <div class="flex flex-wrap items-center gap-2 text-sm">
         <span class={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${STATE_STYLES[p().state]}`}>{STATE_LABELS[p().state]}</span>
         <span class="font-medium">{p().handle}</span>

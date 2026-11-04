@@ -1,0 +1,32 @@
+/**
+ * Live updates. Failure modes covered:
+ * - the events socket opens without a session, or from another site
+ * - the queue only changes after a reload or navigation
+ */
+import { expect, test } from "@playwright/test"
+import { connectFake, createPost, later, schedule, SIGNED_OUT, tick, unique } from "../support.ts"
+
+test("the events endpoint needs a session, our origin and a WebSocket upgrade", async ({ playwright, request, baseURL }) => {
+  const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+  expect((await anonymous.get("/v1/events", { headers: { upgrade: "websocket" } })).status()).toBe(401)
+  await anonymous.dispose()
+  expect((await request.get("/v1/events", { headers: { upgrade: "websocket", origin: "https://evil.example" } })).status()).toBe(403)
+  expect((await request.get("/v1/events")).status()).toBe(426)
+})
+
+test("the queue shows a publication's result without reloading", async ({ page, request }) => {
+  const handle = unique("live")
+  const channel = await connectFake(request, handle)
+  const post = await createPost(request, "Watch this land")
+  const due = later()
+  await schedule(request, post.id, [channel.id], due)
+  await page.goto("/")
+  const item = page.locator(`[data-testid=publication][data-handle="${handle}"]`)
+  await expect(item).toHaveAttribute("data-state", "scheduled")
+  let navigations = 0
+  page.on("framenavigated", () => navigations++)
+  await tick(request, due)
+  await expect(item).toHaveAttribute("data-state", "published")
+  expect(navigations).toBe(0)
+  await page.screenshot({ path: test.info().outputPath("live-published.png"), fullPage: true })
+})

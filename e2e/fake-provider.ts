@@ -1,7 +1,10 @@
 /**
  * Fake social network for end-to-end runs. Every publish call is appended to
- * RECEIPTS_FILE as one JSON line. POST /__mode { publish, readback, retryInMs }
- * switches behavior. `publish` is one of:
+ * RECEIPTS_FILE as one JSON line.
+ *
+ * POST /__mode { handle?, publish, readback, retryInMs, delayMs, processMs, processResult }
+ * sets the behavior for one handle, or for every handle when `handle` is
+ * omitted (which also clears per-handle settings). `publish` is one of:
  *
  *   ok              publish succeeds
  *   timeout-before  hang without recording a post (the request "never arrived")
@@ -11,12 +14,25 @@
  *   unauthorized    401 on publish and health
  *   error           503
  *
- * `readback` is "ok" or "down" (GET /posts returns 503).
+ * `readback` is "ok" or "down" (GET /posts returns 503). `delayMs` holds every
+ * publish response that long. `processMs` makes POST /posts answer 202 with a
+ * container, like Meta: GET /containers/:id reports IN_PROGRESS until
+ * `processMs` has passed, then FINISHED (or ERROR when processResult is
+ * "error"), and POST /containers/:id/publish creates the post.
  */
 import { appendFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
 
-type Mode = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
+type Publish = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
+
+interface Behavior {
+  readonly publish: Publish
+  readonly readback: "ok" | "down"
+  readonly retryInMs: number
+  readonly delayMs: number
+  readonly processMs: number
+  readonly processResult: "finished" | "error"
+}
 
 interface FakePost {
   readonly id: string
@@ -28,19 +44,38 @@ interface FakePost {
   readonly createdAt: number
 }
 
+interface Container {
+  readonly id: string
+  readonly handle: string
+  readonly text: string
+  readonly images: FakePost["images"]
+  readonly readyAt: number
+  readonly result: Behavior["processResult"]
+  published: boolean
+}
+
 const port = Number(process.env.FAKE_PROVIDER_PORT ?? 4310)
 const receiptsFile = process.env.RECEIPTS_FILE ?? "e2e/results/receipts.jsonl"
 mkdirSync(dirname(receiptsFile), { recursive: true })
 
-let mode: Mode = "ok"
-let readback: "ok" | "down" = "ok"
-let retryInMs = 1000
+const DEFAULT: Behavior = { publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished" }
+let fallback: Behavior = DEFAULT
+const perHandle = new Map<string, Behavior>()
 let posts: Array<FakePost> = []
+const containers = new Map<string, Container>()
 
+const behaviorOf = (handle: string) => perHandle.get(handle) ?? fallback
 const receipt = (entry: Record<string, unknown>) => appendFileSync(receiptsFile, `${JSON.stringify({ receivedAt: Date.now(), ...entry })}\n`)
 const tokenOf = (req: Request) => req.headers.get("authorization")?.replace(/^Bearer /, "") ?? ""
 /** Holds the connection open until the client gives up. */
 const hang = (req: Request) => new Promise<Response>((resolve) => req.signal.addEventListener("abort", () => resolve(new Response(null, { status: 499 }))))
+
+const createPost = (key: string | null, handle: string, text: string, images: FakePost["images"]) => {
+  const id = `fp_${posts.length + 1}`
+  const post: FakePost = { id, url: `http://127.0.0.1:${port}/p/${id}`, key, handle, text, images, createdAt: Date.now() }
+  posts.push(post)
+  return post
+}
 
 const server = Bun.serve({
   hostname: "127.0.0.1",
@@ -52,37 +87,58 @@ const server = Bun.serve({
 
     if (route === "GET /health") return new Response("ok")
     if (route === "POST /__mode") {
-      const body = (await req.json()) as { publish?: Mode; readback?: "ok" | "down"; retryInMs?: number }
-      mode = body.publish ?? "ok"
-      readback = body.readback ?? "ok"
-      retryInMs = body.retryInMs ?? 1000
-      return Response.json({ mode, readback })
+      const { handle, ...rest } = (await req.json()) as Partial<Behavior> & { handle?: string }
+      const behavior = { ...DEFAULT, ...rest }
+      if (handle) perHandle.set(handle, behavior)
+      else {
+        fallback = behavior
+        perHandle.clear()
+      }
+      return Response.json({ handle: handle ?? null, ...behavior })
     }
     if (route === "POST /__reset") {
-      mode = "ok"
-      readback = "ok"
+      fallback = DEFAULT
+      perHandle.clear()
       posts = []
+      containers.clear()
       return Response.json({ ok: true })
     }
     if (route === "GET /__posts") return Response.json({ posts })
 
+    const handle = tokenOf(req)
+    const b = behaviorOf(handle)
+
     if (route === "GET /me") {
-      if (mode === "unauthorized" || !tokenOf(req)) return new Response("unauthorized", { status: 401 })
-      const handle = tokenOf(req)
+      if (b.publish === "unauthorized" || !handle) return new Response("unauthorized", { status: 401 })
       return Response.json({ externalId: `fake:${handle}`, handle, displayName: `Fake ${handle}`, avatarUrl: null })
     }
 
     if (route === "GET /posts") {
-      if (readback === "down") return new Response("down", { status: 503 })
+      if (b.readback === "down") return new Response("down", { status: 503 })
       const key = url.searchParams.get("key")
-      return Response.json({ posts: posts.filter((p) => p.key === key && p.handle === tokenOf(req)) })
+      return Response.json({ posts: posts.filter((p) => p.key === key && p.handle === handle) })
+    }
+
+    const container = url.pathname.match(/^\/containers\/([^/]+)(\/publish)?$/)
+    if (container) {
+      const c = containers.get(container[1]!)
+      if (!c || c.handle !== handle) return Response.json({ error: "not_found" }, { status: 404 })
+      const status = Date.now() < c.readyAt ? "IN_PROGRESS" : c.result === "error" ? "ERROR" : c.published ? "PUBLISHED" : "FINISHED"
+      if (req.method === "GET") return Response.json({ id: c.id, status })
+      if (status !== "FINISHED") return Response.json({ error: "not_ready", message: `Container is ${status}` }, { status: 400 })
+      if (b.delayMs) await Bun.sleep(b.delayMs)
+      c.published = true
+      const post = createPost(req.headers.get("idempotency-key"), handle, c.text, c.images)
+      receipt({ method: req.method, path: url.pathname, idempotencyKey: post.key, handle, mode: b.publish, status: 200, body: { text: c.text, images: c.images } })
+      return Response.json({ id: post.id, url: post.url })
     }
 
     if (route === "POST /posts") {
       const body = (await req.json()) as { text: string; images: FakePost["images"] }
       const key = req.headers.get("idempotency-key")
-      const record = (status: number) => receipt({ method: req.method, path: url.pathname, idempotencyKey: key, handle: tokenOf(req), mode, status, body })
-      switch (mode) {
+      const record = (status: number) => receipt({ method: req.method, path: url.pathname, idempotencyKey: key, handle, mode: b.publish, status, body })
+      if (b.delayMs) await Bun.sleep(b.delayMs)
+      switch (b.publish) {
         case "timeout-before":
           record(0)
           return hang(req)
@@ -90,7 +146,7 @@ const server = Bun.serve({
           record(429)
           return new Response(JSON.stringify({ error: "rate_limited", message: "Slow down" }), {
             status: 429,
-            headers: { "x-ratelimit-reset": String(Date.now() + retryInMs) },
+            headers: { "x-ratelimit-reset": String(Date.now() + b.retryInMs) },
           })
         case "reject":
           record(400)
@@ -102,11 +158,15 @@ const server = Bun.serve({
           record(503)
           return new Response("unavailable", { status: 503 })
       }
-      const id = `fp_${posts.length + 1}`
-      const post: FakePost = { id, url: `http://127.0.0.1:${port}/p/${id}`, key, handle: tokenOf(req), text: body.text, images: body.images, createdAt: Date.now() }
-      posts.push(post)
+      if (b.processMs > 0) {
+        const id = `fc_${containers.size + 1}`
+        containers.set(id, { id, handle, text: body.text, images: body.images, readyAt: Date.now() + b.processMs, result: b.processResult, published: false })
+        record(202)
+        return Response.json({ containerId: id }, { status: 202 })
+      }
+      const post = createPost(key, handle, body.text, body.images)
       record(200)
-      if (mode === "timeout-after") return hang(req)
+      if (b.publish === "timeout-after") return hang(req)
       return Response.json({ id: post.id, url: post.url })
     }
 

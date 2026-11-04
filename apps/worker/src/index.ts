@@ -1,16 +1,35 @@
 import { Effect } from "effect"
-import { auth } from "./caller.ts"
+import { auth, resolveCaller } from "./caller.ts"
+import { env } from "./env.ts"
 import { apiHandler } from "./http.ts"
 import { handleMcp } from "./mcp.ts"
-import { consume } from "./publisher/consume.ts"
+import { consumeBatch } from "./publisher/consume.ts"
 import { tick } from "./publisher/cron.ts"
 import type { Message } from "./publisher/messages.ts"
+
+export { WorkspaceEvents } from "./events.ts"
+
+/**
+ * Live publication updates. The Worker checks the caller, then hands the
+ * WebSocket to the workspace's events object. Browsers always send Origin;
+ * requiring our own stops another site from opening a socket with the
+ * owner's cookie.
+ */
+const events = async (request: Request) => {
+  if (request.headers.get("upgrade") !== "websocket") return new Response("Expected a WebSocket upgrade", { status: 426 })
+  const origin = request.headers.get("origin")
+  if (origin && origin !== new URL(env.APP_URL).origin) return new Response("Forbidden origin", { status: 403 })
+  const caller = await Effect.runPromise(resolveCaller(request.headers))
+  if (!caller) return new Response("Sign in first.", { status: 401 })
+  return env.EVENTS.getByName(caller.workspaceId).fetch(request)
+}
 
 export default {
   /** Only /api/auth/*, /v1/* and /mcp reach the Worker; static assets serve everything else. */
   fetch(request: Request): Promise<Response> | Response {
     const { pathname } = new URL(request.url)
     if (pathname.startsWith("/api/auth/")) return auth.handler(request)
+    if (pathname === "/v1/events") return events(request)
     if (pathname.startsWith("/v1/")) return apiHandler.handler(request)
     if (pathname === "/mcp") return handleMcp(request)
     return new Response("Not found", { status: 404 })
@@ -20,16 +39,8 @@ export default {
     await Effect.runPromise(tick(controller.scheduledTime))
   },
 
-  /** One message at a time (max_concurrency 1), so provider calls and token refreshes never overlap. */
+  /** Each message settles on its own; see consumeBatch. */
   async queue(batch: MessageBatch<Message>): Promise<void> {
-    for (const message of batch.messages) {
-      try {
-        await Effect.runPromise(consume(message.body))
-        message.ack()
-      } catch (error) {
-        console.error("queue message failed", message.body, error)
-        message.retry()
-      }
-    }
+    await Effect.runPromise(consumeBatch(batch.messages))
   },
 }

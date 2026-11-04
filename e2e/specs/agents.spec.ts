@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
-import { connectFake, fakePosts, SIGNED_OUT, unique, untilState } from "../support.ts"
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
+import { connectFake, fakeFor, fakePosts, SIGNED_OUT, unique, untilState } from "../support.ts"
 
 test("an API key works from a client with no session, until it is revoked", async ({ page, request, playwright, baseURL }) => {
   const handle = unique("key")
@@ -25,48 +26,66 @@ test("an API key works from a client with no session, until it is revoked", asyn
   await script.dispose()
 })
 
-test("an MCP client lists tools, drafts and schedules a post, and reads its status", async ({ request, playwright, baseURL }) => {
-  const handle = unique("mcp")
-  const channel = await connectFake(request, handle)
-  const created = (await (await request.post("/v1/api-keys", { data: { name: "mcp" } })).json()) as { key: string }
-  const mcp = await playwright.request.newContext({
-    baseURL,
-    storageState: SIGNED_OUT,
-    extraHTTPHeaders: { authorization: `Bearer ${created.key}`, accept: "application/json, text/event-stream" },
+/**
+ * MCP through Cloudflare's official handler, driven by the official client.
+ * Failure modes covered: the client rejects our tool list, a newer client
+ * cannot negotiate, bad arguments crash instead of returning an error, a
+ * browser cookie or another site's origin reaches the tools.
+ */
+for (const mode of ["legacy", "auto"] as const) {
+  test(`the official MCP client (${mode} negotiation) drafts, schedules and follows posts`, async ({ request, baseURL }) => {
+    const handles = [unique("mcpa"), unique("mcpb"), unique("mcpc")]
+    const channels = await Promise.all(handles.map((h) => connectFake(request, h)))
+    await Promise.all(handles.map((h, i) => fakeFor(request, h, { delayMs: 300 + i * 700 })))
+    const created = (await (await request.post("/v1/api-keys", { data: { name: `mcp ${mode}` } })).json()) as { key: string }
+    const client = new Client({ name: "e2e", version: "1" }, { versionNegotiation: { mode } } as never)
+    await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${created.key}` } } }))
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const result = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: Array<{ text: string }> }
+      return { isError: Boolean(result.isError), value: result.isError ? result.content[0]!.text : JSON.parse(result.content[0]!.text) }
+    }
+
+    const { tools } = await client.listTools()
+    expect(tools.map((t) => t.name).sort()).toEqual(["cancel_post", "create_post", "get_publication", "list_channels", "list_publications", "schedule_post"])
+    expect((await call("list_channels", {})).value.map((c: { id: string }) => c.id)).toEqual(expect.arrayContaining(channels.map((c) => c.id)))
+
+    const post = (await call("create_post", { body: `Drafted by an agent (${mode})` })).value
+    const scheduled = (await call("schedule_post", { postId: post.id, channelIds: channels.map((c) => c.id) })).value
+    // Each publication can be followed on its own; the fastest finishes first.
+    const finishedOrder: Array<string> = []
+    await expect
+      .poll(
+        async () => {
+          for (const p of scheduled.publications as Array<{ id: string; handle: string }>) {
+            if (finishedOrder.includes(p.handle)) continue
+            if ((await call("get_publication", { id: p.id })).value.state === "published") finishedOrder.push(p.handle)
+          }
+          return finishedOrder.length
+        },
+        { timeout: 20_000, intervals: [200] },
+      )
+      .toBe(3)
+    expect(finishedOrder[0]).toBe(handles[0])
+    for (const h of handles) expect(await fakePosts(request, h)).toHaveLength(1)
+
+    expect((await call("schedule_post", { postId: post.id })).isError).toBe(true)
+    expect((await call("schedule_post", { postId: post.id, channelIds: [channels[0]!.id], at: "not a time" })).value).toContain("Cannot read the time")
+    await client.close()
   })
-  let id = 0
-  const rpc = async (method: string, params?: unknown) => {
-    const response = await mcp.post("/mcp", { data: { jsonrpc: "2.0", id: ++id, method, params } })
-    expect(response.ok(), await response.text()).toBe(true)
-    return ((await response.json()) as { result: any }).result
-  }
-  const call = async (name: string, args: unknown) => {
-    const result = await rpc("tools/call", { name, arguments: args })
-    expect(result.isError, result.content[0].text).toBe(false)
-    return JSON.parse(result.content[0].text)
-  }
+}
 
-  const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } })
-  expect(init.protocolVersion).toBe("2025-06-18")
-  expect((await mcp.post("/mcp", { data: { jsonrpc: "2.0", method: "notifications/initialized" } })).status()).toBe(202)
-  const { tools } = await rpc("tools/list")
-  expect(tools.map((t: { name: string }) => t.name)).toEqual(
-    expect.arrayContaining(["list_channels", "create_post", "schedule_post", "list_publications", "get_publication", "cancel_post"]),
-  )
-  expect(tools.find((t: { name: string }) => t.name === "create_post").inputSchema.properties.body).toBeDefined()
-
-  const channels = await call("list_channels", {})
-  expect(channels.some((c: { id: string }) => c.id === channel.id)).toBe(true)
-  const post = await call("create_post", { body: "Drafted by an agent" })
-  const scheduled = await call("schedule_post", { postId: post.id, channelIds: [channel.id] })
-  const publicationId = scheduled.publications[0].id
-  await expect.poll(async () => (await call("get_publication", { id: publicationId })).state).toBe("published")
-  expect((await fakePosts(request, handle)).map((p) => p.text)).toEqual(["Drafted by an agent"])
-
-  const bad = await rpc("tools/call", { name: "schedule_post", arguments: { postId: post.id } })
-  expect(bad.isError).toBe(true)
+test("the MCP endpoint refuses cookies, other sites and anonymous callers", async ({ request, playwright, baseURL }) => {
+  const created = (await (await request.post("/v1/api-keys", { data: { name: "mcp guard" } })).json()) as { key: string }
+  const initialize = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } } }
+  const headers = { accept: "application/json, text/event-stream", "content-type": "application/json" }
+  // The owner's session cookie is not enough.
+  expect((await request.post("/mcp", { data: initialize, headers })).status()).toBe(401)
+  const keyed = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { authorization: `Bearer ${created.key}` } })
+  expect((await keyed.post("/mcp", { data: initialize, headers: { ...headers, origin: "https://evil.example" } })).status()).toBe(403)
+  const ok = await keyed.post("/mcp", { data: initialize, headers })
+  expect(ok.status()).toBe(200)
+  await keyed.dispose()
   const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
-  expect((await anonymous.post("/mcp", { data: { jsonrpc: "2.0", id: 1, method: "tools/list" } })).status()).toBe(401)
+  expect((await anonymous.post("/mcp", { data: initialize, headers })).status()).toBe(401)
   await anonymous.dispose()
-  await mcp.dispose()
 })

@@ -18,6 +18,39 @@ export const fakePosts = async (request: APIRequestContext, handle: string) =>
     (p) => p.handle === handle,
   )
 
+export interface FakeBehavior {
+  readonly publish?: PublishMode
+  readonly readback?: "ok" | "down"
+  readonly retryInMs?: number
+  /** Hold each publish response this long. */
+  readonly delayMs?: number
+  /** Answer 202 with a container that finishes after this long. */
+  readonly processMs?: number
+  readonly processResult?: "finished" | "error"
+}
+
+/** Sets the fake network's behavior for one handle only. */
+export const fakeFor = async (request: APIRequestContext, handle: string, behavior: FakeBehavior) =>
+  expect((await request.post(`${FAKE}/__mode`, { data: { handle, ...behavior } })).ok()).toBe(true)
+
+export interface Receipt {
+  readonly receivedAt: number
+  readonly path: string
+  readonly status: number
+  readonly handle: string
+  readonly idempotencyKey: string | null
+}
+
+/** Publish calls the fake network recorded for these handles. */
+export const receiptsFor = (handles: ReadonlyArray<string>): Array<Receipt> => {
+  const wanted = new Set(handles)
+  return readFileSync(`${import.meta.dirname}/results/receipts.jsonl`, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as Receipt)
+    .filter((r) => wanted.has(r.handle))
+}
+
 /** Fires the Worker's cron handler as if it ran at `time`. */
 export const tick = async (request: APIRequestContext, time: number) =>
   expect((await request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent("* * * * *")}&time=${time}`)).ok()).toBe(true)
@@ -38,7 +71,7 @@ export const createPost = async (request: APIRequestContext, body: string, media
 export const schedule = async (request: APIRequestContext, postId: string, channelIds: Array<string>, dueAt?: number) => {
   const response = await request.post(`/v1/posts/${postId}/schedule`, { data: { channelIds, dueAt } })
   expect(response.ok(), await response.text()).toBe(true)
-  return (await response.json()) as { publications: Array<{ id: string; state: string; dueAt: number }> }
+  return (await response.json()) as { publications: Array<{ id: string; channelId: string; state: string; dueAt: number }> }
 }
 
 export interface PublicationView {
@@ -55,8 +88,8 @@ export interface PublicationView {
 export const publication = async (request: APIRequestContext, id: string) =>
   (await (await request.get(`/v1/publications/${id}`)).json()) as PublicationView
 
-export const untilState = async (request: APIRequestContext, id: string, states: Array<string>) => {
-  await expect.poll(async () => (await publication(request, id)).state, { timeout: 20_000 }).toMatch(new RegExp(`^(${states.join("|")})$`))
+export const untilState = async (request: APIRequestContext, id: string, states: Array<string>, timeout = 20_000) => {
+  await expect.poll(async () => (await publication(request, id)).state, { timeout }).toMatch(new RegExp(`^(${states.join("|")})$`))
   return publication(request, id)
 }
 

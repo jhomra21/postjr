@@ -1,11 +1,14 @@
 import { MASTODON_DEFAULTS, type MastodonInstanceLimits } from "@j-post/domain/networks"
 import { Effect } from "effect"
-import { ABSENT, type Adapter, Ambiguous, type Credentials, found, healthy, type Image, type Profile, Rejected, unhealthy, unknown } from "./adapter.ts"
+import { ABSENT, type Adapter, Ambiguous, type Credentials, done, found, healthy, type Image, type Profile, Rejected, unhealthy, unknown, wait } from "./adapter.ts"
 import { failure, json, send } from "./http.ts"
 
 const MASTODON_SCOPES = "read:accounts read:statuses write:statuses write:media"
 /** Mastodon keeps an Idempotency-Key for one hour; replay only well inside that window. */
 const REPLAY_WINDOW_MS = 55 * 60 * 1000
+/** Media still processing (HTTP 202) is checked again after this long, for at most MEDIA_GIVE_UP_MS. */
+const MEDIA_CHECK_MS = 3000
+const MEDIA_GIVE_UP_MS = 10 * 60 * 1000
 
 interface MastoCredentials {
   readonly domain: string
@@ -129,16 +132,19 @@ const uploadImage = (c: MastoCredentials, image: Image) =>
     const response = yield* send(`https://${c.domain}/api/v2/media`, { method: "POST", headers: auth(c), body: form })
     if (!response.ok && response.status !== 202) return yield* failure(response, retryAt)
     const media = yield* json<{ id: string }>(response)
-    // 202 means the server is still processing. Mastodon offers no callback, so
-    // wait for it: one check per second, at most ten. Images rarely take any.
-    for (let i = 0; response.status === 202 && i < 10; i++) {
-      yield* Effect.sleep("1 second")
-      const check = yield* send(`https://${c.domain}/api/v1/media/${media.id}`, { headers: auth(c) })
-      if (check.status === 200) break
-      if (check.status !== 206) return yield* failure(check, retryAt)
-    }
     return media.id
   })
+
+/** 200 means the attachment is ready, 206 that the server is still processing it. */
+const mediaReady = (c: MastoCredentials, id: string) =>
+  Effect.gen(function* () {
+    const check = yield* send(`https://${c.domain}/api/v1/media/${id}`, { headers: auth(c) })
+    if (check.status === 200) return true
+    if (check.status === 206) return false
+    return yield* failure(check, retryAt)
+  })
+
+const waitForMedia = (ref: string) => wait({ ref, phase: "media", checkAfterMs: MEDIA_CHECK_MS, giveUpAt: Date.now() + MEDIA_GIVE_UP_MS })
 
 const postStatus = (c: MastoCredentials, text: string, mediaIds: ReadonlyArray<string>, idempotencyKey: string) =>
   Effect.gen(function* () {
@@ -150,6 +156,15 @@ const postStatus = (c: MastoCredentials, text: string, mediaIds: ReadonlyArray<s
     if (!response.ok) return yield* failure(response, retryAt)
     const status = yield* json<{ id: string; url: string }>(response)
     return { externalId: status.id, url: status.url }
+  })
+
+/** Posts the status once every attachment is ready; otherwise asks to be resumed. */
+const postWhenReady = (c: MastoCredentials, text: string, ref: string, idempotencyKey: string) =>
+  Effect.gen(function* () {
+    const { mediaIds } = JSON.parse(ref) as { mediaIds: Array<string> }
+    const ready = yield* Effect.forEach(mediaIds, (id) => mediaReady(c, id), { concurrency: "unbounded" })
+    if (!ready.every(Boolean)) return waitForMedia(ref)
+    return done(yield* postStatus(c, text, mediaIds, idempotencyKey))
   })
 
 const plain = (html: string) =>
@@ -173,9 +188,12 @@ export const mastodonAdapter: Adapter = {
       const c = creds(input.credentials)
       const mediaIds = yield* Effect.forEach(input.images, (image) => uploadImage(c, image))
       // Saved even when empty: a stored ref means the status request may have been sent.
-      yield* input.saveProviderRef(JSON.stringify({ mediaIds }))
-      return yield* postStatus(c, input.text, mediaIds, input.idempotencyKey)
+      const ref = JSON.stringify({ mediaIds })
+      yield* input.saveProviderRef(ref)
+      return mediaIds.length === 0 ? done(yield* postStatus(c, input.text, mediaIds, input.idempotencyKey)) : yield* postWhenReady(c, input.text, ref, input.idempotencyKey)
     }),
+
+  resume: (input) => postWhenReady(creds(input.credentials), input.text, input.ref, input.idempotencyKey),
 
   /**
    * Inside the replay window, re-sending with the same Idempotency-Key returns

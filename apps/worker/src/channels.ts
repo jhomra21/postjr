@@ -71,13 +71,18 @@ const scope = (row: Pick<ChannelRow, "workspace_id" | "id">) => [row.workspace_i
 export const credentialsOf = (row: ChannelRow) =>
   Effect.map(decrypt(row.credentials_ct, scope(row)), (json) => JSON.parse(json) as Credentials)
 
-export const saveCredentials = (row: Pick<ChannelRow, "workspace_id" | "id">, stored: StoredCredentials) =>
+/**
+ * Stores refreshed credentials, fenced on the channel lease: a holder whose
+ * lease ran out must not overwrite a newer single-use refresh token.
+ */
+export const saveCredentials = (row: Pick<ChannelRow, "workspace_id" | "id">, stored: StoredCredentials, lease: string) =>
   Effect.gen(function* () {
     const ct = yield* encrypt(JSON.stringify(stored.data), scope(row))
-    yield* run(
-      "UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = 'active', last_error = NULL, updated_at = ?3 WHERE id = ?4",
-      ct, stored.accessExpiresAt, Date.now(), row.id,
+    const changed = yield* run(
+      "UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = 'active', last_error = NULL, updated_at = ?3 WHERE id = ?4 AND lock_token = ?5",
+      ct, stored.accessExpiresAt, Date.now(), row.id, lease,
     )
+    if (changed === 0) return yield* Effect.die(new Error(`Lost the lease on channel ${row.id} while saving refreshed credentials`))
   })
 
 export const markChannel = (id: string, status: Channel["status"], error: string | null) =>

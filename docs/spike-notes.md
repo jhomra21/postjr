@@ -42,7 +42,17 @@ wrangler is not used. One stack file serves dev, e2e and deploy.
 
 ## MCP
 
-The official SDK pulls in ajv, which compiles validators with `new Function`; Workers forbid that. The stateless Streamable HTTP server in `apps/worker/src/mcp.ts` is about 150 lines and uses Effect Schema both to validate tool input and to generate the tools' JSON Schema.
+The first version hand-wrote the protocol, on the assumption that the official SDK's ajv validator (which compiles code with `new Function`) could not run on Workers. That was wrong for the current SDK: `@modelcontextprotocol/server` 2.4.0 picks a validator built on `@cfworker/json-schema` under the `workerd` export condition, which generates no code. The hand-written server also broke the official v2 client: Effect turns `Schema.Struct({})` into `{"not":{"type":"null"}}`, which the client rejects, and it had no `server/discover`.
+
+`apps/worker/src/mcp.ts` now uses Cloudflare's `createMcpHandler` from `agents/mcp/server` (agents 0.33.0), stateless with no Durable Object. The caller resolved from the API key reaches tools as `authInfo.extra.caller`. Effect Schemas work as tool inputs through `Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(schema))`. The bundle grows by about 62 KB gzipped.
+
+## Concurrency and live updates
+
+- Effect 4.1.2 has no keyed semaphore; `PartitionedSemaphore` shares permits fairly across keys and does not serialize one key. An in-memory semaphore covers one isolate only. A lease row in D1 is the cross-isolate lock.
+- The local queue broker dispatches one batch at a time; production Queues runs batches concurrently. Specs keep their assertions within what one local batch can show.
+- A Durable Object with hibernating WebSockets delivered an RPC notify from the queue consumer to open sockets in 1 to 3 ms locally, kept sockets across hibernation, and answered pings without waking. Server-Sent Events also worked but keep the object awake.
+- `alchemy dev` leaves `workerd` running when it is stopped with SIGTERM or SIGINT. The e2e start script stops the whole process tree.
+- Better Auth rate-limits email sign-in to 3 attempts per 10 seconds, so repeating the sign-in spec quickly returns 429. That is the limiter working.
 
 ## Not checked yet
 

@@ -5,6 +5,7 @@ import {
   type Adapter,
   Ambiguous,
   type Credentials,
+  done,
   found,
   healthy,
   type Image,
@@ -173,7 +174,7 @@ export const blueskyAdapter: Adapter = {
           body: JSON.stringify({ repo: c.did, collection: COLLECTION, rkey, record }),
         })
         if (!response.ok) return yield* failure(response, retryAt)
-        return { externalId: `at://${c.did}/${COLLECTION}/${rkey}`, url: postUrl(c, rkey) }
+        return done({ externalId: `at://${c.did}/${COLLECTION}/${rkey}`, url: postUrl(c, rkey) })
       }),
     ),
 

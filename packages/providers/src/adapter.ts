@@ -52,6 +52,34 @@ export interface Published {
   readonly url: string
 }
 
+/**
+ * The provider accepted the work but finishes it later (Meta containers,
+ * Mastodon media processing, video jobs). The publisher stores `ref`, frees
+ * the worker, and calls `resume` after `checkAfterMs`. No adapter sleeps.
+ */
+export interface Wait {
+  readonly _tag: "Wait"
+  readonly ref: string
+  /** "media": nothing is public yet. "post": the provider has committed the post. */
+  readonly phase: "media" | "post"
+  readonly checkAfterMs: number
+  /** Absolute time after which the publisher stops checking. Only the first Wait of an attempt sets it. */
+  readonly giveUpAt: number
+}
+
+export type Step = { readonly _tag: "Done"; readonly published: Published } | Wait
+
+export const done = (published: Published): Step => ({ _tag: "Done", published })
+export const wait = (w: Omit<Wait, "_tag">): Step => ({ _tag: "Wait", ...w })
+
+export interface ResumeInput {
+  readonly text: string
+  readonly credentials: Credentials
+  readonly idempotencyKey: string
+  /** The ref from the last Wait. */
+  readonly ref: string
+}
+
 /** The provider refused the post; retrying the same request will not help. */
 export class Rejected extends Data.TaggedError("Rejected")<{ readonly code: string; readonly message: string; readonly status?: number }> {}
 /** The provider asked us to slow down. Nothing was published. */
@@ -78,7 +106,9 @@ export const unhealthy = (reason: string): HealthResult => ({ ok: false, reason 
 
 export interface Adapter {
   readonly network: Network
-  readonly publish: (input: PublishInput) => Effect.Effect<Published, PublishError>
+  readonly publish: (input: PublishInput) => Effect.Effect<Step, PublishError>
+  /** Asks the provider once whether the waiting work finished, and makes the final call if it did. Required when publish can Wait. */
+  readonly resume?: (input: ResumeInput) => Effect.Effect<Step, PublishError>
   readonly reconcile: (input: ReconcileInput) => Effect.Effect<Reconciled>
   readonly refresh?: (credentials: Credentials) => Effect.Effect<StoredCredentials, Unauthorized | Ambiguous>
   readonly health: (credentials: Credentials) => Effect.Effect<HealthResult>

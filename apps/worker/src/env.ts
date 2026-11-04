@@ -1,4 +1,5 @@
 import { env as bindings } from "cloudflare:workers"
+import type { WorkspaceEvents } from "./events.ts"
 import type { Message } from "./publisher/messages.ts"
 
 export interface Env {
@@ -6,6 +7,7 @@ export interface Env {
   readonly MEDIA: R2Bucket
   readonly PUBLISH_QUEUE: Queue<Message>
   readonly IMAGES: ImagesBinding
+  readonly EVENTS: DurableObjectNamespace<WorkspaceEvents>
   /** Public origin of this instance, e.g. http://localhost:1337. Better Auth and OAuth callbacks use it. */
   readonly APP_URL: string
   readonly BETTER_AUTH_SECRET: string

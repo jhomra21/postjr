@@ -22,11 +22,13 @@ const Section = (props: { title: string; items: ReadonlyArray<Publication> }) =>
 )
 
 export const Queue = () => {
-  const upcoming = createMemo(() => getPublications("scheduled,claimed,publishing"))
+  const upcoming = createMemo(() => getPublications("scheduled,claimed,publishing,processing"))
+  const recent = createMemo(() => getPublications("published"))
   const review = createMemo(() => getPublications("unconfirmed"))
   const failed = createMemo(() => getPublications("failed"))
-  // Revisit after a tab regains focus; the queue does not poll.
-  const empty = () => upcoming().length === 0 && review().length === 0 && failed().length === 0
+  /** Published in the last hour, so a batch's results stay visible as each one finishes. */
+  const justPublished = () => recent().filter((p) => p.updatedAt > Date.now() - 60 * 60_000)
+  const empty = () => upcoming().length === 0 && review().length === 0 && failed().length === 0 && justPublished().length === 0
 
   return (
     <div class="space-y-8">
@@ -38,6 +40,7 @@ export const Queue = () => {
         <Section title="Needs review" items={review()} />
         <Section title="Failed" items={failed().slice(0, 10)} />
         <For each={byDay(upcoming())}>{(group) => <Section title={formatDay(group[0]!.dueAt)} items={group} />}</For>
+        <Section title="Published in the last hour" items={justPublished()} />
       </Show>
     </div>
   )

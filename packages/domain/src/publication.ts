@@ -1,11 +1,19 @@
-export const PublicationStates = ["scheduled", "claimed", "publishing", "published", "failed", "unconfirmed", "cancelled"] as const
+export const PublicationStates = ["scheduled", "claimed", "publishing", "processing", "published", "failed", "unconfirmed", "cancelled"] as const
 export type PublicationState = (typeof PublicationStates)[number]
 
 /** States that still hold the post/channel slot (see the publication_live index). */
-export const LiveStates: ReadonlySet<PublicationState> = new Set(["scheduled", "claimed", "publishing", "unconfirmed"])
+export const LiveStates: ReadonlySet<PublicationState> = new Set(["scheduled", "claimed", "publishing", "processing", "unconfirmed"])
 
-/** How long a claim or an in-flight attempt owns its row. Matches the queue consumer's 15-minute wall clock. */
-export const LEASE_MS = 15 * 60 * 1000
+/**
+ * How long a claim or an in-flight attempt owns its row. A queue message gives
+ * up after MESSAGE_BUDGET_MS, so a live consumer never outlasts its lease; a
+ * row whose lease ran out was abandoned and the sweep takes it back.
+ */
+export const LEASE_MS = 5 * 60 * 1000
+/** Upper bound on one queue message's work, provider calls included. */
+export const MESSAGE_BUDGET_MS = 90_000
+/** How long a channel lease lasts. Longer than MESSAGE_BUDGET_MS. */
+export const CHANNEL_LEASE_MS = 120_000
 export const MAX_ATTEMPTS = 5
 
 /** Retry delay after `attempt` failed attempts: 30 s doubling to 30 min, ±20% jitter. `random` is in [0, 1). */

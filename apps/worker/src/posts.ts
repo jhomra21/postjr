@@ -32,6 +32,9 @@ export interface PublicationRow {
   readonly claim_token: string | null
   readonly lease_until: number | null
   readonly attempt_count: number
+  readonly check_count: number
+  readonly give_up_at: number | null
+  readonly processing_phase: "media" | "post" | null
   readonly external_id: string | null
   readonly external_url: string | null
   readonly error_code: string | null

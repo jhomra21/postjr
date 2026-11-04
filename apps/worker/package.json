@@ -7,7 +7,11 @@
     "@j-post/providers": "workspace:*",
     "better-auth": "catalog:",
     "effect": "catalog:",
-    "ulid": "catalog:"
+    "ulid": "catalog:",
+    "agents": "catalog:",
+    "@modelcontextprotocol/server": "catalog:",
+    "@modelcontextprotocol/client": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",

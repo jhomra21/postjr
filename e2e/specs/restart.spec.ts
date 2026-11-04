@@ -1,5 +1,5 @@
 import { type APIRequestContext, expect, test } from "@playwright/test"
-import { type ChildProcess, spawn } from "node:child_process"
+import { type ChildProcess, execFileSync, spawn } from "node:child_process"
 import { rmSync } from "node:fs"
 import { connectFake, createPost, fake, fakePosts, OWNER, publication, schedule, SIGNED_OUT, stackReady, startsLogged, tick, unique, untilState } from "../support.ts"
 
@@ -21,10 +21,30 @@ const start = async (keep: boolean) => {
   await stackReady(".state-restart", before + 1)
   return child
 }
-const kill = (child: ChildProcess) => process.kill(-child.pid!, "SIGKILL")
+/** Every process under `pid`, deepest first. workerd runs in its own process group, so a group kill misses it. */
+const tree = (pid: number): Array<number> => {
+  const children = (() => {
+    try {
+      return execFileSync("pgrep", ["-P", String(pid)], { encoding: "utf8" }).split("\n").filter(Boolean).map(Number)
+    } catch {
+      return []
+    }
+  })()
+  return [...children.flatMap(tree), pid]
+}
+/** Simulates a crash: SIGKILL for the instance and everything it started. */
+const kill = (child: ChildProcess) => {
+  for (const pid of tree(child.pid!)) {
+    try {
+      process.kill(pid, "SIGKILL")
+    } catch {
+      // Already gone.
+    }
+  }
+}
 
 test("an attempt cut off by a restart is reconciled, then published once", async ({ playwright, request }) => {
-  test.setTimeout(300_000)
+  test.setTimeout(420_000)
   let worker = await start(false)
   const api: APIRequestContext = await playwright.request.newContext({ baseURL: BASE, storageState: SIGNED_OUT })
   try {
@@ -44,10 +64,13 @@ test("an attempt cut off by a restart is reconciled, then published once", async
 
     worker = await start(true)
     expect((await publication(api, id)).state).toBe("publishing")
-    // After the 15-minute lease the sweep marks it unconfirmed and reconciles:
-    // the provider has no post, so it is scheduled again.
+    // After the publication's lease the sweep marks it unconfirmed and queues a
+    // reconcile. The killed instance also left its channel lease behind, which
+    // expires on the real clock, so the reconcile waits for it (up to about
+    // two minutes) before finding no post and scheduling a retry.
     await tick(api, Date.now() + 16 * 60_000)
-    const retry = await untilState(api, id, ["scheduled"])
+    const retry = await untilState(api, id, ["scheduled"], 200_000)
+    // The cut-off attempt never recorded an outcome: the worker died mid-call.
     expect(retry.attempts.map((a) => a.outcome)).toEqual([null])
     await fake(request, "ok")
     await tick(api, retry.dueAt + 1000)

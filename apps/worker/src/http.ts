@@ -6,6 +6,7 @@ import {
   CurrentWorkspace,
   Invalid,
   NotFound,
+  type Post,
   TooLarge,
   Unauthorized,
 } from "@j-post/domain/api"
@@ -21,6 +22,7 @@ import { checkChannel, getChannel, listChannels, registry, toChannel, upsertChan
 import { decrypt, encrypt, randomToken, sha256Hex } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
+import { announce } from "./events.ts"
 import { MAX_UPLOAD_BYTES, storeUpload, type AssetRow } from "./media.ts"
 import { cancelPost, createPost, getPost, listPosts, PUBLICATION_SELECT, schedulePost, toPublication, updatePost, type PublicationRow } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
@@ -255,16 +257,19 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
 
 // ---------------------------------------------------------------- posts and publications
 
+/** Tells open tabs about the post's publications after a change. */
+const announced = <E, R>(effect: Effect.Effect<Post, E, R>) => Effect.tap(effect, (post) => announce(post.publications.map((p) => p.id)))
+
 const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
   h
     .handle("list", ({ query }) => inWorkspace((workspaceId) => listPosts(workspaceId, query.limit, query.offset)))
     .handle("create", ({ payload }) => inWorkspace((workspaceId) => createPost(workspaceId, payload)))
     .handle("get", ({ params }) => inWorkspace((workspaceId) => getPost(workspaceId, params.id)))
-    .handle("update", ({ params, payload }) => inWorkspace((workspaceId) => updatePost(workspaceId, params.id, payload)))
+    .handle("update", ({ params, payload }) => inWorkspace((workspaceId) => announced(updatePost(workspaceId, params.id, payload))))
     .handle("schedule", ({ params, payload }) =>
-      inWorkspace((workspaceId) => schedulePost(workspaceId, params.id, payload.channelIds, payload.dueAt)),
+      inWorkspace((workspaceId) => announced(schedulePost(workspaceId, params.id, payload.channelIds, payload.dueAt))),
     )
-    .handle("cancel", ({ params }) => inWorkspace((workspaceId) => cancelPost(workspaceId, params.id))),
+    .handle("cancel", ({ params }) => inWorkspace((workspaceId) => announced(cancelPost(workspaceId, params.id)))),
 )
 
 const publicationDetail = (workspaceId: string, id: string) =>
@@ -331,6 +336,7 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
           return yield* new Conflict({ message: "Only a publication that needs review can be resolved." })
         }
         if ("retry" in payload) yield* claim(now, [params.id])
+        else yield* announce([params.id])
         return yield* publicationDetail(workspaceId, params.id)
       }),
     ),

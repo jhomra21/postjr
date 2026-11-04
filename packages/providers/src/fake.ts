@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { ABSENT, type Adapter, type Credentials, found, healthy, type Profile, unhealthy, unknown } from "./adapter.ts"
+import { ABSENT, type Adapter, type Credentials, done, found, healthy, type Profile, Rejected, unhealthy, unknown, wait } from "./adapter.ts"
 import { failure, json, send } from "./http.ts"
 
 /**
@@ -12,6 +12,8 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
     "content-type": "application/json",
   })
   const retryAt = (r: Response) => Number(r.headers.get("x-ratelimit-reset")) || null
+  /** Containers are checked every second for up to a minute, like a faster Meta. */
+  const waitFor = (ref: string) => wait({ ref, phase: "media", checkAfterMs: 1000, giveUpAt: Date.now() + 60_000 })
 
   return {
     network: "fake",
@@ -31,8 +33,30 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
           timeoutMs,
         )
         if (!response.ok) return yield* failure(response, retryAt)
+        if (response.status === 202) {
+          const { containerId } = yield* json<{ containerId: string }>(response)
+          yield* input.saveProviderRef(containerId)
+          return waitFor(containerId)
+        }
         const post = yield* json<{ id: string; url: string }>(response)
-        return { externalId: post.id, url: post.url }
+        return done({ externalId: post.id, url: post.url })
+      }),
+
+    resume: (input) =>
+      Effect.gen(function* () {
+        const check = yield* send(`${baseUrl}/containers/${input.ref}`, { headers: headers(input.credentials) }, timeoutMs)
+        if (!check.ok) return yield* failure(check, retryAt)
+        const { status } = yield* json<{ status: string }>(check)
+        if (status === "IN_PROGRESS") return waitFor(input.ref)
+        if (status === "ERROR") return yield* new Rejected({ code: "processing_failed", message: "The fake network could not process the media." })
+        const response = yield* send(
+          `${baseUrl}/containers/${input.ref}/publish`,
+          { method: "POST", headers: { ...headers(input.credentials), "idempotency-key": input.idempotencyKey } },
+          timeoutMs,
+        )
+        if (!response.ok) return yield* failure(response, retryAt)
+        const post = yield* json<{ id: string; url: string }>(response)
+        return done({ externalId: post.id, url: post.url })
       }),
 
     reconcile: (input) =>
