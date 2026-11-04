@@ -52,3 +52,20 @@ test("a network that never finishes processing is given up on", async ({ request
   expect(await fakePosts(request, handle)).toHaveLength(0)
   expect((await publication(request, id)).attempts[0]?.outcome).toBe("rejected")
 })
+
+test("disconnecting a channel stops its parked work, and reconnecting does not publish it", async ({ request }) => {
+  const handle = unique("disc")
+  const channel = await connectFake(request, handle)
+  await fakeFor(request, handle, { processMs: 5000 })
+  const post = await createPost(request, "Disconnect while processing")
+  const { publications } = await schedule(request, post.id, [channel.id])
+  const id = publications[0]!.id
+  await untilState(request, id, ["processing"])
+  expect((await request.delete(`/v1/channels/${channel.id}`)).ok()).toBe(true)
+  const failed = await untilState(request, id, ["failed"])
+  expect(failed.errorCode).toBe("channel_disconnected")
+  await connectFake(request, handle)
+  await new Promise((r) => setTimeout(r, 7000))
+  expect((await publication(request, id)).state).toBe("failed")
+  expect(await fakePosts(request, handle)).toHaveLength(0)
+})

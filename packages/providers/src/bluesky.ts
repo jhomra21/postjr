@@ -116,20 +116,33 @@ interface FacetRecord {
   readonly features: ReadonlyArray<Record<string, string>>
 }
 
+/**
+ * Mentions beyond this many distinct handles stay plain text. Each handle costs
+ * one lookup, and the Free plan allows 50 external requests per invocation,
+ * shared by the whole queue batch.
+ */
+const MAX_MENTION_LOOKUPS = 5
+
 const facets = (text: string): Effect.Effect<ReadonlyArray<FacetRecord>> =>
-  Effect.forEach(bskyFacets(text), (f): Effect.Effect<FacetRecord | null> => {
-    const index = { byteStart: f.byteStart, byteEnd: f.byteEnd }
-    switch (f.feature.kind) {
-      case "link":
-        return Effect.succeed({ index, features: [{ $type: "app.bsky.richtext.facet#link", uri: f.feature.uri }] })
-      case "tag":
-        return Effect.succeed({ index, features: [{ $type: "app.bsky.richtext.facet#tag", tag: f.feature.tag }] })
-      case "mention":
-        return resolveDid(f.feature.handle).pipe(
-          Effect.map((did) => (did ? { index, features: [{ $type: "app.bsky.richtext.facet#mention", did }] } : null)),
-        )
-    }
-  }).pipe(Effect.map((all) => all.filter((f): f is FacetRecord => f !== null)))
+  Effect.gen(function* () {
+    const all = bskyFacets(text)
+    const handles = [...new Set(all.flatMap((f) => (f.feature.kind === "mention" ? [f.feature.handle] : [])))].slice(0, MAX_MENTION_LOOKUPS)
+    const dids = new Map(yield* Effect.forEach(handles, (h) => Effect.map(resolveDid(h), (did) => [h, did] as const), { concurrency: "unbounded" }))
+    return all.flatMap((f): Array<FacetRecord> => {
+      const index = { byteStart: f.byteStart, byteEnd: f.byteEnd }
+      switch (f.feature.kind) {
+        case "link":
+          return [{ index, features: [{ $type: "app.bsky.richtext.facet#link", uri: f.feature.uri }] }]
+        case "tag":
+          return [{ index, features: [{ $type: "app.bsky.richtext.facet#tag", tag: f.feature.tag }] }]
+        case "mention": {
+          const did = dids.get(f.feature.handle)
+          return did ? [{ index, features: [{ $type: "app.bsky.richtext.facet#mention", did }] }] : []
+        }
+      }
+    })
+  })
+
 
 const uploadImage = (c: BskyCredentials, image: Image) =>
   Effect.gen(function* () {
@@ -191,7 +204,7 @@ export const blueskyAdapter: Adapter = {
       const body = yield* Effect.promise(() => response.text().catch(() => ""))
       if (response.status === 400 && body.includes("RecordNotFound")) return ABSENT
       return unknown(`getRecord returned ${response.status}`)
-    }).pipe(Effect.catch((e: Ambiguous) => Effect.succeed(unknown(e.message)))),
+    }).pipe(Effect.catch((e) => Effect.succeed(unknown(e.message)))),
 
   refresh: (credentials) =>
     Effect.gen(function* () {
@@ -212,5 +225,5 @@ export const blueskyAdapter: Adapter = {
       if (!response.ok) return unhealthy(`getSession returned ${response.status}`)
       const session = yield* json<{ did: string; handle: string }>(response)
       return healthy(yield* profile(session.did, session.handle))
-    }).pipe(Effect.catch((e: Ambiguous) => Effect.succeed(unhealthy(e.message)))),
+    }).pipe(Effect.catch((e) => Effect.succeed(unhealthy(e.message)))),
 }

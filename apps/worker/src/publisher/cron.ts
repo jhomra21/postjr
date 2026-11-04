@@ -75,7 +75,10 @@ const maintenance = (now: number) =>
       "SELECT id FROM channel WHERE status = 'active' AND (last_checked_at IS NULL OR last_checked_at < ?1)",
       now - 24 * HOUR,
     )
-    const open = yield* all<{ id: string; channel_id: string }>("SELECT id, channel_id FROM publication WHERE state = 'unconfirmed' ORDER BY updated_at LIMIT 25")
+    const open = yield* all<{ id: string; channel_id: string }>(
+      `SELECT p.id, p.channel_id FROM publication p JOIN channel c ON c.id = p.channel_id AND c.status = 'active'
+       WHERE p.state = 'unconfirmed' ORDER BY p.updated_at LIMIT 25`,
+    )
     yield* send([
       ...expiring.map((r): Message => ({ kind: "refresh", channelId: r.id })),
       ...stale.map((r): Message => ({ kind: "health", channelId: r.id })),

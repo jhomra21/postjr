@@ -10,7 +10,12 @@ export const LiveStates: ReadonlySet<PublicationState> = new Set(["scheduled", "
  * row whose lease ran out was abandoned and the sweep takes it back.
  */
 export const LEASE_MS = 5 * 60 * 1000
-/** Upper bound on one queue message's work, provider calls included. */
+/**
+ * Upper bound on one queue message's work, provider calls included. A message
+ * that runs out (two slow publish calls after a token refresh, say) is cut
+ * off; its row stays in `publishing` until LEASE_MS passes, and the sweep
+ * then reconciles it. Slower, never wrong.
+ */
 export const MESSAGE_BUDGET_MS = 90_000
 /** How long a channel lease lasts. Longer than MESSAGE_BUDGET_MS. */
 export const CHANNEL_LEASE_MS = 120_000

@@ -13,6 +13,9 @@ export interface PublicationEvent {
   readonly at: number
 }
 
+/** Longest an events socket lives before it must reconnect and pass the auth check again. */
+const MAX_SOCKET_AGE_MS = 60 * 60 * 1000
+
 /**
  * One per workspace. Holds the owner's browser tabs as hibernatable
  * WebSockets and forwards each publication change to all of them the moment
@@ -29,15 +32,23 @@ export class WorkspaceEvents extends DurableObject {
     if (request.headers.get("upgrade") !== "websocket") return new Response("Expected a WebSocket upgrade", { status: 426 })
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server)
+    server.serializeAttachment({ openedAt: Date.now() })
     return new Response(null, { status: 101, webSocket: client })
   }
 
-  /** RPC from the publisher and the API after each committed change. */
+  /**
+   * RPC from the publisher and the API after each committed change. Sockets
+   * are authorized only when they open, so any older than MAX_SOCKET_AGE_MS
+   * are closed instead; the tab reconnects, which checks the session again.
+   */
   async notify(events: ReadonlyArray<PublicationEvent>): Promise<void> {
     const data = JSON.stringify(events)
+    const now = Date.now()
     for (const socket of this.ctx.getWebSockets()) {
       try {
-        socket.send(data)
+        const { openedAt } = (socket.deserializeAttachment() ?? { openedAt: 0 }) as { openedAt: number }
+        if (now - openedAt > MAX_SOCKET_AGE_MS) socket.close(4001, "Reauthenticate")
+        else socket.send(data)
       } catch {
         // The socket is closing; its tab reconnects and refetches.
       }
@@ -73,4 +84,7 @@ export const announce = (publicationIds: ReadonlyArray<string>) =>
             ),
           { concurrency: "unbounded", discard: true },
         )
-      }).pipe(Effect.timeout("2 seconds"), Effect.ignore)
+      }).pipe(
+        Effect.timeout("2 seconds"),
+        Effect.catchCause((cause) => Effect.sync(() => console.warn("announce failed", cause))),
+      )

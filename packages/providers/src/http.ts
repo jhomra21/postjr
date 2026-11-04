@@ -3,14 +3,22 @@ import { Ambiguous, RateLimited, Rejected, Unauthorized } from "./adapter.ts"
 
 const DEFAULT_TIMEOUT_MS = 20_000
 
+/** How long to wait before retrying when the invocation ran out of subrequests. */
+const SUBREQUEST_RETRY_MS = 60_000
+
 /**
  * fetch with a timeout. A thrown fetch (timeout, reset, DNS) is Ambiguous: the
  * provider may have received the request, so only reconciliation can tell.
+ * The one exception is the Workers subrequest limit: that request never left
+ * the Worker, so it is retried later like a rate limit.
  */
-export const send = (url: string, init: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Effect.Effect<Response, Ambiguous> =>
+export const send = (url: string, init: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Effect.Effect<Response, Ambiguous | RateLimited> =>
   Effect.tryPromise({
     try: (signal) => fetch(url, { ...init, signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) }),
-    catch: (cause) => new Ambiguous({ message: `Request to ${new URL(url).host} failed: ${String(cause)}` }),
+    catch: (cause) =>
+      String(cause).includes("Too many subrequests")
+        ? new RateLimited({ retryAt: Date.now() + SUBREQUEST_RETRY_MS, message: "This run used its subrequest budget; trying again shortly." })
+        : new Ambiguous({ message: `Request to ${new URL(url).host} failed: ${String(cause)}` }),
   })
 
 const bodyText = (response: Response) =>

@@ -40,8 +40,29 @@ SELECT id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, s
   lease_until, attempt_count, external_id, external_url, error_code, error_message, created_at, updated_at
 FROM publication;
 
+-- publish_attempt references publication. Dropping the parent with child rows
+-- in place fails the foreign key check at commit, so the child is rebuilt too,
+-- pointing at the new parent. The rename rewrites that reference to
+-- "publication".
+CREATE TABLE publish_attempt_next (
+  id TEXT PRIMARY KEY,
+  publication_id TEXT NOT NULL REFERENCES publication_next(id),
+  idempotency_key TEXT NOT NULL UNIQUE,
+  provider_ref TEXT,
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER,
+  outcome TEXT CHECK (outcome IN ('published','rejected','retryable','ambiguous','reconciled')),
+  http_status INTEGER,
+  provider_code TEXT,
+  detail TEXT
+);
+INSERT INTO publish_attempt_next (id, publication_id, idempotency_key, provider_ref, started_at, finished_at, outcome, http_status, provider_code, detail)
+SELECT id, publication_id, idempotency_key, provider_ref, started_at, finished_at, outcome, http_status, provider_code, detail FROM publish_attempt;
+
+DROP TABLE publish_attempt;
 DROP TABLE publication;
 ALTER TABLE publication_next RENAME TO publication;
+ALTER TABLE publish_attempt_next RENAME TO publish_attempt;
 
 CREATE INDEX publication_due ON publication (due_at) WHERE state = 'scheduled';
 CREATE INDEX publication_lease ON publication (lease_until) WHERE state IN ('claimed','publishing');

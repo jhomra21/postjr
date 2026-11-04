@@ -30,3 +30,24 @@ test("the queue shows a publication's result without reloading", async ({ page, 
   expect(navigations).toBe(0)
   await page.screenshot({ path: test.info().outputPath("live-published.png"), fullPage: true })
 })
+
+test("live updates do not throw away unsaved edits in the editor", async ({ page, request }) => {
+  const handle = unique("edit")
+  const channel = await connectFake(request, handle)
+  const post = await createPost(request, "Original text")
+  const due = later()
+  await schedule(request, post.id, [channel.id], due)
+  // A second post whose result lands while the first is open in the editor.
+  const other = await createPost(request, "Lands meanwhile")
+  const otherDue = later(150)
+  const { publications } = await schedule(request, other.id, [channel.id], otherDue)
+  await page.goto(`/posts/${post.id}`)
+  const text = page.getByLabel("Text", { exact: true })
+  await expect(text).toHaveValue("Original text")
+  await text.fill("Unsaved draft text")
+  await tick(request, otherDue)
+  await expect.poll(async () => (await (await request.get(`/v1/publications/${publications[0]!.id}`)).json()).state).toBe("published")
+  // Give the event and refetch time to arrive, then check nothing was reset.
+  await page.waitForTimeout(1000)
+  await expect(text).toHaveValue("Unsaved draft text")
+})

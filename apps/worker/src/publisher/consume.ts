@@ -50,8 +50,8 @@ const freshCredentials = (adapter: Adapter, channel: ChannelRow, lease: string, 
     if (!adapter.refresh || !(force || due)) return Result.succeed(current)
     const refreshed = yield* Effect.result(adapter.refresh(current))
     if (Result.isSuccess(refreshed)) {
-      yield* saveCredentials(channel, refreshed.success, lease)
-      return Result.succeed(refreshed.success.data)
+      const saved = yield* Effect.result(saveCredentials(channel, refreshed.success, lease))
+      return Result.isSuccess(saved) ? Result.succeed(refreshed.success.data) : Result.fail(saved.failure)
     }
     if (refreshed.failure._tag === "Unauthorized") yield* markChannel(channel.id, "needs_reconnect", refreshed.failure.message)
     return Result.fail(refreshed.failure)
@@ -229,23 +229,23 @@ const check = (publicationId: string, checkCount: number, lease: string) =>
     const row = yield* publication(publicationId)
     if (!row || row.state !== "processing" || row.check_count !== checkCount) return
     const attempt = (yield* latestAttempt(row.id))!
+    const channel = (yield* channelById(row.channel_id))!
     const now = Date.now()
-    if (row.give_up_at !== null && now > row.give_up_at) {
-      const message = "The network did not finish processing in time."
-      yield* batch(
+    const stop = (code: string, message: string) =>
+      batch(
+        // In the media phase nothing is public yet, so stopping is a clean failure.
         row.processing_phase === "post"
-          ? [finishAttempt(attempt.id, "ambiguous", { code: "processing_timeout", detail: message }), toUnconfirmed(row.id, "processing", message)]
-          : [finishAttempt(attempt.id, "rejected", { code: "processing_timeout", detail: message }), failPublication(row.id, "processing", "processing_timeout", message)],
+          ? [finishAttempt(attempt.id, "ambiguous", { code, detail: message }), toUnconfirmed(row.id, "processing", message)]
+          : [finishAttempt(attempt.id, "rejected", { code, detail: message }), failPublication(row.id, "processing", code, message)],
       )
-      return
-    }
+    if (channel.status !== "active") return yield* stop("channel_needs_reconnect", `${channel.handle} was disconnected or needs reconnecting.`)
+    if (row.give_up_at !== null && now > row.give_up_at) return yield* stop("processing_timeout", "The network did not finish processing in time.")
     const taken = yield* run(
       "UPDATE publication SET state = 'publishing', lease_until = ?3, updated_at = ?4 WHERE id = ?1 AND state = 'processing' AND check_count = ?2",
       row.id, checkCount, now + LEASE_MS, now,
     )
     if (taken === 0) return
     const current: PublicationRow = { ...row, state: "publishing" }
-    const channel = (yield* channelById(row.channel_id))!
     const adapter = adapterFor(channel.network)
     const credentials = yield* freshCredentials(adapter, channel, lease)
     if (Result.isFailure(credentials)) return yield* refreshFailed(current, attempt.id, credentials.failure)
@@ -269,9 +269,15 @@ const reconcile = (publicationId: string, lease: string) =>
     if (!row || row.state !== "unconfirmed") return
     const attempt = yield* latestAttempt(row.id)
     const channel = (yield* channelById(row.channel_id))!
+    // Without working credentials the provider cannot be asked. Note it and
+    // touch updated_at, so this row does not hold a maintenance slot forever.
+    const waitForOwner = (reason: string) =>
+      run("UPDATE publication SET error_message = ?2, updated_at = ?3 WHERE id = ?1 AND state = 'unconfirmed'", row.id, truncate(`Needs review: ${reason}`), Date.now())
+    if (channel.status !== "active") return yield* waitForOwner(`reconnect ${channel.handle} so J-Post can check whether this was published.`)
     const adapter = adapterFor(channel.network)
     const credentials = yield* freshCredentials(adapter, channel, lease)
-    if (!attempt || Result.isFailure(credentials)) return
+    if (Result.isFailure(credentials)) return yield* waitForOwner(credentials.failure.message)
+    if (!attempt) return
     const snapshot = JSON.parse(row.snapshot_json) as Snapshot
     const outcome = yield* adapter.reconcile({
       text: snapshot.text,
@@ -296,7 +302,7 @@ const reconcile = (publicationId: string, lease: string) =>
         yield* batch([retryOrFail(row, "unconfirmed", null, "The provider has no record of the post; trying again.")])
         return
       case "Unknown":
-        yield* run("UPDATE publication SET error_message = ?2, updated_at = ?3 WHERE id = ?1 AND state = 'unconfirmed'", row.id, truncate(`Needs review: ${outcome.reason}`), Date.now())
+        yield* waitForOwner(outcome.reason)
         return
     }
   })
@@ -313,10 +319,9 @@ const health = (channelId: string) =>
     if (channel?.status === "active") yield* checkChannel(channel)
   })
 
-/** Health checks only read credentials; everything else holds the channel lease. */
-const consume = (message: Message) => {
-  if (message.kind === "health") return health(message.channelId)
-  return withChannelLease(message.channelId, (lease) => {
+/** Every message holds the channel lease, so a health check never judges credentials a refresh is replacing. */
+const consume = (message: Message) =>
+  withChannelLease(message.channelId, (lease) => {
     switch (message.kind) {
       case "publish":
         return publish(message.publicationId, message.claimToken, lease)
@@ -326,9 +331,10 @@ const consume = (message: Message) => {
         return reconcile(message.publicationId, lease)
       case "refresh":
         return refresh(message.channelId, lease)
+      case "health":
+        return health(message.channelId)
     }
   })
-}
 
 /** A publish whose channel stayed busy goes back to scheduled; no attempt has started for it. */
 const unclaim = (message: Message) =>

@@ -1,6 +1,6 @@
 import { MASTODON_DEFAULTS, type MastodonInstanceLimits } from "@j-post/domain/networks"
 import { Effect } from "effect"
-import { ABSENT, type Adapter, Ambiguous, type Credentials, done, found, healthy, type Image, type Profile, Rejected, unhealthy, unknown, wait } from "./adapter.ts"
+import { ABSENT, type Adapter, Ambiguous, type Credentials, done, found, healthy, type Image, type Profile, RateLimited, Rejected, unhealthy, unknown, wait } from "./adapter.ts"
 import { failure, json, send } from "./http.ts"
 
 const MASTODON_SCOPES = "read:accounts read:statuses write:statuses write:media"
@@ -43,7 +43,7 @@ export const normalizeInstance = (input: string): string | null => {
   }
 }
 
-export const fetchInstanceLimits = (domain: string): Effect.Effect<MastodonInstanceLimits, Rejected | Ambiguous> =>
+export const fetchInstanceLimits = (domain: string): Effect.Effect<MastodonInstanceLimits, Rejected | Ambiguous | RateLimited> =>
   Effect.gen(function* () {
     const response = yield* send(`https://${domain}/api/v2/instance`, {})
     if (!response.ok) return yield* new Rejected({ code: "instance", message: `${domain} did not answer as a Mastodon server (${response.status}).` })
@@ -135,14 +135,18 @@ const uploadImage = (c: MastoCredentials, image: Image) =>
     return media.id
   })
 
-/** 200 means the attachment is ready, 206 that the server is still processing it. */
+/**
+ * 200 means the attachment is ready, 206 that the server is still processing
+ * it. This read changes nothing, so a server error or a dropped connection
+ * here only means "not ready yet"; the give-up time bounds the waiting.
+ */
 const mediaReady = (c: MastoCredentials, id: string) =>
   Effect.gen(function* () {
     const check = yield* send(`https://${c.domain}/api/v1/media/${id}`, { headers: auth(c) })
     if (check.status === 200) return true
-    if (check.status === 206) return false
+    if (check.status === 206 || check.status >= 500) return false
     return yield* failure(check, retryAt)
-  })
+  }).pipe(Effect.catchTag("Ambiguous", () => Effect.succeed(false)))
 
 const waitForMedia = (ref: string) => wait({ ref, phase: "media", checkAfterMs: MEDIA_CHECK_MS, giveUpAt: Date.now() + MEDIA_GIVE_UP_MS })
 

@@ -1,7 +1,7 @@
 import type { Channel, Post } from "@j-post/domain/api"
 import { rulesFor, validateVariant } from "@j-post/domain/networks"
 import { useNavigate, useParams } from "@solidjs/router"
-import { createMemo, createSignal, For, Show } from "solid-js"
+import { createMemo, createSignal, For, Show, untrack } from "solid-js"
 import { createStore } from "solid-js"
 import { api, ApiError, getChannels, getPost } from "../api.ts"
 import { NETWORK_LABELS, toLocalInput } from "../format.ts"
@@ -292,8 +292,13 @@ const Composer = (props: { post?: Post }) => {
 
 export const ComposeNew = () => <Composer />
 
+/**
+ * Keyed on the post id, not the fetched object: live updates refetch the post,
+ * and remounting the composer on each refetch would throw away unsaved edits.
+ */
 export const EditPost = () => {
   const params = useParams<{ id: string }>()
   const post = createMemo(() => getPost(params.id))
-  return <Show when={post()} keyed>{(p) => <Composer post={p} />}</Show>
+  const id = createMemo(() => post().id)
+  return <Show when={id()} keyed>{(_id) => <Composer post={untrack(post)} />}</Show>
 }

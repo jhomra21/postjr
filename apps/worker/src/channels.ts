@@ -1,7 +1,7 @@
 import type { Channel } from "@j-post/domain/api"
 import { MASTODON_DEFAULTS, type MastodonInstanceLimits, type Network, rulesFor } from "@j-post/domain/networks"
 import { adapters } from "@j-post/providers"
-import type { Credentials, Profile, StoredCredentials } from "@j-post/providers/adapter"
+import { type Credentials, type Profile, type StoredCredentials, Unauthorized } from "@j-post/providers/adapter"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { decrypt, encrypt } from "./crypto.ts"
@@ -73,16 +73,22 @@ export const credentialsOf = (row: ChannelRow) =>
 
 /**
  * Stores refreshed credentials, fenced on the channel lease: a holder whose
- * lease ran out must not overwrite a newer single-use refresh token.
+ * lease ran out must not overwrite a newer single-use refresh token. A
+ * channel the owner disconnected meanwhile stays disconnected, and the
+ * refresh counts as unauthorized.
  */
 export const saveCredentials = (row: Pick<ChannelRow, "workspace_id" | "id">, stored: StoredCredentials, lease: string) =>
   Effect.gen(function* () {
     const ct = yield* encrypt(JSON.stringify(stored.data), scope(row))
     const changed = yield* run(
-      "UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = 'active', last_error = NULL, updated_at = ?3 WHERE id = ?4 AND lock_token = ?5",
+      `UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = 'active', last_error = NULL, updated_at = ?3
+       WHERE id = ?4 AND lock_token = ?5 AND status != 'disconnected'`,
       ct, stored.accessExpiresAt, Date.now(), row.id, lease,
     )
-    if (changed === 0) return yield* Effect.die(new Error(`Lost the lease on channel ${row.id} while saving refreshed credentials`))
+    if (changed === 1) return
+    const now = yield* first<{ status: string }>("SELECT status FROM channel WHERE id = ?1", row.id)
+    if (now?.status === "disconnected") return yield* new Unauthorized({ message: "The channel was disconnected." })
+    return yield* Effect.die(new Error(`Lost the lease on channel ${row.id} while saving refreshed credentials`))
   })
 
 export const markChannel = (id: string, status: Channel["status"], error: string | null) =>

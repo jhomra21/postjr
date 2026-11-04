@@ -213,6 +213,12 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
         yield* batch([
           stmt("UPDATE channel SET status = 'disconnected', credentials_ct = x'', updated_at = ?2 WHERE id = ?1", params.id, now),
           stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE channel_id = ?1 AND state = 'scheduled'", params.id, now),
+          // Parked work with nothing public yet stops too; a later reconnect must not publish it.
+          stmt(
+            `UPDATE publication SET state = 'failed', error_code = 'channel_disconnected', error_message = 'The channel was disconnected.',
+               next_check_at = NULL, updated_at = ?2 WHERE channel_id = ?1 AND state = 'processing' AND processing_phase = 'media'`,
+            params.id, now,
+          ),
         ])
       }),
     ),
