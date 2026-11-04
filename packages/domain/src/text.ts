@@ -1,0 +1,48 @@
+const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" })
+const encoder = new TextEncoder()
+
+/** URLs as Bluesky and Mastodon detect them: http(s) links, trailing punctuation excluded. */
+const URL_RE = /https?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]}]/g
+const TAG_RE = /(^|\s)#([\p{L}\p{N}_]*[\p{L}_][\p{L}\p{N}_]*)/gu
+const BSKY_MENTION_RE = /(^|\s|\()@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g
+const MASTO_MENTION_RE = /(^|\s)@([a-zA-Z0-9_]+)@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g
+
+export const graphemes = (text: string): number => {
+  let n = 0
+  for (const _ of segmenter.segment(text)) n++
+  return n
+}
+
+export const utf8Bytes = (text: string): number => encoder.encode(text).length
+
+/** Mastodon counts every URL as `urlLength` characters and a remote mention as its local part. */
+export const mastodonLength = (text: string, urlLength = 23): number =>
+  graphemes(text.replace(URL_RE, "x".repeat(urlLength)).replace(MASTO_MENTION_RE, "$1@$2"))
+
+export interface Facet {
+  readonly byteStart: number
+  readonly byteEnd: number
+  readonly feature:
+    | { readonly kind: "link"; readonly uri: string }
+    | { readonly kind: "tag"; readonly tag: string }
+    | { readonly kind: "mention"; readonly handle: string }
+}
+
+const byteIndex = (text: string, charIndex: number) => utf8Bytes(text.slice(0, charIndex))
+
+/** Bluesky rich-text facets with UTF-8 byte offsets. Mentions carry the handle; the adapter resolves it to a DID. */
+export const bskyFacets = (text: string): ReadonlyArray<Facet> => {
+  const facets: Array<Facet> = []
+  for (const m of text.matchAll(URL_RE)) {
+    facets.push({ byteStart: byteIndex(text, m.index), byteEnd: byteIndex(text, m.index + m[0].length), feature: { kind: "link", uri: m[0] } })
+  }
+  for (const m of text.matchAll(TAG_RE)) {
+    const start = m.index + m[1]!.length
+    facets.push({ byteStart: byteIndex(text, start), byteEnd: byteIndex(text, start + 1 + m[2]!.length), feature: { kind: "tag", tag: m[2]! } })
+  }
+  for (const m of text.matchAll(BSKY_MENTION_RE)) {
+    const start = m.index + m[1]!.length
+    facets.push({ byteStart: byteIndex(text, start), byteEnd: byteIndex(text, start + 1 + m[2]!.length), feature: { kind: "mention", handle: m[2]!.toLowerCase() } })
+  }
+  return facets.sort((a, b) => a.byteStart - b.byteStart)
+}

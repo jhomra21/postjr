@@ -1,0 +1,299 @@
+import type { Channel, Post } from "@j-post/domain/api"
+import { rulesFor, validateVariant } from "@j-post/domain/networks"
+import { useNavigate, useParams } from "@solidjs/router"
+import { createMemo, createSignal, For, Show } from "solid-js"
+import { createStore } from "solid-js"
+import { api, ApiError, getChannels, getPost } from "../api.ts"
+import { NETWORK_LABELS, toLocalInput } from "../format.ts"
+
+interface Draft {
+  body: string
+  media: Array<{ assetId: string; alt: string; url: string }>
+  /** Channel id to override text. Absent means the shared text. */
+  overrides: Record<string, string>
+  selected: Array<string>
+  when: "now" | "later"
+  at: string
+}
+
+const rulesOf = (channel: Channel) => rulesFor(channel.network, channel.limits)
+
+const ChannelCard = (props: {
+  channel: Channel
+  draft: Draft
+  problems: ReadonlyArray<string>
+  onOverride: (text: string | null) => void
+}) => {
+  const override = () => props.draft.overrides[props.channel.id]
+  const text = () => override() ?? props.draft.body
+  const rules = () => rulesOf(props.channel)
+  const length = () => rules().length(text())
+  const issues = () => [...validateVariant(rules(), text(), props.draft.media.length), ...props.problems]
+  return (
+    <div class="card p-4" data-testid={`variant-${props.channel.id}`}>
+      <div class="mb-2 flex items-center gap-2 text-sm">
+        <span class="font-medium">{props.channel.handle}</span>
+        <span class="text-stone-500">{NETWORK_LABELS[props.channel.network]}</span>
+        <span class={`ml-auto tabular-nums ${length() > rules().maxChars ? "font-semibold text-red-700" : "text-stone-500"}`} data-testid="counter">
+          {length()}/{rules().maxChars}
+        </span>
+      </div>
+      <Show
+        when={override() !== undefined}
+        fallback={
+          <div class="flex items-start justify-between gap-3">
+            <p class="whitespace-pre-wrap text-sm text-stone-700">{text() || <span class="text-stone-400">Nothing yet</span>}</p>
+            <button class="btn-secondary shrink-0" type="button" onClick={() => props.onOverride(props.draft.body)}>
+              Customize
+            </button>
+          </div>
+        }
+      >
+        <textarea
+          class="input min-h-24"
+          aria-label={`Text for ${props.channel.handle}`}
+          value={override()}
+          onInput={(e) => props.onOverride(e.currentTarget.value)}
+        />
+        <button class="mt-2 text-sm text-stone-600 underline" type="button" onClick={() => props.onOverride(null)}>
+          Use shared text
+        </button>
+      </Show>
+      <Show when={issues().length > 0}>
+        <ul class="mt-2 space-y-1 text-sm text-red-700">
+          <For each={issues()}>{(issue) => <li>{issue}</li>}</For>
+        </ul>
+      </Show>
+    </div>
+  )
+}
+
+const Composer = (props: { post?: Post }) => {
+  const navigate = useNavigate()
+  const channels = createMemo(() => getChannels())
+  const active = () => channels().filter((c) => c.status === "active")
+  const scheduled = props.post?.publications.filter((p) => p.state === "scheduled") ?? []
+  const [draft, setDraft] = createStore<Draft>({
+    body: props.post?.body ?? "",
+    media: (props.post?.media ?? []).map((m) => ({ ...m, url: `/v1/media/${m.assetId}/file` })),
+    overrides: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.body === null ? [] : [[v.channelId, v.body]]))),
+    selected: [...new Set(scheduled.map((p) => p.channelId))],
+    when: scheduled[0] ? "later" : "now",
+    at: toLocalInput(scheduled[0]?.dueAt ?? Date.now() + 60 * 60_000),
+  })
+  const [error, setError] = createSignal<string | null>(null)
+  const [problems, setProblems] = createSignal<Record<string, ReadonlyArray<string>>>({})
+  const [busy, setBusy] = createSignal(false)
+  const [uploading, setUploading] = createSignal(false)
+
+  const selectedChannels = () => active().filter((c) => draft.selected.includes(c.id))
+  const maxImages = () => Math.min(4, ...selectedChannels().map((c) => rulesOf(c).maxImages))
+  const blocked = () =>
+    selectedChannels().some((c) => validateVariant(rulesOf(c), draft.overrides[c.id] ?? draft.body, draft.media.length).length > 0) ||
+    draft.media.some((m) => m.alt.trim().length === 0)
+
+  const toggle = (id: string) =>
+    setDraft((d) => {
+      d.selected = d.selected.includes(id) ? d.selected.filter((x) => x !== id) : [...d.selected, id]
+    })
+
+  const upload = async (files: FileList | null) => {
+    if (!files) return
+    setUploading(true)
+    setError(null)
+    try {
+      for (const file of [...files]) {
+        const media = await api.upload(file)
+        setDraft((d) => {
+          if (!d.media.some((m) => m.assetId === media.id)) d.media.push({ assetId: media.id, alt: "", url: media.url })
+        })
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const move = (index: number, by: number) =>
+    setDraft((d) => {
+      const [item] = d.media.splice(index, 1)
+      if (item) d.media.splice(Math.max(0, Math.min(d.media.length, index + by)), 0, item)
+    })
+
+  const input = () => ({
+    body: draft.body,
+    media: draft.media.map(({ assetId, alt }) => ({ assetId, alt })),
+    variants: Object.entries(draft.overrides).map(([channelId, body]) => ({ channelId, body })),
+  })
+
+  const save = async (schedule: boolean) => {
+    setBusy(true)
+    setError(null)
+    setProblems({})
+    try {
+      const post = props.post ? await api.updatePost(props.post.id, input()) : await api.createPost(input())
+      if (schedule) {
+        const dueAt = draft.when === "now" ? undefined : new Date(draft.at).getTime()
+        await api.schedule(post.id, draft.selected, dueAt)
+      }
+      navigate(schedule ? "/" : `/posts/${post.id}`)
+    } catch (e) {
+      if (e instanceof ApiError) {
+        setError(e.message)
+        setProblems(e.problems)
+      } else setError(String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div class="grid gap-6 lg:grid-cols-[1fr_22rem]">
+      <section class="space-y-4">
+        <h1 class="text-xl font-semibold">{props.post ? "Edit post" : "New post"}</h1>
+        <div>
+          <label class="label" for="body">Text</label>
+          <textarea
+            id="body"
+            class="input min-h-40 text-base"
+            placeholder="What do you want to share?"
+            value={draft.body}
+            onInput={(e) => setDraft((d) => void (d.body = e.currentTarget.value))}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !blocked() && draft.selected.length > 0) void save(true)
+            }}
+          />
+        </div>
+
+        <div>
+          <div class="mb-2 flex items-center justify-between">
+            <span class="label mb-0">Images</span>
+            <label class={`btn-secondary cursor-pointer ${draft.media.length >= maxImages() ? "pointer-events-none opacity-50" : ""}`}>
+              {uploading() ? "Uploading…" : "Add images"}
+              <input
+                class="sr-only"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                multiple
+                disabled={uploading() || draft.media.length >= maxImages()}
+                onChange={(e) => void upload(e.currentTarget.files)}
+              />
+            </label>
+          </div>
+          <ul class="space-y-2">
+            <For each={draft.media}>
+              {(item, index) => (
+                <li class="card flex gap-3 p-2">
+                  <img src={item.url} alt="" class="h-20 w-20 rounded object-cover" />
+                  <div class="flex-1">
+                    <label class="sr-only" for={`alt-${item.assetId}`}>Alt text</label>
+                    <textarea
+                      id={`alt-${item.assetId}`}
+                      class="input min-h-16"
+                      placeholder="Describe the image for people who cannot see it (required)"
+                      value={item.alt}
+                      onInput={(e) => setDraft((d) => void (d.media[index()]!.alt = e.currentTarget.value))}
+                    />
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <button class="btn-secondary px-2" type="button" aria-label="Move earlier" disabled={index() === 0} onClick={() => move(index(), -1)}>↑</button>
+                    <button class="btn-secondary px-2" type="button" aria-label="Move later" disabled={index() === draft.media.length - 1} onClick={() => move(index(), 1)}>↓</button>
+                    <button class="btn-danger px-2" type="button" aria-label="Remove image" onClick={() => setDraft((d) => void d.media.splice(index(), 1))}>✕</button>
+                  </div>
+                </li>
+              )}
+            </For>
+          </ul>
+        </div>
+
+        <Show when={selectedChannels().length > 0}>
+          <div class="space-y-3">
+            <For each={selectedChannels()}>
+              {(channel) => (
+                <ChannelCard
+                  channel={channel}
+                  draft={draft}
+                  problems={problems()[channel.id] ?? []}
+                  onOverride={(text) =>
+                    setDraft((d) => {
+                      if (text === null) delete d.overrides[channel.id]
+                      else d.overrides[channel.id] = text
+                    })
+                  }
+                />
+              )}
+            </For>
+          </div>
+        </Show>
+      </section>
+
+      <aside class="space-y-4">
+        <div class="card p-4">
+          <h2 class="mb-3 text-sm font-semibold">Publish to</h2>
+          <Show when={active().length > 0} fallback={<p class="text-sm text-stone-600">No connected channels. <a class="underline" href="/channels">Connect one</a>.</p>}>
+            <ul class="space-y-2">
+              <For each={active()}>
+                {(channel) => (
+                  <li>
+                    <label class="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={draft.selected.includes(channel.id)} onChange={() => toggle(channel.id)} />
+                      <span class="font-medium">{channel.handle}</span>
+                      <span class="text-stone-500">{NETWORK_LABELS[channel.network]}</span>
+                    </label>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
+        </div>
+
+        <div class="card space-y-3 p-4">
+          <h2 class="text-sm font-semibold">When</h2>
+          <label class="flex items-center gap-2 text-sm">
+            <input type="radio" name="when" checked={draft.when === "now"} onChange={() => setDraft((d) => void (d.when = "now"))} />
+            Post now
+          </label>
+          <label class="flex items-center gap-2 text-sm">
+            <input type="radio" name="when" checked={draft.when === "later"} onChange={() => setDraft((d) => void (d.when = "later"))} />
+            Schedule
+          </label>
+          <Show when={draft.when === "later"}>
+            <input
+              class="input"
+              type="datetime-local"
+              aria-label="Publish at"
+              value={draft.at}
+              onInput={(e) => setDraft((d) => void (d.at = e.currentTarget.value))}
+            />
+          </Show>
+        </div>
+
+        <Show when={error()}>{(message) => <p class="text-sm text-red-700" role="alert">{message()}</p>}</Show>
+
+        <div class="flex gap-2">
+          <button class="btn-secondary flex-1" type="button" disabled={busy()} onClick={() => void save(false)}>
+            Save draft
+          </button>
+          <button
+            class="btn-primary flex-1"
+            type="button"
+            disabled={busy() || blocked() || draft.selected.length === 0}
+            onClick={() => void save(true)}
+          >
+            {draft.when === "now" ? "Publish" : "Schedule"}
+          </button>
+        </div>
+        <p class="text-xs text-stone-500">Cmd or Ctrl + Enter publishes from the text box.</p>
+      </aside>
+    </div>
+  )
+}
+
+export const ComposeNew = () => <Composer />
+
+export const EditPost = () => {
+  const params = useParams<{ id: string }>()
+  const post = createMemo(() => getPost(params.id))
+  return <Show when={post()} keyed>{(p) => <Composer post={p} />}</Show>
+}

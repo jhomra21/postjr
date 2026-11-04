@@ -1,0 +1,17 @@
+{
+  "name": "@j-post/infra",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "alchemy": "catalog:",
+    "@alchemy.run/cloudflare": "catalog:",
+    "effect": "catalog:",
+    "@effect/platform-bun": "catalog:",
+    "@effect/platform-node": "catalog:"
+  },
+  "scripts": {
+    "dev": "alchemy dev --env-file ../../.env alchemy.run.ts",
+    "deploy": "alchemy deploy --env-file ../../.env.prod --stage prod alchemy.run.ts",
+    "destroy": "alchemy destroy --env-file ../../.env.prod --stage prod alchemy.run.ts"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@j-post/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@j-post/domain": "workspace:*",
+    "@solidjs/router": "catalog:",
+    "@solidjs/web": "catalog:",
+    "better-auth": "catalog:",
+    "effect": "catalog:",
+    "solid-js": "catalog:"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "tailwindcss": "catalog:",
+    "vite": "catalog:"
+  }
+}

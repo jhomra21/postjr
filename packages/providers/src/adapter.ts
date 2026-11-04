@@ -1,0 +1,85 @@
+import type { Network } from "@j-post/domain/networks"
+import { Data, Effect } from "effect"
+
+/** Opaque per-network credential data. The worker encrypts it; adapters read and return it. */
+export type Credentials = Readonly<Record<string, unknown>>
+
+export interface StoredCredentials {
+  readonly data: Credentials
+  /** When the access token expires, if it does. The publisher refreshes ahead of this. */
+  readonly accessExpiresAt: number | null
+}
+
+export interface Profile {
+  readonly externalId: string
+  readonly handle: string
+  readonly displayName: string | null
+  readonly avatarUrl: string | null
+}
+
+export interface Image {
+  readonly data: Uint8Array<ArrayBuffer>
+  readonly mime: string
+  readonly alt: string
+  readonly width: number
+  readonly height: number
+}
+
+export interface PublishInput {
+  readonly text: string
+  readonly images: ReadonlyArray<Image>
+  readonly credentials: Credentials
+  /** Unique per attempt. Sent to providers that support idempotency keys. */
+  readonly idempotencyKey: string
+  /**
+   * Persists a provider reference (Bluesky rkey, uploaded media ids) on the
+   * attempt row before the risky call, so reconciliation can find the post.
+   */
+  readonly saveProviderRef: (ref: string) => Effect.Effect<void>
+}
+
+export interface ReconcileInput {
+  readonly text: string
+  readonly credentials: Credentials
+  readonly idempotencyKey: string
+  readonly providerRef: string | null
+  readonly startedAt: number
+  readonly now: number
+}
+
+export interface Published {
+  readonly externalId: string
+  readonly url: string
+}
+
+/** The provider refused the post; retrying the same request will not help. */
+export class Rejected extends Data.TaggedError("Rejected")<{ readonly code: string; readonly message: string; readonly status?: number }> {}
+/** The provider asked us to slow down. Nothing was published. */
+export class RateLimited extends Data.TaggedError("RateLimited")<{ readonly retryAt: number | null; readonly message: string }> {}
+/** The token is revoked or expired beyond refresh. The channel needs reconnecting. */
+export class Unauthorized extends Data.TaggedError("Unauthorized")<{ readonly message: string }> {}
+/** The request may have been applied: timeout, dropped connection, 5xx. Reconcile before retrying. */
+export class Ambiguous extends Data.TaggedError("Ambiguous")<{ readonly message: string; readonly status?: number }> {}
+
+export type PublishError = Rejected | RateLimited | Unauthorized | Ambiguous
+
+export type Reconciled =
+  | { readonly _tag: "Found"; readonly published: Published }
+  | { readonly _tag: "Absent" }
+  | { readonly _tag: "Unknown"; readonly reason: string }
+
+export type HealthResult = { readonly ok: true; readonly profile: Profile } | { readonly ok: false; readonly reason: string }
+
+export const found = (published: Published): Reconciled => ({ _tag: "Found", published })
+export const ABSENT: Reconciled = { _tag: "Absent" }
+export const unknown = (reason: string): Reconciled => ({ _tag: "Unknown", reason })
+export const healthy = (profile: Profile): HealthResult => ({ ok: true, profile })
+export const unhealthy = (reason: string): HealthResult => ({ ok: false, reason })
+
+export interface Adapter {
+  readonly network: Network
+  readonly publish: (input: PublishInput) => Effect.Effect<Published, PublishError>
+  readonly reconcile: (input: ReconcileInput) => Effect.Effect<Reconciled>
+  readonly refresh?: (credentials: Credentials) => Effect.Effect<StoredCredentials, Unauthorized | Ambiguous>
+  readonly health: (credentials: Credentials) => Effect.Effect<HealthResult>
+}

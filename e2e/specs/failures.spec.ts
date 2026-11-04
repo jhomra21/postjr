@@ -1,0 +1,165 @@
+/**
+ * The publishing failure table from docs/implementation-plan.md, milestone 2.
+ * Each test uses its own fake channel, so posts and receipts never mix.
+ */
+import { expect, test } from "@playwright/test"
+import { attachReceipts, connectFake, createPost, fake, fakePosts, later, publication, schedule, tick, unique, untilState } from "../support.ts"
+
+test.afterEach(async ({ request }) => fake(request, "ok"))
+
+const setup = async (request: Parameters<typeof connectFake>[0], label: string) => {
+  const handle = unique(label)
+  const channel = await connectFake(request, handle)
+  const post = await createPost(request, `${label} test post`)
+  return { handle, channel, post }
+}
+
+test("overlapping cron runs claim a publication once", async ({ request }) => {
+  const { handle, channel, post } = await setup(request, "overlap")
+  const due = later()
+  const { publications } = await schedule(request, post.id, [channel.id], due)
+  await Promise.all([tick(request, due + 1000), tick(request, due + 1000), tick(request, due + 2000)])
+  const p = await untilState(request, publications[0]!.id, ["published"])
+  expect(p.attempts).toHaveLength(1)
+  expect(await fakePosts(request, handle)).toHaveLength(1)
+  await attachReceipts(handle)
+})
+
+test("a rate limit reschedules at the provider's reset time", async ({ request }) => {
+  const { handle, channel, post } = await setup(request, "ratelimit")
+  const due = later()
+  const { publications } = await schedule(request, post.id, [channel.id], due)
+  await fake(request, "rate-limit", { retryInMs: 10 * 60_000 })
+  await tick(request, due)
+  const limited = await untilState(request, publications[0]!.id, ["scheduled"])
+  expect(limited.attemptCount).toBe(1)
+  expect(limited.dueAt).toBeGreaterThan(Date.now() + 9 * 60_000)
+  await fake(request, "ok")
+  await tick(request, limited.dueAt + 1000)
+  const done = await untilState(request, publications[0]!.id, ["published"])
+  expect(done.attemptCount).toBe(2)
+  expect(await fakePosts(request, handle)).toHaveLength(1)
+  await attachReceipts(handle)
+})
+
+test("a permanent rejection fails with the provider's message", async ({ request }) => {
+  const { handle, channel, post } = await setup(request, "reject")
+  await fake(request, "reject")
+  const { publications } = await schedule(request, post.id, [channel.id])
+  const p = await untilState(request, publications[0]!.id, ["failed"])
+  expect(p.errorMessage).toContain("rejected this post")
+  expect((await attachReceipts(handle)).filter((r) => r.status === 400)).toHaveLength(1)
+})
+
+test("a 401 fails the publication and marks the channel for reconnecting", async ({ request, page }) => {
+  const { handle, channel, post } = await setup(request, "unauth")
+  await fake(request, "unauthorized")
+  const { publications } = await schedule(request, post.id, [channel.id])
+  const p = await untilState(request, publications[0]!.id, ["failed"])
+  expect(p.errorCode).toBe("unauthorized")
+  const channels = (await (await request.get("/v1/channels")).json()) as Array<{ id: string; status: string }>
+  expect(channels.find((c) => c.id === channel.id)?.status).toBe("needs_reconnect")
+  await page.goto("/")
+  await expect(page.getByRole("status")).toContainText(`${handle}`)
+  await page.screenshot({ path: test.info().outputPath("reconnect-banner.png") })
+  // Reconnecting the same account restores it in place.
+  await fake(request, "ok")
+  const again = await connectFake(request, handle)
+  expect(again.id).toBe(channel.id)
+})
+
+test("five provider errors fail the publication after five attempts", async ({ request }) => {
+  const { handle, channel, post } = await setup(request, "errors")
+  const { publications } = await schedule(request, post.id, [channel.id], later())
+  await fake(request, "error")
+  let time = later()
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    await tick(request, time)
+    await expect.poll(async () => (await publication(request, publications[0]!.id)).attemptCount).toBe(attempt)
+    const p = await untilState(request, publications[0]!.id, attempt < 5 ? ["scheduled"] : ["failed"])
+    time = Math.max(time, p.dueAt) + 60_000
+  }
+  const p = await publication(request, publications[0]!.id)
+  expect(p.errorCode).toBe("attempts_exhausted")
+  expect(await fakePosts(request, handle)).toHaveLength(0)
+  expect((await attachReceipts(handle)).filter((r) => r.status === 503)).toHaveLength(5)
+})
+
+test("a timeout before the provider acted is retried once and posts once", async ({ request }) => {
+  const { handle, channel, post } = await setup(request, "tbefore")
+  const due = later()
+  const { publications } = await schedule(request, post.id, [channel.id], due)
+  await fake(request, "timeout-before")
+  await tick(request, due)
+  const retry = await untilState(request, publications[0]!.id, ["scheduled"])
+  expect(retry.attempts[0]?.outcome).toBe("ambiguous")
+  await fake(request, "ok")
+  await tick(request, retry.dueAt + 1000)
+  await untilState(request, publications[0]!.id, ["published"])
+  expect(await fakePosts(request, handle)).toHaveLength(1)
+  await attachReceipts(handle)
+})
+
+test("a timeout after the provider acted is reconciled without a second post", async ({ request }) => {
+  const { handle, channel, post } = await setup(request, "tafter")
+  await fake(request, "timeout-after")
+  const { publications } = await schedule(request, post.id, [channel.id])
+  const p = await untilState(request, publications[0]!.id, ["published"])
+  expect(p.externalUrl).toContain("/p/")
+  expect(p.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
+  expect(await fakePosts(request, handle)).toHaveLength(1)
+  expect(await attachReceipts(handle)).toHaveLength(1)
+})
+
+test("an outcome nobody can confirm waits for the owner", async ({ request, page }) => {
+  const { handle, channel, post } = await setup(request, "review")
+  await fake(request, "timeout-after", { readback: "down" })
+  const { publications } = await schedule(request, post.id, [channel.id])
+  const p = await untilState(request, publications[0]!.id, ["unconfirmed"])
+  expect(p.errorMessage).toContain("Needs review")
+  await page.goto("/")
+  const item = page.getByTestId("publication").filter({ hasText: handle })
+  await expect(item).toHaveAttribute("data-state", "unconfirmed")
+  await page.screenshot({ path: test.info().outputPath("needs-review.png"), fullPage: true })
+  await item.getByPlaceholder("Paste the live post URL").fill("https://example.com/p/1")
+  await item.getByRole("button", { name: "It was published" }).click()
+  const resolved = await untilState(request, publications[0]!.id, ["published"])
+  expect(resolved.externalUrl).toBe("https://example.com/p/1")
+  expect(await fakePosts(request, handle)).toHaveLength(1)
+})
+
+test("editing a scheduled post replaces its publication with the new text", async ({ request }) => {
+  const { handle, channel, post } = await setup(request, "edit")
+  const due = later()
+  const first = await schedule(request, post.id, [channel.id], due)
+  const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "edited text" } })
+  expect(edited.ok(), await edited.text()).toBe(true)
+  const body = (await edited.json()) as { revision: number; publications: Array<{ id: string; state: string; dueAt: number }> }
+  expect(body.revision).toBe(2)
+  expect(body.publications).toHaveLength(1)
+  expect(body.publications[0]!.dueAt).toBe(due)
+  expect((await publication(request, first.publications[0]!.id)).state).toBe("cancelled")
+  await tick(request, due)
+  await untilState(request, body.publications[0]!.id, ["published"])
+  const posts = await fakePosts(request, handle)
+  expect(posts.map((p) => p.text)).toEqual(["edited text"])
+})
+
+test("cancelling before the due time publishes nothing", async ({ request }) => {
+  const { handle, channel, post } = await setup(request, "cancel")
+  const due = later()
+  const { publications } = await schedule(request, post.id, [channel.id], due)
+  expect((await request.post(`/v1/posts/${post.id}/cancel`)).ok()).toBe(true)
+  await tick(request, due + 1000)
+  expect((await publication(request, publications[0]!.id)).state).toBe("cancelled")
+  expect(await fakePosts(request, handle)).toHaveLength(0)
+})
+
+test("text over a network's limit is refused before scheduling", async ({ request }) => {
+  const { channel } = await setup(request, "limit")
+  const post = await createPost(request, "x".repeat(501))
+  const response = await request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channel.id] } })
+  expect(response.status()).toBe(422)
+  const body = (await response.json()) as { problems: Record<string, Array<string>> }
+  expect(body.problems[channel.id]?.[0]).toContain("500 characters")
+})

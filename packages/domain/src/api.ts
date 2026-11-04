@@ -1,0 +1,269 @@
+import { Context, Schema } from "effect"
+import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
+import { Networks } from "./networks.ts"
+import { PublicationStates } from "./publication.ts"
+
+// ---------------------------------------------------------------- errors
+
+export class Unauthorized extends Schema.TaggedError<Unauthorized>()("Unauthorized", { message: Schema.String }, { httpApiStatus: 401 }) {}
+export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", { message: Schema.String }, { httpApiStatus: 404 }) {}
+export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", { message: Schema.String }, { httpApiStatus: 409 }) {}
+export class Invalid extends Schema.TaggedError<Invalid>()(
+  "Invalid",
+  { message: Schema.String, problems: Schema.optional(Schema.Record(Schema.String, Schema.Array(Schema.String))) },
+  { httpApiStatus: 422 },
+) {}
+export class TooLarge extends Schema.TaggedError<TooLarge>()("TooLarge", { message: Schema.String }, { httpApiStatus: 413 }) {}
+/** The provider refused a connect attempt (bad password, unknown instance). */
+export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()("ConnectFailed", { message: Schema.String }, { httpApiStatus: 400 }) {}
+
+// ---------------------------------------------------------------- models
+
+export const Network = Schema.Literals(Networks)
+export const PublicationState = Schema.Literals(PublicationStates)
+export const ChannelStatus = Schema.Literals(["active", "needs_reconnect", "disconnected"])
+const Nullable = Schema.NullOr
+const Millis = Schema.Number
+
+export const Me = Schema.Struct({
+  userId: Schema.String,
+  email: Schema.String,
+  name: Schema.String,
+  workspaceId: Schema.String,
+})
+
+export const Channel = Schema.Struct({
+  id: Schema.String,
+  network: Network,
+  handle: Schema.String,
+  displayName: Nullable(Schema.String),
+  avatarUrl: Nullable(Schema.String),
+  instanceDomain: Nullable(Schema.String),
+  status: ChannelStatus,
+  lastCheckedAt: Nullable(Millis),
+  lastError: Nullable(Schema.String),
+  /** Per-network limits, already resolved for this channel (Mastodon reads them from its instance). */
+  limits: Schema.Struct({ maxChars: Schema.Number, maxImages: Schema.Number, urlLength: Schema.Number, imageBytes: Schema.Number }),
+})
+export type Channel = typeof Channel.Type
+
+export const MediaRef = Schema.Struct({ assetId: Schema.String, alt: Schema.String })
+export type MediaRef = typeof MediaRef.Type
+
+export const Media = Schema.Struct({
+  id: Schema.String,
+  mime: Schema.String,
+  bytes: Schema.Number,
+  width: Schema.Number,
+  height: Schema.Number,
+  url: Schema.String,
+})
+
+export const Variant = Schema.Struct({
+  channelId: Schema.String,
+  /** null means the post's shared text. */
+  body: Nullable(Schema.String),
+})
+
+export const Attempt = Schema.Struct({
+  id: Schema.String,
+  startedAt: Millis,
+  finishedAt: Nullable(Millis),
+  outcome: Nullable(Schema.String),
+  httpStatus: Nullable(Schema.Number),
+  providerCode: Nullable(Schema.String),
+  detail: Nullable(Schema.String),
+})
+
+export const Publication = Schema.Struct({
+  id: Schema.String,
+  postId: Schema.String,
+  channelId: Schema.String,
+  network: Network,
+  handle: Schema.String,
+  revision: Schema.Number,
+  text: Schema.String,
+  dueAt: Millis,
+  state: PublicationState,
+  attemptCount: Schema.Number,
+  externalId: Nullable(Schema.String),
+  externalUrl: Nullable(Schema.String),
+  errorCode: Nullable(Schema.String),
+  errorMessage: Nullable(Schema.String),
+  updatedAt: Millis,
+})
+export type Publication = typeof Publication.Type
+
+export const PublicationDetail = Schema.Struct({ ...Publication.fields, attempts: Schema.Array(Attempt) })
+
+export const Post = Schema.Struct({
+  id: Schema.String,
+  body: Schema.String,
+  media: Schema.Array(MediaRef),
+  revision: Schema.Number,
+  variants: Schema.Array(Variant),
+  publications: Schema.Array(Publication),
+  createdAt: Millis,
+  updatedAt: Millis,
+})
+export type Post = typeof Post.Type
+
+export const PostInput = Schema.Struct({
+  body: Schema.String,
+  media: Schema.optional(Schema.Array(MediaRef)),
+  variants: Schema.optional(Schema.Array(Variant)),
+})
+
+export const ScheduleInput = Schema.Struct({
+  channelIds: Schema.NonEmptyArray(Schema.String),
+  /** UTC milliseconds. Omit to publish now. */
+  dueAt: Schema.optional(Millis),
+})
+
+export const ApiKey = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  prefix: Schema.String,
+  createdAt: Millis,
+  lastUsedAt: Nullable(Millis),
+})
+
+// ---------------------------------------------------------------- middleware
+
+/** Resolves the caller from the session cookie or an `Authorization: Bearer jp_...` key. */
+export class Authenticated extends HttpApiMiddleware.Service<Authenticated, { provides: CurrentWorkspace }>()("Authenticated", {
+  error: Unauthorized,
+}) {}
+
+export class CurrentWorkspace extends Context.Service<CurrentWorkspace, { readonly workspaceId: string; readonly userId: string }>()(
+  "CurrentWorkspace",
+) {}
+
+// ---------------------------------------------------------------- groups
+
+const Id = { id: Schema.String }
+
+export class System extends HttpApiGroup.make("system").add(
+  HttpApiEndpoint.get("health", "/health", {
+    success: Schema.Struct({
+      ok: Schema.Boolean,
+      /** Social sign-in methods this instance has credentials for. */
+      signIn: Schema.Struct({ github: Schema.Boolean, google: Schema.Boolean }),
+      /** True only in local end-to-end runs. */
+      testNetwork: Schema.Boolean,
+    }),
+  }),
+) {}
+
+export class Account extends HttpApiGroup.make("account")
+  .add(HttpApiEndpoint.get("me", "/me", { success: Me }))
+  .add(HttpApiEndpoint.get("listKeys", "/api-keys", { success: Schema.Array(ApiKey) }))
+  .add(
+    HttpApiEndpoint.post("createKey", "/api-keys", {
+      payload: Schema.Struct({ name: Schema.NonEmptyString }),
+      success: Schema.Struct({ ...ApiKey.fields, key: Schema.String }),
+    }),
+  )
+  .add(HttpApiEndpoint.delete("revokeKey", "/api-keys/:id", { params: Id, success: Schema.Void, error: NotFound }))
+  .middleware(Authenticated) {}
+
+export class Channels extends HttpApiGroup.make("channels")
+  .add(HttpApiEndpoint.get("list", "/channels", { success: Schema.Array(Channel) }))
+  .add(
+    HttpApiEndpoint.post("connectFake", "/channels/fake", {
+      payload: Schema.Struct({ handle: Schema.NonEmptyString }),
+      success: Channel,
+      error: [NotFound, ConnectFailed],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("connectBluesky", "/channels/bluesky", {
+      payload: Schema.Struct({
+        identifier: Schema.NonEmptyString,
+        appPassword: Schema.NonEmptyString,
+        /** PDS or entryway, defaults to https://bsky.social. */
+        service: Schema.optional(Schema.String),
+      }),
+      success: Channel,
+      error: ConnectFailed,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("startMastodon", "/channels/mastodon/connect", {
+      payload: Schema.Struct({ instance: Schema.NonEmptyString }),
+      success: Schema.Struct({ url: Schema.String }),
+      error: ConnectFailed,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("finishMastodon", "/channels/mastodon/callback", {
+      query: { code: Schema.optional(Schema.String), state: Schema.String, error: Schema.optional(Schema.String) },
+      success: Schema.Void,
+    }),
+  )
+  .add(HttpApiEndpoint.post("check", "/channels/:id/check", { params: Id, success: Channel, error: NotFound }))
+  .add(HttpApiEndpoint.delete("disconnect", "/channels/:id", { params: Id, success: Schema.Void, error: NotFound }))
+  .middleware(Authenticated) {}
+
+export class MediaGroup extends HttpApiGroup.make("media")
+  .add(HttpApiEndpoint.post("upload", "/media", { success: Media, error: [Invalid, TooLarge] }))
+  .add(HttpApiEndpoint.get("get", "/media/:id", { params: Id, success: Media, error: NotFound }))
+  .add(HttpApiEndpoint.get("file", "/media/:id/file", { params: Id, success: Schema.Void, error: NotFound }))
+  .middleware(Authenticated) {}
+
+export class Posts extends HttpApiGroup.make("posts")
+  .add(
+    HttpApiEndpoint.get("list", "/posts", {
+      query: { limit: Schema.optional(Schema.NumberFromString), offset: Schema.optional(Schema.NumberFromString) },
+      success: Schema.Array(Post),
+    }),
+  )
+  .add(HttpApiEndpoint.post("create", "/posts", { payload: PostInput, success: Post, error: Invalid }))
+  .add(HttpApiEndpoint.get("get", "/posts/:id", { params: Id, success: Post, error: NotFound }))
+  .add(HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: PostInput, success: Post, error: [NotFound, Invalid] }))
+  .add(HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: ScheduleInput, success: Post, error: [NotFound, Invalid] }))
+  .add(HttpApiEndpoint.post("cancel", "/posts/:id/cancel", { params: Id, success: Post, error: NotFound }))
+  .middleware(Authenticated) {}
+
+export class Publications extends HttpApiGroup.make("publications")
+  .add(
+    HttpApiEndpoint.get("list", "/publications", {
+      query: {
+        state: Schema.optional(Schema.String),
+        channelId: Schema.optional(Schema.String),
+        from: Schema.optional(Schema.NumberFromString),
+        to: Schema.optional(Schema.NumberFromString),
+        limit: Schema.optional(Schema.NumberFromString),
+        offset: Schema.optional(Schema.NumberFromString),
+      },
+      success: Schema.Array(Publication),
+    }),
+  )
+  .add(HttpApiEndpoint.get("get", "/publications/:id", { params: Id, success: PublicationDetail, error: NotFound }))
+  .add(
+    HttpApiEndpoint.post("resolve", "/publications/:id/resolve", {
+      params: Id,
+      payload: Schema.Union([
+        Schema.Struct({ url: Schema.String }),
+        Schema.Struct({ retry: Schema.Literal(true) }),
+        Schema.Struct({ cancel: Schema.Literal(true) }),
+      ]),
+      success: PublicationDetail,
+      error: [NotFound, Conflict],
+    }),
+  )
+  .middleware(Authenticated) {}
+
+export class Api extends HttpApi.make("j-post")
+  .add(System)
+  .add(Account)
+  .add(Channels)
+  .add(MediaGroup)
+  .add(Posts)
+  .add(Publications)
+  .prefix("/v1") {}
+
+export type Me = typeof Me.Type
+export type Media = typeof Media.Type
+export type ApiKey = typeof ApiKey.Type
+export type PublicationDetail = typeof PublicationDetail.Type

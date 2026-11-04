@@ -1,0 +1,79 @@
+import type { ApiKey, Channel, Me, Media, MediaRef, Post, Publication, PublicationDetail } from "@j-post/domain/api"
+import { query, revalidate } from "@solidjs/router"
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    /** Per-field or per-channel problems from a 422. */
+    readonly problems: Record<string, ReadonlyArray<string>> = {},
+  ) {
+    super(message)
+  }
+}
+
+const request = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+  const init: RequestInit = { method, headers: {} }
+  if (body instanceof Blob) {
+    init.body = body
+    init.headers = { "content-type": body.type || "application/octet-stream" }
+  } else if (body !== undefined) {
+    init.body = JSON.stringify(body)
+    init.headers = { "content-type": "application/json" }
+  }
+  const response = await fetch(path, init)
+  if (response.status === 204) return undefined as T
+  const data = await response.json().catch(() => null)
+  if (!response.ok) throw new ApiError(response.status, data?.message ?? `Request failed (${response.status})`, data?.problems)
+  return data as T
+}
+
+export interface Health {
+  readonly ok: boolean
+  readonly signIn: { readonly github: boolean; readonly google: boolean }
+  readonly testNetwork: boolean
+}
+
+export interface PostInput {
+  readonly body: string
+  readonly media: ReadonlyArray<MediaRef>
+  readonly variants: ReadonlyArray<{ readonly channelId: string; readonly body: string | null }>
+}
+
+export const getHealth = query(() => request<Health>("GET", "/v1/health"), "health")
+export const getMe = query(() => request<Me>("GET", "/v1/me"), "me")
+export const getChannels = query(() => request<Array<Channel>>("GET", "/v1/channels"), "channels")
+export const getPost = query((id: string) => request<Post>("GET", `/v1/posts/${id}`), "post")
+export const getPublications = query(
+  (states: string) => request<Array<Publication>>("GET", `/v1/publications?state=${encodeURIComponent(states)}&limit=200`),
+  "publications",
+)
+export const getApiKeys = query(() => request<Array<ApiKey>>("GET", "/v1/api-keys"), "api-keys")
+
+/** Mutations refresh every query that could show their effect. */
+const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => {
+  const result = await run()
+  await revalidate([...keys])
+  return result
+}
+
+const CONTENT = ["publications", "post"]
+
+export const api = {
+  createPost: (input: PostInput) => mutate(CONTENT, () => request<Post>("POST", "/v1/posts", input)),
+  updatePost: (id: string, input: PostInput) => mutate(CONTENT, () => request<Post>("PATCH", `/v1/posts/${id}`, input)),
+  schedule: (id: string, channelIds: ReadonlyArray<string>, dueAt?: number) =>
+    mutate(CONTENT, () => request<Post>("POST", `/v1/posts/${id}/schedule`, { channelIds, dueAt })),
+  cancel: (id: string) => mutate(CONTENT, () => request<Post>("POST", `/v1/posts/${id}/cancel`)),
+  resolve: (id: string, resolution: { url: string } | { retry: true } | { cancel: true }) =>
+    mutate(CONTENT, () => request<PublicationDetail>("POST", `/v1/publications/${id}/resolve`, resolution)),
+  upload: (file: Blob) => request<Media>("POST", "/v1/media", file),
+  connectFake: (handle: string) => mutate(["channels"], () => request<Channel>("POST", "/v1/channels/fake", { handle })),
+  connectBluesky: (identifier: string, appPassword: string, service?: string) =>
+    mutate(["channels"], () => request<Channel>("POST", "/v1/channels/bluesky", { identifier, appPassword, service: service || undefined })),
+  startMastodon: (instance: string) => request<{ url: string }>("POST", "/v1/channels/mastodon/connect", { instance }),
+  checkChannel: (id: string) => mutate(["channels"], () => request<Channel>("POST", `/v1/channels/${id}/check`)),
+  disconnect: (id: string) => mutate(["channels", ...CONTENT], () => request<void>("DELETE", `/v1/channels/${id}`)),
+  createKey: (name: string) => mutate(["api-keys"], () => request<ApiKey & { key: string }>("POST", "/v1/api-keys", { name })),
+  revokeKey: (id: string) => mutate(["api-keys"], () => request<void>("DELETE", `/v1/api-keys/${id}`)),
+}

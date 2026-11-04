@@ -1,0 +1,48 @@
+{
+  "name": "j-post",
+  "private": true,
+  "type": "module",
+  "workspaces": {
+    "packages": [
+      "apps/*",
+      "packages/*",
+      "infra/*",
+      "e2e"
+    ],
+    "catalog": {
+      "effect": "4.1.2",
+      "@effect/platform-bun": "4.1.2",
+      "@effect/platform-node": "4.1.2",
+      "solid-js": "2.0.0-rc.21",
+      "@solidjs/web": "2.0.0-rc.21",
+      "@solidjs/router": "2.0.0-next.44",
+      "@solidjs/vite-plugin": "3.0.0-next.56",
+      "vite": "8.3.5",
+      "tailwindcss": "4.3.4",
+      "@tailwindcss/vite": "4.3.4",
+      "better-auth": "1.7.17",
+      "auth": "1.7.17",
+      "alchemy": "2.0.0-beta.85",
+      "@alchemy.run/cloudflare": "2.0.0-beta.85",
+      "wrangler": "4.157.0",
+      "@cloudflare/workers-types": "5.20261104.1",
+      "ulid": "3.0.2",
+      "typescript": "7.0.2",
+      "@playwright/test": "1.64.1",
+      "@types/bun": "1.4.4"
+    }
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  },
+  "scripts": {
+    "dev": "bun run --cwd apps/web build && bun run --cwd infra/alchemy dev",
+    "dev:web": "bun run --cwd apps/web dev",
+    "deploy": "bun run --cwd apps/web build && bun run --cwd infra/alchemy deploy",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
+    "e2e": "bun run --cwd e2e test",
+    "live": "bun run --cwd e2e live"
+  }
+}

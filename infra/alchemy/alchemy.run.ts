@@ -1,0 +1,56 @@
+import * as Alchemy from "alchemy"
+import * as Cloudflare from "@alchemy.run/cloudflare"
+import { Config, Effect } from "effect"
+import path from "node:path"
+
+const root = path.resolve(import.meta.dirname, "../..")
+const optional = (name: string) => Config.String(name).pipe(Config.withDefault(""))
+
+/**
+ * One Worker serves the SPA, auth, the API and MCP, runs the cron claim and
+ * consumes the publish queue. Values come from .env or the shell; see
+ * .env.example.
+ */
+export default Alchemy.Stack(
+  "JPost",
+  { providers: Cloudflare.providers(), state: Alchemy.localState() },
+  Effect.gen(function* () {
+    const db = yield* Cloudflare.D1.Database("Db", { migrations: path.join(root, "apps/worker/migrations") })
+    const media = yield* Cloudflare.R2.Bucket("Media")
+    const queue = yield* Cloudflare.Queues.Queue("PublishQueue")
+    const worker = yield* Cloudflare.Worker("Worker", {
+      main: path.join(root, "apps/worker/src/index.ts"),
+      compatibility: { date: "2026-10-01" },
+      assets: {
+        directory: path.join(root, "apps/web/dist"),
+        notFoundHandling: "single-page-application",
+        runWorkerFirst: ["/api/*", "/v1/*", "/mcp"],
+      },
+      crons: ["* * * * *"],
+      // The e2e suite runs its own instance on another port.
+      dev: { port: Number(process.env.DEV_PORT ?? 1337), strictPort: true },
+      env: {
+        DB: db,
+        MEDIA: media,
+        PUBLISH_QUEUE: queue,
+        IMAGES: Cloudflare.Images.Images("IMAGES"),
+        APP_URL: Config.String("APP_URL"),
+        BETTER_AUTH_SECRET: Config.Redacted("BETTER_AUTH_SECRET"),
+        J_POST_MASTER_KEY: Config.Redacted("J_POST_MASTER_KEY"),
+        GITHUB_CLIENT_ID: optional("GITHUB_CLIENT_ID"),
+        GITHUB_CLIENT_SECRET: optional("GITHUB_CLIENT_SECRET"),
+        GOOGLE_CLIENT_ID: optional("GOOGLE_CLIENT_ID"),
+        GOOGLE_CLIENT_SECRET: optional("GOOGLE_CLIENT_SECRET"),
+        FAKE_PROVIDER_URL: optional("FAKE_PROVIDER_URL"),
+        FAKE_PROVIDER_TIMEOUT_MS: optional("FAKE_PROVIDER_TIMEOUT_MS"),
+      },
+    })
+    // One message at a time: provider calls and single-use token refreshes never overlap.
+    yield* Cloudflare.Queues.Consumer("PublishConsumer", {
+      queueId: queue.queueId,
+      scriptName: worker.workerName,
+      settings: { batchSize: 1, maxConcurrency: 1, maxRetries: 3 },
+    })
+    return { url: worker.url }
+  }),
+)

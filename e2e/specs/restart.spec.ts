@@ -1,0 +1,61 @@
+import { type APIRequestContext, expect, test } from "@playwright/test"
+import { type ChildProcess, spawn } from "node:child_process"
+import { rmSync } from "node:fs"
+import { connectFake, createPost, fake, fakePosts, OWNER, publication, schedule, SIGNED_OUT, stackReady, startsLogged, tick, unique, untilState } from "../support.ts"
+
+const PORT = 8791
+const BASE = `http://localhost:${PORT}`
+
+/** A second instance this test can kill and restart, keeping its D1 state. */
+const start = async (keep: boolean) => {
+  const before = keep ? startsLogged(".state-restart") : 0
+  if (!keep) rmSync(`${import.meta.dirname}/../.state-restart`, { recursive: true, force: true })
+  const child = spawn("./start-worker.sh", [".state-restart", String(PORT), ...(keep ? ["keep"] : [])], {
+    cwd: `${import.meta.dirname}/..`,
+    // Its own stage, so its local queue is not shared with the main e2e instance.
+    // A long provider timeout, so the kill always lands while the request is open.
+    env: { ...process.env, STAGE: "e2e-restart", FAKE_PROVIDER_TIMEOUT_MS: "60000" },
+    detached: true,
+    stdio: "ignore",
+  })
+  await stackReady(".state-restart", before + 1)
+  return child
+}
+const kill = (child: ChildProcess) => process.kill(-child.pid!, "SIGKILL")
+
+test("an attempt cut off by a restart is reconciled, then published once", async ({ playwright, request }) => {
+  test.setTimeout(300_000)
+  let worker = await start(false)
+  const api: APIRequestContext = await playwright.request.newContext({ baseURL: BASE, storageState: SIGNED_OUT })
+  try {
+    expect((await api.post("/api/auth/sign-up/email", { data: OWNER, headers: { origin: BASE } })).ok()).toBe(true)
+    const handle = unique("restart")
+    const channel = await connectFake(api, handle)
+    const post = await createPost(api, "Survives a restart")
+    const due = Date.now() + 2 * 60 * 60_000
+    const { publications } = await schedule(api, post.id, [channel.id], due)
+    const id = publications[0]!.id
+
+    // The provider holds the request open; kill the Worker while it waits.
+    await fake(request, "timeout-before")
+    await tick(api, due)
+    await expect.poll(async () => (await publication(api, id)).state).toBe("publishing")
+    kill(worker)
+
+    worker = await start(true)
+    expect((await publication(api, id)).state).toBe("publishing")
+    // After the 15-minute lease the sweep marks it unconfirmed and reconciles:
+    // the provider has no post, so it is scheduled again.
+    await tick(api, Date.now() + 16 * 60_000)
+    const retry = await untilState(api, id, ["scheduled"])
+    expect(retry.attempts.map((a) => a.outcome)).toEqual([null])
+    await fake(request, "ok")
+    await tick(api, retry.dueAt + 1000)
+    await untilState(api, id, ["published"])
+    expect(await fakePosts(request, handle)).toHaveLength(1)
+  } finally {
+    await fake(request, "ok")
+    await api.dispose()
+    kill(worker)
+  }
+})

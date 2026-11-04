@@ -1,0 +1,53 @@
+# Milestone 0 spike notes
+
+Checked on 4 November 2026 with the versions pinned in docs/implementation-plan.md.
+
+## Local runtime
+
+`alchemy dev` runs the whole stack locally with no Cloudflare login:
+
+- D1 applies `apps/worker/migrations/*.sql` on start and records them in `__alchemy_migrations`.
+- R2, the Images binding (backed by Sharp) and the publish queue with its consumer all work.
+- The cron fires every minute on its own. `GET /cdn-cgi/handler/scheduled?cron=*+*+*+*+*&time=<ms>` fires it on demand, and `time` becomes `controller.scheduledTime`.
+- A local Worker can `fetch` a server on 127.0.0.1, which is how the e2e suite reaches the fake network.
+- State lives in `.alchemy/local/` under the directory `alchemy dev` runs in. The e2e suite runs it from `e2e/.state` so tests never touch dev data.
+- The Worker answers HTTP about half a second before the queue consumer registers, and the local queue broker drops messages sent in that gap. The e2e suite waits for the `Done:` log line before sending anything. Real Cloudflare Queues keep such messages.
+- Two `alchemy dev` processes with the same stage share local queue names and steal each other's messages. Each instance needs its own stage.
+
+wrangler is not used. One stack file serves dev, e2e and deploy.
+
+## Worker shape
+
+- Alchemy's async Worker form (`main`, `env`, `crons`, `assets`) keeps application code free of Alchemy imports. Bindings are typed by hand in `apps/worker/src/env.ts` and read through `import { env } from "cloudflare:workers"`.
+- `compatibility.date` 2026-10-01 already includes `nodejs_compat`; adding the flag again is rejected.
+- Static assets with `notFoundHandling: "single-page-application"` and `runWorkerFirst: ["/api/*", "/v1/*", "/mcp"]` serve the SPA and route API calls and OAuth callbacks to the Worker.
+
+## Effect 4
+
+- `HttpRouter.toWebHandler(HttpApiBuilder.layer(Api).pipe(..., Layer.provide(HttpServer.layerServices)))` built at module scope serves the API in workerd.
+- Services are read with `yield*`; there is no `.asEffect()`. Errors are `Schema.TaggedError` classes with an `httpApiStatus` annotation. Handlers can return a raw `HttpServerResponse`, which the OAuth callback uses for its redirect.
+
+## Better Auth
+
+- `betterAuth({ database: env.DB })` works with no adapter package. The schema in `migrations/0001_auth.sql` comes from `bun run --cwd apps/worker auth:schema`.
+- Password sign-up and sign-in work locally. The owner reports they work on the Workers Free plan too; if not, swap the hash for WebCrypto PBKDF2 through Better Auth's password options.
+- `better-auth/solid` targets Solid 1. The web app reads the framework-neutral session atom instead (`apps/web/src/session.ts`).
+
+## Solid 2 RC
+
+- JSX types come from `@solidjs/web`; `solid-js` has no `JSX` export.
+- The router takes routes as config and the root layout as a render-prop child of the router instance. Links are plain `<a>` elements.
+- `<img alt="">` has no `img` role, which matters for test locators.
+- Tailwind 4 custom classes must be declared with `@utility` to be usable in `@apply`.
+
+## MCP
+
+The official SDK pulls in ajv, which compiles validators with `new Function`; Workers forbid that. The stateless Streamable HTTP server in `apps/worker/src/mcp.ts` is about 150 lines and uses Effect Schema both to validate tool input and to generate the tools' JSON Schema.
+
+## Not checked yet
+
+These need real accounts or a Cloudflare login:
+
+- Deploying with `bun run deploy`.
+- Publishing to real Bluesky and Mastodon accounts (`bun run live bluesky|mastodon`).
+- Mastodon's one-hour `Idempotency-Key` replay, which reconciliation relies on inside that window.

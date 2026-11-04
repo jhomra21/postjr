@@ -1,0 +1,345 @@
+import {
+  Api,
+  Authenticated,
+  Conflict,
+  ConnectFailed,
+  CurrentWorkspace,
+  Invalid,
+  NotFound,
+  TooLarge,
+  Unauthorized,
+} from "@j-post/domain/api"
+import { connectBluesky } from "@j-post/providers/bluesky"
+import { fakeCredentials } from "@j-post/providers/fake"
+import { authorizeUrl, exchangeCode, fetchInstanceLimits, normalizeInstance, registerApp } from "@j-post/providers/mastodon"
+import { Effect, Layer } from "effect"
+import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { HttpApiBuilder } from "effect/http-api"
+import { ulid } from "ulid"
+import { API_KEY_PREFIX, resolveCaller } from "./caller.ts"
+import { checkChannel, getChannel, listChannels, registry, toChannel, upsertChannel } from "./channels.ts"
+import { decrypt, encrypt, randomToken, sha256Hex } from "./crypto.ts"
+import { all, batch, first, run, stmt } from "./db.ts"
+import { env } from "./env.ts"
+import { MAX_UPLOAD_BYTES, storeUpload, type AssetRow } from "./media.ts"
+import { cancelPost, createPost, getPost, listPosts, PUBLICATION_SELECT, schedulePost, toPublication, updatePost, type PublicationRow } from "./posts.ts"
+import { claim } from "./publisher/cron.ts"
+
+const webRequest = Effect.gen(function* () {
+  const request = yield* HttpServerRequest.HttpServerRequest
+  return request.source as Request
+})
+
+/** Runs `f` with the caller's workspace id. */
+const inWorkspace = <A, E, R>(f: (workspaceId: string) => Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const { workspaceId } = yield* CurrentWorkspace
+    return yield* f(workspaceId)
+  })
+
+const AuthenticatedLive = Layer.succeed(Authenticated)((httpEffect) =>
+  Effect.gen(function* () {
+    const request = yield* webRequest
+    const caller = yield* resolveCaller(request.headers)
+    if (!caller) return yield* new Unauthorized({ message: "Sign in or send an API key." })
+    return yield* Effect.provideService(httpEffect, CurrentWorkspace, caller)
+  }),
+)
+
+const notFound = (what: string) => new NotFound({ message: `${what} not found.` })
+const orNotFound = <A>(what: string) => (value: A | null) => (value ? Effect.succeed(value) : Effect.fail(notFound(what)))
+
+// ---------------------------------------------------------------- system and account
+
+const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
+  h.handle("health", () =>
+    Effect.succeed({
+      ok: true,
+      signIn: { github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET), google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
+      testNetwork: registry.has("fake"),
+    }),
+  ),
+)
+
+const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
+  h
+    .handle("me", () =>
+      Effect.gen(function* () {
+        const { userId, workspaceId } = yield* CurrentWorkspace
+        const user = (yield* first<{ email: string; name: string }>("SELECT email, name FROM user WHERE id = ?1", userId))!
+        return { userId, workspaceId, email: user.email, name: user.name }
+      }),
+    )
+    .handle("listKeys", () =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        const rows = yield* all<{ id: string; name: string; prefix: string; created_at: number; last_used_at: number | null }>(
+          "SELECT id, name, prefix, created_at, last_used_at FROM api_key WHERE workspace_id = ?1 AND revoked_at IS NULL ORDER BY created_at DESC",
+          workspaceId,
+        )
+        return rows.map((r) => ({ id: r.id, name: r.name, prefix: r.prefix, createdAt: r.created_at, lastUsedAt: r.last_used_at }))
+      }),
+    )
+    .handle("createKey", ({ payload }) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        const key = `${API_KEY_PREFIX}${randomToken(32)}`
+        const id = ulid()
+        const createdAt = Date.now()
+        const prefix = key.slice(0, API_KEY_PREFIX.length + 8)
+        yield* run(
+          "INSERT INTO api_key (id, workspace_id, name, prefix, hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+          id, workspaceId, payload.name, prefix, yield* Effect.promise(() => sha256Hex(key)), createdAt,
+        )
+        return { id, name: payload.name, prefix, createdAt, lastUsedAt: null, key }
+      }),
+    )
+    .handle("revokeKey", ({ params }) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        const changed = yield* run("UPDATE api_key SET revoked_at = ?3 WHERE id = ?1 AND workspace_id = ?2 AND revoked_at IS NULL", params.id, workspaceId, Date.now())
+        if (changed === 0) return yield* notFound("API key")
+      }),
+    ),
+)
+
+// ---------------------------------------------------------------- channels
+
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000
+const mastodonRedirect = () => `${env.APP_URL}/v1/channels/mastodon/callback`
+
+const connectFailed = (e: { readonly message: string }) => new ConnectFailed({ message: e.message })
+
+const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
+  h
+    .handle("list", () => inWorkspace((workspaceId) => Effect.map(listChannels(workspaceId), (rows) => rows.map(toChannel))))
+    .handle("connectFake", ({ payload }) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        const adapter = registry.get("fake")
+        if (!adapter) return yield* notFound("The test network")
+        const data = fakeCredentials(payload.handle)
+        const health = yield* adapter.health(data)
+        if (!health.ok) return yield* new ConnectFailed({ message: health.reason })
+        return toChannel(yield* upsertChannel({ workspaceId, network: "fake", profile: health.profile, stored: { data, accessExpiresAt: null } }))
+      }),
+    )
+    .handle("connectBluesky", ({ payload }) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        const { stored, profile } = yield* connectBluesky(payload).pipe(Effect.mapError(connectFailed))
+        return toChannel(yield* upsertChannel({ workspaceId, network: "bluesky", profile, stored }))
+      }),
+    )
+    .handle("startMastodon", ({ payload }) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        const domain = normalizeInstance(payload.instance)
+        if (!domain) return yield* new ConnectFailed({ message: "Enter a Mastodon server, such as mastodon.social." })
+        const limits = yield* fetchInstanceLimits(domain).pipe(Effect.mapError(connectFailed))
+        const redirectUri = mastodonRedirect()
+        const app = yield* first<{ client_id: string; redirect_uri: string }>("SELECT client_id, redirect_uri FROM mastodon_instance WHERE domain = ?1", domain)
+        const now = Date.now()
+        let clientId = app?.client_id
+        if (!app || app.redirect_uri !== redirectUri) {
+          const registered = yield* registerApp(domain, redirectUri, env.APP_URL).pipe(Effect.mapError(connectFailed))
+          clientId = registered.clientId
+          yield* run(
+            `INSERT INTO mastodon_instance (domain, client_id, client_secret_ct, redirect_uri, config_json, config_fetched_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (domain) DO UPDATE SET client_id = ?2, client_secret_ct = ?3, redirect_uri = ?4, config_json = ?5, config_fetched_at = ?6`,
+            domain, registered.clientId, yield* encrypt(registered.clientSecret, ["mastodon", domain]), redirectUri, JSON.stringify(limits), now,
+          )
+        } else {
+          yield* run("UPDATE mastodon_instance SET config_json = ?2, config_fetched_at = ?3 WHERE domain = ?1", domain, JSON.stringify(limits), now)
+        }
+        const state = randomToken(24)
+        const verifier = randomToken(48)
+        const challenge = btoa(String.fromCharCode(...new Uint8Array(yield* Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))))
+          .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+        yield* run(
+          "INSERT INTO oauth_state (state, workspace_id, network, instance_domain, verifier_ct, expires_at) VALUES (?1, ?2, 'mastodon', ?3, ?4, ?5)",
+          state, workspaceId, domain, yield* encrypt(verifier, ["oauth", state]), now + OAUTH_STATE_TTL_MS,
+        )
+        return { url: authorizeUrl({ domain, clientId: clientId!, redirectUri, state, codeChallenge: challenge }) }
+      }),
+    )
+    .handle("finishMastodon", ({ query }) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        const back = (params: Record<string, string>) => HttpServerResponse.redirect(`/channels?${new URLSearchParams(params)}`)
+        // Single use: the state row is deleted whatever happens next.
+        const saved = yield* first<{ workspace_id: string; instance_domain: string; verifier_ct: ArrayBuffer; expires_at: number }>(
+          "DELETE FROM oauth_state WHERE state = ?1 RETURNING workspace_id, instance_domain, verifier_ct, expires_at",
+          query.state,
+        )
+        if (!saved || saved.workspace_id !== workspaceId || saved.expires_at < Date.now()) return back({ error: "The sign-in link expired. Try connecting again." })
+        if (query.error || !query.code) return back({ error: "Mastodon did not grant access." })
+        const app = (yield* first<{ client_id: string; client_secret_ct: ArrayBuffer; redirect_uri: string }>(
+          "SELECT client_id, client_secret_ct, redirect_uri FROM mastodon_instance WHERE domain = ?1",
+          saved.instance_domain,
+        ))!
+        const result = yield* Effect.result(
+          exchangeCode({
+            domain: saved.instance_domain,
+            clientId: app.client_id,
+            clientSecret: yield* decrypt(app.client_secret_ct, ["mastodon", saved.instance_domain]),
+            redirectUri: app.redirect_uri,
+            code: query.code,
+            verifier: yield* decrypt(saved.verifier_ct, ["oauth", query.state]),
+          }),
+        )
+        if (result._tag === "Failure") return back({ error: `Mastodon refused the connection: ${result.failure.message}` })
+        const row = yield* upsertChannel({ workspaceId, network: "mastodon", ...result.success, instanceDomain: saved.instance_domain })
+        return back({ connected: row.id })
+      }),
+    )
+    .handle("check", ({ params }) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        const row = yield* getChannel(workspaceId, params.id).pipe(Effect.flatMap(orNotFound("Channel")))
+        return toChannel(yield* checkChannel(row))
+      }),
+    )
+    .handle("disconnect", ({ params }) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        yield* getChannel(workspaceId, params.id).pipe(Effect.flatMap(orNotFound("Channel")))
+        const now = Date.now()
+        // Mastodon reuses one token per app and account, so revoking it could
+        // cut off another connection. Disconnect forgets the token instead.
+        yield* batch([
+          stmt("UPDATE channel SET status = 'disconnected', credentials_ct = x'', updated_at = ?2 WHERE id = ?1", params.id, now),
+          stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE channel_id = ?1 AND state = 'scheduled'", params.id, now),
+        ])
+      }),
+    ),
+)
+
+// ---------------------------------------------------------------- media
+
+const mediaView = (a: AssetRow) => ({ id: a.id, mime: a.mime, bytes: a.bytes, width: a.width, height: a.height, url: `/v1/media/${a.id}/file` })
+
+const asset = (id: string) =>
+  Effect.gen(function* () {
+    const { workspaceId } = yield* CurrentWorkspace
+    return yield* first<AssetRow>("SELECT * FROM media_asset WHERE workspace_id = ?1 AND id = ?2", workspaceId, id).pipe(Effect.flatMap(orNotFound("Image")))
+  })
+
+const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
+  h
+    .handleRaw("upload", () =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        const request = yield* webRequest
+        if (Number(request.headers.get("content-length")) > MAX_UPLOAD_BYTES) return yield* new TooLarge({ message: "Images must be 20 MB or smaller." })
+        const bytes = new Uint8Array(yield* Effect.promise(() => request.arrayBuffer()))
+        const stored = yield* storeUpload(workspaceId, bytes).pipe(
+          Effect.mapError((p) => (p._tag === "TooLarge" ? new TooLarge({ message: p.message }) : new Invalid({ message: p.message }))),
+        )
+        return mediaView(stored)
+      }),
+    )
+    .handle("get", ({ params }) => Effect.map(asset(params.id), mediaView))
+    .handle("file", ({ params }) =>
+      Effect.gen(function* () {
+        const row = yield* asset(params.id)
+        const object = yield* Effect.promise(() => env.MEDIA.get(row.r2_key))
+        if (!object) return yield* notFound("Image")
+        return HttpServerResponse.fromWeb(
+          new Response(object.body, { headers: { "content-type": row.mime, "cache-control": "private, max-age=31536000, immutable" } }),
+        )
+      }),
+    ),
+)
+
+// ---------------------------------------------------------------- posts and publications
+
+const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
+  h
+    .handle("list", ({ query }) => inWorkspace((workspaceId) => listPosts(workspaceId, query.limit, query.offset)))
+    .handle("create", ({ payload }) => inWorkspace((workspaceId) => createPost(workspaceId, payload)))
+    .handle("get", ({ params }) => inWorkspace((workspaceId) => getPost(workspaceId, params.id)))
+    .handle("update", ({ params, payload }) => inWorkspace((workspaceId) => updatePost(workspaceId, params.id, payload)))
+    .handle("schedule", ({ params, payload }) =>
+      inWorkspace((workspaceId) => schedulePost(workspaceId, params.id, payload.channelIds, payload.dueAt)),
+    )
+    .handle("cancel", ({ params }) => inWorkspace((workspaceId) => cancelPost(workspaceId, params.id))),
+)
+
+const publicationDetail = (workspaceId: string, id: string) =>
+  Effect.gen(function* () {
+    const row = yield* first<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.workspace_id = ?1 AND p.id = ?2`, workspaceId, id).pipe(
+      Effect.flatMap(orNotFound("Publication")),
+    )
+    const attempts = yield* all<{
+      id: string
+      started_at: number
+      finished_at: number | null
+      outcome: string | null
+      http_status: number | null
+      provider_code: string | null
+      detail: string | null
+    }>("SELECT * FROM publish_attempt WHERE publication_id = ?1 ORDER BY started_at", id)
+    return {
+      ...toPublication(row),
+      attempts: attempts.map((a) => ({
+        id: a.id,
+        startedAt: a.started_at,
+        finishedAt: a.finished_at,
+        outcome: a.outcome,
+        httpStatus: a.http_status,
+        providerCode: a.provider_code,
+        detail: a.detail,
+      })),
+    }
+  })
+
+const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
+  h
+    .handle("list", ({ query }) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        const states = query.state ? query.state.split(",") : null
+        const rows = yield* all<PublicationRow>(
+          `${PUBLICATION_SELECT} WHERE p.workspace_id = ?1
+             AND (?2 IS NULL OR p.state IN (SELECT value FROM json_each(?2)))
+             AND (?3 IS NULL OR p.channel_id = ?3)
+             AND (?4 IS NULL OR p.due_at >= ?4)
+             AND (?5 IS NULL OR p.due_at < ?5)
+           ORDER BY p.due_at DESC LIMIT ?6 OFFSET ?7`,
+          workspaceId, states && JSON.stringify(states), query.channelId ?? null, query.from ?? null, query.to ?? null,
+          Math.min(query.limit ?? 100, 500), query.offset ?? 0,
+        )
+        return rows.map(toPublication)
+      }),
+    )
+    .handle("get", ({ params }) => inWorkspace((workspaceId) => publicationDetail(workspaceId, params.id)))
+    .handle("resolve", ({ params, payload }) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        const now = Date.now()
+        const where = "WHERE id = ?1 AND workspace_id = ?2 AND state = 'unconfirmed'"
+        const changed =
+          "url" in payload
+            ? yield* run(`UPDATE publication SET state = 'published', external_url = ?3, error_code = NULL, error_message = NULL, updated_at = ?4 ${where}`, params.id, workspaceId, payload.url, now)
+            : "retry" in payload
+              ? yield* run(`UPDATE publication SET state = 'scheduled', due_at = ?3, error_message = NULL, updated_at = ?3 ${where}`, params.id, workspaceId, now)
+              : yield* run(`UPDATE publication SET state = 'cancelled', updated_at = ?3 ${where}`, params.id, workspaceId, now)
+        if (changed === 0) {
+          yield* publicationDetail(workspaceId, params.id)
+          return yield* new Conflict({ message: "Only a publication that needs review can be resolved." })
+        }
+        if ("retry" in payload) yield* claim(now, [params.id])
+        return yield* publicationDetail(workspaceId, params.id)
+      }),
+    ),
+)
+
+const ApiLive = HttpApiBuilder.layer(Api, { openapiPath: "/v1/openapi.json" }).pipe(
+  Layer.provide([SystemLive, AccountLive, ChannelsLive, MediaLive, PostsLive, PublicationsLive]),
+  Layer.provide(AuthenticatedLive),
+  Layer.provide(HttpServer.layerServices),
+)
+
+export const apiHandler = HttpRouter.toWebHandler(ApiLive, { disableLogger: true })

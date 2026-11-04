@@ -2,25 +2,68 @@
 
 J-Post is a social publishing app for people who manage multiple accounts.
 
-Write once, customize per network, attach images, and schedule delivery. J-Post publishes from Cloudflare without a browser open, and you can drive it from the web app, a REST API, or an MCP client.
+Write once, customize per network, attach images, and schedule delivery. J-Post publishes from Cloudflare without a browser open, and you can drive it from the web app, the REST API, or an MCP client.
 
-Status: planning. No application code exists yet. The first version targets one owner publishing to Bluesky, Mastodon, Threads, Instagram and X.
+Status: first version in progress, for one owner. Bluesky and Mastodon are built; Threads, Instagram and X come next. See [the implementation plan](docs/implementation-plan.md) for the milestone table.
 
 ## Stack
 
-- Solid 2 single-page app, served as static assets by the Worker (Solid 2 is a release candidate).
-- One Cloudflare Worker for the API, auth, MCP server, scheduler and publisher.
-- Effect 4 for the API, domain services and typed errors.
-- Cloudflare D1 for all data, R2 for images, Queues for delivery.
-- Better Auth for sign-in with email and password, GitHub and Google.
-- Alchemy 2 to declare the Cloudflare resources for local dev and deployment (Alchemy 2 is a beta).
-- Bun for package management and scripts; Playwright for end-to-end tests.
+- Solid 2 single-page app (release candidate), served as static assets by the Worker.
+- One Cloudflare Worker for the API, Better Auth, the MCP server, the cron scheduler and the queue consumer.
+- Effect 4 for the API and typed errors; Cloudflare D1, R2, Queues and Images.
+- Alchemy 2 (beta) declares the resources and runs them locally with `alchemy dev`.
+- Bun for packages and scripts; Playwright for end-to-end tests.
 
-Running your own instance means deploying into your own Cloudflare account and registering your own developer apps with each network.
+## Run it locally
+
+Requires Bun 1.4 and Node 22.12 or newer (for Playwright).
+
+```sh
+bun install
+cp .env.example .env
+# Fill BETTER_AUTH_SECRET and J_POST_MASTER_KEY with: openssl rand -base64 32
+bun run dev            # builds the SPA and serves everything on http://localhost:1337
+bun run dev:web        # optional: Vite with hot reload on :5173, proxying to :1337
+```
+
+The first account you create becomes the owner; later sign-ups are refused. For GitHub or Google sign-in, set their client id and secret in `.env` with callback `http://localhost:1337/api/auth/callback/github` (or `/google`).
+
+Connect Bluesky with an app password and Mastodon by entering your server. Mastodon redirects back to `<APP_URL>/v1/channels/mastodon/callback`.
+
+## Test it
+
+```sh
+bun run typecheck
+bun run e2e            # starts a throwaway instance on :8790 and a fake network on :4311
+```
+
+The suite covers sign-in, the publishing failure table (rate limits, rejections, timeouts before and after the provider acted, restarts), images, API keys and MCP. Reports land in `e2e/report`, traces and screenshots in `e2e/results`.
+
+To publish real posts through a running instance, create an API key in Settings and run:
+
+```sh
+JPOST_API_KEY=jp_... BLUESKY_HANDLE=you.bsky.social BLUESKY_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx bun run live bluesky
+JPOST_API_KEY=jp_... bun run live mastodon   # connect Mastodon in the web app first
+```
+
+## Deploy your own instance
+
+Create `.env.prod` with `APP_URL=https://<worker>.<subdomain>.workers.dev` and fresh secrets, log in to Cloudflare for Alchemy (`bun run --cwd infra/alchemy alchemy profile`), then:
+
+```sh
+bun run deploy
+```
+
+Alchemy keeps deployment state in `infra/alchemy/.alchemy`; keep that directory if you deploy from one machine. Register production OAuth callbacks for GitHub and Google with the deployed URL.
+
+## Agents
+
+Send an API key as `Authorization: Bearer <key>` to `/v1` (OpenAPI at `/v1/openapi.json`) or to the MCP server at `/mcp`. MCP tools: `list_channels`, `create_post`, `schedule_post`, `list_publications`, `get_publication`, `cancel_post`. Upload images with `POST /v1/media` and pass their ids to `create_post`.
 
 ## Plans
 
 - [Implementation plan](docs/implementation-plan.md)
+- [Spike notes](docs/spike-notes.md)
 - [Architecture](docs/architecture.md)
 - [Product and business](docs/product-and-business.md)
 - [Engineering instructions](AGENTS.md)

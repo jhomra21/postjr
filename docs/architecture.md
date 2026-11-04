@@ -8,7 +8,7 @@ The owner's instance and any future managed instance run the same Worker, schema
 
 ## v1 shape
 
-One Cloudflare Worker serves the Solid 2 single-page app as static assets, the Better Auth routes, the `/v1` REST API, and the `/mcp` server, all on one origin. The same Worker exports a cron handler and a queue consumer that publish scheduled posts. Cloudflare D1 holds all data, R2 holds images, and the Images binding resizes them. Alchemy 2 declares these resources for local dev and for deployment.
+One Cloudflare Worker, on the Free plan, serves the Solid 2 single-page app as static assets, the Better Auth routes, the `/v1` REST API, and the `/mcp` server, all on one origin. The Worker is a plain module; only `infra/alchemy` imports Alchemy. The same Worker exports a cron handler and a queue consumer that publish scheduled posts. Cloudflare D1 holds all data, R2 holds images, and the Images binding resizes them. Alchemy 2 declares these resources for local dev and for deployment.
 
 ```
 browser, curl, MCP client
@@ -29,9 +29,9 @@ Web, CLI and agent clients all call the same API. Publishing never depends on a 
 
 ## Package ownership
 
-- `apps/web`: Solid 2 SPA. Talks to the Worker only through the typed client derived from the HttpApi definition.
+- `apps/web`: Solid 2 SPA. Talks to the Worker through a small typed client that uses the domain package's types.
 - `apps/worker`: the Worker. Owns D1 access, R2 access, credential encryption, the publisher and the HTTP handlers.
-- `packages/domain`: pure code shared by web and worker. The HttpApi definition, schemas, tagged errors, per-network text counting, the capability table, and the publication state machine. No I/O.
+- `packages/domain`: pure code shared by web and worker. The HttpApi definition, schemas, tagged errors, per-network text counting, the capability table, and publication constants. No I/O.
 - `packages/providers`: one adapter per network plus the fake adapter. Adapters take everything they need as input, call `fetch`, and return typed results. They never touch D1 or R2.
 - `infra/alchemy`: the stack definition.
 

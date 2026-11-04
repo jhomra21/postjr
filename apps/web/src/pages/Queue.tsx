@@ -1,0 +1,44 @@
+import type { Publication } from "@j-post/domain/api"
+import { createMemo, For, Show } from "solid-js"
+import { getPublications } from "../api.ts"
+import { PublicationItem } from "../components/PublicationItem.tsx"
+import { dayKey, formatDay } from "../format.ts"
+
+const byDay = (items: ReadonlyArray<Publication>) => {
+  const groups = new Map<string, Array<Publication>>()
+  for (const p of [...items].sort((a, b) => a.dueAt - b.dueAt)) groups.set(dayKey(p.dueAt), [...(groups.get(dayKey(p.dueAt)) ?? []), p])
+  return [...groups.values()]
+}
+
+const Section = (props: { title: string; items: ReadonlyArray<Publication> }) => (
+  <Show when={props.items.length > 0}>
+    <section class="space-y-3">
+      <h2 class="text-sm font-semibold text-stone-700">{props.title}</h2>
+      <ul class="space-y-3">
+        <For each={props.items}>{(p) => <PublicationItem publication={p} />}</For>
+      </ul>
+    </section>
+  </Show>
+)
+
+export const Queue = () => {
+  const upcoming = createMemo(() => getPublications("scheduled,claimed,publishing"))
+  const review = createMemo(() => getPublications("unconfirmed"))
+  const failed = createMemo(() => getPublications("failed"))
+  // Revisit after a tab regains focus; the queue does not poll.
+  const empty = () => upcoming().length === 0 && review().length === 0 && failed().length === 0
+
+  return (
+    <div class="space-y-8">
+      <div class="flex items-center justify-between">
+        <h1 class="text-xl font-semibold">Queue</h1>
+        <a class="btn-primary" href="/compose">New post</a>
+      </div>
+      <Show when={!empty()} fallback={<p class="text-sm text-stone-600">Nothing scheduled. <a class="underline" href="/compose">Write a post</a>.</p>}>
+        <Section title="Needs review" items={review()} />
+        <Section title="Failed" items={failed().slice(0, 10)} />
+        <For each={byDay(upcoming())}>{(group) => <Section title={formatDay(group[0]!.dueAt)} items={group} />}</For>
+      </Show>
+    </div>
+  )
+}

@@ -1,0 +1,214 @@
+import { MASTODON_DEFAULTS, type MastodonInstanceLimits } from "@j-post/domain/networks"
+import { Effect } from "effect"
+import { ABSENT, type Adapter, Ambiguous, type Credentials, found, healthy, type Image, type Profile, Rejected, unhealthy, unknown } from "./adapter.ts"
+import { failure, json, send } from "./http.ts"
+
+const MASTODON_SCOPES = "read:accounts read:statuses write:statuses write:media"
+/** Mastodon keeps an Idempotency-Key for one hour; replay only well inside that window. */
+const REPLAY_WINDOW_MS = 55 * 60 * 1000
+
+interface MastoCredentials {
+  readonly domain: string
+  readonly token: string
+  readonly accountId: string
+}
+
+interface MastoAccount {
+  readonly id: string
+  readonly acct: string
+  readonly display_name: string
+  readonly avatar: string
+}
+
+const creds = (c: Credentials) => c as unknown as MastoCredentials
+const auth = (c: MastoCredentials) => ({ authorization: `Bearer ${c.token}` })
+
+/** Mastodon sends X-RateLimit-Reset as an ISO 8601 time. */
+const retryAt = (r: Response) => {
+  const reset = Date.parse(r.headers.get("x-ratelimit-reset") ?? "")
+  return Number.isNaN(reset) ? null : reset
+}
+
+/** Accepts "mastodon.social", "https://mastodon.social/", or "@me@mastodon.social". */
+export const normalizeInstance = (input: string): string | null => {
+  const raw = input.trim().toLowerCase().replace(/^@?[^@\s]+@/, "")
+  try {
+    const host = new URL(raw.includes("://") ? raw : `https://${raw}`).host
+    return /^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?$/.test(host) ? host : null
+  } catch {
+    return null
+  }
+}
+
+export const fetchInstanceLimits = (domain: string): Effect.Effect<MastodonInstanceLimits, Rejected | Ambiguous> =>
+  Effect.gen(function* () {
+    const response = yield* send(`https://${domain}/api/v2/instance`, {})
+    if (!response.ok) return yield* new Rejected({ code: "instance", message: `${domain} did not answer as a Mastodon server (${response.status}).` })
+    const body = yield* json<{
+      configuration?: {
+        statuses?: { max_characters?: number; max_media_attachments?: number; characters_reserved_per_url?: number }
+        media_attachments?: { image_size_limit?: number }
+      }
+    }>(response)
+    const c = body.configuration
+    return {
+      maxChars: c?.statuses?.max_characters ?? MASTODON_DEFAULTS.maxChars,
+      maxImages: c?.statuses?.max_media_attachments ?? MASTODON_DEFAULTS.maxImages,
+      urlLength: c?.statuses?.characters_reserved_per_url ?? MASTODON_DEFAULTS.urlLength,
+      imageBytes: c?.media_attachments?.image_size_limit ?? MASTODON_DEFAULTS.imageBytes,
+    }
+  })
+
+export const registerApp = (domain: string, redirectUri: string, website: string) =>
+  Effect.gen(function* () {
+    const response = yield* send(`https://${domain}/api/v1/apps`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ client_name: "J-Post", redirect_uris: redirectUri, scopes: MASTODON_SCOPES, website }),
+    })
+    if (!response.ok) return yield* failure(response, retryAt)
+    const app = yield* json<{ client_id: string; client_secret: string }>(response)
+    return { clientId: app.client_id, clientSecret: app.client_secret }
+  })
+
+export const authorizeUrl = (o: { domain: string; clientId: string; redirectUri: string; state: string; codeChallenge: string }) =>
+  `https://${o.domain}/oauth/authorize?${new URLSearchParams({
+    response_type: "code",
+    client_id: o.clientId,
+    redirect_uri: o.redirectUri,
+    scope: MASTODON_SCOPES,
+    state: o.state,
+    code_challenge: o.codeChallenge,
+    code_challenge_method: "S256",
+  })}`
+
+const verify = (domain: string, token: string) =>
+  Effect.gen(function* () {
+    const response = yield* send(`https://${domain}/api/v1/accounts/verify_credentials`, { headers: { authorization: `Bearer ${token}` } })
+    if (!response.ok) return yield* failure(response, retryAt)
+    return yield* json<MastoAccount>(response)
+  })
+
+const toProfile = (domain: string, a: MastoAccount): Profile => ({
+  externalId: a.id,
+  handle: a.acct.includes("@") ? `@${a.acct}` : `@${a.acct}@${domain}`,
+  displayName: a.display_name || null,
+  avatarUrl: a.avatar || null,
+})
+
+/** Exchanges the authorization code. Mastodon user tokens do not expire and have no refresh token. */
+export const exchangeCode = (o: { domain: string; clientId: string; clientSecret: string; redirectUri: string; code: string; verifier: string }) =>
+  Effect.gen(function* () {
+    const response = yield* send(`https://${o.domain}/oauth/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code: o.code,
+        client_id: o.clientId,
+        client_secret: o.clientSecret,
+        redirect_uri: o.redirectUri,
+        code_verifier: o.verifier,
+        scope: MASTODON_SCOPES,
+      }),
+    })
+    if (!response.ok) return yield* failure(response, retryAt)
+    const { access_token } = yield* json<{ access_token: string }>(response)
+    const account = yield* verify(o.domain, access_token)
+    return {
+      stored: { data: { domain: o.domain, token: access_token, accountId: account.id }, accessExpiresAt: null },
+      profile: toProfile(o.domain, account),
+    }
+  })
+
+const uploadImage = (c: MastoCredentials, image: Image) =>
+  Effect.gen(function* () {
+    const form = new FormData()
+    form.append("file", new Blob([image.data], { type: image.mime }), `image.${image.mime.split("/")[1] ?? "jpg"}`)
+    form.append("description", image.alt)
+    const response = yield* send(`https://${c.domain}/api/v2/media`, { method: "POST", headers: auth(c), body: form })
+    if (!response.ok && response.status !== 202) return yield* failure(response, retryAt)
+    const media = yield* json<{ id: string }>(response)
+    // 202 means the server is still processing. Mastodon offers no callback, so
+    // wait for it: one check per second, at most ten. Images rarely take any.
+    for (let i = 0; response.status === 202 && i < 10; i++) {
+      yield* Effect.sleep("1 second")
+      const check = yield* send(`https://${c.domain}/api/v1/media/${media.id}`, { headers: auth(c) })
+      if (check.status === 200) break
+      if (check.status !== 206) return yield* failure(check, retryAt)
+    }
+    return media.id
+  })
+
+const postStatus = (c: MastoCredentials, text: string, mediaIds: ReadonlyArray<string>, idempotencyKey: string) =>
+  Effect.gen(function* () {
+    const response = yield* send(`https://${c.domain}/api/v1/statuses`, {
+      method: "POST",
+      headers: { ...auth(c), "content-type": "application/json", "idempotency-key": idempotencyKey },
+      body: JSON.stringify({ status: text, media_ids: mediaIds, visibility: "public" }),
+    })
+    if (!response.ok) return yield* failure(response, retryAt)
+    const status = yield* json<{ id: string; url: string }>(response)
+    return { externalId: status.id, url: status.url }
+  })
+
+const plain = (html: string) =>
+  html
+    .replace(/<br\s*\/?>/g, "\n")
+    .replace(/<\/p><p>/g, "\n\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+
+export const mastodonAdapter: Adapter = {
+  network: "mastodon",
+
+  publish: (input) =>
+    Effect.gen(function* () {
+      const c = creds(input.credentials)
+      const mediaIds = yield* Effect.forEach(input.images, (image) => uploadImage(c, image))
+      // Saved even when empty: a stored ref means the status request may have been sent.
+      yield* input.saveProviderRef(JSON.stringify({ mediaIds }))
+      return yield* postStatus(c, input.text, mediaIds, input.idempotencyKey)
+    }),
+
+  /**
+   * Inside the replay window, re-sending with the same Idempotency-Key returns
+   * the status the first request created, or creates it exactly once. After
+   * that, look for the text among statuses posted since the attempt started.
+   */
+  reconcile: (input) =>
+    Effect.gen(function* () {
+      const c = creds(input.credentials)
+      if (!input.providerRef) return ABSENT
+      const { mediaIds } = JSON.parse(input.providerRef) as { mediaIds: Array<string> }
+      if (input.now - input.startedAt < REPLAY_WINDOW_MS) {
+        return yield* postStatus(c, input.text, mediaIds, input.idempotencyKey).pipe(
+          Effect.map(found),
+          Effect.catch((e) => Effect.succeed(unknown(`Replay failed: ${e.message}`))),
+        )
+      }
+      const response = yield* send(`https://${c.domain}/api/v1/accounts/${c.accountId}/statuses?limit=40&exclude_reblogs=true`, { headers: auth(c) })
+      if (!response.ok) return unknown(`Listing statuses returned ${response.status}`)
+      const statuses = yield* json<Array<{ id: string; url: string; content: string; created_at: string }>>(response)
+      const since = input.startedAt - 60_000
+      const target = plain(input.text.replace(/\s+/g, " "))
+      const match = statuses.find((s) => Date.parse(s.created_at) >= since && plain(s.content) === target)
+      if (match) return found({ externalId: match.id, url: match.url })
+      const oldest = statuses.at(-1)
+      return oldest && Date.parse(oldest.created_at) < since ? ABSENT : unknown("Not found among recent statuses")
+    }).pipe(Effect.catch((e) => Effect.succeed(unknown(e.message)))),
+
+  health: (credentials) => {
+    const c = creds(credentials)
+    return verify(c.domain, c.token).pipe(
+      Effect.map((a) => healthy(toProfile(c.domain, a))),
+      Effect.catch((e) => Effect.succeed(unhealthy(e.message))),
+    )
+  },
+}

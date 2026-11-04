@@ -1,0 +1,54 @@
+import type { Publication } from "@j-post/domain/api"
+import { createSignal, Show } from "solid-js"
+import { api } from "../api.ts"
+import { formatDateTime, NETWORK_LABELS, STATE_LABELS, STATE_STYLES } from "../format.ts"
+
+/** One publication: target, time, state, live link, error, and the actions its state allows. */
+export const PublicationItem = (props: { publication: Publication }) => {
+  const p = () => props.publication
+  const [url, setUrl] = createSignal("")
+  const [error, setError] = createSignal<string | null>(null)
+  const run = (action: () => Promise<unknown>) => action().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+
+  return (
+    <li class="card p-4" data-testid="publication" data-state={p().state}>
+      <div class="flex flex-wrap items-center gap-2 text-sm">
+        <span class={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${STATE_STYLES[p().state]}`}>{STATE_LABELS[p().state]}</span>
+        <span class="font-medium">{p().handle}</span>
+        <span class="text-stone-500">{NETWORK_LABELS[p().network]}</span>
+        <span class="ml-auto text-stone-500">{formatDateTime(p().dueAt)}</span>
+      </div>
+      <p class="mt-2 line-clamp-3 whitespace-pre-wrap text-sm text-stone-800">{p().text}</p>
+      <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
+        <Show when={p().externalUrl}>
+          {(href) => <a class="text-sky-700 underline" href={href()} target="_blank" rel="noreferrer">View post</a>}
+        </Show>
+        <a class="text-stone-600 underline" href={`/posts/${p().postId}`}>Open</a>
+        <Show when={p().state === "scheduled"}>
+          <button class="text-stone-600 underline" type="button" onClick={() => run(() => api.cancel(p().postId))}>Cancel</button>
+        </Show>
+      </div>
+      <Show when={p().errorMessage}>{(message) => <p class="mt-2 text-sm text-red-700">{message()}</p>}</Show>
+      <Show when={p().state === "unconfirmed"}>
+        <div class="mt-3 space-y-2 rounded-md bg-orange-50 p-3 text-sm">
+          <p>J-Post could not confirm whether this was published. Check {p().handle}, then choose:</p>
+          <form
+            class="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              run(() => api.resolve(p().id, { url: url() }))
+            }}
+          >
+            <input class="input" type="url" placeholder="Paste the live post URL" value={url()} onInput={(e) => setUrl(e.currentTarget.value)} required />
+            <button class="btn-secondary shrink-0" type="submit">It was published</button>
+          </form>
+          <div class="flex gap-2">
+            <button class="btn-secondary" type="button" onClick={() => run(() => api.resolve(p().id, { retry: true }))}>Publish again</button>
+            <button class="btn-danger" type="button" onClick={() => run(() => api.resolve(p().id, { cancel: true }))}>Cancel</button>
+          </div>
+        </div>
+      </Show>
+      <Show when={error()}>{(message) => <p class="mt-2 text-sm text-red-700" role="alert">{message()}</p>}</Show>
+    </li>
+  )
+}

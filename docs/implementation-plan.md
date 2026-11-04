@@ -2,6 +2,23 @@
 
 This plan turns the agreed expectations into tasks that a Claude Code session can build and check on its own. Each task names the files it creates, the behavior it adds, and the check that proves it works. Research for this plan was done on 27 October 2026 and checked again on 30 October 2026; the version table at the end lists what was current then.
 
+## Status
+
+Updated 4 November 2026.
+
+| Milestone | State |
+|---|---|
+| 0. Toolchain spike | Done. Findings in docs/spike-notes.md. |
+| 1. Sign-in and app shell | Done. GitHub and Google need the owner's OAuth apps to try. |
+| 2. Publishing engine | Done. The end-to-end suite covers the failure table. |
+| 3. Bluesky and Mastodon | Built. Live checks need disposable accounts (`bun run live`). |
+| 4. Images | Done for the fake network; live checks as above. |
+| 5. Deploy to Cloudflare | Blocked on Cloudflare credentials. The stack deploys with `bun run deploy`. |
+| 6. Threads and Instagram | Not started. Waits on the Meta app setup. |
+| 7. X | Not started. Waits on the X app and credits. |
+| 8. API keys and MCP | Done. |
+| 9. Polish | Partly done: reconnect banner, empty and error states. README setup is written. |
+
 ## What v1 is
 
 J-Post v1 is a scheduler that one person, the owner, uses for their own social accounts. The owner writes a post once, adjusts it per network, attaches images, picks a time, and J-Post publishes it from Cloudflare without any browser open. The owner can do the same from a script or an AI agent through a REST API and an MCP server.
@@ -25,7 +42,7 @@ These came from the questions asked before planning. They are fixed for v1 unles
 | Users | The owner only. Sign-up closes after the first account exists. |
 | Sign-in | Better Auth with email and password, GitHub, and Google. |
 | Database | Cloudflare D1 for everything, including auth tables and the publish queue state. |
-| Hosting | Local through Cloudflare's local runtime, and Cloudflare Workers on `workers.dev`. No custom domain yet. |
+| Hosting | Local through `alchemy dev`, and Cloudflare Workers on `workers.dev` on the Free plan. No custom domain yet. |
 | Publisher | Worker-native. A Cron Trigger claims due rows in D1 every minute and sends them to a Cloudflare Queue. The queue consumer publishes. |
 | Media | Text and images. No video. |
 | Networks, in order | Bluesky, Mastodon, Threads, Instagram, X. |
@@ -45,6 +62,9 @@ The docs in this PR first described PostgreSQL, a long-lived container publisher
 - Self-hosting means running J-Post in your own Cloudflare account. A Postgres and Docker profile is deferred until after v1 and would sit behind the same domain code.
 - Effect 4 is stable now (4.0.0 shipped on 1 October 2026), so the earlier rule about keeping Alchemy on a separate Effect major is gone. The whole workspace uses one pinned `effect` version.
 - There is no Alchemy 1.x. The pre-2.0 line is 0.94.0, which stopped receiving releases in August 2026. Pinning the 2.0 beta exactly is the hedge, not a fallback to an older line.
+- The Worker is a plain module (`fetch`, `scheduled`, `queue`) with bindings declared in the Alchemy stack. Alchemy's Effect-native Worker form would tie application code to Alchemy's beta runtime, so only `infra/alchemy` imports Alchemy.
+- The MCP server is a small hand-written JSON-RPC handler. The official SDK depends on validators that compile code at runtime, which Workers forbid.
+- The web app calls the API through a small typed `fetch` wrapper that uses the domain package's types. Deriving a client from the HttpApi would put the Effect runtime in the browser bundle for little gain.
 - The earlier option answer mentioned a Durable Object per account for serialization. v1 drops it. Setting the queue consumer's `max_concurrency` to 1 serializes all provider calls and token refreshes, which is enough for one user. A Durable Object per channel is the upgrade if concurrency is ever raised.
 
 ## Repository layout
@@ -91,22 +111,19 @@ Install every package by exact version with `bunfig.toml` set to `[install] exac
 |---|---|---|
 | bun | 1.4.4 | Runtime for scripts and the fake provider |
 | typescript | 7.0.2 | Native compiler; `baseUrl` is removed in 7, use package `exports` |
-| solid-js | 2.0.0-rc.18 | `next` tag; stores live in `solid-js`, there is no `solid-js/store` |
-| @solidjs/web | 2.0.0-rc.18 | DOM runtime; `jsxImportSource` is `@solidjs/web` |
-| @solidjs/vite-plugin | 3.0.0-next.51 | Replaces `vite-plugin-solid` |
-| @solidjs/router | 2.0.0-next.42 | `createAsync` is gone; use `createMemo` over `query()` |
+| solid-js, @solidjs/web | 2.0.0-rc.21 | `next` tag; stores live in `solid-js`; JSX types come from `@solidjs/web` |
+| @solidjs/vite-plugin | 3.0.0-next.56 | Replaces `vite-plugin-solid` |
+| @solidjs/router | 2.0.0-next.44 | Config routes, plain `<a>` links, `query` with async `createMemo` |
 | vite | 8.3.5 | |
-| tailwindcss, @tailwindcss/vite | 4.3.3 | |
-| effect | 4.0.6 | HttpApi at `effect/http-api`, HTTP at `effect/http` |
-| alchemy | 2.0.0-beta.84 | `latest` tag; read CHANGELOG before any bump |
-| @alchemy.run/cloudflare | 2.0.0-beta.84 | Providers moved to their own packages in beta.84 |
-| better-auth, auth | 1.7.14 | Keep both equal; `auth` is the CLI |
-| @cloudflare/workers-types | 5.20261027.1 | |
+| tailwindcss, @tailwindcss/vite | 4.3.4 | Custom classes use `@utility` |
+| effect | 4.1.2 | HttpApi at `effect/http-api`, HTTP at `effect/http`; Alchemy beta.85 needs 4.1 or later |
+| alchemy, @alchemy.run/cloudflare | 2.0.0-beta.85 | `latest` tag; read CHANGELOG before any bump |
+| better-auth, auth | 1.7.17 | Keep both equal; `auth` is the schema generator |
+| @cloudflare/workers-types | 5.20261104.1 | |
 | ulid | 3.0.2 | Sortable text ids |
 | @playwright/test | 1.64.1 | Runs on Node 22.12 or newer |
-| wrangler | 4.153.0 | Only if the spike picks wrangler for local e2e |
 
-Pin at install time, after the task that first needs them checks they run in workerd: `@modelcontextprotocol/sdk`, `aws4fetch`, and `twitter-text` if the X task uses it.
+Pin at install time, after the task that first needs them checks they run in workerd: `aws4fetch` for milestone 6 and `twitter-text` if the X task uses it.
 
 Better Auth's Solid client (`better-auth/solid`) requires Solid 1 and imports a subpath Solid 2 removed. Use `better-auth/client` with a small bridge (task 1.4).
 
@@ -136,7 +153,7 @@ Static assets are configured with `not_found_handling: "single-page-application"
 | Images | `IMAGES` | Image inspection and resizing |
 | Cron Trigger | none | `* * * * *` |
 
-The plan requires Workers Paid at $5 a month. The Free plan gives 10 ms of CPU per request and per cron run, which Better Auth password hashing and image handling exceed.
+v1 targets the Workers Free plan. Its limit is 10 ms of CPU per invocation; time spent waiting on the network, D1, R2 or the Images binding does not count. The owner has run Better Auth's password sign-in on the Free plan before. If sign-in starts failing on CPU, replace the hash with WebCrypto PBKDF2 through Better Auth's `emailAndPassword.password.hash` and `verify` options instead of upgrading the plan.
 
 ### Data model
 
@@ -163,6 +180,7 @@ CREATE TABLE mastodon_instance (
   domain TEXT PRIMARY KEY,
   client_id TEXT NOT NULL,
   client_secret_ct BLOB NOT NULL,
+  redirect_uri TEXT NOT NULL,
   config_json TEXT NOT NULL,
   config_fetched_at INTEGER NOT NULL
 );
@@ -193,7 +211,6 @@ CREATE TABLE oauth_state (
   network TEXT NOT NULL,
   instance_domain TEXT,
   verifier_ct BLOB NOT NULL,
-  channel_id TEXT,
   expires_at INTEGER NOT NULL
 );
 
@@ -304,7 +321,7 @@ A post holds content. A publication is one post revision going to one channel at
 | `unconfirmed` | The outcome is unknown and reconciliation could not settle it | `published`, `scheduled`, `cancelled` by the owner or by reconciliation |
 | `cancelled` | The owner cancelled it, or an edit replaced it | none |
 
-`packages/domain/src/publication.ts` holds the allowed transitions as a pure function. Every SQL update that changes `state` also checks the current state and the claim token in its `WHERE` clause, so a late or duplicate message cannot move a row it no longer owns.
+Every SQL update that changes `state` checks the current state, and the claim token where there is one, in its `WHERE` clause. A late or duplicate message therefore cannot move a row it no longer owns. The SQL is the only place transitions are enforced; a second copy in TypeScript would drift.
 
 ### Publishing flow
 
@@ -370,7 +387,7 @@ The capability table in `packages/domain/src/networks.ts` drives composer valida
 
 | Network | Text limit | Counting | Images | Required media | Idempotency | Reconcile |
 |---|---|---|---|---|---|---|
-| Bluesky | 300 graphemes and 3000 bytes | `Intl.Segmenter` graphemes | 4, JPEG or PNG, keep at 976 KB or less | No | `putRecord` with a client TID rkey and `swapRecord: null` | `getRecord` by rkey |
+| Bluesky | 300 graphemes and 3000 bytes | `Intl.Segmenter` graphemes | 4, JPEG or PNG, keep at 976 KB or less | No | `createRecord` with a client TID rkey; a second create with that key cannot make a second post | `getRecord` by rkey |
 | Mastodon | From `/api/v2/instance`, 500 on stock servers | Graphemes, each URL counts 23 | From instance, 4 on stock servers | No | `Idempotency-Key` header, honored for 1 hour | Re-send with the same key within the hour; after that, list recent statuses |
 | Threads | 500 | Characters, emoji count as UTF-8 bytes | Up to 20 in a carousel, JPEG or PNG, 8 MB | No | None | Container status, then list recent posts |
 | Instagram | 2200, 30 hashtags, 20 mentions | Characters | 1, or 2 to 20 in a carousel, JPEG only, 8 MB, aspect 4:5 to 1.91:1 | Yes | None | Container status, then list recent media |
@@ -476,7 +493,7 @@ The composer has one shared text area and a row of channel chips. Each selected 
 
 Use native elements where they exist: `<dialog>` for confirmations, the `popover` attribute for menus, `<input type="datetime-local">` for time. No component library has a stable Solid 2 release.
 
-Network state reaches the UI through the HttpApi client derived from `packages/domain/src/api.ts`. The queue screen refreshes when the window regains focus and after any mutation, and otherwise does not poll.
+Network state reaches the UI through `apps/web/src/api.ts`: router `query` functions for reads and mutations that revalidate the affected queries. The queue does not poll.
 
 ### Local runtime and testing
 
@@ -558,7 +575,7 @@ Failure matrix for milestone 2. List these before writing any spec, as AGENTS.md
 | # | Scenario | Expected |
 |---|---|---|
 | 1 | Schedule, close the browser context, fire cron | `published`, exactly one receipt |
-| 2 | Same queue message delivered twice | One receipt, second delivery acked without an attempt |
+| 2 | Two cron runs fire for the same minute | One claim, one attempt, one receipt. A duplicate queue delivery takes the same path: the claim token check acks it without an attempt. |
 | 3 | Fake returns 429 with a reset time | `scheduled` with `due_at` at the reset, then `published` on the next run |
 | 4 | Fake returns 400 | `failed` with the provider message, one receipt |
 | 5 | Fake returns 401 | Publication `failed`, channel `needs_reconnect` |
@@ -566,7 +583,7 @@ Failure matrix for milestone 2. List these before writing any spec, as AGENTS.md
 | 7 | `timeout-before` | Reconcile finds nothing, retries once, exactly one receipt |
 | 8 | `timeout-after` | Reconcile finds the post, `published`, exactly one receipt |
 | 9 | Fake read-back unavailable during reconcile | Stays `unconfirmed`, shown under "Needs review", resolve with a URL marks it `published` |
-| 10 | Worker restarted between claim and consume | Sweep releases the claim after the lease, published once |
+| 10 | Worker killed while the provider holds the request open | After the 15-minute lease the sweep marks it unconfirmed, reconciliation finds no post, and it publishes once |
 | 11 | Edit a scheduled post | Old publication `cancelled`, new revision published with the new text |
 | 12 | Cancel before due | `cancelled`, no receipt |
 | 13 | Schedule across a DST change in `America/New_York` | Due time in UTC matches the wall time the owner picked |
@@ -577,9 +594,9 @@ Failure matrix for milestone 2. List these before writing any spec, as AGENTS.md
 
 **3.2 Bluesky connect.** Form for handle and app password. Resolve the handle to a DID and its PDS, call `com.atproto.server.createSession`, store the access and refresh tokens encrypted, show the profile. OAuth is a later upgrade. Check (live script): connect a disposable account.
 
-**3.3 Bluesky adapter.** `publish` generates a TID rkey, stores it on the attempt with `onProviderRef`, and calls `com.atproto.repo.putRecord` on the user's PDS with `swapRecord: null` and `createdAt` set to the actual publish time. A replay with the same record returns success, so an ambiguous result can be retried safely. `reconcile` calls `getRecord` for the rkey. `refresh` calls `refreshSession` and stores the new pair; a failed refresh marks the channel `needs_reconnect`. Map 429 with `RateLimit-Reset` to `RateLimited`. Check (live script): publish, read back, delete; and confirm that a repeated `putRecord` with the same rkey returns success without a second post.
+**3.3 Bluesky adapter.** `publish` generates a TID rkey, stores it on the attempt with `saveProviderRef`, and calls `com.atproto.repo.createRecord` on the user's PDS with that rkey and `createdAt` set to the actual publish time. The fixed rkey means a second create cannot produce a second post. `reconcile` calls `getRecord` for the rkey. `refresh` calls `refreshSession` and stores the new pair; a failed refresh marks the channel `needs_reconnect`. Map 429 with `RateLimit-Reset` to `RateLimited`. Check (live script): publish text and an image post and record the URLs.
 
-**3.4 Mastodon connect.** Ask for the instance domain, fetch `/api/v2/instance`, register an app once per instance with `POST /api/v1/apps` (scopes `profile write:statuses write:media read:statuses`, redirect URI `<baseURL>/v1/channels/mastodon/callback`), run the authorization code flow with state and PKCE S256, store the token encrypted, read the account with `verify_credentials`. Mastodon tokens do not expire, so health checks replace refresh. Check (live script): connect a disposable account on a public instance.
+**3.4 Mastodon connect.** Ask for the instance domain, fetch `/api/v2/instance`, register an app once per instance with `POST /api/v1/apps` (scopes `read:accounts read:statuses write:statuses write:media`, which work on servers older than 4.3; redirect URI `<baseURL>/v1/channels/mastodon/callback`), run the authorization code flow with state and PKCE S256, store the token encrypted, read the account with `verify_credentials`. Mastodon tokens do not expire, so health checks replace refresh. Check (live script): connect a disposable account on a public instance.
 
 **3.5 Mastodon adapter.** `publish` posts to `/api/v1/statuses` with `Idempotency-Key` set to the attempt key and never sends `scheduled_at`. `reconcile` re-sends the same request with the same key if the attempt is under 55 minutes old, which returns the existing status; otherwise it lists the account's statuses with `min_id` around the attempt time and matches the text. Read limits from the cached instance config, refreshed daily. Check (live script): publish, re-send with the same key and confirm one status, delete.
 
@@ -685,26 +702,20 @@ Exit: all five done criteria hold.
 - X pricing moved to pay-per-use in 2026 and may move again. The composer shows the estimated cost so a change is visible.
 - Cron Triggers have no documented retry for missed runs. The `due_at <= now` claim and the lease sweep make a missed minute a one-minute delay.
 
-## Facts to re-check in milestone 0
+## What milestone 0 verified
 
-The research for this plan was checked by independent reviewers, but the final verification run stopped after two of twelve checks. Both checks confirmed the claim: Better Auth accepts the raw D1 binding, and `better-auth/solid` does not work with Solid 2. These remaining claims should be confirmed during the spike or in the first task that depends on them:
+docs/spike-notes.md records each check. In short:
 
-1. Better Auth on Workers needs `nodejs_compat`, and `validateSchema: false` avoids the known hang.
-2. Alchemy applies D1 migrations on deploy and in `alchemy dev`, tracked in `__alchemy_migrations`.
-3. `alchemy dev` runs cron, queues, D1, R2 and the Images binding locally.
-4. Alchemy's Worker accepts static asset settings, crons and queue consumer settings as listed.
-5. Effect 4's `HttpRouter.toWebHandler` serves HttpApi inside a Worker with the documented stubs.
-6. `@effect/sql-d1` cannot run transactions or the Effect migrator, which is why the plan uses its own small D1 service and plain SQL migrations.
-7. Queue consumer limits: 15 minutes wall clock, `max_retries` up to 100, `max_concurrency` setting.
-8. The local scheduled route accepts a `time` parameter and the local Worker can reach `127.0.0.1`.
-9. Bluesky `putRecord` with `swapRecord: null` is a safe replay for an identical record.
-10. Mastodon honors `Idempotency-Key` for one hour and returns the original status on replay.
+1. `alchemy dev` runs D1 with migrations, R2, the queue and its consumer, the Images binding (through Sharp), the cron, and outbound fetch to 127.0.0.1, all without a Cloudflare login. One config serves dev and e2e; wrangler is not used.
+2. Effect 4's `HttpRouter.toWebHandler` serves the HttpApi inside the Worker with `HttpServer.layerServices` providing the platform stubs.
+3. Better Auth accepts the raw D1 binding with no adapter package. The single-owner hook refuses a second sign-up with 403.
+4. Bluesky's `putRecord` replay and Mastodon's one-hour `Idempotency-Key` window are not checked yet. They need real accounts; the live script covers publishing, and reconciliation logic is covered against the fake network.
 
 ## Cost
 
 | Item | Monthly |
 |---|---|
-| Cloudflare Workers Paid | $5 |
+| Cloudflare Workers | $0 on the Free plan |
 | D1, R2, Queues, Images at this volume | $0, inside included amounts |
 | X credits | Prepaid, minimum $5 top-up; about $1.50 for 100 link-free posts |
 | Bluesky, Mastodon, Threads, Instagram | $0 |

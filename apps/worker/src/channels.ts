@@ -1,0 +1,131 @@
+import type { Channel } from "@j-post/domain/api"
+import { MASTODON_DEFAULTS, type MastodonInstanceLimits, type Network, rulesFor } from "@j-post/domain/networks"
+import { adapters } from "@j-post/providers"
+import type { Credentials, Profile, StoredCredentials } from "@j-post/providers/adapter"
+import { Effect } from "effect"
+import { ulid } from "ulid"
+import { decrypt, encrypt } from "./crypto.ts"
+import { all, first, run } from "./db.ts"
+import { env } from "./env.ts"
+
+export const registry = adapters({
+  fakeProviderUrl: env.FAKE_PROVIDER_URL,
+  fakeTimeoutMs: env.FAKE_PROVIDER_TIMEOUT_MS ? Number(env.FAKE_PROVIDER_TIMEOUT_MS) : undefined,
+})
+
+export const adapterFor = (network: Network) => {
+  const adapter = registry.get(network)
+  if (!adapter) throw new Error(`No adapter for ${network}`)
+  return adapter
+}
+
+export interface ChannelRow {
+  readonly id: string
+  readonly workspace_id: string
+  readonly network: Network
+  readonly external_id: string
+  readonly handle: string
+  readonly display_name: string | null
+  readonly avatar_url: string | null
+  readonly instance_domain: string | null
+  readonly credentials_ct: ArrayBuffer
+  readonly access_expires_at: number | null
+  readonly status: Channel["status"]
+  readonly last_checked_at: number | null
+  readonly last_error: string | null
+  /** Joined from mastodon_instance. */
+  readonly config_json: string | null
+}
+
+const SELECT = "SELECT c.*, m.config_json FROM channel c LEFT JOIN mastodon_instance m ON m.domain = c.instance_domain"
+
+export const limitsOf = (row: Pick<ChannelRow, "network" | "config_json">): MastodonInstanceLimits => {
+  if (row.network === "mastodon") return row.config_json ? (JSON.parse(row.config_json) as MastodonInstanceLimits) : MASTODON_DEFAULTS
+  const r = rulesFor(row.network)
+  return { maxChars: r.maxChars, maxImages: r.maxImages, urlLength: 23, imageBytes: r.imageBytes }
+}
+
+export const toChannel = (row: ChannelRow): Channel => ({
+  id: row.id,
+  network: row.network,
+  handle: row.handle,
+  displayName: row.display_name,
+  avatarUrl: row.avatar_url,
+  instanceDomain: row.instance_domain,
+  status: row.status,
+  lastCheckedAt: row.last_checked_at,
+  lastError: row.last_error,
+  limits: limitsOf(row),
+})
+
+export const listChannels = (workspaceId: string) =>
+  all<ChannelRow>(`${SELECT} WHERE c.workspace_id = ?1 AND c.status != 'disconnected' ORDER BY c.created_at`, workspaceId)
+
+export const getChannel = (workspaceId: string, id: string) =>
+  first<ChannelRow>(`${SELECT} WHERE c.workspace_id = ?1 AND c.id = ?2`, workspaceId, id)
+
+export const channelById = (id: string) => first<ChannelRow>(`${SELECT} WHERE c.id = ?1`, id)
+
+const scope = (row: Pick<ChannelRow, "workspace_id" | "id">) => [row.workspace_id, row.id, "credentials"]
+
+export const credentialsOf = (row: ChannelRow) =>
+  Effect.map(decrypt(row.credentials_ct, scope(row)), (json) => JSON.parse(json) as Credentials)
+
+export const saveCredentials = (row: Pick<ChannelRow, "workspace_id" | "id">, stored: StoredCredentials) =>
+  Effect.gen(function* () {
+    const ct = yield* encrypt(JSON.stringify(stored.data), scope(row))
+    yield* run(
+      "UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = 'active', last_error = NULL, updated_at = ?3 WHERE id = ?4",
+      ct, stored.accessExpiresAt, Date.now(), row.id,
+    )
+  })
+
+export const markChannel = (id: string, status: Channel["status"], error: string | null) =>
+  run("UPDATE channel SET status = ?1, last_error = ?2, last_checked_at = ?3, updated_at = ?3 WHERE id = ?4", status, error, Date.now(), id)
+
+/**
+ * Creates the channel, or updates it when the same provider account is
+ * connected again. Reconnecting therefore keeps the channel id and its
+ * scheduled publications.
+ */
+export const upsertChannel = (o: {
+  workspaceId: string
+  network: Network
+  profile: Profile
+  stored: StoredCredentials
+  instanceDomain?: string
+}) =>
+  Effect.gen(function* () {
+    const now = Date.now()
+    const existing = yield* first<{ id: string }>(
+      "SELECT id FROM channel WHERE workspace_id = ?1 AND network = ?2 AND external_id = ?3",
+      o.workspaceId, o.network, o.profile.externalId,
+    )
+    const id = existing?.id ?? ulid()
+    const ct = yield* encrypt(JSON.stringify(o.stored.data), [o.workspaceId, id, "credentials"])
+    yield* run(
+      `INSERT INTO channel (id, workspace_id, network, external_id, handle, display_name, avatar_url, instance_domain,
+         credentials_ct, access_expires_at, status, last_checked_at, created_at, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'active', ?11, ?11, ?11)
+       ON CONFLICT (id) DO UPDATE SET handle = ?5, display_name = ?6, avatar_url = ?7, credentials_ct = ?9,
+         access_expires_at = ?10, status = 'active', last_error = NULL, last_checked_at = ?11, updated_at = ?11`,
+      id, o.workspaceId, o.network, o.profile.externalId, o.profile.handle, o.profile.displayName, o.profile.avatarUrl,
+      o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now,
+    )
+    return (yield* getChannel(o.workspaceId, id))!
+  })
+
+/** Runs a provider health check and records the result. */
+export const checkChannel = (row: ChannelRow) =>
+  Effect.gen(function* () {
+    const result = yield* adapterFor(row.network).health(yield* credentialsOf(row))
+    if (result.ok) {
+      yield* run(
+        "UPDATE channel SET status = 'active', last_error = NULL, handle = ?1, display_name = ?2, avatar_url = ?3, last_checked_at = ?4, updated_at = ?4 WHERE id = ?5",
+        result.profile.handle, result.profile.displayName, result.profile.avatarUrl, Date.now(), row.id,
+      )
+    } else {
+      yield* markChannel(row.id, "needs_reconnect", result.reason)
+    }
+    return (yield* channelById(row.id))!
+  })

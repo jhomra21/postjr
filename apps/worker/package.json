@@ -1,0 +1,19 @@
+{
+  "name": "@j-post/worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@j-post/domain": "workspace:*",
+    "@j-post/providers": "workspace:*",
+    "better-auth": "catalog:",
+    "effect": "catalog:",
+    "ulid": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "auth": "catalog:"
+  },
+  "scripts": {
+    "auth:schema": "bunx --bun auth generate --config ./auth.cli.ts --output ./migrations/0001_auth.sql -y"
+  }
+}

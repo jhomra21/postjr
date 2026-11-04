@@ -1,0 +1,24 @@
+import { env as bindings } from "cloudflare:workers"
+import type { Message } from "./publisher/messages.ts"
+
+export interface Env {
+  readonly DB: D1Database
+  readonly MEDIA: R2Bucket
+  readonly PUBLISH_QUEUE: Queue<Message>
+  readonly IMAGES: ImagesBinding
+  /** Public origin of this instance, e.g. http://localhost:1337. Better Auth and OAuth callbacks use it. */
+  readonly APP_URL: string
+  readonly BETTER_AUTH_SECRET: string
+  /** 32 random bytes, base64. Encrypts provider credentials. */
+  readonly J_POST_MASTER_KEY: string
+  readonly GITHUB_CLIENT_ID?: string
+  readonly GITHUB_CLIENT_SECRET?: string
+  readonly GOOGLE_CLIENT_ID?: string
+  readonly GOOGLE_CLIENT_SECRET?: string
+  /** Local end-to-end runs only. Enables the fake network. */
+  readonly FAKE_PROVIDER_URL?: string
+  readonly FAKE_PROVIDER_TIMEOUT_MS?: string
+}
+
+/** Worker bindings, available at module scope through `cloudflare:workers`. */
+export const env = bindings as unknown as Env

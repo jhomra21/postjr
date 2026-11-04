@@ -1,0 +1,9 @@
+node_modules
+dist
+.alchemy
+.wrangler
+.dev.vars*
+.env*
+!.env.example
+e2e/results
+e2e/report

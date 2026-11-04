@@ -60,6 +60,8 @@ One API serves browser, CLI, and agent clients. Publishing must run without any 
 
 Do not add unit tests after implementation. For complex behavior, run full end-to-end tests that verify the API, scheduler, persistence and publication adapter together. Keep screenshots and machine-readable publication receipts so checks are repeatable. Before an isolated test, list the possible failure modes first.
 
+Before finishing a change, run `bun run typecheck` and `bun run e2e`. The suite starts its own local instance and fake network; see e2e/playwright.config.ts.
+
 ## Writing
 
 Use the unslop writing rules: https://github.com/cursor/plugins/blob/main/pstack/skills/unslop/SKILL.md
