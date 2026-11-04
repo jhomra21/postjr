@@ -2,28 +2,27 @@
 
 J-Post is a social publishing app for people who manage multiple accounts.
 
-Write once, customize per network, and schedule delivery. Run it on infrastructure you control, as one container plus PostgreSQL, or pay for a managed instance.
+Write once, customize per network, attach images, and schedule delivery. J-Post publishes from Cloudflare without a browser open, and you can drive it from the web app, a REST API, or an MCP client.
 
-Status: architecture and product planning. No application runtime exists yet.
+Status: planning. No application code exists yet. The first version targets one owner publishing to Bluesky, Mastodon, Threads, Instagram and X.
 
-## Proposed stack
+## Stack
 
-- Solid 2 for the web application, as a Vite SPA (Solid 2 is currently a release candidate).
-- Bun for package management and server-side execution.
-- Effect for the API, domain services, errors, and resource ownership.
-- PostgreSQL for accounts, drafts, publish jobs, and delivery records. The job queue is a leased PostgreSQL table; no Redis or Temporal.
-- A single API and a separate long-lived publishing worker, run as a container on every target. Web, CLI, and agent clients share that API.
-- Docker Compose as the first production profile, then Alchemy 2 profiles for AWS and Cloudflare (Alchemy 2 is currently in beta).
+- Solid 2 single-page app, served as static assets by the Worker (Solid 2 is a release candidate).
+- One Cloudflare Worker for the API, auth, MCP server, scheduler and publisher.
+- Effect 4 for the API, domain services and typed errors.
+- Cloudflare D1 for all data, R2 for images, Queues for delivery.
+- Better Auth for sign-in with email and password, GitHub and Google.
+- Alchemy 2 to declare the Cloudflare resources for local dev and deployment (Alchemy 2 is a beta).
+- Bun for package management and scripts; Playwright for end-to-end tests.
 
-The first code milestone is a local end-to-end flow that saves a draft, schedules it, and publishes it to a test adapter. We then add Bluesky and Mastodon, followed by officially approved commercial networks.
-
-A self-hosted install ships with Bluesky, Mastodon, and any network you register your own developer app for. Approved Instagram, TikTok, LinkedIn, and X apps are part of the managed tier.
+Running your own instance means deploying into your own Cloudflare account and registering your own developer apps with each network.
 
 ## Plans
 
+- [Implementation plan](docs/implementation-plan.md)
 - [Architecture](docs/architecture.md)
 - [Product and business](docs/product-and-business.md)
-- [Implementation plan](docs/implementation-plan.md)
 - [Engineering instructions](AGENTS.md)
 
-No license has been selected yet. Postiz is AGPL-3.0; J-Post is being designed as an independent implementation. Do not copy Postiz source code or UI assets into this repository without a separate license review.
+No license has been selected yet. Postiz is AGPL-3.0; J-Post is an independent implementation. Do not copy Postiz source code or UI assets into this repository.

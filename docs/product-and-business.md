@@ -8,13 +8,13 @@ The product idea is closer to Post Bridge's simple cross-posting workflow. Posti
 
 ## Why someone switches
 
-"Simpler than Postiz, deeper than Post Bridge" describes features, not a reason to move. The wedge is deployment: J-Post is the scheduler you can run on your own infrastructure in an afternoon, with a managed option for people who would rather not.
+"Simpler than Postiz, deeper than Post Bridge" describes features, not a reason to move. The reason to switch is deployment. J-Post is the scheduler you can run in your own cloud account in an afternoon, with a managed option for people who would rather not.
 
 - Post Bridge is closed SaaS. Your tokens and content live on their servers, full stop.
 - Postiz can be self-hosted, but its own pricing page calls self-hosting "a secondary option," and a one-click deployment provisions Temporal, Redis, Elasticsearch, and two databases alongside the app.
-- J-Post self-hosts as one container plus PostgreSQL, and the Alchemy profiles put the same thing into your own AWS or Cloudflare account. Your tokens never leave infrastructure you control.
+- J-Post v1 deploys as one Cloudflare Worker with D1, R2 and a queue into your own Cloudflare account, declared by one Alchemy file. A Postgres and Docker profile for running outside Cloudflare comes after v1. Your tokens never leave an account you control.
 
-This pitch lands with developers, agencies with client-data obligations, and teams that already run a VPS. It prices up, not down, and it is consistent with every architectural choice in this plan. API and MCP access are expected on every plan in this market (Post Bridge includes both at $39), so they are table stakes, not the wedge.
+This pitch lands with developers, agencies with client-data obligations, and teams that already run a VPS. It prices up, not down, and it is consistent with every architectural choice in this plan. API and MCP access are expected on every plan in this market (Post Bridge includes both at $39), so they are table stakes, not the reason to switch.
 
 The alternative considered was agent-first programmatic publishing. It was rejected as the lead because Post Bridge already sells API and MCP access on its entry tier; it stays in the roadmap as a feature.
 
@@ -26,12 +26,11 @@ V1 UI needs five areas: connections, composer, queue/calendar, publishing histor
 
 ## Scope and release gates
 
-1. Local proof: create draft, schedule, publish through a local fake adapter, view result.
-2. Real integrations: Bluesky and Mastodon for early end-to-end coverage, with credential encryption and token refresh. Add image support once text is reliable.
-3. Self-host release: Docker Compose profile, documented, with an upgrade path.
-4. Managed beta: billing, isolated workspaces, hosted approved apps, API keys, backups, operational alerts, provider connection health, terms and privacy policy.
-5. Commercial network expansion: LinkedIn, Instagram, Threads, and other networks as each clears API access, UX constraints, app verification, quotas, and recurring costs. Applications are filed during milestone 1.
-6. Later: CLI, MCP, analytics, video upload, bulk tools, approvals and shared teams.
+1. v1, for the owner only: Bluesky, Mastodon, Threads, Instagram and X with text and images, a REST API with keys, and an MCP server, deployed on Cloudflare. docs/implementation-plan.md has the milestones.
+2. Self-host release: install docs for deploying into your own Cloudflare account, then a Postgres and Docker profile.
+3. Managed beta: billing, multiple users and workspaces, hosted approved apps, operational alerts, terms and privacy policy.
+4. Network expansion: LinkedIn through the Community Management API, TikTok and YouTube once video exists, and other networks as each clears API access, app review, quotas and cost.
+5. Later: analytics, video, bulk tools, approvals and shared teams.
 
 Each social network needs a capability table: auth type, scopes, text limit, image/video constraints, publication visibility, status lookup, idempotency, token expiry, review status, and quota/cost.
 
@@ -39,7 +38,7 @@ TikTok Direct Post limits unaudited apps to private posts. Meta's Instagram publ
 
 ## What self-hosting actually includes
 
-A self-hosted J-Post ships with Bluesky, Mastodon, and any network the operator registers an app for and gets approved. Instagram, TikTok, LinkedIn, and X approvals are per-app and cannot be inherited from J-Post's managed apps. Say this plainly in the README and the install guide.
+A self-hosted J-Post ships with Bluesky, Mastodon, and any network the operator registers an app for and gets approved. Instagram, TikTok, LinkedIn, and X access is per-app and cannot be inherited from J-Post's managed apps. For an owner publishing only to their own accounts, Meta tester roles and X prepaid credits are enough, without app review. Say this plainly in the README and the install guide.
 
 That makes the approved integrations the managed tier's centerpiece, ahead of hosting and backups. Postiz already sells paid app-approval help to its self-hosters, which suggests a later add-on: approved-app access for self-hosted installs, if the networks' terms allow it.
 
@@ -88,7 +87,7 @@ Choose the license on purpose, before the repository goes public. The options ha
 - Apache-2.0 or MIT: maximum adoption and the easiest story for contributors and enterprises. It also lets any cloud host J-Post commercially with no obligation to us.
 - Dual licensing or a source-available license: more control, more friction, and a harder sell to contributors.
 
-Default hypothesis is AGPL-3.0 with a contributor license agreement, because the wedge is self-hosting and the revenue is managed hosting; that is the combination AGPL is designed for. Get a license review before importing third-party code.
+Default hypothesis is AGPL-3.0 with a contributor license agreement, because the reason to switch is self-hosting and the revenue is managed hosting; that is the combination AGPL is designed for. Get a license review before importing third-party code.
 
 ## Metrics to track after launch
 
