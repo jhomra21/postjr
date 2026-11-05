@@ -42,7 +42,6 @@ const bounded = <A>(effect: Effect.Effect<A, PublishError>) =>
     orElse: () => Effect.fail(new Ambiguous({ message: `The provider did not answer within ${PROVIDER_BUDGET_MS / 1000} seconds.` })),
   })
 
-/** Refreshes credentials that expire soon, under the channel lease. A failed refresh marks the channel for reconnecting. */
 const freshCredentials = (adapter: Adapter, channel: ChannelRow, lease: string, force = false) =>
   Effect.gen(function* () {
     const current = yield* credentialsOf(channel)
@@ -69,7 +68,6 @@ const withTokenRetry = <A>(adapter: Adapter, channelId: string, lease: string, c
     return Result.isSuccess(retried) ? yield* Effect.result(call(retried.success)) : result
   })
 
-/** Moves a publication back to scheduled with backoff, or fails it when attempts run out. */
 const retryOrFail = (row: PublicationRow, fromState: string, retryAt: number | null, message: string) => {
   const now = Date.now()
   return row.attempt_count >= MAX_ATTEMPTS
@@ -129,7 +127,6 @@ const park = (row: PublicationRow, channelId: string, attemptId: string, w: Wait
     }
   })
 
-/** Records the outcome of a publish or resume call. The row is in `publishing` and owned by this message. */
 const record = (row: PublicationRow, channel: ChannelRow, attemptId: string, result: Result.Result<Step, PublishError>): Effect.Effect<void> =>
   Effect.gen(function* () {
     if (Result.isSuccess(result)) {

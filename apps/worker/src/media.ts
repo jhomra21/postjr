@@ -102,7 +102,6 @@ const base64 = (bytes: Uint8Array) => {
   return btoa(binary)
 }
 
-/** Resolves and persists a description, accepting one small JPEG frame for video. */
 export const describeAsset = (row: AssetRow, frame?: Uint8Array<ArrayBuffer>, language = "en") =>
   Effect.gen(function* () {
     if (row.description?.trim()) return row.description
@@ -261,7 +260,6 @@ export const findAssets = (workspaceId: string, ids: ReadonlyArray<string>) =>
       .all<AssetRow>(),
   ).pipe(Effect.map((r) => new Map(r.results.map((a) => [a.id, a]))))
 
-/** What a publication sends: the stored files themselves, in post order. */
 export const snapshotMedia = (assets: ReadonlyMap<string, AssetRow>, media: ReadonlyArray<MediaRef>) => {
   const images: Array<SnapshotImage> = []
   let video: SnapshotVideo | undefined

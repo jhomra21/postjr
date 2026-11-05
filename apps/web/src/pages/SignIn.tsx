@@ -12,7 +12,6 @@ const oauthError = () => {
   return params.get("error_description") ?? `Sign-in did not finish (${code}). Try again.`
 }
 
-/** Sign-in and open registration, shown instead of the app while signed out. */
 export const SignIn = () => {
   const health = createMemo(() => getHealth())
   const [mode, setMode] = createSignal<"sign-in" | "sign-up">("sign-in")

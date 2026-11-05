@@ -56,7 +56,6 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
       ? `Trim start must be before trim end, and trim end at most ${seconds()} seconds.`
       : null
 
-  /** Non-null while processing; Cancel aborts it. */
   const [processing, setProcessing] = createSignal<AbortController | null>(null)
   const [status, setStatus] = createSignal<string | null>(null)
   const [error, setError] = createSignal<string | null>(null)
@@ -143,7 +142,6 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
           when={video()}
           fallback={<img src={url()} alt="" class="block max-h-80 max-w-full" />}
         >
-          {/* The media fragment previews the trim; it updates as the fields change. */}
           <video src={`${url()}${trimError() ? "" : `#t=${start()},${end()}`}`} controls preload="metadata" class="block max-h-80 max-w-full" />
         </Show>
         <Show when={crop()}>

@@ -26,7 +26,6 @@ export interface PostContent {
   readonly variants?: ReadonlyArray<{ readonly channelId: string; readonly body: string | null }> | undefined
 }
 
-/** Loads posts with their variants and their current revision's publications. */
 const hydrate = (rows: ReadonlyArray<PostRow>) =>
   Effect.gen(function* () {
     const ids = JSON.stringify(rows.map((r) => r.id))
@@ -128,7 +127,6 @@ export const createPost = (workspaceId: string, content: PostContent) =>
     return yield* getPost(workspaceId, id).pipe(Effect.catchTag("NotFound", Effect.die))
   })
 
-/** Channels for a schedule request, all owned by the workspace and connected. */
 const loadTargets = (workspaceId: string, channelIds: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const rows = yield* channelsByIds(workspaceId, channelIds)
@@ -208,10 +206,6 @@ export const schedulePost = (workspaceId: string, postId: string, channelIds: Re
     return yield* changedPost(workspaceId, postId)
   })
 
-/**
- * Editing bumps the revision. Scheduled publications are replaced by new ones
- * built from the new content, at the same times, in the same batch.
- */
 export const updatePost = (workspaceId: string, postId: string, content: PostContent) =>
   Effect.gen(function* () {
     const post = yield* getPost(workspaceId, postId)

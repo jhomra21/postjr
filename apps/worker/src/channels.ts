@@ -133,7 +133,6 @@ export const upsertChannel = (o: {
     return (yield* getChannel(o.workspaceId, id))!
   })
 
-/** Runs a provider health check and records the result. */
 export const checkChannel = (row: ChannelRow) =>
   Effect.gen(function* () {
     const result = yield* adapterFor(row.network).health(yield* credentialsOf(row))

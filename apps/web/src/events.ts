@@ -1,7 +1,6 @@
 import { revalidate } from "@solidjs/router"
 import { onCleanup } from "solid-js"
 
-/** Router queries that show publication state. */
 const KEYS = ["publications", "post", "channels"]
 /** Events that arrive together (one batch finishing) cause one refetch. */
 const COALESCE_MS = 100

@@ -10,7 +10,6 @@ import { formatDateTime, NETWORK_LABELS, STATE_LABELS, STATE_STYLES } from "../f
  */
 export const byId = (p: Publication) => p.id
 
-/** One publication: target, time, state, live link, error, and the actions its state allows. */
 export const PublicationItem = (props: { publication: Publication }) => {
   const p = () => props.publication
   const [url, setUrl] = createSignal("")
@@ -19,7 +18,6 @@ export const PublicationItem = (props: { publication: Publication }) => {
   const [confirming, setConfirming] = createSignal(false)
   const network = () => NETWORK_LABELS[p().network]
   const deletable = () => !busy() && p().state === "published" && p().externalId !== null && (p().deletion === null || p().deletion === "failed")
-  /** One action at a time; the list keeps this item mounted, so a stale error is cleared on the next action. */
   const run = (action: () => Promise<unknown>) => {
     if (busy()) return
     setBusy(true)

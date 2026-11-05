@@ -32,7 +32,6 @@ const webRequest = Effect.gen(function* () {
   return request.source as Request
 })
 
-/** Runs `f` with the caller's workspace id. */
 const inWorkspace = <A, E, R>(f: (workspaceId: string) => Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const { workspaceId } = yield* CurrentWorkspace

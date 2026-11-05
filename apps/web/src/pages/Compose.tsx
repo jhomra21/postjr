@@ -83,7 +83,6 @@ const ChannelCard = (props: {
   )
 }
 
-/** `media` is `post.media` with each file's facts. */
 const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => {
   const navigate = useNavigate()
   const channels = createMemo(() => getChannels())

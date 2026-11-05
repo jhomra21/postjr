@@ -33,7 +33,6 @@ export interface FakeBehavior {
   readonly processResult?: "finished" | "error"
 }
 
-/** Sets the fake network's behavior for one handle only. */
 export const fakeFor = async (request: APIRequestContext, handle: string, behavior: FakeBehavior) =>
   expect((await request.post(`${FAKE}/__mode`, { data: { handle, ...behavior } })).ok()).toBe(true)
 
@@ -45,7 +44,6 @@ export interface Receipt {
   readonly idempotencyKey: string | null
 }
 
-/** Publish calls the fake network recorded for these handles. */
 export const receiptsFor = (handles: ReadonlyArray<string>): Array<Receipt> => {
   const wanted = new Set(handles)
   return readFileSync(`${import.meta.dirname}/results/receipts.jsonl`, "utf8")
@@ -55,7 +53,6 @@ export const receiptsFor = (handles: ReadonlyArray<string>): Array<Receipt> => {
     .filter((r) => wanted.has(r.handle))
 }
 
-/** Fires the Worker's cron handler as if it ran at `time`. */
 export const tick = async (request: APIRequestContext, time: number) =>
   expect((await request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent("* * * * *")}&time=${time}`)).ok()).toBe(true)
 
@@ -101,7 +98,6 @@ export const untilState = async (request: APIRequestContext, id: string, states:
 /** Far enough ahead that the automatic every-minute cron never claims it first. */
 export const later = (minutes = 120) => Date.now() + minutes * MINUTE
 
-/** Attaches the fake network's receipts for this test's handle to the report. */
 export const attachReceipts = async (handle: string) => {
   const lines = readFileSync(`${import.meta.dirname}/results/receipts.jsonl`, "utf8").split("\n").filter(Boolean)
   const mine = lines.map((l) => JSON.parse(l)).filter((r) => r.handle === handle)
@@ -117,7 +113,6 @@ export const attachReceipts = async (handle: string) => {
 export const stackReady = (stateDir: string, times: number) =>
   expect.poll(() => startsLogged(stateDir), { timeout: 120_000, intervals: [500] }).toBeGreaterThanOrEqual(times)
 
-/** How many times the stack in `stateDir` has finished starting. */
 export const startsLogged = (stateDir: string) => {
   const log = `${import.meta.dirname}/${stateDir}/dev.log`
   return existsSync(log) ? (readFileSync(log, "utf8").match(/Done:/g) ?? []).length : 0

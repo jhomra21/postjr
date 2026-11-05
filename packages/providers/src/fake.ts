@@ -107,5 +107,4 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
   }
 }
 
-/** Connecting a fake channel needs no provider round-trip beyond a health check. */
 export const fakeCredentials = (handle: string): Credentials => ({ token: handle })

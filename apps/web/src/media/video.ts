@@ -143,7 +143,6 @@ const convert = async (file: Blob, plan: Plan, onProgress: (fraction: number) =>
     } finally {
       signal.removeEventListener("abort", cancel)
     }
-    // execute() resolves only after the output is finalized, which fills the buffer.
     const bytes = stripVideoLocationBytes(new Uint8Array(target.buffer!))
     return new Blob([bytes], { type: VIDEO_TARGET.mime })
   } finally {

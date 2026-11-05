@@ -188,7 +188,6 @@ const postStatus = (c: MastoCredentials, text: string, mediaIds: ReadonlyArray<s
     return { externalId: status.id, url: status.url }
   })
 
-/** Posts the status once every attachment is ready; otherwise asks to be resumed. */
 const postWhenReady = (c: MastoCredentials, text: string, ref: string, idempotencyKey: string) =>
   Effect.gen(function* () {
     const { mediaIds, kind = "image" } = JSON.parse(ref) as MediaRef

@@ -91,10 +91,6 @@ export const getPublicationDetail = (workspaceId: string, id: string) =>
     }
   })
 
-/**
- * Queues deleting a published post from its network. Only a post with a
- * network id can be deleted, and a failed deletion can be asked for again.
- */
 export const requestDeletion = (workspaceId: string, publicationId: string) =>
   Effect.gen(function* () {
     const now = Date.now()

@@ -3,7 +3,6 @@ import { Data, Effect } from "effect"
 import { ulid } from "ulid"
 import { run } from "../db.ts"
 
-/** Another invocation is working on this channel right now. */
 export class ChannelBusy extends Data.TaggedError("ChannelBusy")<{ readonly channelId: string }> {}
 
 /**

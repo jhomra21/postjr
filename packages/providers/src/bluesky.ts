@@ -98,7 +98,6 @@ const profile = (did: string, handle: string): Effect.Effect<Profile> =>
     Effect.orElseSucceed(() => ({ externalId: did, handle, displayName: null, avatarUrl: null })),
   )
 
-/** Signs in with a handle (or email) and an app password. */
 export const connectBluesky = (input: { identifier: string; appPassword: string; service?: string | undefined }) =>
   Effect.gen(function* () {
     const service = input.service?.trim() || "https://bsky.social"

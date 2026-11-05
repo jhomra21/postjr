@@ -74,7 +74,6 @@ const sweep = (now: number) =>
     yield* announce([...released, ...stuck, ...stalled].map((r) => r.id))
   })
 
-/** Hourly: refresh tokens that expire soon, check stale channels, retry open reconciliations, drop expired OAuth states. */
 const maintenance = (now: number) =>
   Effect.gen(function* () {
     yield* run("DELETE FROM oauth_state WHERE expires_at < ?1", now)

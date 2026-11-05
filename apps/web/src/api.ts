@@ -12,7 +12,6 @@ export class ApiError extends Error {
   }
 }
 
-/** `headers` go with a Blob body, alongside its content type. */
 const request = async <T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> => {
   const init: RequestInit = { method, headers }
   if (body instanceof Blob) {
@@ -59,7 +58,6 @@ export const getPublications = query(
 )
 export const getApiKeys = query(() => request<Array<ApiKey>>("GET", "/v1/api-keys"), "api-keys")
 
-/** Mutations refresh every query that could show their effect. */
 const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => {
   const result = await run()
   await revalidate([...keys])

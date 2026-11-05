@@ -39,7 +39,6 @@ export default {
     await Effect.runPromise(tick(controller.scheduledTime))
   },
 
-  /** Each message settles on its own; see consumeBatch. */
   async queue(batch: MessageBatch<Message>): Promise<void> {
     await Effect.runPromise(consumeBatch(batch.messages))
   },

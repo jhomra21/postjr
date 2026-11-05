@@ -9,7 +9,6 @@ export interface PreparedImage {
   readonly height: number
 }
 
-/** JPEG qualities to try, best first, until the file fits IMAGE_TARGET.maxBytes. */
 const QUALITIES = [0.9, 0.82, 0.74, 0.66, 0.58, 0.5]
 
 /** Display size after EXIF orientation. */

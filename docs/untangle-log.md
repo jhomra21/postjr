@@ -70,7 +70,7 @@ Co-change evidence:
     `loci`, though the sanitizer handles them. A video with only those location
     boxes skips sanitization. Reproduce through the real upload/file API before
     the fix, then extend the existing location e2e scenario last.
-- [ ] Run the Comments pass after structural changes.
+- [x] Run the Comments pass after structural changes.
   - Surplus: many doc comments merely name a function's implementation.
     Remove those, not protocol contracts, failure safety or outside constraints.
 - [ ] Run the Tests pass last.
@@ -126,7 +126,9 @@ This inventory was made before changes. Recheck it after each pass.
 - Import graph after: pending.
 - Bug fix implemented: top-level `©xyz` and `loci` now share the sanitizer's
   inspection policy. Typecheck passed. API recheck and e2e coverage pending.
-- Comments pass: pending.
+- Comments pass removed 43 lines in 23 files. They restated implementations.
+  Protocol, CPU/memory, Safari/iOS, privacy and duplicate-safety comments stay.
+  No runtime statements changed in that pass.
 - Tests pass: pending.
 - Whole-codebase re-scan passes: pending.
 
