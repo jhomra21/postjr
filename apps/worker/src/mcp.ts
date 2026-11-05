@@ -6,13 +6,8 @@ import { API_KEY_PREFIX, type Caller, resolveCaller } from "./caller.ts"
 import { listChannels, toChannel } from "./channels.ts"
 import { all } from "./db.ts"
 import { env } from "./env.ts"
-import { announce } from "./events.ts"
 import { cancelPost, createPost, schedulePost } from "./posts.ts"
 import { getPublication, PUBLICATION_SELECT, type PublicationRow, requestDeletion, toPublication } from "./publications.ts"
-
-/** Open browser tabs hear about changes made through MCP too. */
-const announced = <E>(effect: Effect.Effect<{ publications: ReadonlyArray<{ id: string }> }, E>) =>
-  Effect.tap(effect, (post) => announce(post.publications.map((p) => p.id)))
 
 /**
  * MCP over Streamable HTTP through Cloudflare's stateless handler. It serves
@@ -65,7 +60,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
         Effect.gen(function* () {
           const dueAt = args.at === undefined ? undefined : Date.parse(args.at)
           if (dueAt !== undefined && Number.isNaN(dueAt)) return yield* Effect.fail({ message: `Cannot read the time "${args.at}".` })
-          return yield* announced(schedulePost(c.workspaceId, args.postId, args.channelIds, dueAt))
+          return yield* schedulePost(c.workspaceId, args.postId, args.channelIds, dueAt)
         }),
       ),
   )
@@ -99,7 +94,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
   server.registerTool(
     "cancel_post",
     { description: "Cancel every scheduled publication of a post that has not started publishing.", inputSchema: input(Schema.Struct({ postId: Schema.String })) },
-    (args) => result(announced(cancelPost(c.workspaceId, args.postId))),
+    (args) => result(cancelPost(c.workspaceId, args.postId)),
   )
   server.registerTool(
     "delete_publication",

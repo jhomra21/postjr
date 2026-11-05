@@ -3,8 +3,9 @@ import { rulesFor, validateVariant } from "@j-post/domain/networks"
 import { LiveStates } from "@j-post/domain/publication"
 import { Effect } from "effect"
 import { ulid } from "ulid"
-import { type ChannelRow, limitsOf } from "./channels.ts"
+import { channelsByIds, type ChannelRow, limitsOf } from "./channels.ts"
 import { all, batch, first, stmt } from "./db.ts"
+import { announce } from "./events.ts"
 import { describeAsset, factsOf, findAssets, snapshotMedia } from "./media.ts"
 import { claim } from "./publisher/cron.ts"
 import { PUBLICATION_SELECT, toPublication, type PublicationRow, type Snapshot } from "./publications.ts"
@@ -72,6 +73,9 @@ export const getPost = (workspaceId: string, id: string) =>
     Effect.map((posts) => posts[0]!),
   )
 
+const changedPost = (workspaceId: string, id: string) =>
+  getPost(workspaceId, id).pipe(Effect.tap((post) => announce(post.publications.map((p) => p.id))))
+
 export const listPosts = (workspaceId: string, limit = 50, offset = 0) =>
   all<PostRow>("SELECT * FROM post WHERE workspace_id = ?1 ORDER BY updated_at DESC LIMIT ?2 OFFSET ?3", workspaceId, Math.min(limit, 200), offset).pipe(
     Effect.flatMap(hydrate),
@@ -134,11 +138,7 @@ export const createPost = (workspaceId: string, content: PostContent) =>
 /** Channels for a schedule request, all owned by the workspace and connected. */
 const loadTargets = (workspaceId: string, channelIds: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    const rows = yield* all<ChannelRow>(
-      `SELECT c.*, m.config_json FROM channel c LEFT JOIN mastodon_instance m ON m.domain = c.instance_domain
-       WHERE c.workspace_id = ?1 AND c.id IN (SELECT value FROM json_each(?2))`,
-      workspaceId, inList(channelIds),
-    )
+    const rows = yield* channelsByIds(workspaceId, channelIds)
     const byId = new Map(rows.map((r) => [r.id, r]))
     const problems: Record<string, Array<string>> = {}
     for (const id of channelIds) {
@@ -214,7 +214,7 @@ export const schedulePost = (workspaceId: string, postId: string, channelIds: Re
     const { ids, statements } = yield* planPublications({ workspaceId, postId, revision: post.revision, content: post, targets, dueAt: due })
     yield* batch(statements)
     yield* publishDueNow(ids, due, now)
-    return yield* getPost(workspaceId, postId)
+    return yield* changedPost(workspaceId, postId)
   })
 
 /**
@@ -242,12 +242,12 @@ export const updatePost = (workspaceId: string, postId: string, content: PostCon
       ...variantStatements(postId, content.variants),
       ...plans.flatMap((p) => p.statements),
     ])
-    return yield* getPost(workspaceId, postId)
+    return yield* changedPost(workspaceId, postId)
   })
 
 export const cancelPost = (workspaceId: string, postId: string) =>
   Effect.gen(function* () {
     yield* postRow(workspaceId, postId)
     yield* batch([stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'", postId, Date.now())])
-    return yield* getPost(workspaceId, postId)
+    return yield* changedPost(workspaceId, postId)
   })

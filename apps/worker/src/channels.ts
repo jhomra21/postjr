@@ -65,6 +65,9 @@ export const toChannel = (row: ChannelRow): Channel => ({
 export const listChannels = (workspaceId: string) =>
   all<ChannelRow>(`${SELECT} WHERE c.workspace_id = ?1 AND c.status != 'disconnected' ORDER BY c.created_at`, workspaceId)
 
+export const channelsByIds = (workspaceId: string, ids: ReadonlyArray<string>) =>
+  all<ChannelRow>(`${SELECT} WHERE c.workspace_id = ?1 AND c.id IN (SELECT value FROM json_each(?2))`, workspaceId, JSON.stringify(ids))
+
 export const getChannel = (workspaceId: string, id: string) =>
   first<ChannelRow>(`${SELECT} WHERE c.workspace_id = ?1 AND c.id = ?2`, workspaceId, id)
 

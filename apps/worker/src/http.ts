@@ -6,7 +6,6 @@ import {
   CurrentWorkspace,
   Invalid,
   NotFound,
-  type Post,
   TooLarge,
   Unauthorized,
 } from "@j-post/domain/api"
@@ -297,19 +296,16 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
 
 // ---------------------------------------------------------------- posts and publications
 
-/** Tells open tabs about the post's publications after a change. */
-const announced = <E, R>(effect: Effect.Effect<Post, E, R>) => Effect.tap(effect, (post) => announce(post.publications.map((p) => p.id)))
-
 const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
   h
     .handle("list", ({ query }) => inWorkspace((workspaceId) => listPosts(workspaceId, query.limit, query.offset)))
     .handle("create", ({ payload }) => inWorkspace((workspaceId) => createPost(workspaceId, payload)))
     .handle("get", ({ params }) => inWorkspace((workspaceId) => getPost(workspaceId, params.id)))
-    .handle("update", ({ params, payload }) => inWorkspace((workspaceId) => announced(updatePost(workspaceId, params.id, payload))))
+    .handle("update", ({ params, payload }) => inWorkspace((workspaceId) => updatePost(workspaceId, params.id, payload)))
     .handle("schedule", ({ params, payload }) =>
-      inWorkspace((workspaceId) => announced(schedulePost(workspaceId, params.id, payload.channelIds, payload.dueAt))),
+      inWorkspace((workspaceId) => schedulePost(workspaceId, params.id, payload.channelIds, payload.dueAt)),
     )
-    .handle("cancel", ({ params }) => inWorkspace((workspaceId) => announced(cancelPost(workspaceId, params.id)))),
+    .handle("cancel", ({ params }) => inWorkspace((workspaceId) => cancelPost(workspaceId, params.id))),
 )
 
 const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>

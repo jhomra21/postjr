@@ -36,7 +36,7 @@ Co-change evidence:
     single-publication lookup. Both know the same workspace boundary.
   - Needless link: deletion belongs to a publication, but is housed with draft
     editing. Move it intact; keep queue delivery and announcements in order.
-- [ ] Make post mutations own their notifications and channel queries own their
+- [x] Make post mutations own their notifications and channel queries own their
   joined SELECT.
   - Hidden link: REST and MCP each define an `announced` wrapper and must remember
     which mutations need it. A new caller can silently omit browser updates.
