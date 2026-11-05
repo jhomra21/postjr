@@ -1,0 +1,6 @@
+{
+  "name": "@j-post/image",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" }
+}

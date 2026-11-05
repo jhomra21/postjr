@@ -57,7 +57,7 @@ The rules below hold for every network and every deployment target.
 
 ## Media
 
-Media handling is a product area, not a storage choice. Each network has its own size, format and aspect rules, and Threads and Instagram fetch media from a public URL instead of accepting uploads. All processing runs in the owner's browser: the composer crops and compresses images with the canvas, and trims, crops and compresses video with Mediabunny, into files that fit every supported network. The Worker stores what arrives, checks it against each network's rules when a post is scheduled, and streams it to the networks unchanged; video bytes never enter JavaScript on the server. Networks that fetch get short-lived signed R2 URLs.
+Media handling is a product area, not a storage choice. Each network has its own size, format and aspect rules, and Threads and Instagram fetch media from a public URL instead of accepting uploads. All processing runs in the owner's browser: the composer crops and compresses images with `@j-post/image` (a small package shaped like Mediabunny, on native `createImageBitmap` and the canvas encoder), and trims, crops and compresses video with Mediabunny, into files that fit every supported network. The Worker stores what arrives, checks it against each network's rules when a post is scheduled, and streams it to the networks unchanged; video bytes never enter JavaScript on the server. Networks that fetch get short-lived signed R2 URLs.
 
 ## Secrets and trust boundaries
 

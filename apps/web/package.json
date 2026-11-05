@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@j-post/domain": "workspace:*",
+    "@j-post/image": "workspace:*",
     "@mediabunny/aac-encoder": "catalog:",
     "@solidjs/router": "catalog:",
     "@solidjs/web": "catalog:",

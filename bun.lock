@@ -15,6 +15,7 @@
       "dependencies": {
         "@better-auth/passkey": "catalog:",
         "@j-post/domain": "workspace:*",
+        "@j-post/image": "workspace:*",
         "@mediabunny/aac-encoder": "catalog:",
         "@solidjs/router": "catalog:",
         "@solidjs/web": "catalog:",
@@ -71,6 +72,9 @@
       "dependencies": {
         "effect": "catalog:",
       },
+    },
+    "packages/image": {
+      "name": "@j-post/image",
     },
     "packages/providers": {
       "name": "@j-post/providers",
@@ -335,6 +339,8 @@
     "@j-post/domain": ["@j-post/domain@workspace:packages/domain"],
 
     "@j-post/e2e": ["@j-post/e2e@workspace:e2e"],
+
+    "@j-post/image": ["@j-post/image@workspace:packages/image"],
 
     "@j-post/infra": ["@j-post/infra@workspace:infra/alchemy"],
 
