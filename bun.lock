@@ -36,6 +36,7 @@
       "dependencies": {
         "@better-auth/passkey": "catalog:",
         "@j-post/domain": "workspace:*",
+        "@j-post/image": "workspace:*",
         "@j-post/providers": "workspace:*",
         "@modelcontextprotocol/client": "catalog:",
         "@modelcontextprotocol/server": "catalog:",

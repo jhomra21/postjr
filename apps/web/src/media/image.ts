@@ -1,5 +1,6 @@
 import { IMAGE_TARGET } from "@j-post/domain/networks"
 import { BlobSource, BlobTarget, Conversion, Input, JpegOutputFormat, Output, Quality } from "@j-post/image"
+import { stripImageLocation } from "@j-post/image/metadata"
 import type { CropRect } from "./crop.ts"
 
 export interface PreparedImage {
@@ -26,14 +27,17 @@ export const probeImage = async (file: Blob): Promise<{ width: number; height: n
  * JPEG under IMAGE_TARGET.maxBytes. Every image is re-encoded, even one that
  * already fits, because the encode drops EXIF metadata such as the location a
  * phone recorded. Only a GIF that fits passes unchanged: re-encoding would
- * lose its animation, and GIFs carry no EXIF.
+ * lose its animation. Its XMP application metadata is stripped without decoding.
  */
 export const prepareImage = async (file: Blob, crop: CropRect | null): Promise<PreparedImage> => {
   const input = new Input({ source: new BlobSource(file) })
   try {
     const [width, height] = [await input.getDisplayWidth(), await input.getDisplayHeight()]
     const fits = Math.max(width, height) <= IMAGE_TARGET.maxSide && file.size <= IMAGE_TARGET.maxBytes
-    if (fits && !crop && file.type === "image/gif") return { blob: file, width, height }
+    if (fits && !crop && file.type === "image/gif") {
+      const bytes = stripImageLocation(new Uint8Array(await file.arrayBuffer()), file.type)
+      return { blob: new Blob([bytes], { type: file.type }), width, height }
+    }
     if (file.type === "image/gif") {
       throw new Error(
         `J-Post cannot crop or resize GIFs without losing the animation. Use a GIF up to ${IMAGE_TARGET.maxSide} px and ${IMAGE_TARGET.maxBytes / 1024} KB, uncropped.`,

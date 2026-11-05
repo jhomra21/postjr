@@ -1,4 +1,5 @@
 import { VIDEO_MIME_TYPES, VIDEO_TARGET } from "@j-post/domain/networks"
+import { stripVideoLocationBytes } from "@j-post/image/metadata"
 import type { Input } from "mediabunny"
 import type { CropRect } from "./crop.ts"
 
@@ -121,7 +122,8 @@ const convert = async (file: Blob, plan: Plan, onProgress: (fraction: number) =>
       signal.removeEventListener("abort", cancel)
     }
     // execute() resolves only after the output is finalized, which fills the buffer.
-    return new Blob([target.buffer!], { type: VIDEO_TARGET.mime })
+    const bytes = stripVideoLocationBytes(new Uint8Array(target.buffer!))
+    return new Blob([bytes], { type: VIDEO_TARGET.mime })
   } finally {
     input.dispose()
   }
