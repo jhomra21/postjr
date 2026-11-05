@@ -1,7 +1,7 @@
 /**
  * Failure modes:
  * - API-key uploads bypass browser stripping and store or publish GPS.
- * - Old originals are not stripped on publication.
+ * - Old image originals are not stripped on publication.
  * - Removing EXIF rotates pixels, changes video length, offsets or playback.
  * - Fragmented, 64-bit, tail-moov, malformed or oversized boxes break streaming.
  * - The composer's unedited video or animated GIF retains metadata.
@@ -121,7 +121,8 @@ for (const [extension, mime] of fixtures) {
         }, asset.url)
         expect(duration).toBeGreaterThan(0)
       }
-      const legacy = extension !== "png"
+      // Only images were stored before upload stripping; PNG fixtures cannot be restored byte for byte.
+      const legacy = !mime.startsWith("video/") && extension !== "png"
       const restore = (mode: string) => execFileSync("bun", ["--no-env-file", "restore-location-original.ts", asset.id, extension, mode], { cwd: `${import.meta.dirname}/..`, encoding: "utf8" })
       if (legacy) {
         expect(restore("original")).toContain("GPS-bearing legacy original")

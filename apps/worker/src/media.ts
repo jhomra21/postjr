@@ -1,7 +1,7 @@
 import type { MediaRef } from "@j-post/domain/api"
 import { IMAGE_MIME_TYPES, VIDEO_MIME_TYPES, VIDEO_TARGET, type MediaFacts } from "@j-post/domain/networks"
 import type { Image, Video } from "@j-post/providers/adapter"
-import { stripImageLocation, stripVideoLocation } from "@j-post/image/metadata"
+import { hasLocation, stripImageLocation, stripVideoLocation } from "@j-post/image/metadata"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { sha256Hex } from "./crypto.ts"
@@ -9,8 +9,10 @@ import { first, run } from "./db.ts"
 import { env } from "./env.ts"
 
 /**
- * The composer resizes, crops and trims. The Worker removes location on upload
- * and publication, including originals stored before upload stripping existed.
+ * The composer resizes, crops, trims and strips location. The Worker strips
+ * location again on upload, for API clients, and from images on publication,
+ * since images stored before upload stripping kept their metadata. No video was
+ * stored before it, so stored videos go out as they are.
  */
 
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024
@@ -99,11 +101,58 @@ const CONTAINER_START: Record<string, ReadonlySet<string>> = {
   "video/quicktime": new Set(["ftyp", "moov", "wide", "free", "skip", "mdat"]),
 }
 
+/** Top-level boxes that may carry location; mdat and free are never read. */
+const METADATA_BOXES = new Set(["moov", "meta", "udta", "uuid"])
+/** The same bound stripVideoLocation buffers; a larger box passes unchanged there too. */
+const MAX_METADATA_BYTES = 16 * 1024 * 1024
+const MAX_TOP_LEVEL_BOXES = 64
+
+const rangeOf = async (key: string, offset: number, length: number) =>
+  new Uint8Array(await (await env.MEDIA.get(key, { range: { offset, length } }))!.arrayBuffer())
+
 /**
- * Streams an uploaded video into R2, buffering only bounded container metadata
- * to remove location without touching samples. The client states the display size and duration in headers (the
- * composer reads them with Mediabunny); the networks check them again. Only the
- * container's first box is read back, to refuse files that are not video.
+ * Walks a stored video's top-level boxes with range reads and checks only the
+ * metadata boxes, so samples never enter JavaScript. A malformed box ends the
+ * walk as clean, as in stripVideoLocation; a file with more boxes than the walk
+ * allows counts as located, so it is still stripped.
+ */
+const storedVideoHasLocation = async (key: string, size: number) => {
+  for (let p = 0, n = 0; p + 8 <= size; n++) {
+    if (n === MAX_TOP_LEVEL_BOXES) return true
+    const head = await rangeOf(key, p, Math.min(16, size - p))
+    const view = new DataView(head.buffer)
+    const short = view.getUint32(0)
+    if (short === 1 && head.length < 16) return false
+    const length = short === 1 ? Number(view.getBigUint64(8)) : short === 0 ? size - p : short
+    if (!Number.isSafeInteger(length) || length < 8 || p + length > size) return false
+    const type = new TextDecoder("latin1").decode(head.subarray(4, 8))
+    if (METADATA_BOXES.has(type) && length <= MAX_METADATA_BYTES && hasLocation(await rangeOf(key, p, length), "video/mp4")) return true
+    p += length
+  }
+  return false
+}
+
+/**
+ * Copies a stored video through the sanitizer to a new key and returns it.
+ * JavaScript sees every chunk here (about 25 ms of CPU per MB in production),
+ * so it runs only for files that carry location: raw phone video sent through
+ * the API. The composer strips location in the browser.
+ */
+const stripStoredVideo = async (from: string, workspaceId: string, size: number, mime: string) => {
+  const to = `originals/${workspaceId}/${ulid()}`
+  const fixed = new FixedLengthStream(size)
+  ;(await env.MEDIA.get(from))!.body.pipeThrough(stripVideoLocation()).pipeTo(fixed.writable).catch(() => {})
+  await env.MEDIA.put(to, fixed.readable, { httpMetadata: { contentType: mime } })
+  await env.MEDIA.delete(from)
+  return to
+}
+
+/**
+ * Streams an uploaded video into R2 without reading it: the body goes from the
+ * request to R2 by a native pipe. Only the box headers and metadata boxes are
+ * read back, to refuse files that are not video and to strip location. The
+ * client states the display size and duration in headers (the composer reads
+ * them with Mediabunny); the networks check them again.
  */
 export const storeVideo = (workspaceId: string, request: Request) =>
   Effect.gen(function* () {
@@ -118,20 +167,20 @@ export const storeVideo = (workspaceId: string, request: Request) =>
     if (width === null || height === null || durationMs === null) {
       return yield* problem("Invalid", "Send x-media-width, x-media-height and x-media-duration-ms with a video.")
     }
-    const key = `originals/${workspaceId}/${ulid()}`
-    const fixed = new FixedLengthStream(bytes)
-    request.body.pipeThrough(stripVideoLocation()).pipeTo(fixed.writable).catch(() => {})
-    yield* Effect.promise(() => env.MEDIA.put(key, fixed.readable, { httpMetadata: { contentType: mime } }))
-    const box = yield* Effect.promise(() => env.MEDIA.get(key, { range: { offset: 4, length: 4 } }).then((o) => o?.text() ?? ""))
+    const uploaded = `originals/${workspaceId}/${ulid()}`
+    yield* Effect.promise(() => env.MEDIA.put(uploaded, request.body, { httpMetadata: { contentType: mime } }))
+    const box = yield* Effect.promise(() => env.MEDIA.get(uploaded, { range: { offset: 4, length: 4 } }).then((o) => o?.text() ?? ""))
     if (!CONTAINER_START[mime]!.has(box)) {
-      yield* Effect.promise(() => env.MEDIA.delete(key))
+      yield* Effect.promise(() => env.MEDIA.delete(uploaded))
       return yield* problem("Invalid", "The file is not an MP4 or QuickTime video.")
     }
+    const key = (yield* Effect.promise(() => storedVideoHasLocation(uploaded, bytes)))
+      ? yield* Effect.promise(() => stripStoredVideo(uploaded, workspaceId, bytes, mime))
+      : uploaded
     const row: AssetRow = { id: ulid(), workspace_id: workspaceId, kind: "video", r2_key: key, mime, bytes, width, height, duration_ms: durationMs }
     yield* insert(row, null)
     return row
   })
-
 export const findAssets = (workspaceId: string, ids: ReadonlyArray<string>) =>
   Effect.promise(() =>
     env.DB.prepare("SELECT * FROM media_asset WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))")
@@ -178,5 +227,5 @@ export const videoOf = (v: SnapshotVideo): Video => ({
   height: v.height,
   durationMs: v.durationMs,
   bytes: v.bytes,
-  open: () => Effect.promise(async () => (await fetchObject(v.key)).body.pipeThrough(stripVideoLocation())),
+  open: () => Effect.promise(async () => (await fetchObject(v.key)).body),
 })
