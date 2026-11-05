@@ -2,11 +2,20 @@ import { createMemo, createSignal, Show } from "solid-js"
 import { getHealth } from "../api.ts"
 import { authClient } from "../session.ts"
 
+/** A failed OAuth sign-in returns here as ?error=…; show it once and drop it from the address bar. */
+const oauthError = () => {
+  const params = new URLSearchParams(location.search)
+  const code = params.get("error")
+  if (!code) return null
+  history.replaceState(null, "", location.pathname)
+  return params.get("error_description") ?? `Sign-in did not finish (${code}). Try again.`
+}
+
 /** Shown instead of the app while signed out. The first account becomes the owner; later sign-ups are refused. */
 export const SignIn = () => {
   const health = createMemo(() => getHealth())
   const [mode, setMode] = createSignal<"sign-in" | "sign-up">("sign-in")
-  const [error, setError] = createSignal<string | null>(null)
+  const [error, setError] = createSignal<string | null>(oauthError())
   const [busy, setBusy] = createSignal(false)
 
   const submit = async (event: SubmitEvent) => {

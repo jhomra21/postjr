@@ -28,6 +28,8 @@ export const authOptions = (env: Secrets) =>
     // and sign-up is closed after the owner, so nobody else can pre-register it.
     account: { accountLinking: { enabled: true, trustedProviders: ["github", "google"], requireLocalEmailVerified: false } },
     rateLimit: { enabled: true, storage: "database" },
+    // OAuth callback errors return to the sign-in page, which shows them, instead of Better Auth's error page.
+    onAPIError: { errorURL: "/" },
     advanced: {
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
       database: { validateSchema: false },
@@ -47,7 +49,8 @@ export const makeAuth = (env: Env) =>
         create: {
           before: async () => {
             const row = await env.DB.prepare("SELECT count(*) AS n FROM user").first<{ n: number }>()
-            if ((row?.n ?? 0) > 0) throw new APIError("FORBIDDEN", { message: "This J-Post instance already has an owner." })
+            // Without a code, the OAuth callback answers with raw JSON instead of redirecting to errorURL.
+            if ((row?.n ?? 0) > 0) throw new APIError("FORBIDDEN", { code: "OWNER_EXISTS", message: "This J-Post instance already has an owner." })
           },
           after: async (user) => {
             const workspaceId = ulid()
