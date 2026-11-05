@@ -33,9 +33,10 @@ Web, CLI and agent clients all call the same API. Publishing never depends on a 
 ## Package ownership
 
 - `apps/web`: Solid 2 SPA. Talks to the Worker through a small typed client that uses the domain package's types.
-- `apps/worker`: the Worker. Owns D1 access, R2 access, credential encryption, the publisher and the HTTP handlers.
+- `apps/worker`: the Worker. Owns D1 access, R2 access, credential encryption, the publisher and the HTTP handlers. `posts.ts` owns draft edits and scheduling. `publications.ts` owns publication rows, snapshots, reads and deletion requests.
 - `packages/domain`: pure code shared by web and worker. The HttpApi definition, schemas, tagged errors, per-network text counting, the capability table, and publication constants. No I/O.
 - `packages/providers`: one adapter per network plus the fake adapter. Adapters take everything they need as input, call `fetch`, and return typed results. They never touch D1 or R2.
+- `packages/image`: the browser's `encodeJpeg` function and the shared byte-level metadata sanitizer. The encoder returns a Blob and dimensions; callers own and close the decoded bitmap.
 - `infra/alchemy`: the stack definition.
 
 A provider package must not import web code. The web app must not import worker code. Use Effect Layers where they manage lifecycle or swap implementations, and plain functions everywhere else.

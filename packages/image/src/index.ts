@@ -8,6 +8,7 @@ export interface Rect {
 /**
  * The source is already upright. createImageBitmap applies EXIF orientation when decoding it.
  * Safari cannot encode WebP from a canvas and returns PNG instead; this encoder only emits JPEG.
+ * Return the canvas's native Blob; copying its bytes into an ArrayBuffer would cost time.
  */
 export const encodeJpeg = async (
   bitmap: ImageBitmap,

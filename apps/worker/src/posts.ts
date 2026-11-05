@@ -1,4 +1,4 @@
-import { Invalid, type MediaRef, NotFound, type Post, type Publication } from "@j-post/domain/api"
+import { Invalid, type MediaRef, NotFound, type Post, type PostInput, type Publication } from "@j-post/domain/api"
 import { rulesFor, validateVariant } from "@j-post/domain/networks"
 import { LiveStates } from "@j-post/domain/publication"
 import { Effect } from "effect"
@@ -20,11 +20,7 @@ interface PostRow {
   readonly updated_at: number
 }
 
-export interface PostContent {
-  readonly body: string
-  readonly media?: ReadonlyArray<MediaRef> | undefined
-  readonly variants?: ReadonlyArray<{ readonly channelId: string; readonly body: string | null }> | undefined
-}
+export type PostContent = typeof PostInput.Type
 
 const hydrate = (rows: ReadonlyArray<PostRow>) =>
   Effect.gen(function* () {

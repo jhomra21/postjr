@@ -1,4 +1,4 @@
-import type { ApiKey, Channel, Me, Media, MediaRef, Post, Publication, PublicationDetail } from "@j-post/domain/api"
+import type { ApiKey, Channel, Me, Media, Post, PostInput as PostSchema, Publication, PublicationDetail } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
 
 export class ApiError extends Error {
@@ -41,11 +41,7 @@ export interface VideoFacts {
   readonly durationMs: number
 }
 
-export interface PostInput {
-  readonly body: string
-  readonly media: ReadonlyArray<MediaRef>
-  readonly variants: ReadonlyArray<{ readonly channelId: string; readonly body: string | null }>
-}
+export type PostInput = typeof PostSchema.Type
 
 export const getHealth = query(() => request<Health>("GET", "/v1/health"), "health")
 export const getMe = query(() => request<Me>("GET", "/v1/me"), "me")

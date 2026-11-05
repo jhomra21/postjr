@@ -83,6 +83,13 @@ Co-change evidence:
     Replace it with deterministic timestamps, keeping decoded output checks.
   - Other repeated flows cover different entry points or failures. Do not remove
     a test merely because it overlaps another one. Review all 76 before deciding.
+  - Extend the existing image-composer scenario with a square transparent PNG:
+    verify the decoded JPEG dimensions, white corner pixels, then publication.
+    Existing coverage checks large-image scaling and EXIF orientation, but not
+    crop or the transparency backdrop removed from the general format API.
+  - Extend scheduled-edit coverage to two channels at different due times, with
+    generated image alt text and a variant. Verify replacement ids, saved times,
+    cancelled old rows and final network content together.
 
 ## Special cases and why they stay
 
@@ -114,6 +121,8 @@ This inventory was made before changes. Recheck it after each pass.
 - Browser: wake locks are optional, hidden-page encoding may restart, sockets
   need keepalive/reconnect/coalescing and cleanup, Solid 2 uses a neutral auth
   atom, keyed lists preserve input, and sign-out reload drops stale session data.
+- Image buffers: encoders return native Blobs rather than copying canvas output
+  into ArrayBuffers. The old target wrapper was unnecessary, not that constraint.
 - E2E: fixed local ports, one shared fake network, fresh handles, startup-log
   readiness, separate crash/restart state, Windows process-tree shutdown,
   fake delays/failures, synthetic GPS restoration and migration/storage checks
@@ -124,8 +133,10 @@ This inventory was made before changes. Recheck it after each pass.
 - Locked dependency installation succeeded. Bun reported one blocked postinstall.
 - Baseline typecheck and full e2e run started before implementation.
 - Import graph after: pending.
-- Bug fix implemented: top-level `©xyz` and `loci` now share the sanitizer's
-  inspection policy. Typecheck passed. API recheck and e2e coverage pending.
+- Bug fixed: top-level `©xyz` and `loci` now share the sanitizer's inspection
+  policy. Repeating the same real API uploads returns 200, preserves all
+  338,828 bytes and removes the coordinate payload in both cases.
+  Typecheck passed. Dedicated e2e cases will be added in the final Tests pass.
 - Comments pass removed 43 lines in 23 files. They restated implementations.
   Protocol, CPU/memory, Safari/iOS, privacy and duplicate-safety comments stay.
   No runtime statements changed in that pass.
@@ -169,3 +180,42 @@ Browser mutation invalidation and live-event invalidation overlap but represent
 different operations: live events also refresh channels. Keep the short lists
 local rather than create a cache framework. UI action helpers also differ in
 return/error semantics and do not justify a shared hook.
+
+## Whole-codebase re-scan, pass 2
+
+Read the changed modules and rechecked the complete signatures and dependency
+graph after image simplification and comment removal. The still-image package
+now has one Rect type and one encoder, with no mutable target or unused formats.
+The media scanner and sanitizer use the same bound and box set.
+
+Compared all four publisher modules against `b15e0ed`, stripping only block
+comments and accounting for the moved import. All four match. Protected API,
+authentication, migrations, crypto and Alchemy files have empty diffs.
+
+No additional structural fix is worth the compatibility risk. Kept the existing
+64-box range-scan limit, metadata pass-through and all protocol cases listed
+above. The browser still owns encoding, AI frames stay small, and file responses
+still hand the R2 body directly to Response. Production CPU and real providers
+cannot be checked without the prohibited deployment or external writes.
+
+Checked the real local upload/file path at the maximum 95,000,000-byte video
+size from a fresh Bun client process. All bytes arrived with the same SHA-256;
+the suffix request returned 206 and `bytes 94999990-94999999/95000000`, with
+the expected final ten bytes. Wall time was 1,127 ms. This is not a production
+CPU measurement. Runtime relative-import cycles are zero.
+
+## Whole-codebase re-scan, pass 3
+
+- [x] Derive the worker and browser post-input types from the existing
+  `PostInput` schema using type-only imports.
+  - Hidden link: `PostContent` in the worker and `PostInput` in the browser
+    repeat the schema's body, media and variant fields by hand. An API change
+    currently requires three matching edits. Keep the public schema byte-for-byte
+    unchanged; do not ship Effect into the browser for type sharing.
+
+Other client types describe narrower local operations, such as a video with a
+known non-null duration. They are not additional wire schemas to consolidate.
+
+The type aliases passed typecheck and add no runtime imports. The comments
+recheck retained the native-Blob constraint beside the encoder. The full media
+and comments suite passed all 76 tests in 7.1m before the Tests pass.
