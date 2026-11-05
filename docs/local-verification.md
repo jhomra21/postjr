@@ -2,7 +2,84 @@
 
 Instructions for a Claude Code session on the owner's machine. Everything here builds on the current branch (`claude/keen-noether-1lmham`, also pushed as `docs/initial-product-architecture` for PR #1). Read AGENTS.md and docs/implementation-plan.md first.
 
-## What is already verified, and what this covers
+## Round 2: changes since the first deploy (`ec461b7`)
+
+Round 1 (sections 1 to 5 below) passed; `docs/handoff.md` records its results. Production still runs `ec461b7`. Since then the cloud session added the following, all verified locally against the fake network (53 end-to-end specs) but not against real accounts or production:
+
+| Change | Real-account or production question |
+|---|---|
+| Password change in Settings | Works with real sessions; other devices are signed out |
+| Deleting published posts (`POST /v1/publications/:id/delete`, MCP `delete_publication`, "Delete from <network>") | Bluesky `deleteRecord` and Mastodon `DELETE /api/v1/statuses/:id` really remove the post |
+| Video: trim, crop and compress in the browser with Mediabunny; streamed upload and relay | Bluesky's video service (`uploadVideo`, job polling, `app.bsky.embed.video`) and Mastodon video uploads accept J-Post's files |
+| All image processing in the browser (`@j-post/image`); the Worker no longer resizes | Real phone photos come out upright, under 976 KB, without GPS metadata |
+| CPU cuts: image bytes as one chunk, one original read per schedule, Better Auth set up at startup, one fewer D1 read per publish | Production CPU per invocation |
+| Migrations `0005_deletion.sql` and `0006_video.sql` | They apply to the production database |
+
+Known risks to watch: Bluesky documents the single-request `app.bsky.video.uploadVideo` that J-Post uses, but its own app moved to multipart uploads in August 2026; Bluesky requires a verified email for video and limits videos per day; a self-hosted PDS may cap blobs at 5 MiB. Mastodon turns a video without sound into a looping "GIF".
+
+### R1. Pull and baseline
+
+```sh
+git pull origin claude/keen-noether-1lmham
+bun install                 # adds mediabunny and @mediabunny/aac-encoder 1.65.2, and the @j-post/image workspace package
+bun run typecheck
+bun run e2e                 # about 7 minutes; expect 53 passed
+```
+
+Local dev data from round 1 can stay: `bun run dev` applies migrations 0005 and 0006 on start.
+
+### R2. Local checks (`bun run dev`)
+
+1. **Password change.** Signed in with an email and password account, open Settings, Password. A wrong current password shows "Invalid password". Change it while a second browser is signed in to the same account: the second one is signed out, the old password stops working, the new one works.
+2. **Images from a phone.** In Compose, add a large portrait photo taken on a phone with location on. Try each crop preset and press "Use image". The preview is upright. After publishing to Bluesky, download the image from the post and check it with `exiftool <file>`: no GPS fields, at most 976 KB, long side at most 2048 px.
+3. **Video in the composer.** In Chrome, then Safari, then Firefox if available:
+   - Add a phone video, choose "Square (1:1)", set "Trim start (seconds)" and "Trim end (seconds)", press "Use video". The progress line counts up; "Cancel" stops it and leaves the editor open.
+   - Publish to Bluesky and Mastodon together. Each shows "Processing" on the Queue page, then "Published". Open both posts: the video plays, is square, has the trimmed length, and has its alt text.
+   - Add an iPhone HEVC `.mov` unedited. Crop and trim are disabled with a note in most browsers; "Use video" still uploads it, and both networks play it.
+4. **Live script.** It now publishes text, an image and a video, then deletes all three through J-Post (`KEEP_POSTS=1` keeps them):
+
+   ```sh
+   JPOST_API_KEY=jp_... BLUESKY_HANDLE=<handle> BLUESKY_APP_PASSWORD=<app password> bun run live bluesky
+   JPOST_API_KEY=jp_... bun run live mastodon
+   ```
+
+   Expect every publication `published` and every deletion `deleted`, and the posts gone from both networks. If the Bluesky video fails, the receipt in `e2e/results/live/` holds the network's message; record it.
+5. **Deleting from the UI.** Publish a post, then press "Delete from Bluesky" on the Queue page and confirm. It shows "Deleting…", then "Deleted from Bluesky", and the post is gone on Bluesky.
+6. **Old drafts.** A draft whose image was uploaded before this round and is over a network's limit (976 KB for Bluesky) is refused when scheduled. Attach the image again through the composer.
+
+### R3. Deploy and production checks
+
+Deploy from the machine that holds the Alchemy state, as in 4.4. Build the web app first, or the old composer ships: `bun run --cwd apps/web build && bun run --cwd infra/alchemy deploy --yes` (reads `.env.prod`). The stack's resources are unchanged in this round, so the plan should show only the Worker and the D1 migrations updating, with no creates. If it shows a create, stop: the state is missing.
+
+Then, against `APP_URL`:
+
+1. Repeat R2 items 1, 3 and 4 (`JPOST_URL=<APP_URL>` for the live script).
+2. In Workers Logs, record `$workers.cpuTimeMs` and `$workers.outcome` for each of these. Earlier numbers are in `docs/handoff.md`:
+   - the first `/v1` request on a fresh isolate (Better Auth's setup now runs at startup);
+   - `POST /v1/media` for a video (streams into R2; expect a few ms);
+   - `GET /v1/media/:id/file` for a whole video (a native pipe; expect a few ms);
+   - `POST /v1/posts/:id/schedule` with images (no server resizing any more);
+   - queue invocations publishing text, images and video, and the Bluesky video job checks.
+3. Note any `exceededCpu` outcome or 1102 error.
+
+### R4. Report
+
+Add these rows to the table in section 5:
+
+| Check | Local | Production | Notes |
+|---|---|---|---|
+| Password change signs out other devices | | | |
+| Phone photo upright, under 976 KB, no GPS | | | |
+| Video trim and crop in Chrome / Safari / Firefox | | | |
+| Bluesky video publishes and plays | | | |
+| Mastodon video publishes and plays | | | |
+| HEVC `.mov` posts unedited | | | |
+| Live script: text, image, video published and deleted | | | |
+| Delete from the UI removes the post | | | |
+| Migrations 0005 and 0006 apply in production | n/a | | |
+| CPU: video upload, video file, schedule, queue, first request | n/a | | |
+
+## What round 1 verified, and what it covered
 
 The cloud session that built this verified everything that runs locally against the fake network: 39 end-to-end specs, including sign-in, the publishing failure table, a mid-publish restart, a ten-channel fan-out, async processing, live updates and the official MCP client.
 

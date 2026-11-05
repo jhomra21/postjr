@@ -6,7 +6,8 @@ Written on 2026-11-04 at the end of a local Windows session. Read AGENTS.md, the
 
 - Branch `claude/keen-noether-1lmham` holds all work. Push every commit to it and to `docs/initial-product-architecture` (PR #1, https://github.com/jhomra21/j-post/pull/1). Never force-push.
 - Production runs at https://jpost-worker-prod-i4o4rxjfbvwr2rhj.jhonra121.workers.dev on the owner's Cloudflare account (Workers Free plan), deployed from commit `ec461b7`.
-- Before every push: `bun run typecheck` and `bun run e2e` (43 specs, about 6 minutes; all pass at `ec461b7`).
+- Before every push: `bun run typecheck` and `bun run e2e` (53 specs, about 7 minutes).
+- **Next: round 2 of local validation.** The cloud session (2026-11-05) added password change, deletion on the networks, video with browser-side processing (Mediabunny), `@j-post/image`, and CPU cuts, all passing locally against the fake network. `docs/local-verification.md`, section "Round 2", lists what to check against real accounts and production, and how to deploy it.
 
 ### Done in this session
 
@@ -47,7 +48,7 @@ After the browser-hashing deploy, password sign-in measured 34 ms of CPU on a fr
 ## Useful facts
 
 - Use `bun run --cwd infra/alchemy alchemy ...`, not `bunx`: on Windows `bunx` mistakes the local Alchemy binary for a git URL.
-- Non-interactive deploys need `--yes`: `bun run --cwd infra/alchemy deploy --yes`.
+- Non-interactive deploys need `--yes`: `bun run --cwd apps/web build && bun run --cwd infra/alchemy deploy --yes` (build first, or the old web app ships).
 - `alchemy logs --tail` shows HTTP requests only. Workers Logs show every invocation type with CPU time.
 - Resetting local dev data: `rm -rf infra/alchemy/.alchemy/local infra/alchemy/.alchemy/state/JPost/dev_*` (never the `prod` state).
 - Running two e2e suites at once breaks both: Playwright clears `e2e/results` at startup.
@@ -61,7 +62,7 @@ Alchemy 2.0.0-beta.85 ships a state store that runs on the owner's own Cloudflar
 1. On the Windows machine, back up `infra/alchemy/.alchemy/state` again.
 2. In `infra/alchemy/alchemy.run.ts`, choose the store from the environment, for example `state: process.env.ALCHEMY_STATE === "cloudflare" ? Cloudflare.state() : Alchemy.localState()`, and commit it. The stack's `state` layer also applies to `alchemy dev` (beta.85 has no dev override), so a plain switch would make local dev and e2e need a Cloudflare login. Set `ALCHEMY_STATE=cloudflare` only where deploys run.
 3. With `ALCHEMY_STATE=cloudflare` set, run `bun run --cwd infra/alchemy alchemy state bootstrap` (it provisions the store) and then `bun run --cwd infra/alchemy alchemy state migrate --stage prod`.
-4. Run `bun run --cwd infra/alchemy deploy --yes`. The plan should show no creates. If it shows any, stop and roll back with `alchemy state migrate --rollback`.
+4. Run `bun run --cwd apps/web build && bun run --cwd infra/alchemy deploy --yes`. The plan should show no creates. If it shows any, stop and roll back with `alchemy state migrate --rollback`.
 5. Give the cloud environment `ALCHEMY_STATE=cloudflare`, a Cloudflare API token scoped to this account (Workers Scripts, D1, R2, Queues, Secrets Store, and Account Settings read), plus `BETTER_AUTH_SECRET`, `J_POST_MASTER_KEY`, and the GitHub/Google client values from `.env.prod`. Store them as environment secrets, not in the repository.
 
 After that, a cloud session can deploy with the same command, and local dev keeps using its own local stages. Until the owner finishes step 4, rule 1 still applies.

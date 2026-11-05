@@ -5,8 +5,11 @@
  *   JPOST_API_KEY=jp_... bun run live bluesky     # also needs BLUESKY_HANDLE and BLUESKY_APP_PASSWORD
  *   JPOST_API_KEY=jp_... bun run live mastodon    # connect the account in the web app first
  *
- * JPOST_URL defaults to http://localhost:1337. Receipts go to e2e/results/live/.
- * J-Post has no delete yet; remove the test posts by hand.
+ * It publishes a text post, an image post and a video post (fixtures/clip.mp4,
+ * 3 s of H.264 and AAC), then deletes all three through J-Post, so the run
+ * also checks deletion on the network. Set KEEP_POSTS=1 to keep them and
+ * look at them first. JPOST_URL defaults to http://localhost:1337. Receipts go
+ * to e2e/results/live/.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 
@@ -16,10 +19,10 @@ const base = process.env.JPOST_URL ?? "http://localhost:1337"
 const key = process.env.JPOST_API_KEY
 if (!key) throw new Error("Set JPOST_API_KEY to a key from Settings.")
 
-const call = async <T>(method: string, path: string, body?: unknown, contentType = "application/json"): Promise<T> => {
+const call = async <T>(method: string, path: string, body?: unknown, contentType = "application/json", extra: Record<string, string> = {}): Promise<T> => {
   const response = await fetch(`${base}${path}`, {
     method,
-    headers: { authorization: `Bearer ${key}`, ...(body === undefined ? {} : { "content-type": contentType }) },
+    headers: { authorization: `Bearer ${key}`, ...(body === undefined ? {} : { "content-type": contentType }), ...extra },
     body: body === undefined ? undefined : contentType === "application/json" ? JSON.stringify(body) : (body as BodyInit),
   })
   const data = await response.json().catch(() => null)
@@ -28,7 +31,17 @@ const call = async <T>(method: string, path: string, body?: unknown, contentType
 }
 
 interface Channel { id: string; network: string; handle: string; status: string }
-interface Publication { id: string; state: string; externalUrl: string | null; errorMessage: string | null; attemptCount: number }
+interface Publication { id: string; state: string; deletion: string | null; externalUrl: string | null; errorMessage: string | null; attemptCount: number }
+
+/** Polls one publication until `done` holds. Video processing can take minutes. */
+const until = async (id: string, done: (p: Publication) => boolean, minutes: number) => {
+  for (let i = 0; i < minutes * 30; i++) {
+    const p = await call<Publication>("GET", `/v1/publications/${id}`)
+    if (done(p)) return p
+    await Bun.sleep(2000)
+  }
+  throw new Error(`Publication ${id} did not settle within ${minutes} minutes.`)
+}
 
 const channel = async (): Promise<Channel> => {
   if (network === "bluesky" && process.env.BLUESKY_HANDLE) {
@@ -45,26 +58,33 @@ const channel = async (): Promise<Channel> => {
 const publish = async (target: Channel, body: string, media: Array<{ assetId: string; alt: string }>) => {
   const post = await call<{ id: string }>("POST", "/v1/posts", { body, media })
   const scheduled = await call<{ publications: Array<{ id: string }> }>("POST", `/v1/posts/${post.id}/schedule`, { channelIds: [target.id] })
-  const id = scheduled.publications[0]!.id
-  for (let i = 0; i < 60; i++) {
-    const p = await call<Publication>("GET", `/v1/publications/${id}`)
-    if (!["scheduled", "claimed", "publishing"].includes(p.state)) return p
-    await Bun.sleep(1000)
-  }
-  throw new Error(`Publication ${id} did not finish within a minute.`)
+  return until(scheduled.publications[0]!.id, (p) => !["scheduled", "claimed", "publishing", "processing"].includes(p.state), 15)
+}
+
+const remove = async (p: Publication) => {
+  if (p.state !== "published") return p
+  await call("POST", `/v1/publications/${p.id}/delete`)
+  return until(p.id, (q) => q.deletion !== "pending", 2)
 }
 
 const target = await channel()
 const stamp = new Date().toISOString()
 const image = await call<{ id: string }>("POST", "/v1/media", readFileSync(new URL("../fixtures/landscape.png", import.meta.url)), "image/png")
-const results = {
-  network,
-  handle: target.handle,
-  at: stamp,
+const video = await call<{ id: string }>("POST", "/v1/media", readFileSync(new URL("../fixtures/clip.mp4", import.meta.url)), "video/mp4", {
+  "x-media-width": "640",
+  "x-media-height": "360",
+  "x-media-duration-ms": "3000",
+})
+const published = {
   text: await publish(target, `J-Post live check ${stamp} https://example.com #jpost`, []),
   image: await publish(target, `J-Post live check with an image ${stamp}`, [{ assetId: image.id, alt: "A colour gradient used by the J-Post live check" }]),
+  video: await publish(target, `J-Post live check with a video ${stamp}`, [{ assetId: video.id, alt: "A test pattern with a tone, used by the J-Post live check" }]),
 }
+const keep = process.env.KEEP_POSTS === "1"
+const deleted = keep ? null : Object.fromEntries(await Promise.all(Object.entries(published).map(async ([k, p]) => [k, await remove(p)] as const)))
+const results = { network, handle: target.handle, at: stamp, published, deleted }
 mkdirSync(new URL("../results/live/", import.meta.url), { recursive: true })
 writeFileSync(new URL(`../results/live/${network}-${stamp.replace(/[:.]/g, "-")}.json`, import.meta.url), JSON.stringify(results, null, 2))
 console.log(JSON.stringify(results, null, 2))
-if (results.text.state !== "published" || results.image.state !== "published") process.exit(1)
+const ok = Object.values(published).every((p) => p.state === "published") && (keep || Object.values(deleted!).every((p) => p.deletion === "deleted"))
+if (!ok) process.exit(1)
