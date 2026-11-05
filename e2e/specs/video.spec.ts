@@ -15,8 +15,18 @@
  * - frame-rate options encode at the selected rate or keep the capped original rate
  * - hiding the page during a failed transcode does not restart it when visible
  * - a visible-page conversion failure is not hidden or retried
+ * - segmented encoding changes the result: a frame is duplicated or dropped at a cut, the duration drifts
+ *   by a frame per cut, audio is offset from video, or the output does not play
+ * - a failure in the middle of segment 2 or later restarts at 0%, resumes at the wrong place, shows an
+ *   error, or yields a file whose duration or frame count differs from an uninterrupted run
+ * - progress moves backwards after a resume
+ * - a run that keeps finishing segments gives up after two failures
+ * - failures that finish no segment retry forever or never show the error
+ * - splitting makes ordinary processing noticeably slower (timings are attached)
+ * The 22 s clip is made in the page with Mediabunny's CanvasSource and AudioBufferSource (H.264 and Opus
+ * in MP4), because Chromium is the only encoder available to the suite and Node has no WebCodecs.
  */
-import { expect, test, type APIRequestContext } from "@playwright/test"
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } from "mediabunny"
@@ -305,6 +315,268 @@ test("a visible-page transcode failure remains an error", async ({ page, request
   await expect(page.getByRole("alert")).toContainText("injected decoder failure")
   await test.info().attach("video-visible-failure.json", {
     body: JSON.stringify({ hidden: false, errorShown: true, message: "injected decoder failure" }),
+    contentType: "application/json",
+  })
+})
+
+// ---- Long clips: segmented encoding and resuming ----
+
+const MEDIABUNNY_ESM = readFileSync(new URL("../node_modules/mediabunny/dist/bundles/mediabunny.min.mjs", import.meta.url), "utf8")
+const SECONDS = 22
+const TRIM = { start: 0.5, end: 21.5 }
+
+/** 22 s of numbered 640x360 frames and a sine tone, as H.264 and Opus in MP4. */
+const generateClip = async (page: Page, fps: number) => {
+  const base64 = await page.evaluate(
+    async ({ source, seconds, fps }) => {
+      const mb = await new Function("url", "return import(url)")(URL.createObjectURL(new Blob([source], { type: "text/javascript" })))
+      const canvas = new OffscreenCanvas(640, 360)
+      const context = canvas.getContext("2d")!
+      const target = new mb.BufferTarget()
+      const output = new mb.Output({ format: new mb.Mp4OutputFormat(), target })
+      const video = new mb.CanvasSource(canvas, { codec: "avc", bitrate: 1_500_000 })
+      const audio = new mb.AudioBufferSource({ codec: "opus", bitrate: 64_000 })
+      output.addVideoTrack(video, { frameRate: fps })
+      output.addAudioTrack(audio)
+      await output.start()
+      const tone = new AudioBuffer({ length: 48_000 * seconds, sampleRate: 48_000, numberOfChannels: 1 })
+      const samples = tone.getChannelData(0)
+      for (let i = 0; i < samples.length; i += 1) samples[i] = 0.3 * Math.sin((2 * Math.PI * 440 * i) / 48_000)
+      await Promise.all([
+        audio.add(tone),
+        (async () => {
+          for (let frame = 0; frame < seconds * fps; frame += 1) {
+            context.fillStyle = `hsl(${(frame * 3) % 360}, 60%, 40%)`
+            context.fillRect(0, 0, 640, 360)
+            context.fillStyle = "#fff"
+            context.fillRect((frame * 7) % 600, 150, 40, 60)
+            context.font = "48px sans-serif"
+            context.fillText(String(frame), 20, 60)
+            await video.add(frame / fps, 1 / fps)
+          }
+        })(),
+      ])
+      video.close()
+      audio.close()
+      await output.finalize()
+      return await new Promise<string>((resolve) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result).split(",")[1]!)
+        reader.readAsDataURL(new Blob([target.buffer!]))
+      })
+    },
+    { source: MEDIABUNNY_ESM, seconds: SECONDS, fps },
+  )
+  return Buffer.from(base64, "base64")
+}
+
+interface Analysis {
+  durationMs: number
+  frames: number
+  audioDurationMs: number
+  firstVideoMs: number
+  firstAudioMs: number
+  bytes: number
+}
+
+const analyze = async (bytes: Buffer): Promise<Analysis> => {
+  const input = new Input({ source: new BlobSource(new Blob([new Uint8Array(bytes)])), formats: ALL_FORMATS })
+  try {
+    const video = (await input.getPrimaryVideoTrack())!
+    const audio = (await input.getPrimaryAudioTrack())!
+    return {
+      durationMs: Math.round((await video.computeDuration()) * 1000),
+      frames: (await video.computePacketStats()).packetCount,
+      audioDurationMs: Math.round((await audio.computeDuration()) * 1000),
+      firstVideoMs: Math.round((await video.getFirstTimestamp()) * 1000),
+      firstAudioMs: Math.round((await audio.getFirstTimestamp()) * 1000),
+      bytes: bytes.length,
+    }
+  } finally {
+    input.dispose()
+  }
+}
+
+/** Fakes a hidden page; the composer treats a failure after this as a background failure. */
+const fakeVisibility = (page: Page, initial: "hidden" | "visible") =>
+  page.evaluate((initial) => {
+    let state = initial
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state })
+    Object.defineProperty(window, "__setVisibility", {
+      configurable: true,
+      value: (next: string) => {
+        state = next as typeof initial
+        document.dispatchEvent(new Event("visibilitychange"))
+      },
+    })
+  }, initial)
+
+const setVisibility = (page: Page, next: "hidden" | "visible") =>
+  page.evaluate((next) => (window as unknown as { __setVisibility: (next: string) => void }).__setVisibility(next), next)
+
+/** Throws from VideoEncoder.encode on the numbered calls (counted from page load), or on every call. */
+const failEncoder = (page: Page, calls: number[] | "always") =>
+  page.evaluate((calls) => {
+    const encode = VideoEncoder.prototype.encode
+    let count = 0
+    VideoEncoder.prototype.encode = function (...args) {
+      count += 1
+      if (calls === "always" || calls.includes(count)) throw new Error(`injected encoder failure at call ${count}`)
+      return encode.apply(this, args)
+    }
+  }, calls)
+
+/** Records every distinct status text the editor shows. */
+const recordStatus = (page: Page) =>
+  page.evaluate(() => {
+    const seen: string[] = []
+    ;(window as unknown as { __status: string[] }).__status = seen
+    new MutationObserver(() => {
+      const text = document.querySelector('[data-testid="media-editor"] [role="status"]')?.textContent
+      if (text && text !== seen[seen.length - 1]) seen.push(text)
+    }).observe(document.body, { subtree: true, childList: true, characterData: true })
+  })
+
+const statusLog = (page: Page) => page.evaluate(() => (window as unknown as { __status: string[] }).__status.slice())
+const percentOf = (text: string) => Number(/(\d+)%/.exec(text)?.[1])
+
+interface LongRun {
+  clip: Buffer
+  analysis: Analysis
+  elapsedMs: number
+  status: string[]
+  output: Buffer
+}
+
+/** Crops to a square, trims, optionally fails the encoder, and returns what the composer attached. */
+const processLong = async (
+  page: Page,
+  request: APIRequestContext,
+  options: { fps: number; rate: "Original" | "30 fps (faster)"; failures?: number[] | "always"; hidden?: boolean; resumes?: number },
+) => {
+  const handle = unique("video-long")
+  await connectFake(request, handle)
+  await page.goto("/compose")
+  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  const clip = await generateClip(page, options.fps)
+  await page.locator('input[type="file"]').setInputFiles({ name: "long.mp4", mimeType: "video/mp4", buffer: clip })
+  if (options.hidden) await fakeVisibility(page, "hidden")
+  if (options.failures) await failEncoder(page, options.failures)
+  await recordStatus(page)
+  const editor = page.getByTestId("media-editor")
+  await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
+  await editor.getByRole("combobox", { name: "Frame rate" }).selectOption({ label: options.rate })
+  await editor.getByLabel("Trim start (seconds)").fill(String(TRIM.start))
+  await editor.getByLabel("Trim end (seconds)").fill(String(TRIM.end))
+  const started = Date.now()
+  await editor.getByRole("button", { name: "Use video" }).click()
+  for (let resume = 1; resume <= (options.resumes ?? 0); resume += 1) {
+    await expect.poll(async () => (await statusLog(page)).filter((text) => text.includes("resumed at")).length, { timeout: 60_000 }).toBe(resume)
+    await setVisibility(page, "visible")
+    await setVisibility(page, "hidden")
+  }
+  if (options.hidden) await setVisibility(page, "visible")
+  const attached = page.locator("li video")
+  await expect(attached).toHaveCount(1, { timeout: 80_000 })
+  const elapsedMs = Date.now() - started
+  const base64 = await attached.evaluate(
+    async (element: HTMLVideoElement) =>
+      new Promise<string>(async (resolve) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result).split(",")[1]!)
+        reader.readAsDataURL(await (await fetch(element.src)).blob())
+      }),
+  )
+  const output = Buffer.from(base64, "base64")
+  return { clip, analysis: await analyze(output), elapsedMs, status: await statusLog(page), output } satisfies LongRun
+}
+
+const expectLongOutput = (analysis: Analysis, fps: number) => {
+  const frame = 1000 / fps
+  const trimmedMs = (TRIM.end - TRIM.start) * 1000
+  expect(Math.abs(analysis.durationMs - trimmedMs)).toBeLessThanOrEqual(frame)
+  expect(Math.abs(analysis.frames - (trimmedMs / 1000) * fps)).toBeLessThanOrEqual(1)
+  expect(Math.abs(analysis.audioDurationMs - trimmedMs)).toBeLessThanOrEqual(60)
+  expect(Math.abs(analysis.firstVideoMs - analysis.firstAudioMs)).toBeLessThan(50)
+  expect(analysis.bytes).toBeLessThanOrEqual(95_000_000)
+}
+
+for (const { fps, rate, outFps } of [
+  { fps: 30, rate: "Original", outFps: 30 },
+  { fps: 60, rate: "30 fps (faster)", outFps: 30 },
+] as const) {
+  test(`a 22 s ${fps} fps clip cropped and trimmed in segments keeps duration, frames and sound (${rate})`, async ({ page, request }) => {
+    const run = await processLong(page, request, { fps, rate })
+    expectLongOutput(run.analysis, outFps)
+    const percents = run.status.filter((text) => text.startsWith("Processing video") && text.includes("%")).map(percentOf)
+    expect(percents).toEqual([...percents].sort((a, b) => a - b))
+    expect(percents.at(-1)).toBeGreaterThanOrEqual(95)
+    // The output plays: it decodes frames and advances.
+    await expect(page.locator("li video")).toBeVisible()
+    const played = await page.locator("li video").evaluate(async (element: HTMLVideoElement) => {
+      element.muted = true
+      await element.play()
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      return { videoWidth: element.videoWidth, currentTime: element.currentTime, duration: element.duration }
+    })
+    expect(played.videoWidth).toBe(360)
+    expect(played.currentTime).toBeGreaterThan(0.5)
+    await test.info().attach(`video-segmented-${fps}fps.json`, {
+      body: JSON.stringify({ source: { seconds: SECONDS, fps }, trim: TRIM, rate, expectedFrames: (TRIM.end - TRIM.start) * outFps, elapsedMs: run.elapsedMs, analysis: run.analysis, progressSamples: percents, played }),
+      contentType: "application/json",
+    })
+  })
+}
+
+test("a failure in the middle of segment 2, 3 and 4 resumes at the last finished segment", async ({ page, request }) => {
+  const fps = 30
+  const reference = await processLong(page, request, { fps, rate: "Original" })
+  // 150 frames per segment; each retry re-encodes its interrupted segment, so the numbered calls fall in segments 2, 3 and 4.
+  const run = await processLong(page, request, { fps, rate: "Original", hidden: true, failures: [200, 410, 600], resumes: 3 })
+  await expect(page.getByRole("alert")).toHaveCount(0)
+  const resumes = run.status.filter((text) => text.includes("resumed at"))
+  const saved = resumes.map(percentOf)
+  expect(resumes).toHaveLength(3)
+  expect(resumes.every((text) => text.startsWith("J-Post was in the background, so processing resumed at "))).toBe(true)
+  // 90% of the bar is video; a finished 5 s segment of 21 s is 21%.
+  expect(saved[0]).toBeGreaterThanOrEqual(20)
+  expect(saved).toEqual([...saved].sort((a, b) => a - b))
+  expect(new Set(saved).size).toBe(3)
+  // Progress samples never drop, across the failures too, and never return to 0 after the first finished segment.
+  const percents = run.status.filter((text) => text.startsWith("Processing video") && text.includes("%")).map(percentOf)
+  expect(percents).toEqual([...percents].sort((a, b) => a - b))
+  const firstResume = run.status.findIndex((text) => text.includes("resumed at"))
+  expect(Math.min(...run.status.slice(firstResume).filter((text) => text.startsWith("Processing video") && text.includes("%")).map(percentOf))).toBeGreaterThanOrEqual(saved[0]!)
+  expectLongOutput(run.analysis, fps)
+  expect(Math.abs(run.analysis.durationMs - reference.analysis.durationMs)).toBeLessThanOrEqual(1000 / fps)
+  expect(Math.abs(run.analysis.frames - reference.analysis.frames)).toBeLessThanOrEqual(1)
+  await test.info().attach("video-resume.json", {
+    body: JSON.stringify({ reference: reference.analysis, interrupted: run.analysis, resumedAtPercent: saved, progressSamples: percents, statusLog: run.status }),
+    contentType: "application/json",
+  })
+})
+
+test("three failures in a row without a finished segment show the error", async ({ page, request }) => {
+  const handle = unique("video-stalled")
+  await connectFake(request, handle)
+  await page.goto("/compose")
+  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
+  await fakeVisibility(page, "hidden")
+  await failEncoder(page, "always")
+  await recordStatus(page)
+  const editor = page.getByTestId("media-editor")
+  await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
+  await editor.getByRole("button", { name: "Use video" }).click()
+  for (let retry = 1; retry <= 2; retry += 1) {
+    await expect.poll(async () => (await statusLog(page)).filter((text) => text.includes("started again")).length).toBe(retry)
+    await setVisibility(page, "visible")
+    await setVisibility(page, "hidden")
+  }
+  await expect(page.getByRole("alert")).toContainText("injected encoder failure")
+  await expect(page.locator("li video")).toHaveCount(0)
+  await test.info().attach("video-stalled.json", {
+    body: JSON.stringify({ retries: 2, errorShown: true, statusLog: await statusLog(page) }),
     contentType: "application/json",
   })
 })

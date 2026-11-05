@@ -4,7 +4,7 @@ import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import type { VideoFacts } from "../api.ts"
 import { CROP_PRESETS, cropFor, type CropPreset } from "../media/crop.ts"
 import { prepareImage, probeImage } from "../media/image.ts"
-import { prepareVideo, probeVideo, videoFrame, type VideoProbe } from "../media/video.ts"
+import { newCheckpoint, prepareVideo, probeVideo, videoFrame, type VideoProbe } from "../media/video.ts"
 
 /** A file picked in the composer, with what the editor needs to know about its source. */
 export type Picked =
@@ -87,7 +87,11 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
     document.addEventListener("visibilitychange", onVisibilityChange)
     await acquireWakeLock()
     try {
-      for (let attempt = 0; ; attempt += 1) {
+      const checkpoint = newCheckpoint()
+      // Consecutive failed attempts that finished no new video part.
+      let stalled = 0
+      for (;;) {
+        const finishedBefore = checkpoint.finished
         try {
           const prepared: Prepared =
             picked.kind === "image"
@@ -97,14 +101,20 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
                   { trim: trim(), crop: crop() ?? undefined, frameRate: frameRate() },
                   (fraction) => setStatus(`Processing video… ${Math.round(fraction * 100)}%`),
                   controller.signal,
+                  checkpoint,
                 ).then(async ({ blob, ...video }) => ({ blob, video, caption: null, frame: picked.canDecode ? await videoFrame(picked.file) : null }))
           controller.signal.throwIfAborted()
           setStatus("Uploading…")
           await props.onUse(prepared)
           break
         } catch (e) {
-          if (controller.signal.aborted || !wasHidden || attempt >= 2) throw e
-          setStatus("J-Post was in the background, so processing started again.")
+          stalled = checkpoint.finished > finishedBefore ? 0 : stalled + 1
+          if (controller.signal.aborted || !wasHidden || stalled >= 3) throw e
+          setStatus(
+            checkpoint.saved > 0
+              ? `J-Post was in the background, so processing resumed at ${Math.round(checkpoint.saved * 100)}%.`
+              : "J-Post was in the background, so processing started again.",
+          )
           if (document.visibilityState === "hidden") {
             await new Promise<void>((resolve, reject) => {
               const visible = () => {
