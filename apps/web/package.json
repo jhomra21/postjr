@@ -16,7 +16,8 @@
     "@better-auth/passkey": "catalog:",
     "effect": "catalog:",
     "mediabunny": "catalog:",
-    "solid-js": "catalog:"
+    "solid-js": "catalog:",
+    "ulid": "catalog:"
   },
   "devDependencies": {
     "@solidjs/vite-plugin": "catalog:",

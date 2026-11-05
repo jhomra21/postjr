@@ -1,9 +1,10 @@
-import { Invalid, type MediaRef, NotFound, type Post, type PostInput, type Publication } from "@j-post/domain/api"
+import { Conflict, type CreatePostInput, Invalid, type MediaRef, NotFound, type Post, type PostInput, type Publication, type UpdatePostInput } from "@j-post/domain/api"
 import { rulesFor, validateVariant } from "@j-post/domain/networks"
 import { LiveStates } from "@j-post/domain/publication"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { channelsByIds, type ChannelRow, limitsOf } from "./channels.ts"
+import { sha256Hex } from "./crypto.ts"
 import { all, batch, first, stmt } from "./db.ts"
 import { announce } from "./events.ts"
 import { describeAsset, factsOf, findAssets, snapshotMedia } from "./media.ts"
@@ -18,6 +19,7 @@ interface PostRow {
   readonly revision: number
   readonly created_at: number
   readonly updated_at: number
+  readonly mutation_key: string | null
 }
 
 export type PostContent = typeof PostInput.Type
@@ -90,11 +92,11 @@ const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>) =>
     return { resolved, assets }
   })
 
-const variantStatements = (postId: string, variants: PostContent["variants"]) => [
-  stmt("DELETE FROM post_variant WHERE post_id = ?1", postId),
+const variantStatements = (postId: string, variants: PostContent["variants"], token: string) => [
+  stmt("DELETE FROM post_variant WHERE post_id = ?1 AND EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?2)", postId, token),
   ...(variants ?? [])
     .filter((v) => v.body !== null)
-    .map((v) => stmt("INSERT INTO post_variant (post_id, channel_id, body) VALUES (?1, ?2, ?3)", postId, v.channelId, v.body)),
+    .map((v) => stmt("INSERT INTO post_variant (post_id, channel_id, body) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?4)", postId, v.channelId, v.body, token)),
 ]
 
 const checkVariants = (workspaceId: string, variants: PostContent["variants"]) =>
@@ -108,20 +110,53 @@ const checkVariants = (workspaceId: string, variants: PostContent["variants"]) =
     if (rows.length !== ids.size) return yield* new Invalid({ message: "Unknown variant channel." })
   })
 
-export const createPost = (workspaceId: string, content: PostContent) =>
+// Persist the caller's intent, not resolved alt text or a clamped due time:
+// replaying "publish now" must still match after publication finishes.
+const mutationKey = (content: PostContent, expectedRevision?: number) =>
+  Effect.promise(() => sha256Hex(JSON.stringify({
+    body: content.body,
+    media: (content.media ?? []).map(({ assetId, alt }) => ({ assetId, alt })),
+    variants: (content.variants ?? []).filter((v) => v.body !== null)
+      .map(({ channelId, body }) => ({ channelId, body })).sort((a, b) => a.channelId.localeCompare(b.channelId)),
+    schedule: content.schedule && { channelIds: [...new Set(content.schedule.channelIds)].sort(), dueAt: content.schedule.dueAt ?? null },
+    expectedRevision,
+  })))
+
+const conflict = () => new Conflict({ message: "The post changed or this request cannot be replayed. Reload it before editing." })
+
+export const createPost = (workspaceId: string, content: typeof CreatePostInput.Type) =>
   Effect.gen(function* () {
-    const media = content.media ?? []
-    const { resolved: savedMedia } = yield* checkMedia(workspaceId, media)
+    if (content.id !== undefined && !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(content.id)) {
+      return yield* new Invalid({ message: "Post id must be a canonical uppercase ULID." })
+    }
+    const id = content.id ?? ulid()
+    const key = yield* mutationKey(content)
+    const existing = yield* first<PostRow>("SELECT * FROM post WHERE id = ?1", id)
+    if (existing) {
+      if (existing.workspace_id !== workspaceId || existing.mutation_key !== key) return yield* conflict()
+      return yield* getPost(workspaceId, id)
+    }
+    const media = yield* checkMedia(workspaceId, content.media ?? [])
     yield* checkVariants(workspaceId, content.variants)
-    const id = ulid()
     const now = Date.now()
+    const token = ulid()
+    const dueAt = Math.max(content.schedule?.dueAt ?? now, now)
+    const plan = content.schedule
+      ? yield* planPublications({ workspaceId, postId: id, revision: 1, content, media,
+          targets: yield* loadTargets(workspaceId, [...new Set(content.schedule.channelIds)]), dueAt, token })
+      : { ids: [], statements: [] }
     yield* batch([
-        stmt("INSERT INTO post (id, workspace_id, body, media_json, revision, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5)",
-        id, workspaceId, content.body, JSON.stringify(savedMedia), now),
-      ...variantStatements(id, content.variants),
+      stmt(`INSERT INTO post (id, workspace_id, body, media_json, revision, created_at, updated_at, mutation_key, mutation_token)
+            VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5, ?6, ?7) ON CONFLICT (id) DO NOTHING`,
+        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token),
+      ...variantStatements(id, content.variants, token),
+      ...plan.statements,
     ])
-    return yield* getPost(workspaceId, id).pipe(Effect.catchTag("NotFound", Effect.die))
-  })
+    const saved = yield* first<PostRow>("SELECT * FROM post WHERE id = ?1", id)
+    if (saved?.workspace_id !== workspaceId || saved.mutation_key !== key) return yield* conflict()
+    if (content.schedule && dueAt <= now) yield* claim(now, plan.ids)
+    return yield* changedPost(workspaceId, id)
+  }).pipe(Effect.catchTag("NotFound", Effect.die))
 
 const loadTargets = (workspaceId: string, channelIds: ReadonlyArray<string>) =>
   Effect.gen(function* () {
@@ -150,6 +185,7 @@ const planPublications = (o: {
   media: Effect.Success<ReturnType<typeof checkMedia>>
   targets: ReadonlyArray<ChannelRow>
   dueAt: number
+  token?: string
 }) =>
   Effect.gen(function* () {
     const { resolved, assets } = o.media
@@ -171,12 +207,14 @@ const planPublications = (o: {
       const id = ulid()
       ids.push(id)
       statements.push(
-        stmt("UPDATE publication SET state = 'cancelled', updated_at = ?3 WHERE post_id = ?1 AND channel_id = ?2 AND state = 'scheduled'",
-          o.postId, target.id, now),
+        stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?3 WHERE post_id = ?1 AND channel_id = ?2 AND state = 'scheduled'
+              AND (?4 IS NULL OR EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?4))`,
+          o.postId, target.id, now, o.token ?? null),
         stmt(
           `INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, created_at, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'scheduled', ?8, ?8)`,
-          id, o.workspaceId, o.postId, target.id, o.revision, JSON.stringify(snapshot), o.dueAt, now,
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'scheduled', ?8, ?8
+           WHERE ?9 IS NULL OR EXISTS (SELECT 1 FROM post WHERE id = ?3 AND mutation_token = ?9)`,
+          id, o.workspaceId, o.postId, target.id, o.revision, JSON.stringify(snapshot), o.dueAt, now, o.token ?? null,
         ),
       )
     }
@@ -197,36 +235,65 @@ export const schedulePost = (workspaceId: string, postId: string, channelIds: Re
     const due = Math.max(dueAt ?? now, now)
     const media = yield* checkMedia(workspaceId, post.media)
     const { ids, statements } = yield* planPublications({ workspaceId, postId, revision: post.revision, content: post, media, targets, dueAt: due })
-    yield* batch(statements)
+    yield* batch([
+      stmt("UPDATE post SET mutation_key = NULL WHERE id = ?1 AND workspace_id = ?2", postId, workspaceId),
+      ...statements,
+    ])
     if (due <= now) yield* claim(now, ids)
     return yield* changedPost(workspaceId, postId)
   })
 
-export const updatePost = (workspaceId: string, postId: string, content: PostContent) =>
+export const updatePost = (workspaceId: string, postId: string, content: typeof UpdatePostInput.Type) =>
   Effect.gen(function* () {
-    const post = yield* getPost(workspaceId, postId)
+    if (content.schedule && content.expectedRevision === undefined) {
+      return yield* new Invalid({ message: "expectedRevision is required when saving and scheduling an existing post." })
+    }
+    const key = yield* mutationKey(content, content.expectedRevision)
+    const row = yield* postRow(workspaceId, postId)
+    if (content.expectedRevision !== undefined && row.revision !== content.expectedRevision) {
+      if (content.schedule && row.mutation_key === key) return yield* getPost(workspaceId, postId)
+      return yield* conflict()
+    }
+    const post = (yield* hydrate([row]))[0]!
     const inFlight = busy(post.publications)
     if (inFlight) return yield* new Invalid({ message: `Wait for ${inFlight.handle} to finish publishing, or resolve it, before editing.` })
     const media = yield* checkMedia(workspaceId, content.media ?? [])
     yield* checkVariants(workspaceId, content.variants)
     const scheduled = post.publications.filter((p) => p.state === "scheduled")
     const revision = post.revision + 1
-    const byDue = Map.groupBy(scheduled, (p) => p.dueAt)
+    const now = Date.now()
+    const token = ulid()
+    // Child statements must be no-ops if a concurrent save wins the revision
+    // check. The unique token is written only by this batch's winning update.
+    const byDue = content.schedule
+      ? new Map([[Math.max(content.schedule.dueAt ?? now, now), [...new Set(content.schedule.channelIds)].map((channelId) => ({ channelId }))]])
+      : Map.groupBy(scheduled, (p) => p.dueAt)
     const plans = yield* Effect.forEach(byDue, ([dueAt, pubs]) =>
-      Effect.flatMap(loadTargets(workspaceId, pubs.map((p) => p.channelId)), (targets) => planPublications({ workspaceId, postId, revision, content, media, targets, dueAt })),
+      Effect.flatMap(loadTargets(workspaceId, pubs.map((p) => p.channelId)), (targets) => planPublications({ workspaceId, postId, revision, content, media, targets, dueAt, token })),
     )
     yield* batch([
-      stmt("UPDATE post SET body = ?1, media_json = ?2, revision = ?3, updated_at = ?4 WHERE id = ?5",
-        content.body, JSON.stringify(media.resolved), revision, Date.now(), postId),
-      ...variantStatements(postId, content.variants),
+      stmt(`UPDATE post SET body = ?1, media_json = ?2, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8
+            WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9
+            AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND state IN ('claimed', 'publishing', 'processing', 'unconfirmed'))`,
+        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision),
+      ...variantStatements(postId, content.variants, token),
+      // Replacing a schedule also cancels targets removed by the edit.
+      ...(content.schedule ? [stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'
+        AND EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?3)`, postId, now, token)] : []),
       ...plans.flatMap((p) => p.statements),
     ])
+    const saved = yield* postRow(workspaceId, postId)
+    if (saved.mutation_key !== key) return yield* conflict()
+    if (content.schedule && (content.schedule.dueAt ?? now) <= now) yield* claim(now, plans.flatMap((p) => p.ids))
     return yield* changedPost(workspaceId, postId)
   })
 
 export const cancelPost = (workspaceId: string, postId: string) =>
   Effect.gen(function* () {
     yield* postRow(workspaceId, postId)
-    yield* batch([stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'", postId, Date.now())])
+    yield* batch([
+      stmt("UPDATE post SET mutation_key = NULL WHERE id = ?1 AND workspace_id = ?2", postId, workspaceId),
+      stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'", postId, Date.now()),
+    ])
     return yield* changedPost(workspaceId, postId)
   })

@@ -1,0 +1,260 @@
+/**
+ * Failure modes guarded against:
+ * - saving succeeds but a separate schedule request never reaches the server
+ * - sequential or overlapping retries create duplicate posts/publications
+ * - a committed response is dropped while hidden and the composer never resumes
+ * - validation writes a draft, variants or publications before returning 422
+ * - stale edits overwrite content, or replayed edits replace publications again
+ * - removed targets retain a live schedule after an edit
+ * - a supplied id exposes or changes another workspace's post
+ * - HTTP errors are retried, or network failures retry without a bound
+ * - keepalive is omitted or the retry changes the captured payload
+ */
+import type { Post } from "../../packages/domain/src/api.ts"
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test"
+import { attachReceipts, connectFake, fakePosts, later, OWNER, passwordAccount, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
+
+const postId = () => `01${crypto.randomUUID().replaceAll("-", "").slice(0, 24).toUpperCase()}`
+const receipt = (name: string, value: unknown) =>
+  test.info().attach(`${name}.json`, { body: JSON.stringify(value, null, 2), contentType: "application/json" })
+const save = async (request: APIRequestContext, data: unknown, id?: string): Promise<Post> => {
+  const response = id ? await request.patch(`/v1/posts/${id}`, { data }) : await request.post("/v1/posts", { data })
+  expect(response.status(), await response.text()).toBe(200)
+  return response.json()
+}
+const prepare = async (page: Page, handle: string) => {
+  await page.goto("/compose")
+  await page.getByLabel("Text", { exact: true }).fill("Atomic publish")
+  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+}
+const visibility = (page: Page, state: string) => page.evaluate((state) => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: state })
+  document.dispatchEvent(new Event("visibilitychange"))
+}, state)
+
+test("composer publishes in one keepalive request without a schedule call", async ({ page, request }) => {
+  const handle = unique("atomic-ui")
+  await connectFake(request, handle)
+  await prepare(page, handle)
+  await page.evaluate(() => {
+    const original = window.fetch
+    Object.defineProperty(window, "__publishRequests", { value: [] })
+    Object.defineProperty(window, "fetch", { value: (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/v1/posts") {
+        (window as unknown as { __publishRequests: unknown[] }).__publishRequests.push({ keepalive: init?.keepalive, body: init?.body })
+      }
+      return original(input, init)
+    } })
+  })
+  const writes: string[] = []
+  page.on("request", (r) => { if (["POST", "PATCH"].includes(r.method()) && r.url().includes("/v1/posts")) writes.push(r.url()) })
+  await page.getByRole("button", { name: "Publish", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible()
+  await expect.poll(() => fakePosts(request, handle)).toHaveLength(1)
+  expect(writes).toHaveLength(1)
+  expect(writes[0]).toMatch(/\/v1\/posts$/)
+  const sent = await page.evaluate(() => (window as unknown as { __publishRequests: { keepalive: boolean }[] }).__publishRequests)
+  expect(sent).toHaveLength(1)
+  expect(sent[0]!.keepalive).toBe(true)
+  await receipt("one-request", { writes, sent })
+  await attachReceipts(handle)
+})
+
+test("identical create retries, including overlapping requests, publish once per channel", async ({ request }) => {
+  const handles = [unique("atomic-a"), unique("atomic-b")]
+  const channels = await Promise.all(handles.map((handle) => connectFake(request, handle)))
+  const data = { id: postId(), body: "One intent", variants: [{ channelId: channels[0]!.id, body: "Variant" }], schedule: { channelIds: channels.map((c) => c.id) } }
+  const [a, b] = await Promise.all([save(request, data), save(request, data)])
+  const c = await save(request, data)
+  expect(a.id).toBe(data.id)
+  expect(b.id).toBe(a.id)
+  expect(c.publications.map((p) => p.id)).toEqual(a.publications.map((p) => p.id))
+  expect(a.publications).toHaveLength(2)
+  expect(c.variants).toEqual(data.variants)
+  for (const pub of c.publications) await untilState(request, pub.id, ["published"])
+  const publishedReplay = await save(request, data)
+  expect(publishedReplay.publications.map((p) => p.id)).toEqual(c.publications.map((p) => p.id))
+  for (const handle of handles) {
+    expect(await fakePosts(request, handle)).toHaveLength(1)
+    await attachReceipts(handle)
+  }
+  const rows = await (await request.get("/v1/posts?limit=200")).json() as Post[]
+  expect(rows.filter((p) => p.id === data.id)).toHaveLength(1)
+  const pubs = await (await request.get("/v1/publications?limit=500")).json() as Post["publications"]
+  expect(pubs.filter((p) => p.postId === data.id)).toHaveLength(2)
+  expect((await request.post("/v1/posts", { data: { ...data, body: "Different intent" } })).status()).toBe(409)
+  await receipt("create-replays", { a, b, c, publishedReplay })
+})
+
+test("a dropped committed response retries the identical request after becoming visible", async ({ page, request }) => {
+  const handle = unique("atomic-dropped")
+  await connectFake(request, handle)
+  await prepare(page, handle)
+  const bodies: string[] = []
+  let committed: Post | undefined
+  await page.route("**/v1/posts", async (route) => {
+    if (route.request().method() !== "POST") return route.continue()
+    bodies.push(route.request().postData()!)
+    if (bodies.length > 1) return route.continue()
+    const response = await route.fetch()
+    expect(response.status()).toBe(200)
+    committed = await response.json()
+    await visibility(page, "hidden")
+    await route.abort("failed")
+  })
+  await page.getByRole("button", { name: "Publish", exact: true }).click()
+  await expect.poll(() => committed?.id).toBeTruthy()
+  await expect(page.getByRole("status")).toHaveText("Publishing…")
+  expect(bodies).toHaveLength(1)
+  await page.screenshot({ path: test.info().outputPath("retry-hidden.png") })
+  await visibility(page, "visible")
+  await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible()
+  expect(bodies).toHaveLength(2)
+  expect(bodies[1]).toBe(bodies[0])
+  await untilState(request, committed!.publications[0]!.id, ["published"])
+  expect(await fakePosts(request, handle)).toHaveLength(1)
+  const saved = await (await request.get(`/v1/posts/${committed!.id}`)).json() as Post
+  expect(saved.publications.map((p) => p.id)).toEqual(committed!.publications.map((p) => p.id))
+  await receipt("dropped-response", { bodies, committed, saved })
+  await attachReceipts(handle)
+})
+
+test("invalid create and update schedules write nothing", async ({ request }) => {
+  const handle = unique("atomic-invalid")
+  const channel = await connectFake(request, handle)
+  const checks = []
+  for (const input of [
+    { body: "Missing channel", schedule: { channelIds: ["missing"] } },
+    { body: "x".repeat(501), schedule: { channelIds: [channel.id] } },
+    { body: "Missing media", media: [{ assetId: "missing", alt: "Alt" }], schedule: { channelIds: [channel.id] } },
+    { body: "Bad variant", variants: [{ channelId: "missing", body: "Variant" }], schedule: { channelIds: [channel.id] } },
+  ]) {
+    const id = postId()
+    const response = await request.post("/v1/posts", { data: { ...input, id } })
+    expect(response.status()).toBe(422)
+    expect((await request.get(`/v1/posts/${id}`)).status()).toBe(404)
+    const pubs = await (await request.get("/v1/publications?limit=500")).json() as Post["publications"]
+    expect(pubs.filter((p) => p.postId === id)).toEqual([])
+    checks.push({ id, status: response.status(), error: await response.json() })
+  }
+  const original = await save(request, { body: "Preserve me", schedule: { channelIds: [channel.id], dueAt: later() } })
+  const response = await request.patch(`/v1/posts/${original.id}`, { data: { body: "Invalid edit", expectedRevision: original.revision, schedule: { channelIds: ["missing"] } } })
+  expect(response.status()).toBe(422)
+  expect(await (await request.get(`/v1/posts/${original.id}`)).json()).toEqual(original)
+  expect((await request.post("/v1/posts", { data: { id: "invalid", body: "Invalid id" } })).status()).toBe(422)
+  expect(await fakePosts(request, handle)).toEqual([])
+  await receipt("validation-no-writes", checks)
+})
+
+test("edit and reschedule retries keep one current revision and cancel removed targets", async ({ request }) => {
+  const handles = [unique("atomic-edit"), unique("atomic-removed")]
+  const channels = await Promise.all(handles.map((h) => connectFake(request, h)))
+  const original = await save(request, { body: "Original", schedule: { channelIds: channels.map((c) => c.id), dueAt: later() } })
+  const data = { body: "Edited", expectedRevision: original.revision, variants: [{ channelId: channels[0]!.id, body: "Edited variant" }],
+    schedule: { channelIds: [channels[0]!.id], dueAt: later(180) } }
+  const [a, b] = await Promise.all([save(request, data, original.id), save(request, data, original.id)])
+  const c = await save(request, data, original.id)
+  expect(a.revision).toBe(2)
+  expect(b).toEqual(a)
+  expect(c).toEqual(a)
+  expect(c.publications).toHaveLength(1)
+  for (const pub of original.publications) expect((await (await request.get(`/v1/publications/${pub.id}`)).json()).state).toBe("cancelled")
+  const all = await (await request.get("/v1/publications?limit=500")).json() as Post["publications"]
+  expect(all.filter((p) => p.postId === original.id)).toHaveLength(3)
+  expect((await request.patch(`/v1/posts/${original.id}`, { data: { ...data, body: "Stale edit" } })).status()).toBe(409)
+  expect((await request.patch(`/v1/posts/${original.id}`, { data: { ...data, expectedRevision: undefined } })).status()).toBe(422)
+  await tick(request, c.publications[0]!.dueAt)
+  await untilState(request, c.publications[0]!.id, ["published"])
+  const publishedReplay = await save(request, data, original.id)
+  expect(publishedReplay.revision).toBe(2)
+  expect(publishedReplay.publications.map((p) => p.id)).toEqual(c.publications.map((p) => p.id))
+  expect((await fakePosts(request, handles[0]!)).map((p) => p.text)).toEqual(["Edited variant"])
+  expect(await fakePosts(request, handles[1]!)).toEqual([])
+  await receipt("edit-replays", { original, a, b, c, publishedReplay })
+  await attachReceipts(handles[0]!)
+})
+
+test("composer publishes an existing draft with one revision-checked update", async ({ page, request }) => {
+  const handle = unique("atomic-edit-ui")
+  await connectFake(request, handle)
+  const draft = await save(request, { body: "Draft" })
+  await page.goto(`/posts/${draft.id}`)
+  await page.getByLabel("Text", { exact: true }).fill("Published edit")
+  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  const writes: { url: string; method: string; data: Record<string, unknown> }[] = []
+  page.on("request", (r) => {
+    if (["PATCH", "POST"].includes(r.method()) && r.url().includes("/v1/posts")) {
+      writes.push({ url: r.url(), method: r.method(), data: r.postDataJSON() })
+    }
+  })
+  await page.getByRole("button", { name: "Publish", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible()
+  expect(writes).toHaveLength(1)
+  expect(writes[0]!.method).toBe("PATCH")
+  expect(writes[0]!.url).toMatch(new RegExp(`/v1/posts/${draft.id}$`))
+  expect(writes[0]!.data.expectedRevision).toBe(draft.revision)
+  const post = await (await request.get(`/v1/posts/${draft.id}`)).json() as Post
+  expect(post.revision).toBe(2)
+  expect(post.publications).toHaveLength(1)
+  await untilState(request, post.publications[0]!.id, ["published"])
+  const replay = await save(request, writes[0]!.data, draft.id)
+  expect(replay.publications.map((p) => p.id)).toEqual(post.publications.map((p) => p.id))
+  expect((await fakePosts(request, handle)).map((p) => p.text)).toEqual(["Published edit"])
+  await receipt("composer-edit", { writes, post, replay })
+  await attachReceipts(handle)
+})
+
+test("create refuses another workspace's id without exposing its post", async ({ request, playwright, baseURL }) => {
+  const original = await save(request, { id: postId(), body: "Private content" })
+  const other = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+  try {
+    const signup = await other.post("/api/auth/sign-up/email", { data: await passwordAccount({
+      email: `${unique("atomic-tenant")}@example.com`, password: OWNER.password, name: "Other workspace",
+    }, baseURL!), headers: { origin: baseURL! } })
+    expect(signup.status()).toBe(200)
+    const response = await other.post("/v1/posts", { data: { id: original.id, body: original.body } })
+    expect(response.status()).toBe(409)
+    expect(await response.text()).not.toContain(original.body)
+    expect((await other.get(`/v1/posts/${original.id}`)).status()).toBe(404)
+    expect(await (await other.get("/v1/posts")).json()).toEqual([])
+    expect(await (await other.get("/v1/publications")).json()).toEqual([])
+    expect(await (await request.get(`/v1/posts/${original.id}`)).json()).toEqual(original)
+    await receipt("foreign-id", { status: response.status(), error: await response.json() })
+  } finally {
+    await other.dispose()
+  }
+})
+
+for (const status of [422, 503]) {
+  test(`composer does not retry an HTTP ${status} response`, async ({ page, request }) => {
+    const handle = unique("atomic-http")
+    await connectFake(request, handle)
+    await prepare(page, handle)
+    let calls = 0
+    await page.route("**/v1/posts", (route) => {
+      calls++
+      return route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ message: "Server refused" }) })
+    })
+    await page.getByRole("button", { name: "Publish", exact: true }).click()
+    await expect(page.getByRole("alert")).toHaveText("Server refused")
+    expect(calls).toBe(1)
+    await receipt("http-no-retry", { status, calls })
+  })
+}
+
+test("composer stops after three network retries", async ({ page, request }) => {
+  const handle = unique("atomic-limit")
+  await connectFake(request, handle)
+  await prepare(page, handle)
+  const bodies: string[] = []
+  await page.route("**/v1/posts", (route) => {
+    bodies.push(route.request().postData()!)
+    return route.abort("failed")
+  })
+  await page.getByRole("button", { name: "Publish", exact: true }).click()
+  await expect(page.getByRole("alert")).toBeVisible()
+  expect(bodies).toHaveLength(4)
+  expect(new Set(bodies).size).toBe(1)
+  expect(await fakePosts(request, handle)).toEqual([])
+  await receipt("bounded-network-retries", bodies)
+})

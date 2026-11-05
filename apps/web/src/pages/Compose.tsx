@@ -1,9 +1,10 @@
 import type { Channel, Media, Post } from "@j-post/domain/api"
 import { rulesFor, validateVariant, type MediaFacts } from "@j-post/domain/networks"
 import { useNavigate, useParams } from "@solidjs/router"
-import { createMemo, createSignal, For, Show, untrack } from "solid-js"
+import { createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js"
 import { createStore } from "solid-js"
-import { api, ApiError, getChannels, getMedia, getPost } from "../api.ts"
+import { ulid } from "ulid"
+import { api, ApiError, getChannels, getMedia, getPost, NetworkError } from "../api.ts"
 import { MediaEditor, pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
 import { NETWORK_LABELS, toLocalInput } from "../format.ts"
 
@@ -84,6 +85,9 @@ const ChannelCard = (props: {
 }
 
 const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => {
+  const id = props.post?.id ?? ulid()
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
   const navigate = useNavigate()
   const channels = createMemo(() => getChannels())
   const active = () => channels().filter((c) => c.status === "active")
@@ -99,6 +103,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
   const [error, setError] = createSignal<string | null>(null)
   const [problems, setProblems] = createSignal<Record<string, ReadonlyArray<string>>>({})
   const [busy, setBusy] = createSignal(false)
+  const [publishing, setPublishing] = createSignal(false)
   const [picked, setPicked] = createSignal<Picked | null>(null)
 
   const selectedChannels = () => active().filter((c) => draft.selected.includes(c.id))
@@ -167,17 +172,54 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
   })
 
   const save = async (schedule: boolean) => {
+    if (busy()) return
     setBusy(true)
+    setPublishing(schedule)
     setError(null)
     setProblems({})
+    const payload = {
+      ...input(),
+      ...(schedule ? { schedule: {
+        channelIds: [...draft.selected] as [string, ...string[]],
+        dueAt: draft.when === "now" ? undefined : new Date(draft.at).getTime(),
+      } } : {}),
+    }
     try {
-      const post = props.post ? await api.updatePost(props.post.id, input()) : await api.createPost(input())
-      if (schedule) {
-        const dueAt = draft.when === "now" ? undefined : new Date(draft.at).getTime()
-        await api.schedule(post.id, draft.selected, dueAt)
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          const post = props.post
+            ? await api.updatePost(id, { ...payload, expectedRevision: props.post.revision })
+            : await api.createPost({ ...payload, id })
+          if (!controller.signal.aborted) navigate(schedule ? "/" : `/posts/${post.id}`)
+          break
+        } catch (e) {
+          if (!schedule || !(e instanceof NetworkError) || attempt >= 3 || controller.signal.aborted) throw e
+          // Safari can suspend the request while hidden. Resume on visibility,
+          // not a timer, and resend the captured intent with the same id/revision.
+          if (document.visibilityState !== "visible") {
+            await new Promise<void>((resolve, reject) => {
+              const cleanup = () => {
+                document.removeEventListener("visibilitychange", visible)
+                controller.signal.removeEventListener("abort", abort)
+              }
+              const visible = () => {
+                if (document.visibilityState !== "visible") return
+                cleanup()
+                resolve()
+              }
+              const abort = () => {
+                cleanup()
+                reject(controller.signal.reason)
+              }
+              document.addEventListener("visibilitychange", visible)
+              controller.signal.addEventListener("abort", abort, { once: true })
+              visible()
+            })
+          }
+        }
       }
-      navigate(schedule ? "/" : `/posts/${post.id}`)
     } catch (e) {
+      if (controller.signal.aborted) return
       if (e instanceof ApiError) {
         setError(e.message)
         setProblems(e.problems)
@@ -313,6 +355,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
         </div>
 
         <Show when={error()}>{(message) => <p class="text-sm text-red-700" role="alert">{message()}</p>}</Show>
+        <Show when={busy()}><p class="text-sm text-stone-600" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
 
         <div class="flex gap-2">
           <button class="btn-secondary flex-1" type="button" disabled={busy()} onClick={() => void save(false)}>
