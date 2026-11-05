@@ -42,7 +42,7 @@ Co-change evidence:
     which mutations need it. A new caller can silently omit browser updates.
   - Hidden link: schedule target loading repeats the channel/instance join from
     `channels.ts`. Let one channel query accept the target ids.
-- [ ] Resolve media once per edit or schedule and pass the checked result into
+- [x] Resolve media once per edit or schedule and pass the checked result into
   publication planning. Use native grouping rather than repeated array copies.
   - Hidden call-order link: an edit checks media, then each due-time group checks
     it again, including description generation and persistence.

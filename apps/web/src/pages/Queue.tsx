@@ -6,7 +6,12 @@ import { dayKey, formatDay } from "../format.ts"
 
 const byDay = (items: ReadonlyArray<Publication>) => {
   const groups = new Map<string, Array<Publication>>()
-  for (const p of [...items].sort((a, b) => a.dueAt - b.dueAt)) groups.set(dayKey(p.dueAt), [...(groups.get(dayKey(p.dueAt)) ?? []), p])
+  for (const p of [...items].sort((a, b) => a.dueAt - b.dueAt)) {
+    const key = dayKey(p.dueAt)
+    const group = groups.get(key)
+    if (group) group.push(p)
+    else groups.set(key, [p])
+  }
   return [...groups.values()]
 }
 

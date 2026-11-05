@@ -26,12 +26,10 @@ export interface PostContent {
   readonly variants?: ReadonlyArray<{ readonly channelId: string; readonly body: string | null }> | undefined
 }
 
-const inList = (ids: ReadonlyArray<string>) => JSON.stringify(ids)
-
 /** Loads posts with their variants and their current revision's publications. */
 const hydrate = (rows: ReadonlyArray<PostRow>) =>
   Effect.gen(function* () {
-    const ids = inList(rows.map((r) => r.id))
+    const ids = JSON.stringify(rows.map((r) => r.id))
     const variants = yield* all<{ post_id: string; channel_id: string; body: string | null }>(
       "SELECT post_id, channel_id, body FROM post_variant WHERE post_id IN (SELECT value FROM json_each(?1))",
       ids,
@@ -41,13 +39,8 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
        WHERE p.post_id IN (SELECT value FROM json_each(?1)) ORDER BY p.due_at`,
       ids,
     )
-    const group = <T extends { post_id: string }>(xs: ReadonlyArray<T>) => {
-      const m = new Map<string, Array<T>>()
-      for (const x of xs) m.set(x.post_id, [...(m.get(x.post_id) ?? []), x])
-      return m
-    }
-    const v = group(variants)
-    const p = group(pubs)
+    const v = Map.groupBy(variants, (v) => v.post_id)
+    const p = Map.groupBy(pubs, (p) => p.post_id)
     return rows.map(
       (r): Post => ({
         id: r.id,
@@ -115,7 +108,7 @@ const checkVariants = (workspaceId: string, variants: PostContent["variants"]) =
     if (ids.size === 0) return
     const rows = yield* all<{ id: string }>(
       "SELECT id FROM channel WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))",
-      workspaceId, inList([...ids]),
+      workspaceId, JSON.stringify([...ids]),
     )
     if (rows.length !== ids.size) return yield* new Invalid({ message: "Unknown variant channel." })
   })
@@ -160,13 +153,13 @@ const planPublications = (o: {
   postId: string
   revision: number
   content: PostContent
+  media: Effect.Success<ReturnType<typeof checkMedia>>
   targets: ReadonlyArray<ChannelRow>
   dueAt: number
 }) =>
   Effect.gen(function* () {
-    const media = o.content.media ?? []
-    const { resolved, assets } = yield* checkMedia(o.workspaceId, media)
-    const facts = media.map((m) => factsOf(assets.get(m.assetId)!))
+    const { resolved, assets } = o.media
+    const facts = resolved.map((m) => factsOf(assets.get(m.assetId)!))
     const variants = new Map((o.content.variants ?? []).map((v) => [v.channelId, v.body]))
     const problems: Record<string, Array<string>> = {}
     for (const target of o.targets) {
@@ -199,9 +192,6 @@ const planPublications = (o: {
 const busy = (pubs: ReadonlyArray<Publication>, channelIds?: ReadonlySet<string>) =>
   pubs.find((p) => (!channelIds || channelIds.has(p.channelId)) && LiveStates.has(p.state) && p.state !== "scheduled")
 
-/** Publications due now are claimed and queued at once instead of waiting for the next cron run. */
-const publishDueNow = (ids: ReadonlyArray<string>, dueAt: number, now: number) => (dueAt <= now ? claim(now, ids) : Effect.void)
-
 export const schedulePost = (workspaceId: string, postId: string, channelIds: ReadonlyArray<string>, dueAt?: number) =>
   Effect.gen(function* () {
     const now = Date.now()
@@ -211,9 +201,10 @@ export const schedulePost = (workspaceId: string, postId: string, channelIds: Re
     if (inFlight) return yield* new Invalid({ message: `${inFlight.handle} is already publishing this post.` })
     const targets = yield* loadTargets(workspaceId, unique)
     const due = Math.max(dueAt ?? now, now)
-    const { ids, statements } = yield* planPublications({ workspaceId, postId, revision: post.revision, content: post, targets, dueAt: due })
+    const media = yield* checkMedia(workspaceId, post.media)
+    const { ids, statements } = yield* planPublications({ workspaceId, postId, revision: post.revision, content: post, media, targets, dueAt: due })
     yield* batch(statements)
-    yield* publishDueNow(ids, due, now)
+    if (due <= now) yield* claim(now, ids)
     return yield* changedPost(workspaceId, postId)
   })
 
@@ -226,19 +217,17 @@ export const updatePost = (workspaceId: string, postId: string, content: PostCon
     const post = yield* getPost(workspaceId, postId)
     const inFlight = busy(post.publications)
     if (inFlight) return yield* new Invalid({ message: `Wait for ${inFlight.handle} to finish publishing, or resolve it, before editing.` })
-    const media = content.media ?? []
-    const { resolved: savedMedia } = yield* checkMedia(workspaceId, media)
+    const media = yield* checkMedia(workspaceId, content.media ?? [])
     yield* checkVariants(workspaceId, content.variants)
     const scheduled = post.publications.filter((p) => p.state === "scheduled")
     const revision = post.revision + 1
-    const byDue = new Map<number, Array<string>>()
-    for (const p of scheduled) byDue.set(p.dueAt, [...(byDue.get(p.dueAt) ?? []), p.channelId])
-    const plans = yield* Effect.forEach([...byDue], ([dueAt, ids]) =>
-      Effect.flatMap(loadTargets(workspaceId, ids), (targets) => planPublications({ workspaceId, postId, revision, content, targets, dueAt })),
+    const byDue = Map.groupBy(scheduled, (p) => p.dueAt)
+    const plans = yield* Effect.forEach(byDue, ([dueAt, pubs]) =>
+      Effect.flatMap(loadTargets(workspaceId, pubs.map((p) => p.channelId)), (targets) => planPublications({ workspaceId, postId, revision, content, media, targets, dueAt })),
     )
     yield* batch([
       stmt("UPDATE post SET body = ?1, media_json = ?2, revision = ?3, updated_at = ?4 WHERE id = ?5",
-        content.body, JSON.stringify(savedMedia), revision, Date.now(), postId),
+        content.body, JSON.stringify(media.resolved), revision, Date.now(), postId),
       ...variantStatements(postId, content.variants),
       ...plans.flatMap((p) => p.statements),
     ])
