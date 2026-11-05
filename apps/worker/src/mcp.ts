@@ -1,4 +1,4 @@
-import { PostInput } from "@j-post/domain/api"
+import { CreatePostInput } from "@j-post/domain/api"
 import { McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Effect, Schema } from "effect"
@@ -44,8 +44,8 @@ const createServer = ({ authInfo }: McpRequestContext) => {
     "create_post",
     {
       description:
-        "Create a draft post. `body` is the shared text; `variants` overrides it per channel id; `media` lists uploaded media ids and optional alt text: up to 4 images, or one video on its own. J-Post uses the photo caption or generates missing image alt text. Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.",
-      inputSchema: input(PostInput),
+        "Create a post. Optional `schedule` saves and schedules atomically; it takes channelIds and optional dueAt in UTC milliseconds, omitted to publish now. Supply an optional ULID `id` for safe retries of identical content and schedule. `body` is the shared text; `variants` overrides it per channel id; `media` lists uploaded media ids and optional alt text: up to 4 images, or one video on its own. J-Post uses the photo caption or generates missing image alt text. Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.",
+      inputSchema: input(CreatePostInput),
     },
     (args) => result(createPost(c.workspaceId, args)),
   )

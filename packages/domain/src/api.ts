@@ -125,16 +125,38 @@ export const Post = Schema.Struct({
 })
 export type Post = typeof Post.Type
 
-export const PostInput = Schema.Struct({
-  body: Schema.String,
-  media: Schema.optional(Schema.Array(MediaRef)),
-  variants: Schema.optional(Schema.Array(Variant)),
-})
-
 export const ScheduleInput = Schema.Struct({
   channelIds: Schema.NonEmptyArray(Schema.String),
   /** UTC milliseconds. Omit to publish now. */
   dueAt: Schema.optional(Millis),
+})
+
+export const PostInput = Schema.Struct({
+  body: Schema.String,
+  media: Schema.optional(Schema.Array(MediaRef)),
+  variants: Schema.optional(Schema.Array(Variant)),
+  schedule: Schema.optional(ScheduleInput),
+})
+
+export const CreatePostInput = Schema.Struct({
+  ...PostInput.fields,
+  id: Schema.optional(Schema.String),
+}).annotate({
+  description: "Save and optionally schedule in one atomic batch. Optional id must be a canonical uppercase ULID (otherwise 422). "
+    + "An existing id returns the current post with 200 and no writes only in the same workspace with the same last save intent; otherwise 409. "
+    + "Body and ordered media compare exactly; omitted media/variants are empty, null variants are ignored, variants sort by channel, "
+    + "and schedule compares unique sorted channelIds and the original optional dueAt, not the clamped time. A later save, schedule or cancel supersedes replay eligibility.",
+})
+
+export const UpdatePostInput = Schema.Struct({
+  ...PostInput.fields,
+  expectedRevision: Schema.optional(Schema.Int),
+}).annotate({
+  description: "Save and optionally schedule in one atomic batch. schedule requires expectedRevision, the revision edited (otherwise 422). "
+    + "A revision mismatch returns 409 unless the last save committed this same content and schedule from expectedRevision; then return the current post with 200 and no writes, even after publication. "
+    + "Body and ordered media compare exactly; omitted media/variants are empty, null variants are ignored, variants sort by channel, "
+    + "and schedule compares unique sorted channelIds and the original optional dueAt. Explicit schedule replaces scheduled targets; omitting it preserves their times and channels. "
+    + "A later save, schedule or cancel supersedes replay eligibility.",
 })
 
 export const ApiKey = Schema.Struct({
@@ -243,9 +265,9 @@ export class Posts extends HttpApiGroup.make("posts")
       success: Schema.Array(Post),
     }),
   )
-  .add(HttpApiEndpoint.post("create", "/posts", { payload: PostInput, success: Post, error: Invalid }))
+  .add(HttpApiEndpoint.post("create", "/posts", { payload: CreatePostInput, success: Post, error: [Invalid, Conflict] }))
   .add(HttpApiEndpoint.get("get", "/posts/:id", { params: Id, success: Post, error: NotFound }))
-  .add(HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: PostInput, success: Post, error: [NotFound, Invalid] }))
+  .add(HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict] }))
   .add(HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: ScheduleInput, success: Post, error: [NotFound, Invalid] }))
   .add(HttpApiEndpoint.post("cancel", "/posts/:id/cancel", { params: Id, success: Post, error: NotFound }))
   .middleware(Authenticated) {}

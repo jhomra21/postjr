@@ -462,9 +462,9 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | `POST /v1/media` | Upload an image |
 | `GET /v1/media/:id` | Image metadata and a short-lived preview URL |
 | `POST /v1/media/:id/describe` | Read the saved caption or generate alt text; video accepts an optional JPEG frame |
-| `GET /v1/posts`, `POST /v1/posts` | List and create posts |
-| `GET /v1/posts/:id`, `PATCH /v1/posts/:id` | Read and edit; editing a scheduled post creates a new revision |
-| `POST /v1/posts/:id/schedule` | Body: channel ids and `dueAt` (UTC ms) or `now: true` |
+| `GET /v1/posts`, `POST /v1/posts` | List and create posts; create accepts optional `id` and `schedule` |
+| `GET /v1/posts/:id`, `PATCH /v1/posts/:id` | Read and edit; update accepts optional `expectedRevision` and `schedule` |
+| `POST /v1/posts/:id/schedule` | Body: `channelIds` and optional `dueAt` in UTC ms; omit `dueAt` to publish now |
 | `POST /v1/posts/:id/cancel` | Cancel live publications |
 | `GET /v1/publications` | Filter by state, channel and date range; offset pagination |
 | `GET /v1/publications/:id` | One publication with its attempts |
@@ -475,6 +475,31 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | `GET /v1/openapi.json` | Generated OpenAPI document |
 | `GET /v1/health` | Liveness, no auth |
 
+Create and update accept `schedule: { channelIds: [string, ...string[]], dueAt?: number }`.
+Validation resolves media alt text and checks variants, targets and network limits before the write.
+The post, its variants and its new revision's publications commit in one D1 batch.
+A 422 leaves all of those rows unchanged. Due-now work is claimed after commit;
+the minute cron recovers it if the client disconnects before the claim.
+
+Create accepts a client-generated, canonical uppercase ULID in `id`. Invalid ids return 422.
+Reusing an id in the same workspace returns the current post with 200 and no new rows
+only when its last save has the same content and schedule. A changed request or an id
+unavailable to that workspace returns the same generic 409, without another tenant's data.
+Omitting `id` keeps the server-generated-id behavior and does not make create retries safe.
+
+Update with `schedule` requires `expectedRevision`, the revision the caller edited.
+The batch checks the revision before changing any rows. A mismatch returns the current
+post with 200 only if the last save committed that same request from that expected revision;
+otherwise it returns 409. Replays also work while publication is in flight or finished.
+An explicit schedule replaces all scheduled targets, including cancellation of removed targets.
+Without `schedule`, edits keep the existing scheduled channels and times.
+Separate `/schedule` and `/cancel` calls clear save replay eligibility.
+
+Content comparison keeps body text and media order exact, treats omitted media and variants
+as empty, ignores null variants, and sorts variants by channel id. Schedule channel ids are
+deduplicated and sorted. The original optional due time is compared, not the server's
+clamped time, so retrying a publish-now request does not change its due time.
+
 ### MCP server
 
 `/mcp` serves the Model Context Protocol through Cloudflare's stateless `createMcpHandler` (agents 0.33.0, `@modelcontextprotocol/server` 2.4.0, zod 4.6.7; upgrade them together). It speaks both the 2026-07-28 per-request protocol and older `initialize` clients, needs no Durable Object, and accepts only a bearer API key; a session cookie is refused, and requests from another origin get 403. Tool inputs are Effect Schemas exposed as Standard Schema with JSON Schema. Each tool calls the same domain functions as the REST handlers, and changes are announced to open tabs.
@@ -482,7 +507,7 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | Tool | Does |
 |---|---|
 | `list_channels` | Channels with network, handle, status and resolved text limits |
-| `create_post` | Text, optional per-channel overrides, optional media ids |
+| `create_post` | Text, optional per-channel overrides, media ids, retry-safe `id` and atomic `schedule` |
 | `schedule_post` | Post id, channel ids, ISO 8601 time or now |
 | `list_publications` | Filter by state |
 | `get_publication` | Status, URL and last error; each publication finishes on its own, so an agent polls this per publication |
@@ -507,6 +532,13 @@ Routes:
 | `/settings` | API keys, account, passkeys, sign out |
 
 The composer has one shared text area and a row of channel chips. Each selected channel shows a live counter computed by the domain package's counting function for that network, and turns red when over the limit. "Customize" on a channel copies the shared text into an override for that channel only; "Reset" removes the override. Image thumbnails sit under the text with alt text fields. A preview per channel shows the text as that network will display it, including link and mention highlighting for Bluesky facets and the Instagram crop. The schedule control is `<input type="datetime-local">` in the browser's time zone with a "Post now" option. The server stores UTC.
+
+Publish and Schedule send a single save request with `schedule`, a stable client-generated
+post id for create, and the edited revision for update. JSON bodies below 60,000 bytes use
+`keepalive: true`. After a network failure, the composer retries the identical captured
+request at most three times. If hidden, it waits for a visible `visibilitychange` event
+before retrying. It shows "Publishing…" during the operation and never retries a returned
+4xx or 5xx response.
 
 Use native elements where they exist: `<dialog>` for confirmations, the `popover` attribute for menus, `<input type="datetime-local">` for time. No component library has a stable Solid 2 release.
 

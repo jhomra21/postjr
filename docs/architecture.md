@@ -45,6 +45,9 @@ A provider package must not import web code. The web app must not import worker 
 
 The rules below hold for every network and every deployment target.
 
+- Publish and Schedule in the composer send one create or update request with a `schedule` object. The Worker validates media, alt text, variants and target limits before writing the post, variants and publication snapshots in one D1 batch. A disconnected request commits all of them or none. After commit, due-now publications are claimed immediately. If the request stops before that claim, the minute cron picks them up.
+- The composer supplies a ULID for a new post and `expectedRevision` for an edit. The post stores the last save request's fingerprint and a write token. Inserts and revision-checked updates set the token, and every child write in that batch checks it. Replayed requests return the committed post without creating new publications, even after publication finishes. Changed requests with a reused id or stale revision return 409. A separate schedule or cancel clears the fingerprint.
+- Composer publishing uses `keepalive` for JSON bodies below 60,000 bytes. A network failure retries the captured request up to three times, waiting for `visibilitychange` if the page is hidden. HTTP error responses are not retried. The composer shows "Publishing…" until the request finishes.
 - D1 is the source of truth. The queue only delivers work, and the sweep can rebuild any lost message from D1.
 - A publication is the idempotency boundary. It records a snapshot of the post revision, so editing after scheduling creates a new revision instead of changing what the publisher sends.
 - Every state change checks the current state and the claim token in the same SQL statement. Multi-statement writes use D1's atomic `batch()`.

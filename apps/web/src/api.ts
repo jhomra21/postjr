@@ -1,4 +1,4 @@
-import type { ApiKey, Channel, Me, Media, Post, PostInput as PostSchema, Publication, PublicationDetail } from "@j-post/domain/api"
+import type { ApiKey, Channel, CreatePostInput, Me, Media, Post, PostInput as PostSchema, Publication, PublicationDetail, UpdatePostInput } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
 
 export class ApiError extends Error {
@@ -12,16 +12,21 @@ export class ApiError extends Error {
   }
 }
 
-const request = async <T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> => {
+export class NetworkError extends Error {}
+
+const request = async <T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}, keepalive = false): Promise<T> => {
   const init: RequestInit = { method, headers }
   if (body instanceof Blob) {
     init.body = body
     init.headers = { ...headers, "content-type": body.type || "application/octet-stream" }
   } else if (body !== undefined) {
     init.body = JSON.stringify(body)
+    init.keepalive = keepalive && new TextEncoder().encode(init.body).byteLength < 60_000
     init.headers = { ...headers, "content-type": "application/json" }
   }
-  const response = await fetch(path, init)
+  const response = await fetch(path, init).catch((error: unknown) => {
+    throw new NetworkError(error instanceof Error ? error.message : String(error))
+  })
   if (response.status === 204) return undefined as T
   const data = await response.json().catch(() => null)
   if (!response.ok) throw new ApiError(response.status, data?.message ?? `Request failed (${response.status})`, data?.problems)
@@ -63,8 +68,8 @@ const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => 
 const CONTENT = ["publications", "post"]
 
 export const api = {
-  createPost: (input: PostInput) => mutate(CONTENT, () => request<Post>("POST", "/v1/posts", input)),
-  updatePost: (id: string, input: PostInput) => mutate(CONTENT, () => request<Post>("PATCH", `/v1/posts/${id}`, input)),
+  createPost: (input: typeof CreatePostInput.Type) => mutate(CONTENT, () => request<Post>("POST", "/v1/posts", input, {}, !!input.schedule)),
+  updatePost: (id: string, input: typeof UpdatePostInput.Type) => mutate(CONTENT, () => request<Post>("PATCH", `/v1/posts/${id}`, input, {}, !!input.schedule)),
   schedule: (id: string, channelIds: ReadonlyArray<string>, dueAt?: number) =>
     mutate(CONTENT, () => request<Post>("POST", `/v1/posts/${id}/schedule`, { channelIds, dueAt })),
   cancel: (id: string) => mutate(CONTENT, () => request<Post>("POST", `/v1/posts/${id}/cancel`)),
