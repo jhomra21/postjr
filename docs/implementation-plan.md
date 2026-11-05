@@ -416,7 +416,7 @@ The stored value is `version (1 byte) | key id (4 bytes) | IV (12 bytes) | ciphe
 Better Auth runs with `database: env.DB`. It detects the D1 binding and uses its built-in D1 dialect with transactions off. No adapter package is needed. Configuration:
 
 - `baseURL` and `secret` from Worker vars and secrets.
-- Email and password enabled. GitHub and Google social providers with `disableImplicitSignUp`.
+- Email and password, GitHub and Google. Any of them can create the owner account; the hook below refuses every later user. Account linking trusts GitHub and Google and does not require the owner's local email to be verified, so an email-and-password owner can also sign in with either provider under the same email.
 - A `databaseHooks.user.create.before` hook that rejects any user after the first, so neither the form nor an OAuth login can create a second account.
 - `rateLimit: { enabled: true, storage: "database" }`, with the client IP read from `cf-connecting-ip`.
 - `advanced.database.validateSchema: false`, to avoid a known hang in Workers isolates (Better Auth issues 11651 and 10315). Upgrade and drop the setting once fixes ship.

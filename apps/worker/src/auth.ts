@@ -5,13 +5,14 @@ import type { Env } from "./env.ts"
 
 type Secrets = Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET" | "GITHUB_CLIENT_ID" | "GITHUB_CLIENT_SECRET" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET">
 
+/**
+ * GitHub and Google may create the owner account (the user-create hook in
+ * makeAuth refuses everyone after the first), so no per-provider sign-up
+ * switch is needed.
+ */
 const socialProviders = (env: Secrets): BetterAuthOptions["socialProviders"] => ({
-  ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
-    ? { github: { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET, disableImplicitSignUp: true } }
-    : {}),
-  ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-    ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, disableImplicitSignUp: true } }
-    : {}),
+  ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET ? { github: { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET } } : {}),
+  ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } } : {}),
 })
 
 /** Options shared by the Worker and the schema generator (auth.cli.ts). */
@@ -21,6 +22,11 @@ export const authOptions = (env: Secrets) =>
     secret: env.BETTER_AUTH_SECRET,
     emailAndPassword: { enabled: true },
     socialProviders: socialProviders(env),
+    // An owner who signed up with email and password can later sign in with
+    // GitHub or Google under the same email. Both providers verify emails;
+    // the owner's local email is never verified because J-Post sends no mail,
+    // and sign-up is closed after the owner, so nobody else can pre-register it.
+    account: { accountLinking: { enabled: true, trustedProviders: ["github", "google"], requireLocalEmailVerified: false } },
     rateLimit: { enabled: true, storage: "database" },
     advanced: {
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },

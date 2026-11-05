@@ -64,6 +64,7 @@ Send an API key as `Authorization: Bearer <key>` to `/v1` (OpenAPI at `/v1/opena
 
 - [Implementation plan](docs/implementation-plan.md)
 - [Spike notes](docs/spike-notes.md)
+- [Local verification and first deploy](docs/local-verification.md)
 - [Architecture](docs/architecture.md)
 - [Product and business](docs/product-and-business.md)
 - [Engineering instructions](AGENTS.md)
