@@ -140,7 +140,12 @@ This inventory was made before changes. Recheck it after each pass.
 - Comments pass removed 43 lines in 23 files. They restated implementations.
   Protocol, CPU/memory, Safari/iOS, privacy and duplicate-safety comments stay.
   No runtime statements changed in that pass.
-- Tests pass: pending.
+- Tests pass implementation is complete; typecheck passed. Full e2e validation
+  is pending. No whole test was removed: each of the original 76 covers a
+  behavior or failure. Removed one fixture self-comparison, rewrote live-refetch
+  waiting and frame-rate fixture generation, strengthened image crop/backdrop
+  and multi-due-time edit coverage, and added two top-level location cases.
+  The resulting suite has 78 tests. No unit tests were added.
 - Whole-codebase re-scan passes: pending.
 
 ## Baseline findings

@@ -37,8 +37,8 @@ const orientation = (b: Buffer) => {
   return null
 }
 
-for (const variant of ["tail", "large"] as const) {
-  test(`${variant} moov, track and top-level location boxes are removed through the API`, async ({ request, page }) => {
+for (const variant of ["tail", "large", "©xyz", "loci"] as const) {
+  test(`${variant} video location boxes are removed through the API`, async ({ request, page }) => {
     const bytes = locationVideo(variant)
     expect(hasLocation(bytes, "video/mp4")).toBe(true)
     const response = await request.post("/v1/media", { data: bytes, headers: { "content-type": "video/mp4", ...META } })
@@ -89,7 +89,6 @@ for (const [extension, mime] of fixtures) {
   test(`API-key ${extension} upload and publication remove location without damaging media`, async ({ request, playwright, baseURL, page }) => {
     const bytes = source(extension)
     expect(hasLocation(bytes, mime)).toBe(true)
-    expect(bytes).toEqual(source(extension))
     const created = await request.post("/v1/api-keys", { data: { name: unique("location") } })
     const { key } = await created.json() as { key: string }
     const client = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { authorization: `Bearer ${key}` } })

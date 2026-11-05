@@ -50,4 +50,40 @@ test("the composer resizes an image and fills an empty alt field automatically",
   await expect.poll(async () => (await fakePosts(request, handle))[0]?.images[0]?.alt).toBe("A fake description of the image.")
   // 2400x1200 PNG in, JPEG with the long side capped at IMAGE_TARGET.maxSide (2048) out.
   expect((await fakePosts(request, handle))[0]?.images[0]).toMatchObject({ mime: "image/jpeg", width: 2048, height: 1024 })
+
+  const croppedHandle = unique("imgcrop")
+  await connectFake(request, croppedHandle)
+  await page.goto("/compose")
+  await page.getByRole("checkbox", { name: new RegExp(croppedHandle) }).check()
+  const transparent = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(40, 20)
+    const context = canvas.getContext("2d")!
+    context.fillStyle = "#f00"
+    context.fillRect(15, 5, 10, 10)
+    return Array.from(new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer()))
+  })
+  await page.locator('input[type="file"]').setInputFiles({ name: "transparent.png", mimeType: "image/png", buffer: Buffer.from(transparent) })
+  await page.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
+  await page.getByRole("button", { name: "Use image" }).click()
+  const image = page.locator("li img")
+  await expect(image).toHaveCount(1)
+  const pixels = await image.evaluate(async (element: HTMLImageElement) => {
+    const bitmap = await createImageBitmap(await (await fetch(element.src)).blob())
+    try {
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+      const context = canvas.getContext("2d")!
+      context.drawImage(bitmap, 0, 0)
+      return { width: bitmap.width, height: bitmap.height, corner: Array.from(context.getImageData(0, 0, 1, 1).data) }
+    } finally {
+      bitmap.close()
+    }
+  })
+  expect([pixels.width, pixels.height]).toEqual([20, 20])
+  expect(pixels.corner.slice(0, 3).every((value) => value >= 240)).toBe(true)
+  expect(pixels.corner[3]).toBe(255)
+  await expect(page.getByLabel("Alt text")).toHaveValue("A fake description of the image.")
+  await page.screenshot({ path: test.info().outputPath("cropped-image.png"), fullPage: true })
+  await page.getByRole("button", { name: "Publish" }).click()
+  await expect.poll(async () => (await fakePosts(request, croppedHandle))[0]?.images[0]).toMatchObject({ mime: "image/jpeg", width: 20, height: 20 })
+  await test.info().attach("cropped-image.json", { body: JSON.stringify(pixels), contentType: "application/json" })
 })

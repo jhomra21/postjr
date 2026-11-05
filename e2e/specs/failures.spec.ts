@@ -3,6 +3,7 @@
  * Each test uses its own fake channel, so posts and receipts never mix.
  */
 import { expect, test } from "@playwright/test"
+import { readFileSync } from "node:fs"
 import { attachReceipts, connectFake, createPost, fake, fakePosts, later, publication, schedule, tick, unique, untilState } from "../support.ts"
 
 test.afterEach(async ({ request }) => fake(request, "ok"))
@@ -128,21 +129,43 @@ test("an outcome nobody can confirm waits for the owner", async ({ request, page
   expect(await fakePosts(request, handle)).toHaveLength(1)
 })
 
-test("editing a scheduled post replaces its publication with the new text", async ({ request }) => {
+test("editing a scheduled post replaces every due-time group with the new content", async ({ request }) => {
   const { handle, channel, post } = await setup(request, "edit")
+  const otherHandle = unique("edit-variant")
+  const otherChannel = await connectFake(request, otherHandle)
   const due = later()
+  const otherDue = due + 60_000
   const first = await schedule(request, post.id, [channel.id], due)
-  const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "edited text" } })
+  const second = await schedule(request, post.id, [otherChannel.id], otherDue)
+  const image = await request.post("/v1/media", {
+    data: readFileSync(new URL("../fixtures/landscape.png", import.meta.url)),
+    headers: { "content-type": "image/png" },
+  })
+  expect(image.ok(), await image.text()).toBe(true)
+  const media = await image.json() as { id: string }
+  const edited = await request.patch(`/v1/posts/${post.id}`, {
+    data: { body: "edited text", media: [{ assetId: media.id, alt: "" }], variants: [{ channelId: otherChannel.id, body: "edited variant" }] },
+  })
   expect(edited.ok(), await edited.text()).toBe(true)
-  const body = (await edited.json()) as { revision: number; publications: Array<{ id: string; state: string; dueAt: number }> }
+  const body = (await edited.json()) as {
+    revision: number
+    media: Array<{ assetId: string; alt: string }>
+    publications: Array<{ id: string; channelId: string; state: string; dueAt: number }>
+  }
   expect(body.revision).toBe(2)
-  expect(body.publications).toHaveLength(1)
-  expect(body.publications[0]!.dueAt).toBe(due)
-  expect((await publication(request, first.publications[0]!.id)).state).toBe("cancelled")
-  await tick(request, due)
-  await untilState(request, body.publications[0]!.id, ["published"])
-  const posts = await fakePosts(request, handle)
-  expect(posts.map((p) => p.text)).toEqual(["edited text"])
+  expect(body.media).toEqual([{ assetId: media.id, alt: "A fake description of the image." }])
+  expect(body.publications.map((p) => [p.channelId, p.dueAt])).toEqual([[channel.id, due], [otherChannel.id, otherDue]])
+  for (const original of [...first.publications, ...second.publications]) {
+    expect((await publication(request, original.id)).state).toBe("cancelled")
+  }
+  await tick(request, otherDue)
+  for (const replacement of body.publications) await untilState(request, replacement.id, ["published"])
+  expect((await fakePosts(request, handle)).map((p) => p.text)).toEqual(["edited text"])
+  expect((await fakePosts(request, otherHandle)).map((p) => p.text)).toEqual(["edited variant"])
+  for (const h of [handle, otherHandle]) {
+    expect((await fakePosts(request, h))[0]?.images[0]?.alt).toBe(body.media[0]!.alt)
+    await attachReceipts(h)
+  }
 })
 
 test("cancelling before the due time publishes nothing", async ({ request }) => {

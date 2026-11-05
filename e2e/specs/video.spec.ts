@@ -19,7 +19,7 @@
 import { expect, test, type APIRequestContext } from "@playwright/test"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
-import { ALL_FORMATS, BlobSource, Input } from "mediabunny"
+import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } from "mediabunny"
 import { connectFake, createPost, fakeFor, schedule, unique, untilState } from "../support.ts"
 
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
@@ -189,28 +189,24 @@ test("frame-rate choices produce 30 fps or preserve 60 fps", async ({ page, requ
   const handle = unique("video-frame-rate")
   await connectFake(request, handle)
   await page.goto("/compose")
-  const source = await page.evaluate(async () => {
-    const canvas = document.createElement("canvas")
-    canvas.width = 320
-    canvas.height = 180
-    const context = canvas.getContext("2d")!
-    const stream = canvas.captureStream(0)
-    const track = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack
-    const recorder = new MediaRecorder(stream, { mimeType: "video/webm;codecs=vp8" })
-    const chunks: Blob[] = []
-    recorder.ondataavailable = (event) => chunks.push(event.data)
-    const stopped = new Promise<void>((resolve) => (recorder.onstop = () => resolve()))
-    recorder.start()
-    for (let frame = 0; frame < 90; frame += 1) {
-      context.fillStyle = `rgb(${frame % 255}, 80, 120)`
-      context.fillRect(0, 0, canvas.width, canvas.height)
-      track.requestFrame()
-      await new Promise((resolve) => requestAnimationFrame(resolve))
+  const sourceInput = new Input({ source: new BlobSource(new Blob([CLIP])), formats: ALL_FORMATS })
+  let source: number[]
+  try {
+    const track = (await sourceInput.getPrimaryVideoTrack())!
+    const packets = new EncodedVideoPacketSource((await track.getCodec())!)
+    const target = new BufferTarget()
+    const output = new Output({ format: new Mp4OutputFormat(), target })
+    output.addVideoTrack(packets, { frameRate: 60 })
+    await output.start()
+    const decoderConfig = (await track.getDecoderConfig())!
+    for await (const packet of new EncodedPacketSink(track).packets()) {
+      await packets.add(packet.clone({ timestamp: packet.timestamp / 2, duration: packet.duration / 2 }), { decoderConfig })
     }
-    recorder.stop()
-    await stopped
-    return Array.from(new Uint8Array(await new Blob(chunks, { type: recorder.mimeType }).arrayBuffer()))
-  })
+    await output.finalize()
+    source = Array.from(new Uint8Array(target.buffer!))
+  } finally {
+    sourceInput.dispose()
+  }
   const outputRate = async (bytes: number[]) => {
     const input = new Input({ source: new BlobSource(new Blob([new Uint8Array(bytes)])), formats: ALL_FORMATS })
     try {
@@ -223,8 +219,9 @@ test("frame-rate choices produce 30 fps or preserve 60 fps", async ({ page, requ
   const attachAndRead = async (choice: "Original" | "30 fps (faster)") => {
     await page.goto("/compose")
     await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
-    await page.locator('input[type="file"]').setInputFiles({ name: "source-60fps.webm", mimeType: "video/webm", buffer: Buffer.from(source) })
+    await page.locator('input[type="file"]').setInputFiles({ name: "source-60fps.mp4", mimeType: "video/mp4", buffer: Buffer.from(source) })
     const editor = page.getByTestId("media-editor")
+    await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
     await editor.getByRole("combobox", { name: "Frame rate" }).selectOption({ label: choice })
     await editor.getByRole("button", { name: "Use video" }).click()
     const attached = page.locator("li video")

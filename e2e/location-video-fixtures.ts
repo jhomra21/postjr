@@ -47,7 +47,13 @@ const shiftOffsets = (b: Buffer, delta: number) => {
   }
 }
 
-export const locationVideo = (variant: "tail" | "large") => {
+export const locationVideo = (variant: "tail" | "large" | "©xyz" | "loci") => {
+  if (variant === "©xyz" || variant === "loci") {
+    return Buffer.concat([
+      readFileSync(new URL("fixtures/clip.mp4", import.meta.url)),
+      atom(variant, Buffer.from("+48.8584+002.2945/")),
+    ])
+  }
   const input = readFileSync(new URL("fixtures/location.mp4", import.meta.url))
   const top = parts(input)
   const original = top.find((p) => p.type === "moov")!.bytes
