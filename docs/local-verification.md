@@ -93,7 +93,7 @@ Results from 2026-11-05 (Windows, in-app Chromium and Playwright Firefox 157; pr
 | Mastodon video publishes and plays | Pass | Pass | Edited 1080×1080 6.0 s and unedited 1080×1920 12.6 s, with alt text |
 | HEVC `.mov` posts unedited | Pass | Pass | Rewrapped to MP4 (hvc1, rotation 90) and published to Mastodon |
 | Byte ranges (206) from real R2; Safari seeks | n/a | Pass, Safari not run | `bytes=0-1` and `bytes=-100` return 206 with the right `content-range` and `content-length` |
-| 60–95 MB video publishes to both networks | n/a | Not run | Needs a 60–95 MB clip the owner is happy to post; Bluesky is blocked anyway |
+| 60–95 MB video publishes to both networks | n/a | Pass | The owner's 68 s, 80 MB clip from iPhone Safari published to Bluesky and Mastodon (Mastodon after one 503 retry, no duplicate) |
 | Live script: text, image, video published and deleted | Pass, Bluesky video blocked | Pass | Both networks, all three, after the Bluesky email was confirmed |
 | Delete from the UI removes the post | Pass | Pass | "Deleting from …", then "Deleted from …" |
 | MCP `delete_publication` | Pass | n/a | Droid as the client |

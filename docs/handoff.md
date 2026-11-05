@@ -1,58 +1,55 @@
 # Handoff: continuing J-Post in a cloud session
 
-Written on 2026-11-04 at the end of a local Windows session. Read AGENTS.md, then this file, then the docs it points to.
+Written on 2026-11-05 at the end of a local Windows session. Read AGENTS.md, then this file, then the docs it points to.
 
 ## Where things stand
 
 - Branch `claude/keen-noether-1lmham` holds all work. Push every commit to it and to `docs/initial-product-architecture` (PR #1, https://github.com/jhomra21/j-post/pull/1). Never force-push.
-- Production runs at https://jpost-worker-prod-i4o4rxjfbvwr2rhj.jhonra121.workers.dev on the owner's Cloudflare account (Workers Free plan), deployed from commit `34c8667` on 2026-11-05.
-- Before every push: `bun run typecheck` and `bun run e2e` (65 specs, about 7 minutes). Known flake: "files that are not usable video are refused" in `video.spec.ts` can fail with `socket hang up (ECONNRESET)`, because the Worker answers 422 from the headers before the local runtime has read the body. A rerun passes.
-- **Round 2 is verified locally and in production** (`docs/local-verification.md`, R4 holds the table). Still open: Safari and phones, and a 60–95 MB video.
-- Location: the composer strips it in the browser; the Worker strips image uploads, checks a video's metadata boxes with R2 range reads and copies it through the sanitizer only when it carries location, and strips images again on publication. Streaming every video through JavaScript cost about 25 ms of CPU per MB in production (918 ms for a 37 MB upload), so stored videos are never re-streamed. A raw phone video with location sent through the API still costs that much once, at upload.
+- Production runs at https://jpost-worker-prod-i4o4rxjfbvwr2rhj.jhonra121.workers.dev on the owner's Cloudflare account (Workers Free plan, 10 ms CPU per invocation), deployed from `a8f418a` on 2026-11-05 with migrations 0001–0008.
+- Before every push: `bun run typecheck` and `bun run e2e` (92 tests in 19 specs, about 8 minutes). Known flake: "files that are not usable video are refused" in `video.spec.ts` can fail with `socket hang up (ECONNRESET)`, because the Worker answers 422 from the headers before the local runtime has read the body. A rerun passes.
+- Round 2 is verified locally and in production; `docs/local-verification.md` (R4) holds the table. iPhone Safari passed, including an 80 MB, 68 s video to both networks.
+- All test posts are deleted from the owner's Bluesky (`jhomra21.bsky.social`) and Mastodon (`@jhomra21@mastodon.social`) accounts. Both public feeds were empty on 2026-11-05. Leftovers that no endpoint can delete: unscheduled drafts (including "Prod check 0008") and a throwaway password account `pw-r2-prod-…@example.com`.
 
-### Done in this session
+### Done on 2026-11-05
 
 | Area | Result |
 |---|---|
-| Local verification (docs/local-verification.md, section 3) | Passed: sign-in, Bluesky and Mastodon text and image posts, Mastodon idempotency replay, live queue, MCP from Droid |
-| First deploy (section 4) | Passed: deploy twice, Images binding on the Free plan, cron with no tab open, live updates over `wss://`, MCP against production |
-| Free plan limits (section 4.6) | 0 CPU-limit kills. Cron 4–8 ms. Queue 17–59 ms per invocation. Old password sign-in 112–121 ms; see "Password sign-in" below |
-| e2e on Windows | `e2e/start-worker.ts` and `e2e/process-tree.ts` replaced the bash launcher |
-| Accounts | Open sign-up. Every account gets a private workspace. GitHub or Google with a matching verified email signs into the existing account; neither links to an unverified password account (pre-hijack protection) |
-| Tenant isolation | Audited every endpoint; fixed foreign variant channels and Mastodon OAuth state. `e2e/specs/tenants.spec.ts` covers REST, MCP, media and live events |
-| OAuth errors | A refused or failed social sign-in returns to the sign-in screen with the reason, instead of raw JSON |
-| Password sign-in | The browser derives the password key (PBKDF2-SHA256, 600,000 iterations, salt from origin and email; `packages/domain/src/password.ts`). The Worker stores only `jp1$` + HMAC-SHA256 under a key derived from `BETTER_AUTH_SECRET` (`apps/worker/src/password.ts`). Raw passwords are refused |
-| Passkeys | `@better-auth/passkey` 1.7.17, migration `0004_passkey.sql`, Settings section, "Sign in with a passkey". `e2e/specs/passkeys.spec.ts` uses Chromium's virtual authenticator |
+| Location | The composer strips it in the browser. The Worker strips image uploads, and checks a video's metadata boxes with R2 range reads, copying it through the sanitizer only when it carries location. Top-level `©xyz` and `loci` boxes are now stripped too. Stored videos are never re-streamed through JavaScript (about 25 ms of CPU per MB) |
+| Video processing on phones | Converts within 1920 px long side and 1080 px short side. Frame rate option (Original up to 60, or 30 fps). Wake lock while processing. Video is encoded in 5 s segments and audio in one pass, then muxed once. After iOS reclaims the encoder in the background, processing resumes at the last finished segment ("processing resumed at N%"). It gives up after 3 attempts that finish no new segment. The owner confirmed on an iPhone that locking the phone or switching apps mid-processing resumes instead of restarting |
+| All-or-nothing Publish | `POST /v1/posts` and `PATCH /v1/posts/:id` take an optional `schedule` and write the post, variants and publications in one D1 batch. The composer sends one keepalive request with a client ULID (create) or `expectedRevision` (update). It resends that request after a network failure once the page is visible again, up to 3 times. Migration 0008 stores a hash of the save intent (`mutation_key`) and a per-save token (`mutation_token`). An identical replay returns 200 with no writes, and a different save under the same id or revision gets 409. Production check: replay 200 at the same revision, different body 409. The owner confirmed that locking the phone right after Publish publishes exactly once. `/schedule` and the MCP tools still work; MCP `create_post` takes the same optional `id` and `schedule` |
+| Automatic alt text | Caption from EXIF, XMP or IPTC, else Workers AI `@cf/google/gemma-4-26b-a4b-it` through the `AI` binding. `POST /v1/media/:id/describe`, migration 0007 (`media_asset.description`). Alt text is optional for API and MCP clients. Describe costs 14–32 ms of CPU in production |
+| Bluesky errors | `unconfirmed_email` on video upload shows a readable message and keeps the channel active. A missing stored file fails with `media_missing`; HEIC is refused with advice |
+| Untangle pass | Decisions in `docs/untangle-log.md`. New `apps/worker/src/publications.ts`; a JPEG encoder replaced the image conversion wrappers; e2e timing assumptions replaced by behavior checks |
 
-After the browser-hashing deploy, password sign-in measured 34 ms of CPU on a fresh isolate and 14 ms warm (from 112–121 ms). A refused raw password took 8 ms and a passkey list call 5 ms, so most of what remains is Better Auth's request handling, not hashing.
+Earlier sessions finished sign-up with private workspaces, tenant isolation (`e2e/specs/tenants.spec.ts`), browser-side password hashing (34 ms cold, 14 ms warm sign-in), passkeys, password change, deletion from the networks (`POST /v1/publications/:id/delete`, MCP `delete_publication`) and the first production deploy.
 
 ## Rules for the cloud session
 
-1. **Do not deploy from the cloud yet.** Alchemy keeps deployment state in `infra/alchemy/.alchemy/state/JPost/prod` on the owner's Windows machine (gitignored; backup in `Documents\j-post-alchemy-state-backup`). Deploying without it creates a second copy of every resource. Production secrets (`BETTER_AUTH_SECRET`, `J_POST_MASTER_KEY`) live only in that machine's `.env.prod`; a different value signs everyone out (and changes every password hash) or makes stored channel credentials unreadable.
-2. To enable cloud deploys, first propose a plan to the owner: move Alchemy state to a remote store (Alchemy 2 has state-store support; verify against the alchemy 2.0.0-beta.85 source before changing `infra/alchemy/alchemy.run.ts`), and have the owner load the production secrets into the cloud environment's secret store. Do not guess the secret values or generate new ones for production.
-3. Local commands work on Linux as documented; `bun run dev` and `bun run e2e` need no Cloudflare login. Install browsers with `bunx --cwd e2e playwright install chromium` (add `--with-deps` on a fresh Linux image).
+1. **Do not deploy from the cloud.** Alchemy keeps deployment state in `infra/alchemy/.alchemy/state/JPost/prod` on the owner's Windows machine (gitignored; backup in `Documents\j-post-alchemy-state-backup`). Deploying without it creates a second copy of every resource. Production secrets (`BETTER_AUTH_SECRET`, `J_POST_MASTER_KEY`) live only in that machine's `.env.prod`. A different value signs everyone out and changes every password hash, or makes stored channel credentials unreadable. Hand deploys back to the owner's machine.
+2. To enable cloud deploys, propose the plan under "Proposal" below to the owner first. Do not guess the secret values or generate new ones for production.
+3. Local commands work on Linux as documented. `bun run dev` and `bun run e2e` need no Cloudflare login. Install browsers with `bunx --cwd e2e playwright install chromium` (add `--with-deps` on a fresh Linux image).
 4. Never print or commit secrets. `.env` and `.env.prod` are gitignored.
+5. Post to the owner's real accounts only when a check needs it, and delete those posts afterwards.
 
 ## Open work, in suggested order
 
-1. **Production GitHub sign-in.** The owner creates a GitHub OAuth app with callback `https://jpost-worker-prod-i4o4rxjfbvwr2rhj.jhonra121.workers.dev/api/auth/callback/github`, puts its ID and secret in `.env.prod`, and redeploys from the machine that holds the state.
-2. **Cloud deploys** (see rule 2, and the proposal below). Waiting on the owner.
-3. **Queue CPU.** Profiled in the cloud session (local workerd, Bun and V8 harnesses; production numbers still need a deploy). Startup is not charged to invocations: module evaluation has its own 1 s budget. What is charged is lazy first-call setup, JavaScript around I/O (the D1 wrapper, buffer copies), and WebCrypto. A queue batch shares one 10 ms budget and 50 subrequests across its messages. Done: one fewer D1 read per publish message (the attempt insert's change count replaces the ownership SELECT), facet regexes skipped when the text has no `http`, `#` or `@`. These save about 3–5 ms cold. A single cold image message still measured 14–27 ms, so no safe change gets image posts under 10 ms. Owner decisions, with measured effect:
-   - `batchSize: 1` in `infra/alchemy/alchemy.run.ts`: each message gets its own 10 ms and 50 subrequests (the 59 ms case was two channels in one batch). No saving per message. Untested against `concurrency.spec.ts`, which relies on a batch running channels together.
-   - Replace Effect with plain async on the queue path: 17.3 → 9.3 ms cold on V8 for a text post. Conflicts with AGENTS.md ("Effect for service lifecycle and errors") and rewrites the timeout, lease and record logic. Not recommended without the owner's call.
-   - Workers Paid: lifts the limit to 30 s by default; `limits.cpu_ms` is not available on Free.
-4. **Scheduling posts with images.** Done: image bytes go to the Images binding as one chunk instead of a Blob stream read in 4 KiB pieces (measured 21–24 → 9–10 ms per rendition of a 3 MB original; `info()` on upload 18 → 5 ms), and each original is read from R2 once per schedule instead of once per profile. Better Auth's context is now built at startup (`await auth.$context` in `caller.ts`), which cut the first session request in an isolate from 18–45 to 14–17 ms. A schedule with images still builds renditions inline at about 10 ms each. To get under 10 ms, build renditions after upload instead (a `render` queue message per asset and profile, sent from `storeUpload`; keep the inline build as the fallback when a rendition is missing, since `INSERT OR IGNORE` already makes a duplicate build harmless; give renders their own queue or `batchSize: 1` so four do not share one budget). Measured: a schedule with ready renditions costs 0.65–1.6 ms, and each render message 4–7 ms for originals up to 3 MB. Not built yet: it adds a message kind that runs outside a channel lease, and the first numbers from production should decide it.
-5. **Password change and reset.** Change is done (Settings → Password; `e2e/specs/password.spec.ts`). Reset is not built, because J-Post sends no mail.
-6. **Post deletion on the networks.** Done: `POST /v1/publications/:id/delete`, the `delete_publication` MCP tool, and "Delete from <network>" on each published item (`e2e/specs/deletion.spec.ts`). Migration `0005_deletion.sql` must reach production with the next deploy. Check it once against real Bluesky and Mastodon posts.
-7. Small: confirm a 4-image post shows all four images on Bluesky and Mastodon (published fine, image count not checked before cleanup).
+1. **Production GitHub sign-in.** `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are empty in `.env.prod`. The owner creates a GitHub OAuth app with callback `https://jpost-worker-prod-i4o4rxjfbvwr2rhj.jhonra121.workers.dev/api/auth/callback/github`, fills both values, and redeploys from the machine that holds the state. Google's values are set; the "same email" rows for GitHub and Google in the report table of `docs/local-verification.md` are still blank.
+2. **Cloud deploys** (rule 2 and the proposal). Waiting on the owner.
+3. **Queue CPU.** A cold image message still measures 14–27 ms, and a 4-image post to two channels in one batch measured 59 ms, with no CPU-limit kills so far. A queue batch shares one 10 ms budget and 50 subrequests. Owner decisions, with measured effect:
+   - `batchSize: 1` in `infra/alchemy/alchemy.run.ts` gives each message its own budget. No saving per message. Untested against `concurrency.spec.ts`, which relies on a batch running channels together.
+   - Replacing Effect with plain async on the queue path measured 17.3 → 9.3 ms cold for a text post. It conflicts with AGENTS.md and rewrites the timeout, lease and record logic. Not recommended without the owner's call.
+   - Workers Paid raises the limit to 30 s.
+4. **Renditions after upload.** A schedule with images builds renditions inline at about 10 ms each. Building them from a `render` queue message per asset and profile, sent from `storeUpload`, measured 0.65–1.6 ms per schedule and 4–7 ms per render message. Keep the inline build as the fallback (`INSERT OR IGNORE` already makes a duplicate harmless), and give renders their own queue or `batchSize: 1`. Not built: let production numbers decide.
+5. **Not yet run:** Android browsers, Safari seeking (206 ranges are verified with curl), a source video with a very long keyframe interval (each 5 s segment re-decodes from the previous keyframe), and confirming that a 4-image post shows all four images on both networks.
+6. **Password reset.** Not built, because J-Post sends no mail.
 
 ## Useful facts
 
 - Use `bun run --cwd infra/alchemy alchemy ...`, not `bunx`: on Windows `bunx` mistakes the local Alchemy binary for a git URL.
-- Non-interactive deploys need `--yes`: `bun run --cwd apps/web build && bun run --cwd infra/alchemy deploy --yes` (build first, or the old web app ships).
+- Deploy (owner's machine only): `bun run --cwd apps/web build`, then `bun run --cwd infra/alchemy deploy --yes`. Build first, or the old web app ships. Check `alchemy plan --no-input --env-file ../../.env.prod --stage prod alchemy.run.ts` first; it should show only updates.
 - `alchemy logs --tail` shows HTTP requests only. Workers Logs show every invocation type with CPU time.
 - Resetting local dev data: `rm -rf infra/alchemy/.alchemy/local infra/alchemy/.alchemy/state/JPost/dev_*` (never the `prod` state).
-- Running two e2e suites at once breaks both: Playwright clears `e2e/results` at startup.
+- e2e uses fixed ports 4311, 8790 and 8791, and Playwright clears `e2e/results` at startup, so two suites at once break both.
 
 ## Proposal: deploying from cloud sessions
 
@@ -64,6 +61,6 @@ Alchemy 2.0.0-beta.85 ships a state store that runs on the owner's own Cloudflar
 2. In `infra/alchemy/alchemy.run.ts`, choose the store from the environment, for example `state: process.env.ALCHEMY_STATE === "cloudflare" ? Cloudflare.state() : Alchemy.localState()`, and commit it. The stack's `state` layer also applies to `alchemy dev` (beta.85 has no dev override), so a plain switch would make local dev and e2e need a Cloudflare login. Set `ALCHEMY_STATE=cloudflare` only where deploys run.
 3. With `ALCHEMY_STATE=cloudflare` set, run `bun run --cwd infra/alchemy alchemy state bootstrap` (it provisions the store) and then `bun run --cwd infra/alchemy alchemy state migrate --stage prod`.
 4. Run `bun run --cwd apps/web build && bun run --cwd infra/alchemy deploy --yes`. The plan should show no creates. If it shows any, stop and roll back with `alchemy state migrate --rollback`.
-5. Give the cloud environment `ALCHEMY_STATE=cloudflare`, a Cloudflare API token scoped to this account (Workers Scripts, D1, R2, Queues, Secrets Store, and Account Settings read), plus `BETTER_AUTH_SECRET`, `J_POST_MASTER_KEY`, and the GitHub/Google client values from `.env.prod`. Store them as environment secrets, not in the repository.
+5. Give the cloud environment `ALCHEMY_STATE=cloudflare`, a Cloudflare API token scoped to this account (Workers Scripts, D1, R2, Queues, Secrets Store, Workers AI, and Account Settings read), plus `BETTER_AUTH_SECRET`, `J_POST_MASTER_KEY`, and the GitHub/Google client values from `.env.prod`. Store them as environment secrets, not in the repository.
 
 After that, a cloud session can deploy with the same command, and local dev keeps using its own local stages. Until the owner finishes step 4, rule 1 still applies.
