@@ -28,7 +28,7 @@ bun run dev:web        # optional: Vite with hot reload on :5173, proxying to :1
 
 Anyone can sign up. Each account gets a private workspace. For GitHub or Google sign-in, set their client id and secret in `.env` with callback `http://localhost:1337/api/auth/callback/github` (or `/google`). Matching verified social accounts can link; password accounts cannot auto-link because J-Post sends no verification mail.
 
-Password sign-in derives a key in the browser with PBKDF2 before sending it over HTTPS. The Worker stores only a peppered HMAC to avoid a slow server hash on the Workers Free plan. API password clients must use `derivePasswordKey` from `packages/domain/src/password.ts` with the instance origin. Treat that key as a password, never log it, and keep `APP_URL` and `BETTER_AUTH_SECRET` stable. Changing either invalidates password sign-in. Production CPU for this auth change still needs measuring.
+Password sign-in derives a key in the browser with PBKDF2 before sending it over HTTPS. The Worker stores only a peppered HMAC to avoid a slow server hash on the Workers Free plan. API password clients must use `derivePasswordKey` from `packages/domain/src/password.ts` with the instance origin. Treat that key as a password, never log it, and keep `APP_URL` and `BETTER_AUTH_SECRET` stable. Changing either invalidates password sign-in. Settings changes the password (both keys derived in the browser) and signs out other devices. There is no reset by email: J-Post sends no mail.
 
 Add a passkey in Settings, then use "Sign in with a passkey" on the sign-in screen. Passkeys require HTTPS or localhost and belong to the instance hostname. Use `localhost`, not `127.0.0.1`, for local passkey checks.
 

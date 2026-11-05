@@ -1,3 +1,4 @@
+import { derivePasswordKey } from "@j-post/domain/password"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, getApiKeys, getMe } from "../api.ts"
 import { formatDateTime } from "../format.ts"
@@ -59,9 +60,64 @@ const Passkeys = () => {
   )
 }
 
+/** Both keys are derived here: the Worker refuses raw passwords. Changing it signs out every other session. */
+const PasswordChange = (props: { email: string }) => {
+  const [busy, setBusy] = createSignal(false)
+  const [result, setResult] = createSignal<{ readonly ok: boolean; readonly message: string } | null>(null)
+
+  const submit = async (event: SubmitEvent) => {
+    event.preventDefault()
+    const form = event.currentTarget as HTMLFormElement
+    const data = new FormData(form)
+    const next = String(data.get("new-password"))
+    if (next !== String(data.get("repeat-password"))) return setResult({ ok: false, message: "The new passwords do not match." })
+    setBusy(true)
+    setResult(null)
+    try {
+      const [currentPassword, newPassword] = await Promise.all(
+        [String(data.get("current-password")), next].map((password) => derivePasswordKey(password, props.email, location.origin)),
+      )
+      const response = await authClient.changePassword({ currentPassword: currentPassword!, newPassword: newPassword!, revokeOtherSessions: true })
+      if (response.error) return setResult({ ok: false, message: response.error.message ?? "The password was not changed. Try again." })
+      form.reset()
+      setResult({ ok: true, message: "Password changed. Other devices were signed out." })
+    } catch (err) {
+      setResult({ ok: false, message: err instanceof Error ? err.message : "The password was not changed. Try again." })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section class="card space-y-4 p-4" aria-labelledby="password-heading">
+      <h2 class="font-semibold" id="password-heading">Password</h2>
+      <form class="grid gap-3 sm:max-w-sm" onSubmit={submit}>
+        <label class="text-sm">
+          <span class="label">Current password</span>
+          <input class="input" name="current-password" type="password" autocomplete="current-password" required disabled={busy()} />
+        </label>
+        <label class="text-sm">
+          <span class="label">New password</span>
+          <input class="input" name="new-password" type="password" minlength="8" autocomplete="new-password" required disabled={busy()} />
+        </label>
+        <label class="text-sm">
+          <span class="label">Repeat new password</span>
+          <input class="input" name="repeat-password" type="password" minlength="8" autocomplete="new-password" required disabled={busy()} />
+        </label>
+        <Show when={result()}>
+          {(r) => <p class={`text-sm ${r().ok ? "text-emerald-700" : "text-red-700"}`} role={r().ok ? "status" : "alert"}>{r().message}</p>}
+        </Show>
+        <button class="btn-primary justify-self-start" type="submit" disabled={busy()}>{busy() ? "Please wait…" : "Change password"}</button>
+      </form>
+    </section>
+  )
+}
+
 export const Settings = () => {
   const me = createMemo(() => getMe())
   const keys = createMemo(() => getApiKeys())
+  /** Accounts that only use GitHub, Google or passkeys have no password to change. */
+  const hasPassword = createMemo(async () => ((await authClient.listAccounts()).data ?? []).some((a) => a.providerId === "credential"))
   const [created, setCreated] = createSignal<string | null>(null)
   const [error, setError] = createSignal<string | null>(null)
 
@@ -72,6 +128,10 @@ export const Settings = () => {
         <h2 class="mb-2 font-semibold">Account</h2>
         <p>{me().name} · {me().email}</p>
       </section>
+
+      <Show when={hasPassword()}>
+        <PasswordChange email={me().email} />
+      </Show>
 
       <Passkeys />
 
