@@ -20,7 +20,17 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
 
     publish: (input) =>
       Effect.gen(function* () {
-        // A video streams to its own endpoint first, like Bluesky's video service; images travel as metadata.
+        // Send actual files so privacy checks inspect what arrived at the network boundary.
+        const images = yield* Effect.forEach(input.images, ({ alt, mime, width, height, data }) =>
+          Effect.gen(function* () {
+            const response = yield* send(`${baseUrl}/media`, {
+              method: "POST", headers: { ...headers(input.credentials), "content-type": mime }, body: data,
+            }, UPLOAD_TIMEOUT_MS)
+            if (!response.ok) return yield* failure(response, retryAt)
+            const { id } = yield* json<{ id: string }>(response)
+            return { alt, mime, width, height, bytes: data.length, mediaId: id }
+          }),
+        )
         let video: Record<string, unknown> | undefined
         if (input.video) {
           const v = input.video
@@ -40,7 +50,7 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
             headers: { ...headers(input.credentials), "idempotency-key": input.idempotencyKey },
             body: JSON.stringify({
               text: input.text,
-              images: input.images.map(({ alt, mime, width, height, data }) => ({ alt, mime, width, height, bytes: data.length })),
+              images,
               ...(video ? { video } : {}),
             }),
           },

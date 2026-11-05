@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@j-post/domain": "workspace:*",
+    "@j-post/image": "workspace:*",
     "@j-post/providers": "workspace:*",
     "better-auth": "catalog:",
     "@better-auth/passkey": "catalog:",

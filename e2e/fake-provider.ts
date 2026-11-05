@@ -94,7 +94,8 @@ const tokenOf = (req: Request) => req.headers.get("authorization")?.replace(/^Be
 /** Holds the connection open until the client gives up. */
 const hang = (req: Request) => new Promise<Response>((resolve) => req.signal.addEventListener("abort", () => resolve(new Response(null, { status: 499 }))))
 
-const media = new Map<string, { handle: string; received: FakeVideo["received"] }>()
+const media = new Map<string, { handle: string; mime: string; file: string; received: FakeVideo["received"] }>()
+let mediaCreated = 0
 
 const createPost = (key: string | null, handle: string, content: Content) => {
   const id = `fp_${++created}`
@@ -131,6 +132,13 @@ const server = Bun.serve({
       return Response.json({ ok: true })
     }
     if (route === "GET /__posts") return Response.json({ posts })
+    if (route === "GET /__media") {
+      return Response.json({ uploads: Array.from(media, ([id, value]) => ({ id, ...value })).filter((m) => m.handle === url.searchParams.get("handle")) })
+    }
+    if (req.method === "GET" && url.pathname.startsWith("/__media/")) {
+      const stored = media.get(url.pathname.slice("/__media/".length))
+      return stored ? new Response(Bun.file(stored.file), { headers: { "content-type": stored.mime } }) : new Response(null, { status: 404 })
+    }
 
     const handle = tokenOf(req)
     const b = behaviorOf(handle)
@@ -177,14 +185,20 @@ const server = Bun.serve({
       if (length === null) return Response.json({ error: "length_required", message: "Send Content-Length." }, { status: 411 })
       const hash = createHash("sha256")
       let bytes = 0
+      const id = `fm_${++mediaCreated}`
+      const file = `${dirname(receiptsFile)}/location/provider-${process.pid}-${id}.bin`
+      mkdirSync(dirname(file), { recursive: true })
+      await Bun.write(file, new Uint8Array())
+      const writer = Bun.file(file).writer()
       for await (const chunk of req.body!) {
         hash.update(chunk)
         bytes += chunk.length
+        writer.write(chunk)
       }
-      const id = `fm_${media.size + 1}`
+      await writer.end()
       const received = { bytes, sha256: hash.digest("hex"), contentLength: Number(length) }
-      media.set(id, { handle, received })
-      receipt({ method: req.method, path: url.pathname, handle, status: 200, body: received })
+      media.set(id, { handle, mime: req.headers.get("content-type") ?? "", file, received })
+      if (req.headers.get("content-type")?.startsWith("video/")) receipt({ method: req.method, path: url.pathname, handle, status: 200, body: received })
       return Response.json({ id })
     }
 
@@ -192,7 +206,7 @@ const server = Bun.serve({
       const sent = (await req.json()) as Omit<Content, "video"> & { video?: Omit<FakeVideo, "received"> }
       const stored = sent.video && media.get(sent.video.mediaId)
       if (sent.video && stored?.handle !== handle) return Response.json({ error: "unknown_media", message: "No such video." }, { status: 400 })
-      const body: Content = { text: sent.text, images: sent.images, ...(sent.video && stored ? { video: { ...sent.video, received: stored.received } } : {}) }
+      const body: Content = { text: sent.text, images: sent.images.map(({ alt, mime, width, height, bytes }) => ({ alt, mime, width, height, bytes })), ...(sent.video && stored ? { video: { ...sent.video, received: stored.received } } : {}) }
       const key = req.headers.get("idempotency-key")
       const record = (status: number) => receipt({ method: req.method, path: url.pathname, idempotencyKey: key, handle, mode: b.publish, status, body })
       if (b.delayMs) await Bun.sleep(b.delayMs)

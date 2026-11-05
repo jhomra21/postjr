@@ -1,6 +1,7 @@
 import type { MediaRef } from "@j-post/domain/api"
 import { IMAGE_MIME_TYPES, VIDEO_MIME_TYPES, VIDEO_TARGET, type MediaFacts } from "@j-post/domain/networks"
 import type { Image, Video } from "@j-post/providers/adapter"
+import { stripImageLocation, stripVideoLocation } from "@j-post/image/metadata"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { sha256Hex } from "./crypto.ts"
@@ -8,9 +9,8 @@ import { first, run } from "./db.ts"
 import { env } from "./env.ts"
 
 /**
- * J-Post does not process media. The web composer resizes, crops and trims in
- * the browser; the Worker checks what arrives, stores it in R2, and later
- * passes it to the networks unchanged. API clients send ready files.
+ * The composer resizes, crops and trims. The Worker removes location on upload
+ * and publication, including originals stored before upload stripping existed.
  */
 
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024
@@ -74,15 +74,16 @@ export const storeImage = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>) 
     })
     if (!("width" in info) || !IMAGE_MIME_TYPES.has(info.format)) return yield* problem("Invalid", "Use a JPEG, PNG, WebP or GIF image.")
     if (info.width > MAX_SIDE || info.height > MAX_SIDE) return yield* problem("Invalid", `Images must be at most ${MAX_SIDE} pixels on each side.`)
-    const sha = yield* Effect.promise(() => sha256Hex(bytes))
+    const clean = stripImageLocation(bytes, info.format)
+    const sha = yield* Effect.promise(() => sha256Hex(clean))
     const existing = yield* first<AssetRow>("SELECT * FROM media_asset WHERE workspace_id = ?1 AND sha256 = ?2", workspaceId, sha)
     if (existing && (yield* hasObject(existing.r2_key))) return existing
     // A row whose file is gone (a reset local bucket) gets the file back, so attaching the image again repairs it.
     const row: AssetRow = existing ?? {
       id: ulid(), workspace_id: workspaceId, kind: "image", r2_key: `originals/${workspaceId}/${sha}`,
-      mime: info.format, bytes: bytes.length, width: info.width, height: info.height, duration_ms: null,
+      mime: info.format, bytes: clean.length, width: info.width, height: info.height, duration_ms: null,
     }
-    yield* Effect.promise(() => env.MEDIA.put(row.r2_key, bytes, { httpMetadata: { contentType: row.mime } }))
+    yield* Effect.promise(() => env.MEDIA.put(row.r2_key, clean, { httpMetadata: { contentType: row.mime } }))
     if (!existing) yield* insert(row, sha)
     return row
   })
@@ -99,9 +100,8 @@ const CONTAINER_START: Record<string, ReadonlySet<string>> = {
 }
 
 /**
- * Streams an uploaded video into R2 without reading it: the body goes from the
- * request to R2 by a native pipe, so a 95 MB file costs almost no CPU or
- * memory. The client states the display size and duration in headers (the
+ * Streams an uploaded video into R2, buffering only bounded container metadata
+ * to remove location without touching samples. The client states the display size and duration in headers (the
  * composer reads them with Mediabunny); the networks check them again. Only the
  * container's first box is read back, to refuse files that are not video.
  */
@@ -119,7 +119,9 @@ export const storeVideo = (workspaceId: string, request: Request) =>
       return yield* problem("Invalid", "Send x-media-width, x-media-height and x-media-duration-ms with a video.")
     }
     const key = `originals/${workspaceId}/${ulid()}`
-    yield* Effect.promise(() => env.MEDIA.put(key, request.body, { httpMetadata: { contentType: mime } }))
+    const fixed = new FixedLengthStream(bytes)
+    request.body.pipeThrough(stripVideoLocation()).pipeTo(fixed.writable).catch(() => {})
+    yield* Effect.promise(() => env.MEDIA.put(key, fixed.readable, { httpMetadata: { contentType: mime } }))
     const box = yield* Effect.promise(() => env.MEDIA.get(key, { range: { offset: 4, length: 4 } }).then((o) => o?.text() ?? ""))
     if (!CONTAINER_START[mime]!.has(box)) {
       yield* Effect.promise(() => env.MEDIA.delete(key))
@@ -163,7 +165,8 @@ export const loadImages = (images: ReadonlyArray<SnapshotImage>) =>
   Effect.forEach(images, (i) =>
     Effect.promise(async (): Promise<Image | null> => {
       const object = await env.MEDIA.get(i.key)
-      return object && { data: new Uint8Array(await object.arrayBuffer()), mime: i.mime, alt: i.alt, width: i.width, height: i.height }
+      if (!object) return null
+      return { data: stripImageLocation(new Uint8Array(await object.arrayBuffer()), i.mime), mime: i.mime, alt: i.alt, width: i.width, height: i.height }
     }),
   ).pipe(Effect.map((list) => (list.every((i): i is Image => i !== null) ? list : null)))
 
@@ -175,5 +178,5 @@ export const videoOf = (v: SnapshotVideo): Video => ({
   height: v.height,
   durationMs: v.durationMs,
   bytes: v.bytes,
-  open: () => Effect.promise(async () => (await fetchObject(v.key)).body),
+  open: () => Effect.promise(async () => (await fetchObject(v.key)).body.pipeThrough(stripVideoLocation())),
 })
