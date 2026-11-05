@@ -24,8 +24,9 @@ import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce } from "./events.ts"
 import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, type UploadProblem } from "./media.ts"
-import { cancelPost, createPost, getPost, listPosts, PUBLICATION_SELECT, requestDeletion, schedulePost, toPublication, updatePost, type PublicationRow } from "./posts.ts"
+import { cancelPost, createPost, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
+import { getPublicationDetail, PUBLICATION_SELECT, requestDeletion, toPublication, type PublicationRow } from "./publications.ts"
 
 const webRequest = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest
@@ -311,34 +312,6 @@ const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
     .handle("cancel", ({ params }) => inWorkspace((workspaceId) => announced(cancelPost(workspaceId, params.id)))),
 )
 
-const publicationDetail = (workspaceId: string, id: string) =>
-  Effect.gen(function* () {
-    const row = yield* first<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.workspace_id = ?1 AND p.id = ?2`, workspaceId, id).pipe(
-      Effect.flatMap(orNotFound("Publication")),
-    )
-    const attempts = yield* all<{
-      id: string
-      started_at: number
-      finished_at: number | null
-      outcome: string | null
-      http_status: number | null
-      provider_code: string | null
-      detail: string | null
-    }>("SELECT * FROM publish_attempt WHERE publication_id = ?1 ORDER BY started_at", id)
-    return {
-      ...toPublication(row),
-      attempts: attempts.map((a) => ({
-        id: a.id,
-        startedAt: a.started_at,
-        finishedAt: a.finished_at,
-        outcome: a.outcome,
-        httpStatus: a.http_status,
-        providerCode: a.provider_code,
-        detail: a.detail,
-      })),
-    }
-  })
-
 const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
   h
     .handle("list", ({ query }) =>
@@ -358,7 +331,7 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
         return rows.map(toPublication)
       }),
     )
-    .handle("get", ({ params }) => inWorkspace((workspaceId) => publicationDetail(workspaceId, params.id)))
+    .handle("get", ({ params }) => inWorkspace((workspaceId) => getPublicationDetail(workspaceId, params.id)))
     .handle("resolve", ({ params, payload }) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
@@ -371,16 +344,16 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
               ? yield* run(`UPDATE publication SET state = 'scheduled', due_at = ?3, error_message = NULL, updated_at = ?3 ${where}`, params.id, workspaceId, now)
               : yield* run(`UPDATE publication SET state = 'cancelled', updated_at = ?3 ${where}`, params.id, workspaceId, now)
         if (changed === 0) {
-          yield* publicationDetail(workspaceId, params.id)
+          yield* getPublicationDetail(workspaceId, params.id)
           return yield* new Conflict({ message: "Only a publication that needs review can be resolved." })
         }
         if ("retry" in payload) yield* claim(now, [params.id])
         else yield* announce([params.id])
-        return yield* publicationDetail(workspaceId, params.id)
+        return yield* getPublicationDetail(workspaceId, params.id)
       }),
     )
     .handle("delete", ({ params }) =>
-      inWorkspace((workspaceId) => Effect.andThen(requestDeletion(workspaceId, params.id), publicationDetail(workspaceId, params.id))),
+      inWorkspace((workspaceId) => Effect.andThen(requestDeletion(workspaceId, params.id), getPublicationDetail(workspaceId, params.id))),
     ),
 )
 

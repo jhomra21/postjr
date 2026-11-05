@@ -1,0 +1,115 @@
+import { Conflict, NotFound, type Publication } from "@j-post/domain/api"
+import type { DeletionState } from "@j-post/domain/publication"
+import { Effect } from "effect"
+import { all, first } from "./db.ts"
+import { env } from "./env.ts"
+import { announce } from "./events.ts"
+import type { SnapshotImage, SnapshotVideo } from "./media.ts"
+
+export interface PublicationRow {
+  readonly id: string
+  readonly workspace_id: string
+  readonly post_id: string
+  readonly channel_id: string
+  readonly network: Publication["network"]
+  readonly handle: string
+  readonly revision: number
+  readonly snapshot_json: string
+  readonly due_at: number
+  readonly state: Publication["state"]
+  readonly claim_token: string | null
+  readonly lease_until: number | null
+  readonly attempt_count: number
+  readonly check_count: number
+  readonly give_up_at: number | null
+  readonly processing_phase: "media" | "post" | null
+  readonly external_id: string | null
+  readonly external_url: string | null
+  readonly deletion: DeletionState | null
+  readonly error_code: string | null
+  readonly error_message: string | null
+  readonly updated_at: number
+}
+
+export interface Snapshot {
+  readonly text: string
+  readonly images: ReadonlyArray<SnapshotImage>
+  /** Absent in snapshots written before video support. */
+  readonly video?: SnapshotVideo
+}
+
+export const PUBLICATION_SELECT =
+  "SELECT p.*, c.network, c.handle FROM publication p JOIN channel c ON c.id = p.channel_id"
+
+export const toPublication = (r: PublicationRow): Publication => ({
+  id: r.id,
+  postId: r.post_id,
+  channelId: r.channel_id,
+  network: r.network,
+  handle: r.handle,
+  revision: r.revision,
+  text: (JSON.parse(r.snapshot_json) as Snapshot).text,
+  dueAt: r.due_at,
+  state: r.state,
+  deletion: r.deletion,
+  attemptCount: r.attempt_count,
+  externalId: r.external_id,
+  externalUrl: r.external_url,
+  errorCode: r.error_code,
+  errorMessage: r.error_message,
+  updatedAt: r.updated_at,
+})
+
+export const getPublication = (workspaceId: string, id: string) =>
+  first<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.workspace_id = ?1 AND p.id = ?2`, workspaceId, id).pipe(
+    Effect.flatMap((row) => row ? Effect.succeed(toPublication(row)) : Effect.fail(new NotFound({ message: "Publication not found." }))),
+  )
+
+export const getPublicationDetail = (workspaceId: string, id: string) =>
+  Effect.gen(function* () {
+    const publication = yield* getPublication(workspaceId, id)
+    const attempts = yield* all<{
+      id: string
+      started_at: number
+      finished_at: number | null
+      outcome: string | null
+      http_status: number | null
+      provider_code: string | null
+      detail: string | null
+    }>("SELECT * FROM publish_attempt WHERE publication_id = ?1 ORDER BY started_at", id)
+    return {
+      ...publication,
+      attempts: attempts.map((a) => ({
+        id: a.id,
+        startedAt: a.started_at,
+        finishedAt: a.finished_at,
+        outcome: a.outcome,
+        httpStatus: a.http_status,
+        providerCode: a.provider_code,
+        detail: a.detail,
+      })),
+    }
+  })
+
+/**
+ * Queues deleting a published post from its network. Only a post with a
+ * network id can be deleted, and a failed deletion can be asked for again.
+ */
+export const requestDeletion = (workspaceId: string, publicationId: string) =>
+  Effect.gen(function* () {
+    const now = Date.now()
+    const row = yield* first<{ channel_id: string }>(
+      `UPDATE publication SET deletion = 'pending', deletion_requested_at = ?3, error_code = NULL, error_message = NULL, updated_at = ?3
+       WHERE id = ?1 AND workspace_id = ?2 AND state = 'published' AND external_id IS NOT NULL AND (deletion IS NULL OR deletion = 'failed')
+       RETURNING channel_id`,
+      publicationId, workspaceId, now,
+    )
+    if (!row) {
+      const exists = yield* first<{ id: string }>("SELECT id FROM publication WHERE id = ?1 AND workspace_id = ?2", publicationId, workspaceId)
+      return yield* exists
+        ? new Conflict({ message: "Only a published post that is not already deleted can be deleted." })
+        : new NotFound({ message: "Publication not found." })
+    }
+    yield* Effect.promise(() => env.PUBLISH_QUEUE.send({ kind: "delete", channelId: row.channel_id, publicationId }))
+    yield* announce([publicationId])
+  })

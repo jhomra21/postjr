@@ -7,7 +7,7 @@ import { batch, first, run, stmt } from "../db.ts"
 import { env } from "../env.ts"
 import { announce } from "../events.ts"
 import { hasObject, loadImages, videoOf } from "../media.ts"
-import { PUBLICATION_SELECT, type PublicationRow, type Snapshot } from "../posts.ts"
+import { PUBLICATION_SELECT, type PublicationRow, type Snapshot } from "../publications.ts"
 import { withChannelLease } from "./lease.ts"
 import { delaySeconds, type Message } from "./messages.ts"
 

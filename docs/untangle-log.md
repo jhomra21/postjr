@@ -26,7 +26,7 @@ Co-change evidence:
 
 ## Decisions made before implementation
 
-- [ ] Put publication persistence and views in `apps/worker/src/publications.ts`,
+- [x] Put publication persistence and views in `apps/worker/src/publications.ts`,
   below REST, MCP and the publisher, without changing transition SQL.
   - Hidden link: publication rows, snapshots, SELECT and mapping live in
     `posts.ts`; the queue consumer imports the post-editing module to read them.
@@ -123,3 +123,17 @@ This inventory was made before changes. Recheck it after each pass.
 - Comments pass: pending.
 - Tests pass: pending.
 - Whole-codebase re-scan passes: pending.
+
+## Baseline findings
+
+- The top-level location omission reproduced against the unchanged local Worker.
+  Both `©xyz` and `loci` uploads returned 200, kept all 338,828 bytes and retained
+  the literal coordinate payload. The standalone reproducer is outside the repo.
+- Baseline typecheck passed. The unchanged e2e suite passed all 76 tests in 7.1m.
+  Publication extraction also passed typecheck. Only the consumer's import
+  changed, not its lease, attempt, provider-call or transition logic.
+- Tests review also found that async disconnect uses a seven-second observation
+  window. Keep it: the assertion is that a later queued check does not publish,
+  not merely that the immediate API response says failed.
+- No test is disabled. No entire test is tautological; remove the fixture
+  self-comparison, not its useful privacy end-to-end scenario.

@@ -4,10 +4,11 @@ import { createMcpHandler } from "agents/mcp/server"
 import { Effect, Schema } from "effect"
 import { API_KEY_PREFIX, type Caller, resolveCaller } from "./caller.ts"
 import { listChannels, toChannel } from "./channels.ts"
-import { all, first } from "./db.ts"
+import { all } from "./db.ts"
 import { env } from "./env.ts"
 import { announce } from "./events.ts"
-import { cancelPost, createPost, PUBLICATION_SELECT, type PublicationRow, requestDeletion, schedulePost, toPublication } from "./posts.ts"
+import { cancelPost, createPost, schedulePost } from "./posts.ts"
+import { getPublication, PUBLICATION_SELECT, type PublicationRow, requestDeletion, toPublication } from "./publications.ts"
 
 /** Open browser tabs hear about changes made through MCP too. */
 const announced = <E>(effect: Effect.Effect<{ publications: ReadonlyArray<{ id: string }> }, E>) =>
@@ -86,10 +87,6 @@ const createServer = ({ authInfo }: McpRequestContext) => {
         ),
       ),
   )
-  const publication = (id: string) =>
-    first<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.workspace_id = ?1 AND p.id = ?2`, c.workspaceId, id).pipe(
-      Effect.flatMap((row) => (row ? Effect.succeed(toPublication(row)) : Effect.fail({ message: "Publication not found." }))),
-    )
   server.registerTool(
     "get_publication",
     {
@@ -97,7 +94,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
         "Get one publication: its state, live URL once published, and last error. Each publication finishes on its own; poll this to follow one.",
       inputSchema: input(Schema.Struct({ id: Schema.String })),
     },
-    (args) => result(publication(args.id)),
+    (args) => result(getPublication(c.workspaceId, args.id).pipe(Effect.mapError(({ message }) => ({ message })))),
   )
   server.registerTool(
     "cancel_post",
@@ -111,7 +108,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
         "Delete a published post from its network. Runs in the background: `deletion` goes from pending to deleted, or to failed with the reason in errorMessage. A failed deletion can be requested again.",
       inputSchema: input(Schema.Struct({ id: Schema.String })),
     },
-    (args) => result(Effect.andThen(requestDeletion(c.workspaceId, args.id), publication(args.id))),
+    (args) => result(Effect.andThen(requestDeletion(c.workspaceId, args.id), getPublication(c.workspaceId, args.id).pipe(Effect.mapError(({ message }) => ({ message }))))),
   )
   return server
 }
