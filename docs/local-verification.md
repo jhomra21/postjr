@@ -137,10 +137,10 @@ Alchemy has its own login; it does not read wrangler's or `cf`'s. Pick one:
 - **Browser sign-in (recommended).** The owner runs this once and picks their account in the browser. Alchemy stores and refreshes the session, and later deploys need nothing else:
 
   ```sh
-  bunx --cwd infra/alchemy alchemy profile edit --add Cloudflare   # choose OAuth
+  bun run --cwd infra/alchemy alchemy profile edit --add Cloudflare   # choose OAuth
   ```
 
-  If it reports that no profile exists, run `bunx --cwd infra/alchemy alchemy profile create default` first. Check with `alchemy profile show`.
+  If it reports that no profile exists, run `bun run --cwd infra/alchemy alchemy profile create default` first. Check with `bun run --cwd infra/alchemy alchemy profile show`. Use `bun run`, not `bunx`: on Windows, Bun 1.4.4's `bunx` mistakes the local Alchemy binary for a git URL.
 
 - **API token.** Use this only if the browser sign-in is not possible. Alchemy uses environment credentials before any profile. The owner creates a token in the Cloudflare dashboard (My Profile, API Tokens) scoped to their account, with edit access to Workers Scripts, D1, Workers R2 Storage and Queues, plus read access to Account Settings. Put it in `.env.prod`:
 
@@ -192,7 +192,7 @@ Repeat 3.1 to 3.4 against `APP_URL`, connecting the channels again. Production h
 
 ### 4.6 Free plan limits
 
-These are the estimates most likely to be wrong. Use the Worker's Metrics and Observability pages in the Cloudflare dashboard, or `bunx --cwd infra/alchemy alchemy logs --stage prod --env-file ../../.env.prod --tail` while you test.
+These are the estimates most likely to be wrong. Use the Worker's Metrics and Observability pages in the Cloudflare dashboard, or `bun run --cwd infra/alchemy alchemy logs --stage prod --env-file ../../.env.prod --tail` while you test.
 
 | Check | Limit | If exceeded |
 |---|---|---|
