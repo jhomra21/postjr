@@ -73,7 +73,8 @@ test("the composer resizes an image and fills an empty alt field automatically",
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
       const context = canvas.getContext("2d")!
       context.drawImage(bitmap, 0, 0)
-      return { width: bitmap.width, height: bitmap.height, corner: Array.from(context.getImageData(0, 0, 1, 1).data) }
+      // The red square shares JPEG blocks with the top-left corner, so sample the opposite one.
+      return { width: bitmap.width, height: bitmap.height, corner: Array.from(context.getImageData(bitmap.width - 1, bitmap.height - 1, 1, 1).data) }
     } finally {
       bitmap.close()
     }
