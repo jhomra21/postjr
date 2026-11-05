@@ -192,12 +192,12 @@ Repeat 3.1 to 3.4 against `APP_URL`, connecting the channels again. Production h
 
 ### 4.6 Free plan limits
 
-These are the estimates most likely to be wrong. Use the Worker's Metrics and Observability pages in the Cloudflare dashboard, or `bun run --cwd infra/alchemy alchemy logs --stage prod --env-file ../../.env.prod --tail` while you test.
+These are the estimates most likely to be wrong. Use the Worker's Metrics and Observability pages in the Cloudflare dashboard, or `bun run --cwd infra/alchemy alchemy logs --stage prod --env-file ../../.env.prod --tail` while you test. That stream shows HTTP requests only. Workers Logs, on the Worker's Observability page, list every invocation with its type and CPU time, including queue and cron.
 
 | Check | Limit | If exceeded |
 |---|---|---|
-| CPU time of `POST /api/auth/sign-in/email` | 10 ms per invocation | Replace the password hash with WebCrypto PBKDF2 through Better Auth's `emailAndPassword.password.hash` and `verify` options, as the plan describes. Do not upgrade the plan. |
-| CPU time of queue invocations publishing images to several channels | 10 ms | Lower `batchSize` in `infra/alchemy/alchemy.run.ts` from 4 to 2, then 1 |
+| CPU time of `POST /api/auth/sign-in/email` | 10 ms per invocation | Over by design: the first deploy measured 112–121 ms, with Better Auth's scrypt already running natively. No hash of recommended strength fits in 10 ms (Workers caps PBKDF2 at 100,000 iterations, about 23 ms), so keep scrypt. Cloudflare lets occasional overruns through; if sign-in returns error 1102, sign in with GitHub or Google. |
+| CPU time of queue invocations publishing images to several channels | 10 ms | The first deploy measured 17–31 ms for one message and 59 ms for a 4-image post to two channels, with no CPU-limit kills. A smaller `batchSize` in `infra/alchemy/alchemy.run.ts` cannot bring one message under 10 ms; if invocations start failing with 1102, profile the publish path first. |
 | `exceededResources` or "Too many subrequests" | 50 external requests per invocation | Same: lower `batchSize`. J-Post treats this error as a retry, not an unclear publish. |
 | Queue operations per day | 10,000 | Expect a few hundred per day. More means a retry loop; find it in the logs. |
 | Durable Object requests and D1 rows per day | 100,000 each | Expect well under 5% |

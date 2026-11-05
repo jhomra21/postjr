@@ -156,7 +156,7 @@ Static assets are configured with `not_found_handling: "single-page-application"
 | Images | `IMAGES` | Image inspection and resizing |
 | Cron Trigger | none | `* * * * *` |
 
-v1 targets the Workers Free plan. Its limit is 10 ms of CPU per invocation; time spent waiting on the network, D1, R2 or the Images binding does not count. The owner has run Better Auth's password sign-in on the Free plan before. If sign-in starts failing on CPU, replace the hash with WebCrypto PBKDF2 through Better Auth's `emailAndPassword.password.hash` and `verify` options instead of upgrading the plan.
+v1 targets the Workers Free plan. Its limit is 10 ms of CPU per invocation; time spent waiting on the network, D1, R2 or the Images binding does not count. Password sign-in is the exception: Better Auth's native scrypt took 112–121 ms of CPU on the first deploy, and no hash of recommended strength fits in 10 ms (Workers caps PBKDF2 at 100,000 iterations, about 23 ms). Cloudflare lets occasional overruns through, and the single owner signs in rarely, so J-Post keeps scrypt and offers GitHub and Google sign-in, which use little CPU.
 
 ### Data model
 
