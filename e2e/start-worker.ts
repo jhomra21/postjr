@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, createWriteStream } from "node:fs"
-import { createRequire } from "node:module"
+import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { stopProcessTree } from "./process-tree.ts"
 
@@ -21,9 +20,7 @@ if (!existsSync(masterKey)) writeFileSync(masterKey, randomBytes(32).toString("b
 const emptyEnv = resolve(state, ".empty-env")
 writeFileSync(emptyEnv, "")
 
-const require = createRequire(resolve(root, "infra/alchemy/package.json"))
-let cli = resolve(root, "infra/alchemy/node_modules/alchemy/bin/cli.js")
-if (!existsSync(cli)) cli = require.resolve("alchemy/bin/cli.js")
+const cli = resolve(root, "infra/alchemy/node_modules/alchemy/bin/cli.js")
 
 const log = createWriteStream(resolve(state, "dev.log"), { flags: "a" })
 const forward = (chunk: Buffer) => {
