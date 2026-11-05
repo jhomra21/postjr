@@ -1,19 +1,22 @@
 import { IMAGE_MIME_TYPES } from "@j-post/domain/networks"
+import { readImageCaption } from "@j-post/image/metadata"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import type { VideoFacts } from "../api.ts"
 import { CROP_PRESETS, cropFor, type CropPreset } from "../media/crop.ts"
 import { prepareImage, probeImage } from "../media/image.ts"
-import { prepareVideo, probeVideo, type VideoProbe } from "../media/video.ts"
+import { prepareVideo, probeVideo, videoFrame, type VideoProbe } from "../media/video.ts"
 
 /** A file picked in the composer, with what the editor needs to know about its source. */
 export type Picked =
-  | { readonly kind: "image"; readonly file: File; readonly width: number; readonly height: number }
+  | { readonly kind: "image"; readonly file: File; readonly width: number; readonly height: number; readonly caption: string | null }
   | ({ readonly kind: "video"; readonly file: File } & VideoProbe)
 
 /** A processed file, ready for upload. The API reads an image's facts from the file itself. */
 export interface Prepared {
   readonly blob: Blob
   readonly video: VideoFacts | null
+  readonly caption: string | null
+  readonly frame: Blob | null
 }
 
 export const pickMedia = async (file: File): Promise<Picked> => {
@@ -22,7 +25,7 @@ export const pickMedia = async (file: File): Promise<Picked> => {
   if (!IMAGE_MIME_TYPES.has(file.type)) {
     throw new Error("Use a JPEG, PNG, WebP or GIF image. Export an iPhone HEIC photo as JPEG first, or set Settings, Camera, Formats to Most Compatible.")
   }
-  return { kind: "image", file, ...(await probeImage(file)) }
+  return { kind: "image", file, ...(await probeImage(file)), caption: readImageCaption(new Uint8Array(await file.arrayBuffer()), file.type) }
 }
 
 const percent = (part: number, whole: number) => `${(part / whole) * 100}%`
@@ -70,13 +73,13 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
     try {
       const prepared: Prepared =
         picked.kind === "image"
-          ? { blob: (await prepareImage(picked.file, crop())).blob, video: null }
+          ? { blob: (await prepareImage(picked.file, crop())).blob, video: null, caption: picked.caption, frame: null }
           : await prepareVideo(
               picked.file,
               { trim: trim(), crop: crop() ?? undefined },
               (fraction) => setStatus(`Processing video… ${Math.round(fraction * 100)}%`),
               controller.signal,
-            ).then(({ blob, ...video }) => ({ blob, video }))
+            ).then(async ({ blob, ...video }) => ({ blob, video, caption: null, frame: picked.canDecode ? await videoFrame(picked.file) : null }))
       controller.signal.throwIfAborted()
       setProcessing(null)
       setStatus("Uploading…")

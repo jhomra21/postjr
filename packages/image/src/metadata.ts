@@ -3,6 +3,70 @@ type Edit = { start: number; end: number; value?: number }
 const text = (b: Uint8Array, start: number, end: number) => new TextDecoder("latin1").decode(b.subarray(start, end))
 const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength)
 const location = /gps|location|latitude|longitude|geotag|©xyz|loci/i
+const usableCaption = (value: string) => {
+  const caption = value.replace(/\0/g, "").trim()
+  return caption && !/^(?:samsung|olympus digital camera|digital camera|camera|untitled)$/i.test(caption) ? caption : null
+}
+
+/** Reads common photo captions without decoding pixels. Malformed metadata is ignored. */
+export const readImageCaption = (bytes: Uint8Array, mime: string): string | null => {
+  try {
+    const d = view(bytes)
+    let caption: string | null = null
+    const xmlCaption = (start: number, end: number) => {
+      const xmp = new TextDecoder().decode(bytes.subarray(start, Math.min(end, start + 64 * 1024)))
+      const match = xmp.match(/<dc:description\b[^>]*>[\s\S]*?<rdf:li\b[^>]*>([\s\S]*?)<\/rdf:li>/i)
+        ?? xmp.match(/<dc:description\b[^>]*>[\s\S]*?<rdf:Alt\b[^>]*>[\s\S]*?<rdf:li\b[^>]*>([\s\S]*?)<\/rdf:li>/i)
+      if (match) caption ??= usableCaption(match[1]!.replace(/&#x([0-9a-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16))).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&").replace(/<[^>]*>/g, ""))
+    }
+    const exifCaption = (start: number, end: number) => {
+      let tiff = start
+      if (text(bytes, tiff, tiff + 6) === "Exif\0\0") tiff += 6
+      const little = text(bytes, tiff, tiff + 2) === "II"
+      if (!little && text(bytes, tiff, tiff + 2) !== "MM") return
+      const u16 = (p: number) => { if (p < tiff || p + 2 > end) throw new Error(); return d.getUint16(p, little) }
+      const u32 = (p: number) => { if (p < tiff || p + 4 > end) throw new Error(); return d.getUint32(p, little) }
+      if (u16(tiff + 2) !== 42) return
+      const ifd = tiff + u32(tiff + 4)
+      const n = u16(ifd)
+      for (let i = 0; i < n; i++) {
+        const p = ifd + 2 + i * 12
+        if (u16(p) !== 0x010e) continue
+        const type = u16(p + 2)
+        const count = u32(p + 4)
+        if (![2, 7].includes(type) || count > 4096) return
+        const offset = count <= 4 ? p + 8 : tiff + u32(p + 8)
+        if (offset < tiff || offset + count > end) return
+        caption ??= usableCaption(text(bytes, offset, offset + count))
+      }
+    }
+    if (mime === "image/jpeg" && d.getUint16(0) === 0xffd8) {
+      for (let p = 2; p + 4 <= bytes.length && bytes[p] === 255;) {
+        const marker = bytes[p + 1]!
+        if (marker === 0xda || marker === 0xd9) break
+        const end = p + 2 + d.getUint16(p + 2)
+        if (end > bytes.length || end <= p + 4) break
+        if (marker === 0xe1) {
+          const prefix = text(bytes, p + 4, Math.min(end, p + 40))
+          if (prefix.startsWith("Exif\0\0")) exifCaption(p + 4, end)
+          else if (prefix.startsWith("http://ns.adobe.com/")) xmlCaption(p + 4, end)
+        }
+        if (marker === 0xed) {
+          const segment = text(bytes, p + 4, end)
+          const iptc = segment.indexOf("\x1c\x02\x78")
+          if (iptc >= 0 && iptc + 5 <= segment.length) {
+            const length = (segment.charCodeAt(iptc + 3) << 8) | segment.charCodeAt(iptc + 4)
+            if (length <= 4096) caption ??= usableCaption(segment.slice(iptc + 5, iptc + 5 + length))
+          }
+        }
+        p = end
+      }
+    }
+    return caption
+  } catch {
+    return null
+  }
+}
 const apply = (b: Uint8Array, edits: Edit[]) => {
   for (const e of edits) b.fill(e.value ?? 0, e.start, e.end)
 }

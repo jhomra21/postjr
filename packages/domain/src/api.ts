@@ -57,7 +57,7 @@ export const Channel = Schema.Struct({
 })
 export type Channel = typeof Channel.Type
 
-export const MediaRef = Schema.Struct({ assetId: Schema.String, alt: Schema.String })
+export const MediaRef = Schema.Struct({ assetId: Schema.String, alt: Schema.optional(Schema.String) })
 export type MediaRef = typeof MediaRef.Type
 
 export const MediaKind = Schema.Literals(["image", "video"])
@@ -233,6 +233,7 @@ export class MediaGroup extends HttpApiGroup.make("media")
   .add(HttpApiEndpoint.post("upload", "/media", { success: Media, error: [Invalid, TooLarge] }))
   .add(HttpApiEndpoint.get("get", "/media/:id", { params: Id, success: Media, error: NotFound }))
   .add(HttpApiEndpoint.get("file", "/media/:id/file", { params: Id, success: Schema.Void, error: NotFound }))
+  .add(HttpApiEndpoint.post("describe", "/media/:id/describe", { params: Id, success: Schema.Struct({ alt: Schema.String }), error: [Invalid, NotFound] }))
   .middleware(Authenticated) {}
 
 export class Posts extends HttpApiGroup.make("posts")

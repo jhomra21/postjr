@@ -48,7 +48,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
     "create_post",
     {
       description:
-        "Create a draft post. `body` is the shared text; `variants` overrides it per channel id; `media` lists uploaded media ids with alt text: up to 4 images, or one video on its own. Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.",
+        "Create a draft post. `body` is the shared text; `variants` overrides it per channel id; `media` lists uploaded media ids and optional alt text: up to 4 images, or one video on its own. J-Post uses the photo caption or generates missing image alt text. Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.",
       inputSchema: input(PostInput),
     },
     (args) => result(createPost(c.workspaceId, args)),
@@ -56,7 +56,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
   server.registerTool(
     "schedule_post",
     {
-      description: "Schedule a post to channels. `at` is an ISO 8601 time; omit it to publish now.",
+      description: "Schedule a post to channels. Missing image alt text is filled from its caption or Workers AI before publishing. `at` is an ISO 8601 time; omit it to publish now.",
       inputSchema: input(Schema.Struct({ postId: Schema.String, channelIds: Schema.NonEmptyArray(Schema.String), at: Schema.optional(Schema.String) })),
     },
     (args) =>

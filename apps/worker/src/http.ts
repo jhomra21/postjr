@@ -23,7 +23,7 @@ import { decrypt, encrypt, randomToken, sha256Hex } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce } from "./events.ts"
-import { MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, type UploadProblem } from "./media.ts"
+import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, type UploadProblem } from "./media.ts"
 import { cancelPost, createPost, getPost, listPosts, PUBLICATION_SELECT, requestDeletion, schedulePost, toPublication, updatePost, type PublicationRow } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
 
@@ -251,6 +251,28 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
       }),
     )
     .handle("get", ({ params }) => Effect.map(asset(params.id), mediaView))
+    .handleRaw("describe", () =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        const request = yield* webRequest
+        const id = new URL(request.url).pathname.split("/").at(-2)!
+        const row = yield* first<AssetRow>("SELECT * FROM media_asset WHERE workspace_id = ?1 AND id = ?2", workspaceId, id)
+          .pipe(Effect.flatMap(orNotFound("Media")))
+        if (Number(request.headers.get("content-length")) > 2 * 1024 * 1024) return yield* new Invalid({ message: "Description frames must be 2 MB or smaller." })
+        const input = request.headers.get("content-type")?.split(";")[0] === "image/jpeg"
+          ? new Uint8Array(yield* Effect.promise(() => request.arrayBuffer()))
+          : undefined
+        if (input && input.length > 2 * 1024 * 1024) return yield* new Invalid({ message: "Description frames must be 2 MB or smaller." })
+        if (input && (input.length < 4 || input[0] !== 0xff || input[1] !== 0xd8)) return yield* new Invalid({ message: "Send a JPEG frame." })
+        const language = request.headers.get("accept-language")?.split(",")[0]?.trim() || "en"
+        return {
+          alt: yield* Effect.mapError(
+            describeAsset(row, input, language),
+            (p) => new Invalid({ message: p.message }),
+          ),
+        }
+      }),
+    )
     // Honors Range, which <video> needs to seek. R2 reads the requested range itself. The raw
     // Response keeps R2's stream native: wrapping it in an Effect stream would copy every chunk
     // through JavaScript, which a 95 MB video cannot afford on the Free plan.

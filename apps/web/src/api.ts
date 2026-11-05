@@ -14,13 +14,13 @@ export class ApiError extends Error {
 
 /** `headers` go with a Blob body, alongside its content type. */
 const request = async <T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> => {
-  const init: RequestInit = { method, headers: {} }
+  const init: RequestInit = { method, headers }
   if (body instanceof Blob) {
     init.body = body
     init.headers = { ...headers, "content-type": body.type || "application/octet-stream" }
   } else if (body !== undefined) {
     init.body = JSON.stringify(body)
-    init.headers = { "content-type": "application/json" }
+    init.headers = { ...headers, "content-type": "application/json" }
   }
   const response = await fetch(path, init)
   if (response.status === 204) return undefined as T
@@ -88,6 +88,8 @@ export const api = {
         "x-media-duration-ms": String(video.durationMs),
       },
     ),
+  describe: (id: string, frame?: Blob, language = navigator.language) =>
+    request<{ alt: string }>("POST", `/v1/media/${id}/describe`, frame, { "accept-language": language }),
   connectFake: (handle: string) => mutate(["channels"], () => request<Channel>("POST", "/v1/channels/fake", { handle })),
   connectBluesky: (identifier: string, appPassword: string, service?: string) =>
     mutate(["channels"], () => request<Channel>("POST", "/v1/channels/bluesky", { identifier, appPassword, service: service || undefined })),

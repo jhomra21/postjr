@@ -7,7 +7,7 @@ import { type ChannelRow, limitsOf } from "./channels.ts"
 import { all, batch, first, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce } from "./events.ts"
-import { factsOf, findAssets, snapshotMedia, type SnapshotImage, type SnapshotVideo } from "./media.ts"
+import { describeAsset, factsOf, findAssets, snapshotMedia, type SnapshotImage, type SnapshotVideo } from "./media.ts"
 import { claim } from "./publisher/cron.ts"
 
 interface PostRow {
@@ -136,12 +136,21 @@ const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>) =>
   Effect.gen(function* () {
     const assets = yield* findAssets(workspaceId, media.map((m) => m.assetId))
     const problems: Array<string> = []
+    const resolved: Array<MediaRef> = []
     for (const m of media) {
-      if (!assets.has(m.assetId)) problems.push(`Unknown media ${m.assetId}.`)
-      if (m.alt.trim().length === 0) problems.push("Every image and video needs alt text.")
+      const asset = assets.get(m.assetId)
+      if (!asset) {
+        problems.push(`Unknown media ${m.assetId}.`)
+        continue
+      }
+      const alt = m.alt?.trim() || asset.description?.trim() || (yield* describeAsset(asset).pipe(
+        Effect.catch(() => Effect.succeed("")),
+      ))
+      if (!alt) problems.push("Every image and video needs alt text.")
+      else resolved.push({ assetId: m.assetId, alt })
     }
     if (problems.length > 0) return yield* new Invalid({ message: [...new Set(problems)].join(" "), problems: { media: [...new Set(problems)] } })
-    return assets
+    return { resolved, assets }
   })
 
 const variantStatements = (postId: string, variants: PostContent["variants"]) => [
@@ -165,13 +174,13 @@ const checkVariants = (workspaceId: string, variants: PostContent["variants"]) =
 export const createPost = (workspaceId: string, content: PostContent) =>
   Effect.gen(function* () {
     const media = content.media ?? []
-    yield* checkMedia(workspaceId, media)
+    const { resolved: savedMedia } = yield* checkMedia(workspaceId, media)
     yield* checkVariants(workspaceId, content.variants)
     const id = ulid()
     const now = Date.now()
     yield* batch([
-      stmt("INSERT INTO post (id, workspace_id, body, media_json, revision, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5)",
-        id, workspaceId, content.body, JSON.stringify(media), now),
+        stmt("INSERT INTO post (id, workspace_id, body, media_json, revision, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5)",
+        id, workspaceId, content.body, JSON.stringify(savedMedia), now),
       ...variantStatements(id, content.variants),
     ])
     return yield* getPost(workspaceId, id).pipe(Effect.catchTag("NotFound", Effect.die))
@@ -211,7 +220,7 @@ const planPublications = (o: {
 }) =>
   Effect.gen(function* () {
     const media = o.content.media ?? []
-    const assets = yield* checkMedia(o.workspaceId, media)
+    const { resolved, assets } = yield* checkMedia(o.workspaceId, media)
     const facts = media.map((m) => factsOf(assets.get(m.assetId)!))
     const variants = new Map((o.content.variants ?? []).map((v) => [v.channelId, v.body]))
     const problems: Record<string, Array<string>> = {}
@@ -221,7 +230,7 @@ const planPublications = (o: {
       if (found.length > 0) problems[target.id] = [...found]
     }
     if (Object.keys(problems).length > 0) return yield* new Invalid({ message: "Fix the highlighted channels before scheduling.", problems })
-    const files = snapshotMedia(assets, media)
+    const files = snapshotMedia(assets, resolved)
     const now = Date.now()
     const ids: Array<string> = []
     const statements: Array<D1PreparedStatement> = []
@@ -273,7 +282,7 @@ export const updatePost = (workspaceId: string, postId: string, content: PostCon
     const inFlight = busy(post.publications)
     if (inFlight) return yield* new Invalid({ message: `Wait for ${inFlight.handle} to finish publishing, or resolve it, before editing.` })
     const media = content.media ?? []
-    yield* checkMedia(workspaceId, media)
+    const { resolved: savedMedia } = yield* checkMedia(workspaceId, media)
     yield* checkVariants(workspaceId, content.variants)
     const scheduled = post.publications.filter((p) => p.state === "scheduled")
     const revision = post.revision + 1
@@ -284,7 +293,7 @@ export const updatePost = (workspaceId: string, postId: string, content: PostCon
     )
     yield* batch([
       stmt("UPDATE post SET body = ?1, media_json = ?2, revision = ?3, updated_at = ?4 WHERE id = ?5",
-        content.body, JSON.stringify(media), revision, Date.now(), postId),
+        content.body, JSON.stringify(savedMedia), revision, Date.now(), postId),
       ...variantStatements(postId, content.variants),
       ...plans.flatMap((p) => p.statements),
     ])

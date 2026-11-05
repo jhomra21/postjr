@@ -50,9 +50,10 @@ test("each account has a private workspace across REST, MCP and live events", as
         const rows = await (await checked(caller, `GET ${endpoint}`, await context.get(endpoint), 200)).json()
         expect(rows.map((row: { id: string }) => row.id)).toEqual(endpoint === "/v1/api-keys" ? ownKeys : [])
       }
-      for (const endpoint of [`/v1/posts/${post.id}`, `/v1/publications/${publicationId}`, `/v1/media/${media.id}`, `/v1/media/${media.id}/file`]) {
+      for (const endpoint of [`/v1/posts/${post.id}`, `/v1/publications/${publicationId}`, `/v1/media/${media.id}`, `/v1/media/${media.id}/file`, `/v1/media/${media.id}/describe`]) {
         await checked(caller, `GET ${endpoint}`, await context.get(endpoint), 404)
       }
+      await checked(caller, "POST /v1/media/:id/describe", await context.post(`/v1/media/${media.id}/describe`), 404)
       await checked(caller, "PATCH /v1/posts/:id", await context.patch(`/v1/posts/${post.id}`, { data: { body: "Stolen" } }), 404)
       await checked(caller, "POST /v1/posts/:id/schedule", await context.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channel.id] } }), 404)
       await checked(caller, "POST /v1/posts/:id/cancel", await context.post(`/v1/posts/${post.id}/cancel`), 404)
