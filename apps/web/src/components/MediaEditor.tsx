@@ -1,3 +1,4 @@
+import { IMAGE_MIME_TYPES } from "@j-post/domain/networks"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import type { VideoFacts } from "../api.ts"
 import { CROP_PRESETS, cropFor, type CropPreset } from "../media/crop.ts"
@@ -15,8 +16,14 @@ export interface Prepared {
   readonly video: VideoFacts | null
 }
 
-export const pickMedia = async (file: File): Promise<Picked> =>
-  file.type.startsWith("video/") ? { kind: "video", file, ...(await probeVideo(file)) } : { kind: "image", file, ...(await probeImage(file)) }
+export const pickMedia = async (file: File): Promise<Picked> => {
+  if (file.type.startsWith("video/")) return { kind: "video", file, ...(await probeVideo(file)) }
+  // Chrome and Firefox cannot decode HEIC, the iPhone's default photo format; a dropped HEIC file would only get the browser's decode error.
+  if (!IMAGE_MIME_TYPES.has(file.type)) {
+    throw new Error("Use a JPEG, PNG, WebP or GIF image. Export an iPhone HEIC photo as JPEG first, or set Settings, Camera, Formats to Most Compatible.")
+  }
+  return { kind: "image", file, ...(await probeImage(file)) }
+}
 
 const percent = (part: number, whole: number) => `${(part / whole) * 100}%`
 

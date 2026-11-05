@@ -1,5 +1,5 @@
 import type { MediaRef } from "@j-post/domain/api"
-import { VIDEO_MIME_TYPES, VIDEO_TARGET, type MediaFacts } from "@j-post/domain/networks"
+import { IMAGE_MIME_TYPES, VIDEO_MIME_TYPES, VIDEO_TARGET, type MediaFacts } from "@j-post/domain/networks"
 import type { Image, Video } from "@j-post/providers/adapter"
 import { Effect } from "effect"
 import { ulid } from "ulid"
@@ -16,7 +16,6 @@ import { env } from "./env.ts"
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 const MAX_SIDE = 12_000
 const MAX_DURATION_MS = 3 * 60 * 60_000
-const ACCEPTED = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"])
 
 export interface AssetRow {
   readonly id: string
@@ -73,17 +72,18 @@ export const storeImage = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>) 
       try: () => env.IMAGES.info(streamOf(bytes)),
       catch: (): UploadProblem => ({ _tag: "Invalid", message: "The file is not an image J-Post can read." }),
     })
-    if (!("width" in info) || !ACCEPTED.has(info.format)) return yield* problem("Invalid", "Use a JPEG, PNG, WebP or GIF image.")
+    if (!("width" in info) || !IMAGE_MIME_TYPES.has(info.format)) return yield* problem("Invalid", "Use a JPEG, PNG, WebP or GIF image.")
     if (info.width > MAX_SIDE || info.height > MAX_SIDE) return yield* problem("Invalid", `Images must be at most ${MAX_SIDE} pixels on each side.`)
     const sha = yield* Effect.promise(() => sha256Hex(bytes))
     const existing = yield* first<AssetRow>("SELECT * FROM media_asset WHERE workspace_id = ?1 AND sha256 = ?2", workspaceId, sha)
-    if (existing) return existing
-    const row: AssetRow = {
+    if (existing && (yield* hasObject(existing.r2_key))) return existing
+    // A row whose file is gone (a reset local bucket) gets the file back, so attaching the image again repairs it.
+    const row: AssetRow = existing ?? {
       id: ulid(), workspace_id: workspaceId, kind: "image", r2_key: `originals/${workspaceId}/${sha}`,
       mime: info.format, bytes: bytes.length, width: info.width, height: info.height, duration_ms: null,
     }
     yield* Effect.promise(() => env.MEDIA.put(row.r2_key, bytes, { httpMetadata: { contentType: row.mime } }))
-    yield* insert(row, sha)
+    if (!existing) yield* insert(row, sha)
     return row
   })
 
@@ -150,20 +150,22 @@ export const snapshotMedia = (assets: ReadonlyMap<string, AssetRow>, media: Read
   return { images, ...(video ? { video } : {}) }
 }
 
+export const hasObject = (key: string) => Effect.promise(async () => (await env.MEDIA.head(key)) !== null)
+
 const fetchObject = async (key: string) => {
   const object = await env.MEDIA.get(key)
   if (!object) throw new Error(`Missing media object ${key}`)
   return object
 }
 
-/** Images are at most a few MB, so they are read whole. */
+/** Images are at most a few MB, so they are read whole. Null when one is missing from R2. */
 export const loadImages = (images: ReadonlyArray<SnapshotImage>) =>
   Effect.forEach(images, (i) =>
-    Effect.map(
-      Effect.promise(async () => new Uint8Array(await (await fetchObject(i.key)).arrayBuffer())),
-      (data): Image => ({ data, mime: i.mime, alt: i.alt, width: i.width, height: i.height }),
-    ),
-  )
+    Effect.promise(async (): Promise<Image | null> => {
+      const object = await env.MEDIA.get(i.key)
+      return object && { data: new Uint8Array(await object.arrayBuffer()), mime: i.mime, alt: i.alt, width: i.width, height: i.height }
+    }),
+  ).pipe(Effect.map((list) => (list.every((i): i is Image => i !== null) ? list : null)))
 
 /** A video for an adapter: opened as a fresh stream on each call, never read into memory here. */
 export const videoOf = (v: SnapshotVideo): Video => ({

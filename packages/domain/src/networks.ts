@@ -70,6 +70,7 @@ export const VIDEO_TARGET = { maxSide: 1920, maxBytes: 95_000_000, mime: "video/
 
 /** Video types the API stores. The composer always produces MP4; agents may also send QuickTime. */
 export const VIDEO_MIME_TYPES: ReadonlySet<string> = new Set(["video/mp4", "video/quicktime"])
+export const IMAGE_MIME_TYPES: ReadonlySet<string> = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"])
 
 export const MASTODON_DEFAULTS: MastodonInstanceLimits = {
   maxChars: 500,
