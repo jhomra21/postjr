@@ -128,12 +128,26 @@ The docs disagree on one point: the Images pricing page says the Free plan inclu
 
 ### 4.2 Cloudflare credentials
 
-Alchemy uses environment credentials before any profile, which avoids an interactive login. Ask the owner to create an API token in the Cloudflare dashboard (My Profile, API Tokens) scoped to their account. It needs edit access to Workers Scripts, D1, Workers R2 Storage and Queues, plus read access to Account Settings. Add a permission if the deploy reports a missing one. Put it in `.env.prod`:
+Only `bun run deploy` talks to Cloudflare. `bun run dev` and `bun run e2e` run entirely on this machine with no account and no login.
 
-```sh
-CLOUDFLARE_ACCOUNT_ID=<account id>
-CLOUDFLARE_API_TOKEN=<token>
-```
+Alchemy has its own login; it does not read wrangler's or `cf`'s. Pick one:
+
+- **Browser sign-in (recommended).** The owner runs this once and picks their account in the browser. Alchemy stores and refreshes the session, and later deploys need nothing else:
+
+  ```sh
+  bunx --cwd infra/alchemy alchemy profile edit --add Cloudflare   # choose OAuth
+  ```
+
+  If it reports that no profile exists, run `bunx --cwd infra/alchemy alchemy profile create default` first. Check with `alchemy profile show`.
+
+- **API token.** Use this only if the browser sign-in is not possible. Alchemy uses environment credentials before any profile. The owner creates a token in the Cloudflare dashboard (My Profile, API Tokens) scoped to their account, with edit access to Workers Scripts, D1, Workers R2 Storage and Queues, plus read access to Account Settings. Put it in `.env.prod`:
+
+  ```sh
+  CLOUDFLARE_ACCOUNT_ID=<account id>
+  CLOUDFLARE_API_TOKEN=<token>
+  ```
+
+Deploys run from this machine. There is no Git-triggered deploy yet: Cloudflare's Workers Builds expects a wrangler config, and Alchemy keeps its state in a local file that a fresh build machine would not have.
 
 ### 4.3 Production environment
 
@@ -147,8 +161,7 @@ GITHUB_CLIENT_ID=...                       # a separate "J-Post" GitHub app for 
 GITHUB_CLIENT_SECRET=...
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
-CLOUDFLARE_ACCOUNT_ID=...
-CLOUDFLARE_API_TOKEN=...
+# CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN only if you chose the token in 4.2
 ```
 
 Leave `FAKE_PROVIDER_URL` unset in production.
