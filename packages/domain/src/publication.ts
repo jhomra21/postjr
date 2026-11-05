@@ -1,6 +1,10 @@
 export const PublicationStates = ["scheduled", "claimed", "publishing", "processing", "published", "failed", "unconfirmed", "cancelled"] as const
 export type PublicationState = (typeof PublicationStates)[number]
 
+/** Removal of a published post from its network. Null until someone asks for it. */
+export const DeletionStates = ["pending", "deleted", "failed"] as const
+export type DeletionState = (typeof DeletionStates)[number]
+
 /** States that still hold the post/channel slot (see the publication_live index). */
 export const LiveStates: ReadonlySet<PublicationState> = new Set(["scheduled", "claimed", "publishing", "processing", "unconfirmed"])
 

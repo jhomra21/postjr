@@ -24,7 +24,7 @@ import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce } from "./events.ts"
 import { MAX_UPLOAD_BYTES, storeUpload, type AssetRow } from "./media.ts"
-import { cancelPost, createPost, getPost, listPosts, PUBLICATION_SELECT, schedulePost, toPublication, updatePost, type PublicationRow } from "./posts.ts"
+import { cancelPost, createPost, getPost, listPosts, PUBLICATION_SELECT, requestDeletion, schedulePost, toPublication, updatePost, type PublicationRow } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
 
 const webRequest = Effect.gen(function* () {
@@ -345,6 +345,9 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
         else yield* announce([params.id])
         return yield* publicationDetail(workspaceId, params.id)
       }),
+    )
+    .handle("delete", ({ params }) =>
+      inWorkspace((workspaceId) => Effect.andThen(requestDeletion(workspaceId, params.id), publicationDetail(workspaceId, params.id))),
     ),
 )
 

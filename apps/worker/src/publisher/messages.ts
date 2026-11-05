@@ -8,6 +8,8 @@ export type Message =
   /** Ask the provider whether waiting work finished. Fenced on check_count, so duplicates do nothing. */
   | { readonly kind: "check"; readonly channelId: string; readonly publicationId: string; readonly checkCount: number }
   | { readonly kind: "reconcile"; readonly channelId: string; readonly publicationId: string }
+  /** Delete a published post from its network. Fenced on deletion = 'pending', and deleting twice is harmless. */
+  | { readonly kind: "delete"; readonly channelId: string; readonly publicationId: string }
   | { readonly kind: "refresh"; readonly channelId: string }
   | { readonly kind: "health"; readonly channelId: string }
 

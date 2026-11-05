@@ -206,6 +206,21 @@ export const blueskyAdapter: Adapter = {
       return unknown(`getRecord returned ${response.status}`)
     }).pipe(Effect.catch((e) => Effect.succeed(unknown(e.message)))),
 
+  /** deleteRecord succeeds when the record is already gone. */
+  delete: (input) =>
+    authAware(
+      Effect.gen(function* () {
+        const c = creds(input.credentials)
+        const [repo, collection, rkey] = input.externalId.replace(/^at:\/\//, "").split("/")
+        const response = yield* xrpc(c.pds, "com.atproto.repo.deleteRecord", {
+          method: "POST",
+          headers: { authorization: `Bearer ${c.accessJwt}`, "content-type": "application/json" },
+          body: JSON.stringify({ repo, collection, rkey }),
+        })
+        if (!response.ok) return yield* failure(response, retryAt)
+      }),
+    ),
+
   refresh: (credentials) =>
     Effect.gen(function* () {
       const c = creds(credentials)

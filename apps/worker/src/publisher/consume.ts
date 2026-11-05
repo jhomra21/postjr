@@ -307,6 +307,33 @@ const reconcile = (publicationId: string, lease: string) =>
     }
   })
 
+/**
+ * Deletes a published post from its network. Deleting is idempotent, but a
+ * failure of any kind is recorded for the owner to retry rather than retried
+ * here, so a network that keeps refusing cannot loop.
+ */
+const deletePost = (publicationId: string, lease: string) =>
+  Effect.gen(function* () {
+    const row = yield* publication(publicationId)
+    if (!row || row.deletion !== "pending" || !row.external_id) return
+    const channel = (yield* channelById(row.channel_id))!
+    const finish = (code: string | null, message: string | null) =>
+      run(
+        "UPDATE publication SET deletion = ?2, error_code = ?3, error_message = ?4, updated_at = ?5 WHERE id = ?1 AND deletion = 'pending'",
+        row.id, code === null ? "deleted" : "failed", code, message && truncate(message), Date.now(),
+      )
+    if (channel.status !== "active") return yield* finish("channel_needs_reconnect", `Reconnect ${channel.handle} to delete this post.`)
+    const adapter = adapterFor(channel.network)
+    const credentials = yield* freshCredentials(adapter, channel, lease)
+    if (Result.isFailure(credentials)) return yield* finish("refresh_failed", credentials.failure.message)
+    const result = yield* Effect.result(bounded(adapter.delete({ credentials: credentials.success, externalId: row.external_id })))
+    if (Result.isSuccess(result)) return yield* finish(null, null)
+    const e = result.failure
+    yield* finish(e._tag === "Rejected" ? e.code : FAILURE_CODES[e._tag], e.message)
+  })
+
+const FAILURE_CODES = { RateLimited: "rate_limited", Unauthorized: "unauthorized", Ambiguous: "ambiguous" } as const
+
 const refresh = (channelId: string, lease: string) =>
   Effect.gen(function* () {
     const channel = yield* channelById(channelId)
@@ -329,6 +356,8 @@ const consume = (message: Message) =>
         return check(message.publicationId, message.checkCount, lease)
       case "reconcile":
         return reconcile(message.publicationId, lease)
+      case "delete":
+        return deletePost(message.publicationId, lease)
       case "refresh":
         return refresh(message.channelId, lease)
       case "health":

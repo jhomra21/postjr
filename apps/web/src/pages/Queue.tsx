@@ -1,7 +1,7 @@
 import type { Publication } from "@j-post/domain/api"
 import { createMemo, For, Show } from "solid-js"
 import { getPublications } from "../api.ts"
-import { PublicationItem } from "../components/PublicationItem.tsx"
+import { byId, PublicationItem } from "../components/PublicationItem.tsx"
 import { dayKey, formatDay } from "../format.ts"
 
 const byDay = (items: ReadonlyArray<Publication>) => {
@@ -15,7 +15,7 @@ const Section = (props: { title: string; items: ReadonlyArray<Publication> }) =>
     <section class="space-y-3">
       <h2 class="text-sm font-semibold text-stone-700">{props.title}</h2>
       <ul class="space-y-3">
-        <For each={props.items}>{(p) => <PublicationItem publication={p} />}</For>
+        <For each={props.items} keyed={byId}>{(p) => <PublicationItem publication={p()} />}</For>
       </ul>
     </section>
   </Show>

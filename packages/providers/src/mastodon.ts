@@ -226,6 +226,14 @@ export const mastodonAdapter: Adapter = {
       return oldest && Date.parse(oldest.created_at) < since ? ABSENT : unknown("Not found among recent statuses")
     }).pipe(Effect.catch((e) => Effect.succeed(unknown(e.message)))),
 
+  /** 404 means the status is already gone. */
+  delete: (input) =>
+    Effect.gen(function* () {
+      const c = creds(input.credentials)
+      const response = yield* send(`https://${c.domain}/api/v1/statuses/${encodeURIComponent(input.externalId)}`, { method: "DELETE", headers: auth(c) })
+      if (!response.ok && response.status !== 404) return yield* failure(response, retryAt)
+    }),
+
   health: (credentials) => {
     const c = creds(credentials)
     return verify(c.domain, c.token).pipe(

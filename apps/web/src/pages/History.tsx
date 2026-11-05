@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { getPublications } from "../api.ts"
-import { PublicationItem } from "../components/PublicationItem.tsx"
+import { byId, PublicationItem } from "../components/PublicationItem.tsx"
 
 const FILTERS = [
   ["published,failed,cancelled", "All"],
@@ -22,7 +22,7 @@ export const History = () => {
       </div>
       <Show when={items().length > 0} fallback={<p class="text-sm text-stone-600">Nothing here yet.</p>}>
         <ul class="space-y-3">
-          <For each={items()}>{(p) => <PublicationItem publication={p} />}</For>
+          <For each={items()} keyed={byId}>{(p) => <PublicationItem publication={p()} />}</For>
         </ul>
       </Show>
     </div>

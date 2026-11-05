@@ -68,6 +68,12 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
         return post ? found({ externalId: post.id, url: post.url }) : ABSENT
       }).pipe(Effect.catch((e) => Effect.succeed(unknown(e.message)))),
 
+    delete: (input) =>
+      Effect.gen(function* () {
+        const response = yield* send(`${baseUrl}/posts/${encodeURIComponent(input.externalId)}`, { method: "DELETE", headers: headers(input.credentials) }, timeoutMs)
+        if (!response.ok && response.status !== 404) return yield* failure(response, retryAt)
+      }),
+
     health: (credentials) =>
       Effect.gen(function* () {
         const response = yield* send(`${baseUrl}/me`, { headers: headers(credentials) }, timeoutMs)

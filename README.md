@@ -62,7 +62,7 @@ Alchemy keeps deployment state in `infra/alchemy/.alchemy`; keep that directory 
 
 ## Agents
 
-Send an API key as `Authorization: Bearer <key>` to `/v1` (OpenAPI at `/v1/openapi.json`) or to the MCP server at `/mcp`. MCP tools: `list_channels`, `create_post`, `schedule_post`, `list_publications`, `get_publication`, `cancel_post`. Upload images with `POST /v1/media` and pass their ids to `create_post`.
+Send an API key as `Authorization: Bearer <key>` to `/v1` (OpenAPI at `/v1/openapi.json`) or to the MCP server at `/mcp`. MCP tools: `list_channels`, `create_post`, `schedule_post`, `list_publications`, `get_publication`, `cancel_post`, `delete_publication`. Upload images with `POST /v1/media` and pass their ids to `create_post`.
 
 ## Plans
 

@@ -67,6 +67,7 @@ export const api = {
   cancel: (id: string) => mutate(CONTENT, () => request<Post>("POST", `/v1/posts/${id}/cancel`)),
   resolve: (id: string, resolution: { url: string } | { retry: true } | { cancel: true }) =>
     mutate(CONTENT, () => request<PublicationDetail>("POST", `/v1/publications/${id}/resolve`, resolution)),
+  deletePublication: (id: string) => mutate(CONTENT, () => request<PublicationDetail>("POST", `/v1/publications/${id}/delete`)),
   upload: (file: Blob) => request<Media>("POST", "/v1/media", file),
   connectFake: (handle: string) => mutate(["channels"], () => request<Channel>("POST", "/v1/channels/fake", { handle })),
   connectBluesky: (identifier: string, appPassword: string, service?: string) =>

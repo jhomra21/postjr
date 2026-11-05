@@ -47,6 +47,12 @@ export interface ReconcileInput {
   readonly now: number
 }
 
+export interface DeleteInput {
+  readonly credentials: Credentials
+  /** Published.externalId of the post to delete. */
+  readonly externalId: string
+}
+
 export interface Published {
   readonly externalId: string
   readonly url: string
@@ -110,6 +116,8 @@ export interface Adapter {
   /** Asks the provider once whether the waiting work finished, and makes the final call if it did. Required when publish can Wait. */
   readonly resume?: (input: ResumeInput) => Effect.Effect<Step, PublishError>
   readonly reconcile: (input: ReconcileInput) => Effect.Effect<Reconciled>
+  /** Deletes a published post. A post that is already gone counts as deleted, so a repeat is harmless. */
+  readonly delete: (input: DeleteInput) => Effect.Effect<void, PublishError>
   readonly refresh?: (credentials: Credentials) => Effect.Effect<StoredCredentials, Unauthorized | Ambiguous | RateLimited>
   readonly health: (credentials: Credentials) => Effect.Effect<HealthResult>
 }

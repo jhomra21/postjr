@@ -10,6 +10,11 @@ const CLAIM_LIMIT = 25
 const HOUR = 60 * 60 * 1000
 /** A check this overdue lost its queue message; the sweep sends it again. */
 const CHECK_GRACE_MS = 60_000
+/**
+ * A deletion still pending after this long lost its message or ran out of
+ * busy-channel retries (2.5 minutes in all). It fails so the owner can retry.
+ */
+const DELETION_GRACE_MS = 10 * 60_000
 
 const send = (messages: ReadonlyArray<Message>) =>
   messages.length === 0 ? Effect.void : Effect.promise(() => env.PUBLISH_QUEUE.sendBatch(messages.map((body) => ({ body }))))
@@ -38,7 +43,8 @@ export const claim = (now: number, ids?: ReadonlyArray<string>) =>
  * A claim whose lease ran out never started an attempt, so it goes back to
  * scheduled. A publish whose lease ran out may have reached the provider, so
  * it becomes unconfirmed and is reconciled, never retried blindly. A parked
- * publication whose check is overdue gets its check message again.
+ * publication whose check is overdue gets its check message again. A stalled
+ * deletion fails.
  */
 const sweep = (now: number) =>
   Effect.gen(function* () {
@@ -52,6 +58,11 @@ const sweep = (now: number) =>
        WHERE state = 'publishing' AND lease_until < ?1 RETURNING id, channel_id`,
       now,
     )
+    const stalled = yield* all<{ id: string }>(
+      `UPDATE publication SET deletion = 'failed', error_code = 'deletion_stalled', error_message = 'Deleting did not finish. Try again.', updated_at = ?1
+       WHERE deletion = 'pending' AND deletion_requested_at < ?2 RETURNING id`,
+      now, now - DELETION_GRACE_MS,
+    )
     const overdue = yield* all<{ id: string; channel_id: string; check_count: number }>(
       "SELECT id, channel_id, check_count FROM publication WHERE state = 'processing' AND next_check_at <= ?1 ORDER BY next_check_at LIMIT 50",
       now - CHECK_GRACE_MS,
@@ -60,7 +71,7 @@ const sweep = (now: number) =>
       ...stuck.map((r): Message => ({ kind: "reconcile", channelId: r.channel_id, publicationId: r.id })),
       ...overdue.map((r): Message => ({ kind: "check", channelId: r.channel_id, publicationId: r.id, checkCount: r.check_count })),
     ])
-    yield* announce([...released, ...stuck].map((r) => r.id))
+    yield* announce([...released, ...stuck, ...stalled].map((r) => r.id))
   })
 
 /** Hourly: refresh tokens that expire soon, check stale channels, retry open reconciliations, drop expired OAuth states. */

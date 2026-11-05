@@ -19,6 +19,9 @@
  * container, like Meta: GET /containers/:id reports IN_PROGRESS until
  * `processMs` has passed, then FINISHED (or ERROR when processResult is
  * "error"), and POST /containers/:id/publish creates the post.
+ *
+ * DELETE /posts/:id removes the handle's post (404 when it is gone). `publish`
+ * set to reject, rate-limit, unauthorized or error makes deletes fail the same way.
  */
 import { appendFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
@@ -62,6 +65,8 @@ const DEFAULT: Behavior = { publish: "ok", readback: "ok", retryInMs: 1000, dela
 let fallback: Behavior = DEFAULT
 const perHandle = new Map<string, Behavior>()
 let posts: Array<FakePost> = []
+/** Ids never repeat, even after deletes. */
+let created = 0
 const containers = new Map<string, Container>()
 
 const behaviorOf = (handle: string) => perHandle.get(handle) ?? fallback
@@ -71,7 +76,7 @@ const tokenOf = (req: Request) => req.headers.get("authorization")?.replace(/^Be
 const hang = (req: Request) => new Promise<Response>((resolve) => req.signal.addEventListener("abort", () => resolve(new Response(null, { status: 499 }))))
 
 const createPost = (key: string | null, handle: string, text: string, images: FakePost["images"]) => {
-  const id = `fp_${posts.length + 1}`
+  const id = `fp_${++created}`
   const post: FakePost = { id, url: `http://127.0.0.1:${port}/p/${id}`, key, handle, text, images, createdAt: Date.now() }
   posts.push(post)
   return post
@@ -131,6 +136,18 @@ const server = Bun.serve({
       const post = createPost(req.headers.get("idempotency-key"), handle, c.text, c.images)
       receipt({ method: req.method, path: url.pathname, idempotencyKey: post.key, handle, mode: b.publish, status: 200, body: { text: c.text, images: c.images } })
       return Response.json({ id: post.id, url: post.url })
+    }
+
+    const deletion = req.method === "DELETE" && url.pathname.match(/^\/posts\/([^/]+)$/)
+    if (deletion) {
+      const failed = { reject: 400, "rate-limit": 429, unauthorized: 401, error: 503 }[b.publish as string]
+      const index = posts.findIndex((p) => p.id === deletion[1] && p.handle === handle)
+      const status = failed ?? (index === -1 ? 404 : 200)
+      receipt({ method: req.method, path: url.pathname, handle, mode: b.publish, status })
+      if (status === 400) return Response.json({ error: "invalid_delete", message: "The fake network rejected this deletion." }, { status })
+      if (status !== 200) return new Response(null, { status })
+      posts.splice(index, 1)
+      return Response.json({ id: deletion[1] })
     }
 
     if (route === "POST /posts") {

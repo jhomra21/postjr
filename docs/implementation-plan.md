@@ -471,6 +471,7 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | `GET /v1/publications` | Filter by state, channel and date range; offset pagination |
 | `GET /v1/publications/:id` | One publication with its attempts |
 | `POST /v1/publications/:id/resolve` | For `unconfirmed`: `{ url }`, `{ retry: true }` or `{ cancel: true }` |
+| `POST /v1/publications/:id/delete` | Delete a published post from its network in the background; `deletion` goes `pending` → `deleted` or `failed` (reason in `errorMessage`, retry allowed) |
 | `GET /v1/networks` | Capability table, for clients that want to validate |
 | `GET /v1/api-keys`, `POST /v1/api-keys`, `DELETE /v1/api-keys/:id` | Manage keys; the full key is shown once |
 | `GET /v1/openapi.json` | Generated OpenAPI document |
@@ -488,6 +489,7 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | `list_publications` | Filter by state |
 | `get_publication` | Status, URL and last error; each publication finishes on its own, so an agent polls this per publication |
 | `cancel_post` | Cancel live publications |
+| `delete_publication` | Delete a published post from its network; follow `deletion` with `get_publication` |
 
 Image upload stays on the REST API in v1. An agent uploads with `POST /v1/media` and passes the id to `create_post`.
 

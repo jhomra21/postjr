@@ -84,6 +84,7 @@ export interface PublicationView {
   attemptCount: number
   dueAt: number
   externalUrl: string | null
+  deletion: "pending" | "deleted" | "failed" | null
   errorCode: string | null
   errorMessage: string | null
   attempts: Array<{ outcome: string | null }>

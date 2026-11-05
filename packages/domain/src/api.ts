@@ -1,7 +1,7 @@
 import { Context, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
 import { Networks } from "./networks.ts"
-import { PublicationStates } from "./publication.ts"
+import { DeletionStates, PublicationStates } from "./publication.ts"
 
 // ---------------------------------------------------------------- errors
 
@@ -21,6 +21,7 @@ export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()("ConnectF
 
 export const Network = Schema.Literals(Networks)
 export const PublicationState = Schema.Literals(PublicationStates)
+export const DeletionState = Schema.Literals(DeletionStates)
 export const ChannelStatus = Schema.Literals(["active", "needs_reconnect", "disconnected"])
 const Nullable = Schema.NullOr
 const Millis = Schema.Number
@@ -85,6 +86,8 @@ export const Publication = Schema.Struct({
   text: Schema.String,
   dueAt: Millis,
   state: PublicationState,
+  /** Set once deleting the published post from its network is requested. */
+  deletion: Nullable(DeletionState),
   attemptCount: Schema.Number,
   externalId: Nullable(Schema.String),
   externalUrl: Nullable(Schema.String),
@@ -252,6 +255,7 @@ export class Publications extends HttpApiGroup.make("publications")
       error: [NotFound, Conflict],
     }),
   )
+  .add(HttpApiEndpoint.post("delete", "/publications/:id/delete", { params: Id, success: PublicationDetail, error: [NotFound, Conflict] }))
   .middleware(Authenticated) {}
 
 export class Api extends HttpApi.make("j-post")

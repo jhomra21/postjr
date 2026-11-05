@@ -3,11 +3,21 @@ import { createSignal, Show } from "solid-js"
 import { api } from "../api.ts"
 import { formatDateTime, NETWORK_LABELS, STATE_LABELS, STATE_STYLES } from "../format.ts"
 
+/**
+ * List key for publications. Refetches return new objects, and keying on them
+ * would remount every item on each live update, dropping a half-typed URL or
+ * an open confirmation.
+ */
+export const byId = (p: Publication) => p.id
+
 /** One publication: target, time, state, live link, error, and the actions its state allows. */
 export const PublicationItem = (props: { publication: Publication }) => {
   const p = () => props.publication
   const [url, setUrl] = createSignal("")
   const [error, setError] = createSignal<string | null>(null)
+  const [confirming, setConfirming] = createSignal(false)
+  const network = () => NETWORK_LABELS[p().network]
+  const deletable = () => p().state === "published" && p().externalId !== null && (p().deletion === null || p().deletion === "failed")
   const run = (action: () => Promise<unknown>) => action().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
 
   return (
@@ -20,14 +30,26 @@ export const PublicationItem = (props: { publication: Publication }) => {
       </div>
       <p class="mt-2 line-clamp-3 whitespace-pre-wrap text-sm text-stone-800">{p().text}</p>
       <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
-        <Show when={p().externalUrl}>
+        <Show when={p().deletion !== "deleted" && p().externalUrl}>
           {(href) => <a class="text-sky-700 underline" href={href()} target="_blank" rel="noreferrer">View post</a>}
         </Show>
         <a class="text-stone-600 underline" href={`/posts/${p().postId}`}>Open</a>
         <Show when={p().state === "scheduled"}>
           <button class="text-stone-600 underline" type="button" onClick={() => run(() => api.cancel(p().postId))}>Cancel</button>
         </Show>
+        <Show when={p().deletion === "pending"}><span class="text-stone-500">Deleting from {network()}…</span></Show>
+        <Show when={p().deletion === "deleted"}><span class="text-stone-500">Deleted from {network()}</span></Show>
+        <Show when={deletable() && !confirming()}>
+          <button class="text-red-700 underline" type="button" onClick={() => setConfirming(true)}>Delete from {network()}</button>
+        </Show>
       </div>
+      <Show when={deletable() && confirming()}>
+        <div class="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-red-50 p-3 text-sm">
+          <span>Delete this post from {p().handle}? This cannot be undone.</span>
+          <button class="btn-danger" type="button" onClick={() => (setConfirming(false), run(() => api.deletePublication(p().id)))}>Delete</button>
+          <button class="btn-secondary" type="button" onClick={() => setConfirming(false)}>Keep</button>
+        </div>
+      </Show>
       <Show when={p().errorMessage}>{(message) => <p class="mt-2 text-sm text-red-700">{message()}</p>}</Show>
       <Show when={p().state === "unconfirmed"}>
         <div class="mt-3 space-y-2 rounded-md bg-orange-50 p-3 text-sm">

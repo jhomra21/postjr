@@ -7,7 +7,7 @@ import { listChannels, toChannel } from "./channels.ts"
 import { all, first } from "./db.ts"
 import { env } from "./env.ts"
 import { announce } from "./events.ts"
-import { cancelPost, createPost, PUBLICATION_SELECT, type PublicationRow, schedulePost, toPublication } from "./posts.ts"
+import { cancelPost, createPost, PUBLICATION_SELECT, type PublicationRow, requestDeletion, schedulePost, toPublication } from "./posts.ts"
 
 /** Open browser tabs hear about changes made through MCP too. */
 const announced = <E>(effect: Effect.Effect<{ publications: ReadonlyArray<{ id: string }> }, E>) =>
@@ -86,6 +86,10 @@ const createServer = ({ authInfo }: McpRequestContext) => {
         ),
       ),
   )
+  const publication = (id: string) =>
+    first<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.workspace_id = ?1 AND p.id = ?2`, c.workspaceId, id).pipe(
+      Effect.flatMap((row) => (row ? Effect.succeed(toPublication(row)) : Effect.fail({ message: "Publication not found." }))),
+    )
   server.registerTool(
     "get_publication",
     {
@@ -93,17 +97,21 @@ const createServer = ({ authInfo }: McpRequestContext) => {
         "Get one publication: its state, live URL once published, and last error. Each publication finishes on its own; poll this to follow one.",
       inputSchema: input(Schema.Struct({ id: Schema.String })),
     },
-    (args) =>
-      result(
-        first<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.workspace_id = ?1 AND p.id = ?2`, c.workspaceId, args.id).pipe(
-          Effect.flatMap((row) => (row ? Effect.succeed(toPublication(row)) : Effect.fail({ message: "Publication not found." }))),
-        ),
-      ),
+    (args) => result(publication(args.id)),
   )
   server.registerTool(
     "cancel_post",
     { description: "Cancel every scheduled publication of a post that has not started publishing.", inputSchema: input(Schema.Struct({ postId: Schema.String })) },
     (args) => result(announced(cancelPost(c.workspaceId, args.postId))),
+  )
+  server.registerTool(
+    "delete_publication",
+    {
+      description:
+        "Delete a published post from its network. Runs in the background: `deletion` goes from pending to deleted, or to failed with the reason in errorMessage. A failed deletion can be requested again.",
+      inputSchema: input(Schema.Struct({ id: Schema.String })),
+    },
+    (args) => result(Effect.andThen(requestDeletion(c.workspaceId, args.id), publication(args.id))),
   )
   return server
 }
