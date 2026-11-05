@@ -30,37 +30,49 @@ Local dev data from round 1 can stay: `bun run dev` applies migrations 0005 and 
 
 ### R2. Local checks (`bun run dev`)
 
-1. **Password change.** Signed in with an email and password account, open Settings, Password. A wrong current password shows "Invalid password". Change it while a second browser is signed in to the same account: the second one is signed out, the old password stops working, the new one works.
-2. **Images from a phone.** In Compose, add a large portrait photo taken on a phone with location on. Try each crop preset and press "Use image". The preview is upright. After publishing to Bluesky, download the image from the post and check it with `exiftool <file>`: no GPS fields, at most 976 KB, long side at most 2048 px.
-3. **Video in the composer.** In Chrome, then Safari, then Firefox if available:
-   - Add a phone video, choose "Square (1:1)", set "Trim start (seconds)" and "Trim end (seconds)", press "Use video". The progress line counts up; "Cancel" stops it and leaves the editor open.
+Use Chrome, then Firefox. Safari and phones cannot reach `localhost` from this Windows machine; R3 covers them against production.
+
+1. **Password change.** Signed in with an email and password account, open Settings, Password. A wrong current password shows "Invalid password". Change it while a second browser is signed in to the same account, then reload the second browser: it shows the sign-in page. The old password stops working and the new one works.
+2. **Images from a phone.** Use a JPEG from a phone (Android, or an iPhone set to Most Compatible; the composer does not take HEIC). First run `exiftool -Orientation -GPSPosition <file>`: it must show a GPS position and an Orientation other than "Horizontal (normal)", or this check proves nothing. In Compose, try each crop preset and press "Use image". The thumbnail in the media list is the processed file served by J-Post (the editor's preview shows the original): it must be upright and show the cropped area. Right-click the thumbnail, save it, and run `exiftool` on that file: no GPS fields, at most 976 KB, long side at most 2048 px. Then publish to Bluesky and check the post is upright. Bluesky strips metadata itself, so check the saved thumbnail, not the published image, for GPS.
+3. **Video in the composer.**
+   - Use a phone video recorded with location on; `exiftool -ee -GPS* -Location* <source>` must show a location. Add it, choose "Square (1:1)", set "Trim start (seconds)" and "Trim end (seconds)", press "Use video". The progress line counts up; "Cancel" stops it and leaves the editor open. Press "Use video" again.
    - Publish to Bluesky and Mastodon together. Each shows "Processing" on the Queue page, then "Published". Open both posts: the video plays, is square, has the trimmed length, and has its alt text.
-   - Add an iPhone HEVC `.mov` unedited. Crop and trim are disabled with a note in most browsers; "Use video" still uploads it, and both networks play it.
-4. **Live script.** It now publishes text, an image and a video, then deletes all three through J-Post (`KEEP_POSTS=1` keeps them):
+   - Save the attached video (right-click, Save video as) and run `exiftool -ee -GPS* -Location* <file>`: it must print nothing. Repeat with the same video attached unedited (it is only rewrapped): again nothing.
+   - Add an iPhone HEVC `.mov` recorded at 1080p and under 95 MB, unedited. Where the browser cannot decode HEVC, the editor says "This browser cannot decode this video's format, so it cannot crop or trim it. You can still post it unedited." and disables crop and trim; where it can (hardware HEVC in Chrome or Edge), they work. "Use video" uploads it, and both networks play it. A 4K `.mov` in a browser without HEVC decoding must show "This browser cannot convert this video's format…".
+4. **Live script.** It publishes text, an image and a video, then deletes all three through J-Post (`KEEP_POSTS=1` keeps them):
 
    ```sh
    JPOST_API_KEY=jp_... BLUESKY_HANDLE=<handle> BLUESKY_APP_PASSWORD=<app password> bun run live bluesky
    JPOST_API_KEY=jp_... bun run live mastodon
    ```
 
-   Expect every publication `published` and every deletion `deleted`, and the posts gone from both networks. If the Bluesky video fails, the receipt in `e2e/results/live/` holds the network's message; record it.
-5. **Deleting from the UI.** Publish a post, then press "Delete from Bluesky" on the Queue page and confirm. It shows "Deleting…", then "Deleted from Bluesky", and the post is gone on Bluesky.
-6. **Old drafts.** A draft whose image was uploaded before this round and is over a network's limit (976 KB for Bluesky) is refused when scheduled. Attach the image again through the composer.
+   Expect every publication `published` and every deletion `deleted`, and the posts gone from both networks. If the Bluesky video fails, the receipt in `e2e/results/live/` holds the network's message; record it. The script uploads the same clip every run, so from the second run on Bluesky may answer with the video it already processed and skip the "Processing" state; item 3 covers that state.
+5. **Deleting from the UI.** Publish a post to Bluesky, open History, press "Delete from Bluesky", then "Delete". It shows "Deleting from Bluesky…", then "Deleted from Bluesky", the "View post" link goes away, and the post is gone on Bluesky. On the Queue page the post leaves "Published in the last hour" as soon as deletion starts.
+6. **MCP deletion.** In the Claude Code session from 3.4, call `delete_publication` on a published post and follow it with `get_publication` until `deletion` is `deleted`. The post is gone on the network.
+7. **Old drafts.** A draft whose image was uploaded before this round and is over a network's limit (976 KB for Bluesky) is refused when scheduled. Attach the image again through the composer.
 
 ### R3. Deploy and production checks
 
 Deploy from the machine that holds the Alchemy state, as in 4.4. Build the web app first, or the old composer ships: `bun run --cwd apps/web build && bun run --cwd infra/alchemy deploy --yes` (reads `.env.prod`). The stack's resources are unchanged in this round, so the plan should show only the Worker and the D1 migrations updating, with no creates. If it shows a create, stop: the state is missing.
 
+The Worker now builds Better Auth's context during startup (`await auth.$context` in `apps/worker/src/caller.ts`). Cloudflare checks startup when the script is uploaded, and local runs do not enforce that limit. If the upload is refused with a startup error (for example "Script startup exceeded CPU time limit"), stop and record it.
+
 Then, against `APP_URL`:
 
-1. Repeat R2 items 1, 3 and 4 (`JPOST_URL=<APP_URL>` for the live script).
-2. In Workers Logs, record `$workers.cpuTimeMs` and `$workers.outcome` for each of these. Earlier numbers are in `docs/handoff.md`:
+1. **Migrations.** In the D1 console for the production database, run `SELECT * FROM __alchemy_migrations` (expect 0005 and 0006), then `SELECT kind, count(*) FROM media_asset GROUP BY kind` (round 1 rows are all `image`). Open a round 1 post that has an image: the composer loads its thumbnail and alt text. In History, delete the round 1 test posts with "Delete from <network>"; that checks deletion of rows published before 0005.
+2. **Real-account checks.** Repeat R2 items 1, 3, 4 and 7, with `JPOST_URL=<APP_URL>` for the live script. For item 3 use a video Bluesky has not seen before (a new clip, or a different trim): its Bluesky publication must show "Processing" before "Published", which is the only way the job polling runs.
+3. **Round 1 uploads.** Before this round the Worker sent its own JPEG copies of images; now the stored file goes out as uploaded. A round 1 upload is the original file, with its metadata. Do not reschedule round 1 posts whose images came from a phone; attach those images again through the composer instead.
+4. **Phones and Safari.** On an iPhone in Safari, and on an Android phone in Chrome if available: pick a video from the photo library, crop and trim it, press "Use video", and publish it. The tab must not reload or crash, and the attached video must play and seek. Also pick a photo and check the thumbnail is upright.
+5. **Byte ranges from real R2.** Take a video's id from the address of the attached video in the composer (`/v1/media/<id>/file`). Run `curl -s -D - -o /dev/null -H "authorization: Bearer jp_..." -H "range: bytes=0-1" <APP_URL>/v1/media/<id>/file`: expect `206`, `content-range: bytes 0-1/<bytes>` and `content-length: 2`. Repeat with `range: bytes=-100`.
+6. **A large video.** Publish one video of 60–95 MB (a long phone clip with only "Square (1:1)" crop) to Bluesky and Mastodon together. Both posts play. This tests the 100 MB request limit, the 55 s provider upload timeout and the 128 MB memory limit while streaming.
+7. **CPU.** In Workers Logs, record `$workers.cpuTimeMs`, wall time and `$workers.outcome` for each of these. Earlier numbers are in `docs/handoff.md`:
    - the first `/v1` request on a fresh isolate (Better Auth's setup now runs at startup);
-   - `POST /v1/media` for a video (streams into R2; expect a few ms);
-   - `GET /v1/media/:id/file` for a whole video (a native pipe; expect a few ms);
+   - `POST /v1/media` for an image (handed to the Images binding as one chunk) and for the large video (streams into R2; expect a few ms);
+   - `GET /v1/media/:id/file` for a whole video and for a 206 range (a native pipe; expect a few ms);
    - `POST /v1/posts/:id/schedule` with images (no server resizing any more);
-   - queue invocations publishing text, images and video, and the Bluesky video job checks.
-3. Note any `exceededCpu` outcome or 1102 error.
+   - queue invocations publishing text, images and the large video, the Bluesky video job checks, the Mastodon media checks (every 10 s for up to 30 minutes), and the deletions;
+   - `POST /v1/publications/:id/delete` and `POST /api/auth/change-password`.
+8. **Limits.** Note any `exceededCpu` outcome or 1102 error. After the video tests, record the day's queue operations on the Queues dashboard (the Free plan allows 10,000).
 
 ### R4. Report
 
@@ -68,16 +80,24 @@ Add these rows to the table in section 5:
 
 | Check | Local | Production | Notes |
 |---|---|---|---|
+| Startup accepted (`await auth.$context`) | n/a | | |
+| Migrations 0005 and 0006 applied; round 1 posts open | n/a | | |
 | Password change signs out other devices | | | |
 | Phone photo upright, under 976 KB, no GPS | | | |
-| Video trim and crop in Chrome / Safari / Firefox | | | |
-| Bluesky video publishes and plays | | | |
+| Video trim and crop: Chrome, Firefox | | n/a | |
+| Video trim and crop: Safari, iPhone, Android | n/a | | |
+| Video location stripped, edited and unedited | | | |
+| Bluesky video: Processing, then Published, plays | | | |
 | Mastodon video publishes and plays | | | |
 | HEVC `.mov` posts unedited | | | |
+| Byte ranges (206) from real R2; Safari seeks | n/a | | |
+| 60–95 MB video publishes to both networks | n/a | | |
 | Live script: text, image, video published and deleted | | | |
 | Delete from the UI removes the post | | | |
-| Migrations 0005 and 0006 apply in production | n/a | | |
-| CPU: video upload, video file, schedule, queue, first request | n/a | | |
+| MCP `delete_publication` | | | |
+| Old images over a network's limit are refused | | | |
+| CPU: first request, uploads, file, schedule, queue, delete | n/a | | |
+| Queue operations for the day | n/a | | |
 
 ## What round 1 verified, and what it covered
 
