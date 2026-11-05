@@ -106,7 +106,7 @@ const convert = async (file: Blob, plan: Plan, onProgress: (fraction: number) =>
         : {
             trim: plan.edits.trim,
             copy: false,
-            video: { ...plan.size, fit: "contain", crop: plan.edits.crop, ...(plan.frameRate ? { frameRate: plan.frameRate } : {}), codec: "avc", quality: new Quality({ bitrate: plan.videoBps }) },
+            video: { ...plan.size, fit: "fill", crop: plan.edits.crop, ...(plan.frameRate ? { frameRate: plan.frameRate } : {}), codec: "avc", quality: new Quality({ bitrate: plan.videoBps }) },
             audio: { codec: "aac", quality: new Quality({ bitrate: AUDIO_BPS }) },
           }),
     })
@@ -144,11 +144,8 @@ export const prepareVideo = async (
   signal: AbortSignal,
 ): Promise<PreparedVideo> => {
   const source = await probeVideo(file)
-  const fits =
-    VIDEO_MIME_TYPES.has(file.type) &&
-    Math.max(source.width, source.height) <= VIDEO_TARGET.maxSide &&
-    Math.min(source.width, source.height) <= VIDEO_TARGET.maxShortSide &&
-    file.size <= VIDEO_TARGET.maxBytes
+  // The networks take an unedited file this size as it is, and a remux works even when this browser cannot decode it (HEVC in Firefox).
+  const fits = VIDEO_MIME_TYPES.has(file.type) && Math.max(source.width, source.height) <= VIDEO_TARGET.maxSide && file.size <= VIDEO_TARGET.maxBytes
   let frameRate: number | undefined
   if (!fits || edits.trim || edits.crop || edits.frameRate === "30") {
     const rateInput = await open(file)

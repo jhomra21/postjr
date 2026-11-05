@@ -121,7 +121,6 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
             })
           }
           controller.signal.throwIfAborted()
-          setStatus("J-Post was in the background, so processing started again.")
         }
       }
     } catch (e) {

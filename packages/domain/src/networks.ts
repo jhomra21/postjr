@@ -62,7 +62,8 @@ export interface NetworkRules {
 export const IMAGE_TARGET = { maxSide: 2048, maxBytes: 976 * 1024, mime: "image/jpeg" } as const
 
 /**
- * The composer's video output: H.264 and AAC in MP4, long side capped.
+ * The composer's video output: H.264 and AAC in MP4, within maxSide on the
+ * long side and maxShortSide on the short side (what the networks display).
  * maxBytes keeps one upload under the Workers Free request body limit (100 MB),
  * so it is also the largest video the API accepts.
  */
