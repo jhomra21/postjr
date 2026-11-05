@@ -717,7 +717,7 @@ Exit: all five done criteria hold.
 
 ## Risks and upgrade triggers
 
-- `alchemy dev` 2.0.0-beta.85 leaves its `workerd` runtime running when stopped, and `workerd` sits in its own process group. `e2e/start-worker.sh` stops the whole process tree; stop a manual `bun run dev` with Ctrl+C and check for a leftover `workerd` if a port stays busy. Re-check on each Alchemy upgrade.
+- `alchemy dev` 2.0.0-beta.85 leaves its `workerd` runtime running when stopped, and `workerd` sits in its own process group. `e2e/start-worker.ts` stops the whole process tree; stop a manual `bun run dev` with Ctrl+C and check for a leftover `workerd` if a port stays busy. Re-check on each Alchemy upgrade.
 - The batch size of 4 and the 10 ms Free-plan CPU budget are estimates. After the first deploy, read `cpuTime` and subrequest counts in Workers observability and lower the batch size if invocations exceed limits.
 
 - Solid 2 is at RC 18 and the router at `2.0.0-next.42`. Pin both. Upgrade when Solid 2.0.0 ships, in its own PR, after the e2e suite passes.

@@ -32,7 +32,7 @@ export default defineConfig({
       stdout: "pipe",
     },
     {
-      command: `bun run --cwd ../apps/web build && ./start-worker.sh .state ${WORKER_PORT}`,
+      command: `bun run --cwd ../apps/web build && bun start-worker.ts .state ${WORKER_PORT}`,
       url: `http://localhost:${WORKER_PORT}/v1/health`,
       reuseExistingServer: false,
       timeout: 180_000,

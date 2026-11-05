@@ -1,7 +1,8 @@
 import { type APIRequestContext, expect, test } from "@playwright/test"
-import { type ChildProcess, execFileSync, spawn } from "node:child_process"
+import { type ChildProcess, spawn } from "node:child_process"
 import { rmSync } from "node:fs"
 import { connectFake, createPost, fake, fakePosts, OWNER, publication, schedule, SIGNED_OUT, stackReady, startsLogged, tick, unique, untilState } from "../support.ts"
+import { killProcessTree } from "../process-tree.ts"
 
 const PORT = 8791
 const BASE = `http://localhost:${PORT}`
@@ -10,37 +11,21 @@ const BASE = `http://localhost:${PORT}`
 const start = async (keep: boolean) => {
   const before = keep ? startsLogged(".state-restart") : 0
   if (!keep) rmSync(`${import.meta.dirname}/../.state-restart`, { recursive: true, force: true })
-  const child = spawn("./start-worker.sh", [".state-restart", String(PORT), ...(keep ? ["keep"] : [])], {
+  const child = spawn("bun", ["start-worker.ts", ".state-restart", String(PORT), ...(keep ? ["keep"] : [])], {
     cwd: `${import.meta.dirname}/..`,
     // Its own stage, so its local queue is not shared with the main e2e instance.
     // A long provider timeout, so the kill always lands while the request is open.
     env: { ...process.env, STAGE: "e2e-restart", FAKE_PROVIDER_TIMEOUT_MS: "60000" },
     detached: true,
+    windowsHide: true,
     stdio: "ignore",
   })
   await stackReady(".state-restart", before + 1)
   return child
 }
-/** Every process under `pid`, deepest first. workerd runs in its own process group, so a group kill misses it. */
-const tree = (pid: number): Array<number> => {
-  const children = (() => {
-    try {
-      return execFileSync("pgrep", ["-P", String(pid)], { encoding: "utf8" }).split("\n").filter(Boolean).map(Number)
-    } catch {
-      return []
-    }
-  })()
-  return [...children.flatMap(tree), pid]
-}
 /** Simulates a crash: SIGKILL for the instance and everything it started. */
 const kill = (child: ChildProcess) => {
-  for (const pid of tree(child.pid!)) {
-    try {
-      process.kill(pid, "SIGKILL")
-    } catch {
-      // Already gone.
-    }
-  }
+  if (child.pid) killProcessTree(child.pid)
 }
 
 test("an attempt cut off by a restart is reconciled, then published once", async ({ playwright, request }) => {

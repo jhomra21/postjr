@@ -1,0 +1,79 @@
+import { spawn } from "node:child_process"
+import { randomBytes } from "node:crypto"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, createWriteStream } from "node:fs"
+import { createRequire } from "node:module"
+import { resolve } from "node:path"
+import { stopProcessTree } from "./process-tree.ts"
+
+const here = import.meta.dirname
+const root = resolve(here, "..")
+const [stateArg, port, mode] = Bun.argv.slice(2)
+
+if (!stateArg || !port) throw new Error("Usage: bun start-worker.ts <state-dir> <port> [keep]")
+
+const state = resolve(here, stateArg)
+if (mode !== "keep") rmSync(state, { recursive: true, force: true })
+mkdirSync(state, { recursive: true })
+
+const masterKey = resolve(state, ".master-key")
+if (!existsSync(masterKey)) writeFileSync(masterKey, randomBytes(32).toString("base64"))
+
+const emptyEnv = resolve(state, ".empty-env")
+writeFileSync(emptyEnv, "")
+
+const require = createRequire(resolve(root, "infra/alchemy/package.json"))
+let cli = resolve(root, "infra/alchemy/node_modules/alchemy/bin/cli.js")
+if (!existsSync(cli)) cli = require.resolve("alchemy/bin/cli.js")
+
+const log = createWriteStream(resolve(state, "dev.log"), { flags: "a" })
+const forward = (chunk: Buffer) => {
+  process.stdout.write(chunk)
+  log.write(chunk)
+}
+const child = spawn("bun", [
+  cli,
+  "dev",
+  "--no-input",
+  "--env-file",
+  emptyEnv,
+  "--stage",
+  process.env.STAGE ?? "e2e",
+  resolve(root, "infra/alchemy/alchemy.run.ts"),
+], {
+  cwd: state,
+  env: {
+    ...process.env,
+    NO_COLOR: "1",
+    FORCE_COLOR: "0",
+    DEV_PORT: port,
+    APP_URL: `http://localhost:${port}`,
+    BETTER_AUTH_SECRET: "e2e-only-secret-not-for-production-use",
+    J_POST_MASTER_KEY: readFileSync(masterKey, "utf8").trim(),
+    FAKE_PROVIDER_URL: process.env.FAKE_PROVIDER_URL ?? "http://127.0.0.1:4311",
+    FAKE_PROVIDER_TIMEOUT_MS: process.env.FAKE_PROVIDER_TIMEOUT_MS ?? "6000",
+  },
+  windowsHide: true,
+  stdio: ["ignore", "pipe", "pipe"],
+})
+
+child.stdout?.on("data", forward)
+child.stderr?.on("data", forward)
+
+let stopping = false
+const stop = async () => {
+  if (stopping) return
+  stopping = true
+  if (child.pid) await stopProcessTree(child.pid)
+  log.end()
+  process.exitCode = 0
+}
+
+process.on("SIGTERM", stop)
+process.on("SIGINT", stop)
+if (process.platform !== "win32") process.on("SIGHUP", stop)
+child.on("exit", (code) => {
+  if (!stopping) {
+    log.end()
+    process.exitCode = code ?? 1
+  }
+})
