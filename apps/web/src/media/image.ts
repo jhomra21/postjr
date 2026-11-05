@@ -1,5 +1,5 @@
 import { IMAGE_TARGET } from "@j-post/domain/networks"
-import { BlobSource, BlobTarget, Conversion, Input, JpegOutputFormat, Output, Quality } from "@j-post/image"
+import { encodeJpeg } from "@j-post/image"
 import { stripImageLocation } from "@j-post/image/metadata"
 import type { CropRect } from "./crop.ts"
 
@@ -14,11 +14,11 @@ const QUALITIES = [0.9, 0.82, 0.74, 0.66, 0.58, 0.5]
 
 /** Display size after EXIF orientation. */
 export const probeImage = async (file: Blob): Promise<{ width: number; height: number }> => {
-  const input = new Input({ source: new BlobSource(file) })
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" })
   try {
-    return { width: await input.getDisplayWidth(), height: await input.getDisplayHeight() }
+    return { width: bitmap.width, height: bitmap.height }
   } finally {
-    input.dispose()
+    bitmap.close()
   }
 }
 
@@ -30,9 +30,9 @@ export const probeImage = async (file: Blob): Promise<{ width: number; height: n
  * lose its animation. Its XMP application metadata is stripped without decoding.
  */
 export const prepareImage = async (file: Blob, crop: CropRect | null): Promise<PreparedImage> => {
-  const input = new Input({ source: new BlobSource(file) })
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" })
   try {
-    const [width, height] = [await input.getDisplayWidth(), await input.getDisplayHeight()]
+    const { width, height } = bitmap
     const fits = Math.max(width, height) <= IMAGE_TARGET.maxSide && file.size <= IMAGE_TARGET.maxBytes
     if (fits && !crop && file.type === "image/gif") {
       const bytes = stripImageLocation(new Uint8Array(await file.arrayBuffer()), file.type)
@@ -43,18 +43,12 @@ export const prepareImage = async (file: Blob, crop: CropRect | null): Promise<P
         `J-Post cannot crop or resize GIFs without losing the animation. Use a GIF up to ${IMAGE_TARGET.maxSide} px and ${IMAGE_TARGET.maxBytes / 1024} KB, uncropped.`,
       )
     }
-    const area = crop ?? { width, height }
-    const side = area.width >= area.height ? "width" : "height"
-    const size = { [side]: Math.min(area[side], IMAGE_TARGET.maxSide) }
     for (const quality of QUALITIES) {
-      const output = new Output({ format: new JpegOutputFormat(), target: new BlobTarget() })
-      const conversion = await Conversion.init({ input, output, image: { ...(crop ? { crop } : {}), ...size, quality: new Quality(quality) } })
-      await conversion.execute()
-      const blob = output.target.blob!
-      if (blob.size <= IMAGE_TARGET.maxBytes) return { blob, width: conversion.width, height: conversion.height }
+      const output = await encodeJpeg(bitmap, { crop, maxSide: IMAGE_TARGET.maxSide, quality })
+      if (output.blob.size <= IMAGE_TARGET.maxBytes) return output
     }
     throw new Error(`This image stays over ${IMAGE_TARGET.maxBytes / 1024} KB even at low quality. Crop it or use a simpler image.`)
   } finally {
-    input.dispose()
+    bitmap.close()
   }
 }

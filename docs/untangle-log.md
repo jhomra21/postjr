@@ -50,7 +50,10 @@ Co-change evidence:
     conditional call.
   - Surplus: post hydration, due-time grouping and queue day grouping rebuild
     arrays on every insertion. The cost is quadratic for one large group.
-- [ ] Replace the unused still-image framework with a JPEG encoder over an
+  - Typecheck rejected Map.groupBy in the browser's ES2023 library target.
+    Kept that target and used a local Map with push instead. Worker grouping
+    uses Map.groupBy, already used by the original queue consumer.
+- [x] Replace the unused still-image framework with a JPEG encoder over an
   already-decoded bitmap. Keep size limits, orientation, crop, quality sequence,
   white transparency backdrop and GIF behavior unchanged.
   - Surplus: BlobSource, Input, Output, BlobTarget, OutputFormat and Quality
@@ -61,6 +64,8 @@ Co-change evidence:
 - [ ] Share the video metadata inspection policy between the sanitizer and R2
   scanner. Keep bounded range reads and the sole documented strip copy.
   - Hidden link: both modules carry a 16 MiB bound and a metadata-box list.
+  - Surplus: the streaming sanitizer accepts an override for that bound, but
+    no caller overrides it. Use the shared policy rather than an extension point.
   - Bug exposed by that link: the R2 preflight list omits top-level `©xyz` and
     `loci`, though the sanitizer handles them. A video with only those location
     boxes skips sanitization. Reproduce through the real upload/file API before
@@ -132,8 +137,32 @@ This inventory was made before changes. Recheck it after each pass.
 - Baseline typecheck passed. The unchanged e2e suite passed all 76 tests in 7.1m.
   Publication extraction also passed typecheck. Only the consumer's import
   changed, not its lease, attempt, provider-call or transition logic.
+- Notification ownership and checked-media planning each passed typecheck.
+  The full suite passed all 76 tests in 7.1m after those three commits.
+- Image conversion now returns a Blob and dimensions directly. Typecheck passed.
+  The Safari WebP constraint comment stays beside the JPEG encoder. Temporary
+  decoded frames close before encoding, and source bitmaps close in the caller.
 - Tests review also found that async disconnect uses a seven-second observation
   window. Keep it: the assertion is that a later queued check does not publish,
   not merely that the immediate API response says failed.
 - No test is disabled. No entire test is tautological; remove the fixture
   self-comparison, not its useful privacy end-to-end scenario.
+
+## Whole-codebase re-scan, pass 1
+
+The signature/import re-scan confirms the consumer now reads publications without
+loading post editing or scheduling. The graph has 82 files, 315 import edges and
+186 local/workspace edges at this checkpoint. The extra edges are the explicit
+publication owner, not a cycle. No runtime cycle was introduced.
+
+Reviewed the remaining boundary cases against their callers. Kept per-network
+rate-limit parsing, optional refresh/resume, snapshot compatibility, all lease
+and reconciliation rules, and R2 range/header handling. A generic provider or
+repository layer would hide protocol differences without reducing callers.
+REST and MCP list filters intentionally differ, so they retain their own query
+construction over the shared publication SELECT and mapper.
+
+Browser mutation invalidation and live-event invalidation overlap but represent
+different operations: live events also refresh channels. Keep the short lists
+local rather than create a cache framework. UI action helpers also differ in
+return/error semantics and do not justify a shared hook.
