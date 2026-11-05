@@ -41,7 +41,7 @@ These came from the questions asked before planning. They are fixed for v1 unles
 | Topic | Decision |
 |---|---|
 | Users | Open sign-up, with one private workspace per account. |
-| Sign-in | Better Auth with email and password, GitHub, and Google. |
+| Sign-in | Better Auth with browser-derived password keys, passkeys, GitHub, and Google. |
 | Database | Cloudflare D1 for everything, including auth tables and the publish queue state. |
 | Hosting | Local through `alchemy dev`, and Cloudflare Workers on `workers.dev` on the Free plan. No custom domain yet. |
 | Publisher | Worker-native. A Cron Trigger claims due rows in D1 every minute and sends them to a Cloudflare Queue. The queue consumer publishes channels concurrently, and each publication settles on its own. |
@@ -120,7 +120,7 @@ Install every package by exact version with `bunfig.toml` set to `[install] exac
 | tailwindcss, @tailwindcss/vite | 4.3.4 | Custom classes use `@utility` |
 | effect | 4.1.2 | HttpApi at `effect/http-api`, HTTP at `effect/http`; Alchemy beta.85 needs 4.1 or later |
 | alchemy, @alchemy.run/cloudflare | 2.0.0-beta.85 | `latest` tag; read CHANGELOG before any bump |
-| better-auth, auth | 1.7.17 | Keep both equal; `auth` is the schema generator |
+| better-auth, auth, @better-auth/passkey | 1.7.17 | Keep all equal; `auth` is the schema generator |
 | @cloudflare/workers-types | 5.20261104.1 | |
 | ulid | 3.0.2 | Sortable text ids |
 | @playwright/test | 1.64.1 | Runs on Node 22.12 or newer |
@@ -156,13 +156,13 @@ Static assets are configured with `not_found_handling: "single-page-application"
 | Images | `IMAGES` | Image inspection and resizing |
 | Cron Trigger | none | `* * * * *` |
 
-v1 targets the Workers Free plan. Its limit is 10 ms of CPU per invocation; time spent waiting on the network, D1, R2 or the Images binding does not count. Password sign-in is the exception: Better Auth's native scrypt took 112–121 ms of CPU on the first deploy, and no hash of recommended strength fits in 10 ms (Workers caps PBKDF2 at 100,000 iterations, about 23 ms). Cloudflare lets occasional overruns through. J-Post keeps scrypt and offers GitHub and Google sign-in, which use little CPU. Open registration may require a paid Workers plan as password traffic grows.
+v1 targets the Workers Free plan. Its limit is 10 ms of CPU per invocation; time spent waiting on the network, D1, R2 or the Images binding does not count. Better Auth's scrypt took 112–121 ms of CPU on the first deploy. Password sign-in now runs PBKDF2 in the browser and only a keyed HMAC in the Worker. Passkeys avoid password hashing. Both remove the slow server hash, but their total production CPU cost still needs measuring after deployment. Do not assume they fit the Free plan until Workers observability confirms it.
 
 ### Data model
 
 All ids are ULIDs stored as text. All times are integer milliseconds since the Unix epoch in UTC. Booleans are integers. JSON columns hold JSON text. Every application table carries `workspace_id`.
 
-Better Auth owns `user`, `session`, `account`, `verification` and `rateLimit`. Because Better Auth already uses the name `account`, J-Post calls a connected social account a channel.
+Better Auth owns `user`, `session`, `account`, `verification`, `rateLimit` and `passkey`. Migration `0004_passkey.sql` adds the passkey plugin's table and indexes without changing applied migrations. Because Better Auth already uses the name `account`, J-Post calls a connected social account a channel.
 
 ```sql
 -- 0002_core.sql (0001 is the generated Better Auth schema)
@@ -416,6 +416,11 @@ The stored value is `version (1 byte) | key id (4 bytes) | IV (12 bytes) | ciphe
 Better Auth runs with `database: env.DB`. It detects the D1 binding and uses its built-in D1 dialect with transactions off. No adapter package is needed. Configuration:
 
 - `baseURL` and `secret` from Worker vars and secrets.
+- Password clients use `packages/domain/src/password.ts`. The key is unpadded base64url of 256-bit PBKDF2-HMAC-SHA256 with 600,000 iterations. The password is UTF-8 after NFKC normalization. The salt is SHA-256 of UTF-8 `j-post/password/v1\u0000${origin}\u0000${email.trim().toLowerCase()}`. The separators are NUL bytes. The browser uses `location.origin`, which must equal `APP_URL`. The public, deterministic salt separates users and instances without a lookup or account-enumeration endpoint.
+- The Worker accepts only 43-character base64url password keys. It stores `jp1$` plus unpadded base64url HMAC-SHA256 of the UTF-8 key. The HMAC key comes from HKDF-SHA256 of UTF-8 `BETTER_AUTH_SECRET`, with an empty salt and info `j-post password pepper v1`. It is imported lazily once per auth instance and reused for the isolate. Workerd's `crypto.subtle.timingSafeEqual` compares hashes. Other hash versions fail verification. There are no legacy production password accounts to migrate.
+- A derived key is a replayable password equivalent. Keep HTTPS, session protections and rate limits; never log or store it in the browser. A database-only leak cannot check guesses without the pepper. A leak of both the database and pepper still requires PBKDF2 per password guess. A compromised browser or server can capture a usable key, and this design does not prevent phishing. The server cannot enforce raw-password strength, so the form keeps its eight-character minimum. Changing `APP_URL` or `BETTER_AUTH_SECRET` invalidates password sign-in; preserve both or plan account recovery first.
+- Malformed sign-up keys return 400 `PASSWORD_KEY_REQUIRED`. A before hook makes malformed sign-ins return the normal 401 `INVALID_EMAIL_OR_PASSWORD`, including missing accounts. The hash callback also throws a readable `APIError` on malformed input. Verification returns false for malformed keys or old hashes. Better Auth 1.7.17 calls `password.hash` before user creation in `src/api/routes/sign-up.ts`; `src/api/routes/sign-in.ts` calls `hash` for missing accounts and maps a false `verify` result to 401. These are the installed package's `dist/api/routes/sign-up.mjs` and `sign-in.mjs`.
+- The official `@better-auth/passkey` 1.7.17 plugin uses `rpID: new URL(APP_URL).hostname`, `rpName: "J-Post"` and `origin: APP_URL`. Signed-in users add, list and delete passkeys in Settings. Sign-in has a separate passkey button. Registration requires a fresh session by the plugin's default. Passkeys are tied to the hostname; use `localhost`, not `127.0.0.1`, for local testing.
 - Email and password, GitHub and Google all allow sign-up. Account linking trusts GitHub and Google and keeps Better Auth's default requirement that the existing local email be verified. This prevents account pre-hijacking through password sign-up. J-Post sends no verification mail, so social sign-in to an unverified password account is refused with `account_not_linked`, shown on the sign-in page.
 - `rateLimit: { enabled: true, storage: "database" }`, with the client IP read from `cf-connecting-ip`.
 - `advanced.database.validateSchema: false`, to avoid a known hang in Workers isolates (Better Auth issues 11651 and 10315). Upgrade and drop the setting once fixes ship.
@@ -492,12 +497,12 @@ Routes:
 
 | Route | Screen |
 |---|---|
-| `/sign-in` | Email and password form, GitHub and Google buttons. First visit shows "Create owner account". |
+| `/sign-in` | Email and password form, passkey sign-in, GitHub and Google buttons, and account registration. |
 | `/` | Queue: upcoming publications grouped by day, then "Needs review" and "Failed" sections |
 | `/compose`, `/posts/:id` | Composer |
 | `/history` | Published, failed and cancelled publications with filters and links |
 | `/channels` | Connected channels, connect buttons, health status, reconnect |
-| `/settings` | API keys, account, sign out |
+| `/settings` | API keys, account, passkeys, sign out |
 
 The composer has one shared text area and a row of channel chips. Each selected channel shows a live counter computed by the domain package's counting function for that network, and turns red when over the limit. "Customize" on a channel copies the shared text into an override for that channel only; "Reset" removes the override. Image thumbnails sit under the text with alt text fields. A preview per channel shows the text as that network will display it, including link and mention highlighting for Bluesky facets and the Instagram crop. The schedule control is `<input type="datetime-local">` in the browser's time zone with a "Post now" option. The server stores UTC.
 

@@ -1,11 +1,15 @@
 import { type APIRequestContext, expect, test } from "@playwright/test"
 import { existsSync, readFileSync } from "node:fs"
+import { derivePasswordKey } from "../packages/domain/src/password.ts"
 
 const FAKE = "http://127.0.0.1:4311"
 /** Overrides the config's saved owner session for contexts that must be signed out. */
 export const SIGNED_OUT = { cookies: [], origins: [] }
 
 export const OWNER = { email: "owner@example.com", password: "correct horse battery staple", name: "Owner" }
+export const passwordAccount = async (account: typeof OWNER, origin: string) => ({
+  ...account, password: await derivePasswordKey(account.password, account.email, origin),
+})
 const MINUTE = 60_000
 
 type PublishMode = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"

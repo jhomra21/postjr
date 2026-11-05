@@ -1,7 +1,8 @@
 import { createAuthClient } from "better-auth/client"
+import { passkeyClient } from "@better-auth/passkey/client"
 import { createSignal, onCleanup } from "solid-js"
 
-export const authClient = createAuthClient()
+export const authClient = createAuthClient({ plugins: [passkeyClient()] })
 
 type SessionState = ReturnType<typeof authClient.useSession.get>
 

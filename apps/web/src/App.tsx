@@ -64,8 +64,11 @@ const SignedIn = (props: { children?: JSX.Element }) => {
 
 export const App = (props: { children?: JSX.Element }) => {
   const session = useSession()
+  // Passkey attempts refetch even a signed-out session. Keep the form and its
+  // errors mounted after the initial load instead of resetting them on refetch.
+  const ready = createMemo((loaded = false) => loaded || !session().isPending)
   return (
-    <Show when={!session().isPending} fallback={<p class="p-8 text-sm text-stone-500">Loading…</p>}>
+    <Show when={ready()} fallback={<p class="p-8 text-sm text-stone-500">Loading…</p>}>
       <Show when={session().data} fallback={<Loading><SignIn /></Loading>}>
         <SignedIn>{props.children}</SignedIn>
       </Show>

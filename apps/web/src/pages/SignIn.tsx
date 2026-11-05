@@ -1,4 +1,5 @@
 import { createMemo, createSignal, Show } from "solid-js"
+import { derivePasswordKey } from "@j-post/domain/password"
 import { getHealth } from "../api.ts"
 import { authClient } from "../session.ts"
 
@@ -21,16 +22,33 @@ export const SignIn = () => {
   const submit = async (event: SubmitEvent) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget as HTMLFormElement)
-    const email = String(form.get("email"))
-    const password = String(form.get("password"))
+    const email = String(form.get("email")).trim().toLowerCase()
     setBusy(true)
     setError(null)
-    const result =
-      mode() === "sign-in"
+    try {
+      const password = await derivePasswordKey(String(form.get("password")), email, location.origin)
+      const result = mode() === "sign-in"
         ? await authClient.signIn.email({ email, password })
         : await authClient.signUp.email({ email, password, name: String(form.get("name") || email) })
-    setBusy(false)
-    if (result.error) setError(result.error.message ?? "That did not work.")
+      if (result.error) setError(result.error.message ?? "That did not work.")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That did not work.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const signInPasskey = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await authClient.signIn.passkey()
+      if (result.error) setError(result.error.message ?? "Passkey sign-in did not finish.")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Passkey sign-in did not finish.")
+    } finally {
+      setBusy(false)
+    }
   }
 
   const social = (provider: "github" | "google") => authClient.signIn.social({ provider, callbackURL: "/" })
@@ -64,8 +82,11 @@ export const SignIn = () => {
         </div>
         <Show when={error()}>{(message) => <p class="text-sm text-red-700" role="alert">{message()}</p>}</Show>
         <button class="btn-primary w-full" type="submit" disabled={busy()}>
-          {mode() === "sign-in" ? "Sign in" : "Create an account"}
+          {busy() ? "Please wait…" : mode() === "sign-in" ? "Sign in" : "Create an account"}
         </button>
+        <Show when={mode() === "sign-in"}>
+          <button class="btn-secondary w-full" type="button" disabled={busy()} onClick={signInPasskey}>Sign in with a passkey</button>
+        </Show>
         <Show when={health().signIn.github || health().signIn.google}>
           <div class="flex gap-2">
             <Show when={health().signIn.github}>
@@ -80,6 +101,7 @@ export const SignIn = () => {
       <button
         class="mt-4 text-sm text-stone-600 underline"
         type="button"
+        disabled={busy()}
         onClick={() => {
           setError(null)
           setMode(mode() === "sign-in" ? "sign-up" : "sign-in")

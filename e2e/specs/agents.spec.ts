@@ -6,7 +6,7 @@ test("an API key works from a client with no session, until it is revoked", asyn
   const handle = unique("key")
   const channel = await connectFake(request, handle)
   await page.goto("/settings")
-  await page.getByLabel("Key name").fill("e2e script")
+  await page.getByLabel("Key name", { exact: true }).fill("e2e script")
   await page.getByRole("button", { name: "Create key" }).click()
   const key = (await page.getByTestId("new-api-key").textContent())!.trim()
   expect(key).toMatch(/^jp_/)

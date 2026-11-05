@@ -11,6 +11,7 @@
     "@solidjs/router": "catalog:",
     "@solidjs/web": "catalog:",
     "better-auth": "catalog:",
+    "@better-auth/passkey": "catalog:",
     "effect": "catalog:",
     "solid-js": "catalog:"
   },

@@ -6,6 +6,7 @@
     "@j-post/domain": "workspace:*",
     "@j-post/providers": "workspace:*",
     "better-auth": "catalog:",
+    "@better-auth/passkey": "catalog:",
     "effect": "catalog:",
     "ulid": "catalog:",
     "agents": "catalog:",

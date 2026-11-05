@@ -1,6 +1,10 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth"
+import { APIError, createAuthMiddleware } from "better-auth/api"
+import { passkey } from "@better-auth/passkey"
+import { isPasswordKey } from "@j-post/domain/password"
 import { ulid } from "ulid"
 import type { Env } from "./env.ts"
+import { invalidPasswordKey, passwordHasher } from "./password.ts"
 
 type Secrets = Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET" | "GITHUB_CLIENT_ID" | "GITHUB_CLIENT_SECRET" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET">
 
@@ -15,7 +19,20 @@ export const authOptions = (env: Secrets) =>
   ({
     baseURL: env.APP_URL,
     secret: env.BETTER_AUTH_SECRET,
-    emailAndPassword: { enabled: true },
+    emailAndPassword: { enabled: true, minPasswordLength: 43, maxPasswordLength: 43, password: passwordHasher(env.BETTER_AUTH_SECRET) },
+    plugins: [passkey({ rpID: new URL(env.APP_URL).hostname, rpName: "J-Post", origin: env.APP_URL })],
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-up/email" && ctx.path !== "/sign-in/email") return
+        if (typeof ctx.body?.password === "string" && isPasswordKey(ctx.body.password)) return
+        // Missing accounts take the hash path too. Reject malformed sign-ins before
+        // that branch so the response never reveals whether an account exists.
+        if (ctx.path === "/sign-in/email") throw new APIError("UNAUTHORIZED", {
+          code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid email or password",
+        })
+        throw invalidPasswordKey()
+      }),
+    },
     socialProviders: socialProviders(env),
     // Keep Better Auth's local-email verification requirement to prevent
     // pre-hijacking through password sign-up. J-Post sends no mail, so password

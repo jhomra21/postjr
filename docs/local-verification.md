@@ -80,6 +80,8 @@ Stop it with Ctrl+C. `alchemy dev` leaves its `workerd` runtime running; if port
 2. Create a second account with another email, by form or social sign-in. Expect a separate, empty workspace. Confirm it cannot read or change the first account's resources.
 3. Sign out. For a verified social account, sign in through the other provider with the same verified email. Expect the same account. For an email/password account, social sign-in with the same email must fail with `account_not_linked` on the sign-in screen. Password accounts stay unverified because J-Post sends no mail.
 4. Better Auth allows 3 email sign-ins per 10 seconds, so a 429 after fast retries is expected.
+5. Password sign-up and sign-in derive a key in the browser with 600,000 PBKDF2-HMAC-SHA256 iterations. The form stays busy while deriving. Verify a wrong password fails, then sign in with the correct one. API password clients must call the shared `derivePasswordKey` helper with the instance origin before sending a password. Raw passwords return a 4xx.
+6. In Settings, name and add a passkey. Confirm its name and created date appear. Sign out, choose "Sign in with a passkey", and expect Queue. Delete it in Settings and confirm it disappears after reloading. The e2e suite repeats this with Chromium's virtual authenticator at `http://localhost:8790` and saves screenshots and a JSON receipt. Real Windows Hello, phone and security-key flows still need a manual check.
 
 ### 3.2 Bluesky and Mastodon
 
@@ -196,7 +198,7 @@ These are the estimates most likely to be wrong. Use the Worker's Metrics and Ob
 
 | Check | Limit | If exceeded |
 |---|---|---|
-| CPU time of `POST /api/auth/sign-in/email` | 10 ms per invocation | Over by design: the first deploy measured 112–121 ms, with Better Auth's scrypt already running natively. No hash of recommended strength fits in 10 ms (Workers caps PBKDF2 at 100,000 iterations, about 23 ms), so keep scrypt. Cloudflare lets occasional overruns through; if sign-in returns error 1102, sign in with GitHub or Google. |
+| CPU time of `POST /api/auth/sign-in/email` | 10 ms per invocation | The browser now does the slow PBKDF2 hash. The Worker uses a cheap HMAC with a cached HKDF-derived pepper instead of the scrypt that measured 112–121 ms. Measure total sign-up, password sign-in and passkey CPU after deploying; the new production CPU cost is not verified locally. |
 | CPU time of queue invocations publishing images to several channels | 10 ms | The first deploy measured 17–31 ms for one message and 59 ms for a 4-image post to two channels, with no CPU-limit kills. A smaller `batchSize` in `infra/alchemy/alchemy.run.ts` cannot bring one message under 10 ms; if invocations start failing with 1102, profile the publish path first. |
 | `exceededResources` or "Too many subrequests" | 50 external requests per invocation | Same: lower `batchSize`. J-Post treats this error as a retry, not an unclear publish. |
 | Queue operations per day | 10,000 | Expect a few hundred per day. More means a retry loop; find it in the logs. |

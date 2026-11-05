@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test"
 import { type ChildProcess, spawn } from "node:child_process"
 import { rmSync } from "node:fs"
-import { connectFake, createPost, fake, fakePosts, OWNER, publication, schedule, SIGNED_OUT, stackReady, startsLogged, tick, unique, untilState } from "../support.ts"
+import { connectFake, createPost, fake, fakePosts, OWNER, passwordAccount, publication, schedule, SIGNED_OUT, stackReady, startsLogged, tick, unique, untilState } from "../support.ts"
 import { killProcessTree } from "../process-tree.ts"
 
 const PORT = 8791
@@ -33,7 +33,7 @@ test("an attempt cut off by a restart is reconciled, then published once", async
   let worker = await start(false)
   const api: APIRequestContext = await playwright.request.newContext({ baseURL: BASE, storageState: SIGNED_OUT })
   try {
-    expect((await api.post("/api/auth/sign-up/email", { data: OWNER, headers: { origin: BASE } })).ok()).toBe(true)
+    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, BASE), headers: { origin: BASE } })).ok()).toBe(true)
     const handle = unique("restart")
     const channel = await connectFake(api, handle)
     const post = await createPost(api, "Survives a restart")

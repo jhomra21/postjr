@@ -10,7 +10,7 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { type APIRequestContext, type APIResponse, expect, test } from "@playwright/test"
 import { readFileSync } from "node:fs"
-import { connectFake, createPost, later, OWNER, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
+import { connectFake, createPost, later, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
 
 test("each account has a private workspace across REST, MCP and live events", async ({ request, playwright, browser, baseURL }) => {
   const checks: Array<{ caller: string; endpoint: string; status?: number; isError?: boolean }> = []
@@ -25,7 +25,7 @@ test("each account has a private workspace across REST, MCP and live events", as
   let keyed: APIRequestContext | undefined
   try {
     const signup = await checked("B", "POST /api/auth/sign-up/email", await userB.post("/api/auth/sign-up/email", {
-      data: { email: `${unique("tenant")}@example.com`, password: OWNER.password, name: "Tenant B" },
+      data: await passwordAccount({ email: `${unique("tenant")}@example.com`, password: OWNER.password, name: "Tenant B" }, baseURL!),
       headers: { origin: baseURL! },
     }), 200)
     expect((await signup.json()).user.emailVerified).toBe(false)
@@ -126,7 +126,7 @@ test("each account has a private workspace across REST, MCP and live events", as
     expect((await (await request.get("/v1/api-keys")).json()).some((k: { id: string }) => k.id === keyA.id)).toBe(true)
 
     const duplicate = await userB.post("/api/auth/sign-up/email", {
-      data: { ...OWNER, name: "Duplicate" }, headers: { origin: baseURL! },
+      data: await passwordAccount({ ...OWNER, name: "Duplicate" }, baseURL!), headers: { origin: baseURL! },
     })
     await checked("B", "POST /api/auth/sign-up/email (existing email)", duplicate, 422)
     expect((await duplicate.json()).code).toBe("USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL")
