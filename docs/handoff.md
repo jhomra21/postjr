@@ -5,9 +5,10 @@ Written on 2026-11-04 at the end of a local Windows session. Read AGENTS.md, the
 ## Where things stand
 
 - Branch `claude/keen-noether-1lmham` holds all work. Push every commit to it and to `docs/initial-product-architecture` (PR #1, https://github.com/jhomra21/j-post/pull/1). Never force-push.
-- Production runs at https://jpost-worker-prod-i4o4rxjfbvwr2rhj.jhonra121.workers.dev on the owner's Cloudflare account (Workers Free plan), deployed from commit `ec461b7`.
-- Before every push: `bun run typecheck` and `bun run e2e` (53 specs, about 7 minutes).
-- **Next: round 2 of local validation.** The cloud session (2026-11-05) added password change, deletion on the networks, video with browser-side processing (Mediabunny), `@j-post/image`, and CPU cuts, all passing locally against the fake network. `docs/local-verification.md`, section "Round 2", lists what to check against real accounts and production, and how to deploy it.
+- Production runs at https://jpost-worker-prod-i4o4rxjfbvwr2rhj.jhonra121.workers.dev on the owner's Cloudflare account (Workers Free plan), deployed from commit `34c8667` on 2026-11-05.
+- Before every push: `bun run typecheck` and `bun run e2e` (65 specs, about 7 minutes).
+- **Round 2 is verified locally and in production** (`docs/local-verification.md`, R4 holds the table). Still open: Bluesky video (the owner's Bluesky email is unconfirmed, so Bluesky answers `unconfirmed_email`), Safari and phones, a 60–95 MB video, and the day's queue operations.
+- Location: the composer strips it in the browser; the Worker strips image uploads, checks a video's metadata boxes with R2 range reads and copies it through the sanitizer only when it carries location, and strips images again on publication. Streaming every video through JavaScript cost about 25 ms of CPU per MB in production (918 ms for a 37 MB upload), so stored videos are never re-streamed. A raw phone video with location sent through the API still costs that much once, at upload.
 
 ### Done in this session
 

@@ -78,29 +78,28 @@ Then, against `APP_URL`:
 
 ### R4. Report
 
-Add these rows to the table in section 5:
+Results from 2026-11-05 (Windows, in-app Chromium and Playwright Firefox 157; production at `34c8667`):
 
 | Check | Local | Production | Notes |
 |---|---|---|---|
-| Startup accepted (`await auth.$context`) | n/a | | |
-| Migrations 0005 and 0006 applied; round 1 posts open | n/a | | |
-| Password change signs out other devices | | | |
-| Phone photo upright, under 976 KB, no GPS | | | |
-| Video trim and crop: Chrome, Firefox | | n/a | |
-| Video trim and crop: Safari, iPhone, Android | n/a | | |
-| Video location stripped, edited and unedited | | | |
-| Bluesky video: Processing, then Published, plays | | | |
-| Mastodon video publishes and plays | | | |
-| HEVC `.mov` posts unedited | | | |
-| Byte ranges (206) from real R2; Safari seeks | n/a | | |
-| 60–95 MB video publishes to both networks | n/a | | |
-| Live script: text, image, video published and deleted | | | |
-| Delete from the UI removes the post | | | |
-| MCP `delete_publication` | | | |
-| Old images over a network's limit are refused | | | |
-| CPU: first request, uploads, file, schedule, queue, delete | n/a | | |
-| Queue operations for the day | n/a | | |
-
+| Startup accepted (`await auth.$context`) | n/a | Pass | Deploy uploaded with no startup error |
+| Migrations 0005 and 0006 applied; round 1 posts open | n/a | Pass | `__alchemy_migrations` lists 0001–0006; 5 `image` rows. A round 1 post opens with its four thumbnails and alt text. All 8 round 1 publications deleted |
+| Password change signs out other devices | Pass | Pass, other device not checked | Production: "Invalid password" for a wrong current one, then "Password changed. Other devices were signed out."; old password refused, new one signs in. The second-device sign-out was checked locally only |
+| Phone photo upright, under 976 KB, no GPS | Pass | Pass | iPhone 17 Pro Max original (HEIC) converted to an iPhone-style JPEG with all metadata (8064×6048, Orientation 6, GPS). All five presets upright, 424–773 KB, at most 2048 px, no EXIF. Bluesky and Mastodon show it upright. HEIC itself gets "Use a JPEG, PNG, WebP or GIF image…" |
+| Video trim and crop: Chrome, Firefox | Pass | n/a | Firefox cannot decode HEVC and shows the expected message; H.264 Portrait 4:5 trim works there |
+| Video trim and crop: Safari, iPhone, Android | n/a | Not run | Needs the owner's phone |
+| Video location stripped, edited and unedited | Pass | Pass | ExifTool finds no GPS, Keys, UserData or XMP in any stored file. A raw API upload of the same MOV is stripped by the Worker, same byte length |
+| Bluesky video: Processing, then Published, plays | Blocked | Blocked | The account's email is unconfirmed; Bluesky answers 401 `unconfirmed_email`. J-Post now shows a readable message and keeps the channel active |
+| Mastodon video publishes and plays | Pass | Pass | Edited 1080×1080 6.0 s and unedited 1080×1920 12.6 s, with alt text |
+| HEVC `.mov` posts unedited | Pass | Pass | Rewrapped to MP4 (hvc1, rotation 90) and published to Mastodon |
+| Byte ranges (206) from real R2; Safari seeks | n/a | Pass, Safari not run | `bytes=0-1` and `bytes=-100` return 206 with the right `content-range` and `content-length` |
+| 60–95 MB video publishes to both networks | n/a | Not run | Needs a 60–95 MB clip the owner is happy to post; Bluesky is blocked anyway |
+| Live script: text, image, video published and deleted | Pass, Bluesky video blocked | Pass, Bluesky video blocked | Mastodon all three; Bluesky text and image |
+| Delete from the UI removes the post | Pass | Pass | "Deleting from …", then "Deleted from …" |
+| MCP `delete_publication` | Pass | n/a | Droid as the client |
+| Old images over a network's limit are refused | Pass | Pass | 422: "Bluesky allows images up to 976 KB; one is 4.7 MB." |
+| CPU: first request, uploads, file, schedule, queue, delete | n/a | See notes | Composer video upload (37 MB) 13 ms; its Mastodon publish 18 ms, checks 13–42 ms; raw API upload of a MOV with location 876 ms (the Worker copies it through the sanitizer). Image upload 15–30 ms, schedule 10–32 ms, delete 4–37 ms, file 3–10 ms, range 6–16 ms, change-password 12 ms, sign-up 22 ms, cron 3–12 ms, first session request 27–39 ms. No `exceededCpu` outcome |
+| Queue operations for the day | n/a | Not recorded | |
 ## What round 1 verified, and what it covered
 
 The cloud session that built this verified everything that runs locally against the fake network: 39 end-to-end specs, including sign-in, the publishing failure table, a mid-publish restart, a ten-channel fan-out, async processing, live updates and the official MCP client.
