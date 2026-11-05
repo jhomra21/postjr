@@ -66,7 +66,7 @@ export const IMAGE_TARGET = { maxSide: 2048, maxBytes: 976 * 1024, mime: "image/
  * maxBytes keeps one upload under the Workers Free request body limit (100 MB),
  * so it is also the largest video the API accepts.
  */
-export const VIDEO_TARGET = { maxSide: 1920, maxBytes: 95_000_000, mime: "video/mp4" } as const
+export const VIDEO_TARGET = { maxSide: 1920, maxShortSide: 1080, maxBytes: 95_000_000, mime: "video/mp4" } as const
 
 /** Video types the API stores. The composer always produces MP4; agents may also send QuickTime. */
 export const VIDEO_MIME_TYPES: ReadonlySet<string> = new Set(["video/mp4", "video/quicktime"])

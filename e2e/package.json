@@ -4,7 +4,8 @@
   "type": "module",
   "devDependencies": {
     "@playwright/test": "catalog:",
-    "@modelcontextprotocol/client": "catalog:"
+    "@modelcontextprotocol/client": "catalog:",
+    "mediabunny": "catalog:"
   },
   "scripts": {
     "test": "playwright test",

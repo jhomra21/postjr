@@ -42,6 +42,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
   const editable = () => video()?.canDecode ?? true
 
   const [preset, setPreset] = createSignal<CropPreset>("original")
+  const [frameRate, setFrameRate] = createSignal<"original" | "30">("original")
   const [start, setStart] = createSignal(0)
   const [end, setEnd] = createSignal(() => seconds())
   const crop = () => cropFor(props.picked.width, props.picked.height, preset())
@@ -67,23 +68,67 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
     setProcessing(controller)
     setError(null)
     setStatus(`Processing ${picked.kind}…`)
+    let wasHidden = document.visibilityState === "hidden"
+    let wakeLock: WakeLockSentinel | undefined
+    const acquireWakeLock = async () => {
+      if (document.visibilityState !== "visible" || !("wakeLock" in navigator)) return
+      try {
+        wakeLock = await navigator.wakeLock.request("screen")
+      } catch {
+        // Wake lock is optional and can be denied by the browser.
+      }
+    }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") wasHidden = true
+      else void acquireWakeLock()
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange)
+    await acquireWakeLock()
     try {
-      const prepared: Prepared =
-        picked.kind === "image"
-          ? { blob: (await prepareImage(picked.file, crop())).blob, video: null }
-          : await prepareVideo(
-              picked.file,
-              { trim: trim(), crop: crop() ?? undefined },
-              (fraction) => setStatus(`Processing video… ${Math.round(fraction * 100)}%`),
-              controller.signal,
-            ).then(({ blob, ...video }) => ({ blob, video }))
-      controller.signal.throwIfAborted()
-      setProcessing(null)
-      setStatus("Uploading…")
-      await props.onUse(prepared)
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          const prepared: Prepared =
+            picked.kind === "image"
+              ? { blob: (await prepareImage(picked.file, crop())).blob, video: null }
+              : await prepareVideo(
+                  picked.file,
+                  { trim: trim(), crop: crop() ?? undefined, frameRate: frameRate() },
+                  (fraction) => setStatus(`Processing video… ${Math.round(fraction * 100)}%`),
+                  controller.signal,
+                ).then(({ blob, ...video }) => ({ blob, video }))
+          controller.signal.throwIfAborted()
+          setStatus("Uploading…")
+          await props.onUse(prepared)
+          break
+        } catch (e) {
+          if (controller.signal.aborted || !wasHidden || attempt >= 2) throw e
+          setStatus("J-Post was in the background, so processing started again.")
+          if (document.visibilityState === "hidden") {
+            await new Promise<void>((resolve, reject) => {
+              const visible = () => {
+                if (document.visibilityState !== "visible") return
+                document.removeEventListener("visibilitychange", visible)
+                controller.signal.removeEventListener("abort", abort)
+                resolve()
+              }
+              const abort = () => {
+                document.removeEventListener("visibilitychange", visible)
+                reject(controller.signal.reason)
+              }
+              document.addEventListener("visibilitychange", visible)
+              controller.signal.addEventListener("abort", abort, { once: true })
+              visible()
+            })
+          }
+          controller.signal.throwIfAborted()
+          setStatus("J-Post was in the background, so processing started again.")
+        }
+      }
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e))
     } finally {
+      document.removeEventListener("visibilitychange", onVisibilityChange)
+      wakeLock?.release()
       setProcessing(null)
       setStatus(null)
     }
@@ -118,7 +163,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
         <p class="text-sm text-stone-600">This browser cannot decode this video's format, so it cannot crop or trim it. You can still post it unedited.</p>
       </Show>
 
-      <div class="grid gap-3 sm:grid-cols-3">
+      <div class="grid gap-3 sm:grid-cols-4">
         <div>
           <label class="label" for="media-crop">Crop</label>
           <select
@@ -132,6 +177,19 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
           </select>
         </div>
         <Show when={video()}>
+          <div>
+            <label class="label" for="media-frame-rate">Frame rate</label>
+            <select
+              id="media-frame-rate"
+              class="input"
+              value={frameRate()}
+              disabled={status() !== null || !editable()}
+              onChange={(e) => setFrameRate(e.currentTarget.value as "original" | "30")}
+            >
+              <option value="original">Original</option>
+              <option value="30">30 fps (faster)</option>
+            </select>
+          </div>
           <div>
             <label class="label" for="media-trim-start">Trim start (seconds)</label>
             <input

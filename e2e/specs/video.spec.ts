@@ -11,10 +11,15 @@
  * - a network that processes video later never gets the post created
  * - <video> cannot seek because the file endpoint ignores Range
  * - the composer uploads the original instead of its edit, or reports the wrong size or duration
+ * - a square transcode exceeds the social-network short-side cap
+ * - frame-rate options encode at the selected rate or keep the capped original rate
+ * - hiding the page during a failed transcode does not restart it when visible
+ * - a visible-page conversion failure is not hidden or retried
  */
 import { expect, test, type APIRequestContext } from "@playwright/test"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
+import { ALL_FORMATS, BlobSource, Input } from "mediabunny"
 import { connectFake, createPost, fakeFor, schedule, unique, untilState } from "../support.ts"
 
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
@@ -137,4 +142,173 @@ test("the composer trims and crops a video in the browser before it uploads", as
   expect(sent.durationMs).toBeLessThanOrEqual(1600)
   expect(sent.received.bytes).toBe(sent.bytes)
   expect(sent.bytes).not.toBe(CLIP.length)
+})
+
+test("a square transcode from a large source is limited to 1080 pixels", async ({ page, request }) => {
+  const handle = unique("video-square-size")
+  await connectFake(request, handle)
+  await page.goto("/compose")
+  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  const bytes = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas")
+    canvas.width = 2160
+    canvas.height = 2160
+    const context = canvas.getContext("2d")!
+    context.fillStyle = "#357"
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    const stream = canvas.captureStream(0)
+    const track = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack
+    const recorder = new MediaRecorder(stream, { mimeType: "video/webm;codecs=vp8" })
+    const chunks: Blob[] = []
+    recorder.ondataavailable = (event) => chunks.push(event.data)
+    const stopped = new Promise<void>((resolve) => (recorder.onstop = () => resolve()))
+    recorder.start()
+    for (let frame = 0; frame < 36; frame += 1) {
+      context.fillStyle = `rgb(${frame}, 80, 120)`
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      track.requestFrame()
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+    recorder.stop()
+    await stopped
+    return Array.from(new Uint8Array(await new Blob(chunks, { type: recorder.mimeType }).arrayBuffer()))
+  })
+  await page.locator('input[type="file"]').setInputFiles({ name: "large-square.webm", mimeType: "video/webm", buffer: Buffer.from(bytes) })
+  const editor = page.getByTestId("media-editor")
+  await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
+  await editor.getByRole("button", { name: "Use video" }).click()
+  const attached = page.locator("li video")
+  await expect(attached).toHaveCount(1, { timeout: 60_000 })
+  await expect.poll(() => attached.evaluate((element: HTMLVideoElement) => [element.videoWidth, element.videoHeight])).toEqual([1080, 1080])
+  await test.info().attach("video-square-size.json", {
+    body: JSON.stringify({ source: [2160, 2160], output: [1080, 1080] }),
+    contentType: "application/json",
+  })
+})
+
+test("frame-rate choices produce 30 fps or preserve 60 fps", async ({ page, request }) => {
+  const handle = unique("video-frame-rate")
+  await connectFake(request, handle)
+  await page.goto("/compose")
+  const source = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas")
+    canvas.width = 320
+    canvas.height = 180
+    const context = canvas.getContext("2d")!
+    const stream = canvas.captureStream(0)
+    const track = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack
+    const recorder = new MediaRecorder(stream, { mimeType: "video/webm;codecs=vp8" })
+    const chunks: Blob[] = []
+    recorder.ondataavailable = (event) => chunks.push(event.data)
+    const stopped = new Promise<void>((resolve) => (recorder.onstop = () => resolve()))
+    recorder.start()
+    for (let frame = 0; frame < 90; frame += 1) {
+      context.fillStyle = `rgb(${frame % 255}, 80, 120)`
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      track.requestFrame()
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+    recorder.stop()
+    await stopped
+    return Array.from(new Uint8Array(await new Blob(chunks, { type: recorder.mimeType }).arrayBuffer()))
+  })
+  const outputRate = async (bytes: number[]) => {
+    const input = new Input({ source: new BlobSource(new Blob([new Uint8Array(bytes)])), formats: ALL_FORMATS })
+    try {
+      return (await (await input.getPrimaryVideoTrack())!.computePacketStats()).averagePacketRate
+    } finally {
+      input.dispose()
+    }
+  }
+  const sourceRate = await outputRate(source)
+  const attachAndRead = async (choice: "Original" | "30 fps (faster)") => {
+    await page.goto("/compose")
+    await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+    await page.locator('input[type="file"]').setInputFiles({ name: "source-60fps.webm", mimeType: "video/webm", buffer: Buffer.from(source) })
+    const editor = page.getByTestId("media-editor")
+    await editor.getByRole("combobox", { name: "Frame rate" }).selectOption({ label: choice })
+    await editor.getByRole("button", { name: "Use video" }).click()
+    const attached = page.locator("li video")
+    await expect(attached).toBeVisible({ timeout: 60_000 })
+    const bytes = await attached.evaluate(async (element: HTMLVideoElement) => Array.from(new Uint8Array(await (await fetch(element.src)).arrayBuffer())))
+    return outputRate(bytes)
+  }
+  const thirty = await attachAndRead("30 fps (faster)")
+  const original = await attachAndRead("Original")
+  expect(sourceRate).toBeGreaterThanOrEqual(55)
+  expect(sourceRate).toBeLessThanOrEqual(62)
+  expect(thirty).toBeGreaterThanOrEqual(28)
+  expect(thirty).toBeLessThanOrEqual(32)
+  expect(original).toBeGreaterThanOrEqual(55)
+  expect(original).toBeLessThanOrEqual(61)
+  await test.info().attach("video-frame-rate.json", {
+    body: JSON.stringify({ sourceFps: sourceRate, thirtyFpsOutput: thirty, originalOutput: original }),
+    contentType: "application/json",
+  })
+})
+
+test("a failed transcode hidden in the background restarts after the page is visible", async ({ page, request }) => {
+  const handle = unique("video-background")
+  await connectFake(request, handle)
+  await page.goto("/compose")
+  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
+  await page.evaluate(() => {
+    let state = "hidden"
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state })
+    Object.defineProperty(window, "__setVisibility", {
+      configurable: true,
+      value: (next: string) => {
+        state = next
+        document.dispatchEvent(new Event("visibilitychange"))
+      },
+    })
+    const decode = VideoDecoder.prototype.decode
+    let fail = true
+    VideoDecoder.prototype.decode = function (...args) {
+      if (fail) {
+        fail = false
+        throw new Error("injected decoder failure")
+      }
+      return decode.apply(this, args)
+    }
+  })
+  const editor = page.getByTestId("media-editor")
+  await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
+  await editor.getByRole("button", { name: "Use video" }).click()
+  await expect(editor.getByRole("status")).toContainText("J-Post was in the background")
+  await page.evaluate(() => (window as unknown as { __setVisibility: (next: string) => void }).__setVisibility("visible"))
+  await expect(page.locator("li video")).toHaveCount(1, { timeout: 60_000 })
+  await expect(page.getByRole("alert")).toHaveCount(0)
+  await test.info().attach("video-background-restart.json", {
+    body: JSON.stringify({ hiddenFailureRestarted: true, attachedVideo: true, errorShown: false }),
+    contentType: "application/json",
+  })
+})
+
+test("a visible-page transcode failure remains an error", async ({ page, request }) => {
+  const handle = unique("video-visible-failure")
+  await connectFake(request, handle)
+  await page.goto("/compose")
+  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
+  await page.evaluate(() => {
+    const decode = VideoDecoder.prototype.decode
+    let fail = true
+    VideoDecoder.prototype.decode = function (...args) {
+      if (fail) {
+        fail = false
+        throw new Error("injected decoder failure")
+      }
+      return decode.apply(this, args)
+    }
+  })
+  const editor = page.getByTestId("media-editor")
+  await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
+  await editor.getByRole("button", { name: "Use video" }).click()
+  await expect(page.getByRole("alert")).toContainText("injected decoder failure")
+  await test.info().attach("video-visible-failure.json", {
+    body: JSON.stringify({ hidden: false, errorShown: true, message: "injected decoder failure" }),
+    contentType: "application/json",
+  })
 })

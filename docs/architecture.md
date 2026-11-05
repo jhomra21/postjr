@@ -57,7 +57,7 @@ The rules below hold for every network and every deployment target.
 
 ## Media
 
-Each network has its own size, format and aspect rules. The composer crops and compresses images with `@j-post/image` and edits video with Mediabunny. It removes location before upload, including XMP in GIFs and metadata in unedited videos.
+Each network has its own size, format and aspect rules. The composer crops and compresses images with `@j-post/image` and edits video with Mediabunny. Transcoded video keeps its aspect ratio, does not upscale, and fits within 1920 px on the long side and 1080 px on the short side. The editor keeps up to 60 fps by default and offers 30 fps as a faster option. Processing and upload request a screen wake lock; if either fails after the page was hidden, the composer waits until visible and retries up to twice. It removes location before upload, including XMP in GIFs and metadata in unedited videos.
 
 The Worker removes location again on upload, for API-key clients, and from images again before publication, because round 1 images were stored with their metadata. The shared `@j-post/image/metadata` module edits EXIF GPS without removing Orientation, blanks XMP, and neutralizes video location boxes without moving samples or changing offsets. A video upload goes to R2 by a native pipe; the Worker then reads only its top-level box headers and metadata boxes (up to 16 MB each) with range requests. Only a video that carries location is copied through the sanitizer, which costs about 25 ms of CPU per MB, so the composer strips first. Malformed metadata or boxes above the cap pass unchanged. Those fallback cases cannot carry a strict privacy guarantee. The Worker never resizes or transcodes.
 

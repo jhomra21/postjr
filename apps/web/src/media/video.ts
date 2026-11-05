@@ -18,6 +18,7 @@ export interface VideoEdits {
   /** Seconds into the source. */
   readonly trim?: { readonly start: number; readonly end: number }
   readonly crop?: CropRect
+  readonly frameRate?: "original" | "30"
 }
 
 export interface PreparedVideo {
@@ -74,7 +75,7 @@ const ensureAac = () =>
   }))
 
 /** Transcode: video and audio re-encoded at explicit bitrates. Remux: packets copied as they are. */
-type Plan = { readonly edits: VideoEdits; readonly size: { readonly width: number } | { readonly height: number }; readonly videoBps: number } | "remux"
+type Plan = { readonly edits: VideoEdits; readonly size: { readonly width: number; readonly height: number }; readonly videoBps: number; readonly frameRate?: number } | "remux"
 
 const AUDIO_BPS = 128_000
 /** About Mediabunny's 'high' for 1080p H.264, scaled by frame area for other sizes. */
@@ -105,7 +106,7 @@ const convert = async (file: Blob, plan: Plan, onProgress: (fraction: number) =>
         : {
             trim: plan.edits.trim,
             copy: false,
-            video: { ...plan.size, crop: plan.edits.crop, codec: "avc", quality: new Quality({ bitrate: plan.videoBps }) },
+            video: { ...plan.size, fit: "contain", crop: plan.edits.crop, ...(plan.frameRate ? { frameRate: plan.frameRate } : {}), codec: "avc", quality: new Quality({ bitrate: plan.videoBps }) },
             audio: { codec: "aac", quality: new Quality({ bitrate: AUDIO_BPS }) },
           }),
     })
@@ -133,7 +134,7 @@ const convert = async (file: Blob, plan: Plan, onProgress: (fraction: number) =>
  * Without edits, a file that already fits VIDEO_TARGET is only remuxed, which
  * copies its packets (no quality loss, and HEVC the browser cannot decode
  * works) and drops its metadata. Otherwise trims, crops and scales the long
- * side down to VIDEO_TARGET.maxSide as H.264 and AAC in MP4, at a bitrate
+ * dimensions down to VIDEO_TARGET as H.264 and AAC in MP4, at a bitrate
  * that fits VIDEO_TARGET.maxBytes for the clip's length.
  */
 export const prepareVideo = async (
@@ -143,9 +144,23 @@ export const prepareVideo = async (
   signal: AbortSignal,
 ): Promise<PreparedVideo> => {
   const source = await probeVideo(file)
-  const fits = VIDEO_MIME_TYPES.has(file.type) && Math.max(source.width, source.height) <= VIDEO_TARGET.maxSide && file.size <= VIDEO_TARGET.maxBytes
+  const fits =
+    VIDEO_MIME_TYPES.has(file.type) &&
+    Math.max(source.width, source.height) <= VIDEO_TARGET.maxSide &&
+    Math.min(source.width, source.height) <= VIDEO_TARGET.maxShortSide &&
+    file.size <= VIDEO_TARGET.maxBytes
+  let frameRate: number | undefined
+  if (!fits || edits.trim || edits.crop || edits.frameRate === "30") {
+    const rateInput = await open(file)
+    try {
+      const sourceRate = (await (await rateInput.getPrimaryVideoTrack())!.computePacketStats()).averagePacketRate
+      frameRate = edits.frameRate === "30" ? (sourceRate > 30 ? 30 : undefined) : sourceRate > 60 ? 60 : undefined
+    } finally {
+      rateInput.dispose()
+    }
+  }
   let plan: Plan = "remux"
-  if (!fits || edits.trim || edits.crop) {
+  if (!fits || edits.trim || edits.crop || frameRate !== undefined) {
     if (!source.canDecode) {
       throw new Error(
         fits
@@ -154,8 +169,9 @@ export const prepareVideo = async (
       )
     }
     const frame = edits.crop ?? source
-    const scale = Math.min(1, VIDEO_TARGET.maxSide / Math.max(frame.width, frame.height))
-    const size = frame.width >= frame.height ? { width: Math.round(frame.width * scale) } : { height: Math.round(frame.height * scale) }
+    const scale = Math.min(1, VIDEO_TARGET.maxSide / Math.max(frame.width, frame.height), VIDEO_TARGET.maxShortSide / Math.min(frame.width, frame.height))
+    const even = (value: number) => Math.max(2, Math.floor(value / 2) * 2)
+    const size = { width: even(frame.width * scale), height: even(frame.height * scale) }
     const seconds = Math.max(1, edits.trim ? edits.trim.end - edits.trim.start : source.durationMs / 1000)
     // 10% headroom for the container and encoders that overshoot their target.
     const budget = (VIDEO_TARGET.maxBytes * 8 * 0.9) / seconds - AUDIO_BPS
@@ -167,7 +183,7 @@ export const prepareVideo = async (
     // Mediabunny takes whole bits per second.
     const videoBps = Math.round(Math.min(budget, Math.max(MIN_VIDEO_BPS, (HD_VIDEO_BPS * area) / (1920 * 1080))))
     if (source.hasAudio) await ensureAac()
-    plan = { edits, size, videoBps }
+    plan = { edits, size, videoBps, frameRate }
   }
   const blob = await convert(file, plan, onProgress, signal)
   if (blob.size > VIDEO_TARGET.maxBytes) throw new Error(`This video came out over ${VIDEO_TARGET.maxBytes / 1_000_000} MB. Trim it shorter.`)
