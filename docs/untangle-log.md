@@ -73,7 +73,7 @@ Co-change evidence:
 - [x] Run the Comments pass after structural changes.
   - Surplus: many doc comments merely name a function's implementation.
     Remove those, not protocol contracts, failure safety or outside constraints.
-- [ ] Run the Tests pass last.
+- [x] Run the Tests pass last.
   - Surplus: `location.spec.ts` compares a fixture with a second read of itself;
     it cannot catch a product regression.
   - Needless link: `live.spec.ts` sleeps one second instead of observing that the
@@ -132,21 +132,22 @@ This inventory was made before changes. Recheck it after each pass.
 
 - Locked dependency installation succeeded. Bun reported one blocked postinstall.
 - Baseline typecheck and full e2e run started before implementation.
-- Import graph after: pending.
+- Import graph after: 82 files, 315 import edges, 186 local/workspace edges; no runtime relative-import cycles (pass 2).
 - Bug fixed: top-level `©xyz` and `loci` now share the sanitizer's inspection
   policy. Repeating the same real API uploads returns 200, preserves all
   338,828 bytes and removes the coordinate payload in both cases.
-  Typecheck passed. Dedicated e2e cases will be added in the final Tests pass.
+  Typecheck passed. The Tests pass added both cases to location.spec.ts.
 - Comments pass removed 43 lines in 23 files. They restated implementations.
   Protocol, CPU/memory, Safari/iOS, privacy and duplicate-safety comments stay.
   No runtime statements changed in that pass.
-- Tests pass implementation is complete; typecheck passed. Full e2e validation
-  is pending. No whole test was removed: each of the original 76 covers a
+- Tests pass implementation is complete; typecheck and the full suite passed.
+  No whole test was removed: each of the original 76 covers a
   behavior or failure. Removed one fixture self-comparison, rewrote live-refetch
   waiting and frame-rate fixture generation, strengthened image crop/backdrop
   and multi-due-time edit coverage, and added two top-level location cases.
   The resulting suite has 78 tests. No unit tests were added.
-- Whole-codebase re-scan passes: pending.
+- Whole-codebase re-scan passes: three, recorded below.
+- Final validation on `01aa1e4`: typecheck passed and the full suite passed 78 of 78 in 7.2m. The new crop test first sampled a corner that shares JPEG blocks with its red square; it now samples the opposite corner.
 
 ## Baseline findings
 
