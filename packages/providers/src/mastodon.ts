@@ -226,11 +226,16 @@ export const mastodonAdapter: Adapter = {
       return oldest && Date.parse(oldest.created_at) < since ? ABSENT : unknown("Not found among recent statuses")
     }).pipe(Effect.catch((e) => Effect.succeed(unknown(e.message)))),
 
-  /** 404 means the status is already gone. */
+  /**
+   * 404 means the status is already gone. delete_media removes its attachments
+   * at once instead of keeping them a day for a redraft (Mastodon 4.4+; older
+   * servers ignore it).
+   */
   delete: (input) =>
     Effect.gen(function* () {
       const c = creds(input.credentials)
-      const response = yield* send(`https://${c.domain}/api/v1/statuses/${encodeURIComponent(input.externalId)}`, { method: "DELETE", headers: auth(c) })
+      const url = `https://${c.domain}/api/v1/statuses/${encodeURIComponent(input.externalId)}?delete_media=true`
+      const response = yield* send(url, { method: "DELETE", headers: auth(c) })
       if (!response.ok && response.status !== 404) return yield* failure(response, retryAt)
     }),
 

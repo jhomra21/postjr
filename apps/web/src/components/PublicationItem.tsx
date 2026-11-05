@@ -15,10 +15,19 @@ export const PublicationItem = (props: { publication: Publication }) => {
   const p = () => props.publication
   const [url, setUrl] = createSignal("")
   const [error, setError] = createSignal<string | null>(null)
+  const [busy, setBusy] = createSignal(false)
   const [confirming, setConfirming] = createSignal(false)
   const network = () => NETWORK_LABELS[p().network]
-  const deletable = () => p().state === "published" && p().externalId !== null && (p().deletion === null || p().deletion === "failed")
-  const run = (action: () => Promise<unknown>) => action().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+  const deletable = () => !busy() && p().state === "published" && p().externalId !== null && (p().deletion === null || p().deletion === "failed")
+  /** One action at a time; the list keeps this item mounted, so a stale error is cleared on the next action. */
+  const run = (action: () => Promise<unknown>) => {
+    if (busy()) return
+    setBusy(true)
+    setError(null)
+    action()
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setBusy(false))
+  }
 
   return (
     <li class="card p-4" data-testid="publication" data-state={p().state} data-handle={p().handle}>

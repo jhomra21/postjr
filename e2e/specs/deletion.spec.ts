@@ -5,6 +5,8 @@
  * - a refused deletion hides the reason, or leaves the post stuck in "Deleting"
  * - a post that is not published, or already deleted, can be deleted again
  * - another workspace can delete a publication
+ * - a network that refuses the token leaves the channel looking healthy
+ * - a deleted post stays under the queue's "Published in the last hour"
  */
 import { expect, test } from "@playwright/test"
 import { connectFake, createPost, fakeFor, fakePosts, passwordAccount, OWNER, publication, receiptsFor, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
@@ -45,7 +47,7 @@ test("a published post is deleted from the network once, and only once", async (
   expect((await request.post(`/v1/publications/${scheduled.publications[0]!.id}/delete`)).status()).toBe(409)
 })
 
-test("a refused deletion shows the network's reason and can be tried again from the queue", async ({ request, page }) => {
+test("a refused deletion shows the network's reason and can be tried again from history", async ({ request, page }) => {
   const handle = unique("delete-refused")
   const channel = await connectFake(request, handle)
   const post = await createPost(request, "post the network will not delete at first")
@@ -60,7 +62,7 @@ test("a refused deletion shows the network's reason and can be tried again from 
   expect(await fakePosts(request, handle)).toHaveLength(1)
 
   await fakeFor(request, handle, { publish: "ok" })
-  await page.goto("/")
+  await page.goto("/history")
   const item = page.getByTestId("publication").filter({ has: page.getByText(handle) })
   await expect(item.getByText("rejected", { exact: false })).toBeVisible()
   await item.getByRole("button", { name: "Delete from Test network" }).click()
@@ -69,4 +71,30 @@ test("a refused deletion shows the network's reason and can be tried again from 
   await expect(item.getByRole("link", { name: "View post" })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath("deleted.png") })
   expect(await fakePosts(request, handle)).toHaveLength(0)
+})
+
+test("a token the network refuses marks the channel for reconnecting, and deleted posts leave the queue", async ({ request, page }) => {
+  const handle = unique("delete-unauth")
+  const channel = await connectFake(request, handle)
+  const post = await createPost(request, "post whose token gets revoked")
+  const { publications } = await schedule(request, post.id, [channel.id])
+  const id = publications[0]!.id
+  await untilState(request, id, ["published"])
+
+  await page.goto("/")
+  await expect(page.getByTestId("publication").filter({ has: page.getByText(handle) })).toBeVisible()
+
+  await fakeFor(request, handle, { publish: "unauthorized" })
+  expect((await request.post(`/v1/publications/${id}/delete`)).ok()).toBe(true)
+  const refused = await untilDeletion(request, id, "failed")
+  expect(refused.errorCode).toBe("unauthorized")
+  const channels = (await (await request.get("/v1/channels")).json()) as Array<{ id: string; status: string }>
+  expect(channels.find((c) => c.id === channel.id)?.status).toBe("needs_reconnect")
+
+  // The retry now explains what to do instead of sending the refused token again.
+  expect((await request.post(`/v1/publications/${id}/delete`)).ok()).toBe(true)
+  const blocked = await untilDeletion(request, id, "failed")
+  expect(blocked.errorCode).toBe("channel_needs_reconnect")
+  expect(receiptsFor([handle]).filter((r) => r.path.startsWith("/posts/"))).toHaveLength(1)
+  await expect(page.getByTestId("publication").filter({ has: page.getByText(handle) })).toHaveCount(0)
 })

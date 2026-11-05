@@ -26,8 +26,11 @@ export const Queue = () => {
   const recent = createMemo(() => getPublications("published"))
   const review = createMemo(() => getPublications("unconfirmed"))
   const failed = createMemo(() => getPublications("failed"))
-  /** Published in the last hour, so a batch's results stay visible as each one finishes. */
-  const justPublished = () => recent().filter((p) => p.updatedAt > Date.now() - 60 * 60_000)
+  /**
+   * Published in the last hour, so a batch's results stay visible as each one
+   * finishes. Deleting also touches updatedAt, so deleted posts are left to History.
+   */
+  const justPublished = () => recent().filter((p) => p.deletion === null && p.updatedAt > Date.now() - 60 * 60_000)
   const empty = () => upcoming().length === 0 && review().length === 0 && failed().length === 0 && justPublished().length === 0
 
   return (

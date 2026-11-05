@@ -57,6 +57,18 @@ const freshCredentials = (adapter: Adapter, channel: ChannelRow, lease: string, 
     return Result.fail(refreshed.failure)
   })
 
+/**
+ * Runs one provider call. An expired token means the provider did nothing, so
+ * on Unauthorized the credentials are refreshed once and the call repeated.
+ */
+const withTokenRetry = <A>(adapter: Adapter, channelId: string, lease: string, credentials: Credentials, call: (c: Credentials) => Effect.Effect<A, PublishError>) =>
+  Effect.gen(function* () {
+    const result = yield* Effect.result(call(credentials))
+    if (Result.isSuccess(result) || result.failure._tag !== "Unauthorized" || !adapter.refresh) return result
+    const retried = yield* freshCredentials(adapter, (yield* channelById(channelId))!, lease, true)
+    return Result.isSuccess(retried) ? yield* Effect.result(call(retried.success)) : result
+  })
+
 /** Moves a publication back to scheduled with backoff, or fails it when attempts run out. */
 const retryOrFail = (row: PublicationRow, fromState: string, retryAt: number | null, message: string) => {
   const now = Date.now()
@@ -208,12 +220,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
 
     const credentials = yield* freshCredentials(adapter, channel, lease)
     if (Result.isFailure(credentials)) return yield* refreshFailed(current, attemptId, credentials.failure)
-    let result = yield* Effect.result(attemptPublish(credentials.success))
-    // An expired token means nothing was published: refresh once and try again.
-    if (Result.isFailure(result) && result.failure._tag === "Unauthorized" && adapter.refresh) {
-      const retried = yield* freshCredentials(adapter, (yield* channelById(row.channel_id))!, lease, true)
-      if (Result.isSuccess(retried)) result = yield* Effect.result(attemptPublish(retried.success))
-    }
+    const result = yield* withTokenRetry(adapter, row.channel_id, lease, credentials.success, attemptPublish)
     yield* record(current, channel, attemptId, result)
     if (Result.isFailure(result) && result.failure._tag === "Ambiguous") yield* reconcile(row.id, lease)
   })
@@ -326,9 +333,12 @@ const deletePost = (publicationId: string, lease: string) =>
     const adapter = adapterFor(channel.network)
     const credentials = yield* freshCredentials(adapter, channel, lease)
     if (Result.isFailure(credentials)) return yield* finish("refresh_failed", credentials.failure.message)
-    const result = yield* Effect.result(bounded(adapter.delete({ credentials: credentials.success, externalId: row.external_id })))
+    const externalId = row.external_id
+    const result = yield* withTokenRetry(adapter, channel.id, lease, credentials.success, (c) => bounded(adapter.delete({ credentials: c, externalId })))
     if (Result.isSuccess(result)) return yield* finish(null, null)
     const e = result.failure
+    // As with publishing: a token the network refuses even after a refresh needs the owner to reconnect.
+    if (e._tag === "Unauthorized") yield* markChannel(channel.id, "needs_reconnect", e.message)
     yield* finish(e._tag === "Rejected" ? e.code : FAILURE_CODES[e._tag], e.message)
   })
 
