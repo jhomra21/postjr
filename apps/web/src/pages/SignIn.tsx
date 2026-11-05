@@ -11,7 +11,7 @@ const oauthError = () => {
   return params.get("error_description") ?? `Sign-in did not finish (${code}). Try again.`
 }
 
-/** Shown instead of the app while signed out. The first account becomes the owner; later sign-ups are refused. */
+/** Sign-in and open registration, shown instead of the app while signed out. */
 export const SignIn = () => {
   const health = createMemo(() => getHealth())
   const [mode, setMode] = createSignal<"sign-in" | "sign-up">("sign-in")
@@ -38,7 +38,7 @@ export const SignIn = () => {
   return (
     <main class="mx-auto mt-24 max-w-sm px-4">
       <h1 class="mb-1 text-2xl font-semibold">J-Post</h1>
-      <p class="mb-6 text-sm text-stone-600">{mode() === "sign-in" ? "Sign in to your instance." : "Create the owner account for this instance."}</p>
+      <p class="mb-6 text-sm text-stone-600">{mode() === "sign-in" ? "Sign in to J-Post." : "Create your J-Post account."}</p>
       <form class="card space-y-4 p-5" onSubmit={submit}>
         <Show when={mode() === "sign-up"}>
           <div>
@@ -64,7 +64,7 @@ export const SignIn = () => {
         </div>
         <Show when={error()}>{(message) => <p class="text-sm text-red-700" role="alert">{message()}</p>}</Show>
         <button class="btn-primary w-full" type="submit" disabled={busy()}>
-          {mode() === "sign-in" ? "Sign in" : "Create owner account"}
+          {mode() === "sign-in" ? "Sign in" : "Create an account"}
         </button>
         <Show when={health().signIn.github || health().signIn.google}>
           <div class="flex gap-2">
@@ -85,7 +85,7 @@ export const SignIn = () => {
           setMode(mode() === "sign-in" ? "sign-up" : "sign-in")
         }}
       >
-        {mode() === "sign-in" ? "First time here? Create the owner account" : "Already set up? Sign in"}
+        {mode() === "sign-in" ? "No account yet? Create one" : "Already have an account? Sign in"}
       </button>
     </main>
   )

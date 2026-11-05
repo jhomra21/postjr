@@ -1,15 +1,10 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth"
-import { APIError } from "better-auth/api"
 import { ulid } from "ulid"
 import type { Env } from "./env.ts"
 
 type Secrets = Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET" | "GITHUB_CLIENT_ID" | "GITHUB_CLIENT_SECRET" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET">
 
-/**
- * GitHub and Google may create the owner account (the user-create hook in
- * makeAuth refuses everyone after the first), so no per-provider sign-up
- * switch is needed.
- */
+/** Configured social providers allow sign-up as well as sign-in. */
 const socialProviders = (env: Secrets): BetterAuthOptions["socialProviders"] => ({
   ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET ? { github: { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET } } : {}),
   ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } } : {}),
@@ -22,11 +17,10 @@ export const authOptions = (env: Secrets) =>
     secret: env.BETTER_AUTH_SECRET,
     emailAndPassword: { enabled: true },
     socialProviders: socialProviders(env),
-    // An owner who signed up with email and password can later sign in with
-    // GitHub or Google under the same email. Both providers verify emails;
-    // the owner's local email is never verified because J-Post sends no mail,
-    // and sign-up is closed after the owner, so nobody else can pre-register it.
-    account: { accountLinking: { enabled: true, trustedProviders: ["github", "google"], requireLocalEmailVerified: false } },
+    // Keep Better Auth's local-email verification requirement to prevent
+    // pre-hijacking through password sign-up. J-Post sends no mail, so password
+    // accounts stay unverified and cannot auto-link; verified social accounts can.
+    account: { accountLinking: { enabled: true, trustedProviders: ["github", "google"] } },
     rateLimit: { enabled: true, storage: "database" },
     // OAuth callback errors return to the sign-in page, which shows them, instead of Better Auth's error page.
     onAPIError: { errorURL: "/" },
@@ -36,10 +30,7 @@ export const authOptions = (env: Secrets) =>
     },
   }) satisfies BetterAuthOptions
 
-/**
- * J-Post has exactly one owner. The first user creates the workspace;
- * every later sign-up, by form or OAuth, is refused.
- */
+/** Every new account gets a private workspace and its owner membership. */
 export const makeAuth = (env: Env) =>
   betterAuth({
     ...authOptions(env),
@@ -47,11 +38,6 @@ export const makeAuth = (env: Env) =>
     databaseHooks: {
       user: {
         create: {
-          before: async () => {
-            const row = await env.DB.prepare("SELECT count(*) AS n FROM user").first<{ n: number }>()
-            // Without a code, the OAuth callback answers with raw JSON instead of redirecting to errorURL.
-            if ((row?.n ?? 0) > 0) throw new APIError("FORBIDDEN", { code: "OWNER_EXISTS", message: "This J-Post instance already has an owner." })
-          },
           after: async (user) => {
             const workspaceId = ulid()
             await env.DB.batch([

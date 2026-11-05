@@ -30,6 +30,7 @@ wrangler is not used. One stack file serves dev, e2e and deploy.
 ## Better Auth
 
 - `betterAuth({ database: env.DB })` works with no adapter package. The schema in `migrations/0001_auth.sql` comes from `bun run --cwd apps/worker auth:schema`.
+- Registration is open. Every account gets a private workspace. Better Auth 1.7.17 refuses implicit social linking to an unverified local account with `account_not_linked`. J-Post sends no verification mail, so password accounts remain unverified.
 - Password sign-up and sign-in work locally and on the Workers Free plan, though each hash takes 112–121 ms of CPU against the 10 ms budget. A weaker hash would not fit either; see the Free plan note in implementation-plan.md.
 - `better-auth/solid` targets Solid 1. The web app reads the framework-neutral session atom instead (`apps/web/src/session.ts`).
 

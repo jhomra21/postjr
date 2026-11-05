@@ -170,10 +170,10 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
         const back = (params: Record<string, string>) => HttpServerResponse.redirect(`/channels?${new URLSearchParams(params)}`)
-        // Single use: the state row is deleted whatever happens next.
+        // Single use, but another workspace must not consume this state.
         const saved = yield* first<{ workspace_id: string; instance_domain: string; verifier_ct: ArrayBuffer; expires_at: number }>(
-          "DELETE FROM oauth_state WHERE state = ?1 RETURNING workspace_id, instance_domain, verifier_ct, expires_at",
-          query.state,
+          "DELETE FROM oauth_state WHERE state = ?1 AND workspace_id = ?2 RETURNING workspace_id, instance_domain, verifier_ct, expires_at",
+          query.state, workspaceId,
         )
         if (!saved || saved.workspace_id !== workspaceId || saved.expires_at < Date.now()) return back({ error: "The sign-in link expired. Try connecting again." })
         if (query.error || !query.code) return back({ error: "Mastodon did not grant access." })

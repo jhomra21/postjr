@@ -145,10 +145,22 @@ const variantStatements = (postId: string, variants: PostContent["variants"]) =>
     .map((v) => stmt("INSERT INTO post_variant (post_id, channel_id, body) VALUES (?1, ?2, ?3)", postId, v.channelId, v.body)),
 ]
 
+const checkVariants = (workspaceId: string, variants: PostContent["variants"]) =>
+  Effect.gen(function* () {
+    const ids = new Set((variants ?? []).map((v) => v.channelId))
+    if (ids.size === 0) return
+    const rows = yield* all<{ id: string }>(
+      "SELECT id FROM channel WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))",
+      workspaceId, inList([...ids]),
+    )
+    if (rows.length !== ids.size) return yield* new Invalid({ message: "Unknown variant channel." })
+  })
+
 export const createPost = (workspaceId: string, content: PostContent) =>
   Effect.gen(function* () {
     const media = content.media ?? []
     yield* checkMedia(workspaceId, media)
+    yield* checkVariants(workspaceId, content.variants)
     const id = ulid()
     const now = Date.now()
     yield* batch([
@@ -257,6 +269,7 @@ export const updatePost = (workspaceId: string, postId: string, content: PostCon
     if (inFlight) return yield* new Invalid({ message: `Wait for ${inFlight.handle} to finish publishing, or resolve it, before editing.` })
     const media = content.media ?? []
     yield* checkMedia(workspaceId, media)
+    yield* checkVariants(workspaceId, content.variants)
     const scheduled = post.publications.filter((p) => p.state === "scheduled")
     const revision = post.revision + 1
     const byDue = new Map<number, Array<string>>()

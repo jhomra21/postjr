@@ -76,9 +76,9 @@ Stop it with Ctrl+C. `alchemy dev` leaves its `workerd` runtime running; if port
 
 ### 3.1 Sign-in
 
-1. Open http://localhost:1337 and create the owner. Either use email and password, or click GitHub or Google on the first visit. Any of them can create the owner.
-2. Try to create a second account, by form or with a different GitHub or Google account. Expect it to be refused ("already has an owner").
-3. Sign out. Sign in with GitHub, using an account whose verified primary email equals the owner's email. Expect to land in the app as the same owner. Repeat with Google.
+1. Open http://localhost:1337 and create an account with email and password, GitHub or Google. Expect a private workspace.
+2. Create a second account with another email, by form or social sign-in. Expect a separate, empty workspace. Confirm it cannot read or change the first account's resources.
+3. Sign out. For a verified social account, sign in through the other provider with the same verified email. Expect the same account. For an email/password account, social sign-in with the same email must fail with `account_not_linked` on the sign-in screen. Password accounts stay unverified because J-Post sends no mail.
 4. Better Auth allows 3 email sign-ins per 10 seconds, so a 429 after fast retries is expected.
 
 ### 3.2 Bluesky and Mastodon
@@ -210,7 +210,7 @@ Commit fixes with clear messages, run `bun run typecheck` and `bun run e2e` befo
 
 | Check | Local | Production | Notes |
 |---|---|---|---|
-| Owner sign-up refuses a second account | | | |
+| A second account gets its own workspace | | | |
 | GitHub sign-in, same email | | | |
 | Google sign-in, same email | | | |
 | Bluesky text post with link and hashtag | | | |

@@ -4,7 +4,7 @@ This document describes the shape of J-Post and the rules that keep it simple as
 
 ## One product, two ways to run it
 
-The owner's instance and any future managed instance run the same Worker, schema and web client. Billing, support and provisioning belong to the managed deployment, not to publishing domain logic. Self-hosting in v1 means deploying J-Post into your own Cloudflare account.
+Self-hosted and future managed instances run the same Worker, schema and web client. Anyone can register, with one private workspace per account. Billing, support and provisioning belong to the managed deployment, not to publishing domain logic. Self-hosting in v1 means deploying J-Post into your own Cloudflare account.
 
 ## v1 shape
 
@@ -61,7 +61,7 @@ Media handling is a product area, not a storage choice. Each network has its own
 
 ## Secrets and trust boundaries
 
-Social tokens never reach the browser. They are encrypted with AES-256-GCM using a per-deployment master key, with the workspace, channel and field bound as additional authenticated data. Only the worker's crypto module decrypts them. OAuth uses state and PKCE where supported, with exact callback URLs. Every query is scoped to the caller's workspace.
+Social tokens never reach the browser. They are encrypted with AES-256-GCM using a per-deployment master key, with the workspace, channel and field bound as additional authenticated data. Only the worker's crypto module decrypts them. OAuth uses state and PKCE where supported, with exact callback URLs. Request-scoped resource queries use the caller's workspace or an already-authorized parent resource. Cron and queue processing are global, with per-channel leases and credentials. Live events route to a Durable Object per workspace.
 
 Self-hosted owners register their own developer apps with each network. In practice a self-hosted J-Post works with Bluesky, Mastodon, and whichever networks the owner gets approved. Meta allows publishing to accounts that hold tester roles on your own app without review, and X needs only prepaid credits, so a single owner can cover five networks.
 

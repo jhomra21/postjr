@@ -40,7 +40,7 @@ These came from the questions asked before planning. They are fixed for v1 unles
 
 | Topic | Decision |
 |---|---|
-| Users | The owner only. Sign-up closes after the first account exists. |
+| Users | Open sign-up, with one private workspace per account. |
 | Sign-in | Better Auth with email and password, GitHub, and Google. |
 | Database | Cloudflare D1 for everything, including auth tables and the publish queue state. |
 | Hosting | Local through `alchemy dev`, and Cloudflare Workers on `workers.dev` on the Free plan. No custom domain yet. |
@@ -156,7 +156,7 @@ Static assets are configured with `not_found_handling: "single-page-application"
 | Images | `IMAGES` | Image inspection and resizing |
 | Cron Trigger | none | `* * * * *` |
 
-v1 targets the Workers Free plan. Its limit is 10 ms of CPU per invocation; time spent waiting on the network, D1, R2 or the Images binding does not count. Password sign-in is the exception: Better Auth's native scrypt took 112–121 ms of CPU on the first deploy, and no hash of recommended strength fits in 10 ms (Workers caps PBKDF2 at 100,000 iterations, about 23 ms). Cloudflare lets occasional overruns through, and the single owner signs in rarely, so J-Post keeps scrypt and offers GitHub and Google sign-in, which use little CPU.
+v1 targets the Workers Free plan. Its limit is 10 ms of CPU per invocation; time spent waiting on the network, D1, R2 or the Images binding does not count. Password sign-in is the exception: Better Auth's native scrypt took 112–121 ms of CPU on the first deploy, and no hash of recommended strength fits in 10 ms (Workers caps PBKDF2 at 100,000 iterations, about 23 ms). Cloudflare lets occasional overruns through. J-Post keeps scrypt and offers GitHub and Google sign-in, which use little CPU. Open registration may require a paid Workers plan as password traffic grows.
 
 ### Data model
 
@@ -416,11 +416,10 @@ The stored value is `version (1 byte) | key id (4 bytes) | IV (12 bytes) | ciphe
 Better Auth runs with `database: env.DB`. It detects the D1 binding and uses its built-in D1 dialect with transactions off. No adapter package is needed. Configuration:
 
 - `baseURL` and `secret` from Worker vars and secrets.
-- Email and password, GitHub and Google. Any of them can create the owner account; the hook below refuses every later user. Account linking trusts GitHub and Google and does not require the owner's local email to be verified, so an email-and-password owner can also sign in with either provider under the same email.
-- A `databaseHooks.user.create.before` hook that rejects any user after the first, so neither the form nor an OAuth login can create a second account.
+- Email and password, GitHub and Google all allow sign-up. Account linking trusts GitHub and Google and keeps Better Auth's default requirement that the existing local email be verified. This prevents account pre-hijacking through password sign-up. J-Post sends no verification mail, so social sign-in to an unverified password account is refused with `account_not_linked`, shown on the sign-in page.
 - `rateLimit: { enabled: true, storage: "database" }`, with the client IP read from `cf-connecting-ip`.
 - `advanced.database.validateSchema: false`, to avoid a known hang in Workers isolates (Better Auth issues 11651 and 10315). Upgrade and drop the setting once fixes ship.
-- The first user creation also creates the workspace and the owner membership.
+- Every user creation also creates a private workspace and its owner membership.
 
 Every `/v1` handler resolves the caller either from the Better Auth session cookie or from an `Authorization: Bearer jp_...` API key, and then scopes every query to that workspace.
 
@@ -555,7 +554,7 @@ Exit: `docs/spike-notes.md` lists each fact above as verified or replaced, with 
 
 ### Milestone 1: sign-in and app shell
 
-**1.1 Auth configuration.** Implement the Better Auth settings listed under Authentication, with the single-owner hook that also creates the workspace. Check (e2e): the first sign-up succeeds, a second sign-up through the form and through the API returns 403.
+**1.1 Auth configuration.** Implement the Better Auth settings listed under Authentication, with the hook that creates a private workspace per account. Check (e2e): UI and API sign-up succeed, and accounts cannot read or change each other's resources through REST, MCP or live events.
 
 **1.2 GitHub and Google.** Add both providers with local OAuth credentials in `.env`. Check (manual, recorded in the PR): sign in with each on localhost. The e2e suite covers email and password only.
 
@@ -733,7 +732,7 @@ docs/spike-notes.md records each check. In short:
 
 1. `alchemy dev` runs D1 with migrations, R2, the queue and its consumer, the Images binding (through Sharp), the cron, and outbound fetch to 127.0.0.1, all without a Cloudflare login. One config serves dev and e2e; wrangler is not used.
 2. Effect 4's `HttpRouter.toWebHandler` serves the HttpApi inside the Worker with `HttpServer.layerServices` providing the platform stubs.
-3. Better Auth accepts the raw D1 binding with no adapter package. The single-owner hook refuses a second sign-up with 403.
+3. Better Auth accepts the raw D1 binding with no adapter package. Each sign-up creates a private workspace and owner membership.
 4. Bluesky's `putRecord` replay and Mastodon's one-hour `Idempotency-Key` window are not checked yet. They need real accounts; the live script covers publishing, and reconciliation logic is covered against the fake network.
 
 ## Cost

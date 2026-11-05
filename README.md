@@ -4,7 +4,7 @@ J-Post is a social publishing app for people who manage multiple accounts.
 
 Write once, customize per network, attach images, and schedule delivery. J-Post publishes from Cloudflare without a browser open, each network on its own, and the queue page shows every result the moment it lands. You can drive it from the web app, the REST API, or an MCP client.
 
-Status: first version in progress, for one owner. Bluesky and Mastodon are built; Threads, Instagram and X come next. See [the implementation plan](docs/implementation-plan.md) for the milestone table.
+Status: first version in progress, with a private workspace per account. Bluesky and Mastodon are built; Threads, Instagram and X come next. See [the implementation plan](docs/implementation-plan.md) for the milestone table.
 
 ## Stack
 
@@ -26,7 +26,7 @@ bun run dev            # builds the SPA and serves everything on http://localhos
 bun run dev:web        # optional: Vite with hot reload on :5173, proxying to :1337
 ```
 
-The first account you create becomes the owner; later sign-ups are refused. For GitHub or Google sign-in, set their client id and secret in `.env` with callback `http://localhost:1337/api/auth/callback/github` (or `/google`).
+Anyone can sign up. Each account gets a private workspace. For GitHub or Google sign-in, set their client id and secret in `.env` with callback `http://localhost:1337/api/auth/callback/github` (or `/google`). Matching verified social accounts can link; password accounts cannot auto-link because J-Post sends no verification mail.
 
 Connect Bluesky with an app password and Mastodon by entering your server. Mastodon redirects back to `<APP_URL>/v1/channels/mastodon/callback`.
 
