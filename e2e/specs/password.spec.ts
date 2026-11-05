@@ -13,8 +13,11 @@ const NEW = "second password after change"
 
 test("a password change needs the current password, signs out other devices, and replaces the old password", async ({ browser, playwright, baseURL }) => {
   const email = `${unique("password")}@example.com`
+  // Better Auth limits sign-ins per IP. Each sign-in gets its own address so
+  // this test does not trip the limit, or trip it for specs running beside it.
+  let ip = 40
   const signIn = async (password: string) => {
-    const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT })
+    const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": `192.0.2.${++ip}` } })
     const page = await context.newPage()
     await page.goto("/")
     await page.getByLabel("Email").fill(email)
@@ -23,7 +26,7 @@ test("a password change needs the current password, signs out other devices, and
     return { context, page }
   }
 
-  const signup = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL! } })
+  const signup = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.40" } })
   expect((await signup.post("/api/auth/sign-up/email", { data: await passwordAccount({ email, password: OLD, name: "Changer" }, baseURL!) })).status()).toBe(200)
 
   // A raw new password is refused even with the right current key. Padding to

@@ -23,7 +23,7 @@ test("a published post is deleted from the network once, and only once", async (
   await untilState(request, id, ["published"])
   expect(await fakePosts(request, handle)).toHaveLength(1)
 
-  const other = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL! } })
+  const other = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.50" } })
   try {
     const account = await passwordAccount({ ...OWNER, email: `${unique("delete-tenant")}@example.com` }, baseURL!)
     expect((await other.post("/api/auth/sign-up/email", { data: account })).status()).toBe(200)
