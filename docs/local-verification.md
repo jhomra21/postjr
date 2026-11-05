@@ -99,7 +99,7 @@ Results from 2026-11-05 (Windows, in-app Chromium and Playwright Firefox 157; pr
 | MCP `delete_publication` | Pass | n/a | Droid as the client |
 | Old images over a network's limit are refused | Pass | Pass | 422: "Bluesky allows images up to 976 KB; one is 4.7 MB." |
 | CPU: first request, uploads, file, schedule, queue, delete | n/a | See notes | Composer video upload (37 MB) 13 ms; its Mastodon publish 18 ms, checks 13–42 ms; raw API upload of a MOV with location 876 ms (the Worker copies it through the sanitizer). Image upload 15–30 ms, schedule 10–32 ms, delete 4–37 ms, file 3–10 ms, range 6–16 ms, change-password 12 ms, sign-up 22 ms, cron 3–12 ms, first session request 27–39 ms. No `exceededCpu` outcome |
-| Queue operations for the day | n/a | Not recorded | |
+| Queue operations for the day | n/a | Pass | 159 of 10,000 (63 writes, 53 reads, 43 deletes), 0 retried, backlog 0 at 10:58 CST, after all round 2 production checks |
 ## What round 1 verified, and what it covered
 
 The cloud session that built this verified everything that runs locally against the fake network: 39 end-to-end specs, including sign-in, the publishing failure table, a mid-publish restart, a ten-channel fan-out, async processing, live updates and the official MCP client.
