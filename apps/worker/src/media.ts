@@ -37,7 +37,18 @@ export interface SnapshotImage {
   readonly height: number
 }
 
-const streamOf = (bytes: Uint8Array<ArrayBuffer>) => new Blob([bytes]).stream()
+/**
+ * The bytes as a one-chunk stream. A Blob stream hands the Images binding 4 KiB
+ * pieces, which it reads several times over: about 13 ms more CPU per rendition
+ * of a 3 MB original, measured in workerd. The buffer stays usable afterwards.
+ */
+const streamOf = (bytes: Uint8Array<ArrayBuffer>) =>
+  new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes)
+      controller.close()
+    },
+  })
 
 export type UploadProblem = { readonly _tag: "TooLarge" | "Invalid"; readonly message: string }
 
@@ -83,12 +94,28 @@ export const findAssets = (workspaceId: string, ids: ReadonlyArray<string>) =>
       .all<AssetRow>(),
   ).pipe(Effect.map((r) => new Map(r.results.map((a) => [a.id, a]))))
 
-const readObject = (key: string) =>
-  Effect.promise(async () => {
-    const object = await env.MEDIA.get(key)
-    if (!object) throw new Error(`Missing media object ${key}`)
-    return new Uint8Array(await object.arrayBuffer())
-  })
+const fetchObject = async (key: string) => {
+  const object = await env.MEDIA.get(key)
+  if (!object) throw new Error(`Missing media object ${key}`)
+  return new Uint8Array(await object.arrayBuffer())
+}
+
+const readObject = (key: string) => Effect.promise(() => fetchObject(key))
+
+export type OriginalReader = (key: string) => Effect.Effect<Uint8Array<ArrayBuffer>>
+
+/** Reads each original at most once, for one request that builds several profiles from the same files. */
+export const originalReader = (): OriginalReader => {
+  const read = new Map<string, Promise<Uint8Array<ArrayBuffer>>>()
+  return (key) =>
+    Effect.promise(() => {
+      const cached = read.get(key)
+      if (cached) return cached
+      const pending = fetchObject(key)
+      read.set(key, pending)
+      return pending
+    })
+}
 
 interface RenditionRow {
   readonly r2_key: string
@@ -98,12 +125,12 @@ interface RenditionRow {
 }
 
 /** Builds the network-specific rendition once and caches it in R2 and D1. */
-const rendition = (asset: AssetRow, profile: RenditionProfile) =>
+const rendition = (asset: AssetRow, profile: RenditionProfile, readOriginal: OriginalReader) =>
   Effect.gen(function* () {
     const cached = yield* first<RenditionRow>("SELECT r2_key, mime, width, height FROM media_rendition WHERE asset_id = ?1 AND profile = ?2", asset.id, profile)
     if (cached) return cached
     const spec = PROFILES[profile]
-    const original = yield* readObject(asset.r2_key)
+    const original = yield* readOriginal(asset.r2_key)
     const scale = Math.min(1, spec.maxSide / Math.max(asset.width, asset.height))
     const width = Math.round(asset.width * scale)
     const height = Math.round(asset.height * scale)
@@ -126,9 +153,14 @@ const rendition = (asset: AssetRow, profile: RenditionProfile) =>
   })
 
 /** Renditions for a publication snapshot, in post order. */
-export const snapshotImages = (assets: ReadonlyMap<string, AssetRow>, media: ReadonlyArray<MediaRef>, profile: RenditionProfile) =>
+export const snapshotImages = (
+  assets: ReadonlyMap<string, AssetRow>,
+  media: ReadonlyArray<MediaRef>,
+  profile: RenditionProfile,
+  readOriginal: OriginalReader,
+) =>
   Effect.forEach(media, (ref) =>
-    Effect.map(rendition(assets.get(ref.assetId)!, profile), (r): SnapshotImage => ({ key: r.r2_key, mime: r.mime, alt: ref.alt, width: r.width, height: r.height })),
+    Effect.map(rendition(assets.get(ref.assetId)!, profile, readOriginal), (r): SnapshotImage => ({ key: r.r2_key, mime: r.mime, alt: ref.alt, width: r.width, height: r.height })),
   )
 
 export const loadImages = (images: ReadonlyArray<SnapshotImage>) =>

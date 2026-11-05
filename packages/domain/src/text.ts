@@ -33,14 +33,15 @@ const byteIndex = (text: string, charIndex: number) => utf8Bytes(text.slice(0, c
 /** Bluesky rich-text facets with UTF-8 byte offsets. Mentions carry the handle; the adapter resolves it to a DID. */
 export const bskyFacets = (text: string): ReadonlyArray<Facet> => {
   const facets: Array<Facet> = []
-  for (const m of text.matchAll(URL_RE)) {
+  // Each check skips a regex the text cannot match. The Unicode tag regex costs about 2 ms to compile in a fresh isolate.
+  if (text.includes("http")) for (const m of text.matchAll(URL_RE)) {
     facets.push({ byteStart: byteIndex(text, m.index), byteEnd: byteIndex(text, m.index + m[0].length), feature: { kind: "link", uri: m[0] } })
   }
-  for (const m of text.matchAll(TAG_RE)) {
+  if (text.includes("#")) for (const m of text.matchAll(TAG_RE)) {
     const start = m.index + m[1]!.length
     facets.push({ byteStart: byteIndex(text, start), byteEnd: byteIndex(text, start + 1 + m[2]!.length), feature: { kind: "tag", tag: m[2]! } })
   }
-  for (const m of text.matchAll(BSKY_MENTION_RE)) {
+  if (text.includes("@")) for (const m of text.matchAll(BSKY_MENTION_RE)) {
     const start = m.index + m[1]!.length
     facets.push({ byteStart: byteIndex(text, start), byteEnd: byteIndex(text, start + 1 + m[2]!.length), feature: { kind: "mention", handle: m[2]!.toLowerCase() } })
   }

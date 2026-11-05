@@ -7,7 +7,7 @@ import { type ChannelRow, limitsOf } from "./channels.ts"
 import { all, batch, first, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce } from "./events.ts"
-import { findAssets, snapshotImages, type SnapshotImage } from "./media.ts"
+import { findAssets, originalReader, snapshotImages, type SnapshotImage } from "./media.ts"
 import { claim } from "./publisher/cron.ts"
 
 interface PostRow {
@@ -218,13 +218,14 @@ const planPublications = (o: {
     }
     if (Object.keys(problems).length > 0) return yield* new Invalid({ message: "Fix the highlighted channels before scheduling.", problems })
     const assets = yield* checkMedia(o.workspaceId, media)
+    const readOriginal = originalReader()
     const now = Date.now()
     const ids: Array<string> = []
     const statements: Array<D1PreparedStatement> = []
     for (const target of o.targets) {
       const snapshot: Snapshot = {
         text: variants.get(target.id) ?? o.content.body,
-        images: yield* snapshotImages(assets, media, rulesFor(target.network, limitsOf(target)).profile),
+        images: yield* snapshotImages(assets, media, rulesFor(target.network, limitsOf(target)).profile, readOriginal),
       }
       const id = ulid()
       ids.push(id)

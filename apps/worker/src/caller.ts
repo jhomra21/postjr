@@ -5,6 +5,13 @@ import { first, run } from "./db.ts"
 import { env } from "./env.ts"
 
 export const auth = makeAuth(env)
+/**
+ * Better Auth builds its context on first use, which charged 10-30 ms to the
+ * first request in each isolate. Building it here moves that into startup,
+ * which has its own 1 s budget and is not charged to any invocation. It makes
+ * no network or database calls (telemetry is off), so global scope allows it.
+ */
+await auth.$context
 
 export interface Caller {
   readonly workspaceId: string

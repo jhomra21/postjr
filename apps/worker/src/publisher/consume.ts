@@ -179,8 +179,8 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
     const now = Date.now()
     const attemptId = ulid()
     const key = ulid()
-    // The update runs first; the insert only happens if it moved the row.
-    yield* batch([
+    // The update runs first; the insert only happens if it moved the row, so its change count says whether this message owns the attempt.
+    const [, inserted] = yield* batch([
       stmt(
         "UPDATE publication SET state = 'publishing', attempt_count = attempt_count + 1, check_count = 0, lease_until = ?3, updated_at = ?4 WHERE id = ?1 AND claim_token = ?2 AND state = 'claimed'",
         row.id, claimToken, now + LEASE_MS, now,
@@ -191,8 +191,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
         attemptId, row.id, key, now, claimToken,
       ),
     ])
-    const owned = yield* first<{ id: string }>("SELECT id FROM publish_attempt WHERE id = ?1", attemptId)
-    if (!owned) return
+    if (inserted !== 1) return
     yield* announce([row.id])
     const current: PublicationRow = { ...row, state: "publishing", attempt_count: row.attempt_count + 1, check_count: 0 }
 
