@@ -7,7 +7,7 @@ import { api, ApiError, getChannels, getMedia, getPost } from "../api.ts"
 import { MediaEditor, pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
 import { NETWORK_LABELS, toLocalInput } from "../format.ts"
 
-type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string }
+type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean }
 
 const toDraft = (media: Media, alt: string): DraftMedia => ({
   assetId: media.id,
@@ -105,8 +105,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
   const selectedChannels = () => active().filter((c) => draft.selected.includes(c.id))
   const maxImages = () => Math.min(4, ...selectedChannels().map((c) => rulesOf(c).maxImages))
   const blocked = () =>
-    selectedChannels().some((c) => validateVariant(rulesOf(c), draft.overrides[c.id] ?? draft.body, draft.media).length > 0) ||
-    draft.media.some((m) => m.alt.trim().length === 0)
+    selectedChannels().some((c) => validateVariant(rulesOf(c), draft.overrides[c.id] ?? draft.body, draft.media).length > 0)
 
   const toggle = (id: string) =>
     setDraft((d) => {
@@ -133,10 +132,27 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
 
   const attach = async (prepared: Prepared) => {
     const media = await api.upload(prepared.blob, prepared.video ?? undefined)
+    const initialAlt = prepared.caption ?? ""
+    const canDescribe = !prepared.video || prepared.frame !== null
     setDraft((d) => {
-      if (!d.media.some((m) => m.assetId === media.id)) d.media.push(toDraft(media, ""))
+      if (!d.media.some((m) => m.assetId === media.id)) d.media.push({ ...toDraft(media, initialAlt), describing: !initialAlt && canDescribe })
     })
     setPicked(null)
+    if (!initialAlt && canDescribe) {
+      try {
+        const result = await api.describe(media.id, prepared.frame ?? undefined, navigator.language)
+        setDraft((d) => {
+          const item = d.media.find((m) => m.assetId === media.id)
+          if (item && !item.alt.trim()) item.alt = result.alt
+          if (item) item.describing = false
+        })
+      } catch {
+        setDraft((d) => {
+          const item = d.media.find((m) => m.assetId === media.id)
+          if (item) item.describing = false
+        })
+      }
+    }
   }
 
   const move = (index: number, by: number) =>
@@ -219,7 +235,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
                     <textarea
                       id={`alt-${item.assetId}`}
                       class="input min-h-16"
-                      placeholder={`Describe the ${item.kind} for people who cannot see it (required)`}
+                      placeholder={item.describing ? "Writing a description…" : `Describe the ${item.kind} for people who cannot see it`}
                       value={item.alt}
                       onInput={(e) => setDraft((d) => void (d.media[index()]!.alt = e.currentTarget.value))}
                     />
@@ -333,7 +349,7 @@ export const EditPost = () => {
     <Show when={id()} keyed>
       {(_id) => {
         const initial = untrack(post)
-        const media = createMemo(() => Promise.all(initial.media.map(async (ref) => toDraft(await getMedia(ref.assetId), ref.alt))))
+        const media = createMemo(() => Promise.all(initial.media.map(async (ref) => toDraft(await getMedia(ref.assetId), ref.alt ?? ""))))
         return <Show when={media()}>{(list) => <Composer post={initial} media={untrack(list)} />}</Show>
       }}
     </Show>

@@ -129,15 +129,14 @@ test("the composer trims and crops a video in the browser before it uploads", as
   await editor.getByLabel("Trim end (seconds)").fill("2")
   await editor.getByRole("button", { name: "Use video" }).click()
   await expect(page.locator("li video")).toHaveCount(1, { timeout: 60_000 })
-  await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled()
-  await page.getByLabel("Alt text").fill("A cropped test pattern")
+  await expect(page.getByLabel("Alt text")).toHaveValue("A fake description of the image.", { timeout: 60_000 })
   await page.screenshot({ path: test.info().outputPath("compose-video.png"), fullPage: true })
   await page.getByRole("button", { name: "Publish" }).click()
 
   await expect.poll(() => sentVideo(request, handle), { timeout: 30_000 }).toBeTruthy()
   const sent = (await sentVideo(request, handle))!
   // The 640x360 source cropped square is 360x360; trimming 0.5-2 s leaves about 1.5 s.
-  expect(sent).toMatchObject({ mime: "video/mp4", alt: "A cropped test pattern", width: 360, height: 360 })
+  expect(sent).toMatchObject({ mime: "video/mp4", alt: "A fake description of the image.", width: 360, height: 360 })
   expect(sent.durationMs).toBeGreaterThanOrEqual(1400)
   expect(sent.durationMs).toBeLessThanOrEqual(1600)
   expect(sent.received.bytes).toBe(sent.bytes)

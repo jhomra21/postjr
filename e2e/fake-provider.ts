@@ -40,6 +40,8 @@ interface Behavior {
   readonly delayMs: number
   readonly processMs: number
   readonly processResult: "finished" | "error"
+  readonly describe: "ok" | "error"
+  readonly describeDelayMs: number
 }
 
 interface FakePost {
@@ -80,10 +82,11 @@ const port = Number(process.env.FAKE_PROVIDER_PORT ?? 4310)
 const receiptsFile = process.env.RECEIPTS_FILE ?? "e2e/results/receipts.jsonl"
 mkdirSync(dirname(receiptsFile), { recursive: true })
 
-const DEFAULT: Behavior = { publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished" }
+const DEFAULT: Behavior = { publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0 }
 let fallback: Behavior = DEFAULT
 const perHandle = new Map<string, Behavior>()
 let posts: Array<FakePost> = []
+const descriptions: Array<{ imageBytes: number; mime: string; width: number; height: number; language: string; status: number }> = []
 /** Ids never repeat, even after deletes. */
 let created = 0
 const containers = new Map<string, Container>()
@@ -127,11 +130,23 @@ const server = Bun.serve({
       fallback = DEFAULT
       perHandle.clear()
       posts = []
+      descriptions.length = 0
       containers.clear()
       media.clear()
       return Response.json({ ok: true })
     }
     if (route === "GET /__posts") return Response.json({ posts })
+    if (route === "GET /__descriptions") return Response.json({ descriptions })
+    if (route === "POST /describe") {
+      const input = (await req.json()) as { image: string; language: string; width: number; height: number }
+      const bytes = Buffer.from(input.image.replace(/^data:image\/jpeg;base64,/, ""), "base64")
+      if (fallback.describeDelayMs) await Bun.sleep(fallback.describeDelayMs)
+      const measured = { imageBytes: bytes.length, mime: bytes[0] === 0xff && bytes[1] === 0xd8 ? "image/jpeg" : "invalid", width: input.width, height: input.height, language: input.language, status: fallback.describe === "error" ? 503 : 200 }
+      descriptions.push(measured)
+      receipt({ method: req.method, path: url.pathname, ...measured })
+      if (fallback.describe === "error") return Response.json({ error: "description_unavailable" }, { status: 503 })
+      return Response.json({ alt: "A fake description of the image." })
+    }
     if (route === "GET /__media") {
       return Response.json({ uploads: Array.from(media, ([id, value]) => ({ id, ...value })).filter((m) => m.handle === url.searchParams.get("handle")) })
     }

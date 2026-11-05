@@ -23,10 +23,11 @@ test("an uploaded image reaches the network unchanged with its alt text", async 
   expect(sent?.images).toEqual([{ alt: "A colour gradient", mime: "image/png", width: 2400, height: 1200, bytes: PNG.length }])
 })
 
-test("an image without alt text is refused", async ({ request }) => {
+test("an image without alt text gets a server description", async ({ request }) => {
   const media = await upload(request)
   const response = await request.post("/v1/posts", { data: { body: "No alt", media: [{ assetId: media.id, alt: " " }] } })
-  expect(response.status()).toBe(422)
+  expect(response.ok(), await response.text()).toBe(true)
+  expect((await response.json()).media).toEqual([{ assetId: media.id, alt: "A fake description of the image." }])
 })
 
 test("a file that is not an image is refused", async ({ request }) => {
@@ -34,7 +35,7 @@ test("a file that is not an image is refused", async ({ request }) => {
   expect(response.status()).toBe(422)
 })
 
-test("the composer resizes an image in the browser and blocks publishing until it has alt text", async ({ page, request }) => {
+test("the composer resizes an image and fills an empty alt field automatically", async ({ page, request }) => {
   const handle = unique("imgui")
   await connectFake(request, handle)
   await page.goto("/compose")
@@ -43,11 +44,10 @@ test("the composer resizes an image in the browser and blocks publishing until i
   await page.locator('input[type="file"]').setInputFiles({ name: "landscape.png", mimeType: "image/png", buffer: PNG })
   await page.getByRole("button", { name: "Use image" }).click()
   await expect(page.locator("li img")).toHaveCount(1)
-  await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled()
-  await page.getByLabel("Alt text").fill("A colour gradient")
+  await expect(page.getByLabel("Alt text")).toHaveValue("A fake description of the image.")
   await page.screenshot({ path: test.info().outputPath("compose-image.png"), fullPage: true })
   await page.getByRole("button", { name: "Publish" }).click()
-  await expect.poll(async () => (await fakePosts(request, handle))[0]?.images[0]?.alt).toBe("A colour gradient")
+  await expect.poll(async () => (await fakePosts(request, handle))[0]?.images[0]?.alt).toBe("A fake description of the image.")
   // 2400x1200 PNG in, JPEG with the long side capped at IMAGE_TARGET.maxSide (2048) out.
   expect((await fakePosts(request, handle))[0]?.images[0]).toMatchObject({ mime: "image/jpeg", width: 2048, height: 1024 })
 })

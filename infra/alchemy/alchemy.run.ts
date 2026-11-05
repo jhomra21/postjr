@@ -35,6 +35,7 @@ export default Alchemy.Stack(
         MEDIA: media,
         PUBLISH_QUEUE: queue,
         IMAGES: Cloudflare.Images.Images("IMAGES"),
+        AI: Cloudflare.Workers.AI(),
         EVENTS: Cloudflare.DurableObject("WorkspaceEvents"),
         APP_URL: Config.String("APP_URL"),
         BETTER_AUTH_SECRET: Config.Redacted("BETTER_AUTH_SECRET"),

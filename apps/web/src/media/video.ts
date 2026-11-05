@@ -36,6 +36,27 @@ const open = async (file: Blob) => {
   return new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
 }
 
+/** Extracts one small mid-clip JPEG; undecodable formats simply have no frame. */
+export const videoFrame = async (file: Blob): Promise<Blob | null> => {
+  let input: Input | undefined
+  try {
+    const { CanvasSink } = await mediabunny()
+    input = await open(file)
+    const track = await input.getPrimaryVideoTrack()
+    if (!track || !(await track.canDecode())) return null
+    const sink = new CanvasSink(track, { width: Math.min(1024, await track.getDisplayWidth()) })
+    const frame = await sink.getCanvas(Math.min(1, Math.max(0, (await input.computeDuration()) / 2)))
+    if (!frame) return null
+    const canvas = frame.canvas
+    if ("convertToBlob" in canvas) return await canvas.convertToBlob({ type: "image/jpeg", quality: 0.75 })
+    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.75))
+  } catch {
+    return null
+  } finally {
+    input?.dispose()
+  }
+}
+
 const probe = async (input: Input): Promise<VideoProbe> => {
   const video = (await input.canRead()) ? await input.getPrimaryVideoTrack() : null
   if (!video) throw new Error("This file has no video J-Post can read.")

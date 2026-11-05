@@ -152,9 +152,10 @@ Static assets are configured with `not_found_handling: "single-page-application"
 | Worker | none | HTTP, cron, queue consumer |
 | D1 database | `DB` | All data |
 | R2 bucket | `MEDIA` | Uploaded images and videos, already processed in the browser |
+| Workers AI | `AI` | Vision captions for images without an embedded photo caption |
 | Queue | `PUBLISH_QUEUE` | Publish, check, reconcile, refresh and health jobs |
 | Durable Object | `EVENTS` | `WorkspaceEvents`, one per workspace: browser WebSockets for live updates |
-| Images | `IMAGES` | Reading an uploaded image's format and size (`info()`); no resizing |
+| Images | `IMAGES` | Reading dimensions and resizing AI description inputs |
 | Cron Trigger | none | `* * * * *` |
 
 v1 targets the Workers Free plan. Its limit is 10 ms of CPU per invocation; time spent waiting on the network, D1, R2 or the Images binding does not count. Better Auth's scrypt took 112–121 ms of CPU on the first deploy. Password sign-in now runs PBKDF2 in the browser and only a keyed HMAC in the Worker. Passkeys avoid password hashing. Both remove the slow server hash. In production, password sign-in then measured 34 ms of CPU on a fresh isolate and 14 ms warm; a refused raw password, which hashes nothing, took 8 ms, so most of what remains is Better Auth's own request handling.
@@ -229,6 +230,7 @@ CREATE TABLE media_asset (                 -- as rebuilt by 0006_video.sql
   height INTEGER NOT NULL,
   duration_ms INTEGER,                     -- video only
   sha256 TEXT,                             -- images only; hash after location stripping
+  description TEXT,                        -- photo caption or generated alt text
   created_at INTEGER NOT NULL,
   UNIQUE (workspace_id, sha256)
 );
@@ -433,7 +435,7 @@ Resizing and transcoding happen in the owner's browser. Location stripping runs 
 5. **Publishing.** Images are read whole and stripped again. A video is opened as a fresh R2 stream per attempt and passed on with a known length (`FixedLengthStream`), so it never enters JavaScript. Stored videos are already clean. Mastodon gets a hand-built multipart body, since `FormData` would need the whole file as a Blob.
    - Bluesky: a service-auth token from the user's PDS (`aud` the PDS host, `lxm` `com.atproto.repo.uploadBlob`, 30 minutes), `app.bsky.video.uploadVideo` on `video.bsky.app`, then `getJobStatus` every 5 s through the Wait/resume path, and `createRecord` with `app.bsky.embed.video` once the job has a blob. The record key is chosen and saved before the upload, as for image posts.
    - Mastodon: `POST /api/v2/media` with the streamed file, then the existing 202 → Wait → `GET /api/v1/media/:id` path, checked every 10 s for up to 30 minutes.
-6. Alt text is required for every image and video.
+6. Alt text is required at publication. The composer fills it from a photo caption or background model call; API and MCP clients can omit it and the server resolves it before saving.
 7. Threads and Instagram download media from a public URL. With no custom domain, J-Post signs an R2 S3 GET URL valid for one hour at publish time, using `aws4fetch` and an R2 API token stored as secrets. This only works on the deployed instance, because the local R2 emulator is not reachable from Meta's servers. Instagram needs an aspect ratio between 4:5 and 1.91:1; the composer's crop presets cover it.
 
 Network limits J-Post applies (from the lexicons, Mastodon source and `/api/v2/instance`, November 2026):
@@ -459,6 +461,7 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | `DELETE /v1/channels/:id` | Disconnect; cancels its live publications |
 | `POST /v1/media` | Upload an image |
 | `GET /v1/media/:id` | Image metadata and a short-lived preview URL |
+| `POST /v1/media/:id/describe` | Read the saved caption or generate alt text; video accepts an optional JPEG frame |
 | `GET /v1/posts`, `POST /v1/posts` | List and create posts |
 | `GET /v1/posts/:id`, `PATCH /v1/posts/:id` | Read and edit; editing a scheduled post creates a new revision |
 | `POST /v1/posts/:id/schedule` | Body: channel ids and `dueAt` (UTC ms) or `now: true` |
@@ -487,6 +490,8 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | `delete_publication` | Delete a published post from its network; follow `deletion` with `get_publication` |
 
 Image upload stays on the REST API in v1. An agent uploads with `POST /v1/media` and passes the id to `create_post`.
+
+`create_post` and `schedule_post` accept optional media alt text. Blank image alt uses the stored photo caption or Workers AI. Video requires a saved description or a JPEG frame sent to `POST /v1/media/:id/describe`.
 
 ### Web app
 
@@ -631,7 +636,11 @@ Exit: the owner publishes real text posts to Bluesky and Mastodon from the local
 
 **4.1 Upload.** `POST /v1/media` streams to R2 and inspects with the Images binding, with the limits under Media. Check (e2e): upload a PNG and get its dimensions; a 25 MB file returns 413.
 
-**4.2 Composer media.** Attach up to the strictest selected network's limit, alt text required, reorder, remove. Check (e2e): scheduling with a missing alt text is blocked with a message on the image.
+**4.2 Composer media.** Attach up to the strictest selected network's limit, automatically fill editable alt text from an embedded photo caption or a background image description, reorder and remove. Publishing is not blocked while the field is empty. Check (e2e): captions, generated text, user edits and publication with an empty field.
+
+**4.2.1 API descriptions.** `POST /v1/media/:id/describe` returns a saved `{alt}`. It accepts an optional JPEG frame for video; without a frame or saved description, video returns 422. Post create/update accepts missing alt text and fills it before persistence. The browser passes `navigator.language`; API and MCP default to English. A blank alt that cannot be generated returns the existing "Every image and video needs alt text." 422.
+
+Workers AI uses `@cf/google/gemma-4-26b-a4b-it`, with reasoning disabled, at most 100 output tokens and a JPEG no larger than 1024 px on its long side. A small image costs about 12 neurons; the Free plan includes 10,000 neurons per day. The model is Cloudflare-hosted and advertises zero data retention. E2E runs send images to the fake network, never Workers AI.
 
 **4.3 Browser processing.** The composer crops and compresses images to `IMAGE_TARGET` before upload, and the Worker checks stored files against each target's limits at schedule time. Browser and server both remove location. Check (e2e): the composer's upload reaches the fake provider as a JPEG within the target; API images keep their pixels and Orientation, but lose GPS and XMP.
 
