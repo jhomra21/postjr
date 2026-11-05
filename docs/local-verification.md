@@ -198,7 +198,7 @@ These are the estimates most likely to be wrong. Use the Worker's Metrics and Ob
 
 | Check | Limit | If exceeded |
 |---|---|---|
-| CPU time of `POST /api/auth/sign-in/email` | 10 ms per invocation | The browser now does the slow PBKDF2 hash. The Worker uses a cheap HMAC with a cached HKDF-derived pepper instead of the scrypt that measured 112–121 ms. Measure total sign-up, password sign-in and passkey CPU after deploying; the new production CPU cost is not verified locally. |
+| CPU time of `POST /api/auth/sign-in/email` | 10 ms per invocation | The browser now does the slow PBKDF2 hash. The Worker uses a cheap HMAC with a cached HKDF-derived pepper instead of the scrypt that measured 112–121 ms. Measured after deploying: 34 ms on a fresh isolate, 14 ms warm, 8 ms for a refused raw password. Most of the rest is Better Auth's request handling. |
 | CPU time of queue invocations publishing images to several channels | 10 ms | The first deploy measured 17–31 ms for one message and 59 ms for a 4-image post to two channels, with no CPU-limit kills. A smaller `batchSize` in `infra/alchemy/alchemy.run.ts` cannot bring one message under 10 ms; if invocations start failing with 1102, profile the publish path first. |
 | `exceededResources` or "Too many subrequests" | 50 external requests per invocation | Same: lower `batchSize`. J-Post treats this error as a retry, not an unclear publish. |
 | Queue operations per day | 10,000 | Expect a few hundred per day. More means a retry loop; find it in the logs. |
