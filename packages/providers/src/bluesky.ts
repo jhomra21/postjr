@@ -225,6 +225,22 @@ const afterJob = (c: BskyCredentials, text: string, video: Video, rkey: string, 
 }
 
 /**
+ * The video service answers 401 with a job error (for example
+ * `unconfirmed_email`) when the account may not post video. The PDS issued the
+ * service token moments earlier, so this is a refusal, not an ended session.
+ */
+const videoRefusal = (response: Response) =>
+  Effect.gen(function* () {
+    const body = yield* Effect.promise(() => response.clone().json().then((b) => b as { jobStatus?: Partial<JobStatus> }, () => null))
+    const code = body?.jobStatus?.error
+    if (response.status !== 401 || !code) return yield* failure(response, retryAt)
+    const message = code === "unconfirmed_email"
+      ? "Bluesky only accepts videos from accounts with a confirmed email. Confirm the email in Bluesky's settings, then post again."
+      : `Bluesky refused the video (${code}).`
+    return yield* new Rejected({ code, message, status: response.status })
+  })
+
+/**
  * Uploads to the video service with a service-auth token from the user's PDS
  * (audience: the PDS itself; the service uses the token to store the result
  * there). The file streams from storage into the request.
@@ -246,7 +262,7 @@ const uploadVideo = (c: BskyCredentials, video: Video, rkey: string) =>
       body: sized(yield* video.open(), video.bytes),
     }, UPLOAD_TIMEOUT_MS)
     // 409 already_exists still carries the job, with the blob of the earlier upload.
-    if (!response.ok && response.status !== 409) return yield* failure(response, retryAt)
+    if (!response.ok && response.status !== 409) return yield* videoRefusal(response)
     const body = yield* json<{ jobStatus?: JobStatus } & Partial<JobStatus>>(response)
     return body.jobStatus ?? (body as JobStatus)
   })
