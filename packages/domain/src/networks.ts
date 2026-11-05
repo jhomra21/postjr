@@ -8,6 +8,29 @@ export interface MastodonInstanceLimits {
   readonly maxImages: number
   readonly urlLength: number
   readonly imageBytes: number
+  /** Instances stored before video support lack these; readers merge MASTODON_DEFAULTS first. */
+  readonly videoBytes: number
+  /** Width times height. */
+  readonly videoPixels: number
+}
+
+export type MediaKind = "image" | "video"
+
+/** What the rules need to know about one attached file. */
+export interface MediaFacts {
+  readonly kind: MediaKind
+  readonly bytes: number
+  readonly width: number
+  readonly height: number
+  /** Video only. */
+  readonly durationMs: number | null
+}
+
+export interface VideoRules {
+  readonly maxBytes: number
+  readonly maxDurationMs: number | null
+  /** Width times height, when the network caps it. */
+  readonly maxPixels: number | null
 }
 
 export interface NetworkRules {
@@ -18,15 +41,37 @@ export interface NetworkRules {
   /** Extra check beyond length, e.g. Bluesky's byte cap. Returns a message or undefined. */
   readonly extra?: (text: string) => string | undefined
   readonly maxImages: number
-  readonly requiresImage: boolean
+  readonly requiresMedia: boolean
   readonly imageBytes: number
-  /** Rendition profile used for this network's images. */
-  readonly profile: RenditionProfile
+  /** Null when J-Post cannot post video to the network. Every supported network takes one video, alone. */
+  readonly video: VideoRules | null
 }
 
-export type RenditionProfile = "bsky" | "masto" | "fake"
+/**
+ * The composer turns every image into a JPEG that fits each supported
+ * network: the long side capped, and bytes under the strictest limit
+ * (Bluesky's 976 KB). Media is processed in the browser, never in the Worker.
+ */
+export const IMAGE_TARGET = { maxSide: 2048, maxBytes: 976 * 1024, mime: "image/jpeg" } as const
 
-export const MASTODON_DEFAULTS: MastodonInstanceLimits = { maxChars: 500, maxImages: 4, urlLength: 23, imageBytes: 16 * 1024 * 1024 }
+/**
+ * The composer's video output: H.264 and AAC in MP4, long side capped.
+ * maxBytes keeps one upload under the Workers Free request body limit (100 MB),
+ * so it is also the largest video the API accepts.
+ */
+export const VIDEO_TARGET = { maxSide: 1920, maxBytes: 95_000_000, mime: "video/mp4" } as const
+
+/** Video types the API stores. The composer always produces MP4; agents may also send QuickTime. */
+export const VIDEO_MIME_TYPES: ReadonlySet<string> = new Set(["video/mp4", "video/quicktime"])
+
+export const MASTODON_DEFAULTS: MastodonInstanceLimits = {
+  maxChars: 500,
+  maxImages: 4,
+  urlLength: 23,
+  imageBytes: 16 * 1024 * 1024,
+  videoBytes: 99 * 1024 * 1024,
+  videoPixels: 3840 * 2160,
+}
 
 export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MASTODON_DEFAULTS): NetworkRules => {
   switch (network) {
@@ -37,9 +82,10 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         length: graphemes,
         extra: (text) => (utf8Bytes(text) > 3000 ? "Bluesky allows at most 3000 bytes." : undefined),
         maxImages: 4,
-        requiresImage: false,
+        requiresMedia: false,
         imageBytes: 976 * 1024,
-        profile: "bsky",
+        // The video service's limits (app.bsky.embed.video and social-app, 2026-08).
+        video: { maxBytes: 300_000_000, maxDurationMs: 10 * 60_000, maxPixels: null },
       }
     case "mastodon":
       return {
@@ -47,12 +93,20 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         maxChars: mastodon.maxChars,
         length: (text) => mastodonLength(text, mastodon.urlLength),
         maxImages: mastodon.maxImages,
-        requiresImage: false,
+        requiresMedia: false,
         imageBytes: mastodon.imageBytes,
-        profile: "masto",
+        video: { maxBytes: mastodon.videoBytes, maxDurationMs: null, maxPixels: mastodon.videoPixels },
       }
     case "fake":
-      return { label: "Test network", maxChars: 500, length: graphemes, maxImages: 4, requiresImage: false, imageBytes: 5 * 1024 * 1024, profile: "fake" }
+      return {
+        label: "Test network",
+        maxChars: 500,
+        length: graphemes,
+        maxImages: 4,
+        requiresMedia: false,
+        imageBytes: 5 * 1024 * 1024,
+        video: { maxBytes: 50_000_000, maxDurationMs: 60_000, maxPixels: 1920 * 1080 },
+      }
     case "threads":
     case "instagram":
     case "x":
@@ -60,15 +114,34 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
   }
 }
 
-/** Every problem that blocks publishing this text and image count to the network. */
-export const validateVariant = (rules: NetworkRules, text: string, imageCount: number): ReadonlyArray<string> => {
+const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`)
+const minutes = (ms: number) => (ms % 60_000 !== 0 ? `${Math.round(ms / 1000)} seconds` : ms === 60_000 ? "1 minute" : `${ms / 60_000} minutes`)
+
+/** Every problem that blocks publishing this text and media to the network. */
+export const validateVariant = (rules: NetworkRules, text: string, media: ReadonlyArray<MediaFacts>): ReadonlyArray<string> => {
   const problems: Array<string> = []
+  const images = media.filter((m) => m.kind === "image")
+  const videos = media.filter((m) => m.kind === "video")
   const length = rules.length(text)
-  if (text.trim().length === 0 && imageCount === 0) problems.push("Write something or attach an image.")
+  if (text.trim().length === 0 && media.length === 0) problems.push("Write something or attach media.")
   if (length > rules.maxChars) problems.push(`${rules.label} allows ${rules.maxChars} characters; this has ${length}.`)
   const extra = rules.extra?.(text)
   if (extra) problems.push(extra)
-  if (imageCount > rules.maxImages) problems.push(`${rules.label} allows ${rules.maxImages} images.`)
-  if (rules.requiresImage && imageCount === 0) problems.push(`${rules.label} needs an image.`)
+  if (images.length > rules.maxImages) problems.push(`${rules.label} allows ${rules.maxImages} images.`)
+  const heavy = images.find((i) => i.bytes > rules.imageBytes)
+  if (heavy) problems.push(`${rules.label} allows images up to ${size(rules.imageBytes)}; one is ${size(heavy.bytes)}.`)
+  if (videos.length > 0) {
+    const v = rules.video
+    if (!v) problems.push(`J-Post cannot post video to ${rules.label} yet.`)
+    else {
+      if (videos.length > 1 || images.length > 0) problems.push(`${rules.label} takes one video on its own, without other media.`)
+      for (const video of videos) {
+        if (video.bytes > v.maxBytes) problems.push(`${rules.label} allows videos up to ${size(v.maxBytes)}; this one is ${size(video.bytes)}.`)
+        if (v.maxDurationMs !== null && (video.durationMs ?? 0) > v.maxDurationMs) problems.push(`${rules.label} allows videos up to ${minutes(v.maxDurationMs)}.`)
+        if (v.maxPixels !== null && video.width * video.height > v.maxPixels) problems.push(`${rules.label} allows videos up to ${v.maxPixels.toLocaleString("en")} pixels per frame; this one is ${video.width}×${video.height}.`)
+      }
+    }
+  }
+  if (rules.requiresMedia && media.length === 0) problems.push(`${rules.label} needs an image or a video.`)
   return problems
 }

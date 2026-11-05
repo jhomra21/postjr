@@ -10,7 +10,8 @@ const upload = async (request: Parameters<typeof connectFake>[0]) => {
   return (await response.json()) as { id: string; width: number; height: number }
 }
 
-test("an uploaded image reaches the network as a resized JPEG with its alt text", async ({ request }) => {
+// J-Post does not resize: an API upload reaches the network as sent. The composer resizes in the browser (last test).
+test("an uploaded image reaches the network unchanged with its alt text", async ({ request }) => {
   const handle = unique("img")
   const channel = await connectFake(request, handle)
   const media = await upload(request)
@@ -19,7 +20,7 @@ test("an uploaded image reaches the network as a resized JPEG with its alt text"
   const { publications } = await schedule(request, post.id, [channel.id])
   await untilState(request, publications[0]!.id, ["published"])
   const [sent] = await fakePosts(request, handle)
-  expect(sent?.images).toEqual([{ alt: "A colour gradient", mime: "image/jpeg", width: 1600, height: 800, bytes: expect.any(Number) }])
+  expect(sent?.images).toEqual([{ alt: "A colour gradient", mime: "image/png", width: 2400, height: 1200, bytes: PNG.length }])
 })
 
 test("an image without alt text is refused", async ({ request }) => {
@@ -33,17 +34,20 @@ test("a file that is not an image is refused", async ({ request }) => {
   expect(response.status()).toBe(422)
 })
 
-test("the composer uploads an image and blocks publishing until it has alt text", async ({ page, request }) => {
+test("the composer resizes an image in the browser and blocks publishing until it has alt text", async ({ page, request }) => {
   const handle = unique("imgui")
   await connectFake(request, handle)
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Picture post")
   await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
   await page.locator('input[type="file"]').setInputFiles({ name: "landscape.png", mimeType: "image/png", buffer: PNG })
+  await page.getByRole("button", { name: "Use image" }).click()
   await expect(page.locator("li img")).toHaveCount(1)
   await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled()
   await page.getByLabel("Alt text").fill("A colour gradient")
   await page.screenshot({ path: test.info().outputPath("compose-image.png"), fullPage: true })
   await page.getByRole("button", { name: "Publish" }).click()
   await expect.poll(async () => (await fakePosts(request, handle))[0]?.images[0]?.alt).toBe("A colour gradient")
+  // 2400x1200 PNG in, JPEG with the long side capped at IMAGE_TARGET.maxSide (2048) out.
+  expect((await fakePosts(request, handle))[0]?.images[0]).toMatchObject({ mime: "image/jpeg", width: 2048, height: 1024 })
 })

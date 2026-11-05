@@ -34,7 +34,9 @@
       "agents": "0.33.0",
       "@modelcontextprotocol/server": "2.4.0",
       "@modelcontextprotocol/client": "2.4.0",
-      "zod": "4.6.7"
+      "zod": "4.6.7",
+      "mediabunny": "1.65.2",
+      "@mediabunny/aac-encoder": "1.65.2"
     }
   },
   "devDependencies": {

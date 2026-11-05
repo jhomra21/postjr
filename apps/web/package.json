@@ -8,11 +8,13 @@
   },
   "dependencies": {
     "@j-post/domain": "workspace:*",
+    "@mediabunny/aac-encoder": "catalog:",
     "@solidjs/router": "catalog:",
     "@solidjs/web": "catalog:",
     "better-auth": "catalog:",
     "@better-auth/passkey": "catalog:",
     "effect": "catalog:",
+    "mediabunny": "catalog:",
     "solid-js": "catalog:"
   },
   "devDependencies": {

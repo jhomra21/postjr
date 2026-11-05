@@ -44,19 +44,31 @@ export const Channel = Schema.Struct({
   lastCheckedAt: Nullable(Millis),
   lastError: Nullable(Schema.String),
   /** Per-network limits, already resolved for this channel (Mastodon reads them from its instance). */
-  limits: Schema.Struct({ maxChars: Schema.Number, maxImages: Schema.Number, urlLength: Schema.Number, imageBytes: Schema.Number }),
+  limits: Schema.Struct({
+    maxChars: Schema.Number,
+    maxImages: Schema.Number,
+    urlLength: Schema.Number,
+    imageBytes: Schema.Number,
+    videoBytes: Schema.Number,
+    videoPixels: Schema.Number,
+  }),
 })
 export type Channel = typeof Channel.Type
 
 export const MediaRef = Schema.Struct({ assetId: Schema.String, alt: Schema.String })
 export type MediaRef = typeof MediaRef.Type
 
+export const MediaKind = Schema.Literals(["image", "video"])
+
 export const Media = Schema.Struct({
   id: Schema.String,
+  kind: MediaKind,
   mime: Schema.String,
   bytes: Schema.Number,
   width: Schema.Number,
   height: Schema.Number,
+  /** Video only. */
+  durationMs: Nullable(Millis),
   url: Schema.String,
 })
 
@@ -209,6 +221,13 @@ export class Channels extends HttpApiGroup.make("channels")
   .middleware(Authenticated) {}
 
 export class MediaGroup extends HttpApiGroup.make("media")
+  /**
+   * The raw file is the body, typed by Content-Type. Images: JPEG, PNG, WebP or
+   * GIF up to 20 MB. Video: MP4 or QuickTime up to VIDEO_TARGET.maxBytes, with
+   * Content-Length and the headers x-media-width, x-media-height and
+   * x-media-duration-ms. J-Post does not process media: send files already
+   * sized for the networks you post to (the web composer does this).
+   */
   .add(HttpApiEndpoint.post("upload", "/media", { success: Media, error: [Invalid, TooLarge] }))
   .add(HttpApiEndpoint.get("get", "/media/:id", { params: Id, success: Media, error: NotFound }))
   .add(HttpApiEndpoint.get("file", "/media/:id/file", { params: Id, success: Schema.Void, error: NotFound }))

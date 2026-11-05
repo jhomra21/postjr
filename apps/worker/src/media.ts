@@ -1,33 +1,36 @@
 import type { MediaRef } from "@j-post/domain/api"
-import type { RenditionProfile } from "@j-post/domain/networks"
-import type { Image } from "@j-post/providers/adapter"
+import { VIDEO_MIME_TYPES, VIDEO_TARGET, type MediaFacts } from "@j-post/domain/networks"
+import type { Image, Video } from "@j-post/providers/adapter"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { sha256Hex } from "./crypto.ts"
 import { first, run } from "./db.ts"
 import { env } from "./env.ts"
 
-export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+/**
+ * J-Post does not process media. The web composer resizes, crops and trims in
+ * the browser; the Worker checks what arrives, stores it in R2, and later
+ * passes it to the networks unchanged. API clients send ready files.
+ */
+
+export const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 const MAX_SIDE = 12_000
+const MAX_DURATION_MS = 3 * 60 * 60_000
 const ACCEPTED = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"])
 
 export interface AssetRow {
   readonly id: string
   readonly workspace_id: string
+  readonly kind: "image" | "video"
   readonly r2_key: string
   readonly mime: string
   readonly bytes: number
   readonly width: number
   readonly height: number
+  readonly duration_ms: number | null
 }
 
-/** Per-network output: JPEG, long side capped, bytes capped by lowering quality. */
-const PROFILES: Record<RenditionProfile, { readonly maxSide: number; readonly maxBytes: number }> = {
-  bsky: { maxSide: 2000, maxBytes: 976 * 1024 },
-  masto: { maxSide: 2560, maxBytes: 8 * 1024 * 1024 },
-  fake: { maxSide: 1600, maxBytes: 5 * 1024 * 1024 },
-}
-const QUALITIES = [85, 75, 65, 55, 45] as const
+export const factsOf = (a: AssetRow): MediaFacts => ({ kind: a.kind, bytes: a.bytes, width: a.width, height: a.height, durationMs: a.duration_ms })
 
 export interface SnapshotImage {
   readonly key: string
@@ -37,11 +40,12 @@ export interface SnapshotImage {
   readonly height: number
 }
 
-/**
- * The bytes as a one-chunk stream. A Blob stream hands the Images binding 4 KiB
- * pieces, which it reads several times over: about 13 ms more CPU per rendition
- * of a 3 MB original, measured in workerd. The buffer stays usable afterwards.
- */
+export interface SnapshotVideo extends SnapshotImage {
+  readonly bytes: number
+  readonly durationMs: number
+}
+
+/** The bytes as a one-chunk stream; a Blob stream would hand the Images binding 4 KiB pieces. */
 const streamOf = (bytes: Uint8Array<ArrayBuffer>) =>
   new ReadableStream<Uint8Array>({
     start(controller) {
@@ -51,39 +55,78 @@ const streamOf = (bytes: Uint8Array<ArrayBuffer>) =>
   })
 
 export type UploadProblem = { readonly _tag: "TooLarge" | "Invalid"; readonly message: string }
+const problem = (_tag: UploadProblem["_tag"], message: string) => Effect.fail<UploadProblem>({ _tag, message })
 
-/** Stores an uploaded image once per workspace (deduplicated by SHA-256). */
-export const storeUpload = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>) =>
+const insert = (row: AssetRow, sha256: string | null) =>
+  run(
+    `INSERT INTO media_asset (id, workspace_id, kind, r2_key, mime, bytes, width, height, duration_ms, sha256, created_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
+    row.id, row.workspace_id, row.kind, row.r2_key, row.mime, row.bytes, row.width, row.height, row.duration_ms, sha256, Date.now(),
+  )
+
+/** Stores an uploaded image once per workspace (deduplicated by SHA-256). Only reads its header; never resizes. */
+export const storeImage = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>) =>
   Effect.gen(function* () {
-    if (bytes.length === 0) return yield* Effect.fail<UploadProblem>({ _tag: "Invalid", message: "The upload is empty." })
-    if (bytes.length > MAX_UPLOAD_BYTES) return yield* Effect.fail<UploadProblem>({ _tag: "TooLarge", message: "Images must be 20 MB or smaller." })
+    if (bytes.length === 0) return yield* problem("Invalid", "The upload is empty.")
+    if (bytes.length > MAX_IMAGE_BYTES) return yield* problem("TooLarge", "Images must be 20 MB or smaller.")
     const info = yield* Effect.tryPromise({
       try: () => env.IMAGES.info(streamOf(bytes)),
       catch: (): UploadProblem => ({ _tag: "Invalid", message: "The file is not an image J-Post can read." }),
     })
-    if (!("width" in info) || !ACCEPTED.has(info.format)) {
-      return yield* Effect.fail<UploadProblem>({ _tag: "Invalid", message: "Use a JPEG, PNG, WebP or GIF image." })
-    }
-    if (info.width > MAX_SIDE || info.height > MAX_SIDE) {
-      return yield* Effect.fail<UploadProblem>({ _tag: "Invalid", message: `Images must be at most ${MAX_SIDE} pixels on each side.` })
-    }
+    if (!("width" in info) || !ACCEPTED.has(info.format)) return yield* problem("Invalid", "Use a JPEG, PNG, WebP or GIF image.")
+    if (info.width > MAX_SIDE || info.height > MAX_SIDE) return yield* problem("Invalid", `Images must be at most ${MAX_SIDE} pixels on each side.`)
     const sha = yield* Effect.promise(() => sha256Hex(bytes))
     const existing = yield* first<AssetRow>("SELECT * FROM media_asset WHERE workspace_id = ?1 AND sha256 = ?2", workspaceId, sha)
     if (existing) return existing
     const row: AssetRow = {
-      id: ulid(),
-      workspace_id: workspaceId,
-      r2_key: `originals/${workspaceId}/${sha}`,
-      mime: info.format,
-      bytes: bytes.length,
-      width: info.width,
-      height: info.height,
+      id: ulid(), workspace_id: workspaceId, kind: "image", r2_key: `originals/${workspaceId}/${sha}`,
+      mime: info.format, bytes: bytes.length, width: info.width, height: info.height, duration_ms: null,
     }
     yield* Effect.promise(() => env.MEDIA.put(row.r2_key, bytes, { httpMetadata: { contentType: row.mime } }))
-    yield* run(
-      "INSERT INTO media_asset (id, workspace_id, r2_key, mime, bytes, width, height, sha256, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-      row.id, row.workspace_id, row.r2_key, row.mime, row.bytes, row.width, row.height, sha, Date.now(),
-    )
+    yield* insert(row, sha)
+    return row
+  })
+
+const wholeNumber = (value: string | null, max: number) => {
+  const n = Number(value)
+  return Number.isInteger(n) && n > 0 && n <= max ? n : null
+}
+
+/** MP4 and modern QuickTime files open with an `ftyp` box; older QuickTime files may open with another top-level atom. */
+const CONTAINER_START: Record<string, ReadonlySet<string>> = {
+  "video/mp4": new Set(["ftyp"]),
+  "video/quicktime": new Set(["ftyp", "moov", "wide", "free", "skip", "mdat"]),
+}
+
+/**
+ * Streams an uploaded video into R2 without reading it: the body goes from the
+ * request to R2 by a native pipe, so a 95 MB file costs almost no CPU or
+ * memory. The client states the display size and duration in headers (the
+ * composer reads them with Mediabunny); the networks check them again. Only the
+ * container's first box is read back, to refuse files that are not video.
+ */
+export const storeVideo = (workspaceId: string, request: Request) =>
+  Effect.gen(function* () {
+    const mime = (request.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase()
+    if (!VIDEO_MIME_TYPES.has(mime)) return yield* problem("Invalid", "Use an MP4 or QuickTime video.")
+    const bytes = wholeNumber(request.headers.get("content-length"), Number.MAX_SAFE_INTEGER)
+    if (bytes === null || !request.body) return yield* problem("Invalid", "Send the video with a Content-Length header.")
+    if (bytes > VIDEO_TARGET.maxBytes) return yield* problem("TooLarge", `Videos must be ${VIDEO_TARGET.maxBytes / 1_000_000} MB or smaller.`)
+    const width = wholeNumber(request.headers.get("x-media-width"), MAX_SIDE)
+    const height = wholeNumber(request.headers.get("x-media-height"), MAX_SIDE)
+    const durationMs = wholeNumber(request.headers.get("x-media-duration-ms"), MAX_DURATION_MS)
+    if (width === null || height === null || durationMs === null) {
+      return yield* problem("Invalid", "Send x-media-width, x-media-height and x-media-duration-ms with a video.")
+    }
+    const key = `originals/${workspaceId}/${ulid()}`
+    yield* Effect.promise(() => env.MEDIA.put(key, request.body, { httpMetadata: { contentType: mime } }))
+    const box = yield* Effect.promise(() => env.MEDIA.get(key, { range: { offset: 4, length: 4 } }).then((o) => o?.text() ?? ""))
+    if (!CONTAINER_START[mime]!.has(box)) {
+      yield* Effect.promise(() => env.MEDIA.delete(key))
+      return yield* problem("Invalid", "The file is not an MP4 or QuickTime video.")
+    }
+    const row: AssetRow = { id: ulid(), workspace_id: workspaceId, kind: "video", r2_key: key, mime, bytes, width, height, duration_ms: durationMs }
+    yield* insert(row, null)
     return row
   })
 
@@ -94,74 +137,41 @@ export const findAssets = (workspaceId: string, ids: ReadonlyArray<string>) =>
       .all<AssetRow>(),
   ).pipe(Effect.map((r) => new Map(r.results.map((a) => [a.id, a]))))
 
+/** What a publication sends: the stored files themselves, in post order. */
+export const snapshotMedia = (assets: ReadonlyMap<string, AssetRow>, media: ReadonlyArray<MediaRef>) => {
+  const images: Array<SnapshotImage> = []
+  let video: SnapshotVideo | undefined
+  for (const ref of media) {
+    const a = assets.get(ref.assetId)!
+    const base = { key: a.r2_key, mime: a.mime, alt: ref.alt, width: a.width, height: a.height }
+    if (a.kind === "video") video = { ...base, bytes: a.bytes, durationMs: a.duration_ms ?? 0 }
+    else images.push(base)
+  }
+  return { images, ...(video ? { video } : {}) }
+}
+
 const fetchObject = async (key: string) => {
   const object = await env.MEDIA.get(key)
   if (!object) throw new Error(`Missing media object ${key}`)
-  return new Uint8Array(await object.arrayBuffer())
+  return object
 }
 
-const readObject = (key: string) => Effect.promise(() => fetchObject(key))
-
-export type OriginalReader = (key: string) => Effect.Effect<Uint8Array<ArrayBuffer>>
-
-/** Reads each original at most once, for one request that builds several profiles from the same files. */
-export const originalReader = (): OriginalReader => {
-  const read = new Map<string, Promise<Uint8Array<ArrayBuffer>>>()
-  return (key) =>
-    Effect.promise(() => {
-      const cached = read.get(key)
-      if (cached) return cached
-      const pending = fetchObject(key)
-      read.set(key, pending)
-      return pending
-    })
-}
-
-interface RenditionRow {
-  readonly r2_key: string
-  readonly mime: string
-  readonly width: number
-  readonly height: number
-}
-
-/** Builds the network-specific rendition once and caches it in R2 and D1. */
-const rendition = (asset: AssetRow, profile: RenditionProfile, readOriginal: OriginalReader) =>
-  Effect.gen(function* () {
-    const cached = yield* first<RenditionRow>("SELECT r2_key, mime, width, height FROM media_rendition WHERE asset_id = ?1 AND profile = ?2", asset.id, profile)
-    if (cached) return cached
-    const spec = PROFILES[profile]
-    const original = yield* readOriginal(asset.r2_key)
-    const scale = Math.min(1, spec.maxSide / Math.max(asset.width, asset.height))
-    const width = Math.round(asset.width * scale)
-    const height = Math.round(asset.height * scale)
-    let output: Uint8Array<ArrayBuffer> | undefined
-    for (const quality of QUALITIES) {
-      const result = yield* Effect.promise(() =>
-        env.IMAGES.input(streamOf(original)).transform({ width, height, fit: "scale-down" }).output({ format: "image/jpeg", quality }),
-      )
-      output = new Uint8Array(yield* Effect.promise(() => result.response().arrayBuffer()))
-      if (output.length <= spec.maxBytes) break
-    }
-    if (!output || output.length > spec.maxBytes) return yield* Effect.die(new Error(`Could not fit image ${asset.id} under ${spec.maxBytes} bytes`))
-    const row: RenditionRow = { r2_key: `renditions/${asset.id}/${profile}`, mime: "image/jpeg", width, height }
-    yield* Effect.promise(() => env.MEDIA.put(row.r2_key, output, { httpMetadata: { contentType: row.mime } }))
-    yield* run(
-      "INSERT OR IGNORE INTO media_rendition (asset_id, profile, r2_key, mime, bytes, width, height) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-      asset.id, profile, row.r2_key, row.mime, output.length, width, height,
-    )
-    return row
-  })
-
-/** Renditions for a publication snapshot, in post order. */
-export const snapshotImages = (
-  assets: ReadonlyMap<string, AssetRow>,
-  media: ReadonlyArray<MediaRef>,
-  profile: RenditionProfile,
-  readOriginal: OriginalReader,
-) =>
-  Effect.forEach(media, (ref) =>
-    Effect.map(rendition(assets.get(ref.assetId)!, profile, readOriginal), (r): SnapshotImage => ({ key: r.r2_key, mime: r.mime, alt: ref.alt, width: r.width, height: r.height })),
+/** Images are at most a few MB, so they are read whole. */
+export const loadImages = (images: ReadonlyArray<SnapshotImage>) =>
+  Effect.forEach(images, (i) =>
+    Effect.map(
+      Effect.promise(async () => new Uint8Array(await (await fetchObject(i.key)).arrayBuffer())),
+      (data): Image => ({ data, mime: i.mime, alt: i.alt, width: i.width, height: i.height }),
+    ),
   )
 
-export const loadImages = (images: ReadonlyArray<SnapshotImage>) =>
-  Effect.forEach(images, (i) => Effect.map(readObject(i.key), (data): Image => ({ data, mime: i.mime, alt: i.alt, width: i.width, height: i.height })))
+/** A video for an adapter: opened as a fresh stream on each call, never read into memory here. */
+export const videoOf = (v: SnapshotVideo): Video => ({
+  mime: v.mime,
+  alt: v.alt,
+  width: v.width,
+  height: v.height,
+  durationMs: v.durationMs,
+  bytes: v.bytes,
+  open: () => Effect.promise(async () => (await fetchObject(v.key)).body),
+})

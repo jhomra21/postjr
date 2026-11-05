@@ -24,7 +24,11 @@ const seed: Record<string, string> = {
     INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, attempt_count, created_at, updated_at)
       VALUES ('pub1', 'w1', 'p1', 'c1', 1, '{"text":"hello","images":[]}', 0, 'published', 1, 0, 0);
     INSERT INTO publish_attempt (id, publication_id, idempotency_key, started_at, finished_at, outcome)
-      VALUES ('a1', 'pub1', 'k1', 0, 1, 'published');`,
+      VALUES ('a1', 'pub1', 'k1', 0, 1, 'published');
+    INSERT INTO media_asset (id, workspace_id, r2_key, mime, bytes, width, height, sha256, created_at)
+      VALUES ('m1', 'w1', 'originals/w1/abc', 'image/png', 10, 2, 2, 'abc', 0);
+    INSERT INTO media_rendition (asset_id, profile, r2_key, mime, bytes, width, height)
+      VALUES ('m1', 'bsky', 'renditions/m1/bsky', 'image/jpeg', 5, 2, 2);`,
 }
 
 for (const file of files) {
@@ -37,8 +41,9 @@ for (const file of files) {
 const violations = db.query("PRAGMA foreign_key_check").all()
 const attempts = db.query("SELECT count(*) AS n FROM publish_attempt").get() as { n: number }
 const publications = db.query("SELECT count(*) AS n FROM publication").get() as { n: number }
-if (violations.length > 0 || attempts.n !== 1 || publications.n !== 1) {
-  console.error("migration check failed", { violations, attempts, publications })
+const images = db.query("SELECT count(*) AS n FROM media_asset WHERE kind = 'image' AND sha256 = 'abc'").get() as { n: number }
+if (violations.length > 0 || attempts.n !== 1 || publications.n !== 1 || images.n !== 1) {
+  console.error("migration check failed", { violations, attempts, publications, images })
   process.exit(1)
 }
 console.log("migrations keep existing data intact")

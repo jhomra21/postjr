@@ -7,7 +7,7 @@ import { type ChannelRow, limitsOf } from "./channels.ts"
 import { all, batch, first, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce } from "./events.ts"
-import { findAssets, originalReader, snapshotImages, type SnapshotImage } from "./media.ts"
+import { factsOf, findAssets, snapshotMedia, type SnapshotImage, type SnapshotVideo } from "./media.ts"
 import { claim } from "./publisher/cron.ts"
 
 interface PostRow {
@@ -48,6 +48,8 @@ export interface PublicationRow {
 export interface Snapshot {
   readonly text: string
   readonly images: ReadonlyArray<SnapshotImage>
+  /** Absent in snapshots written before video support. */
+  readonly video?: SnapshotVideo
 }
 
 export const PUBLICATION_SELECT =
@@ -135,8 +137,8 @@ const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>) =>
     const assets = yield* findAssets(workspaceId, media.map((m) => m.assetId))
     const problems: Array<string> = []
     for (const m of media) {
-      if (!assets.has(m.assetId)) problems.push(`Unknown image ${m.assetId}.`)
-      if (m.alt.trim().length === 0) problems.push("Every image needs alt text.")
+      if (!assets.has(m.assetId)) problems.push(`Unknown media ${m.assetId}.`)
+      if (m.alt.trim().length === 0) problems.push("Every image and video needs alt text.")
     }
     if (problems.length > 0) return yield* new Invalid({ message: [...new Set(problems)].join(" "), problems: { media: [...new Set(problems)] } })
     return assets
@@ -196,8 +198,8 @@ const loadTargets = (workspaceId: string, channelIds: ReadonlyArray<string>) =>
 
 /**
  * Validates the content for each target and returns the statements that
- * replace the targets' scheduled publications with new ones. Renditions are
- * built here so the publisher only streams stored files.
+ * replace the targets' scheduled publications with new ones. Media is checked
+ * against each network's limits as stored: J-Post never resizes it.
  */
 const planPublications = (o: {
   workspaceId: string
@@ -209,24 +211,22 @@ const planPublications = (o: {
 }) =>
   Effect.gen(function* () {
     const media = o.content.media ?? []
+    const assets = yield* checkMedia(o.workspaceId, media)
+    const facts = media.map((m) => factsOf(assets.get(m.assetId)!))
     const variants = new Map((o.content.variants ?? []).map((v) => [v.channelId, v.body]))
     const problems: Record<string, Array<string>> = {}
     for (const target of o.targets) {
       const text = variants.get(target.id) ?? o.content.body
-      const found = validateVariant(rulesFor(target.network, limitsOf(target)), text, media.length)
+      const found = validateVariant(rulesFor(target.network, limitsOf(target)), text, facts)
       if (found.length > 0) problems[target.id] = [...found]
     }
     if (Object.keys(problems).length > 0) return yield* new Invalid({ message: "Fix the highlighted channels before scheduling.", problems })
-    const assets = yield* checkMedia(o.workspaceId, media)
-    const readOriginal = originalReader()
+    const files = snapshotMedia(assets, media)
     const now = Date.now()
     const ids: Array<string> = []
     const statements: Array<D1PreparedStatement> = []
     for (const target of o.targets) {
-      const snapshot: Snapshot = {
-        text: variants.get(target.id) ?? o.content.body,
-        images: yield* snapshotImages(assets, media, rulesFor(target.network, limitsOf(target)).profile, readOriginal),
-      }
+      const snapshot: Snapshot = { text: variants.get(target.id) ?? o.content.body, ...files }
       const id = ulid()
       ids.push(id)
       statements.push(

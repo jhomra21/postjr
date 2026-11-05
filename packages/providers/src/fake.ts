@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { ABSENT, type Adapter, type Credentials, done, found, healthy, type Profile, Rejected, unhealthy, unknown, wait } from "./adapter.ts"
-import { failure, json, send } from "./http.ts"
+import { failure, json, send, sized, UPLOAD_TIMEOUT_MS } from "./http.ts"
 
 /**
  * Adapter for the end-to-end fake provider (e2e/fake-provider.ts). Only
@@ -20,6 +20,19 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
 
     publish: (input) =>
       Effect.gen(function* () {
+        // A video streams to its own endpoint first, like Bluesky's video service; images travel as metadata.
+        let video: Record<string, unknown> | undefined
+        if (input.video) {
+          const v = input.video
+          const upload = yield* send(
+            `${baseUrl}/media`,
+            { method: "POST", headers: { ...headers(input.credentials), "content-type": v.mime }, body: sized(yield* v.open(), v.bytes) },
+            UPLOAD_TIMEOUT_MS,
+          )
+          if (!upload.ok) return yield* failure(upload, retryAt)
+          const { id } = yield* json<{ id: string }>(upload)
+          video = { mediaId: id, alt: v.alt, mime: v.mime, width: v.width, height: v.height, durationMs: v.durationMs, bytes: v.bytes }
+        }
         const response = yield* send(
           `${baseUrl}/posts`,
           {
@@ -28,6 +41,7 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
             body: JSON.stringify({
               text: input.text,
               images: input.images.map(({ alt, mime, width, height, data }) => ({ alt, mime, width, height, bytes: data.length })),
+              ...(video ? { video } : {}),
             }),
           },
           timeoutMs,

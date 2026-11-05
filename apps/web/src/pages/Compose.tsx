@@ -1,14 +1,28 @@
-import type { Channel, Post } from "@j-post/domain/api"
-import { rulesFor, validateVariant } from "@j-post/domain/networks"
+import type { Channel, Media, Post } from "@j-post/domain/api"
+import { rulesFor, validateVariant, type MediaFacts } from "@j-post/domain/networks"
 import { useNavigate, useParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Show, untrack } from "solid-js"
 import { createStore } from "solid-js"
-import { api, ApiError, getChannels, getPost } from "../api.ts"
+import { api, ApiError, getChannels, getMedia, getPost } from "../api.ts"
+import { MediaEditor, pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
 import { NETWORK_LABELS, toLocalInput } from "../format.ts"
+
+type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string }
+
+const toDraft = (media: Media, alt: string): DraftMedia => ({
+  assetId: media.id,
+  alt,
+  url: media.url,
+  kind: media.kind,
+  bytes: media.bytes,
+  width: media.width,
+  height: media.height,
+  durationMs: media.durationMs,
+})
 
 interface Draft {
   body: string
-  media: Array<{ assetId: string; alt: string; url: string }>
+  media: Array<DraftMedia>
   /** Channel id to override text. Absent means the shared text. */
   overrides: Record<string, string>
   selected: Array<string>
@@ -28,7 +42,7 @@ const ChannelCard = (props: {
   const text = () => override() ?? props.draft.body
   const rules = () => rulesOf(props.channel)
   const length = () => rules().length(text())
-  const issues = () => [...validateVariant(rules(), text(), props.draft.media.length), ...props.problems]
+  const issues = () => [...validateVariant(rules(), text(), props.draft.media), ...props.problems]
   return (
     <div class="card p-4" data-testid={`variant-${props.channel.id}`}>
       <div class="mb-2 flex items-center gap-2 text-sm">
@@ -68,14 +82,15 @@ const ChannelCard = (props: {
   )
 }
 
-const Composer = (props: { post?: Post }) => {
+/** `media` is `post.media` with each file's facts. */
+const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => {
   const navigate = useNavigate()
   const channels = createMemo(() => getChannels())
   const active = () => channels().filter((c) => c.status === "active")
   const scheduled = props.post?.publications.filter((p) => p.state === "scheduled") ?? []
   const [draft, setDraft] = createStore<Draft>({
     body: props.post?.body ?? "",
-    media: (props.post?.media ?? []).map((m) => ({ ...m, url: `/v1/media/${m.assetId}/file` })),
+    media: [...(props.media ?? [])],
     overrides: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.body === null ? [] : [[v.channelId, v.body]]))),
     selected: [...new Set(scheduled.map((p) => p.channelId))],
     when: scheduled[0] ? "later" : "now",
@@ -84,12 +99,12 @@ const Composer = (props: { post?: Post }) => {
   const [error, setError] = createSignal<string | null>(null)
   const [problems, setProblems] = createSignal<Record<string, ReadonlyArray<string>>>({})
   const [busy, setBusy] = createSignal(false)
-  const [uploading, setUploading] = createSignal(false)
+  const [picked, setPicked] = createSignal<Picked | null>(null)
 
   const selectedChannels = () => active().filter((c) => draft.selected.includes(c.id))
   const maxImages = () => Math.min(4, ...selectedChannels().map((c) => rulesOf(c).maxImages))
   const blocked = () =>
-    selectedChannels().some((c) => validateVariant(rulesOf(c), draft.overrides[c.id] ?? draft.body, draft.media.length).length > 0) ||
+    selectedChannels().some((c) => validateVariant(rulesOf(c), draft.overrides[c.id] ?? draft.body, draft.media).length > 0) ||
     draft.media.some((m) => m.alt.trim().length === 0)
 
   const toggle = (id: string) =>
@@ -97,22 +112,30 @@ const Composer = (props: { post?: Post }) => {
       d.selected = d.selected.includes(id) ? d.selected.filter((x) => x !== id) : [...d.selected, id]
     })
 
-  const upload = async (files: FileList | null) => {
-    if (!files) return
-    setUploading(true)
+  const pick = async (input: HTMLInputElement) => {
+    const file = input.files?.[0]
+    // Cleared so picking the same file again still fires change.
+    input.value = ""
+    if (!file) return
     setError(null)
+    const video = file.type.startsWith("video/")
+    if (video ? draft.media.length > 0 : draft.media.some((m) => m.kind === "video")) {
+      setError("Every supported network takes one video on its own. Remove the attached media to add this file.")
+      return
+    }
     try {
-      for (const file of [...files]) {
-        const media = await api.upload(file)
-        setDraft((d) => {
-          if (!d.media.some((m) => m.assetId === media.id)) d.media.push({ assetId: media.id, alt: "", url: media.url })
-        })
-      }
+      setPicked(await pickMedia(file))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setUploading(false)
     }
+  }
+
+  const attach = async (prepared: Prepared) => {
+    const media = await api.upload(prepared.blob, prepared.video ?? undefined)
+    setDraft((d) => {
+      if (!d.media.some((m) => m.assetId === media.id)) d.media.push(toDraft(media, ""))
+    })
+    setPicked(null)
   }
 
   const move = (index: number, by: number) =>
@@ -168,30 +191,34 @@ const Composer = (props: { post?: Post }) => {
 
         <div>
           <div class="mb-2 flex items-center justify-between">
-            <span class="label mb-0">Images</span>
-            <label class={`btn-secondary cursor-pointer ${draft.media.length >= maxImages() ? "pointer-events-none opacity-50" : ""}`}>
-              {uploading() ? "Uploading…" : "Add images"}
+            <span class="label mb-0">Media</span>
+            <label class={`btn-secondary cursor-pointer ${picked() || draft.media.length >= maxImages() ? "pointer-events-none opacity-50" : ""}`}>
+              Add media
               <input
                 class="sr-only"
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                multiple
-                disabled={uploading() || draft.media.length >= maxImages()}
-                onChange={(e) => void upload(e.currentTarget.files)}
+                accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
+                disabled={picked() !== null || draft.media.length >= maxImages()}
+                onChange={(e) => void pick(e.currentTarget)}
               />
             </label>
           </div>
+          <Show when={picked()} keyed>
+            {(p) => <MediaEditor picked={p} onUse={attach} onDiscard={() => setPicked(null)} />}
+          </Show>
           <ul class="space-y-2">
             <For each={draft.media}>
               {(item, index) => (
                 <li class="card flex gap-3 p-2">
-                  <img src={item.url} alt="" class="h-20 w-20 rounded object-cover" />
+                  <Show when={item.kind === "video"} fallback={<img src={item.url} alt="" class="h-20 w-20 rounded object-cover" />}>
+                    <video src={item.url} controls preload="metadata" class="h-20 w-32 rounded bg-stone-900" />
+                  </Show>
                   <div class="flex-1">
                     <label class="sr-only" for={`alt-${item.assetId}`}>Alt text</label>
                     <textarea
                       id={`alt-${item.assetId}`}
                       class="input min-h-16"
-                      placeholder="Describe the image for people who cannot see it (required)"
+                      placeholder={`Describe the ${item.kind} for people who cannot see it (required)`}
                       value={item.alt}
                       onInput={(e) => setDraft((d) => void (d.media[index()]!.alt = e.currentTarget.value))}
                     />
@@ -199,7 +226,7 @@ const Composer = (props: { post?: Post }) => {
                   <div class="flex flex-col gap-1">
                     <button class="btn-secondary px-2" type="button" aria-label="Move earlier" disabled={index() === 0} onClick={() => move(index(), -1)}>↑</button>
                     <button class="btn-secondary px-2" type="button" aria-label="Move later" disabled={index() === draft.media.length - 1} onClick={() => move(index(), 1)}>↓</button>
-                    <button class="btn-danger px-2" type="button" aria-label="Remove image" onClick={() => setDraft((d) => void d.media.splice(index(), 1))}>✕</button>
+                    <button class="btn-danger px-2" type="button" aria-label={`Remove ${item.kind}`} onClick={() => setDraft((d) => void d.media.splice(index(), 1))}>✕</button>
                   </div>
                 </li>
               )}
@@ -295,10 +322,19 @@ export const ComposeNew = () => <Composer />
 /**
  * Keyed on the post id, not the fetched object: live updates refetch the post,
  * and remounting the composer on each refetch would throw away unsaved edits.
+ * Each attachment's facts load once, for the network rules.
  */
 export const EditPost = () => {
   const params = useParams<{ id: string }>()
   const post = createMemo(() => getPost(params.id))
   const id = createMemo(() => post().id)
-  return <Show when={id()} keyed>{(_id) => <Composer post={untrack(post)} />}</Show>
+  return (
+    <Show when={id()} keyed>
+      {(_id) => {
+        const initial = untrack(post)
+        const media = createMemo(() => Promise.all(initial.media.map(async (ref) => toDraft(await getMedia(ref.assetId), ref.alt))))
+        return <Show when={media()}>{(list) => <Composer post={initial} media={untrack(list)} />}</Show>
+      }}
+    </Show>
+  )
 }

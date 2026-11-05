@@ -12,11 +12,12 @@ export class ApiError extends Error {
   }
 }
 
-const request = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+/** `headers` go with a Blob body, alongside its content type. */
+const request = async <T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> => {
   const init: RequestInit = { method, headers: {} }
   if (body instanceof Blob) {
     init.body = body
-    init.headers = { "content-type": body.type || "application/octet-stream" }
+    init.headers = { ...headers, "content-type": body.type || "application/octet-stream" }
   } else if (body !== undefined) {
     init.body = JSON.stringify(body)
     init.headers = { "content-type": "application/json" }
@@ -34,6 +35,13 @@ export interface Health {
   readonly testNetwork: boolean
 }
 
+/** Display size after rotation, and duration: the API stores video without decoding it. */
+export interface VideoFacts {
+  readonly width: number
+  readonly height: number
+  readonly durationMs: number
+}
+
 export interface PostInput {
   readonly body: string
   readonly media: ReadonlyArray<MediaRef>
@@ -44,6 +52,7 @@ export const getHealth = query(() => request<Health>("GET", "/v1/health"), "heal
 export const getMe = query(() => request<Me>("GET", "/v1/me"), "me")
 export const getChannels = query(() => request<Array<Channel>>("GET", "/v1/channels"), "channels")
 export const getPost = query((id: string) => request<Post>("GET", `/v1/posts/${id}`), "post")
+export const getMedia = query((id: string) => request<Media>("GET", `/v1/media/${id}`), "media")
 export const getPublications = query(
   (states: string) => request<Array<Publication>>("GET", `/v1/publications?state=${encodeURIComponent(states)}&limit=200`),
   "publications",
@@ -68,7 +77,17 @@ export const api = {
   resolve: (id: string, resolution: { url: string } | { retry: true } | { cancel: true }) =>
     mutate(CONTENT, () => request<PublicationDetail>("POST", `/v1/publications/${id}/resolve`, resolution)),
   deletePublication: (id: string) => mutate(CONTENT, () => request<PublicationDetail>("POST", `/v1/publications/${id}/delete`)),
-  upload: (file: Blob) => request<Media>("POST", "/v1/media", file),
+  upload: (file: Blob, video?: VideoFacts) =>
+    request<Media>(
+      "POST",
+      "/v1/media",
+      file,
+      video && {
+        "x-media-width": String(video.width),
+        "x-media-height": String(video.height),
+        "x-media-duration-ms": String(video.durationMs),
+      },
+    ),
   connectFake: (handle: string) => mutate(["channels"], () => request<Channel>("POST", "/v1/channels/fake", { handle })),
   connectBluesky: (identifier: string, appPassword: string, service?: string) =>
     mutate(["channels"], () => request<Channel>("POST", "/v1/channels/bluesky", { identifier, appPassword, service: service || undefined })),

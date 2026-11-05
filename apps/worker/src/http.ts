@@ -23,7 +23,7 @@ import { decrypt, encrypt, randomToken, sha256Hex } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce } from "./events.ts"
-import { MAX_UPLOAD_BYTES, storeUpload, type AssetRow } from "./media.ts"
+import { MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, type UploadProblem } from "./media.ts"
 import { cancelPost, createPost, getPost, listPosts, PUBLICATION_SELECT, requestDeletion, schedulePost, toPublication, updatePost, type PublicationRow } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
 
@@ -226,12 +226,16 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
 
 // ---------------------------------------------------------------- media
 
-const mediaView = (a: AssetRow) => ({ id: a.id, mime: a.mime, bytes: a.bytes, width: a.width, height: a.height, url: `/v1/media/${a.id}/file` })
+const mediaView = (a: AssetRow) => ({
+  id: a.id, kind: a.kind, mime: a.mime, bytes: a.bytes, width: a.width, height: a.height, durationMs: a.duration_ms, url: `/v1/media/${a.id}/file`,
+})
+
+const uploadError = (p: UploadProblem) => (p._tag === "TooLarge" ? new TooLarge({ message: p.message }) : new Invalid({ message: p.message }))
 
 const asset = (id: string) =>
   Effect.gen(function* () {
     const { workspaceId } = yield* CurrentWorkspace
-    return yield* first<AssetRow>("SELECT * FROM media_asset WHERE workspace_id = ?1 AND id = ?2", workspaceId, id).pipe(Effect.flatMap(orNotFound("Image")))
+    return yield* first<AssetRow>("SELECT * FROM media_asset WHERE workspace_id = ?1 AND id = ?2", workspaceId, id).pipe(Effect.flatMap(orNotFound("Media")))
   })
 
 const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
@@ -240,23 +244,28 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
         const request = yield* webRequest
-        if (Number(request.headers.get("content-length")) > MAX_UPLOAD_BYTES) return yield* new TooLarge({ message: "Images must be 20 MB or smaller." })
+        if (request.headers.get("content-type")?.startsWith("video/")) return mediaView(yield* Effect.mapError(storeVideo(workspaceId, request), uploadError))
+        if (Number(request.headers.get("content-length")) > MAX_IMAGE_BYTES) return yield* new TooLarge({ message: "Images must be 20 MB or smaller." })
         const bytes = new Uint8Array(yield* Effect.promise(() => request.arrayBuffer()))
-        const stored = yield* storeUpload(workspaceId, bytes).pipe(
-          Effect.mapError((p) => (p._tag === "TooLarge" ? new TooLarge({ message: p.message }) : new Invalid({ message: p.message }))),
-        )
-        return mediaView(stored)
+        return mediaView(yield* Effect.mapError(storeImage(workspaceId, bytes), uploadError))
       }),
     )
     .handle("get", ({ params }) => Effect.map(asset(params.id), mediaView))
+    // Honors Range, which <video> needs to seek. R2 reads the requested range itself.
     .handle("file", ({ params }) =>
       Effect.gen(function* () {
         const row = yield* asset(params.id)
-        const object = yield* Effect.promise(() => env.MEDIA.get(row.r2_key))
-        if (!object) return yield* notFound("Image")
-        return HttpServerResponse.fromWeb(
-          new Response(object.body, { headers: { "content-type": row.mime, "cache-control": "private, max-age=31536000, immutable" } }),
-        )
+        const request = yield* webRequest
+        const ranged = request.headers.has("range")
+        const object = yield* Effect.promise(() => env.MEDIA.get(row.r2_key, ranged ? { range: request.headers } : {}))
+        if (!object) return yield* notFound("Media")
+        const headers = new Headers({ "content-type": row.mime, "accept-ranges": "bytes", "cache-control": "private, max-age=31536000, immutable" })
+        const range = object.range as { offset?: number; length?: number; suffix?: number } | undefined
+        if (!ranged || !range) return HttpServerResponse.fromWeb(new Response(object.body, { headers }))
+        const start = range.suffix !== undefined ? row.bytes - range.suffix : (range.offset ?? 0)
+        const length = range.suffix ?? range.length ?? row.bytes - start
+        headers.set("content-range", `bytes ${start}-${start + length - 1}/${row.bytes}`)
+        return HttpServerResponse.fromWeb(new Response(object.body, { status: 206, headers }))
       }),
     ),
 )

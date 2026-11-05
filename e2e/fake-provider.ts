@@ -20,9 +20,14 @@
  * `processMs` has passed, then FINISHED (or ERROR when processResult is
  * "error"), and POST /containers/:id/publish creates the post.
  *
+ * POST /media takes a video's raw bytes (Content-Length required, like the
+ * real video services) and answers its id; the stored sha256 and length show
+ * the file arrived intact. POST /posts then names it as `video.mediaId`.
+ *
  * DELETE /posts/:id removes the handle's post (404 when it is gone). `publish`
  * set to reject, rate-limit, unauthorized or error makes deletes fail the same way.
  */
+import { createHash } from "node:crypto"
 import { appendFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
 
@@ -44,14 +49,28 @@ interface FakePost {
   readonly handle: string
   readonly text: string
   readonly images: ReadonlyArray<{ alt: string; mime: string; width: number; height: number; bytes: number }>
+  readonly video?: FakeVideo
   readonly createdAt: number
 }
+
+/** What POST /posts names, plus what POST /media measured of the bytes. */
+interface FakeVideo {
+  readonly mediaId: string
+  readonly alt: string
+  readonly mime: string
+  readonly width: number
+  readonly height: number
+  readonly durationMs: number
+  readonly bytes: number
+  readonly received: { readonly bytes: number; readonly sha256: string; readonly contentLength: number | null }
+}
+
+type Content = Pick<FakePost, "text" | "images" | "video">
 
 interface Container {
   readonly id: string
   readonly handle: string
-  readonly text: string
-  readonly images: FakePost["images"]
+  readonly content: Content
   readonly readyAt: number
   readonly result: Behavior["processResult"]
   published: boolean
@@ -75,9 +94,11 @@ const tokenOf = (req: Request) => req.headers.get("authorization")?.replace(/^Be
 /** Holds the connection open until the client gives up. */
 const hang = (req: Request) => new Promise<Response>((resolve) => req.signal.addEventListener("abort", () => resolve(new Response(null, { status: 499 }))))
 
-const createPost = (key: string | null, handle: string, text: string, images: FakePost["images"]) => {
+const media = new Map<string, { handle: string; received: FakeVideo["received"] }>()
+
+const createPost = (key: string | null, handle: string, content: Content) => {
   const id = `fp_${++created}`
-  const post: FakePost = { id, url: `http://127.0.0.1:${port}/p/${id}`, key, handle, text, images, createdAt: Date.now() }
+  const post: FakePost = { id, url: `http://127.0.0.1:${port}/p/${id}`, key, handle, ...content, createdAt: Date.now() }
   posts.push(post)
   return post
 }
@@ -106,6 +127,7 @@ const server = Bun.serve({
       perHandle.clear()
       posts = []
       containers.clear()
+      media.clear()
       return Response.json({ ok: true })
     }
     if (route === "GET /__posts") return Response.json({ posts })
@@ -133,8 +155,8 @@ const server = Bun.serve({
       if (status !== "FINISHED") return Response.json({ error: "not_ready", message: `Container is ${status}` }, { status: 400 })
       if (b.delayMs) await Bun.sleep(b.delayMs)
       c.published = true
-      const post = createPost(req.headers.get("idempotency-key"), handle, c.text, c.images)
-      receipt({ method: req.method, path: url.pathname, idempotencyKey: post.key, handle, mode: b.publish, status: 200, body: { text: c.text, images: c.images } })
+      const post = createPost(req.headers.get("idempotency-key"), handle, c.content)
+      receipt({ method: req.method, path: url.pathname, idempotencyKey: post.key, handle, mode: b.publish, status: 200, body: c.content })
       return Response.json({ id: post.id, url: post.url })
     }
 
@@ -150,8 +172,27 @@ const server = Bun.serve({
       return Response.json({ id: deletion[1] })
     }
 
+    if (route === "POST /media") {
+      const length = req.headers.get("content-length")
+      if (length === null) return Response.json({ error: "length_required", message: "Send Content-Length." }, { status: 411 })
+      const hash = createHash("sha256")
+      let bytes = 0
+      for await (const chunk of req.body!) {
+        hash.update(chunk)
+        bytes += chunk.length
+      }
+      const id = `fm_${media.size + 1}`
+      const received = { bytes, sha256: hash.digest("hex"), contentLength: Number(length) }
+      media.set(id, { handle, received })
+      receipt({ method: req.method, path: url.pathname, handle, status: 200, body: received })
+      return Response.json({ id })
+    }
+
     if (route === "POST /posts") {
-      const body = (await req.json()) as { text: string; images: FakePost["images"] }
+      const sent = (await req.json()) as Omit<Content, "video"> & { video?: Omit<FakeVideo, "received"> }
+      const stored = sent.video && media.get(sent.video.mediaId)
+      if (sent.video && stored?.handle !== handle) return Response.json({ error: "unknown_media", message: "No such video." }, { status: 400 })
+      const body: Content = { text: sent.text, images: sent.images, ...(sent.video && stored ? { video: { ...sent.video, received: stored.received } } : {}) }
       const key = req.headers.get("idempotency-key")
       const record = (status: number) => receipt({ method: req.method, path: url.pathname, idempotencyKey: key, handle, mode: b.publish, status, body })
       if (b.delayMs) await Bun.sleep(b.delayMs)
@@ -177,11 +218,11 @@ const server = Bun.serve({
       }
       if (b.processMs > 0) {
         const id = `fc_${containers.size + 1}`
-        containers.set(id, { id, handle, text: body.text, images: body.images, readyAt: Date.now() + b.processMs, result: b.processResult, published: false })
+        containers.set(id, { id, handle, content: body, readyAt: Date.now() + b.processMs, result: b.processResult, published: false })
         record(202)
         return Response.json({ containerId: id }, { status: 202 })
       }
-      const post = createPost(key, handle, body.text, body.images)
+      const post = createPost(key, handle, body)
       record(200)
       if (b.publish === "timeout-after") return hang(req)
       return Response.json({ id: post.id, url: post.url })

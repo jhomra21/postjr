@@ -1,14 +1,18 @@
 import { MASTODON_DEFAULTS, type MastodonInstanceLimits } from "@j-post/domain/networks"
 import { Effect } from "effect"
-import { ABSENT, type Adapter, Ambiguous, type Credentials, done, found, healthy, type Image, type Profile, RateLimited, Rejected, unhealthy, unknown, wait } from "./adapter.ts"
-import { failure, json, send } from "./http.ts"
+import { ABSENT, type Adapter, Ambiguous, type Credentials, done, found, healthy, type Image, type Profile, RateLimited, Rejected, unhealthy, unknown, type Video, wait } from "./adapter.ts"
+import { failure, json, multipartFile, send, UPLOAD_TIMEOUT_MS } from "./http.ts"
 
 const MASTODON_SCOPES = "read:accounts read:statuses write:statuses write:media"
 /** Mastodon keeps an Idempotency-Key for one hour; replay only well inside that window. */
 const REPLAY_WINDOW_MS = 55 * 60 * 1000
-/** Media still processing (HTTP 202) is checked again after this long, for at most MEDIA_GIVE_UP_MS. */
-const MEDIA_CHECK_MS = 3000
-const MEDIA_GIVE_UP_MS = 10 * 60 * 1000
+/**
+ * Media still processing (HTTP 202) is checked again after this long, until the
+ * give-up time. Video transcodes take longer, and each check costs queue
+ * operations (10,000 a day on the Free plan), so video is checked less often.
+ */
+const MEDIA_CHECK_MS = { image: 3000, video: 10_000 } as const
+const MEDIA_GIVE_UP_MS = { image: 10 * 60 * 1000, video: 30 * 60 * 1000 } as const
 
 interface MastoCredentials {
   readonly domain: string
@@ -50,7 +54,7 @@ export const fetchInstanceLimits = (domain: string): Effect.Effect<MastodonInsta
     const body = yield* json<{
       configuration?: {
         statuses?: { max_characters?: number; max_media_attachments?: number; characters_reserved_per_url?: number }
-        media_attachments?: { image_size_limit?: number }
+        media_attachments?: { image_size_limit?: number; video_size_limit?: number; video_matrix_limit?: number }
       }
     }>(response)
     const c = body.configuration
@@ -59,6 +63,8 @@ export const fetchInstanceLimits = (domain: string): Effect.Effect<MastodonInsta
       maxImages: c?.statuses?.max_media_attachments ?? MASTODON_DEFAULTS.maxImages,
       urlLength: c?.statuses?.characters_reserved_per_url ?? MASTODON_DEFAULTS.urlLength,
       imageBytes: c?.media_attachments?.image_size_limit ?? MASTODON_DEFAULTS.imageBytes,
+      videoBytes: c?.media_attachments?.video_size_limit ?? MASTODON_DEFAULTS.videoBytes,
+      videoPixels: c?.media_attachments?.video_matrix_limit ?? MASTODON_DEFAULTS.videoPixels,
     }
   })
 
@@ -124,16 +130,34 @@ export const exchangeCode = (o: { domain: string; clientId: string; clientSecret
     }
   })
 
+const mediaId = (response: Response) =>
+  Effect.gen(function* () {
+    if (!response.ok && response.status !== 202) return yield* failure(response, retryAt)
+    return (yield* json<{ id: string }>(response)).id
+  })
+
 const uploadImage = (c: MastoCredentials, image: Image) =>
   Effect.gen(function* () {
     const form = new FormData()
     form.append("file", new Blob([image.data], { type: image.mime }), `image.${image.mime.split("/")[1] ?? "jpg"}`)
     form.append("description", image.alt)
-    const response = yield* send(`https://${c.domain}/api/v2/media`, { method: "POST", headers: auth(c), body: form })
-    if (!response.ok && response.status !== 202) return yield* failure(response, retryAt)
-    const media = yield* json<{ id: string }>(response)
-    return media.id
+    return yield* mediaId(yield* send(`https://${c.domain}/api/v2/media`, { method: "POST", headers: auth(c), body: form }))
   })
+
+/** Streams the video from storage into the request; it is never held in memory. */
+const uploadVideo = (c: MastoCredentials, video: Video) =>
+  Effect.gen(function* () {
+    const file = { field: "file", name: video.mime === "video/quicktime" ? "video.mov" : "video.mp4", mime: video.mime, bytes: video.bytes, stream: yield* video.open() }
+    const { body, contentType } = multipartFile({ description: video.alt }, file)
+    const init = { method: "POST", headers: { ...auth(c), "content-type": contentType }, body }
+    return yield* mediaId(yield* send(`https://${c.domain}/api/v2/media`, init, UPLOAD_TIMEOUT_MS))
+  })
+
+interface MediaRef {
+  readonly mediaIds: ReadonlyArray<string>
+  /** Absent in refs saved before video support, which were always images. */
+  readonly kind?: "image" | "video"
+}
 
 /**
  * 200 means the attachment is ready, 206 that the server is still processing
@@ -148,7 +172,8 @@ const mediaReady = (c: MastoCredentials, id: string) =>
     return yield* failure(check, retryAt)
   }).pipe(Effect.catchTag("Ambiguous", () => Effect.succeed(false)))
 
-const waitForMedia = (ref: string) => wait({ ref, phase: "media", checkAfterMs: MEDIA_CHECK_MS, giveUpAt: Date.now() + MEDIA_GIVE_UP_MS })
+const waitForMedia = (ref: string, kind: "image" | "video") =>
+  wait({ ref, phase: "media", checkAfterMs: MEDIA_CHECK_MS[kind], giveUpAt: Date.now() + MEDIA_GIVE_UP_MS[kind] })
 
 const postStatus = (c: MastoCredentials, text: string, mediaIds: ReadonlyArray<string>, idempotencyKey: string) =>
   Effect.gen(function* () {
@@ -165,9 +190,9 @@ const postStatus = (c: MastoCredentials, text: string, mediaIds: ReadonlyArray<s
 /** Posts the status once every attachment is ready; otherwise asks to be resumed. */
 const postWhenReady = (c: MastoCredentials, text: string, ref: string, idempotencyKey: string) =>
   Effect.gen(function* () {
-    const { mediaIds } = JSON.parse(ref) as { mediaIds: Array<string> }
+    const { mediaIds, kind = "image" } = JSON.parse(ref) as MediaRef
     const ready = yield* Effect.forEach(mediaIds, (id) => mediaReady(c, id), { concurrency: "unbounded" })
-    if (!ready.every(Boolean)) return waitForMedia(ref)
+    if (!ready.every(Boolean)) return waitForMedia(ref, kind)
     return done(yield* postStatus(c, text, mediaIds, idempotencyKey))
   })
 
@@ -190,9 +215,9 @@ export const mastodonAdapter: Adapter = {
   publish: (input) =>
     Effect.gen(function* () {
       const c = creds(input.credentials)
-      const mediaIds = yield* Effect.forEach(input.images, (image) => uploadImage(c, image))
+      const mediaIds = input.video ? [yield* uploadVideo(c, input.video)] : yield* Effect.forEach(input.images, (image) => uploadImage(c, image))
       // Saved even when empty: a stored ref means the status request may have been sent.
-      const ref = JSON.stringify({ mediaIds })
+      const ref = JSON.stringify({ mediaIds, kind: input.video ? "video" : "image" } satisfies MediaRef)
       yield* input.saveProviderRef(ref)
       return mediaIds.length === 0 ? done(yield* postStatus(c, input.text, mediaIds, input.idempotencyKey)) : yield* postWhenReady(c, input.text, ref, input.idempotencyKey)
     }),
@@ -208,7 +233,7 @@ export const mastodonAdapter: Adapter = {
     Effect.gen(function* () {
       const c = creds(input.credentials)
       if (!input.providerRef) return ABSENT
-      const { mediaIds } = JSON.parse(input.providerRef) as { mediaIds: Array<string> }
+      const { mediaIds } = JSON.parse(input.providerRef) as MediaRef
       if (input.now - input.startedAt < REPLAY_WINDOW_MS) {
         return yield* postStatus(c, input.text, mediaIds, input.idempotencyKey).pipe(
           Effect.map(found),

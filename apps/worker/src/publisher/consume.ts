@@ -6,7 +6,7 @@ import { adapterFor, channelById, type ChannelRow, checkChannel, credentialsOf, 
 import { batch, first, run, stmt } from "../db.ts"
 import { env } from "../env.ts"
 import { announce } from "../events.ts"
-import { loadImages } from "../media.ts"
+import { loadImages, videoOf } from "../media.ts"
 import { PUBLICATION_SELECT, type PublicationRow, type Snapshot } from "../posts.ts"
 import { withChannelLease } from "./lease.ts"
 import { delaySeconds, type Message } from "./messages.ts"
@@ -211,6 +211,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
         adapter.publish({
           text: snapshot.text,
           images,
+          video: snapshot.video ? videoOf(snapshot.video) : null,
           credentials,
           idempotencyKey: key,
           saveProviderRef: (ref) => Effect.asVoid(run("UPDATE publish_attempt SET provider_ref = ?2 WHERE id = ?1", attemptId, ref)),
@@ -258,7 +259,15 @@ const check = (publicationId: string, checkCount: number, lease: string) =>
     if (!adapter.resume || !attempt.provider_ref) return yield* Effect.die(new Error(`${channel.network} parked a publication it cannot resume`))
     const snapshot = JSON.parse(row.snapshot_json) as Snapshot
     const result = yield* Effect.result(
-      bounded(adapter.resume({ text: snapshot.text, credentials: credentials.success, idempotencyKey: attempt.idempotency_key, ref: attempt.provider_ref })),
+      bounded(
+        adapter.resume({
+          text: snapshot.text,
+          video: snapshot.video ? videoOf(snapshot.video) : null,
+          credentials: credentials.success,
+          idempotencyKey: attempt.idempotency_key,
+          ref: attempt.provider_ref,
+        }),
+      ),
     )
     yield* record(current, channel, attempt.id, result)
     if (Result.isFailure(result) && result.failure._tag === "Ambiguous") yield* reconcile(row.id, lease)

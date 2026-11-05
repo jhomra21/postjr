@@ -48,7 +48,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
     "create_post",
     {
       description:
-        "Create a draft post. `body` is the shared text; `variants` overrides it per channel id; `media` lists uploaded image ids with alt text (upload with POST /v1/media).",
+        "Create a draft post. `body` is the shared text; `variants` overrides it per channel id; `media` lists uploaded media ids with alt text: up to 4 images, or one video on its own. Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.",
       inputSchema: input(PostInput),
     },
     (args) => result(createPost(c.workspaceId, args)),

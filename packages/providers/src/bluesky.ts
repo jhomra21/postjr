@@ -15,11 +15,17 @@ import {
   unhealthy,
   Unauthorized,
   unknown,
+  type Video,
+  wait,
 } from "./adapter.ts"
-import { failure, json, send } from "./http.ts"
+import { failure, json, send, sized, UPLOAD_TIMEOUT_MS } from "./http.ts"
 
 const APPVIEW = "https://public.api.bsky.app"
 const COLLECTION = "app.bsky.feed.post"
+/** Bluesky's video service transcodes uploads and writes the result to the user's PDS. */
+const VIDEO_SERVICE = "https://video.bsky.app"
+const VIDEO_CHECK_MS = 5000
+const VIDEO_GIVE_UP_MS = 15 * 60 * 1000
 
 interface Session {
   readonly did: string
@@ -68,7 +74,8 @@ const authAware = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E | Unau
     e instanceof Rejected && ["ExpiredToken", "InvalidToken", "AuthenticationRequired"].includes(e.code) ? new Unauthorized({ message: e.message }) : e,
   )
 
-const xrpc = (base: string, method: string, init: RequestInit = {}) => send(`${base.replace(/\/$/, "")}/xrpc/${method}`, init)
+const xrpc = (base: string, method: string, init: RequestInit = {}, timeoutMs?: number) =>
+  send(`${base.replace(/\/$/, "")}/xrpc/${method}`, init, timeoutMs)
 
 const S32 = "234567abcdefghijklmnopqrstuvwxyz"
 
@@ -158,6 +165,92 @@ const uploadImage = (c: BskyCredentials, image: Image) =>
 
 const postUrl = (c: BskyCredentials, rkey: string) => `https://bsky.app/profile/${c.handle}/post/${rkey}`
 
+/** Creates the post under a record key saved beforehand, so a repeat cannot duplicate it. */
+const createPost = (c: BskyCredentials, text: string, rkey: string, embed: Record<string, unknown> | undefined) =>
+  Effect.gen(function* () {
+    const record = {
+      $type: COLLECTION,
+      text,
+      // The publish time, not the scheduled time: the AppView orders by the earlier of createdAt and indexedAt.
+      createdAt: new Date().toISOString(),
+      facets: yield* facets(text),
+      ...(embed ? { embed } : {}),
+    }
+    const response = yield* xrpc(c.pds, "com.atproto.repo.createRecord", {
+      method: "POST",
+      headers: { authorization: `Bearer ${c.accessJwt}`, "content-type": "application/json" },
+      body: JSON.stringify({ repo: c.did, collection: COLLECTION, rkey, record }),
+    })
+    if (!response.ok) return yield* failure(response, retryAt)
+    return done({ externalId: `at://${c.did}/${COLLECTION}/${rkey}`, url: postUrl(c, rkey) })
+  })
+
+/**
+ * What a publication saved as its provider ref: the record key for image and
+ * text posts, or JSON with the record key and the video job.
+ */
+interface VideoRef {
+  readonly rkey: string
+  readonly jobId?: string
+}
+const refOf = (providerRef: string): VideoRef => (providerRef.startsWith("{") ? (JSON.parse(providerRef) as VideoRef) : { rkey: providerRef })
+
+interface JobStatus {
+  readonly jobId: string
+  readonly state: string
+  readonly blob?: unknown
+  readonly error?: string
+  readonly failureCode?: string
+}
+
+const videoEmbed = (video: Video, blob: unknown) => ({
+  $type: "app.bsky.embed.video",
+  video: blob,
+  alt: video.alt,
+  aspectRatio: { width: video.width, height: video.height },
+})
+
+/**
+ * The finished blob means the post can be created; a failed job is final;
+ * anything else is still processing. An upload of a video the service has seen
+ * before comes back finished at once.
+ */
+const afterJob = (c: BskyCredentials, text: string, video: Video, rkey: string, status: JobStatus) => {
+  if (status.blob) return createPost(c, text, rkey, videoEmbed(video, status.blob))
+  if (status.state === "JOB_STATE_FAILED") {
+    return Effect.fail(new Rejected({ code: status.failureCode ?? "video_failed", message: status.error ?? "Bluesky could not process the video." }))
+  }
+  const ref = JSON.stringify({ rkey, jobId: status.jobId } satisfies VideoRef)
+  return Effect.succeed(wait({ ref, phase: "media", checkAfterMs: VIDEO_CHECK_MS, giveUpAt: Date.now() + VIDEO_GIVE_UP_MS }))
+}
+
+/**
+ * Uploads to the video service with a service-auth token from the user's PDS
+ * (audience: the PDS itself; the service uses the token to store the result
+ * there). The file streams from storage into the request.
+ */
+const uploadVideo = (c: BskyCredentials, video: Video, rkey: string) =>
+  Effect.gen(function* () {
+    const pdsHost = new URL(c.pds).host
+    const exp = Math.floor(Date.now() / 1000) + 30 * 60
+    const auth = yield* xrpc(
+      c.pds,
+      `com.atproto.server.getServiceAuth?aud=${encodeURIComponent(`did:web:${pdsHost}`)}&lxm=com.atproto.repo.uploadBlob&exp=${exp}`,
+      { headers: { authorization: `Bearer ${c.accessJwt}` } },
+    )
+    if (!auth.ok) return yield* failure(auth, retryAt)
+    const { token } = yield* json<{ token: string }>(auth)
+    const response = yield* xrpc(VIDEO_SERVICE, `app.bsky.video.uploadVideo?did=${encodeURIComponent(c.did)}&name=${rkey}.mp4`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": video.mime },
+      body: sized(yield* video.open(), video.bytes),
+    }, UPLOAD_TIMEOUT_MS)
+    // 409 already_exists still carries the job, with the blob of the earlier upload.
+    if (!response.ok && response.status !== 409) return yield* failure(response, retryAt)
+    const body = yield* json<{ jobStatus?: JobStatus } & Partial<JobStatus>>(response)
+    return body.jobStatus ?? (body as JobStatus)
+  })
+
 export const blueskyAdapter: Adapter = {
   network: "bluesky",
 
@@ -170,24 +263,28 @@ export const blueskyAdapter: Adapter = {
     authAware(
       Effect.gen(function* () {
         const c = creds(input.credentials)
-        const images = yield* Effect.forEach(input.images, (image) => uploadImage(c, image))
         const rkey = tid(Date.now())
-        yield* input.saveProviderRef(rkey)
-        const record = {
-          $type: COLLECTION,
-          text: input.text,
-          // The publish time, not the scheduled time: the AppView orders by the earlier of createdAt and indexedAt.
-          createdAt: new Date().toISOString(),
-          facets: yield* facets(input.text),
-          ...(images.length > 0 ? { embed: { $type: "app.bsky.embed.images", images } } : {}),
+        if (input.video) {
+          yield* input.saveProviderRef(JSON.stringify({ rkey } satisfies VideoRef))
+          return yield* afterJob(c, input.text, input.video, rkey, yield* uploadVideo(c, input.video, rkey))
         }
-        const response = yield* xrpc(c.pds, "com.atproto.repo.createRecord", {
-          method: "POST",
-          headers: { authorization: `Bearer ${c.accessJwt}`, "content-type": "application/json" },
-          body: JSON.stringify({ repo: c.did, collection: COLLECTION, rkey, record }),
-        })
+        const images = yield* Effect.forEach(input.images, (image) => uploadImage(c, image))
+        yield* input.saveProviderRef(rkey)
+        return yield* createPost(c, input.text, rkey, images.length > 0 ? { $type: "app.bsky.embed.images", images } : undefined)
+      }),
+    ),
+
+  /** Checks the video job (a public, tokenless read) and creates the post once the video is ready. */
+  resume: (input) =>
+    authAware(
+      Effect.gen(function* () {
+        const c = creds(input.credentials)
+        const { rkey, jobId } = refOf(input.ref)
+        if (!input.video || !jobId) return yield* Effect.die(new Error("A Bluesky publication waited without a video job"))
+        const response = yield* xrpc(VIDEO_SERVICE, `app.bsky.video.getJobStatus?jobId=${encodeURIComponent(jobId)}`)
         if (!response.ok) return yield* failure(response, retryAt)
-        return done({ externalId: `at://${c.did}/${COLLECTION}/${rkey}`, url: postUrl(c, rkey) })
+        const { jobStatus } = yield* json<{ jobStatus: JobStatus }>(response)
+        return yield* afterJob(c, input.text, input.video, rkey, jobStatus)
       }),
     ),
 
@@ -195,7 +292,7 @@ export const blueskyAdapter: Adapter = {
     Effect.gen(function* () {
       const c = creds(input.credentials)
       if (!input.providerRef) return ABSENT // createRecord is only called after the key is saved
-      const rkey = input.providerRef
+      const { rkey } = refOf(input.providerRef)
       const response = yield* xrpc(
         c.pds,
         `com.atproto.repo.getRecord?repo=${encodeURIComponent(c.did)}&collection=${COLLECTION}&rkey=${rkey}`,

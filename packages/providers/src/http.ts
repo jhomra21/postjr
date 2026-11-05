@@ -2,6 +2,8 @@ import { Effect } from "effect"
 import { Ambiguous, RateLimited, Rejected, Unauthorized } from "./adapter.ts"
 
 const DEFAULT_TIMEOUT_MS = 20_000
+/** A video upload may take most of the publisher's 60 s budget for one provider call. */
+export const UPLOAD_TIMEOUT_MS = 55_000
 
 /** How long to wait before retrying when the invocation ran out of subrequests. */
 const SUBREQUEST_RETRY_MS = 60_000
@@ -67,4 +69,45 @@ const errorMessage = (text: string) => {
   const body = parse(text)
   const v = body?.message ?? body?.error_description ?? body?.error
   return typeof v === "string" ? v : text || undefined
+}
+
+/**
+ * Gives a stream a known length, so fetch sends Content-Length instead of
+ * chunked encoding. Bytes move by a native pipe and never enter JavaScript.
+ */
+export const sized = (stream: ReadableStream<Uint8Array>, length: number): ReadableStream<Uint8Array> => {
+  const fixed = new FixedLengthStream(length)
+  // A failed pipe errors the readable side, which fails the fetch that reads it.
+  stream.pipeTo(fixed.writable).catch(() => {})
+  return fixed.readable
+}
+
+/**
+ * A multipart/form-data body with one streamed file, built without FormData:
+ * FormData needs a Blob, which would hold the whole file in memory.
+ */
+export const multipartFile = (
+  fields: Readonly<Record<string, string>>,
+  file: { readonly field: string; readonly name: string; readonly mime: string; readonly bytes: number; readonly stream: ReadableStream<Uint8Array> },
+) => {
+  const boundary = `jpost-${crypto.randomUUID()}`
+  const utf8 = new TextEncoder()
+  const part = (headers: string) => `--${boundary}\r\n${headers}\r\n\r\n`
+  const head = utf8.encode(
+    Object.entries(fields).map(([name, value]) => `${part(`Content-Disposition: form-data; name="${name}"`)}${value}\r\n`).join("") +
+      part(`Content-Disposition: form-data; name="${file.field}"; filename="${file.name}"\r\nContent-Type: ${file.mime}`),
+  )
+  const tail = utf8.encode(`\r\n--${boundary}--\r\n`)
+  const body = new FixedLengthStream(head.length + file.bytes + tail.length)
+  const pump = async () => {
+    const start = body.writable.getWriter()
+    await start.write(head)
+    start.releaseLock()
+    await file.stream.pipeTo(body.writable, { preventClose: true })
+    const end = body.writable.getWriter()
+    await end.write(tail)
+    await end.close()
+  }
+  pump().catch((e) => body.writable.abort(e).catch(() => {}))
+  return { body: body.readable, contentType: `multipart/form-data; boundary=${boundary}` }
 }

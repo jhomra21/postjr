@@ -57,7 +57,7 @@ The rules below hold for every network and every deployment target.
 
 ## Media
 
-Media handling is a product area, not a storage choice. Each network has its own size, format and aspect rules, and Threads and Instagram fetch images from a public URL instead of accepting uploads. J-Post stores the original once, builds a rendition per network profile when a post is scheduled, and signs short-lived R2 URLs for networks that fetch. Video is out of scope for v1; it would add ffmpeg and multi-minute uploads, which belong in a Cloudflare Container.
+Media handling is a product area, not a storage choice. Each network has its own size, format and aspect rules, and Threads and Instagram fetch media from a public URL instead of accepting uploads. All processing runs in the owner's browser: the composer crops and compresses images with the canvas, and trims, crops and compresses video with Mediabunny, into files that fit every supported network. The Worker stores what arrives, checks it against each network's rules when a post is scheduled, and streams it to the networks unchanged; video bytes never enter JavaScript on the server. Networks that fetch get short-lived signed R2 URLs.
 
 ## Secrets and trust boundaries
 
@@ -68,7 +68,6 @@ Self-hosted owners register their own developer apps with each network. In pract
 ## Later
 
 - A Postgres and Docker Compose profile for self-hosting outside Cloudflare, behind the same domain package and provider adapters. The publisher logic is written against a small database service so a second implementation is possible.
-- A Cloudflare Container for video renditions and long uploads.
 - A Durable Object per channel if lease contention in D1 ever shows up.
 - Managed multi-tenant hosting with billing.
 

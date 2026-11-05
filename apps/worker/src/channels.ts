@@ -40,9 +40,13 @@ export interface ChannelRow {
 const SELECT = "SELECT c.*, m.config_json FROM channel c LEFT JOIN mastodon_instance m ON m.domain = c.instance_domain"
 
 export const limitsOf = (row: Pick<ChannelRow, "network" | "config_json">): MastodonInstanceLimits => {
-  if (row.network === "mastodon") return row.config_json ? (JSON.parse(row.config_json) as MastodonInstanceLimits) : MASTODON_DEFAULTS
+  // Instances stored before a limit existed lack it, so defaults fill the gaps.
+  if (row.network === "mastodon") return { ...MASTODON_DEFAULTS, ...(row.config_json ? (JSON.parse(row.config_json) as Partial<MastodonInstanceLimits>) : {}) }
   const r = rulesFor(row.network)
-  return { maxChars: r.maxChars, maxImages: r.maxImages, urlLength: 23, imageBytes: r.imageBytes }
+  return {
+    maxChars: r.maxChars, maxImages: r.maxImages, urlLength: 23, imageBytes: r.imageBytes,
+    videoBytes: r.video?.maxBytes ?? 0, videoPixels: r.video?.maxPixels ?? 0,
+  }
 }
 
 export const toChannel = (row: ChannelRow): Channel => ({

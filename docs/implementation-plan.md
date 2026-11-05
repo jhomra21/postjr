@@ -46,7 +46,7 @@ These came from the questions asked before planning. They are fixed for v1 unles
 | Hosting | Local through `alchemy dev`, and Cloudflare Workers on `workers.dev` on the Free plan. No custom domain yet. |
 | Publisher | Worker-native. A Cron Trigger claims due rows in D1 every minute and sends them to a Cloudflare Queue. The queue consumer publishes channels concurrently, and each publication settles on its own. |
 | Live updates | A Durable Object per workspace pushes each publication change to open browser tabs over a hibernating WebSocket. |
-| Media | Text and images. No video. |
+| Media | Text, images and video. All processing (resize, crop, trim, compress) runs in the browser; Mediabunny for video. |
 | Networks, in order | Bluesky, Mastodon, Threads, Instagram, X. |
 | Skipped networks | LinkedIn, TikTok, YouTube. Reasons are under "Out of scope". |
 | Agent access | REST API with API keys, plus an MCP server over the same domain code. |
@@ -80,7 +80,7 @@ apps/
       http/            Effect HttpApi handlers for /v1, Better Auth mount, MCP route
       publisher/       claim, consume, sweep, reconcile, refresh
       db/              D1 service and query functions
-      media/           R2 storage, Images binding, renditions, presigned URLs
+      media/           R2 storage, upload checks, presigned URLs
       crypto/          credential encryption
     migrations/        Numbered .sql files, applied by Alchemy and by the e2e setup
 packages/
@@ -124,6 +124,7 @@ Install every package by exact version with `bunfig.toml` set to `[install] exac
 | @cloudflare/workers-types | 5.20261104.1 | |
 | ulid | 3.0.2 | Sortable text ids |
 | @playwright/test | 1.64.1 | Runs on Node 22.12 or newer |
+| mediabunny, @mediabunny/aac-encoder | 1.65.2 | Keep equal; released in lockstep. Browser only, loaded lazily. MPL-2.0: unmodified use is fine |
 
 Pin at install time, after the task that first needs them checks they run in workerd: `aws4fetch` for milestone 6 and `twitter-text` if the X task uses it.
 
@@ -150,10 +151,10 @@ Static assets are configured with `not_found_handling: "single-page-application"
 |---|---|---|
 | Worker | none | HTTP, cron, queue consumer |
 | D1 database | `DB` | All data |
-| R2 bucket | `MEDIA` | Original images and per-network renditions |
+| R2 bucket | `MEDIA` | Uploaded images and videos, already processed in the browser |
 | Queue | `PUBLISH_QUEUE` | Publish, check, reconcile, refresh and health jobs |
 | Durable Object | `EVENTS` | `WorkspaceEvents`, one per workspace: browser WebSockets for live updates |
-| Images | `IMAGES` | Image inspection and resizing |
+| Images | `IMAGES` | Reading an uploaded image's format and size (`info()`); no resizing |
 | Cron Trigger | none | `* * * * *` |
 
 v1 targets the Workers Free plan. Its limit is 10 ms of CPU per invocation; time spent waiting on the network, D1, R2 or the Images binding does not count. Better Auth's scrypt took 112–121 ms of CPU on the first deploy. Password sign-in now runs PBKDF2 in the browser and only a keyed HMAC in the Worker. Passkeys avoid password hashing. Both remove the slow server hash. In production, password sign-in then measured 34 ms of CPU on a fresh isolate and 14 ms warm; a refused raw password, which hashes nothing, took 8 ms, so most of what remains is Better Auth's own request handling.
@@ -217,28 +218,19 @@ CREATE TABLE oauth_state (
   expires_at INTEGER NOT NULL
 );
 
-CREATE TABLE media_asset (
+CREATE TABLE media_asset (                 -- as rebuilt by 0006_video.sql
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL REFERENCES workspace(id),
+  kind TEXT NOT NULL CHECK (kind IN ('image','video')),
   r2_key TEXT NOT NULL,
   mime TEXT NOT NULL,
   bytes INTEGER NOT NULL,
   width INTEGER NOT NULL,
   height INTEGER NOT NULL,
-  sha256 TEXT NOT NULL,
+  duration_ms INTEGER,                     -- video only
+  sha256 TEXT,                             -- images only; video bytes are never read
   created_at INTEGER NOT NULL,
   UNIQUE (workspace_id, sha256)
-);
-
-CREATE TABLE media_rendition (
-  asset_id TEXT NOT NULL REFERENCES media_asset(id),
-  profile TEXT NOT NULL,
-  r2_key TEXT NOT NULL,
-  mime TEXT NOT NULL,
-  bytes INTEGER NOT NULL,
-  width INTEGER NOT NULL,
-  height INTEGER NOT NULL,
-  PRIMARY KEY (asset_id, profile)
 );
 
 CREATE TABLE post (
@@ -266,7 +258,7 @@ CREATE TABLE publication (
   post_id TEXT NOT NULL REFERENCES post(id),
   channel_id TEXT NOT NULL REFERENCES channel(id),
   revision INTEGER NOT NULL,
-  snapshot_json TEXT NOT NULL,             -- final text, rendition keys, alt text, settings
+  snapshot_json TEXT NOT NULL,             -- final text, media keys, alt text, settings
   due_at INTEGER NOT NULL,
   state TEXT NOT NULL CHECK (state IN
     ('scheduled','claimed','publishing','published','failed','unconfirmed','cancelled')),
@@ -355,7 +347,7 @@ For a `publish` message:
 1. Load the publication. If its state is not `claimed` or its claim token differs, stop. This handles duplicate delivery.
 2. In one `db.batch()`, set the publication to `publishing` where its state is `claimed` and the token matches, and insert a `publish_attempt` row with a new ULID as the idempotency key only if that update moved the row.
 3. Load and decrypt the channel credentials. Refresh them first if the access token expires within 10 minutes.
-4. Call the adapter's `publish` with the snapshot, the rendition bytes and the idempotency key.
+4. Call the adapter's `publish` with the snapshot, the image bytes or a video stream, and the idempotency key.
 5. Record the result in one `db.batch()`:
    - Done: `published`, with external id and URL.
    - Wait: `processing`, with `next_check_at`, `give_up_at` (set by the attempt's first wait only) and the provider ref on the attempt. A `check` message is sent with that delay. No worker waits on the network.
@@ -432,22 +424,25 @@ GitHub allows one callback URL per OAuth app, so the owner creates two GitHub ap
 
 ### Media
 
-1. The browser uploads the image to `POST /v1/media` as the raw request body. The Worker streams it to R2 under `originals/<workspace>/<sha256>` and reads its format and size with `env.IMAGES.info()`. Over 20 MB, over 12,000 pixels on a side, or a format other than JPEG, PNG, WebP or GIF is rejected with a clear message.
-2. Alt text is required in the composer for every image.
-3. When the owner schedules a post, the Worker builds the rendition each target network needs with `env.IMAGES.input(stream).transform(...).output(...)`, stores it in R2 under `renditions/<asset>/<profile>`, and puts the rendition keys in the publication snapshot. The publisher only streams stored files.
-4. Instagram needs an aspect ratio between 4:5 and 1.91:1. An image outside that range gets a center crop to the nearest allowed ratio, and the composer preview shows the crop before scheduling.
-5. Threads and Instagram download images from a public URL. With no custom domain, J-Post signs an R2 S3 GET URL valid for one hour at publish time, using `aws4fetch` and an R2 API token stored as secrets. This only works on the deployed instance, because the local R2 emulator is not reachable from Meta's servers.
+All media processing happens in the owner's browser. The Worker checks what arrives, stores it in R2, and passes it to the networks unchanged. On the Workers Free plan (10 ms CPU, 128 MB memory per invocation) it could not resize images or touch video bytes anyway.
 
-Rendition profiles:
+1. **Images.** Mediabunny handles video and audio only, so the composer optimizes and crops images with `createImageBitmap` and `OffscreenCanvas.convertToBlob`: crop, long side at most 2048 px, JPEG with quality stepped down until it is at most 976 KB, which fits every supported network (`IMAGE_TARGET` in `packages/domain/src/networks.ts`). A JPEG already inside those limits is uploaded untouched; a GIF is uploaded untouched or refused, because re-encoding drops its animation.
+2. **Video.** The composer uses Mediabunny (1.65.2, MPL-2.0, lazily loaded) to trim, crop and compress to H.264 and AAC in MP4, long side at most 1920 px (`VIDEO_TARGET`). An unedited MP4 or QuickTime file inside the limits is uploaded as is, which also covers HEVC phone video that a browser cannot decode; the networks transcode it. Edits transcode both tracks rather than copying, because a copy-trim leaves a lead-in hidden behind an MP4 edit list that network pipelines may not honor. Chromium has no AAC encoder, so `@mediabunny/aac-encoder` is registered when `canEncodeAudio("aac")` is false.
+3. **Upload.** `POST /v1/media` takes the raw file. Images (JPEG, PNG, WebP, GIF, at most 20 MB and 12,000 px a side) are read with `env.IMAGES.info()` and deduplicated by SHA-256. Videos (MP4 or QuickTime, at most 95,000,000 bytes, under the Free plan's 100 MB request limit) stream from the request into R2 by a native pipe; the client states display width, height and duration in `x-media-*` headers, which the composer reads with Mediabunny, and the Worker only checks the container's first box. The networks validate again on upload.
+4. **Rules.** One post carries up to 4 images or one video on its own (Bluesky, Mastodon and X all forbid mixing). `validateVariant` checks every target's limits against the stored files when the post is scheduled, and the composer runs the same check as you type.
+5. **Publishing.** Images are read whole (a few MB). A video is opened as a fresh R2 stream per attempt and passed on with a known length (`FixedLengthStream`), so it never enters JavaScript. Mastodon gets a hand-built multipart body, since `FormData` would need the whole file as a Blob.
+   - Bluesky: a service-auth token from the user's PDS (`aud` the PDS host, `lxm` `com.atproto.repo.uploadBlob`, 30 minutes), `app.bsky.video.uploadVideo` on `video.bsky.app`, then `getJobStatus` every 5 s through the Wait/resume path, and `createRecord` with `app.bsky.embed.video` once the job has a blob. The record key is chosen and saved before the upload, as for image posts.
+   - Mastodon: `POST /api/v2/media` with the streamed file, then the existing 202 → Wait → `GET /api/v1/media/:id` path, checked every 10 s for up to 30 minutes.
+6. Alt text is required for every image and video.
+7. Threads and Instagram download media from a public URL. With no custom domain, J-Post signs an R2 S3 GET URL valid for one hour at publish time, using `aws4fetch` and an R2 API token stored as secrets. This only works on the deployed instance, because the local R2 emulator is not reachable from Meta's servers. Instagram needs an aspect ratio between 4:5 and 1.91:1; the composer's crop presets cover it.
 
-| Profile | Used by | Output |
+Network limits J-Post applies (from the lexicons, Mastodon source and `/api/v2/instance`, November 2026):
+
+| Network | Images | Video |
 |---|---|---|
-| `bsky` | Bluesky | JPEG, long side at most 2000 px, at most 976 KB |
-| `masto` | Mastodon | JPEG or PNG, long side at most 2560 px, under the instance limit |
-| `meta` | Threads, Instagram | JPEG, width at most 1440 px, at most 8 MB, cropped for Instagram |
-| `x` | X | JPEG, long side at most 2048 px, at most 5 MB |
-
-The local Images emulator only honors width, height, rotation and format. End-to-end checks assert dimensions and format, not bytes.
+| Bluesky | 4, at most 976 KB each (the lexicon allows 2 MB; self-hosted PDSes may still enforce 1 MB) | 1 alone, 300 MB, 10 minutes |
+| Mastodon | instance `max_media_attachments`, `image_size_limit` | 1 alone, `video_size_limit` (99 MB default), `video_matrix_limit` (3840×2160 default) |
+| Test network | 4, 5 MB | 1 alone, 50 MB, 1 minute, 1920×1080 |
 
 ### API
 
@@ -638,9 +633,11 @@ Exit: the owner publishes real text posts to Bluesky and Mastodon from the local
 
 **4.2 Composer media.** Attach up to the strictest selected network's limit, alt text required, reorder, remove. Check (e2e): scheduling with a missing alt text is blocked with a message on the image.
 
-**4.3 Renditions.** Build renditions at schedule time for each target network's profile and store them in the snapshot. Check (e2e): the fake provider receives a JPEG whose dimensions match the profile.
+**4.3 Browser processing.** The composer crops and compresses images to `IMAGE_TARGET` before upload, and the Worker checks stored files against each target's limits at schedule time (this replaced server-side renditions). Check (e2e): the composer's upload reaches the fake provider as a JPEG within the target; an API upload reaches it unchanged.
 
-**4.4 Bluesky and Mastodon images.** Bluesky uploads each rendition with `uploadBlob` and embeds `app.bsky.embed.images` with alt text and aspect ratio. Mastodon uploads with `POST /api/v2/media` with the description, then references the ids. Check (live scripts): image posts with alt text on both networks.
+**4.4 Bluesky and Mastodon images.** Bluesky uploads each image with `uploadBlob` and embeds `app.bsky.embed.images` with alt text and aspect ratio. Mastodon uploads with `POST /api/v2/media` with the description, then references the ids. Check (live scripts): image posts with alt text on both networks.
+
+**4.5 Video.** Mediabunny trim, crop and compression in the composer; streamed upload and relay (see Media). Check (e2e, `video.spec.ts`): bytes and hash arrive unchanged with Content-Length, async processing completes, mixing and limits are refused, ranges are served, and the composer's trimmed and cropped output arrives with the edited size and duration.
 
 Exit, which is also the core gate: the done criterion 1 holds on the local instance.
 
@@ -712,7 +709,6 @@ Exit: all five done criteria hold.
 | LinkedIn | The self-serve API terms prohibit automated posting; the Community Management API is for registered organizations. |
 | TikTok | Video-first, and unaudited apps can only post privately. TikTok rejects personal-use tools in audit. |
 | YouTube | Video only. |
-| Video on any network | Needs ffmpeg and long uploads, which means a Cloudflare Container. |
 | Bluesky link cards | J-Post would have to fetch arbitrary URLs for Open Graph data. |
 | Bluesky OAuth | App passwords work and need no public client metadata. |
 | Threads replies, X threads | Not needed for the first version; X restricts replies on self-serve access. |

@@ -25,9 +25,27 @@ export interface Image {
   readonly height: number
 }
 
+/**
+ * A video, read from storage on demand. Each open() is a fresh stream, so a
+ * retry reads the file again. Never buffer it: a video can be close to the
+ * Worker's 128 MB memory limit, and copying bytes in JavaScript costs CPU the
+ * Free plan does not have. Pass the stream on as a request body.
+ */
+export interface Video {
+  readonly mime: string
+  readonly alt: string
+  readonly width: number
+  readonly height: number
+  readonly durationMs: number
+  readonly bytes: number
+  readonly open: () => Effect.Effect<ReadableStream<Uint8Array>>
+}
+
 export interface PublishInput {
   readonly text: string
   readonly images: ReadonlyArray<Image>
+  /** A post carries images or one video, never both. */
+  readonly video: Video | null
   readonly credentials: Credentials
   /** Unique per attempt. Sent to providers that support idempotency keys. */
   readonly idempotencyKey: string
@@ -80,6 +98,7 @@ export const wait = (w: Omit<Wait, "_tag">): Step => ({ _tag: "Wait", ...w })
 
 export interface ResumeInput {
   readonly text: string
+  readonly video: Video | null
   readonly credentials: Credentials
   readonly idempotencyKey: string
   /** The ref from the last Wait. */
