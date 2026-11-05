@@ -7,6 +7,9 @@
 --
 -- media_rendition goes: the Worker no longer resizes images. Scheduled
 -- publications keep working, because their snapshots name R2 keys, not rows.
+-- An image uploaded before this change is checked as stored when its post is
+-- scheduled again, so one over a network's limit (976 KB for Bluesky) has to
+-- be attached again through the composer, which compresses it.
 PRAGMA defer_foreign_keys = on;
 
 DROP TABLE media_rendition;

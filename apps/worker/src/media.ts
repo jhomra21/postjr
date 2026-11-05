@@ -30,7 +30,7 @@ export interface AssetRow {
   readonly duration_ms: number | null
 }
 
-export const factsOf = (a: AssetRow): MediaFacts => ({ kind: a.kind, bytes: a.bytes, width: a.width, height: a.height, durationMs: a.duration_ms })
+export const factsOf = (a: AssetRow): MediaFacts => ({ kind: a.kind, mime: a.mime, bytes: a.bytes, width: a.width, height: a.height, durationMs: a.duration_ms })
 
 export interface SnapshotImage {
   readonly key: string

@@ -251,7 +251,9 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
       }),
     )
     .handle("get", ({ params }) => Effect.map(asset(params.id), mediaView))
-    // Honors Range, which <video> needs to seek. R2 reads the requested range itself.
+    // Honors Range, which <video> needs to seek. R2 reads the requested range itself. The raw
+    // Response keeps R2's stream native: wrapping it in an Effect stream would copy every chunk
+    // through JavaScript, which a 95 MB video cannot afford on the Free plan.
     .handle("file", ({ params }) =>
       Effect.gen(function* () {
         const row = yield* asset(params.id)
@@ -261,11 +263,11 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
         if (!object) return yield* notFound("Media")
         const headers = new Headers({ "content-type": row.mime, "accept-ranges": "bytes", "cache-control": "private, max-age=31536000, immutable" })
         const range = object.range as { offset?: number; length?: number; suffix?: number } | undefined
-        if (!ranged || !range) return HttpServerResponse.fromWeb(new Response(object.body, { headers }))
+        if (!ranged || !range) return HttpServerResponse.raw(new Response(object.body, { headers }))
         const start = range.suffix !== undefined ? row.bytes - range.suffix : (range.offset ?? 0)
         const length = range.suffix ?? range.length ?? row.bytes - start
         headers.set("content-range", `bytes ${start}-${start + length - 1}/${row.bytes}`)
-        return HttpServerResponse.fromWeb(new Response(object.body, { status: 206, headers }))
+        return HttpServerResponse.raw(new Response(object.body, { status: 206, headers }))
       }),
     ),
 )

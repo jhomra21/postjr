@@ -49,8 +49,10 @@ export const Channel = Schema.Struct({
     maxImages: Schema.Number,
     urlLength: Schema.Number,
     imageBytes: Schema.Number,
+    /** Width times height; null means no cap. */
+    imagePixels: Schema.NullOr(Schema.Number),
     videoBytes: Schema.Number,
-    videoPixels: Schema.Number,
+    videoPixels: Schema.NullOr(Schema.Number),
   }),
 })
 export type Channel = typeof Channel.Type

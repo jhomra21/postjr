@@ -54,7 +54,7 @@ export const fetchInstanceLimits = (domain: string): Effect.Effect<MastodonInsta
     const body = yield* json<{
       configuration?: {
         statuses?: { max_characters?: number; max_media_attachments?: number; characters_reserved_per_url?: number }
-        media_attachments?: { image_size_limit?: number; video_size_limit?: number; video_matrix_limit?: number }
+        media_attachments?: { image_size_limit?: number; image_matrix_limit?: number; video_size_limit?: number; video_matrix_limit?: number }
       }
     }>(response)
     const c = body.configuration
@@ -63,6 +63,7 @@ export const fetchInstanceLimits = (domain: string): Effect.Effect<MastodonInsta
       maxImages: c?.statuses?.max_media_attachments ?? MASTODON_DEFAULTS.maxImages,
       urlLength: c?.statuses?.characters_reserved_per_url ?? MASTODON_DEFAULTS.urlLength,
       imageBytes: c?.media_attachments?.image_size_limit ?? MASTODON_DEFAULTS.imageBytes,
+      imagePixels: c?.media_attachments?.image_matrix_limit ?? MASTODON_DEFAULTS.imagePixels,
       videoBytes: c?.media_attachments?.video_size_limit ?? MASTODON_DEFAULTS.videoBytes,
       videoPixels: c?.media_attachments?.video_matrix_limit ?? MASTODON_DEFAULTS.videoPixels,
     }
@@ -219,6 +220,8 @@ export const mastodonAdapter: Adapter = {
       // Saved even when empty: a stored ref means the status request may have been sent.
       const ref = JSON.stringify({ mediaIds, kind: input.video ? "video" : "image" } satisfies MediaRef)
       yield* input.saveProviderRef(ref)
+      // A video is never ready this soon, and its upload may have used most of the 60 s budget for this call.
+      if (input.video) return waitForMedia(ref, "video")
       return mediaIds.length === 0 ? done(yield* postStatus(c, input.text, mediaIds, input.idempotencyKey)) : yield* postWhenReady(c, input.text, ref, input.idempotencyKey)
     }),
 

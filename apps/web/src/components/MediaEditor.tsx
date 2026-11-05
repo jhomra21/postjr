@@ -50,9 +50,13 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
   const [status, setStatus] = createSignal<string | null>(null)
   const [error, setError] = createSignal<string | null>(null)
 
+  /** Leaving the composer mid-way stops the work, so nothing is encoded or uploaded for a page that is gone. */
+  let active: AbortController | undefined
+  onCleanup(() => active?.abort())
+
   const use = async () => {
     const picked = props.picked
-    const controller = new AbortController()
+    const controller = (active = new AbortController())
     setProcessing(controller)
     setError(null)
     setStatus(`Processing ${picked.kind}…`)

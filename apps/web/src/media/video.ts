@@ -1,5 +1,5 @@
 import { VIDEO_MIME_TYPES, VIDEO_TARGET } from "@j-post/domain/networks"
-import type { Input, QualityLevel } from "mediabunny"
+import type { Input } from "mediabunny"
 import type { CropRect } from "./crop.ts"
 
 export interface VideoProbe {
@@ -72,18 +72,23 @@ const ensureAac = () =>
     throw error
   }))
 
+/** Transcode: video and audio re-encoded at explicit bitrates. Remux: packets copied as they are. */
+type Plan = { readonly edits: VideoEdits; readonly size: { readonly width: number } | { readonly height: number }; readonly videoBps: number } | "remux"
+
+const AUDIO_BPS = 128_000
+/** About Mediabunny's 'high' for 1080p H.264, scaled by frame area for other sizes. */
+const HD_VIDEO_BPS = 6_000_000
+/** Below this a 1080p frame turns to mush; ask for a shorter clip instead. */
+const MIN_VIDEO_BPS = 500_000
+
 /**
- * Re-encodes video and audio even when they could be copied: copying a trim
- * keeps a hidden lead-in behind an MP4 edit list that some networks ignore.
+ * Writes an MP4 with no metadata tags (`tags: {}`), so a phone's recorded
+ * location never leaves the browser. A transcode re-encodes both tracks even
+ * when they could be copied: copying a trim keeps a hidden lead-in behind an
+ * MP4 edit list that some networks ignore. Explicit bitrates keep the size
+ * predictable; quality-driven encoding has no size bound.
  */
-const convert = async (
-  file: Blob,
-  edits: VideoEdits,
-  size: { readonly width: number } | { readonly height: number },
-  quality: QualityLevel,
-  onProgress: (fraction: number) => void,
-  signal: AbortSignal,
-): Promise<Blob> => {
+const convert = async (file: Blob, plan: Plan, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<Blob> => {
   const { Conversion, Output, Mp4OutputFormat, BufferTarget, Quality } = await mediabunny()
   const input = await open(file)
   const target = new BufferTarget()
@@ -92,11 +97,16 @@ const convert = async (
       input,
       output: new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target }),
       tracks: "primary",
-      trim: edits.trim,
-      copy: false,
-      video: { ...size, crop: edits.crop, codec: "avc", quality: new Quality(quality) },
-      audio: { codec: "aac" },
+      tags: {},
       showWarnings: false,
+      ...(plan === "remux"
+        ? {}
+        : {
+            trim: plan.edits.trim,
+            copy: false,
+            video: { ...plan.size, crop: plan.edits.crop, codec: "avc", quality: new Quality({ bitrate: plan.videoBps }) },
+            audio: { codec: "aac", quality: new Quality({ bitrate: AUDIO_BPS }) },
+          }),
     })
     const lost = conversion.discardedTracks[0]
     if (lost) throw new Error(`This browser cannot convert this video's ${lost.track.type} (${lost.reason.replaceAll("_", " ")}).`)
@@ -118,11 +128,11 @@ const convert = async (
 }
 
 /**
- * Returns the file unchanged when it needs no edits and already fits
- * VIDEO_TARGET; that also covers HEVC phone videos the browser cannot decode,
- * which the networks transcode themselves. Otherwise trims, crops and scales
- * the long side down to VIDEO_TARGET.maxSide as H.264 and AAC in MP4, retrying
- * once at lower quality when the result is over VIDEO_TARGET.maxBytes.
+ * Without edits, a file that already fits VIDEO_TARGET is only remuxed, which
+ * copies its packets (no quality loss, and HEVC the browser cannot decode
+ * works) and drops its metadata. Otherwise trims, crops and scales the long
+ * side down to VIDEO_TARGET.maxSide as H.264 and AAC in MP4, at a bitrate
+ * that fits VIDEO_TARGET.maxBytes for the clip's length.
  */
 export const prepareVideo = async (
   file: Blob,
@@ -132,23 +142,33 @@ export const prepareVideo = async (
 ): Promise<PreparedVideo> => {
   const source = await probeVideo(file)
   const fits = VIDEO_MIME_TYPES.has(file.type) && Math.max(source.width, source.height) <= VIDEO_TARGET.maxSide && file.size <= VIDEO_TARGET.maxBytes
-  if (fits && !edits.trim && !edits.crop) return { blob: file, width: source.width, height: source.height, durationMs: source.durationMs }
-  if (!source.canDecode) {
-    throw new Error(
-      fits
-        ? "This browser cannot edit this video's format. Post it without crop or trim."
-        : `This browser cannot convert this video's format. Export it as an H.264 MP4 up to ${VIDEO_TARGET.maxSide} px on the long side, then post it.`,
-    )
+  let plan: Plan = "remux"
+  if (!fits || edits.trim || edits.crop) {
+    if (!source.canDecode) {
+      throw new Error(
+        fits
+          ? "This browser cannot edit this video's format. Post it without crop or trim."
+          : `This browser cannot convert this video's format. Export it as an H.264 MP4 up to ${VIDEO_TARGET.maxSide} px on the long side, then post it.`,
+      )
+    }
+    const frame = edits.crop ?? source
+    const scale = Math.min(1, VIDEO_TARGET.maxSide / Math.max(frame.width, frame.height))
+    const size = frame.width >= frame.height ? { width: Math.round(frame.width * scale) } : { height: Math.round(frame.height * scale) }
+    const seconds = Math.max(1, edits.trim ? edits.trim.end - edits.trim.start : source.durationMs / 1000)
+    // 10% headroom for the container and encoders that overshoot their target.
+    const budget = (VIDEO_TARGET.maxBytes * 8 * 0.9) / seconds - AUDIO_BPS
+    if (budget < MIN_VIDEO_BPS) {
+      const minutes = Math.floor((VIDEO_TARGET.maxBytes * 8 * 0.9) / (MIN_VIDEO_BPS + AUDIO_BPS) / 60)
+      throw new Error(`This video is too long to fit ${VIDEO_TARGET.maxBytes / 1_000_000} MB in good quality. Trim it to under ${minutes} minutes.`)
+    }
+    const area = frame.width * scale * frame.height * scale
+    // Mediabunny takes whole bits per second.
+    const videoBps = Math.round(Math.min(budget, Math.max(MIN_VIDEO_BPS, (HD_VIDEO_BPS * area) / (1920 * 1080))))
+    if (source.hasAudio) await ensureAac()
+    plan = { edits, size, videoBps }
   }
-  if (source.hasAudio) await ensureAac()
-  const frame = edits.crop ?? source
-  const scale = Math.min(1, VIDEO_TARGET.maxSide / Math.max(frame.width, frame.height))
-  const size = frame.width >= frame.height ? { width: Math.round(frame.width * scale) } : { height: Math.round(frame.height * scale) }
-  for (const quality of ["high", "medium"] as const) {
-    const blob = await convert(file, edits, size, quality, onProgress, signal)
-    if (blob.size > VIDEO_TARGET.maxBytes) continue
-    const output = await probeVideo(blob)
-    return { blob, width: output.width, height: output.height, durationMs: output.durationMs }
-  }
-  throw new Error(`This video is over ${VIDEO_TARGET.maxBytes / 1_000_000} MB even after compression. Trim it shorter.`)
+  const blob = await convert(file, plan, onProgress, signal)
+  if (blob.size > VIDEO_TARGET.maxBytes) throw new Error(`This video came out over ${VIDEO_TARGET.maxBytes / 1_000_000} MB. Trim it shorter.`)
+  const output = await probeVideo(blob)
+  return { blob, width: output.width, height: output.height, durationMs: output.durationMs }
 }

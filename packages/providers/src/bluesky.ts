@@ -274,17 +274,25 @@ export const blueskyAdapter: Adapter = {
       }),
     ),
 
-  /** Checks the video job (a public, tokenless read) and creates the post once the video is ready. */
+  /**
+   * Checks the video job (a public, tokenless read) and creates the post once
+   * the video is ready. The read changes nothing, so a server error or a
+   * dropped connection only means "not ready yet"; the give-up time bounds it.
+   */
   resume: (input) =>
     authAware(
       Effect.gen(function* () {
         const c = creds(input.credentials)
         const { rkey, jobId } = refOf(input.ref)
         if (!input.video || !jobId) return yield* Effect.die(new Error("A Bluesky publication waited without a video job"))
-        const response = yield* xrpc(VIDEO_SERVICE, `app.bsky.video.getJobStatus?jobId=${encodeURIComponent(jobId)}`)
-        if (!response.ok) return yield* failure(response, retryAt)
-        const { jobStatus } = yield* json<{ jobStatus: JobStatus }>(response)
-        return yield* afterJob(c, input.text, input.video, rkey, jobStatus)
+        const status = yield* xrpc(VIDEO_SERVICE, `app.bsky.video.getJobStatus?jobId=${encodeURIComponent(jobId)}`).pipe(
+          Effect.flatMap((r) =>
+            r.ok ? Effect.map(json<{ jobStatus: JobStatus }>(r), (b) => b.jobStatus) : r.status >= 500 ? Effect.succeed(null) : failure(r, retryAt),
+          ),
+          Effect.catchTag("Ambiguous", () => Effect.succeed(null)),
+        )
+        if (!status) return wait({ ref: input.ref, phase: "media", checkAfterMs: VIDEO_CHECK_MS, giveUpAt: Date.now() + VIDEO_GIVE_UP_MS })
+        return yield* afterJob(c, input.text, input.video, rkey, status)
       }),
     ),
 

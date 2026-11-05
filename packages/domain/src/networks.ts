@@ -8,10 +8,13 @@ export interface MastodonInstanceLimits {
   readonly maxImages: number
   readonly urlLength: number
   readonly imageBytes: number
-  /** Instances stored before video support lack these; readers merge MASTODON_DEFAULTS first. */
+  /**
+   * Width times height; null where the network has no such cap. Instances
+   * stored before these limits existed lack them; readers merge MASTODON_DEFAULTS.
+   */
+  readonly imagePixels: number | null
   readonly videoBytes: number
-  /** Width times height. */
-  readonly videoPixels: number
+  readonly videoPixels: number | null
 }
 
 export type MediaKind = "image" | "video"
@@ -19,6 +22,7 @@ export type MediaKind = "image" | "video"
 /** What the rules need to know about one attached file. */
 export interface MediaFacts {
   readonly kind: MediaKind
+  readonly mime: string
   readonly bytes: number
   readonly width: number
   readonly height: number
@@ -43,6 +47,9 @@ export interface NetworkRules {
   readonly maxImages: number
   readonly requiresMedia: boolean
   readonly imageBytes: number
+  /** Width times height, when the network caps it. Mastodon caps GIFs far lower than other images. */
+  readonly imagePixels: number | null
+  readonly gifPixels: number | null
   /** Null when J-Post cannot post video to the network. Every supported network takes one video, alone. */
   readonly video: VideoRules | null
 }
@@ -69,6 +76,7 @@ export const MASTODON_DEFAULTS: MastodonInstanceLimits = {
   maxImages: 4,
   urlLength: 23,
   imageBytes: 16 * 1024 * 1024,
+  imagePixels: 7680 * 4320,
   videoBytes: 99 * 1024 * 1024,
   videoPixels: 3840 * 2160,
 }
@@ -84,6 +92,8 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         maxImages: 4,
         requiresMedia: false,
         imageBytes: 976 * 1024,
+        imagePixels: null,
+        gifPixels: null,
         // The video service's limits (app.bsky.embed.video and social-app, 2026-08).
         video: { maxBytes: 300_000_000, maxDurationMs: 10 * 60_000, maxPixels: null },
       }
@@ -95,6 +105,9 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         maxImages: mastodon.maxImages,
         requiresMedia: false,
         imageBytes: mastodon.imageBytes,
+        imagePixels: mastodon.imagePixels,
+        // Attachmentable::GIF_MATRIX_LIMIT in Mastodon's source; the instance API does not report it.
+        gifPixels: 1280 * 720,
         video: { maxBytes: mastodon.videoBytes, maxDurationMs: null, maxPixels: mastodon.videoPixels },
       }
     case "fake":
@@ -105,6 +118,8 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         maxImages: 4,
         requiresMedia: false,
         imageBytes: 5 * 1024 * 1024,
+        imagePixels: null,
+        gifPixels: null,
         video: { maxBytes: 50_000_000, maxDurationMs: 60_000, maxPixels: 1920 * 1080 },
       }
     case "threads":
@@ -130,6 +145,11 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
   if (images.length > rules.maxImages) problems.push(`${rules.label} allows ${rules.maxImages} images.`)
   const heavy = images.find((i) => i.bytes > rules.imageBytes)
   if (heavy) problems.push(`${rules.label} allows images up to ${size(rules.imageBytes)}; one is ${size(heavy.bytes)}.`)
+  const tooBig = images.find((i) => {
+    const cap = i.mime === "image/gif" ? rules.gifPixels : rules.imagePixels
+    return cap !== null && i.width * i.height > cap
+  })
+  if (tooBig) problems.push(`${rules.label} does not take a ${tooBig.width}×${tooBig.height} ${tooBig.mime === "image/gif" ? "GIF" : "image"}; make it smaller.`)
   if (videos.length > 0) {
     const v = rules.video
     if (!v) problems.push(`J-Post cannot post video to ${rules.label} yet.`)

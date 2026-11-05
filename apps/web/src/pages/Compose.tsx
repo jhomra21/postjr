@@ -14,6 +14,7 @@ const toDraft = (media: Media, alt: string): DraftMedia => ({
   alt,
   url: media.url,
   kind: media.kind,
+  mime: media.mime,
   bytes: media.bytes,
   width: media.width,
   height: media.height,
