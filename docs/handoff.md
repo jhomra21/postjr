@@ -19,6 +19,7 @@ Written on 2026-11-05 at the end of a local Windows session. Read AGENTS.md, the
 | All-or-nothing Publish | `POST /v1/posts` and `PATCH /v1/posts/:id` take an optional `schedule` and write the post, variants and publications in one D1 batch. The composer sends one keepalive request with a client ULID (create) or `expectedRevision` (update). It resends that request after a network failure once the page is visible again, up to 3 times. Migration 0008 stores a hash of the save intent (`mutation_key`) and a per-save token (`mutation_token`). An identical replay returns 200 with no writes, and a different save under the same id or revision gets 409. Production check: replay 200 at the same revision, different body 409. The owner confirmed that locking the phone right after Publish publishes exactly once. `/schedule` and the MCP tools still work; MCP `create_post` takes the same optional `id` and `schedule` |
 | Automatic alt text | Caption from EXIF, XMP or IPTC, else Workers AI `@cf/google/gemma-4-26b-a4b-it` through the `AI` binding. `POST /v1/media/:id/describe`, migration 0007 (`media_asset.description`). Alt text is optional for API and MCP clients. Describe costs 14–32 ms of CPU in production |
 | Bluesky errors | `unconfirmed_email` on video upload shows a readable message and keeps the channel active. A missing stored file fails with `media_missing`; HEIC is refused with advice |
+| GitHub sign-in in production | OAuth app "J-Post" (owner's GitHub, app 3996512) with callback `<APP_URL>/api/auth/callback/github`; values in `.env.prod`, deployed. Signing in with GitHub reached the Queue. The owner's GitHub email differs from their existing account's, so it created a second, empty account; the two are not linked |
 | Untangle pass | Decisions in `docs/untangle-log.md`. New `apps/worker/src/publications.ts`; a JPEG encoder replaced the image conversion wrappers; e2e timing assumptions replaced by behavior checks |
 
 Earlier sessions finished sign-up with private workspaces, tenant isolation (`e2e/specs/tenants.spec.ts`), browser-side password hashing (34 ms cold, 14 ms warm sign-in), passkeys, password change, deletion from the networks (`POST /v1/publications/:id/delete`, MCP `delete_publication`) and the first production deploy.
@@ -28,20 +29,19 @@ Earlier sessions finished sign-up with private workspaces, tenant isolation (`e2
 1. **Do not deploy from the cloud.** Alchemy keeps deployment state in `infra/alchemy/.alchemy/state/JPost/prod` on the owner's Windows machine (gitignored; backup in `Documents\j-post-alchemy-state-backup`). Deploying without it creates a second copy of every resource. Production secrets (`BETTER_AUTH_SECRET`, `J_POST_MASTER_KEY`) live only in that machine's `.env.prod`. A different value signs everyone out and changes every password hash, or makes stored channel credentials unreadable. Hand deploys back to the owner's machine.
 2. To enable cloud deploys, propose the plan under "Proposal" below to the owner first. Do not guess the secret values or generate new ones for production.
 3. Local commands work on Linux as documented. `bun run dev` and `bun run e2e` need no Cloudflare login. Install browsers with `bunx --cwd e2e playwright install chromium` (add `--with-deps` on a fresh Linux image).
-4. Never print or commit secrets. `.env` and `.env.prod` are gitignored.
+4. Never print or commit secrets. `.env` and `.env.prod` are gitignored. Never rewrite `.env.prod` from a tool's view of it: file reads can mask secret values with `*`, and writing that view back destroys them. Edit it with a script that reads and writes the file itself.
 5. Post to the owner's real accounts only when a check needs it, and delete those posts afterwards.
 
 ## Open work, in suggested order
 
-1. **Production GitHub sign-in.** `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are empty in `.env.prod`. The owner creates a GitHub OAuth app with callback `https://jpost-worker-prod-i4o4rxjfbvwr2rhj.jhonra121.workers.dev/api/auth/callback/github`, fills both values, and redeploys from the machine that holds the state. Google's values are set; the "same email" rows for GitHub and Google in the report table of `docs/local-verification.md` are still blank.
-2. **Cloud deploys** (rule 2 and the proposal). Waiting on the owner.
-3. **Queue CPU.** A cold image message still measures 14–27 ms, and a 4-image post to two channels in one batch measured 59 ms, with no CPU-limit kills so far. A queue batch shares one 10 ms budget and 50 subrequests. Owner decisions, with measured effect:
+1. **Cloud deploys** (rule 2 and the proposal). Waiting on the owner.
+2. **Queue CPU.** A cold image message still measures 14–27 ms, and a 4-image post to two channels in one batch measured 59 ms, with no CPU-limit kills so far. A queue batch shares one 10 ms budget and 50 subrequests. Owner decisions, with measured effect:
    - `batchSize: 1` in `infra/alchemy/alchemy.run.ts` gives each message its own budget. No saving per message. Untested against `concurrency.spec.ts`, which relies on a batch running channels together.
    - Replacing Effect with plain async on the queue path measured 17.3 → 9.3 ms cold for a text post. It conflicts with AGENTS.md and rewrites the timeout, lease and record logic. Not recommended without the owner's call.
    - Workers Paid raises the limit to 30 s.
-4. **Renditions after upload.** A schedule with images builds renditions inline at about 10 ms each. Building them from a `render` queue message per asset and profile, sent from `storeUpload`, measured 0.65–1.6 ms per schedule and 4–7 ms per render message. Keep the inline build as the fallback (`INSERT OR IGNORE` already makes a duplicate harmless), and give renders their own queue or `batchSize: 1`. Not built: let production numbers decide.
-5. **Not yet run:** Android browsers, Safari seeking (206 ranges are verified with curl), a source video with a very long keyframe interval (each 5 s segment re-decodes from the previous keyframe), and confirming that a 4-image post shows all four images on both networks.
-6. **Password reset.** Not built, because J-Post sends no mail.
+3. **Renditions after upload.** A schedule with images builds renditions inline at about 10 ms each. Building them from a `render` queue message per asset and profile, sent from `storeUpload`, measured 0.65–1.6 ms per schedule and 4–7 ms per render message. Keep the inline build as the fallback (`INSERT OR IGNORE` already makes a duplicate harmless), and give renders their own queue or `batchSize: 1`. Not built: let production numbers decide.
+4. **Not yet run:** Android browsers, Safari seeking (206 ranges are verified with curl), a source video with a very long keyframe interval (each 5 s segment re-decodes from the previous keyframe), and confirming that a 4-image post shows all four images on both networks.
+5. **Password reset.** Not built, because J-Post sends no mail.
 
 ## Useful facts
 

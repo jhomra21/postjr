@@ -311,7 +311,7 @@ Commit fixes with clear messages, run `bun run typecheck` and `bun run e2e` befo
 | Check | Local | Production | Notes |
 |---|---|---|---|
 | A second account gets its own workspace | | | |
-| GitHub sign-in, same email | | | |
+| GitHub sign-in, same email | | Sign-in passes; linking not checked | 2026-11-05: GitHub sign-in reached the Queue. The owner's GitHub email differs from the existing account's, so it created a new account; no same-email account was tried |
 | Google sign-in, same email | | | |
 | Bluesky text post with link and hashtag | | | |
 | Bluesky image post with alt text | | | |
