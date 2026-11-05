@@ -37,11 +37,13 @@ bun run typecheck
 bun run e2e                                  # about 6 minutes; expect 39 passed
 ```
 
-If an older checkout of this branch ever ran `bun run dev`, delete its local data first, because migration 0003 changed after it was first pushed:
+If an older checkout of this branch ever ran `bun run dev`, delete its local data first, because migration 0003 changed after it was first pushed. Delete the dev stage's Alchemy state with it: otherwise Alchemy still records the local database as created, skips the migrations, and every sign-in fails with `no such table`:
 
 ```sh
-rm -rf infra/alchemy/.alchemy/local
+rm -rf infra/alchemy/.alchemy/local infra/alchemy/.alchemy/state/JPost/dev_*
 ```
+
+Only the `dev_*` stage state goes; never delete `infra/alchemy/.alchemy/state/JPost/prod`.
 
 ## 2. Local environment
 
