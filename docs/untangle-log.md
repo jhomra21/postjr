@@ -1,0 +1,125 @@
+# Untangle decision log
+
+## Scope and evidence
+
+Started from `b15e0ed`. The owner selected Comments and Tests. No subagents,
+unit tests, dependency upgrades, deployment, production access or schema changes.
+The HTTP API, MCP arguments, authentication and native video pipes must stay.
+
+Before implementation, I read application, package and e2e sources, generated a
+signature skeleton and import graph with a temporary script outside the checkout,
+and inspected `git log --name-only`. The graph covers 81 TypeScript files in
+apps, packages, e2e and infra: 307 import edges, 179 local/workspace edges.
+Its apparent cycles run through `env.ts`'s type-only `WorkspaceEvents` import.
+They are not runtime cycles and do not justify a new binding abstraction.
+
+Co-change evidence:
+
+- `2bdd1db`, `3796648` and `c83eb31` change posts, REST and MCP together.
+  They cover descriptions, video and deletion respectively.
+- `413ea15` introduced the Mediabunny-shaped image API and its only caller
+  together. Repository-wide search finds no consumer of its PNG/WebP formats,
+  alpha configuration, fit modes or named quality levels.
+- `7c9f664` introduced location stripping in the browser, worker and metadata
+  package. `34c8667` subsequently made video inspection use R2 ranges to avoid
+  JavaScript copies. That constraint is not an abstraction opportunity.
+
+## Decisions made before implementation
+
+- [ ] Put publication persistence and views in `apps/worker/src/publications.ts`,
+  below REST, MCP and the publisher, without changing transition SQL.
+  - Hidden link: publication rows, snapshots, SELECT and mapping live in
+    `posts.ts`; the queue consumer imports the post-editing module to read them.
+    Posts already imports the scheduler. This makes publication reading depend
+    on a higher-level scheduling workflow.
+  - Hidden link: REST owns publication detail reads while MCP repeats the
+    single-publication lookup. Both know the same workspace boundary.
+  - Needless link: deletion belongs to a publication, but is housed with draft
+    editing. Move it intact; keep queue delivery and announcements in order.
+- [ ] Make post mutations own their notifications and channel queries own their
+  joined SELECT.
+  - Hidden link: REST and MCP each define an `announced` wrapper and must remember
+    which mutations need it. A new caller can silently omit browser updates.
+  - Hidden link: schedule target loading repeats the channel/instance join from
+    `channels.ts`. Let one channel query accept the target ids.
+- [ ] Resolve media once per edit or schedule and pass the checked result into
+  publication planning. Use native grouping rather than repeated array copies.
+  - Hidden call-order link: an edit checks media, then each due-time group checks
+    it again, including description generation and persistence.
+  - Surplus: `inList` only wraps `JSON.stringify`; `publishDueNow` only wraps one
+    conditional call.
+  - Surplus: post hydration, due-time grouping and queue day grouping rebuild
+    arrays on every insertion. The cost is quadratic for one large group.
+- [ ] Replace the unused still-image framework with a JPEG encoder over an
+  already-decoded bitmap. Keep size limits, orientation, crop, quality sequence,
+  white transparency backdrop and GIF behavior unchanged.
+  - Surplus: BlobSource, Input, Output, BlobTarget, OutputFormat and Quality
+    objects reproduce another library's API for one fixed JPEG workflow.
+  - Needless link: the web image workflow depends on their mutable output target
+    and an init/execute/read sequence, rather than a returned file.
+  - Surplus: unused format subclasses, named quality levels and fit modes.
+- [ ] Share the video metadata inspection policy between the sanitizer and R2
+  scanner. Keep bounded range reads and the sole documented strip copy.
+  - Hidden link: both modules carry a 16 MiB bound and a metadata-box list.
+  - Bug exposed by that link: the R2 preflight list omits top-level `©xyz` and
+    `loci`, though the sanitizer handles them. A video with only those location
+    boxes skips sanitization. Reproduce through the real upload/file API before
+    the fix, then extend the existing location e2e scenario last.
+- [ ] Run the Comments pass after structural changes.
+  - Surplus: many doc comments merely name a function's implementation.
+    Remove those, not protocol contracts, failure safety or outside constraints.
+- [ ] Run the Tests pass last.
+  - Surplus: `location.spec.ts` compares a fixture with a second read of itself;
+    it cannot catch a product regression.
+  - Needless link: `live.spec.ts` sleeps one second instead of observing that the
+    live-event refetch completed before checking unsaved editor text.
+  - Needless link: the frame-rate test uses requestAnimationFrame to manufacture
+    a purported 60 fps source. Host display cadence is not product behavior.
+    Replace it with deterministic timestamps, keeping decoded output checks.
+  - Other repeated flows cover different entry points or failures. Do not remove
+    a test merely because it overlaps another one. Review all 76 before deciding.
+
+## Special cases and why they stay
+
+This inventory was made before changes. Recheck it after each pass.
+
+- Worker: D1 batches and conditional state transitions, claim/check tokens,
+  channel leases, attempt limits, reconciliation, backoff, queue busy retries,
+  hourly maintenance and delayed checks implement crash and duplicate safety.
+  Keep their SQL, clocks and call order.
+- Worker: workspace predicates, OAuth single-use state, API-key-only MCP,
+  origin checks, password-key validation and startup auth initialization protect
+  authentication or the Free-plan CPU budget. Keep auth behavior unchanged.
+- Worker: missing R2 objects fail publication; reattaching an image restores a
+  missing local object. Description failures become media validation errors.
+  Events are hints, so failed notifications never roll back committed state.
+- Media: native R2 responses, sized streams and streamed multipart bodies avoid
+  video copies. Only located uploads use the documented strip copy. Metadata
+  ranges, depth/size bounds, malformed pass-through and legacy image stripping
+  remain because input media and older stored data vary.
+- Providers: Bluesky token errors sometimes use HTTP 400, video jobs can return
+  409, unconfirmed email is not token expiry, and job reads may fail transiently.
+  Keep those protocol distinctions and persisted record keys.
+- Providers: Mastodon limits vary per instance, GIF pixel limits are not exposed
+  by its API, tokens are reused, deletion accepts 404, and idempotency expires.
+  Keep defaults for old config, old media refs and old snapshots.
+- Browser: still GIFs must keep animation; HEIC needs useful advice; undecodable
+  HEVC can remux; H.264 requires even dimensions; AAC may need WASM; trim must
+  re-encode; rate/size/bitrate bounds and cancellation preserve usable output.
+- Browser: wake locks are optional, hidden-page encoding may restart, sockets
+  need keepalive/reconnect/coalescing and cleanup, Solid 2 uses a neutral auth
+  atom, keyed lists preserve input, and sign-out reload drops stale session data.
+- E2E: fixed local ports, one shared fake network, fresh handles, startup-log
+  readiness, separate crash/restart state, Windows process-tree shutdown,
+  fake delays/failures, synthetic GPS restoration and migration/storage checks
+  exercise failures that a happy-path browser check cannot.
+
+## Validation and later passes
+
+- Locked dependency installation succeeded. Bun reported one blocked postinstall.
+- Baseline typecheck and full e2e run started before implementation.
+- Import graph after: pending.
+- Bugs fixed: pending reproduction and validation.
+- Comments pass: pending.
+- Tests pass: pending.
+- Whole-codebase re-scan passes: pending.
