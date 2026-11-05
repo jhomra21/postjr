@@ -221,6 +221,10 @@ export const stripImageLocation = <B extends ArrayBufferLike>(bytes: Uint8Array<
   return bytes
 }
 
+/** Above this bound video metadata passes unchanged to keep memory bounded. */
+export const MAX_VIDEO_METADATA_BYTES = 16 * 1024 * 1024
+/** Top-level boxes inspected by both R2 preflight and the streaming sanitizer; never mdat or free. */
+export const VIDEO_METADATA_BOXES: ReadonlySet<string> = new Set(["moov", "meta", "udta", "uuid", "©xyz", "loci"])
 const XMP_UUID = "be7acfcb97a942e89c71999491e3afac"
 const box = (b: Uint8Array, p: number, end: number) => {
   if (p + 8 > end) throw new Error("Truncated video box")
@@ -296,7 +300,7 @@ export const stripVideoLocationBytes = <T extends Uint8Array>(bytes: T): T => {
 }
 
 /** Bounded metadata buffering; mdat slices pass through without copying. Total length never changes. */
-export const stripVideoLocation = (maxMetadataBytes = 16 * 1024 * 1024): TransformStream<Uint8Array, Uint8Array> => {
+export const stripVideoLocation = (): TransformStream<Uint8Array, Uint8Array> => {
   const header = new Uint8Array(16)
   let used = 0
   let wanted = 8
@@ -319,7 +323,7 @@ export const stripVideoLocation = (maxMetadataBytes = 16 * 1024 * 1024): Transfo
         if (eofMetadata) {
           const part = chunk.subarray(p)
           eofSize += part.length
-          if (eofSize > maxMetadataBytes) {
+          if (eofSize > MAX_VIDEO_METADATA_BYTES) {
             warn()
             for (const buffered of eofMetadata) controller.enqueue(buffered)
             controller.enqueue(part)
@@ -352,7 +356,7 @@ export const stripVideoLocation = (maxMetadataBytes = 16 * 1024 * 1024): Transfo
           // A zero-size box extends to EOF. Non-metadata boxes need no buffering.
           const zero = view(header).getUint32(0) === 0
           const { size, type } = box(header, 0, used)
-          const inspect = ["moov", "meta", "udta", "uuid", "©xyz", "loci"].includes(type)
+          const inspect = VIDEO_METADATA_BOXES.has(type)
           if (zero) {
             if (inspect) {
               eofMetadata = [header.slice(0, used)]
@@ -363,7 +367,7 @@ export const stripVideoLocation = (maxMetadataBytes = 16 * 1024 * 1024): Transfo
             }
           } else {
             remaining = size - used
-            if (inspect && size <= maxMetadataBytes) {
+            if (inspect && size <= MAX_VIDEO_METADATA_BYTES) {
               metadata = new Uint8Array(size)
               metadata.set(header.subarray(0, used))
               filled = used

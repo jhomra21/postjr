@@ -1,7 +1,7 @@
 import type { MediaRef } from "@j-post/domain/api"
 import { IMAGE_MIME_TYPES, VIDEO_MIME_TYPES, VIDEO_TARGET, type MediaFacts } from "@j-post/domain/networks"
 import type { Image, Video } from "@j-post/providers/adapter"
-import { hasLocation, readImageCaption, stripImageLocation, stripVideoLocation } from "@j-post/image/metadata"
+import { MAX_VIDEO_METADATA_BYTES, VIDEO_METADATA_BOXES, hasLocation, readImageCaption, stripImageLocation, stripVideoLocation } from "@j-post/image/metadata"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { sha256Hex } from "./crypto.ts"
@@ -178,10 +178,6 @@ const CONTAINER_START: Record<string, ReadonlySet<string>> = {
   "video/quicktime": new Set(["ftyp", "moov", "wide", "free", "skip", "mdat"]),
 }
 
-/** Top-level boxes that may carry location; mdat and free are never read. */
-const METADATA_BOXES = new Set(["moov", "meta", "udta", "uuid"])
-/** The same bound stripVideoLocation buffers; a larger box passes unchanged there too. */
-const MAX_METADATA_BYTES = 16 * 1024 * 1024
 const MAX_TOP_LEVEL_BOXES = 64
 
 const rangeOf = async (key: string, offset: number, length: number) =>
@@ -203,7 +199,7 @@ const storedVideoHasLocation = async (key: string, size: number) => {
     const length = short === 1 ? Number(view.getBigUint64(8)) : short === 0 ? size - p : short
     if (!Number.isSafeInteger(length) || length < 8 || p + length > size) return false
     const type = new TextDecoder("latin1").decode(head.subarray(4, 8))
-    if (METADATA_BOXES.has(type) && length <= MAX_METADATA_BYTES && hasLocation(await rangeOf(key, p, length), "video/mp4")) return true
+    if (VIDEO_METADATA_BOXES.has(type) && length <= MAX_VIDEO_METADATA_BYTES && hasLocation(await rangeOf(key, p, length), "video/mp4")) return true
     p += length
   }
   return false

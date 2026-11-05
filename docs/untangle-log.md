@@ -61,7 +61,7 @@ Co-change evidence:
   - Needless link: the web image workflow depends on their mutable output target
     and an init/execute/read sequence, rather than a returned file.
   - Surplus: unused format subclasses, named quality levels and fit modes.
-- [ ] Share the video metadata inspection policy between the sanitizer and R2
+- [x] Share the video metadata inspection policy between the sanitizer and R2
   scanner. Keep bounded range reads and the sole documented strip copy.
   - Hidden link: both modules carry a 16 MiB bound and a metadata-box list.
   - Surplus: the streaming sanitizer accepts an override for that bound, but
@@ -124,7 +124,8 @@ This inventory was made before changes. Recheck it after each pass.
 - Locked dependency installation succeeded. Bun reported one blocked postinstall.
 - Baseline typecheck and full e2e run started before implementation.
 - Import graph after: pending.
-- Bugs fixed: pending reproduction and validation.
+- Bug fix implemented: top-level `©xyz` and `loci` now share the sanitizer's
+  inspection policy. Typecheck passed. API recheck and e2e coverage pending.
 - Comments pass: pending.
 - Tests pass: pending.
 - Whole-codebase re-scan passes: pending.
