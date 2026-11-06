@@ -32,44 +32,54 @@ J-Post schedules a post once and publishes it to each social account the user co
 - **History.** Until commit `6b92cdd` (2026-11-04) J-Post allowed exactly one owner per deployment: the first user created the workspace and the hook refused every later sign-up with `OWNER_EXISTS`.
 - **Linking.** GitHub and Google are trusted providers: signing in with one whose verified email matches an existing account signs into that account. A password account is never linked automatically, because J-Post sends no mail and so never verifies local emails; linking it would let someone pre-register another person's email. The refusal shows `account_not_linked` on the sign-in screen.
 - **Channels.** Each user connects their own social accounts. Bluesky takes a handle and an app password (never the main password). Mastodon asks for the server, then the user approves J-Post on that server (one Mastodon app is registered per server and per deployment). Tokens are encrypted with AES-256-GCM under `J_POST_MASTER_KEY`, bound to workspace, channel and field, and never reach the browser.
-- **Networks.** Bluesky and Mastodon are built and verified in production. Threads, Instagram and X are in the v1 scope (`docs/product-and-business.md`) but not started; see "Needs the owner or this machine".
+- **Networks.** Bluesky and Mastodon are built and verified in production. Threads, Instagram and X are in the v1 scope (`docs/product-and-business.md`) but not started; see "Only the owner".
 
 ## Rules for the cloud session
 
-1. **Do not deploy from the cloud.** Alchemy keeps deployment state in `infra/alchemy/.alchemy/state/JPost/prod` on the owner's Windows machine (gitignored; backup in `Documents\j-post-alchemy-state-backup`). Deploying without it creates a second copy of every resource. Production secrets (`BETTER_AUTH_SECRET`, `J_POST_MASTER_KEY`) live only in that machine's `.env.prod`. A different value signs everyone out and changes every password hash, or makes stored channel credentials unreadable. Hand deploys back to the owner's machine.
+1. **Do not deploy from the cloud, yet.** Alchemy keeps deployment state in `infra/alchemy/.alchemy/state/JPost/prod` on the owner's Windows machine (gitignored; backup in `Documents\j-post-alchemy-state-backup`). Deploying without it creates a second copy of every resource. Production secrets (`BETTER_AUTH_SECRET`, `J_POST_MASTER_KEY`) live only in that machine's `.env.prod`. A different value signs everyone out and changes every password hash, or makes stored channel credentials unreadable. Hand deploys back to the owner's machine.
 2. To enable cloud deploys, propose the plan under "Proposal" below to the owner first. Do not guess the secret values or generate new ones for production.
 3. Local commands work on Linux as documented. `bun run dev` and `bun run e2e` need no Cloudflare login. Install browsers with `bunx --cwd e2e playwright install chromium` (add `--with-deps` on a fresh Linux image).
 4. Never print or commit secrets. `.env` and `.env.prod` are gitignored. Never rewrite `.env.prod` from a tool's view of it: file reads can mask secret values with `*`, and writing that view back destroys them. Edit it with a script that reads and writes the file itself.
-5. Post to the owner's real accounts only when a check needs it, and delete those posts afterwards.
+5. Post to the owner's real accounts only when a check needs it, and delete those posts afterwards. "Browsers and production checks" below has the rules for the owner's browser.
 
 ## Open work
 
-Every change follows the rules above: build it, run `bun run typecheck` and `bun run e2e`, push to both branches, then hand the deploy back (next section). Ask the owner before changing a public contract or posting to real accounts.
+The cloud agent owns all of this except the short list under "Only the owner". It builds each change, runs `bun run typecheck` and `bun run e2e`, pushes to both branches, hands the deploy back (see "Handing a deploy back"), and after the owner deploys, checks the result in production itself, through its own browsers and the owner's browser (see "Browsers and production checks"). Ask the owner before changing a public contract.
 
-### The cloud agent can do these alone
-
-Code, docs and e2e only. Each one ships when the owner deploys it.
+### The cloud agent does these
 
 1. **Delete an account.** Not built; `pw-r2-prod-…@example.com` is a leftover that proves the need. Settings needs "Delete account", with the password, passkey or a fresh social sign-in to confirm. It must remove the workspace's channels, posts, variants, publications, attempts, media rows and R2 objects, API keys, and the Better Auth user, sessions, accounts and passkeys. Published posts stay on the networks; say so in the confirmation, and offer deleting them first. Decide whether to use Better Auth's `deleteUser` with a before hook or one D1 batch of our own; check Better Auth 1.7.17's source first. Cover it with an e2e spec that shows a second account's data survives.
-2. **Delete a post or draft.** Not built: there is no `DELETE /v1/posts/:id`, so unscheduled drafts pile up ("Prod check 0008" and others in production). Allow it for a post with no `published` or in-flight publication; cancel its queued publications in the same batch, and refuse with 409 otherwise (deleting from the networks stays `POST /v1/publications/:id/delete`). Add it to the web app, the API and MCP.
-3. **Backups (milestone 5.4).** `bun run backup` does not exist. Add it as `wrangler d1 export` of the production database to a dated file outside the repo, and document D1 Time Travel restore. The owner runs it, because it needs the Cloudflare login.
-4. **Renditions after upload** (Queue CPU, below). Buildable and testable locally. Only production numbers can show the gain, so tell the owner what to measure after the deploy.
-5. **Self-host install guide** (release gate 2 in `docs/product-and-business.md`): deploying J-Post into your own Cloudflare account, registering your own GitHub, Google and Mastodon apps, and which networks need approved apps. Today the README covers local setup only.
-6. **Keep the docs current.** `docs/implementation-plan.md` has the milestone status table; update it when a milestone changes.
-
-### Needs the owner or this machine
-
-1. **Every deploy** (next section), and **cloud deploys** if the owner accepts the proposal below.
-2. **Password reset.** Needs J-Post to send email, which it does not. The owner picks a mail service (for example Cloudflare Email Service or Resend) and creates its credentials. After that, the cloud agent can build reset with Better Auth's `sendResetPassword` and, with the same mail, email verification, which would also let password accounts link to GitHub and Google.
-3. **Threads and Instagram (milestone 6).** The owner first sets up the Meta app: the Threads use case and Instagram API with Instagram Login, tester roles for their own professional accounts, and the production callback URLs. The plan's 6.1–6.5 steps then apply. Real checks run on the deployed instance only.
-4. **X (milestone 7).** The owner creates an app at console.x.com with OAuth 2.0 user authentication, the production callback and prepaid credits (about 1.5 cents a post, 20 cents with a URL).
-5. **Queue CPU decision.** A cold image message measures 14–27 ms against the 10 ms Free plan budget, and a 4-image post to two channels in one batch 59 ms, with no CPU-limit kills so far. A batch shares one 10 ms budget and 50 subrequests. Options, with measured effect:
-   - `batchSize: 1` in `infra/alchemy/alchemy.run.ts` gives each message its own budget. No saving per message. Untested against `concurrency.spec.ts`, which relies on a batch running channels together.
+2. **Delete a post or draft.** Not built: there is no `DELETE /v1/posts/:id`, so unscheduled drafts pile up ("Prod check 0008" and others in production). Allow it for a post with no `published` or in-flight publication; cancel its queued publications in the same batch, and refuse with 409 otherwise (deleting from the networks stays `POST /v1/publications/:id/delete`). Add it to the web app, the API and MCP. Once it ships, delete the leftover drafts in production.
+3. **Password reset and email verification.** J-Post sends no email today. Research the options (Cloudflare Email Service, Resend, others), pick one that runs from a Worker and fits the Free plan, and build reset with Better Auth's `sendResetPassword`, plus email verification, which also lets password accounts link to GitHub and Google. Put sending behind a small adapter with a fake in e2e, like the fake social network. Sending to any address normally needs a domain you control, and `workers.dev` cannot be one; check each provider's current terms. If the choice needs a domain or a paid plan, bring the owner the options and costs (see "Only the owner").
+4. **Queue CPU.** A cold image message measures 14–27 ms against the 10 ms Free plan budget, and a 4-image post to two channels in one batch 59 ms, with no CPU-limit kills so far. A batch shares one 10 ms budget and 50 subrequests. The agent chooses and builds between:
    - Renditions after upload: inline renditions cost about 10 ms each when scheduling. Building them from a `render` queue message per asset and profile, sent from `storeUpload`, measured 0.65–1.6 ms per schedule and 4–7 ms per render message. Keep the inline build as the fallback (`INSERT OR IGNORE` already makes a duplicate harmless), and give renders their own queue or `batchSize: 1`.
-   - Replacing Effect with plain async on the queue path measured 17.3 → 9.3 ms cold for a text post. It conflicts with AGENTS.md and rewrites the timeout, lease and record logic. Not recommended.
-   - Workers Paid raises the limit to 30 s.
-6. **Checks on real devices and accounts:** Google sign-in in production, same-email linking for GitHub and Google, Android browsers, Safari seeking (206 ranges are verified with curl), a video with a very long keyframe interval (each 5 s segment re-decodes from the previous keyframe), and a 4-image post showing all four images on both networks.
+   - `batchSize: 1` in `infra/alchemy/alchemy.run.ts`, which gives each message its own budget. No saving per message. Check it against `concurrency.spec.ts`, which relies on a batch running channels together.
+   After the deploy, measure the change in Workers Logs and record the numbers in `docs/local-verification.md`.
+5. **Backups (milestone 5.4).** Add `bun run backup` (`wrangler d1 export` of the production database to a dated file outside the repo) and document D1 Time Travel restore. Running it needs the deploy credentials, so it runs with the deploys until cloud deploys exist.
+6. **Self-host install guide** (release gate 2 in `docs/product-and-business.md`): deploying J-Post into your own Cloudflare account, registering your own GitHub, Google and Mastodon apps, and which networks need approved apps. Today the README covers local setup only.
+7. **Threads, Instagram and X code** (milestones 6 and 7). Build the adapters, connect flows and composer rules against the fake network and e2e while the owner sets up the apps; live checks follow once the apps exist and are deployed.
+8. **Production and device checks** that are still open: Google sign-in, same-email linking for GitHub and Google, Android browsers, Safari seeking (206 ranges are verified with curl), a video with a very long keyframe interval (each 5 s segment re-decodes from the previous keyframe), and a 4-image post showing all four images on Bluesky and Mastodon. Record each result in `docs/local-verification.md`.
+9. **Cloud deploys.** Prepare the change in "Proposal" below (the code switch and the steps) so the owner can run the migration in one sitting.
+10. **Keep the docs current.** `docs/implementation-plan.md` has the milestone status table; update it when a milestone changes.
 
+### Only the owner
+
+1. **Deploys,** until cloud deploys are set up: the deploy state and the production secrets exist only on the owner's Windows machine. This includes adding any new secret to `.env.prod`.
+2. **Meta and X developer apps and accounts** for Threads, Instagram and X: the Threads use case and Instagram API with Instagram Login, tester roles on the owner's professional accounts, the production callback URLs; an app at console.x.com with OAuth 2.0 user authentication, the production callback, and prepaid credits (about 1.5 cents a post, 20 cents with a URL).
+3. **Anything that costs money:** Workers Paid (raises the CPU limit to 30 s), a domain for sending email, a paid mail plan.
+4. **Replacing Effect on the queue path.** It measured 17.3 → 9.3 ms cold for a text post, but AGENTS.md requires Effect, and it rewrites the timeout, lease and record logic. Not recommended; the owner decides.
+5. **Checks on the owner's iPhone.** Ask when a change touches phone behavior (media processing, background handling, Safari).
+
+## Browsers and production checks
+
+The cloud agent can test with its own browsers and devices, and can drive the owner's Helium Chrome on the Windows machine through the Chrome DevTools connection the owner sets up. That browser carries the owner's real signed-in sessions; which ones exist is up to the owner, so ask when one is missing.
+
+- **Allowed:** using production J-Post as a user (connect, compose, publish, delete), reading Workers Logs and the D1, R2 and Queues pages in the Cloudflare dashboard, and reading GitHub settings.
+- **Not allowed:** changing anything Alchemy manages from the dashboard (Worker settings, variables and secrets, D1 data or schema, queues, R2 buckets). That is a deploy by another route, and it puts production out of step with the deploy state. Also never change account security, rotate or delete OAuth secrets or API tokens, or create tokens without asking.
+- **Posts:** publish to the owner's real accounts only when a check needs it, and delete them afterwards (Bluesky `jhomra21.bsky.social`, Mastodon `@jhomra21@mastodon.social`). Check both public feeds when done.
+- **Accounts:** for checks that need a separate J-Post account, create one reusable test account and note it here; accounts cannot be deleted until item 1 ships.
+- **Tabs:** open your own tabs, close them when done, and leave the owner's tabs alone. Never copy a secret value off a page into chat, logs or files.
+- **Workers Logs with CPU time:** from a tab on `dash.cloudflare.com`, `POST /api/v4/accounts/6884b72291d54415811cad922f61d472/workers/observability/telemetry/query` with `{queryId, dry: true, view: "events", limit, timeframe: {from, to}, parameters: {datasets: ["cloudflare-workers"], filters: [{key: "$metadata.service", operation: "eq", type: "string", value: "jpost-worker-prod-i4o4rxjfbvwr2rhj"}]}}`. Rows carry `$workers.cpuTimeMs`, `wallTimeMs`, `outcome` and `event.request`. The dashboard session authorizes it; no token needed.
 ## Handing a deploy back
 
 When a change is ready, give the owner:
