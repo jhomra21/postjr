@@ -91,3 +91,218 @@ Checked against the installed source and primary docs after the research above.
 - J-Post creates no spans of its own: `apps/worker/src`, `packages/providers/src` and `packages/domain/src` have no `Effect.fn` or `Effect.withSpan`, and 87 `Effect.gen` calls. Effect's bundled guide (`effect/AGENTS.md`) recommends `Effect.fnUntraced` over `Effect.fn("name")` for reusable functions on hot paths, because `Effect.fn` adds a span per call. Keep that in mind for new code. Spans that `HttpApi` or `HttpRouter` add per request are not checked.
 - Cloudflare's limits page lists 10 ms CPU per invocation on Free and a separate 1 second Worker startup time limit.
 - The one lead worth measuring is first-use cost. In a fresh Bun process the first decode of one `Post` schema took about 0.66 ms and the first `Effect.runPromise` about 0.35 ms, against microseconds when warm. A cold invocation touches many schemas and code paths for the first time. If that work dominates a cold profile, running it during module evaluation (the startup budget) would take it out of the 10 ms. This is unmeasured on workerd.
+
+## workerd CPU profile (2026-11-05)
+
+This section answers open questions 1 and 2 above with measurements from workerd. The numbers come from a Windows development machine, not from Cloudflare's CPU meter. Read them as a ranking of where first-use work goes, not as production billing.
+
+### Method
+
+`alchemy dev` gives no way to profile. In `@alchemy.run/cloudflare-runtime@2.0.0-beta.85`, `Runtime.mjs` starts workerd with `--debug-port` only. `Workerd.mjs` can pass `--inspector-addr`, but nothing sets it, and `dev.workerd` in the Worker resource accepts only `path`, `v8Flags` and `env`. A wrapper binary for `ALCHEMY_WORKERD_PATH` would have to forward the control file descriptor that alchemy reads, which is not reliable on Windows.
+
+So this uses fallback (a): `wrangler dev` 4.157.0 with local D1, R2, Queues, Images and a Durable Object, running the real entry `apps/worker/src/index.ts`. Differences from `alchemy dev`: wrangler ships workerd 1.20261103.1 (alchemy has 1.20261026.1), there is no AI binding and no static assets, and the cron is not scheduled. Bindings and the Durable Object run inside the same workerd process, so their cost is not billed apart as it would be in production.
+
+- `e2e/profile/wrangler.jsonc` is the Worker. `e2e/profile/producer` is a front door Worker that forwards every request to it and has `POST /__send`, which puts a queue message on the queue without invoking the main Worker. That makes a queue message the main Worker's first invocation.
+- Every cold sample is a fresh `wrangler dev` (a new workerd). Cold means the first invocation after that start. Warm samples are the next three invocations in the same process.
+- `profile.ts` finds workerd's inspector port, attaches over the Chrome DevTools protocol, and runs `Profiler.start` and `Profiler.stop` around each invocation. Workerd closes the first inspector connection at once; the script reconnects. Bun is only the client; the numbers are measured inside workerd.
+- Workerd ignores `Profiler.setSamplingInterval`. The sampler ticks about every 0.55 ms on this machine and does not tick while the isolate waits. "Estimated CPU" is the sum of sample gaps, each capped at 0.6 ms. The resolution is about 0.5 ms, and time spent in other workerd threads (SQLite for D1, for example) is not included.
+- A is one queue message that publishes a text post to one fake channel. B is `GET /v1/posts?limit=20` with a session cookie. C is A with one 168 KB PNG attached. Posts are created and scheduled two hours ahead, then set to `claimed` in D1 while workerd is stopped, which is the state the cron leaves them in.
+- Module evaluation time comes from `e2e/profile/startup/harness.ts`. Workerd freezes the clock while it evaluates a module at startup (`performance.now()` reads 0), so the harness imports the real Worker inside a request, where local timers advance. The first request after a fresh start measures one evaluation.
+
+Reproduce, from the repository root (ports 4411, 8890 and 9339 must be free):
+
+```powershell
+bun install
+mkdir e2e/.state-profile/tools
+'{"name":"profile-tools","private":true}' | Set-Content e2e/.state-profile/tools/package.json
+cd e2e/.state-profile/tools; bun add wrangler@4.157.0 --exact; cd ../../..
+bun e2e/profile/profile.ts prep 40          # account, fake channel, 40 claimed posts each for A and C
+bun e2e/profile/profile.ts run base A 10 3  # label, scenario, cold samples, warm samples per cold
+bun e2e/profile/profile.ts run base B 10 3
+bun e2e/profile/profile.ts run base C 10 3
+bun e2e/profile/profile.ts startup 10       # module evaluation
+bun e2e/profile/profile.ts report base      # tables, also saved in e2e/.state-profile/results/base/report.md
+```
+
+Raw `.cpuprofile` files are in `e2e/.state-profile/results/<label>`. They open in Chrome DevTools.
+
+### Results before the warm-up change
+
+Estimated CPU in ms. Cold: 10 fresh workerd starts. Warm: 30 invocations.
+
+| Scenario | Cold median | Cold range | Warm median | Warm range |
+| --- | ---: | ---: | ---: | ---: |
+| A: queue message, text post | 16.08 | 11.84-19.71 | 3.50 | 1.80-5.88 |
+| B: `GET /v1/posts` | 13.10 | 11.62-14.78 | 3.00 | 1.76-4.67 |
+| C: queue message, one image | 16.50 | 14.45-35.79 | 3.78 | 2.40-10.33 |
+
+Mean ms per invocation by source:
+
+| Source | A cold | B cold | C cold | A warm | B warm | C warm |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| our code (apps/worker, packages) | 8.05 | 0.53 | 10.37 | 0.44 | 0.18 | 0.79 |
+| effect internals | 3.12 | 2.35 | 3.01 | 0.61 | 0.57 | 0.93 |
+| schema | 0 | 1.92 | 0 | 0 | 0.18 | 0 |
+| better-auth | 0 | 5.19 | 0 | 0 | 0.72 | 0 |
+| Web APIs and native (fetch, crypto, D1 binding) | 3.61 | 2.53 | 4.13 | 2.11 | 1.27 | 2.62 |
+| runtime (program, gc) | 0.53 | 0.23 | 0.88 | 0.12 | 0.12 | 0.12 |
+| other (ulid, zod, workerd shims) | 0.52 | 0.27 | 0.68 | 0.16 | 0.06 | 0.12 |
+
+Top 15 self-time functions, mean ms per invocation. `(anonymous)` rows are named by file only.
+
+A cold:
+
+| Function (file) | ms |
+| --- | ---: |
+| (anonymous) `apps/worker/src/events.ts` | 7.02 |
+| (anonymous) `effect/dist/internal/effect.js` | 1.36 |
+| (anonymous) `apps/worker/src/publisher/consume.ts` | 0.68 |
+| fetch (native) | 0.51 |
+| (program) | 0.48 |
+| (anonymous) `cloudflare-internal:d1-api` | 0.41 |
+| enterSpan (native) | 0.40 |
+| makePrimitiveProto `effect/dist/internal/effect.js` | 0.36 |
+| _send `cloudflare-internal:d1-api` | 0.34 |
+| (anonymous) `effect/dist/Duration.js` | 0.30 |
+| (anonymous) `__mf_do_wrapper.js` | 0.29 |
+| batch `cloudflare-internal:d1-api` | 0.24 |
+| toJson `cloudflare-internal:d1-api` | 0.24 |
+| evaluate `effect/dist/internal/effect.js` | 0.23 |
+| runLoop `effect/dist/internal/effect.js` | 0.23 |
+
+B cold:
+
+| Function (file) | ms |
+| --- | ---: |
+| (anonymous) `@better-auth/core/dist/db/adapter/factory.mjs` | 1.14 |
+| (anonymous) `effect/dist/SchemaAST.js` | 1.09 |
+| (anonymous) `effect/dist/internal/effect.js` | 0.58 |
+| _send `cloudflare-internal:d1-api` | 0.47 |
+| (anonymous) `cloudflare-internal:d1-api` | 0.46 |
+| (anonymous) `better-auth/dist/api/dispatch.mjs` | 0.44 |
+| compile `effect/dist/internal/schema/interpreter.js` | 0.35 |
+| fetch (native) | 0.33 |
+| (anonymous) `effect/dist/http/HttpEffect.js` | 0.29 |
+| (anonymous) `better-call/dist/context.mjs` | 0.28 |
+| (anonymous) `effect/dist/http/HttpRouter.js` | 0.28 |
+| makePrimitiveProto `effect/dist/internal/effect.js` | 0.23 |
+| (program) | 0.23 |
+| run (native) | 0.23 |
+| (anonymous) `kysely/dist/operation-node/operation-node-visitor.js` | 0.22 |
+
+C cold:
+
+| Function (file) | ms |
+| --- | ---: |
+| (anonymous) `apps/worker/src/events.ts` | 8.30 |
+| (anonymous) `effect/dist/internal/effect.js` | 1.36 |
+| (program) | 0.83 |
+| fetch (native) | 0.72 |
+| (anonymous) `apps/worker/src/publisher/consume.ts` | 0.63 |
+| (anonymous) `cloudflare-internal:d1-api` | 0.59 |
+| makePrimitiveProto `effect/dist/internal/effect.js` | 0.34 |
+| get (native) | 0.29 |
+| (anonymous) `apps/worker/src/media.ts` | 0.29 |
+| runLoop `effect/dist/internal/effect.js` | 0.28 |
+| (anonymous) `packages/providers/src/fake.ts` | 0.24 |
+| enterSpan (native) | 0.23 |
+| (anonymous) `packages/image/src/metadata.ts` | 0.23 |
+| evaluate `effect/dist/internal/effect.js` | 0.23 |
+| makePrimitive `effect/dist/internal/effect.js` | 0.18 |
+
+A warm:
+
+| Function (file) | ms |
+| --- | ---: |
+| fetch (native) | 0.52 |
+| (anonymous) `cloudflare-internal:d1-api` | 0.22 |
+| (anonymous) `apps/worker/src/events.ts` | 0.18 |
+| (anonymous) `effect/dist/internal/effect.js` | 0.18 |
+| enterSpan (native) | 0.18 |
+| setAttributes (native) | 0.14 |
+| set (native) | 0.14 |
+| _send `cloudflare-internal:d1-api` | 0.14 |
+| (program) | 0.12 |
+| __name `index.js` | 0.10 |
+| runLoop `effect/dist/internal/effect.js` | 0.08 |
+| Headers (native) | 0.08 |
+| runInAsyncScope (native) | 0.08 |
+| URL (native) | 0.08 |
+| (anonymous) `effect/dist/internal/core.js` | 0.08 |
+
+B warm:
+
+| Function (file) | ms |
+| --- | ---: |
+| fetch (native) | 0.20 |
+| _send `cloudflare-internal:d1-api` | 0.14 |
+| (anonymous) `effect/dist/SchemaAST.js` | 0.12 |
+| (anonymous) `@better-auth/core/dist/db/adapter/factory.mjs` | 0.12 |
+| (anonymous) `cloudflare-internal:d1-api` | 0.12 |
+| enterSpan (native) | 0.12 |
+| (program) | 0.12 |
+| setAttributes (native) | 0.10 |
+| (anonymous) `effect/dist/http/HttpEffect.js` | 0.10 |
+| toJson `cloudflare-internal:d1-api` | 0.08 |
+| text (native) | 0.08 |
+| (anonymous) `apps/worker/src/http.ts` | 0.08 |
+| set (native) | 0.08 |
+| Headers (native) | 0.08 |
+| (anonymous) `kysely/dist/operation-node/operation-node-visitor.js` | 0.08 |
+
+C warm:
+
+| Function (file) | ms |
+| --- | ---: |
+| fetch (native) | 0.67 |
+| (anonymous) `effect/dist/internal/effect.js` | 0.33 |
+| (anonymous) `apps/worker/src/events.ts` | 0.32 |
+| get (native) | 0.22 |
+| (anonymous) `apps/worker/src/publisher/consume.ts` | 0.22 |
+| (anonymous) `cloudflare-internal:d1-api` | 0.20 |
+| toJson `cloudflare-internal:d1-api` | 0.18 |
+| makePrimitiveProto `effect/dist/internal/effect.js` | 0.16 |
+| (program) | 0.12 |
+| setAttributes (native) | 0.12 |
+| _send `cloudflare-internal:d1-api` | 0.12 |
+| enterSpan (native) | 0.11 |
+| evaluate `effect/dist/internal/effect.js` | 0.10 |
+| (anonymous) (native) | 0.10 |
+| runInAsyncScope (native) | 0.10 |
+
+What the rows mean:
+
+- The `events.ts` row in A and C is one line: `env.EVENTS.getByName(workspaceId).notify(...)` inside `announce`. It is the first call to the workspace Durable Object after a start, including the object's activation. Here the object runs in the same isolate and thread, so its cost lands in the Worker's profile. In production Cloudflare bills the object's own work separately, so the real share of the Worker's CPU is unknown. The warm cost of the same line is 0.18-0.32 ms.
+- `enterSpan`, `setAttributes` and `set` are workerd's own tracing hooks on binding calls. They are not Effect spans.
+- Schema work only appears in B (1.92 ms cold). Queue messages are plain TypeScript types and are not decoded through a schema, so the first-use schema cost found with Bun (0.66 ms per schema) does not multiply across the queue path.
+
+### Warm-up change
+
+Commit `perf(worker): warm Better Auth and the Post parser at startup` adds two statements at module scope. Better Auth's `auth.api.getSession` runs with empty headers in `caller.ts`; it returns null before any database call. `Schema.encodeUnknownSync(Schema.Array(Post))([])` runs in `http.ts` and builds the Post parser. No request is made and no binding is touched.
+
+Two other variants did not earn a place. An empty `Effect.runPromise(consumeBatch([]))` in `index.ts` changed neither A nor B cold, so it was removed.
+
+Estimated CPU in ms, median of 10 cold and 30 warm invocations; module evaluation is the median of 10 fresh starts.
+
+| Scenario | Cold before | Cold after | Warm before | Warm after |
+| --- | ---: | ---: | ---: | ---: |
+| A: queue message, text post | 16.08 | 14.53 | 3.50 | 3.60 |
+| B: `GET /v1/posts` | 13.10 | 10.48 | 3.00 | 3.45 |
+| C: queue message, one image | 16.50 | 15.31 | 3.78 | 3.60 |
+| Module evaluation | 95 | 96 | | |
+
+B cold ranges: 11.62-14.78 before, 9.14-12.72 after. A cold ranges overlap (11.84-19.71 before, 12.44-20.69 after), as do C's, so the A and C gains are within noise. By source, B cold went from better-auth 5.19, schema 1.92, effect 2.35 to 4.50, 1.35 and 1.67 ms. Module evaluation stays near 95 ms, far under the 1 s startup limit. `bun run typecheck` passes.
+
+### Conclusions
+
+- The profile reproduces production in size: cold queue messages are 16-17 ms here, against about 17 ms (text) and 14-27 ms (image) measured in production, and warm invocations are 3-4 ms. Cold costs 10-13 ms more than warm in every path.
+- Top three cold cost sources: (1) the first Durable Object call in `announce`, 7-8 ms of every cold queue message and about half of it; (2) Better Auth's first session lookup, about 5 ms of a cold request, mostly its D1 adapter and Kysely query building, which needs the database binding; (3) Effect's first-use work, 2.3-3.1 ms in every path, spread over many small functions (`makePrimitiveProto`, `evaluate`, `runLoop`) with no single hot spot. Schema first-use is a fourth, 1.9 ms, and only on requests.
+- Moving first-use work to startup cut cold `GET /v1/posts` by 2.6 ms (20%) for free. It does not fix the queue path, because the largest cost there needs a binding, and Workers do not allow I/O in global scope. Whether a cold queue message fits 10 ms on the Free plan is still not shown; locally it does not.
+- Not tested: removing or deferring the `announce` call when no browser is connected (it is the largest single cost, but changes product behaviour), and whether production bills the object's activation to the Worker. The next measurement to take is a production CPU log with `announce` disabled for one deploy.
+- Limits of these numbers: one Windows machine, an attached profiler, 0.5 ms resolution, workerd 1.20261103.1 through wrangler instead of alchemy's 1.20261026.1, and the Durable Object in the same isolate. Compare runs of this harness with each other, not with Cloudflare's meter.
+
+### Parent check (2026-11-05)
+
+- The profiling config no longer holds a master key. `profile.ts` generates a random key once per state directory (`e2e/.state-profile/.master-key`, like `e2e/start-worker.ts`) and writes it to wrangler's `.dev.vars` beside each config; `e2e/.gitignore` ignores those files and wrangler's `.wrangler` build folders. Run `prep` again after this change, because prep stores credentials encrypted with the key.
+- A fresh `prep 3` and one cold and one warm sample of A and B reproduced the shape above: A cold 18.96 ms, of which 9.74 ms is self time attributed to `events.ts`.
+- `WorkspaceEvents.notify` itself only serializes the events and sends them to open sockets, so that time is the first RPC call to the object (stub, JS RPC setup and the object's activation), not J-Post code. Locally the object shares the Worker's isolate. In production it runs in its own isolate, so whether the caller pays this cost is the open question. Measure it in Workers Logs: a cold queue message's `cpuTimeMs` for the Worker, next to the `WorkspaceEvents` invocation's.
