@@ -158,7 +158,7 @@ test("a square transcode from a large source is limited to 1080 pixels", async (
   await connectFake(request, handle)
   await page.goto("/compose")
   await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
-  const bytes = await page.evaluate(async () => {
+  const { bytes, seconds } = await page.evaluate(async () => {
     const canvas = document.createElement("canvas")
     canvas.width = 2160
     canvas.height = 2160
@@ -172,16 +172,26 @@ test("a square transcode from a large source is limited to 1080 pixels", async (
     recorder.ondataavailable = (event) => chunks.push(event.data)
     const stopped = new Promise<void>((resolve) => (recorder.onstop = () => resolve()))
     recorder.start()
-    for (let frame = 0; frame < 36; frame += 1) {
-      context.fillStyle = `rgb(${frame}, 80, 120)`
+    for (let frame = 0; frame < 12; frame += 1) {
+      context.fillStyle = `rgb(${frame * 20}, 80, 120)`
       context.fillRect(0, 0, canvas.width, canvas.height)
       track.requestFrame()
-      await new Promise((resolve) => requestAnimationFrame(resolve))
+      // The software VP8 encoder needs this long per 2160 px frame on a busy
+      // machine; animation frames came faster and it dropped all but one.
+      await new Promise((resolve) => setTimeout(resolve, 100))
     }
     recorder.stop()
     await stopped
-    return Array.from(new Uint8Array(await new Blob(chunks, { type: recorder.mimeType }).arrayBuffer()))
+    const blob = new Blob(chunks, { type: recorder.mimeType })
+    const video = document.createElement("video")
+    video.src = URL.createObjectURL(blob)
+    const seconds = await new Promise<number>((resolve) => {
+      video.onloadedmetadata = () => resolve(video.duration)
+      video.onerror = () => resolve(0)
+    })
+    return { bytes: Array.from(new Uint8Array(await blob.arrayBuffer())), seconds }
   })
+  expect(seconds, "the recorded source video").toBeGreaterThan(0.5)
   await page.locator('input[type="file"]').setInputFiles({ name: "large-square.webm", mimeType: "video/webm", buffer: Buffer.from(bytes) })
   const editor = page.getByTestId("media-editor")
   await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
