@@ -306,3 +306,20 @@ B cold ranges: 11.62-14.78 before, 9.14-12.72 after. A cold ranges overlap (11.8
 - The profiling config no longer holds a master key. `profile.ts` generates a random key once per state directory (`e2e/.state-profile/.master-key`, like `e2e/start-worker.ts`) and writes it to wrangler's `.dev.vars` beside each config; `e2e/.gitignore` ignores those files and wrangler's `.wrangler` build folders. Run `prep` again after this change, because prep stores credentials encrypted with the key.
 - A fresh `prep 3` and one cold and one warm sample of A and B reproduced the shape above: A cold 18.96 ms, of which 9.74 ms is self time attributed to `events.ts`.
 - `WorkspaceEvents.notify` itself only serializes the events and sends them to open sockets, so that time is the first RPC call to the object (stub, JS RPC setup and the object's activation), not J-Post code. Locally the object shares the Worker's isolate. In production it runs in its own isolate, so whether the caller pays this cost is the open question. Measure it in Workers Logs: a cold queue message's `cpuTimeMs` for the Worker, next to the `WorkspaceEvents` invocation's.
+
+### Linux re-run with the Durable Object in its own isolate (2026-11-06)
+
+The harness now runs on Linux too (`lsof` finds workerd's inspector), and `PROFILE_SPLIT=1` serves `WorkspaceEvents` from a second Worker (`e2e/profile/events/wrangler.jsonc`, bound through `script_name`), so the object runs in its own isolate as in production and the main Worker's profile holds only the caller's side. All rows below come from one Linux cloud container, 8 cold starts and 24 warm messages each. This machine is about three times slower than the Windows one for warm work, so compare the rows with each other, not with the tables above.
+
+| Code | Object | A cold median (range) | A warm median | C cold median | C warm median |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `e274217` (the code profiled above) | same isolate | 20.64 (18.61-31.81) | 10.56 | not run | not run |
+| `0523bef` (alarms, arm-before-commit, all networks) | same isolate | 22.32 (19.11-25.48) | 12.12 | 25.34 | 13.52 |
+| `0523bef` | own isolate | 20.39 (19.77-22.21) | 11.07 | 24.71 | 13.03 |
+
+- The scheduling work since `e274217` (the alarm and the arm-before-commit call) costs a text message about 1.5 ms, cold and warm, with the object in the same isolate.
+- Giving the object its own isolate takes about 2 ms off a cold text message and 0.5-1 ms off the others. That is the object's own activation, which production bills to the object rather than to the queue consumer. The caller's side of the calls (`events.ts` self time) is 0.5-1.5 ms.
+- What remains is spread out. In a cold image message with the object apart: Web APIs and native code (fetch, D1 serialization) 9.0 ms, Effect internals 6.5 ms, J-Post's own code 5.5 ms, runtime 2.9 ms. No single change halves it.
+- So whether a cold queue message fits 10 ms on the Free plan still needs Cloudflare's meter. After the next deploy, read `cpuTimeMs` for queue invocations in Workers Logs (a cold one is the first after a deploy or a quiet spell) and record it in `docs/local-verification.md`.
+
+Reproduce with `PROFILE_SPLIT=1 bun e2e/profile/profile.ts run <label> A 8 3`; the old row ran the current `e2e/profile` in a worktree at `e274217`.
