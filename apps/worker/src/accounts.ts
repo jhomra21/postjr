@@ -70,13 +70,15 @@ const removePrefix = async (prefix: string) => {
 
 /**
  * A password reset on an unverified account: whoever opened the link owns the
- * address, and whoever signed the account up may not. Sessions are already
- * revoked and the password replaced; this removes the other ways back in
- * (passkeys and API keys) and marks the address verified.
+ * address, and whoever signed the account up may not. The password is already
+ * replaced; this removes every other way back in (passkeys, API keys, and
+ * sessions again, for sign-ins that finished during the reset) and marks the
+ * address verified, in one batch.
  */
 export const adoptAccount = (userId: string) =>
   batch([
     stmt(`DELETE FROM passkey WHERE "userId" = ?1`, userId),
+    stmt(`DELETE FROM session WHERE "userId" = ?1`, userId),
     stmt(
       "UPDATE api_key SET revoked_at = ?2 WHERE revoked_at IS NULL AND workspace_id IN (SELECT workspace_id FROM workspace_member WHERE user_id = ?1 AND role = 'owner')",
       userId, Date.now(),

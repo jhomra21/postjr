@@ -206,7 +206,12 @@ export class Authenticated extends HttpApiMiddleware.Service<Authenticated, { pr
   error: Unauthorized,
 }) {}
 
-export class CurrentWorkspace extends Context.Service<CurrentWorkspace, { readonly workspaceId: string; readonly userId: string }>()(
+export class CurrentWorkspace extends Context.Service<CurrentWorkspace, {
+  readonly workspaceId: string
+  readonly userId: string
+  /** What signed this request in: an API key or a session, by id. */
+  readonly credential: { readonly kind: "key" | "session"; readonly id: string }
+}>()(
   "CurrentWorkspace",
 ) {}
 

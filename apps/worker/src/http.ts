@@ -16,7 +16,7 @@ import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { ulid } from "ulid"
-import { API_KEY_PREFIX, resolveCaller } from "./caller.ts"
+import { API_KEY_PREFIX, credentialLive, resolveCaller } from "./caller.ts"
 import { checkChannel, getChannel, listChannels, registry, toChannel, upsertChannel } from "./channels.ts"
 import { decrypt, encrypt, randomToken, sha256Hex } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
@@ -85,15 +85,19 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
     )
     .handle("createKey", ({ payload }) =>
       Effect.gen(function* () {
-        const { workspaceId } = yield* CurrentWorkspace
+        const { workspaceId, credential } = yield* CurrentWorkspace
         const key = `${API_KEY_PREFIX}${randomToken(32)}`
         const id = ulid()
         const createdAt = Date.now()
         const prefix = key.slice(0, API_KEY_PREFIX.length + 8)
-        yield* run(
-          "INSERT INTO api_key (id, workspace_id, name, prefix, hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-          id, workspaceId, payload.name, prefix, yield* Effect.promise(() => sha256Hex(key)), createdAt,
+        // A password reset that takes an account over revokes its keys and sessions;
+        // a request signed in before that must not leave a fresh key behind.
+        const live = credentialLive(credential)
+        const inserted = yield* run(
+          `INSERT INTO api_key (id, workspace_id, name, prefix, hash, created_at) SELECT ?, ?, ?, ?, ?, ? WHERE ${live.sql}`,
+          id, workspaceId, payload.name, prefix, yield* Effect.promise(() => sha256Hex(key)), createdAt, live.id,
         )
+        if (inserted === 0) return yield* new Unauthorized({ message: "Sign in again." })
         return { id, name: payload.name, prefix, createdAt, lastUsedAt: null, key }
       }),
     )
