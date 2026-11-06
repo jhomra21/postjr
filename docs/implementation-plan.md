@@ -4,16 +4,16 @@ This plan turns the agreed expectations into tasks that a Claude Code session ca
 
 ## Status
 
-Updated 4 November 2026.
+Updated 5 November 2026. Open work and who owns it: docs/handoff.md.
 
 | Milestone | State |
 |---|---|
 | 0. Toolchain spike | Done. Findings in docs/spike-notes.md. |
-| 1. Sign-in and app shell | Done. GitHub and Google need the owner's OAuth apps to try. |
+| 1. Sign-in and app shell | Done. Open sign-up, one private workspace per account. GitHub sign-in checked in production on 5 November; Google and same-email linking not yet checked there. |
 | 2. Publishing engine | Done. The end-to-end suite covers the failure table. |
-| 3. Bluesky and Mastodon | Built. Live checks need disposable accounts (`bun run live`). |
-| 4. Images | Done for the fake network; live checks as above. |
-| 5. Deploy to Cloudflare | Blocked on Cloudflare credentials. The stack deploys with `bun run deploy`. |
+| 3. Bluesky and Mastodon | Done. Verified in production, including deletion from the networks. |
+| 4. Images | Done, with video (4.5) and automatic alt text (4.2.1). Verified in production and on iPhone Safari. |
+| 5. Deploy to Cloudflare | 5.1 and 5.2 done; deploys run only from the owner's machine. 5.3: `e2e/live/check.ts` publishes and deletes live posts by hand, no Playwright project yet. 5.4 backups not built. |
 | 6. Threads and Instagram | Not started. Waits on the Meta app setup. |
 | 7. X | Not started. Waits on the X app and credits. |
 | 8. API keys and MCP | Done. MCP uses Cloudflare's official stateless handler. |
