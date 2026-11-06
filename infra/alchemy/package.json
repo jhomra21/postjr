@@ -10,7 +10,7 @@
     "@effect/platform-node": "catalog:"
   },
   "scripts": {
-    "dev": "alchemy dev --env-file ../../.env alchemy.run.ts",
+    "dev": "ALCHEMY_STATE= alchemy dev --env-file ../../.env alchemy.run.ts",
     "deploy": "alchemy deploy --env-file ../../.env.prod --stage prod alchemy.run.ts",
     "destroy": "alchemy destroy --env-file ../../.env.prod --stage prod alchemy.run.ts",
     "backup": "bun backup.ts",
