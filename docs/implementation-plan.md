@@ -17,7 +17,7 @@ Updated 6 November 2026. Open work and who owns it: docs/handoff.md.
 | 6. Threads and Instagram | Not started. Waits on the Meta app setup. |
 | 7. X | Not started. Waits on the X app and credits. |
 | 8. API keys and MCP | Done. MCP uses Cloudflare's official stateless handler. |
-| 9. Polish | Partly done: reconnect banner, empty and error states, live queue updates. README setup is written. Account deletion, post and draft deletion, and batch posting and deleting (web, REST, MCP) built on 6 November, awaiting deploy. Password reset waits on the email choice. |
+| 9. Polish | Partly done: reconnect banner, empty and error states, live queue updates. README setup is written. Account deletion, post and draft deletion, and batch posting and deleting (web, REST, MCP) built on 6 November, awaiting deploy. Password reset and email verification built on 6 November behind `MAIL_FROM` and `RESEND_API_KEY`; production needs a sending domain (the owner's email choice) before it can send. |
 | Async publishing | Done. Channels publish concurrently, each publication settles on its own, networks that finish later are parked and resumed, and open tabs update as each result lands. |
 
 ## What v1 is
@@ -453,7 +453,7 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 
 | Method and path | Purpose |
 |---|---|
-| `GET /v1/me` | Current user and workspace |
+| `GET /v1/me` | Current user and workspace, and whether the email is verified |
 | `GET /v1/channels` | Connected channels with status |
 | `POST /v1/channels/bluesky` | Connect Bluesky with handle and app password |
 | `POST /v1/channels/:network/connect` | Start an OAuth connect; returns the provider URL |
@@ -478,7 +478,7 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | `GET /v1/networks` | Capability table, for clients that want to validate |
 | `GET /v1/api-keys`, `POST /v1/api-keys`, `DELETE /v1/api-keys/:id` | Manage keys; the full key is shown once |
 | `GET /v1/openapi.json` | Generated OpenAPI document |
-| `GET /v1/health` | Liveness, no auth |
+| `GET /v1/health` | Liveness, no auth; also which sign-in methods exist and whether the instance can send mail |
 
 Create and update accept `schedule: { channelIds: [string, ...string[]], dueAt?: number }`.
 Validation resolves media alt text and checks variants, targets and network limits before the write.
