@@ -42,6 +42,8 @@ const child = spawn("bun", [
     ...process.env,
     NO_COLOR: "1",
     FORCE_COLOR: "0",
+    // Always the local state store, even where deploys use Cloudflare's (docs/handoff.md).
+    ALCHEMY_STATE: "",
     DEV_PORT: port,
     APP_URL: `http://localhost:${port}`,
     BETTER_AUTH_SECRET: "e2e-only-secret-not-for-production-use",
