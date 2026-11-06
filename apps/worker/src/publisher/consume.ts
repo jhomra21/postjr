@@ -2,17 +2,16 @@ import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS } from "@j-post/do
 import { type Adapter, Ambiguous, type Credentials, type PublishError, type Step, type Wait } from "@j-post/providers/adapter"
 import { Effect, Result } from "effect"
 import { ulid } from "ulid"
-import { adapterFor, channelById, type ChannelRow, checkChannel, credentialsOf, markChannel, saveCredentials } from "../channels.ts"
+import { adapterFor, channelById, type ChannelRow, checkWithFreshCredentials, freshCredentials, markChannel } from "../channels.ts"
 import { batch, first, run, stmt } from "../db.ts"
 import { env } from "../env.ts"
-import { announce } from "../events.ts"
+import { announce, armBefore } from "../events.ts"
 import { hasObject, loadImages, videoOf } from "../media.ts"
 import { finishRequestedDelete } from "../posts.ts"
 import { PUBLICATION_SELECT, type PublicationRow, type Snapshot } from "../publications.ts"
 import { withChannelLease } from "./lease.ts"
 import { delaySeconds, type Message } from "./messages.ts"
 
-const REFRESH_MARGIN_MS = 10 * 60 * 1000
 /** One provider interaction (publish or resume) may take this long before it counts as ambiguous. */
 const PROVIDER_BUDGET_MS = 60_000
 /**
@@ -41,20 +40,6 @@ const bounded = <A>(effect: Effect.Effect<A, PublishError>) =>
   Effect.timeoutOrElse(effect, {
     duration: PROVIDER_BUDGET_MS,
     orElse: () => Effect.fail(new Ambiguous({ message: `The provider did not answer within ${PROVIDER_BUDGET_MS / 1000} seconds.` })),
-  })
-
-const freshCredentials = (adapter: Adapter, channel: ChannelRow, lease: string, force = false) =>
-  Effect.gen(function* () {
-    const current = yield* credentialsOf(channel)
-    const due = channel.access_expires_at !== null && channel.access_expires_at < Date.now() + REFRESH_MARGIN_MS
-    if (!adapter.refresh || !(force || due)) return Result.succeed(current)
-    const refreshed = yield* Effect.result(adapter.refresh(current))
-    if (Result.isSuccess(refreshed)) {
-      const saved = yield* Effect.result(saveCredentials(channel, refreshed.success, lease))
-      return Result.isSuccess(saved) ? Result.succeed(refreshed.success.data) : Result.fail(saved.failure)
-    }
-    if (refreshed.failure._tag === "Unauthorized") yield* markChannel(channel.id, "needs_reconnect", refreshed.failure.message)
-    return Result.fail(refreshed.failure)
   })
 
 /**
@@ -316,9 +301,13 @@ const reconcile = (publicationId: string, lease: string) =>
           ),
         ])
         return
-      case "Absent":
-        yield* batch([retryOrFail(row, "unconfirmed", null, "The provider has no record of the post; trying again.")])
+      case "Absent": {
+        // Nothing waits on an unconfirmed row, so arm the retry before committing it.
+        const retryAt = Date.now() + backoffMs(row.attempt_count, Math.random())
+        yield* armBefore(row.workspace_id, retryAt)
+        yield* batch([retryOrFail(row, "unconfirmed", retryAt, "The provider has no record of the post; trying again.")])
         return
+      }
       case "Unknown":
         yield* waitForOwner(outcome.reason)
         return
@@ -365,10 +354,10 @@ const refresh = (channelId: string, lease: string) =>
     if (channel?.status === "active") yield* freshCredentials(adapterFor(channel.network), channel, lease, true)
   })
 
-const health = (channelId: string) =>
+const health = (channelId: string, lease: string) =>
   Effect.gen(function* () {
     const channel = yield* channelById(channelId)
-    if (channel?.status === "active") yield* checkChannel(channel)
+    if (channel?.status === "active") yield* checkWithFreshCredentials(channelId, lease)
   })
 
 /** Every message holds the channel lease, so a health check never judges credentials a refresh is replacing. */
@@ -386,7 +375,7 @@ const consume = (message: Message) =>
       case "refresh":
         return refresh(message.channelId, lease)
       case "health":
-        return health(message.channelId)
+        return health(message.channelId, lease)
     }
   })
 

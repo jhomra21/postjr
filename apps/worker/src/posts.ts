@@ -125,11 +125,7 @@ const mutationKey = (content: PostContent, expectedRevision?: number) =>
 
 const conflict = () => new Conflict({ message: "The post changed or this request cannot be replayed. Reload it before editing." })
 
-/**
- * `armedAt`: the alarm time a caller already armed for this workspace (bulk
- * create arms once for all its posts), so a post due no earlier skips its own.
- */
-export const createPost = (workspaceId: string, content: typeof CreatePostInput.Type, armedAt?: number) =>
+export const createPost = (workspaceId: string, content: typeof CreatePostInput.Type) =>
   Effect.gen(function* () {
     if (content.id !== undefined && !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(content.id)) {
       return yield* new Invalid({ message: "Post id must be a canonical uppercase ULID." })
@@ -150,7 +146,7 @@ export const createPost = (workspaceId: string, content: typeof CreatePostInput.
       ? yield* planPublications({ workspaceId, postId: id, revision: 1, content, media,
           targets: yield* loadTargets(workspaceId, [...new Set(content.schedule.channelIds)]), dueAt, token })
       : { ids: [], statements: [] }
-    if (content.schedule && !(armedAt !== undefined && armedAt <= dueAt)) yield* armBefore(workspaceId, dueAt)
+    if (content.schedule) yield* armBefore(workspaceId, dueAt)
     yield* batch([
       stmt(`INSERT INTO post (id, workspace_id, body, media_json, revision, created_at, updated_at, mutation_key, mutation_token)
             VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5, ?6, ?7) ON CONFLICT (id) DO NOTHING`,
@@ -451,13 +447,8 @@ export const MAX_BULK = 20
 export const createPosts = (workspaceId: string, items: ReadonlyArray<typeof CreatePostInput.Type>) =>
   Effect.gen(function* () {
     if (items.length === 0 || items.length > MAX_BULK) return yield* new Invalid({ message: `Send between 1 and ${MAX_BULK} posts per request.` })
-    // One alarm for the earliest due time covers every post in the batch.
-    const now = Date.now()
-    const dues = items.flatMap((item) => (item.schedule ? [Math.max(item.schedule.dueAt ?? now, now)] : []))
-    const armedAt = dues.length > 0 ? Math.min(...dues) : undefined
-    if (armedAt !== undefined) yield* armBefore(workspaceId, armedAt)
     const results = yield* Effect.forEach(items, (item, index) =>
-      Effect.result(createPost(workspaceId, item, armedAt)).pipe(
+      Effect.result(createPost(workspaceId, item)).pipe(
         Effect.map((r) =>
           r._tag === "Success"
             ? { index, post: r.success }

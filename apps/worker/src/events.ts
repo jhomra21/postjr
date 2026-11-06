@@ -12,6 +12,19 @@ export type WorkspaceEvent =
 
 /** How long a failed alarm waits before it tries again. */
 const ALARM_RETRY_MS = 60_000
+/**
+ * Longer than any request takes from arming to its commit. A wake-up armed
+ * before a commit is never set sooner than this, so it cannot fire and finish
+ * before the row it is for exists; until it passes, the arm is also kept
+ * here, so another alarm running in that window cannot forget it.
+ */
+const COMMIT_MARGIN_MS = 60_000
+
+/** A wake-up armed before its commit: when to wake, and when D1 surely holds the row. */
+interface Intent {
+  readonly wakeAt: number
+  readonly committedBy: number
+}
 
 /** Longest an events socket lives before it must reconnect and pass the auth check again. */
 const MAX_SOCKET_AGE_MS = 60 * 60 * 1000
@@ -64,11 +77,28 @@ export class WorkspaceEvents extends DurableObject {
     if (!workspaceId) return console.error("workspace alarm without a name")
     try {
       const { changed, next } = await Effect.runPromise(catchUp(Date.now(), workspaceId))
-      await this.notify(changed.map(toEvent), next === null ? undefined : Math.max(next, Date.now() + MIN_GAP_MS))
+      // Arms whose commits may still be on the way are not in D1 yet; keep them.
+      const pending = await this.#pendingIntents()
+      const wakeAt = Math.min(next ?? Infinity, ...pending.map((i) => i.wakeAt))
+      await this.notify(changed.map(toEvent), Number.isFinite(wakeAt) ? Math.max(wakeAt, Date.now() + MIN_GAP_MS) : undefined)
     } catch (error) {
       console.error("workspace alarm failed; trying again in a minute", error)
       await this.#wakeBy(Date.now() + ALARM_RETRY_MS)
     }
+  }
+
+  /** RPC before a commit that creates a deadline at `at`; see COMMIT_MARGIN_MS. */
+  async armBefore(at: number): Promise<void> {
+    const now = Date.now()
+    const intent: Intent = { wakeAt: Math.max(at, now + COMMIT_MARGIN_MS), committedBy: now + COMMIT_MARGIN_MS }
+    await this.ctx.storage.put("intents", [...(await this.#pendingIntents()), intent])
+    await this.#wakeBy(intent.wakeAt)
+  }
+
+  /** Arms made within the commit margin; older ones are in D1 and drop out. */
+  async #pendingIntents(): Promise<ReadonlyArray<Intent>> {
+    const now = Date.now()
+    return ((await this.ctx.storage.get<ReadonlyArray<Intent>>("intents")) ?? []).filter((i) => i.committedBy > now)
   }
 
   /** Moves the alarm earlier, never later: a later deadline means an earlier one still waits. */
@@ -135,10 +165,12 @@ export const arm = (workspaceId: string, at: number) => notify(workspaceId, [], 
  * Arms a workspace's alarm before a commit that creates a deadline, and fails
  * (500, so the client retries) if it cannot. Arming first means a commit is
  * never left without its wake-up; if the commit then fails, the alarm finds
- * nothing to do. The announce after the commit only tells open tabs.
+ * nothing to do. It wakes no sooner than COMMIT_MARGIN_MS from now: a post due
+ * now is claimed by its own request, and this is the fallback. The announce
+ * after the commit arms the exact deadline and tells open tabs.
  */
 export const armBefore = (workspaceId: string, at: number) =>
-  Effect.tryPromise(() => env.EVENTS.getByName(workspaceId).notify([], at)).pipe(Effect.timeout("2 seconds"), Effect.orDie)
+  Effect.tryPromise(() => env.EVENTS.getByName(workspaceId).armBefore(at)).pipe(Effect.timeout("2 seconds"), Effect.orDie)
 
 /** Tells open tabs that these posts were deleted. Their rows are gone, so the caller names them. */
 export const announceRemoved = (workspaceId: string, postIds: ReadonlyArray<string>) =>
