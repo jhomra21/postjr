@@ -60,6 +60,19 @@ bun run deploy
 
 Alchemy keeps deployment state in `infra/alchemy/.alchemy`; keep that directory if you deploy from one machine. Register production OAuth callbacks for GitHub and Google with the deployed URL.
 
+### Backups
+
+`bun run backup` exports the production D1 database to `~/j-post-backups/JPost-Db-prod-…-<time>.sql` (`bun run backup <stage> <directory>` for another stage or place; it refuses a directory inside the repository). It needs Wrangler signed in to the account (`bunx wrangler login`) or `CLOUDFLARE_API_TOKEN` with D1 edit access. Uploaded media lives in R2 and is not part of it.
+
+D1 also keeps a point-in-time history (Time Travel): 7 days on the Free plan, 30 on Workers Paid. To roll the database back:
+
+```sh
+bunx wrangler d1 time-travel info JPost-Db-prod-<suffix>                                  # the current bookmark; note it
+bunx wrangler d1 time-travel restore JPost-Db-prod-<suffix> --timestamp 2026-11-06T09:00:00Z
+```
+
+A restore replaces the whole database and prints the bookmark from before it, so restoring to that bookmark undoes it. To rebuild from a backup file instead, create an empty database and run `bunx wrangler d1 execute <name> --remote --file <backup>.sql`.
+
 ## Agents
 
 Send an API key as `Authorization: Bearer <key>` to `/v1` (OpenAPI at `/v1/openapi.json`) or to the MCP server at `/mcp`. MCP tools: `list_channels`, `create_post`, `create_posts` (up to 20 at once), `schedule_post`, `list_publications`, `get_publication`, `cancel_post`, `delete_publication`, `delete_from_networks` and `delete_posts` (with `fromNetworks`, also deletes live copies from every network). Deleting from the networks really removes the posts there, in the background, with a result per network. Upload images with `POST /v1/media` and pass their ids to `create_post`.

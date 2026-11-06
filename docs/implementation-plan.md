@@ -13,7 +13,7 @@ Updated 6 November 2026. Open work and who owns it: docs/handoff.md.
 | 2. Publishing engine | Done. The end-to-end suite covers the failure table. |
 | 3. Bluesky and Mastodon | Done. Verified in production, including deletion from the networks. |
 | 4. Images | Done, with video (4.5) and automatic alt text (4.2.1). Verified in production and on iPhone Safari. |
-| 5. Deploy to Cloudflare | 5.1 and 5.2 done; deploys run only from the owner's machine. 5.3: `e2e/live/check.ts` publishes and deletes live posts by hand, no Playwright project yet. 5.4 backups not built. |
+| 5. Deploy to Cloudflare | 5.1 and 5.2 done; deploys run only from the owner's machine. 5.3: `e2e/live/check.ts` publishes and deletes live posts by hand, no Playwright project yet. 5.4: `bun run backup` and the Time Travel restore steps (README) built on 6 November; the first real export runs with the next deploy. |
 | 6. Threads and Instagram | Not started. Waits on the Meta app setup. |
 | 7. X | Not started. Waits on the X app and credits. |
 | 8. API keys and MCP | Done. MCP uses Cloudflare's official stateless handler. |
