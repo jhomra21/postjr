@@ -1,3 +1,5 @@
+import { TLDS } from "./tlds.ts"
+
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" })
 const encoder = new TextEncoder()
 
@@ -27,6 +29,146 @@ export const instagramMentionCount = (text: string): number => (text.includes("@
 /** Mastodon counts every URL as `urlLength` characters and a remote mention as its local part. */
 export const mastodonLength = (text: string, urlLength = 23): number =>
   graphemes(text.replace(URL_RE, "x".repeat(urlLength)).replace(MASTO_MENTION_RE, "$1@$2"))
+
+/**
+ * URLs as X finds them (twitter-text 3.1, extractUrlsWithIndices). A URL is
+ * an optional http(s) scheme, then a run of labels in any script ending in a
+ * top-level domain, not after a letter, digit, @, $ or #; twitter-text takes
+ * that character as part of its match, which the lookahead for a Latin
+ * letter at the start and the loop's lastIndex reproduce. Without a scheme
+ * the run must not follow - _ . or /, and only its ASCII and Latin domains
+ * count, each a URL of its own; the last one takes the path. A path or query
+ * ends on twitter-text's ending characters, so trailing punctuation stays
+ * text. Top-level domains here are ASCII; X also links internationalized
+ * ones (such as .рф) after a scheme, which this counts as text.
+ */
+const LATIN = String.raw`\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u1e00-\u1eff`
+/** Anything but ASCII punctuation, spaces, and the characters X refuses or treats as direction marks. */
+const DOMAIN_CHAR = String.raw`[^!'#%&()*+,\\\-./:;<=>?@\[\]^_{|}~$\s\ufffe\ufeff\uffff\u202a-\u202e\u061c\u200e\u200f\u2066-\u2069]`
+/** twitter-text checks what follows a listed top-level domain, but not what follows an xn-- one. */
+const TLD = String.raw`([a-z]{2,63}(?![a-z0-9@+-])|xn--[a-z0-9-]+)`
+const TLD_START_RE = new RegExp(`^${TLD}`, "i")
+const PATH_CHAR = String.raw`[a-z0-9!*';:=+,.$/%#\[\]\-\u2013_~@|&${LATIN}\u0400-\u04ff]`
+const PATH_END = String.raw`[a-z0-9+\-=_#/${LATIN}\u0400-\u04ff]`
+const PARENS = String.raw`\((?:${PATH_CHAR}+|${PATH_CHAR}*\(${PATH_CHAR}+\)${PATH_CHAR}*)\)`
+const QUERY = String.raw`\?[a-z0-9!?*'@();:&=+$/%#\[\]\-_.,~|]*[a-z0-9\-_&=#/]`
+const X_URL_RE = new RegExp(
+  String.raw`(?<![A-Za-z0-9@＠$#＃\ufffe\ufeff\uffff])(?!^[${LATIN}]${DOMAIN_CHAR})(https?:\/\/)?((?:${DOMAIN_CHAR}(?:[_-]*${DOMAIN_CHAR})*\.)*${DOMAIN_CHAR}(?:-*${DOMAIN_CHAR})*\.)${TLD}(?::\d+)?` +
+    // A path segment, as twitter-text's regex reads once its pieces are pasted together: chars ending on an ending char, balanced parentheses alone, or @chars/.
+    String.raw`(\/(?:${PATH_CHAR}*(?:${PARENS}${PATH_CHAR}*)*${PATH_END}|${PARENS}|@${PATH_CHAR}+\/)*)?(?:${QUERY})?`,
+  "gi",
+)
+const TCO_RE = new RegExp(String.raw`^https?:\/\/t\.co\/([a-z0-9]+)(?:${QUERY})?`, "i")
+/** The domains inside a run that X links without a scheme (twitter-text's validAsciiDomain). */
+const ASCII_DOMAIN_RE = new RegExp(String.raw`(?:[\-a-z0-9${LATIN}]+\.)+${TLD}`, "gi")
+
+let tlds: ReadonlySet<string> | undefined
+/** The set is built on first use, since most texts never name a domain. */
+const isTld = (label: string) => label.startsWith("xn--") || (tlds ??= new Set(TLDS.split(" "))).has(label.toLowerCase())
+
+/**
+ * How long `domain` is up to its last top-level domain, or 0 if it has none.
+ * Like twitter-text's regex backtracking, this backs off to an earlier
+ * top-level domain, which may end inside a label (co.uk in "co.uk日x"), and
+ * what followed it stays text.
+ */
+const domainLength = (domain: string) => {
+  for (let dot = domain.lastIndexOf("."); dot > 0; dot = domain.lastIndexOf(".", dot - 1)) {
+    const tld = TLD_START_RE.exec(domain.slice(dot + 1))?.[0]
+    // Subdomains may hold an underscore; the label before the top-level domain may not.
+    if (tld && isTld(tld) && !domain.slice(domain.lastIndexOf(".", dot - 1) + 1, dot).includes("_")) return dot + 1 + tld.length
+  }
+  return 0
+}
+
+/** Where each URL starts and ends in NFC text, as X finds them. */
+const xUrlSpans = (text: string): ReadonlyArray<readonly [number, number]> => {
+  // Every URL has a dot, and most texts have none.
+  if (!text.includes(".")) return []
+  const spans: Array<readonly [number, number]> = []
+  const re = new RegExp(X_URL_RE)
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const [whole, scheme = "", labels = "", last = "", path] = m
+    const domain = domainLength(labels + last)
+    if (domain === 0) {
+      // No top-level domain here: twitter-text's regex fails at this start and tries the next.
+      re.lastIndex = m.index + 1
+      continue
+    }
+    const backedOff = domain < labels.length + last.length
+    const end = backedOff ? m.index + scheme.length + domain : m.index + whole.length
+    // twitter-text consumes the character before a URL, so the next one starts no sooner than one character after this match.
+    re.lastIndex = end + 1
+    if (scheme) {
+      // A t.co link ends with its slug, and one with a slug over 40 characters is no link.
+      const tco = TCO_RE.exec(whole)
+      if (!tco) spans.push([m.index, end])
+      else if (tco[1]!.length <= 40) spans.push([m.index, m.index + tco[0].length])
+      continue
+    }
+    if (/[-_./]/.test(text[m.index - 1] ?? "")) continue
+    let found: [number, number] | undefined
+    for (const a of text.slice(m.index, m.index + domain).matchAll(ASCII_DOMAIN_RE)) {
+      const length = domainLength(a[0])
+      if (length === 0) continue
+      found = [m.index + a.index, m.index + a.index + length]
+      spans.push(found)
+    }
+    // Only a path extends the last domain; a query alone stays text.
+    if (found && path && !backedOff) found[1] = end
+  }
+  return spans
+}
+
+/** X weighs these code points 1 and all others 2 (twitter-text's config v3). */
+const xLight = (cp: number) => cp <= 0x10ff || (cp >= 0x2000 && cp <= 0x200d) || (cp >= 0x2010 && cp <= 0x201f) || (cp >= 0x2032 && cp <= 0x2037)
+const EMOJI_RE = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u
+/** Printable ASCII and line breaks, which weigh 1 a character. */
+const PLAIN_RE = /^[\t\n\r -~]*$/
+
+const xWeight = (text: string) => {
+  // Most text is plain ASCII; the Unicode regex below compiles only for other text.
+  if (PLAIN_RE.test(text)) return text.length
+  let n = 0
+  for (const { segment } of segmenter.segment(text)) {
+    let weight = 0
+    let count = 0
+    for (const c of segment) {
+      weight += xLight(c.codePointAt(0)!) ? 1 : 2
+      count++
+    }
+    // An emoji sequence (skin tone, ZWJ, keycap, flag, VS16) weighs 2 as a whole. A lone © or ® keeps its weight of 1, as on X.
+    n += count > 1 && EMOJI_RE.test(segment) ? 2 : weight
+  }
+  return n
+}
+
+/**
+ * X's weighted length (docs.x.com, counting characters): NFC text, each URL
+ * 23, code points by xLight, and each emoji sequence 2.
+ */
+export const xLength = (text: string): number => {
+  const normalized = text.normalize("NFC")
+  const spans = xUrlSpans(normalized)
+  let n = spans.length * 23
+  let from = 0
+  for (const [start, end] of spans) {
+    n += xWeight(normalized.slice(from, start))
+    from = end
+  }
+  return n + xWeight(normalized.slice(from))
+}
+
+/** twitter-text's cashtag: $ and 1 to 6 letters, optionally . or _ and 1 or 2 more, after a space and before a space, punctuation or the end. */
+const CASHTAG_RE = /(?:^|\s)\$[a-z]{1,6}(?:[._][a-z]{1,2})?(?=$|\s|[!'#%&()*+,\\\-./:;<=>?@[\]^_{|}~$])/gi
+export const cashtagCount = (text: string): number => (text.includes("$") ? (text.match(CASHTAG_RE) ?? []).length : 0)
+
+/**
+ * What one X post costs on pay-per-use credits, in cents
+ * (docs.x.com/x-api/getting-started/pricing, 2026-11): 1.5, or 20 when the
+ * text has a URL, plus 0.5 for each alt text set through media metadata.
+ */
+export const xCostCents = (text: string, altTexts: number): number => (xUrlSpans(text.normalize("NFC")).length > 0 ? 20 : 1.5) + 0.5 * altTexts
 
 export interface Facet {
   readonly byteStart: number

@@ -1,4 +1,4 @@
-import { graphemes, hashtagCount, instagramMentionCount, linkCount, mastodonLength, utf8Bytes } from "./text.ts"
+import { cashtagCount, graphemes, hashtagCount, instagramMentionCount, linkCount, mastodonLength, utf8Bytes, xLength } from "./text.ts"
 
 export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x"] as const
 export type Network = (typeof Networks)[number]
@@ -250,7 +250,23 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 10 * 60_000, minSide: 360, maxPixels: null },
       }
     case "x":
-      throw new Error(`${network} is not supported yet`)
+      // X API v2: create post, media upload, counting characters and the self-serve limits (docs.x.com, 2026-11).
+      return {
+        label: "X",
+        // X Premium allows 25,000; J-Post keeps every account's limit.
+        maxChars: 280,
+        length: xLength,
+        extra: (text) => (cashtagCount(text) > 1 ? "X allows one $cashtag in a post made through its API." : undefined),
+        maxImages: 4,
+        requiresMedia: false,
+        // An animated GIF has to go alone, as tweet_gif; J-Post sends every image as tweet_image.
+        imageMimes: new Set(["image/jpeg", "image/png", "image/webp"]),
+        imageBytes: 5_000_000,
+        imagePixels: null,
+        gifPixels: null,
+        // Accounts without Premium post videos up to 20 minutes. X's 0.5-second minimum fails cleanly at finalize.
+        video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 20 * 60_000, maxPixels: null },
+      }
   }
 }
 
