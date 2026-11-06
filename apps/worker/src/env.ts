@@ -21,6 +21,13 @@ export interface Env {
   /** The Threads app of the owner's Meta developer app (Threads use case). Threads is offered only when both are set. */
   readonly THREADS_APP_ID?: string
   readonly THREADS_APP_SECRET?: string
+  /**
+   * Instagram, through Facebook Login for Business: the Meta app's own id and secret (App settings > Basic, not an
+   * "Instagram app ID"), and the login configuration's id, which is not secret. Instagram is offered only when all three are set.
+   */
+  readonly INSTAGRAM_APP_ID?: string
+  readonly INSTAGRAM_APP_SECRET?: string
+  readonly INSTAGRAM_CONFIG_ID?: string
   /** Sender of password reset and verification mail, e.g. "J-Post <no-reply@example.com>". Mail is off without it. */
   readonly MAIL_FROM?: string
   /** Resend API key that may send from MAIL_FROM's domain. */

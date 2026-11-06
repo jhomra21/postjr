@@ -51,6 +51,9 @@ const child = spawn("bun", [
     // Networks that need the owner's developer app talk to the fake network's copy of their API.
     THREADS_APP_ID: "fake-threads-app",
     THREADS_APP_SECRET: "fake-threads-secret",
+    INSTAGRAM_APP_ID: "fake-instagram-app",
+    INSTAGRAM_APP_SECRET: "fake-instagram-secret",
+    INSTAGRAM_CONFIG_ID: "fake-instagram-config",
     // Mail goes to the fake network's outbox.
     MAIL_FROM: "J-Post <mail@j-post.test>",
   },

@@ -64,7 +64,7 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
       ok: true,
       signIn: { github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET), google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
       mail: mailEnabled(),
-      networks: { threads: registry.has("threads") },
+      networks: { threads: registry.has("threads"), instagram: registry.has("instagram") },
       testNetwork: registry.has("fake"),
     }),
   ),

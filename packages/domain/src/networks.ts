@@ -1,4 +1,4 @@
-import { graphemes, linkCount, mastodonLength, utf8Bytes } from "./text.ts"
+import { graphemes, hashtagCount, instagramMentionCount, linkCount, mastodonLength, utf8Bytes } from "./text.ts"
 
 export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "x"] as const
 export type Network = (typeof Networks)[number]
@@ -32,6 +32,8 @@ export interface MediaFacts {
 export interface VideoRules {
   readonly maxBytes: number
   readonly maxDurationMs: number | null
+  /** Shortest video the network takes, when it sets one. */
+  readonly minDurationMs?: number
   /** Width times height, when the network caps it. */
   readonly maxPixels: number | null
 }
@@ -51,6 +53,8 @@ export interface NetworkRules {
   /** Width times height, when the network caps it. Mastodon caps GIFs far lower than other images. */
   readonly imagePixels: number | null
   readonly gifPixels: number | null
+  /** Width over height the network takes, when it limits the shape. */
+  readonly imageAspect?: { readonly min: number; readonly max: number; readonly label: string }
   /** Null when J-Post cannot post video to the network. Every supported network takes one video, alone. */
   readonly video: VideoRules | null
 }
@@ -142,6 +146,26 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 5 * 60_000, maxPixels: null },
       }
     case "instagram":
+      // Instagram Platform, IG User media reference and content publishing guide (developers.facebook.com, 2026-11).
+      return {
+        label: "Instagram",
+        maxChars: 2200,
+        // Meta does not say what it counts; UTF-16 units never undercount.
+        length: (text) => text.length,
+        extra: (text) =>
+          hashtagCount(text) > 30 ? "Instagram allows at most 30 hashtags." : instagramMentionCount(text) > 20 ? "Instagram allows at most 20 @mentions." : undefined,
+        // Instagram takes 20 in a carousel; J-Post's composer attaches up to 4.
+        maxImages: 4,
+        requiresMedia: true,
+        imageMimes: new Set(["image/jpeg"]),
+        imageBytes: 8 * 1024 * 1024,
+        // Instagram scales widths into 320-1440 pixels itself.
+        imagePixels: null,
+        gifPixels: null,
+        imageAspect: { min: 4 / 5, max: 1.91, label: "4:5 to 1.91:1" },
+        // Posted as a Reel.
+        video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 15 * 60_000, minDurationMs: 3000, maxPixels: null },
+      }
     case "x":
       throw new Error(`${network} is not supported yet`)
   }
@@ -171,6 +195,9 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
     return cap !== null && i.width * i.height > cap
   })
   if (tooBig) problems.push(`${rules.label} does not take a ${tooBig.width}×${tooBig.height} ${tooBig.mime === "image/gif" ? "GIF" : "image"}; make it smaller.`)
+  const aspect = rules.imageAspect
+  const misshapen = aspect && images.find((i) => i.width / i.height < aspect.min || i.width / i.height > aspect.max)
+  if (aspect && misshapen) problems.push(`${rules.label} takes images from ${aspect.label}; one is ${misshapen.width}×${misshapen.height}.`)
   if (videos.length > 0) {
     const v = rules.video
     if (!v) problems.push(`J-Post cannot post video to ${rules.label} yet.`)
@@ -179,6 +206,7 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
       for (const video of videos) {
         if (video.bytes > v.maxBytes) problems.push(`${rules.label} allows videos up to ${size(v.maxBytes)}; this one is ${size(video.bytes)}.`)
         if (v.maxDurationMs !== null && (video.durationMs ?? 0) > v.maxDurationMs) problems.push(`${rules.label} allows videos up to ${minutes(v.maxDurationMs)}.`)
+        if (v.minDurationMs !== undefined && (video.durationMs ?? 0) < v.minDurationMs) problems.push(`${rules.label} needs videos of at least ${minutes(v.minDurationMs)}.`)
         if (v.maxPixels !== null && video.width * video.height > v.maxPixels) problems.push(`${rules.label} allows videos up to ${v.maxPixels.toLocaleString("en")} pixels per frame; this one is ${video.width}×${video.height}.`)
       }
     }

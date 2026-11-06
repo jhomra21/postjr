@@ -1,5 +1,5 @@
 import type {
-  ApiKey, Channel, CreatePostInput, DeleteFromNetworksInput, DeleteFromNetworksResult, DeletePostsResult, Me, Media, Post, PostInput as PostSchema,
+  ApiKey, Channel, CreatePostInput, DeleteFromNetworksInput, DeleteFromNetworksResult, DeletePostsResult, Me, Media, OAuthNetwork, Post, PostInput as PostSchema,
   Publication, PublicationDetail, UpdatePostInput,
 } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
@@ -42,7 +42,7 @@ export interface Health {
   /** This instance can send mail: password reset and email verification. */
   readonly mail: boolean
   /** Networks that need the owner's developer app, and whether this instance has it. */
-  readonly networks: { readonly threads: boolean }
+  readonly networks: { readonly threads: boolean; readonly instagram: boolean }
   readonly testNetwork: boolean
 }
 
@@ -119,7 +119,7 @@ export const api = {
   connectBluesky: (identifier: string, appPassword: string, service?: string) =>
     mutate(["channels"], () => request<Channel>("POST", "/v1/channels/bluesky", { identifier, appPassword, service: service || undefined })),
   startMastodon: (instance: string) => request<{ url: string }>("POST", "/v1/channels/mastodon/connect", { instance }),
-  startOAuth: (network: "threads") => request<{ url: string }>("POST", `/v1/channels/oauth/${network}/connect`),
+  startOAuth: (network: typeof OAuthNetwork.Type) => request<{ url: string }>("POST", `/v1/channels/oauth/${network}/connect`),
   checkChannel: (id: string) => mutate(["channels"], () => request<Channel>("POST", `/v1/channels/${id}/check`)),
   disconnect: (id: string) => mutate(["channels", ...CONTENT], () => request<void>("DELETE", `/v1/channels/${id}`)),
   createKey: (name: string) => mutate(["api-keys"], () => request<ApiKey & { key: string }>("POST", "/v1/api-keys", { name })),

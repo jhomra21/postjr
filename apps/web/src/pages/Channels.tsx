@@ -1,4 +1,4 @@
-import type { Channel } from "@j-post/domain/api"
+import type { Channel, OAuthNetwork } from "@j-post/domain/api"
 import { useSearchParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getHealth } from "../api.ts"
@@ -110,7 +110,7 @@ const MastodonForm = () => {
 }
 
 /** Networks that connect on their own consent page and come back here. */
-const OAuthConnect = (props: { network: "threads"; label: string; note: string }) => {
+const OAuthConnect = (props: { network: typeof OAuthNetwork.Type; label: string; note: string }) => {
   const { busy, error, run } = useAction()
   return (
     <div class="card space-y-3 p-4">
@@ -162,6 +162,9 @@ export const Channels = () => {
         <MastodonForm />
         <Show when={health().networks.threads}>
           <OAuthConnect network="threads" label="Threads" note="You will sign in on Threads and come back here." />
+        </Show>
+        <Show when={health().networks.instagram}>
+          <OAuthConnect network="instagram" label="Instagram" note="You will sign in with Facebook, choose your Instagram account and its Page, and come back here." />
         </Show>
         <Show when={health().testNetwork}>
           <FakeForm />

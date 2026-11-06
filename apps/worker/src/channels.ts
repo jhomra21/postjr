@@ -12,6 +12,9 @@ export const registry = adapters({
   fakeProviderUrl: env.FAKE_PROVIDER_URL,
   fakeTimeoutMs: env.FAKE_PROVIDER_TIMEOUT_MS ? Number(env.FAKE_PROVIDER_TIMEOUT_MS) : undefined,
   threads: env.THREADS_APP_ID && env.THREADS_APP_SECRET ? { id: env.THREADS_APP_ID, secret: env.THREADS_APP_SECRET } : undefined,
+  instagram: env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET && env.INSTAGRAM_CONFIG_ID
+    ? { id: env.INSTAGRAM_APP_ID, secret: env.INSTAGRAM_APP_SECRET, configId: env.INSTAGRAM_CONFIG_ID }
+    : undefined,
 })
 
 export const adapterFor = (network: Network) => {

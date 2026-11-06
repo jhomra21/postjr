@@ -72,7 +72,7 @@ The Worker sends a JPEG with a long side no greater than 1024 px, disables reaso
 
 The scanner handles standard EXIF GPS, image XMP, PNG text chunks, QuickTime `©xyz` and `loci`, location-named `meta` keys, and Adobe XMP UUID boxes. It does not interpret proprietary MakerNotes or timed telemetry inside media samples. The file endpoint still serves older image originals as stored; the publication pass protects their provider uploads.
 
-Threads and Instagram are not implemented yet. Their planned signed R2 URLs must expose sanitized media rather than bypass the publication sanitizer.
+Threads and Instagram fetch media themselves, from expiring `/v1/public-media/` links sealed with the master key (`apps/worker/src/public-media.ts`). Those links serve images with location stripped again, so they do not bypass the publication sanitizer.
 
 ## Secrets and trust boundaries
 

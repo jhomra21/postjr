@@ -2,6 +2,7 @@ import type { Network } from "@j-post/domain/networks"
 import type { Adapter } from "./adapter.ts"
 import { blueskyAdapter } from "./bluesky.ts"
 import { fakeAdapter } from "./fake.ts"
+import { instagramAdapter } from "./instagram.ts"
 import { mastodonAdapter } from "./mastodon.ts"
 import { threadsAdapter } from "./threads.ts"
 
@@ -17,6 +18,8 @@ export interface AdapterConfig {
   readonly fakeTimeoutMs?: number | undefined
   /** Networks that need the owner's own developer app are available only when it is configured. */
   readonly threads?: AppCredentials | undefined
+  /** The Meta app's id and secret, and its Facebook Login for Business configuration. */
+  readonly instagram?: (AppCredentials & { readonly configId: string }) | undefined
 }
 
 export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> => {
@@ -29,6 +32,16 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       appSecret: config.threads.secret,
       graphHost: fake ? `${fake}/threads` : "https://graph.threads.net",
       authHost: fake ? `${fake}/threads` : "https://threads.net",
+      ...(fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000 } : {}),
+    }))
+  }
+  if (config.instagram) {
+    all.push(instagramAdapter({
+      appId: config.instagram.id,
+      appSecret: config.instagram.secret,
+      configId: config.instagram.configId,
+      graphHost: fake ? `${fake}/instagram` : "https://graph.facebook.com",
+      authHost: fake ? `${fake}/instagram` : "https://www.facebook.com",
       ...(fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000 } : {}),
     }))
   }

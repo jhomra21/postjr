@@ -62,9 +62,9 @@ export const tokenStore = (behaviorOf: (handle: string) => { readonly publish: s
  * The consent page and its one-use codes. `authorize` shows a handle field
  * with Approve and Deny, which submit to the `decide` URL; with `__handle=` it
  * approves at once, for API tests. `fragment` is what the network appends to
- * the redirect.
+ * the redirect, and `denied` what it adds to `error=access_denied`.
  */
-export const consent = (o: { readonly label: string; readonly decide: string; readonly fragment: string }) => {
+export const consent = (o: { readonly label: string; readonly decide: string; readonly fragment: string; readonly denied?: Readonly<Record<string, string>> }) => {
   const codes = new Map<string, string>()
   let counter = 0
   const approve = (redirect: URL, handle: string) => {
@@ -94,6 +94,7 @@ export const consent = (o: { readonly label: string; readonly decide: string; re
       redirect.searchParams.set("state", url.searchParams.get("state") ?? "")
       if (url.searchParams.get("decision") === "approve") return approve(redirect, url.searchParams.get("handle") ?? "")
       redirect.searchParams.set("error", "access_denied")
+      for (const [key, value] of Object.entries(o.denied ?? {})) redirect.searchParams.set(key, value)
       return Response.redirect(redirect.toString(), 302)
     },
     /** The handle a code was issued to. A code works once. */

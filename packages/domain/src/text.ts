@@ -6,6 +6,8 @@ const URL_RE = /https?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]}]/g
 const TAG_RE = /(^|\s)#([\p{L}\p{N}_]*[\p{L}_][\p{L}\p{N}_]*)/gu
 const BSKY_MENTION_RE = /(^|\s|\()@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g
 const MASTO_MENTION_RE = /(^|\s)@([a-zA-Z0-9_]+)@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g
+/** Instagram usernames: up to 30 letters, digits, periods and underscores. The lead-in keeps email addresses out. */
+const IG_MENTION_RE = /(^|[^\w.@])@([A-Za-z0-9._]{1,30})/g
 
 export const graphemes = (text: string): number => {
   let n = 0
@@ -17,6 +19,10 @@ export const utf8Bytes = (text: string): number => encoder.encode(text).length
 
 /** Distinct links in the text. The regex runs only when there may be one. */
 export const linkCount = (text: string): number => (text.includes("http") ? new Set(text.match(URL_RE)).size : 0)
+
+// As in bskyFacets below, each count skips a regex the text cannot match.
+export const hashtagCount = (text: string): number => (text.includes("#") ? (text.match(TAG_RE) ?? []).length : 0)
+export const instagramMentionCount = (text: string): number => (text.includes("@") ? (text.match(IG_MENTION_RE) ?? []).length : 0)
 
 /** Mastodon counts every URL as `urlLength` characters and a remote mention as its local part. */
 export const mastodonLength = (text: string, urlLength = 23): number =>

@@ -34,6 +34,7 @@
 import { createHash } from "node:crypto"
 import { appendFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
+import { instagramFake } from "./fake/instagram.ts"
 import { threadsFake } from "./fake/threads.ts"
 
 type Publish = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
@@ -47,9 +48,12 @@ interface Behavior {
   readonly processResult: "finished" | "error"
   readonly describe: "ok" | "error"
   readonly describeDelayMs: number
-  /** Threads: how long a new token lasts, and the 24-hour post quota. */
+  /** Threads and Instagram: how long a new token lasts, and the 24-hour post quota. */
   readonly tokenTtlS: number
   readonly quotaTotal: number
+  /** Instagram: how many Instagram accounts the handle's Facebook Pages carry, and whether deleting is allowed. */
+  readonly igAccounts: number
+  readonly canDelete: boolean
 }
 
 interface FakePost {
@@ -92,7 +96,7 @@ mkdirSync(dirname(receiptsFile), { recursive: true })
 
 const DEFAULT: Behavior = {
   publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0,
-  tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250,
+  tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250, igAccounts: 1, canDelete: true,
 }
 let fallback: Behavior = DEFAULT
 const perHandle = new Map<string, Behavior>()
@@ -120,6 +124,7 @@ const createPost = (key: string | null, handle: string, content: Content) => {
 }
 
 const threads = threadsFake({ behaviorOf, receipt, hang, port })
+const instagram = instagramFake({ behaviorOf, receipt, hang, port })
 
 const server = Bun.serve({
   hostname: "127.0.0.1",
@@ -145,14 +150,16 @@ const server = Bun.serve({
       perHandle.clear()
       posts = []
       threads.reset()
+      instagram.reset()
       descriptions.length = 0
       emails.length = 0
       containers.clear()
       media.clear()
       return Response.json({ ok: true })
     }
-    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts()] })
+    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts()] })
     if (url.pathname.startsWith("/threads/")) return threads.handle(req, url)
+    if (url.pathname.startsWith("/instagram/")) return instagram.handle(req, url)
     if (route === "GET /__descriptions") return Response.json({ descriptions })
     if (route === "POST /emails") {
       if (!tokenOf(req)) return Response.json({ message: "Missing API key" }, { status: 401 })

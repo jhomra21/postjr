@@ -16,7 +16,7 @@ export class Invalid extends Schema.TaggedError<Invalid>()(
 export class TooLarge extends Schema.TaggedError<TooLarge>()("TooLarge", { message: Schema.String }, { httpApiStatus: 413 }) {}
 /** The provider refused a connect attempt (bad password, unknown instance). */
 /** Networks whose accounts connect through the network's own consent page. */
-export const OAuthNetwork = Schema.Literals(["threads"])
+export const OAuthNetwork = Schema.Literals(["threads", "instagram"])
 
 export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()("ConnectFailed", { message: Schema.String }, { httpApiStatus: 400 }) {}
 
@@ -231,7 +231,7 @@ export class System extends HttpApiGroup.make("system").add(
       /** This instance can send mail, so it offers password reset and email verification. */
       mail: Schema.Boolean,
       /** Networks that need the owner's developer app, and whether this instance has it. */
-      networks: Schema.Struct({ threads: Schema.Boolean }),
+      networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean }),
       /** True only in local end-to-end runs. */
       testNetwork: Schema.Boolean,
     }),

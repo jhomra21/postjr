@@ -38,7 +38,7 @@ TikTok Direct Post limits unaudited apps to private posts. Meta's Instagram publ
 
 ## What self-hosting actually includes
 
-A self-hosted J-Post ships with Bluesky, Mastodon, and any network the operator registers an app for and gets approved. Instagram, TikTok, LinkedIn, and X access is per-app and cannot be inherited from J-Post's managed apps. For an owner publishing only to their own accounts, Meta tester roles and X prepaid credits are enough, without app review. Say this plainly in the README and the install guide.
+A self-hosted J-Post ships with Bluesky, Mastodon, and any network the operator registers an app for and gets approved. Instagram, TikTok, LinkedIn, and X access is per-app and cannot be inherited from J-Post's managed apps. For an owner publishing only to their own accounts, Meta app roles and X prepaid credits are enough, without app review. Say this plainly in the README and the install guide.
 
 That makes the approved integrations the managed tier's centerpiece, ahead of hosting and backups. Postiz already sells paid app-approval help to its self-hosters, which suggests a later add-on: approved-app access for self-hosted installs, if the networks' terms allow it.
 

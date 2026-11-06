@@ -14,7 +14,7 @@ Updated 6 November 2026. Open work and who owns it: docs/handoff.md.
 | 3. Bluesky and Mastodon | Done. Verified in production, including deletion from the networks. |
 | 4. Images | Done, with video (4.5) and automatic alt text (4.2.1). Verified in production and on iPhone Safari. |
 | 5. Deploy to Cloudflare | 5.1 and 5.2 done; deploys run only from the owner's machine. 5.3: `e2e/live/check.ts` publishes and deletes live posts by hand, no Playwright project yet. 5.4: `bun run backup` and the Time Travel restore steps (README) built on 6 November; the first real export runs with the next deploy. |
-| 6. Threads and Instagram | Not started. Waits on the Meta app setup. |
+| 6. Threads and Instagram | Both built against the fake network (`threads.spec.ts`, `instagram.spec.ts`); live checks wait on the owner's Meta app setup. |
 | 7. X | Not started. Waits on the X app and credits. |
 | 8. API keys and MCP | Done. MCP uses Cloudflare's official stateless handler. |
 | 9. Polish | Partly done: reconnect banner, empty and error states, live queue updates. README setup is written. Account deletion, post and draft deletion, and batch posting and deleting (web, REST, MCP) built on 6 November, awaiting deploy. Password reset and email verification built on 6 November behind `MAIL_FROM` and `RESEND_API_KEY`; production needs a sending domain (the owner's email choice) before it can send. |
@@ -437,7 +437,7 @@ Resizing and transcoding happen in the owner's browser. Location stripping runs 
    - Bluesky: a service-auth token from the user's PDS (`aud` the PDS host, `lxm` `com.atproto.repo.uploadBlob`, 30 minutes), `app.bsky.video.uploadVideo` on `video.bsky.app`, then `getJobStatus` every 5 s through the Wait/resume path, and `createRecord` with `app.bsky.embed.video` once the job has a blob. The record key is chosen and saved before the upload, as for image posts.
    - Mastodon: `POST /api/v2/media` with the streamed file, then the existing 202 → Wait → `GET /api/v1/media/:id` path, checked every 10 s for up to 30 minutes.
 6. Alt text is required at publication. The composer fills it from a photo caption or background model call; API and MCP clients can omit it and the server resolves it before saving.
-7. Threads and Instagram download media from a public URL. With no custom domain, J-Post signs an R2 S3 GET URL valid for one hour at publish time, using `aws4fetch` and an R2 API token stored as secrets. This only works on the deployed instance, because the local R2 emulator is not reachable from Meta's servers. Instagram needs an aspect ratio between 4:5 and 1.91:1; the composer's crop presets cover it.
+7. Threads and Instagram download media from a public URL: an expiring `/v1/public-media/` link the Worker seals with the master key and serves itself (`apps/worker/src/public-media.ts`), with images stripped of location again. Real checks work only on the deployed instance, because Meta's servers cannot reach a local Worker. Instagram needs an aspect ratio between 4:5 and 1.91:1; the composer's crop presets cover it.
 
 Network limits J-Post applies (from the lexicons, Mastodon source and `/api/v2/instance`, November 2026):
 
@@ -445,6 +445,7 @@ Network limits J-Post applies (from the lexicons, Mastodon source and `/api/v2/i
 |---|---|---|
 | Bluesky | 4, at most 976 KB each (the lexicon allows 2 MB; self-hosted PDSes may still enforce 1 MB) | 1 alone, 300 MB, 10 minutes |
 | Mastodon | instance `max_media_attachments`, `image_size_limit` | 1 alone, `video_size_limit` (99 MB default), `video_matrix_limit` (3840×2160 default) |
+| Instagram | 4 (Meta takes 20), JPEG only, 8 MB, aspect 4:5 to 1.91:1; one is required | 1 alone as a Reel, 95 MB (the upload cap; Meta takes 300 MB), 3 s to 15 minutes |
 | Test network | 4, 5 MB | 1 alone, 50 MB, 1 minute, 1920×1080 |
 
 ### API
@@ -702,7 +703,7 @@ Exit, which is also the core gate: the done criterion 1 holds on the local insta
 
 ### Milestone 6: Threads and Instagram
 
-Before starting, the owner confirms in the Meta app dashboard: the Threads use case and the Instagram API with Instagram Login are added; their own Threads and Instagram professional accounts hold tester roles; redirect URIs for the production `workers.dev` callbacks are registered. Real checks for this milestone run on the deployed instance only.
+Before starting, the owner confirms in the Meta app dashboard: the Threads use case is added with their Threads account as Threads Tester; for Instagram, "Instagram API setup with Facebook login" and Facebook Login for Business are added with a login configuration, their Facebook account holds an app role, and their Instagram professional account is linked to a Facebook Page they manage; redirect URIs for the production `workers.dev` callbacks are registered. Real checks for this milestone run on the deployed instance only.
 
 **6.1 Presigned media URLs.** Sign one-hour R2 GET URLs with `aws4fetch`. Check (deployed): a signed URL loads in a private browser window and fails after expiry.
 
@@ -710,9 +711,9 @@ Before starting, the owner confirms in the Meta app dashboard: the Threads use c
 
 **6.3 Threads adapter.** Create the container (`TEXT`, `IMAGE`, or `CAROUSEL` with 2 to 20 children), store its id with `saveProviderRef`, and return `Wait` with a 30-second first check and a give-up time about 10 minutes out. `resume` reads the container status once: `IN_PROGRESS` waits another 60 seconds, `FINISHED` calls `threads_publish`, `ERROR` is a rejection. Text posts with `auto_publish_text` are done at once. Check `threads_publishing_limit` before creating containers. `reconcile` checks whether the container reached `PUBLISHED`, then lists recent posts. Check (live script): text, single image and carousel posts.
 
-**6.4 Instagram connect.** Instagram Login with `instagram_business_basic,instagram_business_content_publish`, long-lived 60-day token, refresh the same way as Threads. Check (live script): connect.
+**6.4 Instagram connect.** The Instagram API with Facebook Login, the only path whose posts J-Post can delete. Facebook Login for Business's dialog with `config_id` (the login configuration sets the permissions: `instagram_basic`, `instagram_content_publish`, `instagram_manage_contents`, `pages_show_list`, `pages_read_engagement`) and `response_type=code`; the code is traded for a short-lived user token, then `fb_exchange_token` for a 60-day one. `/me/accounts` finds the Pages with an Instagram professional account: exactly one connects, none or several is refused with a message. Meta documents no refresh for Facebook user tokens; `refresh` sends the current long-lived token to `fb_exchange_token` and a refusal leaves the channel as it is. Check (live script): connect, and whether the refresh moves the expiry.
 
-**6.5 Instagram adapter.** Image container with `image_url` and caption, or child containers plus a `CAROUSEL` container. Return `Wait` (60 seconds, about 6 checks); `resume` reads `status_code` once and calls `media_publish` on `FINISHED`. Read `content_publishing_limit` and stop at its quota. The composer blocks an Instagram variant without an image and shows the crop. `reconcile` checks the container, then lists recent media by timestamp and caption. Check (live script): single image and carousel posts.
+**6.5 Instagram adapter.** Image container with `image_url`, caption and alt text, or child containers (no caption) plus a `CAROUSEL` container; one video is a `REELS` container with `share_to_feed=true` and no alt text. An image container is checked at once and a Reel waits (30 seconds, then every 60). `resume` reads `status_code` once and calls `media_publish` only on `FINISHED`; anything else waits, `ERROR` and `EXPIRED` are rejections, `PUBLISHED` reconciles. Deleting a carousel deletes the album. Instagram's error codes are classified in `meta.ts`. Read `content_publishing_limit` and stop at its quota. The composer blocks an Instagram variant without an image and shows the crop. `reconcile` checks the container, then lists recent media by timestamp and caption. Check (live script): a single image, a carousel and a Reel, each deleted afterwards.
 
 ### Milestone 7: X
 
