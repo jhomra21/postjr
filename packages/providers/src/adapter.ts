@@ -26,7 +26,7 @@ export interface Image {
 }
 
 /**
- * A video, read from storage on demand. Each open() is a fresh stream, so a
+ * A video, read from storage on demand. Each run of `open` is a fresh stream, so a
  * retry reads the file again. Never buffer it: a video can be close to the
  * Worker's 128 MB memory limit, and copying bytes in JavaScript costs CPU the
  * Free plan does not have. Pass the stream on as a request body.
@@ -38,7 +38,7 @@ export interface Video {
   readonly height: number
   readonly durationMs: number
   readonly bytes: number
-  readonly open: () => Effect.Effect<ReadableStream<Uint8Array>>
+  readonly open: Effect.Effect<ReadableStream<Uint8Array>>
 }
 
 export interface PublishInput {

@@ -298,5 +298,6 @@ export const videoOf = (v: SnapshotVideo): Video => ({
   height: v.height,
   durationMs: v.durationMs,
   bytes: v.bytes,
-  open: () => Effect.promise(async () => (await fetchObject(v.key)).body),
+  // Effect.promise runs its function on every execution, so each yield* opens a fresh stream.
+  open: Effect.promise(async () => (await fetchObject(v.key)).body),
 })

@@ -40,7 +40,7 @@ test("composer publishes in one keepalive request without a schedule call", asyn
     const original = window.fetch
     Object.defineProperty(window, "__publishRequests", { value: [] })
     Object.defineProperty(window, "fetch", { value: (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input) === "/v1/posts") {
+      if (input === "/v1/posts") {
         (window as unknown as { __publishRequests: unknown[] }).__publishRequests.push({ keepalive: init?.keepalive, body: init?.body })
       }
       return original(input, init)

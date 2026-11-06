@@ -44,7 +44,10 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; onDone: () =>
     for (const id of props.postIds) await api.schedule(id, [...targets()], dueAt).catch((e: unknown) => failed.push(e instanceof Error ? e.message : String(e)))
     setBusy(false)
     setProblems(failed)
-    if (failed.length === 0) (setOpen(false), props.onDone())
+    if (failed.length === 0) {
+      setOpen(false)
+      props.onDone()
+    }
   }
   return (
     <div class="text-sm">

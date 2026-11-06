@@ -25,7 +25,7 @@ export const useLiveEvents = () => {
 
   const refetch = () => {
     // Timer justified: coalesces a burst of events into one refetch; cleared on cleanup.
-    if (pending === undefined) pending = setTimeout(() => ((pending = undefined), void revalidate(KEYS)), COALESCE_MS)
+    if (pending === undefined) pending = setTimeout(() => ((pending = undefined), revalidate(KEYS)), COALESCE_MS)
   }
 
   const connect = () => {

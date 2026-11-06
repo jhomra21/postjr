@@ -4,6 +4,7 @@ import { api, getApiKeys, getMe } from "../api.ts"
 import { DeleteAccount } from "../components/DeleteAccount.tsx"
 import { formatDateTime } from "../format.ts"
 import { authClient } from "../session.ts"
+import { field } from "../form.ts"
 
 const Passkeys = () => {
   const [list, setList] = createSignal(authClient.useListPasskeys.get())
@@ -33,7 +34,7 @@ const Passkeys = () => {
       <form class="flex flex-wrap gap-2" onSubmit={async (event) => {
         event.preventDefault()
         const form = event.currentTarget
-        const name = String(new FormData(form).get("name")).trim()
+        const name = field(form, "name").trim()
         await change(() => authClient.passkey.addPasskey({ name }))
         if (!error()) form.reset()
       }}>
@@ -70,13 +71,13 @@ const PasswordChange = (props: { email: string }) => {
     event.preventDefault()
     const form = event.currentTarget as HTMLFormElement
     const data = new FormData(form)
-    const next = String(data.get("new-password"))
-    if (next !== String(data.get("repeat-password"))) return setResult({ ok: false, message: "The new passwords do not match." })
+    const next = field(data, "new-password")
+    if (next !== field(data, "repeat-password")) return setResult({ ok: false, message: "The new passwords do not match." })
     setBusy(true)
     setResult(null)
     try {
       const [currentPassword, newPassword] = await Promise.all(
-        [String(data.get("current-password")), next].map((password) => derivePasswordKey(password, props.email, location.origin)),
+        [field(data, "current-password"), next].map((password) => derivePasswordKey(password, props.email, location.origin)),
       )
       const response = await authClient.changePassword({ currentPassword: currentPassword!, newPassword: newPassword!, revokeOtherSessions: true })
       if (response.error) return setResult({ ok: false, message: response.error.message ?? "The password was not changed. Try again." })
@@ -150,7 +151,7 @@ export const Settings = () => {
             const form = e.currentTarget
             setError(null)
             try {
-              const key = await api.createKey(String(new FormData(form).get("name")))
+              const key = await api.createKey(field(form, "name"))
               setCreated(key.key)
               form.reset()
             } catch (err) {

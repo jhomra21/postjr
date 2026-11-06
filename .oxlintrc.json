@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
+  // Effect rules (@effect/tsgo) plus Oxlint's type-aware TypeScript rules. Unstable Effect
+  // modules that J-Post uses on purpose are allowed in tsconfig.json (allowedUnstableApis).
+  "extends": ["./node_modules/@effect/tsgo/oxlint-presets/recommended.json"],
+  "rules": {
+    // Our Schema classes are tagged errors: their `_tag` literal already keeps them apart.
+    "effecttsgo/schema-class-missing-brand": "off"
+  },
+  "ignorePatterns": ["**/dist/**", "e2e/results/**", "e2e/report/**", "e2e/.state/**", "infra/alchemy/.alchemy/**"]
+}

@@ -208,7 +208,7 @@ const server = Bun.serve({
       for await (const chunk of req.body!) {
         hash.update(chunk)
         bytes += chunk.length
-        writer.write(chunk)
+        await writer.write(chunk)
       }
       await writer.end()
       const received = { bytes, sha256: hash.digest("hex"), contentLength: Number(length) }

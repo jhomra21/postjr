@@ -24,7 +24,7 @@ export const PublicationState = Schema.Literals(PublicationStates)
 export const DeletionState = Schema.Literals(DeletionStates)
 export const ChannelStatus = Schema.Literals(["active", "needs_reconnect", "disconnected"])
 const Nullable = Schema.NullOr
-const Millis = Schema.Number
+const Millis = Schema.Finite
 
 export const Me = Schema.Struct({
   userId: Schema.String,
@@ -45,14 +45,14 @@ export const Channel = Schema.Struct({
   lastError: Nullable(Schema.String),
   /** Per-network limits, already resolved for this channel (Mastodon reads them from its instance). */
   limits: Schema.Struct({
-    maxChars: Schema.Number,
-    maxImages: Schema.Number,
-    urlLength: Schema.Number,
-    imageBytes: Schema.Number,
+    maxChars: Schema.Finite,
+    maxImages: Schema.Finite,
+    urlLength: Schema.Finite,
+    imageBytes: Schema.Finite,
     /** Width times height; null means no cap. */
-    imagePixels: Schema.NullOr(Schema.Number),
-    videoBytes: Schema.Number,
-    videoPixels: Schema.NullOr(Schema.Number),
+    imagePixels: Schema.NullOr(Schema.Finite),
+    videoBytes: Schema.Finite,
+    videoPixels: Schema.NullOr(Schema.Finite),
   }),
 })
 export type Channel = typeof Channel.Type
@@ -66,9 +66,9 @@ export const Media = Schema.Struct({
   id: Schema.String,
   kind: MediaKind,
   mime: Schema.String,
-  bytes: Schema.Number,
-  width: Schema.Number,
-  height: Schema.Number,
+  bytes: Schema.Finite,
+  width: Schema.Finite,
+  height: Schema.Finite,
   /** Video only. */
   durationMs: Nullable(Millis),
   url: Schema.String,
@@ -85,7 +85,7 @@ export const Attempt = Schema.Struct({
   startedAt: Millis,
   finishedAt: Nullable(Millis),
   outcome: Nullable(Schema.String),
-  httpStatus: Nullable(Schema.Number),
+  httpStatus: Nullable(Schema.Finite),
   providerCode: Nullable(Schema.String),
   detail: Nullable(Schema.String),
 })
@@ -96,13 +96,13 @@ export const Publication = Schema.Struct({
   channelId: Schema.String,
   network: Network,
   handle: Schema.String,
-  revision: Schema.Number,
+  revision: Schema.Finite,
   text: Schema.String,
   dueAt: Millis,
   state: PublicationState,
   /** Set once deleting the published post from its network is requested. */
   deletion: Nullable(DeletionState),
-  attemptCount: Schema.Number,
+  attemptCount: Schema.Finite,
   externalId: Nullable(Schema.String),
   externalUrl: Nullable(Schema.String),
   errorCode: Nullable(Schema.String),
@@ -117,7 +117,7 @@ export const Post = Schema.Struct({
   id: Schema.String,
   body: Schema.String,
   media: Schema.Array(MediaRef),
-  revision: Schema.Number,
+  revision: Schema.Finite,
   variants: Schema.Array(Variant),
   publications: Schema.Array(Publication),
   createdAt: Millis,
@@ -158,7 +158,7 @@ export const BatchError = Schema.Struct({
   problems: Schema.optional(Schema.Record(Schema.String, Schema.Array(Schema.String))),
 })
 export const BulkCreateResult = Schema.Struct({
-  results: Schema.Array(Schema.Struct({ index: Schema.Number, post: Schema.optional(Post), error: Schema.optional(BatchError) })),
+  results: Schema.Array(Schema.Struct({ index: Schema.Finite, post: Schema.optional(Post), error: Schema.optional(BatchError) })),
 })
 
 /** Up to 100 posts. `fromNetworks` also deletes their live copies first. */
@@ -291,7 +291,7 @@ export class MediaGroup extends HttpApiGroup.make("media")
 export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.get("list", "/posts", {
-      query: { limit: Schema.optional(Schema.NumberFromString), offset: Schema.optional(Schema.NumberFromString) },
+      query: { limit: Schema.optional(Schema.FiniteFromString), offset: Schema.optional(Schema.FiniteFromString) },
       success: Schema.Array(Post),
     }),
   )
@@ -327,10 +327,10 @@ export class Publications extends HttpApiGroup.make("publications")
       query: {
         state: Schema.optional(Schema.String),
         channelId: Schema.optional(Schema.String),
-        from: Schema.optional(Schema.NumberFromString),
-        to: Schema.optional(Schema.NumberFromString),
-        limit: Schema.optional(Schema.NumberFromString),
-        offset: Schema.optional(Schema.NumberFromString),
+        from: Schema.optional(Schema.FiniteFromString),
+        to: Schema.optional(Schema.FiniteFromString),
+        limit: Schema.optional(Schema.FiniteFromString),
+        offset: Schema.optional(Schema.FiniteFromString),
       },
       success: Schema.Array(Publication),
     }),

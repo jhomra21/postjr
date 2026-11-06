@@ -77,7 +77,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
     {
       description:
         "List publications, newest due time first. Filter by state: scheduled, claimed, publishing, processing (waiting on the network), published, failed, unconfirmed (needs review), cancelled.",
-      inputSchema: input(Schema.Struct({ state: Schema.optional(Schema.String), limit: Schema.optional(Schema.Number) })),
+      inputSchema: input(Schema.Struct({ state: Schema.optional(Schema.String), limit: Schema.optional(Schema.Finite) })),
     },
     (args) =>
       result(

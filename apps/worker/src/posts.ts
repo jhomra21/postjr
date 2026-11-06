@@ -57,7 +57,7 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
 
 const postRow = (workspaceId: string, id: string) =>
   first<PostRow>("SELECT * FROM post WHERE workspace_id = ?1 AND id = ?2", workspaceId, id).pipe(
-    Effect.flatMap((row) => (row ? Effect.succeed(row) : Effect.fail(new NotFound({ message: "Post not found." })))),
+    Effect.filterOrFail((row): row is PostRow => row !== null, () => new NotFound({ message: "Post not found." })),
   )
 
 export const getPost = (workspaceId: string, id: string) =>
@@ -85,9 +85,7 @@ const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>) =>
         problems.push(`Unknown media ${m.assetId}.`)
         continue
       }
-      const alt = m.alt?.trim() || asset.description?.trim() || (yield* describeAsset(asset).pipe(
-        Effect.catch(() => Effect.succeed("")),
-      ))
+      const alt = m.alt?.trim() || asset.description?.trim() || (yield* describeAsset(asset).pipe(Effect.orElseSucceed(() => "")))
       if (!alt) problems.push("Every image and video needs alt text.")
       else resolved.push({ assetId: m.assetId, alt })
     }
@@ -401,7 +399,7 @@ export const finishRequestedDelete = (postId: string) =>
     const post = yield* first<{ workspace_id: string; delete_requested_at: number | null }>("SELECT workspace_id, delete_requested_at FROM post WHERE id = ?1", postId)
     if (!post?.delete_requested_at) return
     if (yield* first(`SELECT 1 FROM publication WHERE post_id = ?1 AND ${KEEPS_POST} LIMIT 1`, postId)) return
-    yield* removePost(post.workspace_id, postId).pipe(Effect.catch(() => Effect.void))
+    yield* Effect.ignore(removePost(post.workspace_id, postId))
   })
 
 /**

@@ -2,6 +2,7 @@ import { derivePasswordKey } from "@j-post/domain/password"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getPublications } from "../api.ts"
 import { authClient } from "../session.ts"
+import { field } from "../form.ts"
 
 type Provider = "github" | "google"
 const PROVIDER_LABELS: Record<Provider, string> = { github: "GitHub", google: "Google" }
@@ -79,7 +80,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
         class="grid gap-3 sm:max-w-sm"
         onSubmit={(event) => {
           event.preventDefault()
-          void remove(hasPassword() ? String(new FormData(event.currentTarget).get("password")) : null)
+          void remove(hasPassword() ? field(event.currentTarget, "password") : null)
         }}
       >
         <label class="text-sm">

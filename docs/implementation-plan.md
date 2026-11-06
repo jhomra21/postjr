@@ -125,6 +125,7 @@ Install every package by exact version with `bunfig.toml` set to `[install] exac
 | ulid | 3.0.2 | Sortable text ids |
 | @playwright/test | 1.64.1 | Runs on Node 22.12 or newer |
 | mediabunny, @mediabunny/aac-encoder | 1.65.2 | Keep equal; released in lockstep. Browser only, loaded lazily. MPL-2.0: unmodified use is fine |
+| @effect/tsgo, oxlint, oxlint-tsgolint | 0.67.4, 1.91.0, 7.0.2006 | Effect language service and its Oxlint rules (`bun run lint`). Upgrade together: each @effect/tsgo release supports specific oxlint, oxlint-tsgolint and TypeScript versions, and checks them |
 
 Pin at install time, after the task that first needs them checks they run in workerd: `aws4fetch` for milestone 6 and `twitter-text` if the X task uses it.
 

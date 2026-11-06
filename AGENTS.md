@@ -60,7 +60,9 @@ One API serves browser, CLI, and agent clients. Publishing must run without any 
 
 Do not add unit tests after implementation. For complex behavior, run full end-to-end tests that verify the API, scheduler, persistence and publication adapter together. Keep screenshots and machine-readable publication receipts so checks are repeatable. Before an isolated test, list the possible failure modes first.
 
-Before finishing a change, run `bun run typecheck` and `bun run e2e`. The suite starts its own local instance and fake network; see e2e/playwright.config.ts.
+Before finishing a change, run `bun run typecheck`, `bun run lint` and `bun run e2e`. The suite starts its own local instance and fake network; see e2e/playwright.config.ts.
+
+`bun run lint` runs Oxlint with the Effect language service rules from `@effect/tsgo` (type-aware, warnings fail). Fix what it reports. Turn a rule off only in `.oxlintrc.json`, or for one line with `// oxlint-disable-next-line <rule> -- <reason>`, and always write the reason. Unstable Effect modules are allowed by name in each tsconfig's `allowedUnstableApis`; add a module there rather than disabling the rule. For editor diagnostics and quick fixes, use `effect-tsgo` as the only TypeScript language server (`bunx effect-tsgo get-exe-path` prints it); do not run it alongside the stock `tsgo`.
 
 ## Writing
 

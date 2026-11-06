@@ -2,6 +2,7 @@ import { createMemo, createSignal, Show } from "solid-js"
 import { derivePasswordKey } from "@j-post/domain/password"
 import { getHealth } from "../api.ts"
 import { authClient } from "../session.ts"
+import { field } from "../form.ts"
 
 /** A failed OAuth sign-in returns here as ?error=…; show it once and drop it from the address bar. */
 const oauthError = () => {
@@ -21,14 +22,14 @@ export const SignIn = () => {
   const submit = async (event: SubmitEvent) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget as HTMLFormElement)
-    const email = String(form.get("email")).trim().toLowerCase()
+    const email = field(form, "email").trim().toLowerCase()
     setBusy(true)
     setError(null)
     try {
-      const password = await derivePasswordKey(String(form.get("password")), email, location.origin)
+      const password = await derivePasswordKey(field(form, "password"), email, location.origin)
       const result = mode() === "sign-in"
         ? await authClient.signIn.email({ email, password })
-        : await authClient.signUp.email({ email, password, name: String(form.get("name") || email) })
+        : await authClient.signUp.email({ email, password, name: field(form, "name") || email })
       if (result.error) setError(result.error.message ?? "That did not work.")
     } catch (err) {
       setError(err instanceof Error ? err.message : "That did not work.")

@@ -139,7 +139,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e))
     } finally {
       document.removeEventListener("visibilitychange", onVisibilityChange)
-      wakeLock?.release()
+      void wakeLock?.release()
       setProcessing(null)
       setStatus(null)
     }

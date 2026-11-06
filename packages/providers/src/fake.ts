@@ -36,7 +36,7 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
           const v = input.video
           const upload = yield* send(
             `${baseUrl}/media`,
-            { method: "POST", headers: { ...headers(input.credentials), "content-type": v.mime }, body: sized(yield* v.open(), v.bytes) },
+            { method: "POST", headers: { ...headers(input.credentials), "content-type": v.mime }, body: sized(yield* v.open, v.bytes) },
             UPLOAD_TIMEOUT_MS,
           )
           if (!upload.ok) return yield* failure(upload, retryAt)

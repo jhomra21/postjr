@@ -65,7 +65,8 @@ export const getPosts = query(() => request<Array<Post>>("GET", "/v1/posts?limit
 
 const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => {
   const result = await run()
-  await revalidate([...keys])
+  // revalidate starts the refetches and returns at once.
+  revalidate([...keys])
   return result
 }
 
@@ -84,7 +85,7 @@ export const api = {
    */
   deletePost: async (id: string) => {
     await request<void>("DELETE", `/v1/posts/${id}`)
-    void revalidate(["publications", "posts"])
+    revalidate(["publications", "posts"])
   },
   resolve: (id: string, resolution: { url: string } | { retry: true } | { cancel: true }) =>
     mutate(CONTENT, () => request<PublicationDetail>("POST", `/v1/publications/${id}/resolve`, resolution)),
@@ -94,7 +95,7 @@ export const api = {
   /** Like deletePost, does not wait for lists to refresh, so an editor can leave first. */
   deletePosts: async (postIds: ReadonlyArray<string>, fromNetworks = false) => {
     const result = await request<typeof DeletePostsResult.Type>("POST", "/v1/posts/delete", { postIds, fromNetworks })
-    void revalidate(["publications", "posts"])
+    revalidate(["publications", "posts"])
     return result
   },
   upload: (file: Blob, video?: VideoFacts) =>

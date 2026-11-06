@@ -258,7 +258,7 @@ const uploadVideo = (c: BskyCredentials, video: Video, rkey: string) =>
     const response = yield* xrpc(VIDEO_SERVICE, `app.bsky.video.uploadVideo?did=${encodeURIComponent(c.did)}&name=${rkey}.mp4`, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": video.mime },
-      body: sized(yield* video.open(), video.bytes),
+      body: sized(yield* video.open, video.bytes),
     }, UPLOAD_TIMEOUT_MS)
     // 409 already_exists still carries the job, with the blob of the earlier upload.
     if (!response.ok && response.status !== 409) return yield* videoRefusal(response)
