@@ -1,4 +1,4 @@
-import { CreatePostInput } from "@j-post/domain/api"
+import { CreatePostInput, DeleteFromNetworksInput, DeletePostsInput } from "@j-post/domain/api"
 import { McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Effect, Schema } from "effect"
@@ -6,8 +6,8 @@ import { API_KEY_PREFIX, type Caller, resolveCaller } from "./caller.ts"
 import { listChannels, toChannel } from "./channels.ts"
 import { all } from "./db.ts"
 import { env } from "./env.ts"
-import { cancelPost, createPost, deletePost, schedulePost } from "./posts.ts"
-import { getPublication, PUBLICATION_SELECT, type PublicationRow, requestDeletion, toPublication } from "./publications.ts"
+import { cancelPost, createPost, createPosts, deletePosts, MAX_BULK, schedulePost } from "./posts.ts"
+import { deleteFromNetworks, getPublication, PUBLICATION_SELECT, type PublicationRow, requestDeletion, toPublication } from "./publications.ts"
 
 /**
  * MCP over Streamable HTTP through Cloudflare's stateless handler. It serves
@@ -48,6 +48,14 @@ const createServer = ({ authInfo }: McpRequestContext) => {
       inputSchema: input(CreatePostInput),
     },
     (args) => result(createPost(c.workspaceId, args)),
+  )
+  server.registerTool(
+    "create_posts",
+    {
+      description: `Create and optionally schedule up to ${MAX_BULK} posts in one call, each exactly like create_post. Each item succeeds or fails on its own; the result lists every item by index with its post or its error. Give each item an \`id\` (ULID) so a retry of the whole call never duplicates a post. Call again for more posts.`,
+      inputSchema: input(Schema.Struct({ posts: Schema.Array(CreatePostInput) })),
+    },
+    (args) => result(createPosts(c.workspaceId, args.posts)),
   )
   server.registerTool(
     "schedule_post",
@@ -97,13 +105,22 @@ const createServer = ({ authInfo }: McpRequestContext) => {
     (args) => result(cancelPost(c.workspaceId, args.postId)),
   )
   server.registerTool(
-    "delete_post",
+    "delete_posts",
     {
       description:
-        "Delete a post or draft, and its scheduled publications. Refused while a copy is live on a network (delete that first with delete_publication) or still publishing.",
-      inputSchema: input(Schema.Struct({ postId: Schema.String })),
+        "Delete up to 100 J-Post posts and their scheduled publications. A post still live on a network is refused unless `fromNetworks` is true: then J-Post deletes its copies from every network and deletes the post once the last is gone (status \"deleting\"). A post still publishing is always refused. Without fromNetworks this never touches the networks.",
+      inputSchema: input(DeletePostsInput),
     },
-    (args) => result(Effect.as(deletePost(c.workspaceId, args.postId), { deleted: args.postId })),
+    (args) => result(deletePosts(c.workspaceId, args.postIds, args.fromNetworks ?? false)),
+  )
+  server.registerTool(
+    "delete_from_networks",
+    {
+      description:
+        "Delete posts from the social networks themselves, keeping them in J-Post: publications by id, and every live copy of the posts named (up to 100 in all). Runs in the background; follow each with get_publication until `deletion` is deleted or failed.",
+      inputSchema: input(DeleteFromNetworksInput),
+    },
+    (args) => result(deleteFromNetworks(c.workspaceId, args)),
   )
   server.registerTool(
     "delete_publication",

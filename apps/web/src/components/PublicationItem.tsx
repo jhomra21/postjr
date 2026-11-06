@@ -10,14 +10,17 @@ import { formatDateTime, NETWORK_LABELS, STATE_LABELS, STATE_STYLES } from "../f
  */
 export const byId = (p: Publication) => p.id
 
-export const PublicationItem = (props: { publication: Publication }) => {
+/** Live on its network, so it can be deleted there. */
+export const isLive = (p: Publication) => p.state === "published" && p.externalId !== null && (p.deletion === null || p.deletion === "failed")
+
+export const PublicationItem = (props: { publication: Publication; selection?: { readonly selected: boolean; readonly toggle: () => void } }) => {
   const p = () => props.publication
   const [url, setUrl] = createSignal("")
   const [error, setError] = createSignal<string | null>(null)
   const [busy, setBusy] = createSignal(false)
   const [confirming, setConfirming] = createSignal(false)
   const network = () => NETWORK_LABELS[p().network]
-  const deletable = () => !busy() && p().state === "published" && p().externalId !== null && (p().deletion === null || p().deletion === "failed")
+  const deletable = () => !busy() && isLive(p())
   const run = (action: () => Promise<unknown>) => {
     if (busy()) return
     setBusy(true)
@@ -30,6 +33,10 @@ export const PublicationItem = (props: { publication: Publication }) => {
   return (
     <li class="card p-4" data-testid="publication" data-state={p().state} data-handle={p().handle}>
       <div class="flex flex-wrap items-center gap-2 text-sm">
+        <Show when={props.selection && isLive(p())}>
+          <input type="checkbox" aria-label={`Select publication: ${p().text.trim().replace(/\s+/g, " ").slice(0, 80)} (${p().handle})`}
+            checked={props.selection!.selected} onChange={() => props.selection!.toggle()} />
+        </Show>
         <span class={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${STATE_STYLES[p().state]}`}>{STATE_LABELS[p().state]}</span>
         <span class="font-medium">{p().handle}</span>
         <span class="text-stone-500">{NETWORK_LABELS[p().network]}</span>

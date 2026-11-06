@@ -5,7 +5,7 @@ import { createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-j
 import { createStore } from "solid-js"
 import { ulid } from "ulid"
 import { api, ApiError, getChannels, getMedia, getPost, NetworkError } from "../api.ts"
-import { DeletePost, isDraft } from "../components/DeletePost.tsx"
+import { DeleteEverywhere, DeletePost, isDraft } from "../components/DeletePost.tsx"
 import { MediaEditor, pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
 import { NETWORK_LABELS, toLocalInput } from "../format.ts"
 
@@ -357,8 +357,12 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
 
         <Show when={error()}>{(message) => <p class="text-sm text-red-700" role="alert">{message()}</p>}</Show>
         <Show when={busy()}><p class="text-sm text-stone-600" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
-        <Show when={props.post && isDraft(props.post)}>
-          <DeletePost postId={id} onDeleted={() => navigate("/")} />
+        <Show when={props.post}>
+          {(post) => (
+            <Show when={isDraft(post())} fallback={<DeleteEverywhere postId={id} onDeleted={() => navigate("/")} />}>
+              <DeletePost postId={id} onDeleted={() => navigate("/")} />
+            </Show>
+          )}
         </Show>
 
         <div class="flex gap-2">

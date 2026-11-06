@@ -23,9 +23,9 @@ import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce } from "./events.ts"
 import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, type UploadProblem } from "./media.ts"
-import { cancelPost, createPost, deletePost, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
+import { cancelPost, createPost, createPosts, deletePost, deletePosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
-import { getPublicationDetail, PUBLICATION_SELECT, requestDeletion, toPublication, type PublicationRow } from "./publications.ts"
+import { deleteFromNetworks, getPublicationDetail, PUBLICATION_SELECT, requestDeletion, toPublication, type PublicationRow } from "./publications.ts"
 
 const webRequest = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest
@@ -305,7 +305,9 @@ const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
       inWorkspace((workspaceId) => schedulePost(workspaceId, params.id, payload.channelIds, payload.dueAt)),
     )
     .handle("cancel", ({ params }) => inWorkspace((workspaceId) => cancelPost(workspaceId, params.id)))
-    .handle("delete", ({ params }) => inWorkspace((workspaceId) => deletePost(workspaceId, params.id))),
+    .handle("delete", ({ params }) => inWorkspace((workspaceId) => deletePost(workspaceId, params.id)))
+    .handle("bulk", ({ payload }) => inWorkspace((workspaceId) => createPosts(workspaceId, payload.posts)))
+    .handle("deleteMany", ({ payload }) => inWorkspace((workspaceId) => deletePosts(workspaceId, payload.postIds, payload.fromNetworks ?? false))),
 )
 
 const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
@@ -350,7 +352,8 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
     )
     .handle("delete", ({ params }) =>
       inWorkspace((workspaceId) => Effect.andThen(requestDeletion(workspaceId, params.id), getPublicationDetail(workspaceId, params.id))),
-    ),
+    )
+    .handle("deleteMany", ({ payload }) => inWorkspace((workspaceId) => deleteFromNetworks(workspaceId, payload))),
 )
 
 const ApiLive = HttpApiBuilder.layer(Api, { openapiPath: "/v1/openapi.json" }).pipe(

@@ -12,9 +12,9 @@
  */
 import type { Post } from "../../packages/domain/src/api.ts"
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test"
-import { attachReceipts, connectFake, fakePosts, later, OWNER, passwordAccount, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
+import { attachReceipts, clientId, connectFake, fakePosts, later, OWNER, passwordAccount, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
-const postId = () => `01${crypto.randomUUID().replaceAll("-", "").slice(0, 24).toUpperCase()}`
+const postId = clientId
 const receipt = (name: string, value: unknown) =>
   test.info().attach(`${name}.json`, { body: JSON.stringify(value, null, 2), contentType: "application/json" })
 const save = async (request: APIRequestContext, data: unknown, id?: string): Promise<Post> => {

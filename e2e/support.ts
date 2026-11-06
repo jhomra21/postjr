@@ -119,3 +119,6 @@ export const startsLogged = (stateDir: string) => {
 }
 
 export const unique = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 8)}`
+
+/** A post id chosen by the client, as J-Post's create endpoints accept: 26 ULID characters. */
+export const clientId = () => `01${crypto.randomUUID().replaceAll("-", "").slice(0, 24).toUpperCase()}`

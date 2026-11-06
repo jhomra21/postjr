@@ -122,6 +122,8 @@ export const Post = Schema.Struct({
   publications: Schema.Array(Publication),
   createdAt: Millis,
   updatedAt: Millis,
+  /** Set while "delete everywhere" waits for the networks; the post is deleted when its last copy is gone. */
+  deleteRequestedAt: Nullable(Millis),
 })
 export type Post = typeof Post.Type
 
@@ -146,6 +148,34 @@ export const CreatePostInput = Schema.Struct({
     + "An existing id returns the current post with 200 and no writes only in the same workspace with the same last save intent; otherwise 409. "
     + "Body and ordered media compare exactly; omitted media/variants are empty, null variants are ignored, variants sort by channel, "
     + "and schedule compares unique sorted channelIds and the original optional dueAt, not the clamped time. A later save, schedule or cancel supersedes replay eligibility.",
+})
+
+/** Up to 20 posts, each created and scheduled on its own (see POST /posts/bulk). */
+export const BulkCreateInput = Schema.Struct({ posts: Schema.Array(CreatePostInput) })
+export const BatchError = Schema.Struct({
+  code: Schema.String,
+  message: Schema.String,
+  problems: Schema.optional(Schema.Record(Schema.String, Schema.Array(Schema.String))),
+})
+export const BulkCreateResult = Schema.Struct({
+  results: Schema.Array(Schema.Struct({ index: Schema.Number, post: Schema.optional(Post), error: Schema.optional(BatchError) })),
+})
+
+/** Up to 100 posts. `fromNetworks` also deletes their live copies first. */
+export const DeletePostsInput = Schema.Struct({ postIds: Schema.Array(Schema.String), fromNetworks: Schema.optional(Schema.Boolean) })
+export const DeletePostsResult = Schema.Struct({
+  results: Schema.Array(
+    Schema.Struct({ postId: Schema.String, status: Schema.Literals(["deleted", "deleting", "refused"]), message: Schema.optional(Schema.String) }),
+  ),
+})
+
+/** Publications by id, and every live copy of the posts named. Up to 100 in all. */
+export const DeleteFromNetworksInput = Schema.Struct({
+  publicationIds: Schema.optional(Schema.Array(Schema.String)),
+  postIds: Schema.optional(Schema.Array(Schema.String)),
+})
+export const DeleteFromNetworksResult = Schema.Struct({
+  results: Schema.Array(Schema.Struct({ publicationId: Schema.String, status: Schema.Literals(["pending", "skipped"]), message: Schema.optional(Schema.String) })),
 })
 
 export const UpdatePostInput = Schema.Struct({
@@ -266,6 +296,19 @@ export class Posts extends HttpApiGroup.make("posts")
     }),
   )
   .add(HttpApiEndpoint.post("create", "/posts", { payload: CreatePostInput, success: Post, error: [Invalid, Conflict] }))
+  /**
+   * Creates up to 20 posts, each on its own: one bad item fails alone with its
+   * problems, and a retry with the same client ids changes nothing. Send more
+   * requests for more posts (the cap keeps each request inside the Free plan's CPU).
+   */
+  .add(HttpApiEndpoint.post("bulk", "/posts/bulk", { payload: BulkCreateInput, success: BulkCreateResult, error: Invalid }))
+  /**
+   * Deletes up to 100 posts. Without `fromNetworks`, a post still live on a
+   * network is refused; with it, its copies are deleted from the networks and
+   * the post goes when the last is gone ("deleting"). A post still publishing
+   * is always refused.
+   */
+  .add(HttpApiEndpoint.post("deleteMany", "/posts/delete", { payload: DeletePostsInput, success: DeletePostsResult, error: Invalid }))
   .add(HttpApiEndpoint.get("get", "/posts/:id", { params: Id, success: Post, error: NotFound }))
   .add(HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict] }))
   .add(HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: ScheduleInput, success: Post, error: [NotFound, Invalid] }))
@@ -306,6 +349,8 @@ export class Publications extends HttpApiGroup.make("publications")
     }),
   )
   .add(HttpApiEndpoint.post("delete", "/publications/:id/delete", { params: Id, success: PublicationDetail, error: [NotFound, Conflict] }))
+  /** Deletes from the networks, keeping the J-Post posts: publications by id and every live copy of the posts named. */
+  .add(HttpApiEndpoint.post("deleteMany", "/publications/delete", { payload: DeleteFromNetworksInput, success: DeleteFromNetworksResult, error: Invalid }))
   .middleware(Authenticated) {}
 
 export class Api extends HttpApi.make("j-post")

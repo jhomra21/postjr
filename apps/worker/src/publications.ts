@@ -1,4 +1,4 @@
-import { Conflict, NotFound, type Publication } from "@j-post/domain/api"
+import { Conflict, Invalid, NotFound, type Publication } from "@j-post/domain/api"
 import type { DeletionState } from "@j-post/domain/publication"
 import { Effect } from "effect"
 import { all, first } from "./db.ts"
@@ -91,21 +91,65 @@ export const getPublicationDetail = (workspaceId: string, id: string) =>
     }
   })
 
+/** A publication J-Post can ask its network to delete: live there, and not already deleted or being deleted. */
+const DELETABLE = "state = 'published' AND external_id IS NOT NULL AND (deletion IS NULL OR deletion = 'failed')"
+
+/** Most ids one request may name: a queue sendBatch takes 100 messages. */
+export const MAX_BATCH = 100
+
+/**
+ * Asks the networks to delete these publications, however many: one guarded
+ * UPDATE and one queue batch. Returns the ids now pending; the rest were not
+ * deletable (not found, not published, or already deleted or being deleted).
+ */
+export const requestDeletions = (workspaceId: string, publicationIds: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    if (publicationIds.length === 0) return new Set<string>()
+    const now = Date.now()
+    const rows = yield* all<{ id: string; channel_id: string }>(
+      `UPDATE publication SET deletion = 'pending', deletion_requested_at = ?3, error_code = NULL, error_message = NULL, updated_at = ?3
+       WHERE id IN (SELECT value FROM json_each(?2)) AND workspace_id = ?1 AND ${DELETABLE}
+       RETURNING id, channel_id`,
+      workspaceId, JSON.stringify(publicationIds), now,
+    )
+    if (rows.length > 0) {
+      yield* Effect.promise(() =>
+        env.PUBLISH_QUEUE.sendBatch(rows.map((r) => ({ body: { kind: "delete" as const, channelId: r.channel_id, publicationId: r.id } }))),
+      )
+      yield* announce(rows.map((r) => r.id))
+    }
+    return new Set(rows.map((r) => r.id))
+  })
+
 export const requestDeletion = (workspaceId: string, publicationId: string) =>
   Effect.gen(function* () {
-    const now = Date.now()
-    const row = yield* first<{ channel_id: string }>(
-      `UPDATE publication SET deletion = 'pending', deletion_requested_at = ?3, error_code = NULL, error_message = NULL, updated_at = ?3
-       WHERE id = ?1 AND workspace_id = ?2 AND state = 'published' AND external_id IS NOT NULL AND (deletion IS NULL OR deletion = 'failed')
-       RETURNING channel_id`,
-      publicationId, workspaceId, now,
-    )
-    if (!row) {
-      const exists = yield* first<{ id: string }>("SELECT id FROM publication WHERE id = ?1 AND workspace_id = ?2", publicationId, workspaceId)
-      return yield* exists
-        ? new Conflict({ message: "Only a published post that is not already deleted can be deleted." })
-        : new NotFound({ message: "Publication not found." })
+    if ((yield* requestDeletions(workspaceId, [publicationId])).size === 1) return
+    const exists = yield* first<{ id: string }>("SELECT id FROM publication WHERE id = ?1 AND workspace_id = ?2", publicationId, workspaceId)
+    return yield* exists
+      ? new Conflict({ message: "Only a published post that is not already deleted can be deleted." })
+      : new NotFound({ message: "Publication not found." })
+  })
+
+/**
+ * Deletes from the networks every publication named, plus every live copy of
+ * every post named. The J-Post posts stay; DELETE them separately, or use
+ * POST /v1/posts/delete with fromNetworks.
+ */
+export const deleteFromNetworks = (workspaceId: string, input: { readonly publicationIds?: ReadonlyArray<string> | undefined; readonly postIds?: ReadonlyArray<string> | undefined }) =>
+  Effect.gen(function* () {
+    const named = [...new Set(input.publicationIds ?? [])]
+    const ofPosts = (input.postIds ?? []).length === 0 ? [] : (yield* all<{ id: string }>(
+      `SELECT id FROM publication WHERE workspace_id = ?1 AND post_id IN (SELECT value FROM json_each(?2)) AND ${DELETABLE} ORDER BY due_at`,
+      workspaceId, JSON.stringify(input.postIds),
+    )).map((r) => r.id)
+    const ids = [...new Set([...named, ...ofPosts])]
+    if (ids.length > MAX_BATCH) return yield* new Invalid({ message: `Name at most ${MAX_BATCH} publications at once.` })
+    const pending = yield* requestDeletions(workspaceId, ids)
+    return {
+      results: ids.map((id) =>
+        pending.has(id)
+          ? { publicationId: id, status: "pending" as const }
+          : { publicationId: id, status: "skipped" as const, message: "Not found, not published, or already deleted or being deleted." },
+      ),
     }
-    yield* Effect.promise(() => env.PUBLISH_QUEUE.send({ kind: "delete", channelId: row.channel_id, publicationId }))
-    yield* announce([publicationId])
   })

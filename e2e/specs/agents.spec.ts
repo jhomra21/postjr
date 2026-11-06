@@ -46,7 +46,7 @@ for (const mode of ["legacy", "auto"] as const) {
     }
 
     const { tools } = await client.listTools()
-    expect(tools.map((t) => t.name).sort()).toEqual(["cancel_post", "create_post", "delete_post", "delete_publication", "get_publication", "list_channels", "list_publications", "schedule_post"])
+    expect(tools.map((t) => t.name).sort()).toEqual(["cancel_post", "create_post", "create_posts", "delete_from_networks", "delete_posts", "delete_publication", "get_publication", "list_channels", "list_publications", "schedule_post"])
     expect((await call("list_channels", {})).value.map((c: { id: string }) => c.id)).toEqual(expect.arrayContaining(channels.map((c) => c.id)))
 
     const post = (await call("create_post", { body: `Drafted by an agent (${mode})` })).value
@@ -71,11 +71,17 @@ for (const mode of ["legacy", "auto"] as const) {
     expect((await call("schedule_post", { postId: post.id })).isError).toBe(true)
     expect((await call("schedule_post", { postId: post.id, channelIds: [channels[0]!.id], at: "not a time" })).value).toContain("Cannot read the time")
 
-    // A post still on the networks stays; a draft goes.
-    expect((await call("delete_post", { postId: post.id })).value).toContain("still on a network")
-    const draft = (await call("create_post", { body: `A draft an agent throws away (${mode})` })).value
-    expect((await call("delete_post", { postId: draft.id })).value).toEqual({ deleted: draft.id })
-    expect((await request.get(`/v1/posts/${draft.id}`)).status()).toBe(404)
+    // Batch: two drafts in one call, then a post still on the networks is refused,
+    // removed from the networks, and deleted with the drafts.
+    const { results } = (await call("create_posts", { posts: [{ body: `Batch draft one (${mode})` }, { body: `Batch draft two (${mode})` }] })).value
+    const drafts = results.map((r: { post: { id: string } }) => r.post.id)
+    const refused = (await call("delete_posts", { postIds: [post.id, ...drafts] })).value.results
+    expect(refused.map((r: { status: string }) => r.status)).toEqual(["refused", "deleted", "deleted"])
+    const pending = (await call("delete_from_networks", { postIds: [post.id] })).value.results
+    expect(pending.map((r: { status: string }) => r.status)).toEqual(["pending", "pending", "pending"])
+    for (const h of handles) await expect.poll(async () => (await fakePosts(request, h)).length, { timeout: 20_000 }).toBe(0)
+    expect((await call("delete_posts", { postIds: [post.id] })).value.results[0].status).toBe("deleted")
+    expect((await request.get(`/v1/posts/${post.id}`)).status()).toBe(404)
     await client.close()
   })
 }

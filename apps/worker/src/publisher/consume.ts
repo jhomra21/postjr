@@ -7,6 +7,7 @@ import { batch, first, run, stmt } from "../db.ts"
 import { env } from "../env.ts"
 import { announce } from "../events.ts"
 import { hasObject, loadImages, videoOf } from "../media.ts"
+import { finishRequestedDelete } from "../posts.ts"
 import { PUBLICATION_SELECT, type PublicationRow, type Snapshot } from "../publications.ts"
 import { withChannelLease } from "./lease.ts"
 import { delaySeconds, type Message } from "./messages.ts"
@@ -345,7 +346,11 @@ const deletePost = (publicationId: string, lease: string) =>
     if (Result.isFailure(credentials)) return yield* finish("refresh_failed", credentials.failure.message)
     const externalId = row.external_id
     const result = yield* withTokenRetry(adapter, channel.id, lease, credentials.success, (c) => bounded(adapter.delete({ credentials: c, externalId })))
-    if (Result.isSuccess(result)) return yield* finish(null, null)
+    if (Result.isSuccess(result)) {
+      yield* finish(null, null)
+      // "Delete everywhere" removes the J-Post post once its last network copy is gone.
+      return yield* finishRequestedDelete(row.post_id)
+    }
     const e = result.failure
     // As with publishing: a token the network refuses even after a refresh needs the owner to reconnect.
     if (e._tag === "Unauthorized") yield* markChannel(channel.id, "needs_reconnect", e.message)

@@ -466,6 +466,10 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | `GET /v1/posts/:id`, `PATCH /v1/posts/:id` | Read and edit; update accepts optional `expectedRevision` and `schedule` |
 | `POST /v1/posts/:id/schedule` | Body: `channelIds` and optional `dueAt` in UTC ms; omit `dueAt` to publish now |
 | `POST /v1/posts/:id/cancel` | Cancel live publications |
+| `DELETE /v1/posts/:id` | Delete a post or draft with its scheduled publications; 409 while a copy is live on a network or still publishing |
+| `POST /v1/posts/bulk` | Create and optionally schedule up to 20 posts; each item succeeds or fails on its own (`{index, post}` or `{index, error}`), and client ids make retries safe |
+| `POST /v1/posts/delete` | Delete up to 100 posts. `fromNetworks: true` deletes their live copies from the networks first and the post once the last is gone (`deleting`); a post still publishing is refused |
+| `POST /v1/publications/delete` | Delete from the networks, keeping the posts: publication ids, and every live copy of the post ids named (up to 100) |
 | `GET /v1/publications` | Filter by state, channel and date range; offset pagination |
 | `GET /v1/publications/:id` | One publication with its attempts |
 | `POST /v1/publications/:id/resolve` | For `unconfirmed`: `{ url }`, `{ retry: true }` or `{ cancel: true }` |
@@ -513,6 +517,9 @@ clamped time, so retrying a publish-now request does not change its due time.
 | `get_publication` | Status, URL and last error; each publication finishes on its own, so an agent polls this per publication |
 | `cancel_post` | Cancel live publications |
 | `delete_publication` | Delete a published post from its network; follow `deletion` with `get_publication` |
+| `create_posts` | Up to 20 posts in one call, each like `create_post`, with per-item results |
+| `delete_posts` | Up to 100 posts; with `fromNetworks`, also from every network first. Without it, never touches the networks |
+| `delete_from_networks` | Delete copies from the networks, keeping the posts in J-Post |
 
 Image upload stays on the REST API in v1. An agent uploads with `POST /v1/media` and passes the id to `create_post`.
 
