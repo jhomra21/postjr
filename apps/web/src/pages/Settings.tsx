@@ -1,6 +1,6 @@
 import { derivePasswordKey } from "@j-post/domain/password"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
-import { api, getApiKeys, getMe } from "../api.ts"
+import { api, getApiKeys, getHealth, getMe } from "../api.ts"
 import { DeleteAccount } from "../components/DeleteAccount.tsx"
 import { formatDateTime } from "../format.ts"
 import { authClient } from "../session.ts"
@@ -62,6 +62,32 @@ const Passkeys = () => {
   )
 }
 
+/** A verified address lets a GitHub or Google sign-in with the same email join this account. */
+const VerifyEmail = (props: { email: string }) => {
+  const [state, setState] = createSignal<"idle" | "sending" | "sent">("idle")
+  const [error, setError] = createSignal<string | null>(null)
+  const send = async () => {
+    setState("sending")
+    setError(null)
+    const result = await authClient.sendVerificationEmail({ email: props.email, callbackURL: "/settings" }).catch((e: unknown) => ({ error: { message: e instanceof Error ? e.message : String(e) } }))
+    if (result.error) {
+      setError(result.error.message ?? "The link was not sent. Try again.")
+      setState("idle")
+    } else setState("sent")
+  }
+  return (
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-stone-600">This address is not verified.</span>
+      <Show when={state() === "sent"} fallback={
+        <button class="btn-secondary" type="button" disabled={state() === "sending"} onClick={send}>Send a verification link</button>
+      }>
+        <span role="status">Sent. Open the link in the email.</span>
+      </Show>
+      <Show when={error()}>{(m) => <span class="text-red-700" role="alert">{m()}</span>}</Show>
+    </div>
+  )
+}
+
 /** Both keys are derived here: the Worker refuses raw passwords. Changing it signs out every other session. */
 const PasswordChange = (props: { email: string }) => {
   const [busy, setBusy] = createSignal(false)
@@ -117,6 +143,7 @@ const PasswordChange = (props: { email: string }) => {
 
 export const Settings = () => {
   const me = createMemo(() => getMe())
+  const health = createMemo(() => getHealth())
   const keys = createMemo(() => getApiKeys())
   /** How this account signs in: "credential" (a password), "github", "google". Passkey-only accounts have none of them. */
   const providers = createMemo(async () => new Set(((await authClient.listAccounts()).data ?? []).map((a) => a.providerId)))
@@ -126,9 +153,12 @@ export const Settings = () => {
   return (
     <div class="space-y-8">
       <h1 class="text-xl font-semibold">Settings</h1>
-      <section class="card p-4 text-sm">
-        <h2 class="mb-2 font-semibold">Account</h2>
+      <section class="card space-y-2 p-4 text-sm">
+        <h2 class="font-semibold">Account</h2>
         <p>{me().name} · {me().email}</p>
+        <Show when={!me().emailVerified && health().mail}>
+          <VerifyEmail email={me().email} />
+        </Show>
       </section>
 
       <Show when={providers().has("credential")}>

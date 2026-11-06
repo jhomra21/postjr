@@ -2,10 +2,12 @@ import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { passkey } from "@better-auth/passkey"
 import { isPasswordKey } from "@j-post/domain/password"
+import { waitUntil } from "cloudflare:workers"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { deleteAccount } from "./accounts.ts"
 import type { Env } from "./env.ts"
+import { mailEnabled, resetMail, sendMail, verifyMail } from "./mail.ts"
 import { invalidPasswordKey, passwordHasher } from "./password.ts"
 
 type Secrets = Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET" | "GITHUB_CLIENT_ID" | "GITHUB_CLIENT_SECRET" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET">
@@ -68,10 +70,35 @@ export const authOptions = (env: Secrets) =>
     },
   }) satisfies BetterAuthOptions
 
+/**
+ * Password reset and verification mail, when the instance can send it. A
+ * reset signs out every session, and the reset page derives the new key in
+ * the browser like every other password.
+ */
+const mailOptions = (options: ReturnType<typeof authOptions>) =>
+  mailEnabled()
+    ? {
+        emailAndPassword: {
+          ...options.emailAndPassword,
+          revokeSessionsOnPasswordReset: true,
+          sendResetPassword: ({ user, token }: { user: { email: string }; token: string }) => Effect.runPromise(sendMail(resetMail(user.email, token))),
+        },
+        emailVerification: {
+          sendOnSignUp: true,
+          sendVerificationEmail: ({ user, url }: { user: { email: string }; url: string }) => Effect.runPromise(sendMail(verifyMail(user.email, url))),
+        },
+      }
+    : {}
+
 /** Every new account gets a private workspace and its owner membership. */
-export const makeAuth = (env: Env) =>
-  betterAuth({
-    ...authOptions(env),
+export const makeAuth = (env: Env) => {
+  const options = authOptions(env)
+  return betterAuth({
+    ...options,
+    ...mailOptions(options),
+    // Mail and other after-response work runs past the response without
+    // holding it, so a reset answers alike for known and unknown addresses.
+    advanced: { ...options.advanced, backgroundTasks: { handler: waitUntil } },
     database: env.DB,
     user: {
       deleteUser: {
@@ -96,5 +123,6 @@ export const makeAuth = (env: Env) =>
       },
     },
   })
+}
 
 export type Auth = ReturnType<typeof makeAuth>

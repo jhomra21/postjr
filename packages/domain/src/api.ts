@@ -29,6 +29,8 @@ const Millis = Schema.Finite
 export const Me = Schema.Struct({
   userId: Schema.String,
   email: Schema.String,
+  /** Proven by a verification link; a GitHub or Google sign-in with this email can then join the account. */
+  emailVerified: Schema.Boolean,
   name: Schema.String,
   workspaceId: Schema.String,
 })
@@ -218,6 +220,8 @@ export class System extends HttpApiGroup.make("system").add(
       ok: Schema.Boolean,
       /** Social sign-in methods this instance has credentials for. */
       signIn: Schema.Struct({ github: Schema.Boolean, google: Schema.Boolean }),
+      /** This instance can send mail, so it offers password reset and email verification. */
+      mail: Schema.Boolean,
       /** True only in local end-to-end runs. */
       testNetwork: Schema.Boolean,
     }),

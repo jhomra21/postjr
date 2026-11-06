@@ -39,6 +39,8 @@ const request = async <T>(method: string, path: string, body?: unknown, headers:
 export interface Health {
   readonly ok: boolean
   readonly signIn: { readonly github: boolean; readonly google: boolean }
+  /** This instance can send mail: password reset and email verification. */
+  readonly mail: boolean
   readonly testNetwork: boolean
 }
 

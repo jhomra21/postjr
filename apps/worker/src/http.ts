@@ -22,6 +22,7 @@ import { decrypt, encrypt, randomToken, sha256Hex } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce } from "./events.ts"
+import { mailEnabled } from "./mail.ts"
 import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, type UploadProblem } from "./media.ts"
 import { cancelPost, createPost, createPosts, deletePost, deletePosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
@@ -57,6 +58,7 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
     Effect.succeed({
       ok: true,
       signIn: { github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET), google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
+      mail: mailEnabled(),
       testNetwork: registry.has("fake"),
     }),
   ),
@@ -67,8 +69,8 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
     .handle("me", () =>
       Effect.gen(function* () {
         const { userId, workspaceId } = yield* CurrentWorkspace
-        const user = (yield* first<{ email: string; name: string }>("SELECT email, name FROM user WHERE id = ?1", userId))!
-        return { userId, workspaceId, email: user.email, name: user.name }
+        const user = (yield* first<{ email: string; name: string; emailVerified: number }>('SELECT email, name, "emailVerified" FROM user WHERE id = ?1', userId))!
+        return { userId, workspaceId, email: user.email, emailVerified: user.emailVerified === 1, name: user.name }
       }),
     )
     .handle("listKeys", () =>
