@@ -44,7 +44,7 @@ These came from the questions asked before planning. They are fixed for v1 unles
 | Sign-in | Better Auth with browser-derived password keys, passkeys, GitHub, and Google. |
 | Database | Cloudflare D1 for everything, including auth tables and the publish queue state. |
 | Hosting | Local through `alchemy dev`, and Cloudflare Workers on `workers.dev` on the Free plan. No custom domain yet. |
-| Publisher | Worker-native. A Cron Trigger claims due rows in D1 every minute and sends them to a Cloudflare Queue. The queue consumer publishes channels concurrently, and each publication settles on its own. |
+| Publisher | Worker-native. A Durable Object alarm per workspace claims due rows in D1 at their time (a Cron Trigger is the backstop) and sends them to a Cloudflare Queue. The queue consumer publishes channels concurrently, and each publication settles on its own. |
 | Live updates | A Durable Object per workspace pushes each publication change to open browser tabs over a hibernating WebSocket. |
 | Media | Text, images and video. All processing (resize, crop, trim, compress) runs in the browser; Mediabunny for video. |
 | Networks, in order | Bluesky, Mastodon, Threads, Instagram, X. |
@@ -324,7 +324,7 @@ Every SQL update that changes `state` checks the current state, and the claim to
 
 ### Publishing flow
 
-The cron handler runs every minute with `controller.scheduledTime` as its clock.
+Each workspace's Durable Object alarm runs at the earliest deadline in D1 (a due post, a lease end, an overdue check, a stalled deletion), sweeps and claims for that workspace, and arms the next one; every change that creates a deadline arms it through the live-events RPC it already makes (`apps/worker/src/publisher/due.ts`, `events.ts`). The cron handler is the backstop: it does the same for every workspace with `controller.scheduledTime` as its clock, re-arms the alarms of workspaces with a deadline in the next two hours, and runs maintenance on the hour.
 
 1. Claim. One statement takes up to 25 due rows:
    ```sql

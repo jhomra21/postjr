@@ -8,7 +8,7 @@ Self-hosted and future managed instances run the same Worker, schema and web cli
 
 ## v1 shape
 
-One Cloudflare Worker, on the Free plan, serves the Solid 2 single-page app as static assets, the Better Auth routes, the `/v1` REST API, and the `/mcp` server, all on one origin. The Worker is a plain module; only `infra/alchemy` imports Alchemy. The same Worker exports a cron handler and a queue consumer that publish scheduled posts. Cloudflare D1 holds all data, R2 holds images, and the Images binding resizes them. Alchemy 2 declares these resources for local dev and for deployment.
+One Cloudflare Worker, on the Free plan, serves the Solid 2 single-page app as static assets, the Better Auth routes, the `/v1` REST API, and the `/mcp` server, all on one origin. The Worker is a plain module; only `infra/alchemy` imports Alchemy. The same Worker exports a queue consumer that publishes, and a Durable Object per workspace whose alarm claims each scheduled post at its time; a cron handler is the backstop. Cloudflare D1 holds all data, R2 holds images, and the Images binding resizes them. Alchemy 2 declares these resources for local dev and for deployment.
 
 ```
 browser, curl, MCP client
@@ -20,7 +20,8 @@ browser, curl, MCP client
         |
    D1 (state)    R2 (media)    Images binding
         ^
-   Worker scheduled (every minute): claim due publications, sweep expired leases, re-send overdue checks
+   Workspace alarm (at the earliest deadline in D1): claim due publications, sweep expired leases, re-send overdue checks, fail stalled deletions
+   Worker scheduled (backstop): the same for every workspace, re-arm their alarms, hourly maintenance
         |
    Queue  -->  Worker queue consumer: channels in parallel, each message settled on its own
         |          attempt, provider call, record (published | processing | failed | unconfirmed), reconcile
@@ -45,7 +46,7 @@ A provider package must not import web code. The web app must not import worker 
 
 The rules below hold for every network and every deployment target.
 
-- Publish and Schedule in the composer send one create or update request with a `schedule` object. The Worker validates media, alt text, variants and target limits before writing the post, variants and publication snapshots in one D1 batch. A disconnected request commits all of them or none. After commit, due-now publications are claimed immediately. If the request stops before that claim, the minute cron picks them up.
+- Publish and Schedule in the composer send one create or update request with a `schedule` object. The Worker validates media, alt text, variants and target limits before writing the post, variants and publication snapshots in one D1 batch. A disconnected request commits all of them or none. After commit, due-now publications are claimed immediately. If the request stops before that claim, the workspace alarm or the cron backstop picks them up.
 - The composer supplies a ULID for a new post and `expectedRevision` for an edit. The post stores the last save request's fingerprint and a write token. Inserts and revision-checked updates set the token, and every child write in that batch checks it. Replayed requests return the committed post without creating new publications, even after publication finishes. Changed requests with a reused id or stale revision return 409. A separate schedule or cancel clears the fingerprint.
 - Composer publishing uses `keepalive` for JSON bodies below 60,000 bytes. A network failure retries the captured request up to three times, waiting for `visibilitychange` if the page is hidden. HTTP error responses are not retried. The composer shows "Publishing…" until the request finishes.
 - D1 is the source of truth. The queue only delivers work, and the sweep can rebuild any lost message from D1.

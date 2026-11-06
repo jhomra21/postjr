@@ -314,7 +314,7 @@ const live = () => new Conflict({ message: "This post is still on a network. Del
 
 /**
  * Deletes the posts with their variants and their scheduled, failed,
- * cancelled and network-deleted publications, in one batch. If the cron
+ * cancelled and network-deleted publications, in one batch. If the publisher
  * claims a publication meanwhile, that row still references its post, so the
  * post's delete fails its foreign key and the whole batch rolls back.
  * `onlyRequested` skips posts whose "delete everywhere" was withdrawn by

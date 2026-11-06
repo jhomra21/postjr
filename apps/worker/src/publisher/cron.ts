@@ -1,77 +1,44 @@
-import { LEASE_MS } from "@j-post/domain/publication"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { all, run } from "../db.ts"
-import { env } from "../env.ts"
-import { announce } from "../events.ts"
+import { announce, arm } from "../events.ts"
+import { catchUp, CHECK_GRACE_MS, claimStatement, DELETION_GRACE_MS, send } from "./due.ts"
 import type { Message } from "./messages.ts"
 
-const CLAIM_LIMIT = 25
 const HOUR = 60 * 60 * 1000
-/** A check this overdue lost its queue message; the sweep sends it again. */
-const CHECK_GRACE_MS = 60_000
-/**
- * A deletion still pending after this long lost its message or ran out of
- * busy-channel retries (2.5 minutes in all). It fails so the owner can retry.
- */
-const DELETION_GRACE_MS = 10 * 60_000
-
-const send = (messages: ReadonlyArray<Message>) =>
-  messages.length === 0 ? Effect.void : Effect.promise(() => env.PUBLISH_QUEUE.sendBatch(messages.map((body) => ({ body }))))
+/** Workspaces whose next deadline is this close get their alarm armed by the cron; longer than the cron interval. */
+const REARM_HORIZON_MS = 2 * HOUR
 
 /**
- * Claims due publications and queues one message each. One statement, so two
- * overlapping runs cannot claim the same row. `ids` limits the claim to
- * specific rows, which is how "post now" skips waiting for the next minute.
+ * Claims due publications and queues one message each. `ids` limits the
+ * claim to specific rows, which is how "post now" skips waiting for the
+ * workspace alarm. Announcing them also arms the alarm at their lease.
  */
 export const claim = (now: number, ids?: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const token = ulid()
-    const rows = yield* all<{ id: string; channel_id: string }>(
-      `UPDATE publication SET state = 'claimed', claim_token = ?1, lease_until = ?2, updated_at = ?3
-       WHERE id IN (SELECT id FROM publication WHERE state = 'scheduled' AND due_at <= ?3
-                    ${ids ? "AND id IN (SELECT value FROM json_each(?4))" : ""}
-                    ORDER BY due_at LIMIT ${CLAIM_LIMIT})
-       RETURNING id, channel_id`,
-      token, now + LEASE_MS, now, ...(ids ? [JSON.stringify(ids)] : []),
-    )
+    const { results: rows } = yield* Effect.promise(() => claimStatement(token, now, ids ? { ids } : {}).all<{ id: string; channel_id: string }>())
     yield* send(rows.map((r) => ({ kind: "publish", channelId: r.channel_id, publicationId: r.id, claimToken: token })))
     yield* announce(rows.map((r) => r.id))
   })
 
 /**
- * A claim whose lease ran out never started an attempt, so it goes back to
- * scheduled. A publish whose lease ran out may have reached the provider, so
- * it becomes unconfirmed and is reconciled, never retried blindly. A parked
- * publication whose check is overdue gets its check message again. A stalled
- * deletion fails.
+ * Arms the alarm of every workspace with a deadline before the next cron run,
+ * so a wake-up lost after a commit (a failed announce, an isolate killed
+ * between the two) costs at most one cron interval.
  */
-const sweep = (now: number) =>
+const rearm = (now: number) =>
   Effect.gen(function* () {
-    const released = yield* all<{ id: string }>(
-      "UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, updated_at = ?1 WHERE state = 'claimed' AND lease_until < ?1 RETURNING id",
-      now,
+    const rows = yield* all<{ workspace_id: string; at: number }>(
+      `SELECT workspace_id, MIN(t) AS at FROM (
+         SELECT workspace_id, due_at AS t FROM publication WHERE state = 'scheduled' AND due_at < ?1
+         UNION ALL SELECT workspace_id, lease_until FROM publication WHERE state IN ('claimed', 'publishing')
+         UNION ALL SELECT workspace_id, next_check_at + ?2 FROM publication WHERE state = 'processing'
+         UNION ALL SELECT workspace_id, deletion_requested_at + ?3 FROM publication WHERE deletion = 'pending')
+       GROUP BY workspace_id`,
+      now + REARM_HORIZON_MS, CHECK_GRACE_MS, DELETION_GRACE_MS,
     )
-    const stuck = yield* all<{ id: string; channel_id: string }>(
-      `UPDATE publication SET state = 'unconfirmed', claim_token = NULL, lease_until = NULL, updated_at = ?1,
-         error_message = 'The publisher stopped before recording a result.'
-       WHERE state = 'publishing' AND lease_until < ?1 RETURNING id, channel_id`,
-      now,
-    )
-    const stalled = yield* all<{ id: string }>(
-      `UPDATE publication SET deletion = 'failed', error_code = 'deletion_stalled', error_message = 'Deleting did not finish. Try again.', updated_at = ?1
-       WHERE deletion = 'pending' AND deletion_requested_at < ?2 RETURNING id`,
-      now, now - DELETION_GRACE_MS,
-    )
-    const overdue = yield* all<{ id: string; channel_id: string; check_count: number }>(
-      "SELECT id, channel_id, check_count FROM publication WHERE state = 'processing' AND next_check_at <= ?1 ORDER BY next_check_at LIMIT 50",
-      now - CHECK_GRACE_MS,
-    )
-    yield* send([
-      ...stuck.map((r): Message => ({ kind: "reconcile", channelId: r.channel_id, publicationId: r.id })),
-      ...overdue.map((r): Message => ({ kind: "check", channelId: r.channel_id, publicationId: r.id, checkCount: r.check_count })),
-    ])
-    yield* announce([...released, ...stuck, ...stalled].map((r) => r.id))
+    yield* Effect.forEach(rows, (r) => arm(r.workspace_id, r.at), { concurrency: 10, discard: true })
   })
 
 const maintenance = (now: number) =>
@@ -96,10 +63,16 @@ const maintenance = (now: number) =>
     ])
   })
 
-/** The every-minute Cron Trigger. `now` is the trigger's scheduled time. */
+/**
+ * The Cron Trigger: the backstop behind the workspace alarms. It sweeps and
+ * claims for every workspace, re-arms their alarms, and runs maintenance on
+ * the hour. `now` is the trigger's scheduled time, which e2e runs set to
+ * travel in time.
+ */
 export const tick = (now: number) =>
   Effect.gen(function* () {
-    yield* sweep(now)
-    yield* claim(now)
+    const { changed } = yield* catchUp(now)
+    yield* announce(changed.map((r) => r.id))
+    yield* rearm(now)
     if (new Date(now).getUTCMinutes() === 0) yield* maintenance(now)
   })

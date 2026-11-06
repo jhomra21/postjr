@@ -7,10 +7,13 @@ const root = path.resolve(import.meta.dirname, "../..")
 const optional = (name: string) => Config.String(name).pipe(Config.withDefault(""))
 
 /**
- * One Worker serves the SPA, auth, the API and MCP, runs the cron claim and
- * consumes the publish queue. A Durable Object per workspace pushes
- * publication changes to open browser tabs. Values come from .env or the shell; see
- * .env.example.
+ * One Worker serves the SPA, auth, the API and MCP, and consumes the publish
+ * queue. A Durable Object per workspace pushes publication changes to open
+ * browser tabs and holds the workspace's publish alarm, which claims each post
+ * at its time. The cron is the backstop: it sweeps and claims for every
+ * workspace and re-arms their alarms (every minute for the first deploy of
+ * the alarms; hourly, "0 * * * *", once production shows them on time).
+ * Values come from .env or the shell; see .env.example.
  */
 export default Alchemy.Stack(
   "JPost",

@@ -1,0 +1,167 @@
+import type { Publication } from "@j-post/domain/api"
+import { LEASE_MS } from "@j-post/domain/publication"
+import { Array as Arr, Effect } from "effect"
+import { ulid } from "ulid"
+import { stmt } from "../db.ts"
+import { env } from "../env.ts"
+import type { Message } from "./messages.ts"
+
+/**
+ * What is due and when. Every publication deadline lives in D1; the
+ * workspace's Durable Object alarm wakes at the earliest one (events.ts), and
+ * the cron runs the same work for every workspace as a backstop (cron.ts).
+ */
+
+export const CLAIM_LIMIT = 25
+/** A check this overdue lost its queue message; the sweep sends it again. */
+export const CHECK_GRACE_MS = 60_000
+/**
+ * A deletion still pending after this long lost its message or ran out of
+ * busy-channel retries (2.5 minutes in all). It fails so the owner can retry.
+ */
+export const DELETION_GRACE_MS = 10 * 60_000
+/**
+ * Soonest an alarm re-arms after running: a workspace with more than
+ * CLAIM_LIMIT due rows drains 25 a second, and a deadline that is due right
+ * now (a lease ending this millisecond, or clock skew) cannot spin the alarm.
+ */
+export const MIN_GAP_MS = 1000
+
+/** The columns a changed publication is announced with. */
+export interface ChangedRow {
+  readonly id: string
+  readonly workspace_id: string
+  readonly post_id: string
+  readonly state: Publication["state"]
+  readonly updated_at: number
+}
+
+/** The columns a publication's next deadline is read from. */
+export interface DeadlineRow {
+  readonly state: Publication["state"]
+  readonly due_at: number
+  readonly lease_until: number | null
+  readonly next_check_at: number | null
+  readonly deletion: string | null
+  readonly deletion_requested_at: number | null
+}
+
+const RETURNED = "id, workspace_id, channel_id, post_id, state, updated_at"
+
+/** Queue batches take at most 100 messages. */
+export const send = (messages: ReadonlyArray<Message>) =>
+  Effect.forEach(
+    Arr.chunksOf(messages, 100),
+    (chunk) => Effect.promise(() => env.PUBLISH_QUEUE.sendBatch(chunk.map((body) => ({ body })))),
+    { discard: true },
+  )
+
+/**
+ * Claims due publications, at most CLAIM_LIMIT, in one statement, so two
+ * claimers (an alarm, its retry, the cron, "post now") never claim the same row.
+ */
+export const claimStatement = (token: string, now: number, scope: { readonly ids?: ReadonlyArray<string>; readonly workspaceId?: string }) => {
+  const params: Array<unknown> = [token, now + LEASE_MS, now]
+  const where = [
+    ...(scope.ids ? [`AND id IN (SELECT value FROM json_each(?${params.push(JSON.stringify(scope.ids))}))`] : []),
+    ...(scope.workspaceId ? [`AND workspace_id = ?${params.push(scope.workspaceId)}`] : []),
+  ].join(" ")
+  return stmt(
+    `UPDATE publication SET state = 'claimed', claim_token = ?1, lease_until = ?2, updated_at = ?3
+     WHERE id IN (SELECT id FROM publication WHERE state = 'scheduled' AND due_at <= ?3 ${where} ORDER BY due_at LIMIT ${CLAIM_LIMIT})
+     RETURNING ${RETURNED}`,
+    ...params,
+  )
+}
+
+/**
+ * Recovery, in four statements:
+ * - a claim whose lease ran out never started an attempt, so it goes back to scheduled;
+ * - a publish whose lease ran out may have reached the provider, so it becomes
+ *   unconfirmed and is reconciled, never retried blindly;
+ * - a stalled deletion fails;
+ * - a parked publication whose check is overdue gets its check message again,
+ *   and its next_check_at moves to now so the next sweep waits another grace period.
+ *
+ * Their deadlines are what nextDeadlineStatement and deadlineOf read: change the three together.
+ */
+const sweepStatements = (now: number, workspaceId?: string) => {
+  /** Binds the statement's own parameters, then the workspace as the next one when scoped. */
+  const scoped = (sql: string, ...params: Array<unknown>) =>
+    workspaceId ? stmt(sql.replace("{scope}", `AND workspace_id = ?${params.length + 1}`), ...params, workspaceId) : stmt(sql.replace("{scope}", ""), ...params)
+  return [
+    scoped(
+      `UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, updated_at = ?1
+       WHERE state = 'claimed' AND lease_until < ?1 {scope} RETURNING ${RETURNED}`,
+      now,
+    ),
+    scoped(
+      `UPDATE publication SET state = 'unconfirmed', claim_token = NULL, lease_until = NULL, updated_at = ?1,
+         error_message = 'The publisher stopped before recording a result.'
+       WHERE state = 'publishing' AND lease_until < ?1 {scope} RETURNING ${RETURNED}`,
+      now,
+    ),
+    scoped(
+      `UPDATE publication SET deletion = 'failed', error_code = 'deletion_stalled', error_message = 'Deleting did not finish. Try again.', updated_at = ?1
+       WHERE deletion = 'pending' AND deletion_requested_at < ?2 {scope} RETURNING ${RETURNED}`,
+      now, now - DELETION_GRACE_MS,
+    ),
+    scoped(
+      `UPDATE publication SET next_check_at = ?1
+       WHERE id IN (SELECT id FROM publication WHERE state = 'processing' AND next_check_at <= ?2 {scope} ORDER BY next_check_at LIMIT 50)
+       RETURNING ${RETURNED}, check_count`,
+      now, now - CHECK_GRACE_MS,
+    ),
+  ] as const
+}
+
+/** The workspace's earliest deadline, or null when nothing waits on time. */
+const nextDeadlineStatement = (workspaceId: string) =>
+  stmt(
+    `SELECT MIN(t) AS at FROM (
+       SELECT MIN(due_at) AS t FROM publication WHERE workspace_id = ?1 AND state = 'scheduled'
+       UNION ALL SELECT MIN(lease_until) FROM publication WHERE workspace_id = ?1 AND state IN ('claimed', 'publishing')
+       UNION ALL SELECT MIN(next_check_at) + ?2 FROM publication WHERE workspace_id = ?1 AND state = 'processing'
+       UNION ALL SELECT MIN(deletion_requested_at) + ?3 FROM publication WHERE workspace_id = ?1 AND deletion = 'pending')`,
+    workspaceId, CHECK_GRACE_MS, DELETION_GRACE_MS,
+  )
+
+/** One publication's next deadline, by the same rules as nextDeadlineStatement. */
+export const deadlineOf = (row: DeadlineRow): number | null => {
+  const times = [
+    row.state === "scheduled" ? row.due_at : null,
+    (row.state === "claimed" || row.state === "publishing") ? row.lease_until : null,
+    row.state === "processing" && row.next_check_at !== null ? row.next_check_at + CHECK_GRACE_MS : null,
+    row.deletion === "pending" && row.deletion_requested_at !== null ? row.deletion_requested_at + DELETION_GRACE_MS : null,
+  ].filter((t): t is number => t !== null)
+  return times.length === 0 ? null : Math.min(...times)
+}
+
+/**
+ * Sweeps and claims what is due, for one workspace or for all, in one D1
+ * batch, and queues the work. For one workspace it also returns when to wake
+ * next: now again when the claim hit its limit, so the rest drains.
+ */
+export const catchUp = (now: number, workspaceId?: string) =>
+  Effect.gen(function* () {
+    const token = ulid()
+    const sweep = sweepStatements(now, workspaceId)
+    const results = yield* Effect.promise(() =>
+      env.DB.batch<ChangedRow & { channel_id: string; check_count?: number; at?: number | null }>([
+        ...sweep,
+        claimStatement(token, now, workspaceId ? { workspaceId } : {}),
+        ...(workspaceId ? [nextDeadlineStatement(workspaceId)] : []),
+      ]),
+    )
+    const [released, stuck, stalled, overdue, claimed] = results.map((r) => r.results)
+    yield* send([
+      ...stuck!.map((r): Message => ({ kind: "reconcile", channelId: r.channel_id, publicationId: r.id })),
+      ...overdue!.map((r): Message => ({ kind: "check", channelId: r.channel_id, publicationId: r.id, checkCount: r.check_count! })),
+      ...claimed!.map((r): Message => ({ kind: "publish", channelId: r.channel_id, publicationId: r.id, claimToken: token })),
+    ])
+    const at = workspaceId ? (results[5]?.results[0]?.at ?? null) : null
+    return {
+      changed: [...released!, ...stuck!, ...stalled!, ...claimed!] as ReadonlyArray<ChangedRow>,
+      next: claimed!.length === CLAIM_LIMIT ? now : at,
+    }
+  })

@@ -104,8 +104,8 @@ const toUnconfirmed = (id: string, fromState: string, message: string) =>
 
 /**
  * The provider will finish later. Park the row in `processing`, free the
- * worker, and send a delayed check. The cron sweep re-sends the check if this
- * message is lost.
+ * worker, and send a delayed check. The workspace alarm's sweep re-sends the
+ * check if this message is lost.
  */
 const park = (row: PublicationRow, channelId: string, attemptId: string, w: Wait) =>
   Effect.gen(function* () {

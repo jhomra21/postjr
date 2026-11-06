@@ -3,6 +3,7 @@ import { DurableObject } from "cloudflare:workers"
 import { Effect } from "effect"
 import { all } from "./db.ts"
 import { env } from "./env.ts"
+import { catchUp, type ChangedRow, deadlineOf, type DeadlineRow, MIN_GAP_MS } from "./publisher/due.ts"
 
 /** What the browser hears: one publication changed, or a post was deleted. It refetches; D1 stays the source of truth. */
 export type WorkspaceEvent =
@@ -12,11 +13,18 @@ export type WorkspaceEvent =
 /** Longest an events socket lives before it must reconnect and pass the auth check again. */
 const MAX_SOCKET_AGE_MS = 60 * 60 * 1000
 
+const toEvent = (r: ChangedRow): WorkspaceEvent => ({ type: "publication", publicationId: r.id, postId: r.post_id, state: r.state, at: r.updated_at })
+
 /**
  * One per workspace. Holds the owner's browser tabs as hibernatable
  * WebSockets and forwards each publication change to all of them the moment
  * it is committed. While no event arrives the object hibernates and costs
  * nothing; pings are answered by the runtime without waking it.
+ *
+ * It also holds the workspace's publish alarm, set to the earliest deadline
+ * in D1 (a due post, a lease, an overdue check, a stalled deletion). Every
+ * change that creates a deadline is announced here with it, so the alarm
+ * fires at that moment instead of the publisher polling every minute.
  */
 export class WorkspaceEvents extends DurableObject {
   constructor(ctx: DurableObjectState, env: unknown) {
@@ -37,7 +45,30 @@ export class WorkspaceEvents extends DurableObject {
    * are authorized only when they open, so any older than MAX_SOCKET_AGE_MS
    * are closed instead; the tab reconnects, which checks the session again.
    */
-  async notify(events: ReadonlyArray<WorkspaceEvent>): Promise<void> {
+  async notify(events: ReadonlyArray<WorkspaceEvent>, wakeAt?: number): Promise<void> {
+    if (events.length > 0) this.#send(events)
+    if (wakeAt !== undefined) await this.#wakeBy(wakeAt)
+  }
+
+  /**
+   * Claims and recovers what is due in this workspace, tells its tabs, and
+   * arms the next deadline. A throw is retried by the runtime (6 times from
+   * 2 s); after that the cron's sweep covers it.
+   */
+  override async alarm(): Promise<void> {
+    const workspaceId = this.ctx.id.name
+    if (!workspaceId) return console.error("workspace alarm without a name")
+    const { changed, next } = await Effect.runPromise(catchUp(Date.now(), workspaceId))
+    await this.notify(changed.map(toEvent), next === null ? undefined : Math.max(next, Date.now() + MIN_GAP_MS))
+  }
+
+  /** Moves the alarm earlier, never later: a later deadline means an earlier one still waits. */
+  async #wakeBy(at: number): Promise<void> {
+    const current = await this.ctx.storage.getAlarm()
+    if (current === null || at < current) await this.ctx.storage.setAlarm(at)
+  }
+
+  #send(events: ReadonlyArray<WorkspaceEvent>): void {
     const data = JSON.stringify(events)
     const now = Date.now()
     for (const socket of this.ctx.getWebSockets()) {
@@ -57,31 +88,38 @@ export class WorkspaceEvents extends DurableObject {
 }
 
 /**
- * Sends events to one workspace's open tabs. It never fails its caller: a lost
- * event costs one stale view until the next reconnect, never wrong state.
+ * Sends events to one workspace's open tabs and arms its alarm. It never
+ * fails its caller: a lost event costs one stale view until the next
+ * reconnect, and a lost wake-up at most one cron interval, never wrong state.
  */
-const notify = (workspaceId: string, events: ReadonlyArray<WorkspaceEvent>) =>
-  Effect.tryPromise(() => env.EVENTS.getByName(workspaceId).notify(events)).pipe(
+const notify = (workspaceId: string, events: ReadonlyArray<WorkspaceEvent>, wakeAt?: number) =>
+  Effect.tryPromise(() => env.EVENTS.getByName(workspaceId).notify(events, wakeAt)).pipe(
     Effect.timeout("2 seconds"),
     Effect.catchCause((cause) => Effect.sync(() => console.warn("announce failed", cause))),
   )
 
-/** Tells open tabs that these publications changed. Call it after the change is committed. */
+/** Tells open tabs that these publications changed, and arms the alarm at their next deadline. Call it after the change is committed. */
 export const announce = (publicationIds: ReadonlyArray<string>) =>
   publicationIds.length === 0
     ? Effect.void
     : Effect.gen(function* () {
-        const rows = yield* all<{ id: string; workspace_id: string; post_id: string; state: Publication["state"]; updated_at: number }>(
-          "SELECT id, workspace_id, post_id, state, updated_at FROM publication WHERE id IN (SELECT value FROM json_each(?1))",
+        const rows = yield* all<ChangedRow & DeadlineRow>(
+          `SELECT id, workspace_id, post_id, state, updated_at, due_at, lease_until, next_check_at, deletion, deletion_requested_at
+           FROM publication WHERE id IN (SELECT value FROM json_each(?1))`,
           JSON.stringify([...new Set(publicationIds)]),
         )
         yield* Effect.forEach(
           Map.groupBy(rows, (r) => r.workspace_id),
-          ([workspaceId, items]) =>
-            notify(workspaceId, items.map((r) => ({ type: "publication" as const, publicationId: r.id, postId: r.post_id, state: r.state, at: r.updated_at }))),
+          ([workspaceId, items]) => {
+            const deadlines = items.map(deadlineOf).filter((t) => t !== null)
+            return notify(workspaceId, items.map(toEvent), deadlines.length > 0 ? Math.min(...deadlines) : undefined)
+          },
           { concurrency: "unbounded", discard: true },
         )
       }).pipe(Effect.catchCause((cause) => Effect.sync(() => console.warn("announce failed", cause))))
+
+/** Arms a workspace's alarm without telling its tabs anything. */
+export const arm = (workspaceId: string, at: number) => notify(workspaceId, [], at)
 
 /** Tells open tabs that these posts were deleted. Their rows are gone, so the caller names them. */
 export const announceRemoved = (workspaceId: string, postIds: ReadonlyArray<string>) =>

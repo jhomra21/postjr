@@ -9,7 +9,7 @@ Status: first version in progress, with a private workspace per account. Bluesky
 ## Stack
 
 - Solid 2 single-page app (release candidate), served as static assets by the Worker.
-- One Cloudflare Worker for the API, Better Auth, the MCP server, the cron scheduler and the queue consumer.
+- One Cloudflare Worker for the API, Better Auth, the MCP server, the publish scheduler (a Durable Object alarm per workspace, with a cron backstop) and the queue consumer.
 - Effect 4 for the API and typed errors; Cloudflare D1, R2, Queues and Images.
 - Alchemy 2 (beta) declares the resources and runs them locally with `alchemy dev`.
 - Bun for packages and scripts; Playwright for end-to-end tests.

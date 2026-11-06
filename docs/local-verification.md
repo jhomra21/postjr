@@ -286,7 +286,7 @@ Alchemy keeps deployment state in `infra/alchemy/.alchemy/state`. It is gitignor
 
 Repeat 3.1 to 3.4 against `APP_URL`, connecting the channels again. Production has its own database, so Mastodon registers a new app for the production callback. Then check what only the deployed instance does:
 
-1. **The cron publishes on its own.** Schedule a post 3 minutes ahead, close the tab, and confirm it publishes within a minute of its time. A new Cron Trigger can take a few minutes to start after the first deploy.
+1. **The alarm publishes on its own.** Schedule a post 3 minutes ahead, close the tab, and confirm it publishes within a few seconds of its time (Workers Logs show the `WorkspaceEvents` alarm). Record the alarm's CPU time. Once this holds, switch the cron to `0 * * * *`.
 2. **Live updates over `wss://`.** Keep the Queue page open while a post publishes and confirm it updates without a reload.
 3. **MCP against production.** Add it with `claude mcp add --transport http jpost <APP_URL>/mcp --header "Authorization: Bearer jp_..."`.
 
