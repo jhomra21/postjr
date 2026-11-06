@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web"
 import { createMemo, For, Loading, Show } from "solid-js"
 import { getChannels } from "./api.ts"
 import { useLiveEvents } from "./events.ts"
+import { legalPage } from "./pages/Legal.tsx"
 import { resetLink, SignIn } from "./pages/SignIn.tsx"
 import { authClient, useSession } from "./session.ts"
 
@@ -63,6 +64,9 @@ const SignedIn = (props: { children?: JSX.Element }) => {
 }
 
 export const App = (props: { children?: JSX.Element }) => {
+  // Public pages need no session, so they never wait for one.
+  const Legal = legalPage(location.pathname)
+  if (Legal) return <Legal />
   const session = useSession()
   // Passkey attempts refetch even a signed-out session. Keep the form and its
   // errors mounted after the initial load instead of resetting them on refetch.

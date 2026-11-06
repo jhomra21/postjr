@@ -150,6 +150,9 @@ export const SignIn = () => {
       <button class="mt-4 text-sm text-stone-600 underline" type="button" disabled={busy()} onClick={() => switchTo(mode() === "sign-in" ? "sign-up" : "sign-in")}>
         {mode() === "sign-in" ? "No account yet? Create one" : mode() === "sign-up" ? "Already have an account? Sign in" : "Back to sign in"}
       </button>
+      <p class="mt-8 text-xs text-stone-500">
+        <a class="underline" href="/privacy">Privacy</a> · <a class="underline" href="/terms">Terms</a> · <a class="underline" href="/data-deletion">Deleting your data</a>
+      </p>
     </main>
   )
 }

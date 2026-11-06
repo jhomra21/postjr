@@ -3,6 +3,7 @@
  * - the browser submits a raw password, loses its busy state, or cannot sign in
  * - raw API passwords are stored or accepted, or missing accounts get a different error
  * - a wrong derived password authenticates, or D1 holds raw passwords or derived keys
+ * - the privacy, terms and data-deletion pages the networks' developer apps link to need a sign-in
  */
 import { expect, test } from "@playwright/test"
 import { execFileSync } from "node:child_process"
@@ -78,5 +79,20 @@ test("a failed social sign-in returns to the sign-in screen with its reason", as
   await expect(page.getByRole("alert")).toHaveText("Sign-in did not finish (state_mismatch). Try again.")
   await expect(page).toHaveURL(`${baseURL}/`)
   await page.screenshot({ path: test.info().outputPath("oauth-error.png") })
+  await context.close()
+})
+
+test("the privacy, terms and data-deletion pages open without signing in", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT })
+  const page = await context.newPage()
+  for (const [path, heading] of [["/privacy", "Privacy"], ["/terms", "Terms"], ["/data-deletion", "Deleting your data"]] as const) {
+    await page.goto(path)
+    await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toHaveCount(0)
+  }
+  await page.screenshot({ path: test.info().outputPath("data-deletion.png"), fullPage: true })
+  await page.goto("/")
+  await page.getByRole("link", { name: "Privacy" }).click()
+  await expect(page).toHaveURL(`${baseURL}/privacy`)
   await context.close()
 })
