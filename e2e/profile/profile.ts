@@ -325,7 +325,7 @@ const analyse = (profile: { nodes: Array<Node>; samples: Array<number>; timeDelt
     let file = "", group: string
     if (cf.url === "" || cf.functionName === "(program)" || cf.functionName === "(garbage collector)") group = cf.functionName === "(program)" || cf.functionName === "(garbage collector)" ? "runtime (program, gc)" : "Web APIs and native"
     else if (/^(cloudflare-internal|cloudflare|workerd):/.test(cf.url)) group = "Web APIs and native"
-    else if (/index\.js$/.test(cf.url)) { file = whereIs(cf.lineNumber); group = sourceGroup(file) }
+    else if (cf.url.endsWith("index.js")) { file = whereIs(cf.lineNumber); group = sourceGroup(file) }
     else group = "other"
     const short = file.replace(/^.*node_modules\/(?:\.bun\/[^/]+\/node_modules\/)?/, "")
     const key = `${cf.functionName || "(anonymous)"}  ${short || cf.url || "native"}`
