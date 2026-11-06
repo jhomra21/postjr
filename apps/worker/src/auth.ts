@@ -1,8 +1,10 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth"
-import { APIError, createAuthMiddleware } from "better-auth/api"
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { passkey } from "@better-auth/passkey"
 import { isPasswordKey } from "@j-post/domain/password"
+import { Effect } from "effect"
 import { ulid } from "ulid"
+import { deleteAccount } from "./accounts.ts"
 import type { Env } from "./env.ts"
 import { invalidPasswordKey, passwordHasher } from "./password.ts"
 
@@ -14,6 +16,13 @@ const socialProviders = (env: Secrets): BetterAuthOptions["socialProviders"] => 
   ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } } : {}),
 })
 
+/**
+ * Deleting an account without the password needs a session this recent: a
+ * passkey or a GitHub or Google sign-in made just before. Better Auth's own
+ * default freshness is a day.
+ */
+const DELETE_FRESH_MS = 10 * 60 * 1000
+
 /** Options shared by the Worker and the schema generator (auth.cli.ts). */
 export const authOptions = (env: Secrets) =>
   ({
@@ -23,6 +32,17 @@ export const authOptions = (env: Secrets) =>
     plugins: [passkey({ rpID: new URL(env.APP_URL).hostname, rpName: "J-Post", origin: env.APP_URL })],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/delete-user") {
+          if (typeof ctx.body?.password === "string") {
+            if (!isPasswordKey(ctx.body.password)) throw invalidPasswordKey()
+            return
+          }
+          const session = await getSessionFromCtx(ctx)
+          if (session && Date.now() - new Date(session.session.createdAt).getTime() > DELETE_FRESH_MS) {
+            throw new APIError("FORBIDDEN", { code: "SIGN_IN_AGAIN", message: "Confirm with your password, or sign in again, then delete within 10 minutes." })
+          }
+          return
+        }
         if (ctx.path !== "/sign-up/email" && ctx.path !== "/sign-in/email") return
         if (typeof ctx.body?.password === "string" && isPasswordKey(ctx.body.password)) return
         // Missing accounts take the hash path too. Reject malformed sign-ins before
@@ -52,6 +72,7 @@ export const makeAuth = (env: Env) =>
   betterAuth({
     ...authOptions(env),
     database: env.DB,
+    user: { deleteUser: { enabled: true, beforeDelete: (user) => Effect.runPromise(deleteAccount(user.id)) } },
     databaseHooks: {
       user: {
         create: {

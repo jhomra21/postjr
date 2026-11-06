@@ -1,6 +1,7 @@
 import { derivePasswordKey } from "@j-post/domain/password"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, getApiKeys, getMe } from "../api.ts"
+import { DeleteAccount } from "../components/DeleteAccount.tsx"
 import { formatDateTime } from "../format.ts"
 import { authClient } from "../session.ts"
 
@@ -116,8 +117,8 @@ const PasswordChange = (props: { email: string }) => {
 export const Settings = () => {
   const me = createMemo(() => getMe())
   const keys = createMemo(() => getApiKeys())
-  /** Accounts that only use GitHub, Google or passkeys have no password to change. */
-  const hasPassword = createMemo(async () => ((await authClient.listAccounts()).data ?? []).some((a) => a.providerId === "credential"))
+  /** How this account signs in: "credential" (a password), "github", "google". Passkey-only accounts have none of them. */
+  const providers = createMemo(async () => new Set(((await authClient.listAccounts()).data ?? []).map((a) => a.providerId)))
   const [created, setCreated] = createSignal<string | null>(null)
   const [error, setError] = createSignal<string | null>(null)
 
@@ -129,7 +130,7 @@ export const Settings = () => {
         <p>{me().name} · {me().email}</p>
       </section>
 
-      <Show when={hasPassword()}>
+      <Show when={providers().has("credential")}>
         <PasswordChange email={me().email} />
       </Show>
 
@@ -182,6 +183,8 @@ export const Settings = () => {
           </For>
         </ul>
       </section>
+
+      <DeleteAccount email={me().email} providers={providers()} />
     </div>
   )
 }

@@ -1,0 +1,64 @@
+import { Effect } from "effect"
+import { all, batch, stmt } from "./db.ts"
+import { env } from "./env.ts"
+
+/**
+ * Removes an account and everything its workspaces hold, in one atomic D1
+ * batch: publications and their attempts, posts and variants, media rows,
+ * channels with their encrypted credentials, API keys, OAuth states, the
+ * workspace, and the Better Auth user, whose sessions, accounts and passkeys
+ * cascade with it. Better Auth's own delete runs after this and finds nothing
+ * left. Workspaces have a single owner today (shared teams are not built).
+ *
+ * Published posts stay on the networks: their credentials go with the
+ * channels, so the composer offers deleting them first.
+ *
+ * R2 objects go after the batch commits. A failure there leaves unreachable
+ * files, never rows that point at missing ones.
+ */
+export const deleteAccount = (userId: string) =>
+  Effect.gen(function* () {
+    const workspaces = (yield* all<{ workspace_id: string }>(
+      "SELECT workspace_id FROM workspace_member WHERE user_id = ?1 AND role = 'owner'",
+      userId,
+    )).map((w) => w.workspace_id)
+    const ids = JSON.stringify(workspaces)
+    const inWorkspaces = "IN (SELECT value FROM json_each(?1))"
+    const assets = yield* all<{ id: string; r2_key: string }>(`SELECT id, r2_key FROM media_asset WHERE workspace_id ${inWorkspaces}`, ids)
+    yield* batch([
+      stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE workspace_id ${inWorkspaces})`, ids),
+      stmt(`DELETE FROM publication WHERE workspace_id ${inWorkspaces}`, ids),
+      stmt(`DELETE FROM post_variant WHERE post_id IN (SELECT id FROM post WHERE workspace_id ${inWorkspaces})`, ids),
+      stmt(`DELETE FROM post WHERE workspace_id ${inWorkspaces}`, ids),
+      stmt(`DELETE FROM media_asset WHERE workspace_id ${inWorkspaces}`, ids),
+      stmt(`DELETE FROM oauth_state WHERE workspace_id ${inWorkspaces}`, ids),
+      stmt(`DELETE FROM api_key WHERE workspace_id ${inWorkspaces}`, ids),
+      stmt(`DELETE FROM channel WHERE workspace_id ${inWorkspaces}`, ids),
+      stmt(`DELETE FROM workspace_member WHERE user_id = ?2 OR workspace_id ${inWorkspaces}`, ids, userId),
+      stmt(`DELETE FROM workspace WHERE id ${inWorkspaces}`, ids),
+      stmt(`DELETE FROM "user" WHERE id = ?1`, userId),
+    ])
+    yield* removeFiles(workspaces, assets).pipe(
+      Effect.catchCause((cause) => Effect.sync(() => console.error("deleting an account's media files failed", cause))),
+    )
+  })
+
+/**
+ * Every upload lives under originals/<workspace>/; images stored before
+ * migration 0006 may also have renditions/<asset>/ copies.
+ */
+const removeFiles = (workspaces: ReadonlyArray<string>, assets: ReadonlyArray<{ id: string; r2_key: string }>) =>
+  Effect.forEach(
+    [...workspaces.map((w) => `originals/${w}/`), ...assets.map((a) => `renditions/${a.id}/`)],
+    (prefix) => Effect.promise(() => removePrefix(prefix)),
+    { concurrency: 4, discard: true },
+  )
+
+const removePrefix = async (prefix: string) => {
+  let cursor: string | undefined
+  do {
+    const page = await env.MEDIA.list({ prefix, ...(cursor ? { cursor } : {}) })
+    if (page.objects.length > 0) await env.MEDIA.delete(page.objects.map((o) => o.key))
+    cursor = page.truncated ? page.cursor : undefined
+  } while (cursor)
+}
