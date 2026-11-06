@@ -7,6 +7,10 @@
  * - the old password, or a session signed in elsewhere, still works after a reset
  * - a reset link works a second time
  * - sign-up sends no verification link, or the link does not verify the address
+ * - a verification link verifies when opened by a mail scanner or by anyone not signed in to its account, which
+ *   would let an account someone else signed up with your address absorb your GitHub or Google sign-in
+ * - resetting an account someone else signed up with your address leaves them a passkey or API key to get back in
+ * - a reset link opened in a browser signed in to some account shows nothing
  */
 import { expect, test, type APIRequestContext } from "@playwright/test"
 import { OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
@@ -37,7 +41,7 @@ const signUp = async (playwright: { request: { newContext: (o: object) => Promis
   return { email, password, api }
 }
 
-test("a forgotten password is reset from an emailed link, once, and signs out everything else", async ({ browser, playwright, baseURL, request }) => {
+test("a forgotten password is reset from an emailed link, once, and signs out everything else", async ({ browser, page: signedIn, playwright, baseURL, request }) => {
   const account = await signUp(playwright, baseURL!, "192.0.2.71")
   const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.72" } })
   const page = await context.newPage()
@@ -51,6 +55,9 @@ test("a forgotten password is reset from an emailed link, once, and signs out ev
   expect(link.origin).toBe(new URL(baseURL!).origin)
   expect(link.pathname).toBe("/reset-password")
   expect(link.searchParams.get("email")).toBe(account.email)
+  // The owner's tab is signed in to another account; the link still shows its form there.
+  await signedIn.goto(link.pathname + link.search)
+  await expect(signedIn.getByText(`For ${account.email}`)).toBeVisible()
   await page.goto(link.pathname + link.search)
   await expect(page.getByText(`For ${account.email}`)).toBeVisible()
   await page.getByLabel("New password").fill("the password after the reset")
@@ -111,7 +118,7 @@ test("sign-up emails a verification link, and Settings can send another", async 
   await page.getByRole("link", { name: "Settings" }).click()
   await expect(page.getByText("This address is not verified.")).toBeVisible()
   await page.getByRole("button", { name: "Send a verification link" }).click()
-  await expect(page.getByRole("status").filter({ hasText: "Sent. Open the link in the email." })).toBeVisible()
+  await expect(page.getByRole("status").filter({ hasText: "Sent. Open the link in this browser within the hour." })).toBeVisible()
   const second = await linkFrom(request, account.email, /verify/i, 1)
   expect(second.searchParams.get("callbackURL")).toBe("/settings")
 
@@ -122,4 +129,38 @@ test("sign-up emails a verification link, and Settings can send another", async 
   expect(first.searchParams.get("token")).toBeTruthy()
   await context.close()
   await account.api.dispose()
+})
+
+test("a verification link verifies only for whoever is signed in to its account", async ({ playwright, baseURL, request }) => {
+  const account = await signUp(playwright, baseURL!, "192.0.2.78")
+  const link = await linkFrom(request, account.email, /verify/i)
+  const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+  // A mail scanner, and the owner's own signed-in session for a different account.
+  for (const visitor of [anonymous, request]) {
+    const response = await visitor.get(link.pathname + link.search, { maxRedirects: 0 })
+    expect(response.status()).toBe(302)
+    expect(response.headers().location).toBe("/settings?error=SIGN_IN_TO_VERIFY")
+  }
+  const verified = async () => ((await (await account.api.get("/v1/me")).json()) as { emailVerified: boolean }).emailVerified
+  expect(await verified()).toBe(false)
+  expect((await account.api.get(link.pathname + link.search, { maxRedirects: 0 })).status()).toBe(302)
+  expect(await verified()).toBe(true)
+  for (const c of [account.api, anonymous]) await c.dispose()
+})
+
+test("resetting an account someone else signed up with your address shuts them out", async ({ playwright, baseURL, request }) => {
+  const squatter = await signUp(playwright, baseURL!, "192.0.2.79")
+  const key = ((await (await squatter.api.post("/v1/api-keys", { data: { name: "left behind" } })).json()) as { key: string }).key
+  const owner = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.80" } })
+  expect((await owner.post("/api/auth/request-password-reset", { data: { email: squatter.email } })).ok()).toBe(true)
+  const link = await linkFrom(request, squatter.email, /password/i)
+  const newKey = (await passwordAccount({ ...OWNER, email: squatter.email, password: "the inbox owner's password" }, baseURL!)).password
+  expect((await owner.post("/api/auth/reset-password", { data: { newPassword: newKey, token: link.searchParams.get("token") } })).ok()).toBe(true)
+
+  expect((await squatter.api.get("/v1/me")).status()).toBe(401)
+  const byKey = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { authorization: `Bearer ${key}` } })
+  expect((await byKey.get("/v1/posts")).status()).toBe(401)
+  expect((await owner.post("/api/auth/sign-in/email", { data: { email: squatter.email, password: newKey } })).status()).toBe(200)
+  expect(((await (await owner.get("/v1/me")).json()) as { emailVerified: boolean }).emailVerified).toBe(true)
+  for (const c of [squatter.api, owner, byKey]) await c.dispose()
 })

@@ -15,3 +15,19 @@ export const useSession = () => {
   onCleanup(authClient.useSession.subscribe((value) => setSession(() => value)))
   return session
 }
+
+/** Codes that auth links (OAuth, email verification) send back as ?error=, in words. */
+export const LINK_ERRORS: Record<string, string> = {
+  SIGN_IN_TO_VERIFY: "Open the verification link in a browser where you are signed in to the account it was sent for.",
+  TOKEN_EXPIRED: "That verification link has expired. Send another from Settings.",
+  INVALID_TOKEN: "That verification link is not valid. Send another from Settings.",
+}
+
+/** Reads ?error= once and drops it from the address bar, so a reload does not show it again. */
+export const takeLinkError = () => {
+  const params = new URLSearchParams(location.search)
+  const code = params.get("error")
+  if (!code) return null
+  history.replaceState(null, "", location.pathname)
+  return LINK_ERRORS[code] ?? params.get("error_description") ?? `Sign-in did not finish (${code}). Try again.`
+}

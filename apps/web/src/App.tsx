@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web"
 import { createMemo, For, Loading, Show } from "solid-js"
 import { getChannels } from "./api.ts"
 import { useLiveEvents } from "./events.ts"
-import { SignIn } from "./pages/SignIn.tsx"
+import { resetLink, SignIn } from "./pages/SignIn.tsx"
 import { authClient, useSession } from "./session.ts"
 
 const NAV = [
@@ -69,7 +69,8 @@ export const App = (props: { children?: JSX.Element }) => {
   const ready = createMemo((loaded = false) => loaded || !session().isPending)
   return (
     <Show when={ready()} fallback={<p class="p-8 text-sm text-stone-500">Loading…</p>}>
-      <Show when={session().data} fallback={<Loading><SignIn /></Loading>}>
+      {/* A reset link works even in a browser signed in to some account; the reset signs every session out. */}
+      <Show when={session().data && !resetLink()} fallback={<Loading><SignIn /></Loading>}>
         <SignedIn>{props.children}</SignedIn>
       </Show>
     </Show>

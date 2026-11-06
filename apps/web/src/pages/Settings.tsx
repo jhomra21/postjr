@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, getApiKeys, getHealth, getMe } from "../api.ts"
 import { DeleteAccount } from "../components/DeleteAccount.tsx"
 import { formatDateTime } from "../format.ts"
-import { authClient } from "../session.ts"
+import { authClient, takeLinkError } from "../session.ts"
 import { field } from "../form.ts"
 
 const Passkeys = () => {
@@ -81,7 +81,7 @@ const VerifyEmail = (props: { email: string }) => {
       <Show when={state() === "sent"} fallback={
         <button class="btn-secondary" type="button" disabled={state() === "sending"} onClick={send}>Send a verification link</button>
       }>
-        <span role="status">Sent. Open the link in the email.</span>
+        <span role="status">Sent. Open the link in this browser within the hour.</span>
       </Show>
       <Show when={error()}>{(m) => <span class="text-red-700" role="alert">{m()}</span>}</Show>
     </div>
@@ -144,6 +144,8 @@ const PasswordChange = (props: { email: string }) => {
 export const Settings = () => {
   const me = createMemo(() => getMe())
   const health = createMemo(() => getHealth())
+  /** An email verification link lands here; Better Auth reports a failure as ?error=. */
+  const linkError = takeLinkError()
   const keys = createMemo(() => getApiKeys())
   /** How this account signs in: "credential" (a password), "github", "google". Passkey-only accounts have none of them. */
   const providers = createMemo(async () => new Set(((await authClient.listAccounts()).data ?? []).map((a) => a.providerId)))
@@ -159,6 +161,7 @@ export const Settings = () => {
         <Show when={!me().emailVerified && health().mail}>
           <VerifyEmail email={me().email} />
         </Show>
+        <Show when={linkError}>{(message) => <p class="text-red-700" role="alert">{message()}</p>}</Show>
       </section>
 
       <Show when={providers().has("credential")}>

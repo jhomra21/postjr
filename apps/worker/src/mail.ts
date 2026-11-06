@@ -50,12 +50,17 @@ export const resetMail = (to: string, token: string): Mail => ({
   ].join("\n\n"),
 })
 
-export const verifyMail = (to: string, url: string): Mail => ({
-  to,
-  subject: "Verify your email for J-Post",
-  text: [
-    "Open this link to verify the address of your J-Post account:",
-    url,
-    "A verified address lets you sign in with GitHub or Google under the same email. If you did not create the account, ignore this email.",
-  ].join("\n\n"),
-})
+/** Results land on Settings, which shows them; the link only works while signed in to the account. */
+export const verifyMail = (to: string, url: string): Mail => {
+  const link = new URL(url)
+  link.searchParams.set("callbackURL", "/settings")
+  return {
+    to,
+    subject: "Verify your email for J-Post",
+    text: [
+      "Open this link, in a browser where you are signed in to J-Post, to verify the address of your account. It works for an hour:",
+      link.href,
+      "A verified address lets you sign in with GitHub or Google under the same email. If you did not create the account, ignore this email.",
+    ].join("\n\n"),
+  }
+}

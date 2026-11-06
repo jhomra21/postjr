@@ -1,23 +1,15 @@
 import { createMemo, createSignal, Show } from "solid-js"
 import { derivePasswordKey } from "@j-post/domain/password"
 import { getHealth } from "../api.ts"
-import { authClient } from "../session.ts"
+import { authClient, takeLinkError } from "../session.ts"
 import { field } from "../form.ts"
 
-/** A failed OAuth sign-in returns here as ?error=…; show it once and drop it from the address bar. */
-const oauthError = () => {
-  const params = new URLSearchParams(location.search)
-  const code = params.get("error")
-  if (!code) return null
-  history.replaceState(null, "", location.pathname)
-  return params.get("error_description") ?? `Sign-in did not finish (${code}). Try again.`
-}
 
 /**
  * The emailed reset link: /reset-password?token=…&email=…. The email is part
  * of the password key's salt, so the new key is derived for that address.
  */
-const resetLink = () => {
+export const resetLink = () => {
   if (location.pathname !== "/reset-password") return null
   const params = new URLSearchParams(location.search)
   const token = params.get("token")
@@ -39,11 +31,13 @@ export const SignIn = () => {
   const health = createMemo(() => getHealth())
   const reset = resetLink()
   const [mode, setMode] = createSignal<Mode>(reset ? "reset" : "sign-in")
-  const [error, setError] = createSignal<string | null>(oauthError())
+  const [error, setError] = createSignal<string | null>(takeLinkError())
   const [notice, setNotice] = createSignal<string | null>(null)
   const [busy, setBusy] = createSignal(false)
 
   const switchTo = (next: Mode) => {
+    // Leaving the reset page reloads at /, so signing in lands on a real route.
+    if (mode() === "reset") return location.assign("/")
     setError(null)
     setNotice(null)
     setMode(next)

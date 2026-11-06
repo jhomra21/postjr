@@ -5,7 +5,7 @@ import { isPasswordKey } from "@j-post/domain/password"
 import { waitUntil } from "cloudflare:workers"
 import { Effect } from "effect"
 import { ulid } from "ulid"
-import { deleteAccount } from "./accounts.ts"
+import { adoptAccount, deleteAccount } from "./accounts.ts"
 import type { Env } from "./env.ts"
 import { mailEnabled, resetMail, sendMail, verifyMail } from "./mail.ts"
 import { invalidPasswordKey, passwordHasher } from "./password.ts"
@@ -25,6 +25,17 @@ const socialProviders = (env: Secrets): BetterAuthOptions["socialProviders"] => 
  */
 const DELETE_FRESH_MS = 10 * 60 * 1000
 
+/** The address a verification token is for, read without checking it; Better Auth checks it next. */
+const tokenEmail = (token: unknown) => {
+  if (typeof token !== "string") return null
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1]!.replaceAll("-", "+").replaceAll("_", "/"))) as { email?: unknown }
+    return typeof payload.email === "string" ? payload.email.toLowerCase() : null
+  } catch {
+    return null
+  }
+}
+
 /** Options shared by the Worker and the schema generator (auth.cli.ts). */
 export const authOptions = (env: Secrets) =>
   ({
@@ -34,6 +45,18 @@ export const authOptions = (env: Secrets) =>
     plugins: [passkey({ rpID: new URL(env.APP_URL).hostname, rpName: "J-Post", origin: env.APP_URL })],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // Anyone can sign up with someone else's address. A verification link
+        // therefore only verifies for whoever is signed in to its account: a
+        // mail scanner, or the address's owner clicking a link for an account
+        // someone else made, must not verify it and open it to GitHub or
+        // Google sign-ins with that address.
+        if (ctx.path === "/verify-email") {
+          const email = tokenEmail(ctx.query?.token)
+          if (email === null) return
+          const session = await getSessionFromCtx(ctx)
+          if (session?.user.email.toLowerCase() !== email) throw ctx.redirect("/settings?error=SIGN_IN_TO_VERIFY")
+          return
+        }
         if (ctx.path === "/delete-user") {
           if (typeof ctx.body?.password === "string") {
             if (!isPasswordKey(ctx.body.password)) throw invalidPasswordKey()
@@ -57,8 +80,9 @@ export const authOptions = (env: Secrets) =>
     },
     socialProviders: socialProviders(env),
     // Keep Better Auth's local-email verification requirement to prevent
-    // pre-hijacking through password sign-up. J-Post sends no mail, so password
-    // accounts stay unverified and cannot auto-link; verified social accounts can.
+    // pre-hijacking through password sign-up: a password account links to a
+    // GitHub or Google sign-in with its email only once it is verified, which
+    // needs mail and a signed-in click (above). Without mail it never links.
     account: { accountLinking: { enabled: true, trustedProviders: ["github", "google"] } },
     // /delete-user checks a password, so it gets the sign-in limit, not the default 100 per 10 seconds.
     rateLimit: { enabled: true, storage: "database", customRules: { "/delete-user": { window: 10, max: 3 } } },
@@ -73,7 +97,8 @@ export const authOptions = (env: Secrets) =>
 /**
  * Password reset and verification mail, when the instance can send it. A
  * reset signs out every session, and the reset page derives the new key in
- * the browser like every other password.
+ * the browser like every other password. Resetting an unverified account
+ * proves the inbox and takes the account over from whoever signed it up.
  */
 const mailOptions = (options: ReturnType<typeof authOptions>) =>
   mailEnabled()
@@ -81,6 +106,8 @@ const mailOptions = (options: ReturnType<typeof authOptions>) =>
         emailAndPassword: {
           ...options.emailAndPassword,
           revokeSessionsOnPasswordReset: true,
+          // Better Auth passes the user as it was before the reset.
+          onPasswordReset: ({ user }: { user: { id: string; emailVerified: boolean } }) => (user.emailVerified ? Promise.resolve() : Effect.runPromise(adoptAccount(user.id))),
           sendResetPassword: ({ user, token }: { user: { email: string }; token: string }) => Effect.runPromise(sendMail(resetMail(user.email, token))),
         },
         emailVerification: {
