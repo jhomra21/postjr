@@ -17,8 +17,15 @@ export interface Profile {
   readonly avatarUrl: string | null
 }
 
+/**
+ * An image, read on demand. Networks J-Post uploads to (Bluesky, Mastodon)
+ * read the bytes, with location stripped; networks that fetch media
+ * themselves (Threads, Instagram, TikTok) take `publicUrl`, an expiring link
+ * that must never be stored or logged.
+ */
 export interface Image {
-  readonly data: Uint8Array<ArrayBuffer>
+  readonly read: Effect.Effect<Uint8Array<ArrayBuffer>>
+  readonly publicUrl: Effect.Effect<string>
   readonly mime: string
   readonly alt: string
   readonly width: number
@@ -39,6 +46,8 @@ export interface Video {
   readonly durationMs: number
   readonly bytes: number
   readonly open: Effect.Effect<ReadableStream<Uint8Array>>
+  /** An expiring link to the file, for networks that fetch it themselves. Never store or log it. */
+  readonly publicUrl: Effect.Effect<string>
 }
 
 export interface PublishInput {

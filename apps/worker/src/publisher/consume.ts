@@ -6,7 +6,7 @@ import { adapterFor, channelById, type ChannelRow, checkWithFreshCredentials, fr
 import { batch, first, run, stmt } from "../db.ts"
 import { env } from "../env.ts"
 import { announce, armBefore } from "../events.ts"
-import { hasObject, loadImages, videoOf } from "../media.ts"
+import { hasObject, imagesOf, videoOf } from "../media.ts"
 import { finishRequestedDelete } from "../posts.ts"
 import { PUBLICATION_SELECT, type PublicationRow, type Snapshot } from "../publications.ts"
 import { withChannelLease } from "./lease.ts"
@@ -188,7 +188,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
     }
     const adapter = adapterFor(channel.network)
     const snapshot = JSON.parse(row.snapshot_json) as Snapshot
-    const images = yield* loadImages(snapshot.images)
+    const images = yield* imagesOf(snapshot.images)
     if (images === null || (snapshot.video && !(yield* hasObject(snapshot.video.key)))) {
       const message = "An attached file is missing from storage. Attach it again and schedule a new post."
       yield* batch([finishAttempt(attemptId, "rejected", { code: "media_missing" }), failPublication(row.id, "publishing", "media_missing", message)])

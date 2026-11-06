@@ -21,8 +21,9 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
     publish: (input) =>
       Effect.gen(function* () {
         // Send actual files so privacy checks inspect what arrived at the network boundary.
-        const images = yield* Effect.forEach(input.images, ({ alt, mime, width, height, data }) =>
+        const images = yield* Effect.forEach(input.images, ({ alt, mime, width, height, read }) =>
           Effect.gen(function* () {
+            const data = yield* read
             const response = yield* send(`${baseUrl}/media`, {
               method: "POST", headers: { ...headers(input.credentials), "content-type": mime }, body: data,
             }, UPLOAD_TIMEOUT_MS)

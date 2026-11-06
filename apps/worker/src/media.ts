@@ -7,6 +7,7 @@ import { ulid } from "ulid"
 import { sha256Hex } from "./crypto.ts"
 import { first, run } from "./db.ts"
 import { env } from "./env.ts"
+import { publicMediaUrl } from "./public-media.ts"
 
 /**
  * The composer resizes, crops, trims and strips location. The Worker strips
@@ -280,15 +281,26 @@ const fetchObject = async (key: string) => {
   return object
 }
 
-/** Images are at most a few MB, so they are read whole. Null when one is missing from R2. */
-export const loadImages = (images: ReadonlyArray<SnapshotImage>) =>
-  Effect.forEach(images, (i) =>
-    Effect.promise(async (): Promise<Image | null> => {
-      const object = await env.MEDIA.get(i.key)
-      if (!object) return null
-      return { data: stripImageLocation(new Uint8Array(await object.arrayBuffer()), i.mime), mime: i.mime, alt: i.alt, width: i.width, height: i.height }
-    }),
-  ).pipe(Effect.map((list) => (list.every((i): i is Image => i !== null) ? list : null)))
+/**
+ * The post's images for an adapter, or null when one is missing from R2. Only
+ * their presence is checked here; bytes are read (and stripped of location)
+ * only by adapters that upload them, and networks that fetch media get a link.
+ */
+export const imagesOf = (images: ReadonlyArray<SnapshotImage>) =>
+  Effect.forEach(images, (i) => hasObject(i.key)).pipe(
+    Effect.map((present) =>
+      present.every(Boolean)
+        ? images.map((i): Image => ({
+            mime: i.mime,
+            alt: i.alt,
+            width: i.width,
+            height: i.height,
+            read: Effect.promise(async () => stripImageLocation(new Uint8Array(await (await fetchObject(i.key)).arrayBuffer()), i.mime)),
+            publicUrl: publicMediaUrl({ key: i.key, mime: i.mime, kind: "image", bytes: 0 }),
+          }))
+        : null,
+    ),
+  )
 
 /** A video for an adapter: opened as a fresh stream on each call, never read into memory here. */
 export const videoOf = (v: SnapshotVideo): Video => ({
@@ -300,4 +312,5 @@ export const videoOf = (v: SnapshotVideo): Video => ({
   bytes: v.bytes,
   // Effect.promise runs its function on every execution, so each yield* opens a fresh stream.
   open: Effect.promise(async () => (await fetchObject(v.key)).body),
+  publicUrl: publicMediaUrl({ key: v.key, mime: v.mime, kind: "video", bytes: v.bytes }),
 })

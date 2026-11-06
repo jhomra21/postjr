@@ -140,7 +140,7 @@ const mediaId = (response: Response) =>
 const uploadImage = (c: MastoCredentials, image: Image) =>
   Effect.gen(function* () {
     const form = new FormData()
-    form.append("file", new Blob([image.data], { type: image.mime }), `image.${image.mime.split("/")[1] ?? "jpg"}`)
+    form.append("file", new Blob([yield* image.read], { type: image.mime }), `image.${image.mime.split("/")[1] ?? "jpg"}`)
     form.append("description", image.alt)
     return yield* mediaId(yield* send(`https://${c.domain}/api/v2/media`, { method: "POST", headers: auth(c), body: form }))
   })

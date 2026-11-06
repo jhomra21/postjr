@@ -24,6 +24,7 @@ import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce, armBefore } from "./events.ts"
 import { mailEnabled } from "./mail.ts"
+import { objectResponse } from "./stored-file.ts"
 import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, type UploadProblem } from "./media.ts"
 import { cancelPost, createPost, createPosts, deletePost, deletePosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
@@ -294,13 +295,7 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
         const ranged = request.headers.has("range")
         const object = yield* Effect.promise(() => env.MEDIA.get(row.r2_key, ranged ? { range: request.headers } : {}))
         if (!object) return yield* notFound("Media")
-        const headers = new Headers({ "content-type": row.mime, "accept-ranges": "bytes", "cache-control": "private, max-age=31536000, immutable" })
-        const range = object.range as { offset?: number; length?: number; suffix?: number } | undefined
-        if (!ranged || !range) return HttpServerResponse.raw(new Response(object.body, { headers }))
-        const start = range.suffix !== undefined ? row.bytes - range.suffix : (range.offset ?? 0)
-        const length = range.suffix ?? range.length ?? row.bytes - start
-        headers.set("content-range", `bytes ${start}-${start + length - 1}/${row.bytes}`)
-        return HttpServerResponse.raw(new Response(object.body, { status: 206, headers }))
+        return HttpServerResponse.raw(objectResponse(object, row, ranged, "private, max-age=31536000, immutable"))
       }),
     ),
 )

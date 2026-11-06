@@ -155,7 +155,7 @@ const uploadImage = (c: BskyCredentials, image: Image) =>
     const response = yield* xrpc(c.pds, "com.atproto.repo.uploadBlob", {
       method: "POST",
       headers: { authorization: `Bearer ${c.accessJwt}`, "content-type": image.mime },
-      body: image.data,
+      body: yield* image.read,
     })
     if (!response.ok) return yield* failure(response, retryAt)
     const { blob } = yield* json<{ blob: unknown }>(response)

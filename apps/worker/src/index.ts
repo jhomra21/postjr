@@ -3,6 +3,7 @@ import { auth, resolveCaller } from "./caller.ts"
 import { env } from "./env.ts"
 import { apiHandler } from "./http.ts"
 import { handleMcp } from "./mcp.ts"
+import { PUBLIC_MEDIA_PATH, servePublicMedia } from "./public-media.ts"
 import { consumeBatch } from "./publisher/consume.ts"
 import { MAINTENANCE_CRON } from "@j-post/domain/publication"
 import { tick } from "./publisher/cron.ts"
@@ -31,6 +32,8 @@ export default {
     const { pathname } = new URL(request.url)
     if (pathname.startsWith("/api/auth/")) return auth.handler(request)
     if (pathname === "/v1/events") return events(request)
+    // The sealed link is the authorization: networks fetch these without a session.
+    if (pathname.startsWith(PUBLIC_MEDIA_PATH)) return Effect.runPromise(servePublicMedia(request))
     if (pathname.startsWith("/v1/")) return apiHandler.handler(request)
     if (pathname === "/mcp") return handleMcp(request)
     return new Response("Not found", { status: 404 })
