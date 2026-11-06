@@ -18,7 +18,7 @@ import {
   wait,
 } from "./adapter.ts"
 import { UPLOAD_TIMEOUT_MS } from "./http.ts"
-import { form, graph, isGone, withQuery } from "./meta.ts"
+import { form, graph, isGone, type PublishingLimit, quotaUsedUp, withQuery } from "./meta.ts"
 
 /**
  * Threads, through Meta's Threads API (developers.facebook.com/docs/threads).
@@ -141,11 +141,8 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
     publish: (input) =>
       Effect.gen(function* () {
         const c = credentialsOf(input.credentials)
-        const limit = yield* call<{ data?: ReadonlyArray<{ quota_usage?: number; config?: { quota_total?: number } }> }>(
-          withQuery(`${api}/me/threads_publishing_limit`, { fields: "quota_usage,config", access_token: c.token }),
-        )
-        const usage = limit.data?.[0]
-        if (usage && usage.quota_usage !== undefined && usage.config?.quota_total !== undefined && usage.quota_usage >= usage.config.quota_total) {
+        const limit = yield* call<PublishingLimit>(withQuery(`${api}/me/threads_publishing_limit`, { fields: "quota_usage,config", access_token: c.token }))
+        if (quotaUsedUp(limit)) {
           return yield* new RateLimited({ retryAt: Date.now() + 60 * 60_000, message: "This Threads account used its posts for the last 24 hours." })
         }
         let id: string

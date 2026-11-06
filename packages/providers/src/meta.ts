@@ -23,7 +23,7 @@ const UNAUTHORIZED_SUBCODES = new Set([458, 460, 463, 467])
 const HOUR = 60 * 60 * 1000
 
 /** Meta's error text can quote the media URL it fetched; those links must not be stored. */
-const withoutLinks = (text: string) => text.replace(/https?:\/\/\S+/g, "[link]")
+export const withoutLinks = (text: string) => text.replace(/https?:\/\/\S+/g, "[link]")
 
 export const graphError = (status: number, text: string): Rejected | RateLimited | Unauthorized | Ambiguous => {
   let error: GraphError = {}
@@ -40,6 +40,17 @@ export const graphError = (status: number, text: string): Rejected | RateLimited
   if (RATE_LIMITED.has(code) || status === 429) return new RateLimited({ retryAt: Date.now() + HOUR, message })
   if (status >= 500 || code === 1 || code === 2 || error.is_transient) return new Ambiguous({ message, status })
   return new Rejected({ code: String(error.error_subcode ?? (code || status)), message, status })
+}
+
+/** The publishing-limit answer Threads and Instagram share: posts used in the last 24 hours, and the cap. */
+export interface PublishingLimit {
+  readonly data?: ReadonlyArray<{ readonly quota_usage?: number; readonly config?: { readonly quota_total?: number } }>
+}
+
+/** Has the account used its 24-hour quota? The cap is read from the answer, since Meta changes it. */
+export const quotaUsedUp = (limit: PublishingLimit) => {
+  const usage = limit.data?.[0]
+  return usage?.quota_usage !== undefined && usage.config?.quota_total !== undefined && usage.quota_usage >= usage.config.quota_total
 }
 
 /** Is this Graph's "the object does not exist" (code 100, subcode 33)? */

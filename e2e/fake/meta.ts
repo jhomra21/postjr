@@ -1,0 +1,122 @@
+/**
+ * What the fake network's copies of Meta's Graph APIs (Threads, Instagram)
+ * share: Graph's error envelope, long-lived tokens, the consent page, and
+ * fetching media from J-Post's public links.
+ */
+import { createHash } from "node:crypto"
+import { hasLocation } from "@j-post/image/metadata"
+
+export interface Fetched {
+  readonly kind: "image" | "video"
+  readonly status: number
+  readonly bytes: number
+  readonly sha256: string
+  readonly mime: string
+  readonly hasLocation: boolean
+  readonly alt: string
+}
+
+/** A post as GET /__posts lists it. */
+export interface MetaPost {
+  readonly id: string
+  readonly url: string
+  readonly key: null
+  readonly handle: string
+  readonly text: string
+  readonly images: ReadonlyArray<{ alt: string; mime: string; width: number; height: number; bytes: number }>
+  readonly media: ReadonlyArray<Fetched>
+  readonly createdAt: number
+}
+
+/** Graph's error envelope. Meta answers most failures with HTTP 400. */
+export const graphError = (code: number, message: string, status = 400, subcode?: number) =>
+  Response.json({ error: { message, type: code === 190 ? "OAuthException" : "GraphMethodException", code, ...(subcode ? { error_subcode: subcode } : {}), fbtrace_id: "fake" } }, { status })
+
+/**
+ * Long-lived tokens, `tok-<handle>-<n>`. `tokenTtlS` (per handle) sets how
+ * long a new one lasts; an expired one, or any token of a handle in
+ * "unauthorized" mode, gets code 190.
+ */
+export const tokenStore = (behaviorOf: (handle: string) => { readonly publish: string; readonly tokenTtlS: number }) => {
+  const tokens = new Map<string, { handle: string; expiresAt: number }>()
+  let counter = 0
+  return {
+    issue: (handle: string) => {
+      const token = `tok-${handle}-${++counter}`
+      const ttl = behaviorOf(handle).tokenTtlS
+      tokens.set(token, { handle, expiresAt: Date.now() + ttl * 1000 })
+      return Response.json({ access_token: token, token_type: "bearer", expires_in: ttl })
+    },
+    /** The handle a token belongs to, or a Graph 190 error. */
+    who: (token: string | null): string | Response => {
+      const saved = token ? tokens.get(token) : undefined
+      if (!saved || saved.expiresAt < Date.now()) return graphError(190, "Error validating access token: Session has expired.")
+      if (behaviorOf(saved.handle).publish === "unauthorized") return graphError(190, "Error validating access token: The user has not authorized application.")
+      return saved.handle
+    },
+    clear: () => tokens.clear(),
+  }
+}
+
+/**
+ * The consent page and its one-use codes. `authorize` shows a handle field
+ * with Approve and Deny, which submit to the `decide` URL; with `__handle=` it
+ * approves at once, for API tests. `fragment` is what the network appends to
+ * the redirect.
+ */
+export const consent = (o: { readonly label: string; readonly decide: string; readonly fragment: string }) => {
+  const codes = new Map<string, string>()
+  let counter = 0
+  const approve = (redirect: URL, handle: string) => {
+    const code = `code-${++counter}`
+    codes.set(code, handle)
+    redirect.searchParams.set("code", code)
+    return Response.redirect(`${redirect}${o.fragment}`, 302)
+  }
+  return {
+    authorize: (url: URL) => {
+      const redirect = new URL(url.searchParams.get("redirect_uri")!)
+      const state = url.searchParams.get("state") ?? ""
+      const quick = url.searchParams.get("__handle")
+      if (quick) {
+        redirect.searchParams.set("state", state)
+        return approve(redirect, quick)
+      }
+      return new Response(
+        `<!doctype html><title>${o.label} (fake)</title><form action="${o.decide}">` +
+          `<input type="hidden" name="redirect_uri" value="${redirect}"><input type="hidden" name="state" value="${state}">` +
+          `<label>${o.label} handle <input name="handle"></label><button name="decision" value="approve">Approve</button><button name="decision" value="deny">Deny</button></form>`,
+        { headers: { "content-type": "text/html" } },
+      )
+    },
+    decide: (url: URL) => {
+      const redirect = new URL(url.searchParams.get("redirect_uri")!)
+      redirect.searchParams.set("state", url.searchParams.get("state") ?? "")
+      if (url.searchParams.get("decision") === "approve") return approve(redirect, url.searchParams.get("handle") ?? "")
+      redirect.searchParams.set("error", "access_denied")
+      return Response.redirect(redirect.toString(), 302)
+    },
+    /** The handle a code was issued to. A code works once. */
+    take: (code: string | null) => {
+      const handle = code ? codes.get(code) : undefined
+      if (handle !== undefined) codes.delete(code!)
+      return handle
+    },
+    clear: () => codes.clear(),
+  }
+}
+
+/** Fetches media from a public link as Meta does, and records what arrived (sha256, bytes, whether it carried GPS). */
+export const mediaFetcher = (receipt: (entry: Record<string, unknown>) => void, path: string) =>
+  async (kind: "image" | "video", url: string, alt: string): Promise<Fetched> => {
+    const response = await fetch(url)
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    const mime = response.headers.get("content-type") ?? ""
+    const fetched = {
+      kind, status: response.status, bytes: bytes.length, mime, alt,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      hasLocation: response.ok && kind === "image" ? hasLocation(bytes, mime) : false,
+    }
+    receipt({ method: "GET", path, kind, status: response.status, bytes: bytes.length, sha256: fetched.sha256, hasLocation: fetched.hasLocation })
+    return fetched
+  }
