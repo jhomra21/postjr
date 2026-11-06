@@ -52,6 +52,8 @@ JPOST_API_KEY=jp_... bun run live mastodon   # connect Mastodon in the web app f
 
 ## Deploy your own instance
 
+[docs/self-hosting.md](docs/self-hosting.md) is the full guide: Cloudflare credentials, secrets that must never change, the two-step first deploy, GitHub and Google sign-in, mail, backups, updates, and which networks need developer apps of your own. In short:
+
 Create `.env.prod` with `APP_URL=https://<worker>.<subdomain>.workers.dev` and fresh secrets, log in to Cloudflare for Alchemy (`bun run --cwd infra/alchemy alchemy profile`), then:
 
 ```sh
