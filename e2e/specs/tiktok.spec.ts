@@ -367,6 +367,23 @@ test("refresh tokens rotate and are saved, a used one asks to reconnect, and so 
   expect((await channelOf(request, agingId)).lastError).toContain("every 180 days")
 })
 
+test("a refresh that fails while TikTok processes a finished upload waits for review instead of posting again", async ({ request }) => {
+  const handle = unique("tt-midway")
+  // Every check refreshes the 60-second token; TikTok takes 20 s to process the upload.
+  await fakeFor(request, handle, { tokenTtlS: 60, processMs: 20_000 })
+  const channelId = await connectTikTok(request, handle)
+  const id = await publishNow(request, channelId, "Refresh fails mid-processing", await uploadVideo(request))
+  await expect.poll(() => receipts(handle).some((r) => r.path === "/tiktok/upload" && r.status === 201), { timeout: 30_000 }).toBe(true)
+  // The upload is complete, so TikTok will post it. Using the refresh token elsewhere makes J-Post's next refresh fail.
+  const { refreshToken } = (await (await request.get(`${FAKE}/__tiktok/refresh-token?handle=${handle}`)).json()) as { refreshToken: string }
+  await request.post(`${FAKE}/tiktok/v2/oauth/token/`, {
+    form: { client_key: "fake-tiktok-key", client_secret: "fake-tiktok-secret", grant_type: "refresh_token", refresh_token: refreshToken },
+  })
+  const settled = await untilState(request, id, ["unconfirmed", "failed", "scheduled"], 60_000)
+  expect(settled.state).toBe("unconfirmed")
+  expect(receipts(handle).filter((r) => r.path === "/tiktok/init")).toHaveLength(1)
+})
+
 test("a TikTok copy is deleted in TikTok and marked deleted here; until then its post stays", async ({ page, request }) => {
   const handle = unique("tt-del")
   const channelId = await connectTikTok(request, handle)

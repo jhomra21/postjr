@@ -244,7 +244,14 @@ const check = (publicationId: string, checkCount: number, lease: string) =>
     const current: PublicationRow = { ...row, state: "publishing" }
     const adapter = adapterFor(channel.network)
     const credentials = yield* freshCredentials(adapter, channel, lease)
-    if (Result.isFailure(credentials)) return yield* refreshFailed(current, attempt.id, credentials.failure)
+    if (Result.isFailure(credentials)) {
+      if (row.processing_phase !== "post") return yield* refreshFailed(current, attempt.id, credentials.failure)
+      // The network has committed the post; a retry could post it twice and a
+      // failure could hide a live post. Reconcile asks, or waits for the owner.
+      const message = credentials.failure.message
+      yield* batch([finishAttempt(attempt.id, "ambiguous", { code: "refresh_failed", detail: message }), toUnconfirmed(row.id, "publishing", message)])
+      return yield* reconcile(row.id, lease)
+    }
     if (!adapter.resume || !attempt.provider_ref) return yield* Effect.die(new Error(`${channel.network} parked a publication it cannot resume`))
     const snapshot = JSON.parse(row.snapshot_json) as Snapshot
     const result = yield* Effect.result(

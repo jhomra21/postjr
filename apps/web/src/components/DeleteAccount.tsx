@@ -1,7 +1,8 @@
 import { derivePasswordKey } from "@j-post/domain/password"
 import { createMemo, createSignal, Show } from "solid-js"
 import { api, getPublications } from "../api.ts"
-import { isLive } from "./PublicationItem.tsx"
+import { NETWORK_LABELS } from "../format.ts"
+import { isLive, isMarkable } from "./PublicationItem.tsx"
 import { SignInAgain } from "./SignInAgain.tsx"
 import { authClient } from "../session.ts"
 import { field } from "../form.ts"
@@ -15,6 +16,8 @@ import { field } from "../form.ts"
 export const DeleteAccount = (props: { email: string; providers: ReadonlySet<string> }) => {
   const published = createMemo(() => getPublications("published"))
   const live = () => published().filter(isLive)
+  /** Copies on networks that cannot delete through an app (TikTok): only the owner can remove them, on the network. */
+  const stranded = () => published().filter(isMarkable)
   /** The server refuses to delete the account until these finish; live events refresh the list. */
   const deleting = () => published().filter((p) => p.deletion === "pending").length
   const [confirm, setConfirm] = createSignal("")
@@ -67,6 +70,12 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
           </p>
           <button class="btn-secondary" type="button" disabled={busy() !== null} onClick={removeLive}>Delete them from the networks first</button>
         </div>
+      </Show>
+      <Show when={stranded().length > 0}>
+        <p class="rounded-md bg-amber-50 p-3 text-sm">
+          {stranded().length === 1 ? "1 post stays" : `${stranded().length} posts stay`} on {[...new Set(stranded().map((p) => NETWORK_LABELS[p.network]))].join(" and ")} after
+          you delete your account: those networks do not let apps delete posts. Delete {stranded().length === 1 ? "it" : "them"} there first.
+        </p>
       </Show>
       <Show when={deleting() > 0}>
         <p class="text-sm text-stone-600" role="status">

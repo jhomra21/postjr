@@ -310,7 +310,7 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
     Effect.flatMap(Effect.result(status(token, ref.publishId)), (s) => (Result.isSuccess(s) ? outcome(ref, s.success) : Effect.succeed(later(ref, "post", checkMs))))
 
   /** After a lost answer: continues from the bytes TikTok has. */
-  const resync = (token: string, video: Video, ref: Ref) =>
+  const resync = (token: string, ref: Ref) =>
     Effect.gen(function* () {
       const s = yield* Effect.result(status(token, ref.publishId))
       if (Result.isFailure(s)) return later(ref, ref.next === ref.total - 1 ? "post" : "media", checkMs)
@@ -318,7 +318,8 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
       if (s.success.status !== "PROCESSING_UPLOAD" || received >= ref.size) return yield* outcome(ref, s.success)
       // Bytes that end mid-chunk cannot be continued. Reconciling finds nothing posted, and a fresh attempt follows.
       if (received % ref.chunkSize !== 0) return yield* new Ambiguous({ message: `TikTok has ${received} of ${ref.size} bytes, which does not end a chunk.` })
-      return yield* upload(video, { ...ref, next: received / ref.chunkSize, sync: false })
+      // The next chunk goes in its own message, with the whole provider-call budget for its upload.
+      return later({ ...ref, next: received / ref.chunkSize, sync: false }, "media", 0)
     })
 
   return {
@@ -384,7 +385,7 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
     resume: (input) => {
       const token = credentialsOf(input.credentials).accessToken
       const ref = JSON.parse(input.ref) as Ref
-      if (ref.sync) return resync(token, input.video!, ref)
+      if (ref.sync) return resync(token, ref)
       return ref.next < ref.total ? upload(input.video!, ref) : settle(token, ref)
     },
 
