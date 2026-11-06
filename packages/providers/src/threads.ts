@@ -34,6 +34,10 @@ export interface ThreadsConfig {
   readonly graphHost: string
   /** https://threads.net, where the consent page lives. */
   readonly authHost: string
+  /** How often to check a processing container; e2e runs shorten it. */
+  readonly checkMs?: number
+  /** One timeout for every call, instead of the per-call defaults; e2e runs shorten it. */
+  readonly timeoutMs?: number
 }
 
 const SCOPES = "threads_basic,threads_content_publish,threads_delete"
@@ -60,9 +64,11 @@ interface Ref {
 
 export const threadsAdapter = (config: ThreadsConfig): Adapter => {
   const api = `${config.graphHost}/v1.0`
+  const checkMs = config.checkMs ?? CHECK_MS
+  const call = <T>(url: string, init?: RequestInit, timeoutMs?: number) => graph<T>(url, init, config.timeoutMs ?? timeoutMs)
 
   const me = (token: string) =>
-    graph<{ id: string; username: string; name?: string; threads_profile_picture_url?: string }>(
+    call<{ id: string; username: string; name?: string; threads_profile_picture_url?: string }>(
       withQuery(`${api}/me`, { fields: "id,username,name,threads_profile_picture_url", access_token: token }),
     )
 
@@ -80,11 +86,11 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
   })
 
   const container = (token: string, params: Readonly<Record<string, string | number | boolean | undefined>>) =>
-    Effect.map(graph<{ id: string }>(`${api}/me/threads`, form({ ...params, access_token: token })), (r) => r.id)
+    Effect.map(call<{ id: string }>(`${api}/me/threads`, form({ ...params, access_token: token })), (r) => r.id)
 
   /** The URL of a published post; falls back to the profile, since the post is live either way. */
   const permalink = (token: string, mediaId: string, username: string) =>
-    graph<{ permalink?: string }>(withQuery(`${api}/${mediaId}`, { fields: "permalink", access_token: token })).pipe(
+    call<{ permalink?: string }>(withQuery(`${api}/${mediaId}`, { fields: "permalink", access_token: token })).pipe(
       Effect.map((r) => r.permalink ?? `https://www.threads.net/@${username}`),
       Effect.orElseSucceed(() => `https://www.threads.net/@${username}`),
     )
@@ -92,12 +98,12 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
   /** Checks the container once and publishes it when it is ready. The publish call is the risky one. */
   const publishWhenReady = (c: ThreadsCredentials, ref: Ref, giveUpAt: number): Effect.Effect<Step, PublishError> =>
     Effect.gen(function* () {
-      const status = yield* graph<{ status?: string; error_message?: string }>(
+      const status = yield* call<{ status?: string; error_message?: string }>(
         withQuery(`${api}/${ref.container}`, { fields: "status,error_message", access_token: c.token }),
       )
       switch (status.status) {
         case "IN_PROGRESS":
-          return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: CHECK_MS, giveUpAt })
+          return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkMs, giveUpAt })
         case "ERROR":
           return yield* new Rejected({ code: "processing_failed", message: `Threads could not process the media: ${status.error_message ?? "no reason given"}.` })
         case "EXPIRED":
@@ -106,7 +112,7 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
           // An earlier publish went through but its answer was lost.
           return yield* new Ambiguous({ message: "Threads already published this post; checking which one." })
         default: {
-          const published = yield* graph<{ id: string }>(`${api}/me/threads_publish`, form({ creation_id: ref.container, access_token: c.token }), UPLOAD_TIMEOUT_MS)
+          const published = yield* call<{ id: string }>(`${api}/me/threads_publish`, form({ creation_id: ref.container, access_token: c.token }), UPLOAD_TIMEOUT_MS)
           return done({ externalId: published.id, url: yield* permalink(c.token, published.id, c.username) })
         }
       }
@@ -120,11 +126,11 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
         withQuery(`${config.authHost}/oauth/authorize`, { client_id: config.appId, redirect_uri: redirectUri, scope: SCOPES, response_type: "code", state }),
       exchange: ({ code, redirectUri }) =>
         Effect.gen(function* () {
-          const short = yield* graph<{ access_token: string }>(
+          const short = yield* call<{ access_token: string }>(
             `${config.graphHost}/oauth/access_token`,
             form({ client_id: config.appId, client_secret: config.appSecret, grant_type: "authorization_code", redirect_uri: redirectUri, code: code.replace(/#_$/, "") }),
           )
-          const long = yield* graph<{ access_token: string; expires_in: number }>(
+          const long = yield* call<{ access_token: string; expires_in: number }>(
             withQuery(`${config.graphHost}/access_token`, { grant_type: "th_exchange_token", client_secret: config.appSecret, access_token: short.access_token }),
           )
           const user = yield* me(long.access_token)
@@ -135,7 +141,7 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
     publish: (input) =>
       Effect.gen(function* () {
         const c = credentialsOf(input.credentials)
-        const limit = yield* graph<{ data?: ReadonlyArray<{ quota_usage?: number; config?: { quota_total?: number } }> }>(
+        const limit = yield* call<{ data?: ReadonlyArray<{ quota_usage?: number; config?: { quota_total?: number } }> }>(
           withQuery(`${api}/me/threads_publishing_limit`, { fields: "quota_usage,config", access_token: c.token }),
         )
         const usage = limit.data?.[0]
@@ -162,7 +168,7 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
         yield* input.saveProviderRef(JSON.stringify(ref))
         if (ref.kind === "text") return yield* publishWhenReady(c, ref, Date.now() + IMAGE_GIVE_UP_MS)
         const giveUpAt = Date.now() + (input.video ? VIDEO_GIVE_UP_MS : IMAGE_GIVE_UP_MS)
-        return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: CHECK_MS / 2, giveUpAt })
+        return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkMs / 2, giveUpAt })
       }),
 
     // The give-up time is set by the first Wait; later ones only need a value.
@@ -173,11 +179,11 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
         if (!input.providerRef) return ABSENT
         const c = credentialsOf(input.credentials)
         const ref = JSON.parse(input.providerRef) as Ref
-        const status = yield* graph<{ status?: string }>(withQuery(`${api}/${ref.container}`, { fields: "status", access_token: c.token }))
+        const status = yield* call<{ status?: string }>(withQuery(`${api}/${ref.container}`, { fields: "status", access_token: c.token }))
         // Only a published container went public.
         if (status.status !== "PUBLISHED") return ABSENT
         const since = Math.floor((input.startedAt - RECONCILE_SLACK_MS) / 1000)
-        const recent = yield* graph<{ data?: ReadonlyArray<{ id: string; permalink?: string; text?: string }> }>(
+        const recent = yield* call<{ data?: ReadonlyArray<{ id: string; permalink?: string; text?: string }> }>(
           withQuery(`${api}/me/threads`, { fields: "id,permalink,text,timestamp", since, access_token: c.token }),
         )
         const matches = (recent.data ?? []).filter((p) => (p.text ?? "") === input.text)
@@ -191,13 +197,13 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
     delete: (input) =>
       Effect.gen(function* () {
         const c = credentialsOf(input.credentials)
-        yield* graph(withQuery(`${api}/${input.externalId}`, { access_token: c.token }), { method: "DELETE" })
+        yield* call(withQuery(`${api}/${input.externalId}`, { access_token: c.token }), { method: "DELETE" })
       }).pipe(Effect.catchIf(isGone, () => Effect.void)),
 
     refresh: (credentials) =>
       Effect.gen(function* () {
         const c = credentialsOf(credentials)
-        const refreshed = yield* graph<{ access_token: string; expires_in: number }>(
+        const refreshed = yield* call<{ access_token: string; expires_in: number }>(
           withQuery(`${config.graphHost}/refresh_access_token`, { grant_type: "th_refresh_token", access_token: c.token }),
         ).pipe(
           // Meta refuses tokens younger than a day; that is not a broken channel.

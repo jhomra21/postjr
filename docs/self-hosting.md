@@ -13,7 +13,8 @@ You need a Cloudflare account, Bun 1.4, and Node 22.12 or newer if you want to r
 | Sign-in with email and password, and passkeys | Nothing. |
 | Sign-in with GitHub or Google | An OAuth app of your own on each (below). Optional. |
 | Password reset and email verification | A domain verified in Resend and a Resend API key (below). Optional; without them J-Post sends no mail and hides both features. |
-| Threads, Instagram, X | Not built yet. When they are, each needs a developer app of your own: Meta does not let a self-hosted copy use J-Post's approved apps. Publishing only to your own accounts works with Meta tester roles and X prepaid credits, without app review. |
+| Threads | A Meta developer app with the Threads use case (permissions `threads_basic`, `threads_content_publish`, `threads_delete`), redirect URI `<APP_URL>/v1/channels/oauth/threads/callback`, and `THREADS_APP_ID` and `THREADS_APP_SECRET` in `.env.prod`. Until Meta reviews the app, only Threads accounts you add as Threads Testers can connect. |
+| Instagram, TikTok, X | Not built yet. Each needs a developer app of your own: the networks do not let a self-hosted copy use J-Post's approved apps. Publishing only to your own accounts works with Meta tester roles, an unaudited TikTok app (posts are private) and X prepaid credits, without app review. |
 
 ## 1. Get the code
 

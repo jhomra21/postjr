@@ -31,6 +31,9 @@ export interface FakeBehavior {
   /** Answer 202 with a container that finishes after this long. */
   readonly processMs?: number
   readonly processResult?: "finished" | "error"
+  /** Threads: how long a newly issued token lasts, in seconds, and the 24-hour post quota. */
+  readonly tokenTtlS?: number
+  readonly quotaTotal?: number
 }
 
 export const fakeFor = async (request: APIRequestContext, handle: string, behavior: FakeBehavior) =>

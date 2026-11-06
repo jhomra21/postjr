@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "devDependencies": {
+    "@j-post/image": "workspace:*",
     "@playwright/test": "catalog:",
     "@modelcontextprotocol/client": "catalog:",
     "mediabunny": "catalog:"

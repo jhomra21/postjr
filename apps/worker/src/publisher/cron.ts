@@ -47,8 +47,11 @@ const maintenance = (now: number) =>
     yield* run("DELETE FROM oauth_state WHERE expires_at < ?1", now)
     const expiring = yield* all<{ id: string }>(
       "SELECT id FROM channel WHERE status = 'active' AND access_expires_at IS NOT NULL AND access_expires_at < ?1",
-      // Runs daily: refresh whatever would expire before the next run.
-      now + 25 * HOUR,
+      // Runs daily. A week ahead gives a 60-day Meta token seven daily chances to
+      // refresh before it dies, while short-lived ones (Bluesky's hours) are
+      // refreshed every day; Meta refuses to refresh a token less than a day old,
+      // and a just-connected one has 60 days left, so it is not tried.
+      now + 7 * 24 * HOUR,
     )
     const stale = yield* all<{ id: string }>(
       "SELECT id FROM channel WHERE status = 'active' AND (last_checked_at IS NULL OR last_checked_at < ?1)",

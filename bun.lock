@@ -58,6 +58,7 @@
     "e2e": {
       "name": "@j-post/e2e",
       "devDependencies": {
+        "@j-post/image": "workspace:*",
         "@modelcontextprotocol/client": "catalog:",
         "@playwright/test": "catalog:",
         "mediabunny": "catalog:",

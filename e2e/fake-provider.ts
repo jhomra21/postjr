@@ -34,6 +34,7 @@
 import { createHash } from "node:crypto"
 import { appendFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
+import { threadsFake } from "./fake/threads.ts"
 
 type Publish = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
 
@@ -46,6 +47,9 @@ interface Behavior {
   readonly processResult: "finished" | "error"
   readonly describe: "ok" | "error"
   readonly describeDelayMs: number
+  /** Threads: how long a new token lasts, and the 24-hour post quota. */
+  readonly tokenTtlS: number
+  readonly quotaTotal: number
 }
 
 interface FakePost {
@@ -86,7 +90,10 @@ const port = Number(process.env.FAKE_PROVIDER_PORT ?? 4310)
 const receiptsFile = process.env.RECEIPTS_FILE ?? "e2e/results/receipts.jsonl"
 mkdirSync(dirname(receiptsFile), { recursive: true })
 
-const DEFAULT: Behavior = { publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0 }
+const DEFAULT: Behavior = {
+  publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0,
+  tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250,
+}
 let fallback: Behavior = DEFAULT
 const perHandle = new Map<string, Behavior>()
 let posts: Array<FakePost> = []
@@ -112,6 +119,8 @@ const createPost = (key: string | null, handle: string, content: Content) => {
   return post
 }
 
+const threads = threadsFake({ behaviorOf, receipt, hang, port })
+
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port,
@@ -135,13 +144,15 @@ const server = Bun.serve({
       fallback = DEFAULT
       perHandle.clear()
       posts = []
+      threads.reset()
       descriptions.length = 0
       emails.length = 0
       containers.clear()
       media.clear()
       return Response.json({ ok: true })
     }
-    if (route === "GET /__posts") return Response.json({ posts })
+    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts()] })
+    if (url.pathname.startsWith("/threads/")) return threads.handle(req, url)
     if (route === "GET /__descriptions") return Response.json({ descriptions })
     if (route === "POST /emails") {
       if (!tokenOf(req)) return Response.json({ message: "Missing API key" }, { status: 401 })

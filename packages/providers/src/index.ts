@@ -29,6 +29,7 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       appSecret: config.threads.secret,
       graphHost: fake ? `${fake}/threads` : "https://graph.threads.net",
       authHost: fake ? `${fake}/threads` : "https://threads.net",
+      ...(fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000 } : {}),
     }))
   }
   return new Map(all.map((a) => [a.network, a]))
