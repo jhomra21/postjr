@@ -1,8 +1,9 @@
 import type { Publication } from "@j-post/domain/api"
 import { createMemo, For, Show } from "solid-js"
-import { getPublications } from "../api.ts"
+import { getPosts, getPublications } from "../api.ts"
+import { DeletePost, isDraft } from "../components/DeletePost.tsx"
 import { byId, PublicationItem } from "../components/PublicationItem.tsx"
-import { dayKey, formatDay } from "../format.ts"
+import { dayKey, formatDateTime, formatDay } from "../format.ts"
 
 const byDay = (items: ReadonlyArray<Publication>) => {
   const groups = new Map<string, Array<Publication>>()
@@ -36,7 +37,10 @@ export const Queue = () => {
    * finishes. Deleting also touches updatedAt, so deleted posts are left to History.
    */
   const justPublished = () => recent().filter((p) => p.deletion === null && p.updatedAt > Date.now() - 60 * 60_000)
-  const empty = () => upcoming().length === 0 && review().length === 0 && failed().length === 0 && justPublished().length === 0
+  const posts = createMemo(() => getPosts())
+  /** Saved but not scheduled, or with nothing left on a network: otherwise reachable only by link. */
+  const drafts = () => posts().filter(isDraft)
+  const empty = () => upcoming().length === 0 && review().length === 0 && failed().length === 0 && justPublished().length === 0 && drafts().length === 0
 
   return (
     <div class="space-y-8">
@@ -49,6 +53,25 @@ export const Queue = () => {
         <Section title="Failed" items={failed().slice(0, 10)} />
         <For each={byDay(upcoming())}>{(group) => <Section title={formatDay(group[0]!.dueAt)} items={group} />}</For>
         <Section title="Published in the last hour" items={justPublished()} />
+        <Show when={drafts().length > 0}>
+          <section class="space-y-3" aria-labelledby="drafts-heading">
+            <h2 class="text-sm font-semibold text-stone-700" id="drafts-heading">Drafts</h2>
+            <ul class="space-y-3">
+              <For each={drafts()} keyed={(post) => post.id}>
+                {(post) => (
+                  <li class="card space-y-2 p-4" data-testid="draft">
+                    <p class="line-clamp-2 whitespace-pre-wrap text-sm text-stone-800">{post().body || <span class="text-stone-400">No text</span>}</p>
+                    <div class="flex flex-wrap items-center gap-3 text-sm">
+                      <span class="text-stone-500">Saved {formatDateTime(post().updatedAt)}</span>
+                      <a class="text-stone-600 underline" href={`/posts/${post().id}`}>Open</a>
+                      <DeletePost postId={post().id} />
+                    </div>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </section>
+        </Show>
       </Show>
     </div>
   )

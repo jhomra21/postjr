@@ -1,7 +1,7 @@
 import { revalidate } from "@solidjs/router"
 import { onCleanup } from "solid-js"
 
-const KEYS = ["publications", "post", "channels"]
+const KEYS = ["publications", "post", "posts", "channels"]
 /** Events that arrive together (one batch finishing) cause one refetch. */
 const COALESCE_MS = 100
 /** Keeps intermediaries from closing an idle socket. The server answers without waking up. */

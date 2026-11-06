@@ -270,6 +270,12 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict] }))
   .add(HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: ScheduleInput, success: Post, error: [NotFound, Invalid] }))
   .add(HttpApiEndpoint.post("cancel", "/posts/:id/cancel", { params: Id, success: Post, error: NotFound }))
+  /**
+   * Deletes a post or draft with its scheduled publications. 409 while any copy
+   * is live on a network (delete it there with POST /publications/:id/delete)
+   * or still publishing.
+   */
+  .add(HttpApiEndpoint.delete("delete", "/posts/:id", { params: Id, success: Schema.Void, error: [NotFound, Conflict] }))
   .middleware(Authenticated) {}
 
 export class Publications extends HttpApiGroup.make("publications")

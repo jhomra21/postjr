@@ -6,6 +6,7 @@ import { ulid } from "ulid"
 import { channelsByIds, type ChannelRow, limitsOf } from "./channels.ts"
 import { sha256Hex } from "./crypto.ts"
 import { all, batch, first, stmt } from "./db.ts"
+import { env } from "./env.ts"
 import { announce } from "./events.ts"
 import { describeAsset, factsOf, findAssets, snapshotMedia } from "./media.ts"
 import { claim } from "./publisher/cron.ts"
@@ -296,4 +297,38 @@ export const cancelPost = (workspaceId: string, postId: string) =>
       stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'", postId, Date.now()),
     ])
     return yield* changedPost(workspaceId, postId)
+  })
+
+/**
+ * A publication keeps its post while the post is live on a network (deleting
+ * it there is POST /v1/publications/:id/delete) or on its way to one.
+ */
+const KEEPS_POST = `(state IN ('claimed', 'publishing', 'processing', 'unconfirmed') OR (state = 'published' AND (deletion IS NULL OR deletion <> 'deleted')))`
+
+/**
+ * Deletes a post that nothing ties to a network, with its variants and its
+ * scheduled, failed, cancelled and network-deleted publications, in one batch.
+ * If the cron claims a publication between the check and the batch, that row
+ * still references the post, so the post's delete fails its foreign key and
+ * the whole batch rolls back.
+ */
+export const deletePost = (workspaceId: string, postId: string) =>
+  Effect.gen(function* () {
+    yield* postRow(workspaceId, postId)
+    const pubs = yield* all<{ id: string; state: string }>(`SELECT id, state FROM publication WHERE post_id = ?1 AND ${KEEPS_POST}`, postId)
+    const publishing = new Conflict({ message: "This post is publishing. Delete it once it has finished." })
+    if (pubs.some((p) => p.state !== "published")) return yield* publishing
+    if (pubs.length > 0) return yield* new Conflict({ message: "This post is still on a network. Delete it there first, then delete the post." })
+    const gone = yield* all<{ id: string }>("SELECT id FROM publication WHERE post_id = ?1", postId)
+    yield* Effect.tryPromise({
+      try: () =>
+        env.DB.batch([
+          stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE post_id = ?1 AND NOT ${KEEPS_POST})`, postId),
+          stmt(`DELETE FROM publication WHERE post_id = ?1 AND NOT ${KEEPS_POST}`, postId),
+          stmt("DELETE FROM post_variant WHERE post_id = ?1", postId),
+          stmt("DELETE FROM post WHERE id = ?1 AND workspace_id = ?2", postId, workspaceId),
+        ]),
+      catch: () => publishing,
+    })
+    yield* announce(gone.map((p) => p.id))
   })

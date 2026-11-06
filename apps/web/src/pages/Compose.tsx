@@ -5,6 +5,7 @@ import { createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-j
 import { createStore } from "solid-js"
 import { ulid } from "ulid"
 import { api, ApiError, getChannels, getMedia, getPost, NetworkError } from "../api.ts"
+import { DeletePost, isDraft } from "../components/DeletePost.tsx"
 import { MediaEditor, pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
 import { NETWORK_LABELS, toLocalInput } from "../format.ts"
 
@@ -356,6 +357,9 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
 
         <Show when={error()}>{(message) => <p class="text-sm text-red-700" role="alert">{message()}</p>}</Show>
         <Show when={busy()}><p class="text-sm text-stone-600" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
+        <Show when={props.post && isDraft(props.post)}>
+          <DeletePost postId={id} onDeleted={() => navigate("/")} />
+        </Show>
 
         <div class="flex gap-2">
           <button class="btn-secondary flex-1" type="button" disabled={busy()} onClick={() => void save(false)}>
@@ -385,12 +389,24 @@ export const ComposeNew = () => <Composer />
  */
 export const EditPost = () => {
   const params = useParams<{ id: string }>()
-  const post = createMemo(() => getPost(params.id))
-  const id = createMemo(() => post().id)
+  /** Null once the post is gone: deleted here, in another tab, or by an agent. A live refetch then 404s. */
+  const post = createMemo(async () => {
+    try {
+      return await getPost(params.id)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null
+      throw e
+    }
+  })
+  const id = createMemo(() => post()?.id)
   return (
-    <Show when={id()} keyed>
+    <Show
+      when={id()}
+      keyed
+      fallback={<p class="text-sm text-stone-600">This post was deleted. <a class="underline" href="/">Back to the queue</a></p>}
+    >
       {(_id) => {
-        const initial = untrack(post)
+        const initial = untrack(post)!
         const media = createMemo(() => Promise.all(initial.media.map(async (ref) => toDraft(await getMedia(ref.assetId), ref.alt ?? ""))))
         return <Show when={media()}>{(list) => <Composer post={initial} media={untrack(list)} />}</Show>
       }}

@@ -46,7 +46,7 @@ for (const mode of ["legacy", "auto"] as const) {
     }
 
     const { tools } = await client.listTools()
-    expect(tools.map((t) => t.name).sort()).toEqual(["cancel_post", "create_post", "delete_publication", "get_publication", "list_channels", "list_publications", "schedule_post"])
+    expect(tools.map((t) => t.name).sort()).toEqual(["cancel_post", "create_post", "delete_post", "delete_publication", "get_publication", "list_channels", "list_publications", "schedule_post"])
     expect((await call("list_channels", {})).value.map((c: { id: string }) => c.id)).toEqual(expect.arrayContaining(channels.map((c) => c.id)))
 
     const post = (await call("create_post", { body: `Drafted by an agent (${mode})` })).value
@@ -70,6 +70,12 @@ for (const mode of ["legacy", "auto"] as const) {
 
     expect((await call("schedule_post", { postId: post.id })).isError).toBe(true)
     expect((await call("schedule_post", { postId: post.id, channelIds: [channels[0]!.id], at: "not a time" })).value).toContain("Cannot read the time")
+
+    // A post still on the networks stays; a draft goes.
+    expect((await call("delete_post", { postId: post.id })).value).toContain("still on a network")
+    const draft = (await call("create_post", { body: `A draft an agent throws away (${mode})` })).value
+    expect((await call("delete_post", { postId: draft.id })).value).toEqual({ deleted: draft.id })
+    expect((await request.get(`/v1/posts/${draft.id}`)).status()).toBe(404)
     await client.close()
   })
 }

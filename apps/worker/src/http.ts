@@ -23,7 +23,7 @@ import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce } from "./events.ts"
 import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, type UploadProblem } from "./media.ts"
-import { cancelPost, createPost, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
+import { cancelPost, createPost, deletePost, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
 import { getPublicationDetail, PUBLICATION_SELECT, requestDeletion, toPublication, type PublicationRow } from "./publications.ts"
 
@@ -304,7 +304,8 @@ const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
     .handle("schedule", ({ params, payload }) =>
       inWorkspace((workspaceId) => schedulePost(workspaceId, params.id, payload.channelIds, payload.dueAt)),
     )
-    .handle("cancel", ({ params }) => inWorkspace((workspaceId) => cancelPost(workspaceId, params.id))),
+    .handle("cancel", ({ params }) => inWorkspace((workspaceId) => cancelPost(workspaceId, params.id)))
+    .handle("delete", ({ params }) => inWorkspace((workspaceId) => deletePost(workspaceId, params.id))),
 )
 
 const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>

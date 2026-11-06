@@ -6,7 +6,7 @@ import { API_KEY_PREFIX, type Caller, resolveCaller } from "./caller.ts"
 import { listChannels, toChannel } from "./channels.ts"
 import { all } from "./db.ts"
 import { env } from "./env.ts"
-import { cancelPost, createPost, schedulePost } from "./posts.ts"
+import { cancelPost, createPost, deletePost, schedulePost } from "./posts.ts"
 import { getPublication, PUBLICATION_SELECT, type PublicationRow, requestDeletion, toPublication } from "./publications.ts"
 
 /**
@@ -95,6 +95,15 @@ const createServer = ({ authInfo }: McpRequestContext) => {
     "cancel_post",
     { description: "Cancel every scheduled publication of a post that has not started publishing.", inputSchema: input(Schema.Struct({ postId: Schema.String })) },
     (args) => result(cancelPost(c.workspaceId, args.postId)),
+  )
+  server.registerTool(
+    "delete_post",
+    {
+      description:
+        "Delete a post or draft, and its scheduled publications. Refused while a copy is live on a network (delete that first with delete_publication) or still publishing.",
+      inputSchema: input(Schema.Struct({ postId: Schema.String })),
+    },
+    (args) => result(Effect.as(deletePost(c.workspaceId, args.postId), { deleted: args.postId })),
   )
   server.registerTool(
     "delete_publication",
