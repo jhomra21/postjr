@@ -1,6 +1,5 @@
 import { Conflict, type CreatePostInput, Invalid, type MediaRef, NotFound, type Post, type PostInput, type Publication, type UpdatePostInput } from "@j-post/domain/api"
-import { rulesFor, tiktokProblems, validateVariant } from "@j-post/domain/networks"
-import type { PostSettings } from "@j-post/domain/networks"
+import { CANNOT_DELETE, cannotDeleteMessage, type Network, type PostSettings, rulesFor, tiktokProblems, validateVariant } from "@j-post/domain/networks"
 import { LiveStates } from "@j-post/domain/publication"
 import { Effect } from "effect"
 import { ulid } from "ulid"
@@ -316,15 +315,36 @@ export const cancelPost = (workspaceId: string, postId: string) =>
 
 /**
  * A publication keeps its post while the post is live on a network (deleting
- * it there is POST /v1/publications/:id/delete) or on its way to one. A copy
- * marked published by its link alone has no network id J-Post could delete,
- * so it does not hold the post.
+ * it there is POST /v1/publications/:id/delete, or by hand and then
+ * POST /v1/publications/:id/mark-deleted where the network cannot delete) or
+ * on its way to one. A copy marked published by its link alone has no network
+ * id J-Post could delete, so it does not hold the post.
  */
 const KEEPS_POST = `(state IN ('claimed', 'publishing', 'processing', 'unconfirmed') OR (state = 'published' AND external_id IS NOT NULL AND (deletion IS NULL OR deletion <> 'deleted')))`
 const IN_FLIGHT = ["claimed", "publishing", "processing", "unconfirmed"]
 
 const publishing = () => new Conflict({ message: "This post is publishing. Delete it once it has finished." })
-const live = () => new Conflict({ message: "This post is still on a network. Delete it there first, then delete the post." })
+
+/** The publications that keep these posts, with their networks. */
+const keepers = (postIds: ReadonlyArray<string>) =>
+  all<{ id: string; post_id: string; state: string; deletion: string | null; network: Network }>(
+    `SELECT id, post_id, state, deletion, (SELECT network FROM channel WHERE channel.id = channel_id) AS network FROM publication
+     WHERE post_id IN (SELECT value FROM json_each(?1)) AND ${KEEPS_POST}`,
+    JSON.stringify(postIds),
+  )
+
+/**
+ * Why a post cannot be deleted now, or undefined. `fromNetworks` deletes its
+ * live copies first, except on networks that cannot delete (CANNOT_DELETE):
+ * the owner deletes those by hand and marks them deleted.
+ */
+const refusal = (pubs: ReadonlyArray<{ readonly state: string; readonly network: Network }>, fromNetworks: boolean) => {
+  if (pubs.some((p) => IN_FLIGHT.includes(p.state))) return publishing().message
+  const undeletable = pubs.find((p) => CANNOT_DELETE.has(p.network))
+  if (undeletable) return cannotDeleteMessage(undeletable.network)
+  if (pubs.length > 0 && !fromNetworks) return "This post is still on a network. Delete it there first, then delete the post."
+  return undefined
+}
 
 /**
  * Deletes the posts with their variants and their scheduled, failed,
@@ -355,9 +375,8 @@ const removePosts = (workspaceId: string, postIds: ReadonlyArray<string>, onlyRe
 export const deletePost = (workspaceId: string, postId: string) =>
   Effect.gen(function* () {
     yield* postRow(workspaceId, postId)
-    const keeping = yield* all<{ state: string }>(`SELECT state FROM publication WHERE post_id = ?1 AND ${KEEPS_POST}`, postId)
-    if (keeping.some((p) => IN_FLIGHT.includes(p.state))) return yield* publishing()
-    if (keeping.length > 0) return yield* live()
+    const why = refusal(yield* keepers([postId]), false)
+    if (why) return yield* new Conflict({ message: why })
     yield* removePosts(workspaceId, [postId])
   })
 
@@ -371,7 +390,8 @@ export type DeletePostResult =
  * cancelled and its live ones deleted from the networks, and the publisher
  * deletes the post when the last one is gone (status "deleting"); without it,
  * such a post is refused. A post still publishing is always refused, so
- * nothing is deleted from under the publisher.
+ * nothing is deleted from under the publisher, and so is one with a copy on a
+ * network that cannot delete until that copy is marked deleted.
  */
 export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>, fromNetworks: boolean) =>
   Effect.gen(function* () {
@@ -379,22 +399,16 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
     if (ids.length === 0 || ids.length > MAX_BATCH) return yield* new Invalid({ message: `Name between 1 and ${MAX_BATCH} posts.` })
     const list = JSON.stringify(ids)
     const found = new Set((yield* all<{ id: string }>("SELECT id FROM post WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))", workspaceId, list)).map((r) => r.id))
-    const keeping = Map.groupBy(
-      yield* all<{ id: string; post_id: string; state: string; deletion: string | null }>(
-        `SELECT id, post_id, state, deletion FROM publication WHERE post_id IN (SELECT value FROM json_each(?1)) AND ${KEEPS_POST}`,
-        list,
-      ),
-      (p) => p.post_id,
-    )
+    const keeping = Map.groupBy(yield* keepers(ids), (p) => p.post_id)
     const refused = new Map<string, string>()
     const toNetworks: Array<string> = []
     const waiting: Array<string> = []
     const removable: Array<string> = []
     for (const id of ids) {
       const pubs = keeping.get(id) ?? []
+      const why = refusal(pubs, fromNetworks)
       if (!found.has(id)) refused.set(id, "Post not found.")
-      else if (pubs.some((p) => IN_FLIGHT.includes(p.state))) refused.set(id, publishing().message)
-      else if (pubs.length > 0 && !fromNetworks) refused.set(id, live().message)
+      else if (why) refused.set(id, why)
       else if (pubs.length > 0) {
         toNetworks.push(...pubs.filter((p) => p.deletion !== "pending").map((p) => p.id))
         waiting.push(id)

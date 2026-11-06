@@ -3,6 +3,18 @@ import { graphemes, hashtagCount, instagramMentionCount, linkCount, mastodonLeng
 export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x"] as const
 export type Network = (typeof Networks)[number]
 
+/**
+ * Networks whose APIs cannot delete a post. The owner deletes such a copy in
+ * the network's own app and then marks it deleted in J-Post; until then it
+ * keeps its J-Post post.
+ */
+export const CANNOT_DELETE: ReadonlySet<Network> = new Set(["tiktok"])
+
+export const cannotDeleteMessage = (network: Network) => {
+  const label = rulesFor(network).label
+  return `${label} doesn't let apps delete posts. Delete it in ${label}, then mark it deleted here.`
+}
+
 /** Who can see a TikTok post. TikTok offers each account a subset (creator_info's privacy_level_options). */
 export const TikTokPrivacyLevels = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const
 export type TikTokPrivacy = (typeof TikTokPrivacyLevels)[number]

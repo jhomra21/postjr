@@ -367,9 +367,10 @@ export class Posts extends HttpApiGroup.make("posts")
    * Deletes up to 100 posts. Without `fromNetworks`, a post still live on a
    * network is refused; with it, its scheduled copies are cancelled, its live
    * copies are deleted from the networks, and the post goes when the last is
-   * gone ("deleting"). A post still publishing is always refused. A copy
-   * marked published by its link alone has no network id, so it stays on its
-   * network and does not hold the post.
+   * gone ("deleting"). A post still publishing is always refused, and so is
+   * one with a copy on a network that cannot delete posts (TikTok) until that
+   * copy is marked deleted. A copy marked published by its link alone has no
+   * network id, so it stays on its network and does not hold the post.
    */
   .add(HttpApiEndpoint.post("deleteMany", "/posts/delete", { payload: DeletePostsInput, success: DeletePostsResult, error: Invalid }))
   .add(HttpApiEndpoint.get("get", "/posts/:id", { params: Id, success: Post, error: NotFound }))
@@ -378,8 +379,9 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(HttpApiEndpoint.post("cancel", "/posts/:id/cancel", { params: Id, success: Post, error: NotFound }))
   /**
    * Deletes a post or draft with its scheduled publications. 409 while any copy
-   * is live on a network (delete it there with POST /publications/:id/delete)
-   * or still publishing.
+   * is live on a network (delete it there with POST /publications/:id/delete,
+   * or by hand and then POST /publications/:id/mark-deleted on TikTok) or
+   * still publishing.
    */
   .add(HttpApiEndpoint.delete("delete", "/posts/:id", { params: Id, success: Schema.Void, error: [NotFound, Conflict] }))
   .middleware(Authenticated) {}
@@ -411,7 +413,14 @@ export class Publications extends HttpApiGroup.make("publications")
       error: [NotFound, Conflict],
     }),
   )
+  /** Deletes a published copy from its network, in the background. 409 on a network whose API cannot delete posts (TikTok): use mark-deleted. */
   .add(HttpApiEndpoint.post("delete", "/publications/:id/delete", { params: Id, success: PublicationDetail, error: [NotFound, Conflict] }))
+  /**
+   * Records that you deleted a published copy yourself, on a network whose API
+   * cannot delete posts (TikTok). Its J-Post post can then be deleted. 409 for
+   * any other copy.
+   */
+  .add(HttpApiEndpoint.post("markDeleted", "/publications/:id/mark-deleted", { params: Id, success: PublicationDetail, error: [NotFound, Conflict] }))
   /** Deletes from the networks, keeping the J-Post posts: publications by id and every live copy of the posts named. */
   .add(HttpApiEndpoint.post("deleteMany", "/publications/delete", { payload: DeleteFromNetworksInput, success: DeleteFromNetworksResult, error: Invalid }))
   .middleware(Authenticated) {}

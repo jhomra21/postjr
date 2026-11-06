@@ -94,6 +94,7 @@ export const api = {
   resolve: (id: string, resolution: { url: string } | { retry: true } | { cancel: true }) =>
     mutate(CONTENT, () => request<PublicationDetail>("POST", `/v1/publications/${id}/resolve`, resolution)),
   deletePublication: (id: string) => mutate(CONTENT, () => request<PublicationDetail>("POST", `/v1/publications/${id}/delete`)),
+  markDeleted: (id: string) => mutate(CONTENT, () => request<PublicationDetail>("POST", `/v1/publications/${id}/mark-deleted`)),
   deleteFromNetworks: (input: typeof DeleteFromNetworksInput.Type) =>
     mutate(CONTENT, () => request<typeof DeleteFromNetworksResult.Type>("POST", "/v1/publications/delete", input)),
   /** Like deletePost, does not wait for lists to refresh, so an editor can leave first. */

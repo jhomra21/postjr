@@ -1,4 +1,5 @@
 import type { Publication } from "@j-post/domain/api"
+import { CANNOT_DELETE, cannotDeleteMessage } from "@j-post/domain/networks"
 import { createSignal, Show } from "solid-js"
 import { api } from "../api.ts"
 import { formatDateTime, NETWORK_LABELS, STATE_LABELS, STATE_STYLES } from "../format.ts"
@@ -10,8 +11,32 @@ import { formatDateTime, NETWORK_LABELS, STATE_LABELS, STATE_STYLES } from "../f
  */
 export const byId = (p: Publication) => p.id
 
-/** Live on its network, so it can be deleted there. */
-export const isLive = (p: Publication) => p.state === "published" && p.externalId !== null && (p.deletion === null || p.deletion === "failed")
+/** Live on a network whose API can delete it. */
+export const isLive = (p: Publication) =>
+  p.state === "published" && p.externalId !== null && (p.deletion === null || p.deletion === "failed") && !CANNOT_DELETE.has(p.network)
+
+/** Published on a network whose API cannot delete posts, and not marked deleted yet: the owner deletes it there and marks it here. */
+export const isMarkable = (p: Publication) => p.state === "published" && CANNOT_DELETE.has(p.network) && p.deletion !== "deleted"
+
+/** The note and the action for a copy J-Post cannot delete itself. */
+export const MarkDeleted = (props: { publication: Publication }) => {
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal<string | null>(null)
+  const mark = () => {
+    setBusy(true)
+    setError(null)
+    api.markDeleted(props.publication.id)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
+      <span class="text-stone-600">{cannotDeleteMessage(props.publication.network)}</span>
+      <button class="text-red-700 underline" type="button" disabled={busy()} onClick={mark}>Mark as deleted</button>
+      <Show when={error()}>{(message) => <span class="text-red-700" role="alert">{message()}</span>}</Show>
+    </div>
+  )
+}
 
 export const PublicationItem = (props: { publication: Publication; selection?: { readonly selected: boolean; readonly toggle: () => void } }) => {
   const p = () => props.publication
@@ -52,11 +77,14 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
           <button class="text-stone-600 underline" type="button" onClick={() => run(() => api.cancel(p().postId))}>Cancel</button>
         </Show>
         <Show when={p().deletion === "pending"}><span class="text-stone-500">Deleting from {network()}…</span></Show>
-        <Show when={p().deletion === "deleted"}><span class="text-stone-500">Deleted from {network()}</span></Show>
+        <Show when={p().deletion === "deleted"}>
+          <span class="text-stone-500">{CANNOT_DELETE.has(p().network) ? "Marked deleted" : `Deleted from ${network()}`}</span>
+        </Show>
         <Show when={deletable() && !confirming()}>
           <button class="text-red-700 underline" type="button" onClick={() => setConfirming(true)}>Delete from {network()}</button>
         </Show>
       </div>
+      <Show when={isMarkable(p())}><MarkDeleted publication={p()} /></Show>
       <Show when={deletable() && confirming()}>
         <div class="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-red-50 p-3 text-sm">
           <span>Delete this post from {p().handle}? This cannot be undone.</span>

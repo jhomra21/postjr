@@ -1,8 +1,8 @@
 import { Conflict, Invalid, NotFound, type Publication } from "@j-post/domain/api"
-import type { PostSettings } from "@j-post/domain/networks"
+import { CANNOT_DELETE, cannotDeleteMessage, type Network, type PostSettings } from "@j-post/domain/networks"
 import type { DeletionState } from "@j-post/domain/publication"
 import { Array as Arr, Effect } from "effect"
-import { all, first } from "./db.ts"
+import { all, first, run } from "./db.ts"
 import { env } from "./env.ts"
 import { announce, armBefore } from "./events.ts"
 import { DELETION_GRACE_MS } from "./publisher/due.ts"
@@ -95,8 +95,21 @@ export const getPublicationDetail = (workspaceId: string, id: string) =>
     }
   })
 
-/** A publication J-Post can ask its network to delete: live there, and not already deleted or being deleted. */
-const DELETABLE = "state = 'published' AND external_id IS NOT NULL AND (deletion IS NULL OR deletion = 'failed')"
+/** On a network whose API cannot delete posts (CANNOT_DELETE). */
+export const ON_UNDELETABLE = `channel_id IN (SELECT id FROM channel WHERE network IN (${[...CANNOT_DELETE].map((n) => `'${n}'`).join(",")}))`
+
+/** A publication J-Post can ask its network to delete: live there, not already deleted or being deleted, and on a network that can delete. */
+const DELETABLE = `state = 'published' AND external_id IS NOT NULL AND (deletion IS NULL OR deletion = 'failed') AND NOT ${ON_UNDELETABLE}`
+
+/** The networks of these publications, to explain why one cannot be deleted. */
+const networksOf = (workspaceId: string, ids: ReadonlyArray<string>) =>
+  Effect.map(
+    all<{ id: string; network: Network }>(
+      "SELECT p.id, c.network FROM publication p JOIN channel c ON c.id = p.channel_id WHERE p.workspace_id = ?1 AND p.id IN (SELECT value FROM json_each(?2))",
+      workspaceId, JSON.stringify(ids),
+    ),
+    (rows) => new Map(rows.map((r) => [r.id, r.network])),
+  )
 
 /** Most ids one request may name: a queue sendBatch takes 100 messages. */
 export const MAX_BATCH = 100
@@ -133,10 +146,29 @@ export const requestDeletions = (workspaceId: string, publicationIds: ReadonlyAr
 export const requestDeletion = (workspaceId: string, publicationId: string) =>
   Effect.gen(function* () {
     if ((yield* requestDeletions(workspaceId, [publicationId])).size === 1) return
-    const exists = yield* first<{ id: string }>("SELECT id FROM publication WHERE id = ?1 AND workspace_id = ?2", publicationId, workspaceId)
-    return yield* exists
-      ? new Conflict({ message: "Only a published post that is not already deleted can be deleted." })
-      : new NotFound({ message: "Publication not found." })
+    const network = (yield* networksOf(workspaceId, [publicationId])).get(publicationId)
+    if (!network) return yield* new NotFound({ message: "Publication not found." })
+    return yield* new Conflict({ message: CANNOT_DELETE.has(network) ? cannotDeleteMessage(network) : "Only a published post that is not already deleted can be deleted." })
+  })
+
+/**
+ * Records that the owner deleted a copy by hand, on a network whose API
+ * cannot delete posts. The copy then no longer keeps its J-Post post.
+ */
+export const markDeleted = (workspaceId: string, publicationId: string) =>
+  Effect.gen(function* () {
+    const now = Date.now()
+    const changed = yield* run(
+      `UPDATE publication SET deletion = 'deleted', error_code = NULL, error_message = NULL, updated_at = ?3
+       WHERE id = ?1 AND workspace_id = ?2 AND state = 'published' AND (deletion IS NULL OR deletion = 'failed') AND ${ON_UNDELETABLE}`,
+      publicationId, workspaceId, now,
+    )
+    if (changed === 0) {
+      yield* getPublication(workspaceId, publicationId)
+      return yield* new Conflict({ message: "Only a published copy on a network that cannot delete posts, and not marked deleted yet, can be marked deleted." })
+    }
+    yield* announce([publicationId])
+    return yield* getPublicationDetail(workspaceId, publicationId)
   })
 
 /**
@@ -154,11 +186,15 @@ export const deleteFromNetworks = (workspaceId: string, input: { readonly public
     const ids = [...new Set([...named, ...ofPosts])]
     if (ids.length > MAX_BATCH) return yield* new Invalid({ message: `Name at most ${MAX_BATCH} publications at once.` })
     const pending = yield* requestDeletions(workspaceId, ids)
+    const skipped = ids.filter((id) => !pending.has(id))
+    const networks = skipped.length === 0 ? new Map<string, Network>() : yield* networksOf(workspaceId, skipped)
+    const why = (id: string) => {
+      const network = networks.get(id)
+      return network && CANNOT_DELETE.has(network) ? cannotDeleteMessage(network) : "Not found, not published, or already deleted or being deleted."
+    }
     return {
       results: ids.map((id) =>
-        pending.has(id)
-          ? { publicationId: id, status: "pending" as const }
-          : { publicationId: id, status: "skipped" as const, message: "Not found, not published, or already deleted or being deleted." },
+        pending.has(id) ? { publicationId: id, status: "pending" as const } : { publicationId: id, status: "skipped" as const, message: why(id) },
       ),
     }
   })

@@ -46,7 +46,7 @@ for (const mode of ["legacy", "auto"] as const) {
     }
 
     const { tools } = await client.listTools()
-    expect(tools.map((t) => t.name).sort()).toEqual(["cancel_post", "create_post", "create_posts", "delete_from_networks", "delete_posts", "delete_publication", "get_publication", "list_channels", "list_publications", "schedule_post"])
+    expect(tools.map((t) => t.name).sort()).toEqual(["cancel_post", "create_post", "create_posts", "delete_from_networks", "delete_posts", "delete_publication", "get_publication", "list_channels", "list_publications", "mark_publication_deleted", "schedule_post"])
     expect((await call("list_channels", {})).value.map((c: { id: string }) => c.id)).toEqual(expect.arrayContaining(channels.map((c) => c.id)))
 
     const post = (await call("create_post", { body: `Drafted by an agent (${mode})` })).value

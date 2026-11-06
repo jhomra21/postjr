@@ -7,6 +7,7 @@ import { ulid } from "ulid"
 import { api, ApiError, getChannels, getMedia, getPost, NetworkError } from "../api.ts"
 import { DeleteEverywhere, DeletePost, isDraft } from "../components/DeletePost.tsx"
 import { MediaEditor, pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
+import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx"
 import { NETWORK_LABELS, toLocalInput } from "../format.ts"
 
 type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean }
@@ -359,9 +360,13 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
         <Show when={busy()}><p class="text-sm text-stone-600" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
         <Show when={props.post}>
           {(post) => (
-            <Show when={isDraft(post())} fallback={<DeleteEverywhere postId={id} onDeleted={() => navigate("/")} />}>
-              <DeletePost postId={id} onDeleted={() => navigate("/")} />
-            </Show>
+            <>
+              {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
+              <For each={post().publications.filter(isMarkable)} keyed={byId}>{(p) => <MarkDeleted publication={p()} />}</For>
+              <Show when={isDraft(post())} fallback={<DeleteEverywhere postId={id} onDeleted={() => navigate("/")} />}>
+                <DeletePost postId={id} onDeleted={() => navigate("/")} />
+              </Show>
+            </>
           )}
         </Show>
 

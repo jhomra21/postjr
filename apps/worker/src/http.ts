@@ -31,7 +31,7 @@ import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, 
 import { cancelPost, createPost, createPosts, deletePost, deletePosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
 import { withChannelLease } from "./publisher/lease.ts"
-import { deleteFromNetworks, getPublicationDetail, PUBLICATION_SELECT, requestDeletion, toPublication, type PublicationRow } from "./publications.ts"
+import { deleteFromNetworks, getPublicationDetail, markDeleted, PUBLICATION_SELECT, requestDeletion, toPublication, type PublicationRow } from "./publications.ts"
 
 const webRequest = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest
@@ -401,6 +401,7 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
     .handle("delete", ({ params }) =>
       inWorkspace((workspaceId) => Effect.andThen(requestDeletion(workspaceId, params.id), getPublicationDetail(workspaceId, params.id))),
     )
+    .handle("markDeleted", ({ params }) => inWorkspace((workspaceId) => markDeleted(workspaceId, params.id)))
     .handle("deleteMany", ({ payload }) => inWorkspace((workspaceId) => deleteFromNetworks(workspaceId, payload))),
 )
 

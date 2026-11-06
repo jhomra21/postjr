@@ -7,7 +7,7 @@ import { listChannels, toChannel } from "./channels.ts"
 import { all } from "./db.ts"
 import { env } from "./env.ts"
 import { cancelPost, createPost, createPosts, deletePosts, MAX_BULK, schedulePost } from "./posts.ts"
-import { deleteFromNetworks, getPublication, PUBLICATION_SELECT, type PublicationRow, requestDeletion, toPublication } from "./publications.ts"
+import { deleteFromNetworks, getPublication, markDeleted, PUBLICATION_SELECT, type PublicationRow, requestDeletion, toPublication } from "./publications.ts"
 
 /**
  * MCP over Streamable HTTP through Cloudflare's stateless handler. It serves
@@ -108,7 +108,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
     "delete_posts",
     {
       description:
-        "Delete up to 100 J-Post posts and their scheduled publications. A post still live on a network is refused unless `fromNetworks` is true: then J-Post cancels its scheduled copies, deletes its live copies from every network and deletes the post once the last is gone (status \"deleting\"). A post still publishing is always refused. Without fromNetworks this never touches the networks.",
+        "Delete up to 100 J-Post posts and their scheduled publications. A post still live on a network is refused unless `fromNetworks` is true: then J-Post cancels its scheduled copies, deletes its live copies from every network and deletes the post once the last is gone (status \"deleting\"). A post still publishing is always refused, and so is one with a TikTok copy until it is marked deleted (TikTok cannot delete through its API). Without fromNetworks this never touches the networks.",
       inputSchema: input(DeletePostsInput),
     },
     (args) => result(deletePosts(c.workspaceId, args.postIds, args.fromNetworks ?? false)),
@@ -117,7 +117,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
     "delete_from_networks",
     {
       description:
-        "Delete posts from the social networks themselves, keeping them in J-Post: publications by id, and every live copy of the posts named (up to 100 in all). Runs in the background; follow each with get_publication until `deletion` is deleted or failed.",
+        "Delete posts from the social networks themselves, keeping them in J-Post: publications by id, and every live copy of the posts named (up to 100 in all). Runs in the background; follow each with get_publication until `deletion` is deleted or failed. TikTok copies are skipped: TikTok cannot delete through its API.",
       inputSchema: input(DeleteFromNetworksInput),
     },
     (args) => result(deleteFromNetworks(c.workspaceId, args)),
@@ -126,10 +126,19 @@ const createServer = ({ authInfo }: McpRequestContext) => {
     "delete_publication",
     {
       description:
-        "Delete a published post from its network. Runs in the background: `deletion` goes from pending to deleted, or to failed with the reason in errorMessage. A failed deletion can be requested again.",
+        "Delete a published post from its network. Runs in the background: `deletion` goes from pending to deleted, or to failed with the reason in errorMessage. A failed deletion can be requested again. Refused for TikTok, which cannot delete through its API: see mark_publication_deleted.",
       inputSchema: input(Schema.Struct({ id: Schema.String })),
     },
     (args) => result(Effect.andThen(requestDeletion(c.workspaceId, args.id), getPublication(c.workspaceId, args.id).pipe(Effect.mapError(({ message }) => ({ message }))))),
+  )
+  server.registerTool(
+    "mark_publication_deleted",
+    {
+      description:
+        "Record that a published TikTok copy was deleted in TikTok. TikTok cannot delete posts through its API, so the owner deletes it in TikTok first; only then may its J-Post post be deleted. Refused for any other copy.",
+      inputSchema: input(Schema.Struct({ id: Schema.String })),
+    },
+    (args) => result(markDeleted(c.workspaceId, args.id)),
   )
   return server
 }
