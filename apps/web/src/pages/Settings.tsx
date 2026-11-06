@@ -2,27 +2,43 @@ import { derivePasswordKey } from "@j-post/domain/password"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, getApiKeys, getHealth, getMe } from "../api.ts"
 import { DeleteAccount } from "../components/DeleteAccount.tsx"
+import { SignInAgain } from "../components/SignInAgain.tsx"
 import { formatDateTime } from "../format.ts"
 import { authClient, takeLinkError } from "../session.ts"
 import { field } from "../form.ts"
 
-const Passkeys = () => {
+/** Adding a passkey needs a sign-in from the last 10 minutes; an older session is asked to sign in again first. */
+const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
   const [list, setList] = createSignal(authClient.useListPasskeys.get())
   onCleanup(authClient.useListPasskeys.subscribe((value) => setList(() => value)))
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
+  /** The name of a passkey waiting on a fresh sign-in. */
+  const [pending, setPending] = createSignal<string | null>(null)
 
-  const change = async (run: () => Promise<{ error: { message?: string } | null }>) => {
+  const change = async (run: () => Promise<{ error: { code?: string; message?: string } | null }>) => {
     setBusy(true)
     setError(null)
     try {
       const result = await run()
       if (result.error) setError(result.error.message ?? "Passkey update failed. Try again.")
+      return result.error?.code ?? null
     } catch (err) {
       setError(err instanceof Error ? err.message : "Passkey update failed. Try again.")
+      return "FAILED"
     } finally {
       setBusy(false)
     }
+  }
+
+  /** True once the passkey is saved. */
+  const add = async (name: string) => {
+    const code = await change(() => authClient.passkey.addPasskey({ name }))
+    if (code === "SIGN_IN_AGAIN") {
+      setError(null)
+      setPending(name)
+    } else if (code === null) setPending(null)
+    return code === null
   }
 
   return (
@@ -34,13 +50,14 @@ const Passkeys = () => {
       <form class="flex flex-wrap gap-2" onSubmit={async (event) => {
         event.preventDefault()
         const form = event.currentTarget
-        const name = field(form, "name").trim()
-        await change(() => authClient.passkey.addPasskey({ name }))
-        if (!error()) form.reset()
+        if (await add(field(form, "name").trim())) form.reset()
       }}>
         <input class="input min-w-0 flex-1" name="name" aria-label="Passkey name" placeholder="Passkey name, e.g. laptop" required disabled={busy()} />
         <button class="btn-primary" type="submit" disabled={busy() || list().isPending}>{busy() ? "Please wait…" : "Add a passkey"}</button>
       </form>
+      <Show when={pending()}>
+        {(name) => <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={async () => void (await add(name()))} />}
+      </Show>
       <Show when={error() || list().error?.message}>
         {(message) => <p class="text-sm text-red-700" role="alert">{message()}</p>}
       </Show>
@@ -168,7 +185,7 @@ export const Settings = () => {
         <PasswordChange email={me().email} />
       </Show>
 
-      <Passkeys />
+      <Passkeys email={me().email} providers={providers()} />
 
       <section class="card space-y-4 p-4">
         <div>

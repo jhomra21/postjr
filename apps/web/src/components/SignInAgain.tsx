@@ -1,0 +1,63 @@
+import { derivePasswordKey } from "@j-post/domain/password"
+import { createSignal, For, Show } from "solid-js"
+import { field } from "../form.ts"
+import { authClient } from "../session.ts"
+
+type Provider = "github" | "google"
+const PROVIDER_LABELS: Record<Provider, string> = { github: "GitHub", google: "Google" }
+
+/**
+ * Shown when the server answers SIGN_IN_AGAIN: the action needs a sign-in
+ * from the last 10 minutes. Each way of signing in makes a fresh session,
+ * then `then` retries the action. GitHub and Google leave the page, so they
+ * come back to `returnTo` and the person repeats the action there.
+ */
+export const SignInAgain = (props: { email: string; providers: ReadonlySet<string>; returnTo: string; then: () => Promise<void> }) => {
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal<string | null>(null)
+  const social = () => (["github", "google"] as const).filter((p) => props.providers.has(p))
+
+  const confirm = async (signIn: () => Promise<{ error: { message?: string } | null }>) => {
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await signIn()
+      if (result.error) return setError(result.error.message ?? "That did not work. Try again.")
+      await props.then()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div class="space-y-2 rounded-md bg-stone-100 p-3 text-sm" role="group" aria-label="Sign in again">
+      <p>For your safety, confirm it is you first.</p>
+      <Show when={props.providers.has("credential")}>
+        <form class="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+          event.preventDefault()
+          const password = field(event.currentTarget, "password")
+          void confirm(async () => authClient.signIn.email({ email: props.email, password: await derivePasswordKey(password, props.email, location.origin) }))
+        }}>
+          <label class="min-w-0 flex-1">
+            <span class="label">Your password</span>
+            <input class="input" name="password" type="password" autocomplete="current-password" required disabled={busy()} />
+          </label>
+          <button class="btn-primary" type="submit" disabled={busy()}>Confirm</button>
+        </form>
+      </Show>
+      <div class="flex flex-wrap gap-2">
+        <button class="btn-secondary" type="button" disabled={busy()} onClick={() => confirm(() => authClient.signIn.passkey())}>Confirm with a passkey</button>
+        <For each={social()}>
+          {(provider) => (
+            <button class="btn-secondary" type="button" disabled={busy()} onClick={() => authClient.signIn.social({ provider, callbackURL: props.returnTo })}>
+              Sign in again with {PROVIDER_LABELS[provider]}
+            </button>
+          )}
+        </For>
+      </div>
+      <Show when={error()}>{(message) => <p class="text-red-700" role="alert">{message()}</p>}</Show>
+    </div>
+  )
+}

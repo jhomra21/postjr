@@ -19,11 +19,22 @@ const socialProviders = (env: Secrets): BetterAuthOptions["socialProviders"] => 
 })
 
 /**
- * Deleting an account without the password needs a session this recent: a
- * passkey or a GitHub or Google sign-in made just before. Better Auth's own
- * default freshness is a day.
+ * Deleting an account without the password, and adding a passkey, need a
+ * session this recent: a password, passkey, GitHub or Google sign-in made
+ * just before. Better Auth's own freshness is a day, which would let a stolen
+ * session register its own passkey and so get a fresh sign-in at will.
  */
-const DELETE_FRESH_MS = 10 * 60 * 1000
+const RECENT_SIGN_IN_MS = 10 * 60 * 1000
+
+const PASSKEY_REGISTRATION = new Set(["/passkey/generate-register-options", "/passkey/verify-registration"])
+
+/** Refuses a signed-in request whose session is older than RECENT_SIGN_IN_MS; the session middleware handles signed-out ones. */
+const requireRecentSignIn = async (ctx: Parameters<typeof getSessionFromCtx>[0], action: string) => {
+  const session = await getSessionFromCtx(ctx)
+  if (session && Date.now() - new Date(session.session.createdAt).getTime() > RECENT_SIGN_IN_MS) {
+    throw new APIError("FORBIDDEN", { code: "SIGN_IN_AGAIN", message: `Sign in again, then ${action} within 10 minutes.` })
+  }
+}
 
 /** The address a verification token is for, read without checking it; Better Auth checks it next. */
 const tokenEmail = (token: unknown) => {
@@ -62,12 +73,9 @@ export const authOptions = (env: Secrets) =>
             if (!isPasswordKey(ctx.body.password)) throw invalidPasswordKey()
             return
           }
-          const session = await getSessionFromCtx(ctx)
-          if (session && Date.now() - new Date(session.session.createdAt).getTime() > DELETE_FRESH_MS) {
-            throw new APIError("FORBIDDEN", { code: "SIGN_IN_AGAIN", message: "Confirm with your password, or sign in again, then delete within 10 minutes." })
-          }
-          return
+          return requireRecentSignIn(ctx, "delete the account")
         }
+        if (PASSKEY_REGISTRATION.has(ctx.path)) return requireRecentSignIn(ctx, "add the passkey")
         if (ctx.path !== "/sign-up/email" && ctx.path !== "/sign-in/email") return
         if (typeof ctx.body?.password === "string" && isPasswordKey(ctx.body.password)) return
         // Missing accounts take the hash path too. Reject malformed sign-ins before

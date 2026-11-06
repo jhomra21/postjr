@@ -1,12 +1,10 @@
 import { derivePasswordKey } from "@j-post/domain/password"
-import { createMemo, createSignal, For, Show } from "solid-js"
+import { createMemo, createSignal, Show } from "solid-js"
 import { api, getPublications } from "../api.ts"
 import { isLive } from "./PublicationItem.tsx"
+import { SignInAgain } from "./SignInAgain.tsx"
 import { authClient } from "../session.ts"
 import { field } from "../form.ts"
-
-type Provider = "github" | "google"
-const PROVIDER_LABELS: Record<Provider, string> = { github: "GitHub", google: "Google" }
 
 /**
  * Deletes the account and everything in it. Posts already on the networks stay
@@ -24,7 +22,6 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
   const [error, setError] = createSignal<string | null>(null)
   const [needsSignIn, setNeedsSignIn] = createSignal(false)
   const hasPassword = () => props.providers.has("credential")
-  const social = () => (["github", "google"] as const).filter((p) => props.providers.has(p))
 
   const run = async (label: string, work: () => Promise<void>) => {
     setBusy(label)
@@ -52,14 +49,6 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
         throw new Error(result.error.message ?? "The account was not deleted. Try again.")
       }
       location.assign("/")
-    })
-
-  const passkeyThenDelete = () =>
-    run("Waiting for your passkey…", async () => {
-      const signedIn = await authClient.signIn.passkey()
-      if (signedIn.error) throw new Error(signedIn.error.message ?? "Passkey sign-in did not finish.")
-      setBusy(null)
-      await remove(null)
     })
 
   return (
@@ -104,17 +93,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
         <Show when={busy()}>{(label) => <p class="text-sm text-stone-600" role="status">{label()}</p>}</Show>
         <Show when={error()}>{(message) => <p class="text-sm text-red-700" role="alert">{message()}</p>}</Show>
         <Show when={needsSignIn() && confirm() === "DELETE"}>
-          <div class="flex flex-wrap gap-2">
-            <button class="btn-secondary" type="button" disabled={busy() !== null} onClick={passkeyThenDelete}>Confirm with a passkey</button>
-            <For each={social()}>
-              {(provider) => (
-                <button class="btn-secondary" type="button" disabled={busy() !== null}
-                  onClick={() => authClient.signIn.social({ provider, callbackURL: "/settings" })}>
-                  Sign in again with {PROVIDER_LABELS[provider]}
-                </button>
-              )}
-            </For>
-          </div>
+          <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={() => remove(null)} />
         </Show>
         <button class="btn-danger justify-self-start" type="submit" disabled={busy() !== null || deleting() > 0 || confirm() !== "DELETE"}>Delete account</button>
       </form>
