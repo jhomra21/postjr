@@ -56,6 +56,8 @@ const child = spawn("bun", [
     INSTAGRAM_CONFIG_ID: "fake-instagram-config",
     TIKTOK_CLIENT_KEY: "fake-tiktok-key",
     TIKTOK_CLIENT_SECRET: "fake-tiktok-secret",
+    X_CLIENT_ID: "fake-x-client",
+    X_CLIENT_SECRET: "fake-x-secret",
     // Mail goes to the fake network's outbox.
     MAIL_FROM: "J-Post <mail@j-post.test>",
   },

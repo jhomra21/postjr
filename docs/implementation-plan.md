@@ -15,7 +15,7 @@ Updated 6 November 2026. Open work and who owns it: docs/handoff.md.
 | 4. Images | Done, with video (4.5) and automatic alt text (4.2.1). Verified in production and on iPhone Safari. |
 | 5. Deploy to Cloudflare | 5.1 and 5.2 done; deploys run only from the owner's machine. 5.3: `e2e/live/check.ts` publishes and deletes live posts by hand, no Playwright project yet. 5.4: `bun run backup` and the Time Travel restore steps (README) built on 6 November; the first real export runs with the next deploy. |
 | 6. Threads, Instagram and TikTok | All three built against the fake network (`threads.spec.ts`, `instagram.spec.ts`, `tiktok.spec.ts`); live checks wait on the owner's Meta and TikTok app setup. TikTok (6.6) is video only and private until TikTok audits the app. |
-| 7. X | Not started. Waits on the X app and credits. |
+| 7. X | Built against the fake network (`x.spec.ts`): OAuth 2.0 with PKCE, text, up to 4 images with alt text, video in segments, reconcile from the timeline, deletion, weighted counting and the cost label. The live check waits on the owner's X app and credits. |
 | 8. API keys and MCP | Done. MCP uses Cloudflare's official stateless handler. |
 | 9. Polish | Partly done: reconnect banner, empty and error states, live queue updates. README setup is written. Account deletion, post and draft deletion, and batch posting and deleting (web, REST, MCP) built on 6 November, awaiting deploy. Password reset and email verification built on 6 November behind `MAIL_FROM` and `RESEND_API_KEY`; production needs a sending domain (the owner's email choice) before it can send. |
 | Async publishing | Done. Channels publish concurrently, each publication settles on its own, networks that finish later are parked and resumed, and open tabs update as each result lands. |
@@ -126,8 +126,7 @@ Install every package by exact version with `bunfig.toml` set to `[install] exac
 | @playwright/test | 1.64.1 | Runs on Node 22.12 or newer |
 | mediabunny, @mediabunny/aac-encoder | 1.65.2 | Keep equal; released in lockstep. Browser only, loaded lazily. MPL-2.0: unmodified use is fine |
 | @effect/tsgo, oxlint, oxlint-tsgolint | 0.67.4, 1.91.0, 7.0.2006 | Effect language service and its Oxlint rules (`bun run lint`). Upgrade together: each @effect/tsgo release supports specific oxlint, oxlint-tsgolint and TypeScript versions, and checks them |
-
-Pin at install time, after the task that first needs them checks they run in workerd: `aws4fetch` for milestone 6 and `twitter-text` if the X task uses it.
+| twitter-text, @types/twitter-text | 3.1.0, 3.1.10 | e2e only: the fake X API judges post text with it, independently of J-Post's own counter (`xLength`), which is not bundled because the package is from 2020, pulls core-js and twemoji-parser, and its regexes cost milliseconds to compile |
 
 Better Auth's Solid client (`better-auth/solid`) requires Solid 1 and imports a subpath Solid 2 removed. Use `better-auth/client` with a small bridge (task 1.4).
 
@@ -398,7 +397,7 @@ The capability table in `packages/domain/src/networks.ts` drives composer valida
 | Mastodon | From `/api/v2/instance`, 500 on stock servers | Graphemes, each URL counts 23 | From instance, 4 on stock servers | No | `Idempotency-Key` header, honored for 1 hour | Re-send with the same key within the hour; after that, list recent statuses |
 | Threads | 500 | Characters, emoji count as UTF-8 bytes | Up to 20 in a carousel, JPEG or PNG, 8 MB | No | None | Container status, then list recent posts |
 | Instagram | 2200, 30 hashtags, 20 mentions | Characters | 1, or 2 to 20 in a carousel, JPEG only, 8 MB, aspect 4:5 to 1.91:1 | Yes | None | Container status, then list recent media |
-| X | 280 weighted | URLs count 23, emoji and CJK count 2 | 4, 5 MB | No | None; duplicate text returns 403 | `GET /2/users/:id/tweets` with `since_id` |
+| X | 280 weighted, one cashtag | twitter-text v3: URLs (bare domains too) count 23, emoji and CJK count 2 | 4 (JPEG, PNG, WebP), 5 MB; or 1 video | No | None; duplicate text returns 403 | `GET /2/users/:id/tweets` with `start_time`, matched by media key or normalized text |
 
 ### Credentials
 
@@ -723,13 +722,17 @@ Before starting, the owner confirms in the Meta app dashboard: the Threads use c
 
 ### Milestone 7: X
 
-Before starting, the owner creates an app at console.x.com with OAuth 2.0 user authentication, the production callback, and prepaid credits.
+Built against the fake network first; the live check needs the owner's app at console.x.com with OAuth 2.0 user authentication (Web App), the production callback, and prepaid credits (`docs/self-hosting.md`).
 
-**7.1 Counting and cost.** Weighted counting per X's rules (URLs 23, emoji and CJK 2). Use `twitter-text` if it bundles in workerd; otherwise implement the published rules. The composer shows the estimated cost per post: about 1.5 cents, or 20 cents when the text contains a URL. Check (e2e): counters and cost label on sample texts.
+**7.1 Counting and cost** (done). `xLength` in `packages/domain/src/text.ts` follows twitter-text 3.1's `parseTweet` with config v3 instead of bundling the package: NFC text, each URL 23 (http(s) links and bare domains whose top-level domain is on IANA's list, `tlds.ts`), code points in X's light ranges 1 and others 2, each emoji sequence 2, plain ASCII without the Unicode regex. `rulesFor("x")`: 280, one cashtag (the self-serve limit), 4 JPEG, PNG or WebP images of 5,000,000 bytes (no GIF: X takes an animated GIF only alone, as `tweet_gif`), or one video up to 20 minutes. The composer shows `about N¢` per X variant (`xCostCents`: 1.5, 20 with a URL, plus 0.5 per alt text; docs.x.com pricing, 2026-11). Check (e2e): `x.spec.ts` compares the counter with twitter-text and posts exactly 280 weighted characters past the fake's twitter-text judge.
 
-**7.2 X connect.** Authorization code with PKCE, scopes `tweet.read tweet.write users.read offline.access media.write`. Access tokens last 2 hours and refresh tokens are single-use, so every refresh stores the new pair before anything else, under the channel lease. Check (live script): connect, wait past expiry or force refresh, publish.
+**7.2 X connect** (done). Authorization code with PKCE (S256) for a confidential client: every OAuth connect now gets a PKCE pair (`pkce` in `oauth.ts`), whose verifier stays encrypted with the state; Threads, Instagram and TikTok leave the challenge out. Scopes `tweet.read tweet.write users.read offline.access media.write`; the token endpoint takes Basic auth; a token answer without `tweet.write`, `media.write` or `offline.access` is refused. Access tokens last 2 hours and refresh tokens are single-use, so every refresh saves the new pair under the channel lease; the daily maintenance refreshes every X channel, which keeps the 6-month refresh token alive. A refresh refused with 400 asks to reconnect. Settings: `X_CLIENT_ID`, `X_CLIENT_SECRET`.
 
-**7.3 X adapter.** Upload images with `POST /2/media/upload`, publish with `POST /2/tweets`, store the returned id. A 403 for duplicate content is ambiguous, because the earlier post may exist. `reconcile` reads `GET /2/users/:id/tweets` with `since_id` from before the attempt and matches the text. Check (live script): text and image posts, then delete.
+**7.3 X adapter** (done). Images go up one request each (`POST /2/media/upload`, `tweet_image`), alt text through `POST /2/media/metadata`, then `POST /2/tweets`. The provider ref (media ids, saved for text alone too) is stored before the post call. A lost post answer waits `checkMs` (30 s) for X's timeline and then reconciles: `GET /2/users/:id/tweets` from 10 minutes before the attempt, matched by media key, else by text without links (X shows t.co links, HTML-escaped, with a trailing media link). A 403 for duplicate content is ambiguous, because the earlier post may exist. Errors: 401 refreshes once then asks to reconnect, 402 fails with "X API credits ran out", 429 waits for `x-rate-limit-reset` (or the 24-hour reset when used up), 5xx reconciles. Deleting is `DELETE /2/tweets/:id`, and 404 counts as deleted. Health reads `/2/users/me`.
+
+**7.4 X video** (done). `POST /2/media/upload/initialize`, then one 4 MiB segment per queue message, piped from an R2 range into a multipart body (`append`); a lost answer, 429 or 5xx sends the same segment again. Then `finalize` and STATUS checks (`pending`, `in_progress`, `succeeded`, `failed`) at X's `check_after_secs`; a lost finalize answer asks STATUS first. Failed processing is final. The attempt gives up an hour after initialize.
+
+**7.5 Fake X API and e2e** (done). `e2e/fake/x.ts` copies the endpoints above with X's MB scaled down, judges text with twitter-text, refuses duplicates, rewrites text as X stores it, and can lose append, finalize and post answers, lag or drop the timeline, rate-limit, and run out of credits. `e2e/specs/x.spec.ts` covers connect, counting and cost, 4 images, video, lost answers, refusals, token rotation and deletion. Check (live script): `bun run live x`, a text post, an image with alt text and a video, then deletes them, for about $0.30 in credits (the text post has a link).
 
 ### Milestone 8: API keys and MCP
 
@@ -800,5 +803,5 @@ docs/spike-notes.md records each check. In short:
 |---|---|
 | Cloudflare Workers | $0 on the Free plan |
 | D1, R2, Queues, Images at this volume | $0, inside included amounts |
-| X credits | Prepaid, minimum $5 top-up; about $1.50 for 100 link-free posts |
+| X credits | Prepaid pay-per-use, no minimum spend on the pricing page; about $1.50 for 100 link-free posts, $0.20 a post with a link, and about $0.30 a month per channel for the daily health check |
 | Bluesky, Mastodon, Threads, Instagram | $0 |

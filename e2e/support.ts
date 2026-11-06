@@ -37,16 +37,21 @@ export interface FakeBehavior {
   /** Instagram: how many Instagram accounts the handle's Facebook Pages carry (default 1), and whether deleting is allowed. */
   readonly igAccounts?: number
   readonly canDelete?: boolean
+  /** TikTok and X: the scopes a consent grants (by default what J-Post asks for). */
+  readonly scopes?: string
   /** TikTok: see e2e/fake/tiktok.ts. */
   readonly account?: "private" | "public"
   readonly audited?: boolean
-  readonly scopes?: string
   readonly maxDurationSec?: number
   readonly creatorError?: string | null
   readonly dailyCap?: number
   readonly upload?: "ok" | "lose-chunk-answer" | "lose-final-answer" | "expired"
   readonly failReason?: string
   readonly refreshTtlS?: number
+  /** X: see e2e/fake/x.ts. */
+  readonly lagMs?: number
+  readonly xUpload?: "ok" | "lose-append-answer" | "lose-finalize-answer"
+  readonly credits?: "ok" | "depleted"
 }
 
 export const fakeFor = async (request: APIRequestContext, handle: string, behavior: FakeBehavior) =>

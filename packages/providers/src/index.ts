@@ -6,6 +6,7 @@ import { instagramAdapter } from "./instagram.ts"
 import { mastodonAdapter } from "./mastodon.ts"
 import { threadsAdapter } from "./threads.ts"
 import { tiktokAdapter } from "./tiktok.ts"
+import { xAdapter } from "./x.ts"
 
 /** A developer app's id and secret, registered by the instance's owner. */
 export interface AppCredentials {
@@ -23,6 +24,8 @@ export interface AdapterConfig {
   readonly instagram?: (AppCredentials & { readonly configId: string }) | undefined
   /** The TikTok app's client key and client secret. */
   readonly tiktok?: AppCredentials | undefined
+  /** The X app's OAuth 2.0 client id and client secret. */
+  readonly x?: AppCredentials | undefined
 }
 
 export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> => {
@@ -56,6 +59,16 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       authHost: fake ? `${fake}/tiktok` : "https://www.tiktok.com",
       // The fake network scales TikTok's MB down to 6,250 bytes (e2e/fake/tiktok.ts), so its 64 MB is 400,000 bytes.
       ...(fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000, singleChunkMaxBytes: 400_000 } : {}),
+    }))
+  }
+  if (config.x) {
+    all.push(xAdapter({
+      clientId: config.x.id,
+      clientSecret: config.x.secret,
+      apiHost: fake ? `${fake}/x` : "https://api.x.com",
+      authHost: fake ? `${fake}/x` : "https://x.com",
+      // Segments of 100,000 bytes give the e2e clip (338,802 bytes) four.
+      ...(fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000, segmentBytes: 100_000 } : {}),
     }))
   }
   return new Map(all.map((a) => [a.network, a]))

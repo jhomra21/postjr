@@ -1,19 +1,22 @@
 import { Effect } from "effect"
-import { decrypt, encrypt } from "./crypto.ts"
+import { base64url, decrypt, encrypt, randomToken } from "./crypto.ts"
 import { first, run } from "./db.ts"
 
 /** How long a connect redirect may take before its state expires. */
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000
 
-/**
- * Remembers one OAuth connect attempt under its random `state`. The PKCE
- * verifier, when the network uses one, is encrypted and bound to the state.
- */
-export const saveState = (o: { readonly state: string; readonly workspaceId: string; readonly network: string; readonly instanceDomain?: string; readonly verifier?: string }) =>
+/** A fresh PKCE pair on each run (RFC 7636, S256): the verifier stays with the state, the challenge goes to the consent page. */
+export const pkce = Effect.promise(async () => {
+  const verifier = randomToken(48)
+  return { verifier, challenge: base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)))) }
+})
+
+/** Remembers one OAuth connect attempt under its random `state`, with its PKCE verifier encrypted and bound to the state. */
+export const saveState = (o: { readonly state: string; readonly workspaceId: string; readonly network: string; readonly instanceDomain?: string; readonly verifier: string }) =>
   Effect.gen(function* () {
     yield* run(
       "INSERT INTO oauth_state (state, workspace_id, network, instance_domain, verifier_ct, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-      o.state, o.workspaceId, o.network, o.instanceDomain ?? null, yield* encrypt(o.verifier ?? "", ["oauth", o.state]), Date.now() + OAUTH_STATE_TTL_MS,
+      o.state, o.workspaceId, o.network, o.instanceDomain ?? null, yield* encrypt(o.verifier, ["oauth", o.state]), Date.now() + OAUTH_STATE_TTL_MS,
     )
   })
 

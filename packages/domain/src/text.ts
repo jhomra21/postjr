@@ -170,6 +170,18 @@ export const cashtagCount = (text: string): number => (text.includes("$") ? (tex
  */
 export const xCostCents = (text: string, altTexts: number): number => (xUrlSpans(text.normalize("NFC")).length > 0 ? 20 : 1.5) + 0.5 * altTexts
 
+/** NFC text with every URL X finds replaced by one marker, to compare a post with X's copy, whose links are t.co links. */
+export const xWithoutLinks = (text: string): string => {
+  const normalized = text.normalize("NFC")
+  let out = ""
+  let from = 0
+  for (const [start, end] of xUrlSpans(normalized)) {
+    out += `${normalized.slice(from, start)}<link>`
+    from = end
+  }
+  return out + normalized.slice(from)
+}
+
 export interface Facet {
   readonly byteStart: number
   readonly byteEnd: number

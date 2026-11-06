@@ -15,7 +15,7 @@ export class Invalid extends Schema.TaggedError<Invalid>()(
 ) {}
 export class TooLarge extends Schema.TaggedError<TooLarge>()("TooLarge", { message: Schema.String }, { httpApiStatus: 413 }) {}
 /** Networks whose accounts connect through the network's own consent page. */
-export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok"])
+export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok", "x"])
 
 /** The network refused a request made for the owner: a connect attempt (bad password, unknown instance), or reading an account's options. */
 export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()("ConnectFailed", { message: Schema.String }, { httpApiStatus: 400 }) {}
@@ -260,7 +260,7 @@ export class System extends HttpApiGroup.make("system").add(
       /** This instance can send mail, so it offers password reset and email verification. */
       mail: Schema.Boolean,
       /** Networks that need the owner's developer app, and whether this instance has it. */
-      networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean }),
+      networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean }),
       /** True only in local end-to-end runs. */
       testNetwork: Schema.Boolean,
     }),

@@ -59,9 +59,10 @@ export const tokenStore = (behaviorOf: (handle: string) => { readonly publish: s
 }
 
 /**
- * The consent page and its one-use codes (TikTok's fake uses it too).
+ * The consent page and its one-use codes (TikTok's and X's fakes use it too).
  * `authorize` shows a handle field with Approve and Deny, which submit to the
- * `decide` URL; with `__handle=` it approves at once, for API tests.
+ * `decide` URL; with `__handle=` it approves at once, for API tests. Each code
+ * keeps the authorize request's parameters (X's checks its PKCE challenge).
  * `fragment` is what the network appends to the redirect, `denied` what it
  * adds to `error=access_denied`, and `granted` what it adds to an approval.
  */
@@ -72,11 +73,11 @@ export const consent = (o: {
   readonly denied?: Readonly<Record<string, string>>
   readonly granted?: (handle: string) => Readonly<Record<string, string>>
 }) => {
-  const codes = new Map<string, string>()
+  const codes = new Map<string, { readonly handle: string; readonly request: URLSearchParams; readonly issuedAt: number }>()
   let counter = 0
-  const approve = (redirect: URL, handle: string) => {
+  const approve = (redirect: URL, handle: string, request: URLSearchParams) => {
     const code = `code-${++counter}`
-    codes.set(code, handle)
+    codes.set(code, { handle, request, issuedAt: Date.now() })
     redirect.searchParams.set("code", code)
     for (const [key, value] of Object.entries(o.granted?.(handle) ?? {})) redirect.searchParams.set(key, value)
     return Response.redirect(`${redirect}${o.fragment}`, 302)
@@ -88,11 +89,12 @@ export const consent = (o: {
       const quick = url.searchParams.get("__handle")
       if (quick) {
         redirect.searchParams.set("state", state)
-        return approve(redirect, quick)
+        return approve(redirect, quick, url.searchParams)
       }
       return new Response(
         `<!doctype html><title>${o.label} (fake)</title><form action="${o.decide}">` +
           `<input type="hidden" name="redirect_uri" value="${redirect}"><input type="hidden" name="state" value="${state}">` +
+          `<input type="hidden" name="request" value="${url.search.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">` +
           `<label>${o.label} handle <input name="handle"></label><button name="decision" value="approve">Approve</button><button name="decision" value="deny">Deny</button></form>`,
         { headers: { "content-type": "text/html" } },
       )
@@ -100,16 +102,16 @@ export const consent = (o: {
     decide: (url: URL) => {
       const redirect = new URL(url.searchParams.get("redirect_uri")!)
       redirect.searchParams.set("state", url.searchParams.get("state") ?? "")
-      if (url.searchParams.get("decision") === "approve") return approve(redirect, url.searchParams.get("handle") ?? "")
+      if (url.searchParams.get("decision") === "approve") return approve(redirect, url.searchParams.get("handle") ?? "", new URLSearchParams(url.searchParams.get("request") ?? ""))
       redirect.searchParams.set("error", "access_denied")
       for (const [key, value] of Object.entries(o.denied ?? {})) redirect.searchParams.set(key, value)
       return Response.redirect(redirect.toString(), 302)
     },
-    /** The handle a code was issued to. A code works once. */
+    /** Who a code was issued to, for which request and when. A code works once. */
     take: (code: string | null) => {
-      const handle = code ? codes.get(code) : undefined
-      if (handle !== undefined) codes.delete(code!)
-      return handle
+      const issued = code ? codes.get(code) : undefined
+      if (issued) codes.delete(code!)
+      return issued
     },
     clear: () => codes.clear(),
   }

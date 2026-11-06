@@ -163,7 +163,7 @@ export const instagramFake = (deps: Deps) => {
         deps.receipt({ method: req.method, path: url.pathname, grant: "fb_exchange_token", from: "long-lived", handle: typeof owner === "string" ? owner : null, status: typeof owner === "string" ? 200 : 400 })
         return typeof owner === "string" ? tokens.issue(owner) : owner
       }
-      const owner = pages.take(params.get("code"))
+      const owner = pages.take(params.get("code"))?.handle
       if (!owner || !params.get("redirect_uri")?.endsWith("/v1/channels/oauth/instagram/callback")) return graphError(100, "Invalid code or redirect URI.")
       const short = `short-${++counter}`
       shortTokens.set(short, owner)

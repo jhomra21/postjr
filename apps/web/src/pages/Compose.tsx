@@ -1,5 +1,6 @@
 import type { Channel, Media, Post } from "@j-post/domain/api"
 import { rulesFor, validateVariant, type MediaFacts } from "@j-post/domain/networks"
+import { xCostCents } from "@j-post/domain/text"
 import { useNavigate, useParams } from "@solidjs/router"
 import { createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js"
 import { createStore } from "solid-js"
@@ -65,6 +66,11 @@ const ChannelCard = (props: {
         <span class={`ml-auto tabular-nums ${length() > rules().maxChars ? "font-semibold text-red-700" : "text-stone-500"}`} data-testid="counter">
           {length()}/{rules().maxChars}
         </span>
+        <Show when={props.channel.network === "x"}>
+          <span class="tabular-nums text-stone-500" data-testid="x-cost" title="X API credits this post spends">
+            about {xCostCents(text(), props.draft.media.filter((m) => m.alt.trim()).length)}¢
+          </span>
+        </Show>
       </div>
       <Show
         when={override() !== undefined}

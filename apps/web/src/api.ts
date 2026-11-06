@@ -42,7 +42,7 @@ export interface Health {
   /** This instance can send mail: password reset and email verification. */
   readonly mail: boolean
   /** Networks that need the owner's developer app, and whether this instance has it. */
-  readonly networks: { readonly threads: boolean; readonly instagram: boolean; readonly tiktok: boolean }
+  readonly networks: { readonly threads: boolean; readonly instagram: boolean; readonly tiktok: boolean; readonly x: boolean }
   readonly testNetwork: boolean
 }
 

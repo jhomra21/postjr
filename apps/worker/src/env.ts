@@ -31,6 +31,12 @@ export interface Env {
   /** The TikTok developer app's client key and secret (Login Kit and Content Posting API). TikTok is offered only when both are set. */
   readonly TIKTOK_CLIENT_KEY?: string
   readonly TIKTOK_CLIENT_SECRET?: string
+  /**
+   * The OAuth 2.0 Client ID and Client Secret of the owner's X app (console.x.com, user authentication as a Web App, a
+   * confidential client), not its OAuth 1.0a API key and secret. X is offered only when both are set.
+   */
+  readonly X_CLIENT_ID?: string
+  readonly X_CLIENT_SECRET?: string
   /** Sender of password reset and verification mail, e.g. "J-Post <no-reply@example.com>". Mail is off without it. */
   readonly MAIL_FROM?: string
   /** Resend API key that may send from MAIL_FROM's domain. */

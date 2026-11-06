@@ -144,13 +144,15 @@ export const unhealthy = (reason: string): HealthResult => ({ ok: false, reason 
 
 /**
  * A network whose accounts connect by redirecting to the network's consent
- * page and back with a code (Threads, Instagram, TikTok). The worker keeps
- * the state and the redirect URI; the adapter builds the URL and trades the
- * code for long-lived credentials and the account's profile.
+ * page and back with a code (Threads, Instagram, TikTok, X). The worker keeps
+ * the state, the redirect URI and a PKCE verifier; the adapter builds the URL
+ * and trades the code for long-lived credentials and the account's profile.
+ * Networks that use PKCE (X) send `codeChallenge` (S256) and `verifier`; the
+ * others leave them out.
  */
 export interface OAuthConnect {
-  readonly authorizeUrl: (o: { readonly state: string; readonly redirectUri: string }) => string
-  readonly exchange: (o: { readonly code: string; readonly redirectUri: string }) => Effect.Effect<
+  readonly authorizeUrl: (o: { readonly state: string; readonly redirectUri: string; readonly codeChallenge: string }) => string
+  readonly exchange: (o: { readonly code: string; readonly redirectUri: string; readonly verifier: string }) => Effect.Effect<
     { readonly stored: StoredCredentials; readonly profile: Profile },
     Rejected | RateLimited | Unauthorized | Ambiguous
   >

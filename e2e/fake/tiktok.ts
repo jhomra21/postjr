@@ -3,8 +3,9 @@
  * (Direct Post, FILE_UPLOAD), under /tiktok. J-Post's real TikTok adapter
  * talks to it in e2e runs.
  *
- * - The consent page grants the handle's `scopes`; codes work once, and the
- *   token exchange needs the exact callback path.
+ * - The consent page grants the handle's `scopes` (by default both J-Post
+ *   asks for); codes work once, and the token exchange needs the exact
+ *   callback path.
  * - OAuth errors are flat ({error, error_description}) and come with HTTP
  *   200, so only a client that reads the body notices them. A refresh rotates
  *   the refresh token and refuses a used one with invalid_grant; refresh
@@ -38,7 +39,7 @@ export interface TikTokBehavior {
   readonly tokenTtlS: number
   readonly account: "private" | "public"
   readonly audited: boolean
-  readonly scopes: string
+  readonly scopes: string | null
   readonly maxDurationSec: number
   readonly creatorError: string | null
   readonly dailyCap: number
@@ -54,6 +55,7 @@ interface Deps {
   readonly port: number
 }
 
+const SCOPES = "user.info.basic,video.publish"
 const CLIENT_KEY = "fake-tiktok-key"
 const CLIENT_SECRET = "fake-tiktok-secret"
 const DAY = 24 * 60 * 60 * 1000
@@ -115,11 +117,12 @@ const ok = (data: unknown) => Response.json({ data, error: { code: "ok", message
 const oauthError = (error: string, description: string) => Response.json({ error, error_description: description, log_id: "fake" })
 
 export const tiktokFake = (deps: Deps) => {
+  const scopesOf = (handle: string) => deps.behaviorOf(handle).scopes ?? SCOPES
   let posts: Array<TikTokPost> = []
   const tasks = new Map<string, Task>()
   const pages = consent({
     label: "TikTok", decide: `http://127.0.0.1:${deps.port}/tiktok/v2/auth/decide`, fragment: "",
-    granted: (handle) => ({ scopes: deps.behaviorOf(handle).scopes }),
+    granted: (handle) => ({ scopes: scopesOf(handle) }),
   })
   const access = new Map<string, { handle: string; scopes: string; expiresAt: number }>()
   /** Refresh token -> its account, when the chain started, and whether it was used. */
@@ -148,9 +151,9 @@ export const tiktokFake = (deps: Deps) => {
     if (grant === "authorization_code") {
       const redirect = new URL(params.get("redirect_uri") ?? "http://x")
       if (!redirect.pathname.endsWith("/v1/channels/oauth/tiktok/callback") || redirect.search || redirect.hash) return oauthError("invalid_request", "redirect_uri does not match.")
-      const handle = pages.take(params.get("code"))
+      const handle = pages.take(params.get("code"))?.handle
       if (handle === undefined) return oauthError("invalid_grant", "Authorization code is expired.")
-      return issue(handle, deps.behaviorOf(handle).scopes, Date.now())
+      return issue(handle, scopesOf(handle), Date.now())
     }
     if (grant === "refresh_token") {
       const sent = params.get("refresh_token") ?? ""

@@ -5,6 +5,7 @@
  *   JPOST_API_KEY=jp_... bun run live bluesky     # also needs BLUESKY_HANDLE and BLUESKY_APP_PASSWORD
  *   JPOST_API_KEY=jp_... bun run live mastodon    # connect the account in the web app first
  *   JPOST_API_KEY=jp_... bun run live tiktok      # connect a private TikTok account in the web app first
+ *   JPOST_API_KEY=jp_... bun run live x           # connect X in the web app first; spends about $0.30 of credits
  *
  * It publishes a text post, an image post and a video post (fixtures/clip.mp4,
  * 3 s of H.264 and AAC), then deletes all three through J-Post, so the run
@@ -20,7 +21,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 
 const network = process.argv[2]
-if (network !== "bluesky" && network !== "mastodon" && network !== "tiktok") throw new Error("Usage: bun live/check.ts bluesky|mastodon|tiktok")
+if (network !== "bluesky" && network !== "mastodon" && network !== "tiktok" && network !== "x") throw new Error("Usage: bun live/check.ts bluesky|mastodon|tiktok|x")
 const base = process.env.JPOST_URL ?? "http://localhost:1337"
 const key = process.env.JPOST_API_KEY
 if (!key) throw new Error("Set JPOST_API_KEY to a key from Settings.")

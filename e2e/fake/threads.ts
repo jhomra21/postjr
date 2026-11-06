@@ -77,7 +77,7 @@ export const threadsFake = (deps: Deps) => {
     if (route === "GET /oauth/decide") return pages.decide(url)
     if (route === "POST /oauth/access_token") {
       if (params.get("client_id") !== APP_ID || params.get("client_secret") !== APP_SECRET) return graphError(101, "Error validating application.")
-      const owner = pages.take(params.get("code"))
+      const owner = pages.take(params.get("code"))?.handle
       if (!owner || !params.get("redirect_uri")?.endsWith("/v1/channels/oauth/threads/callback")) return graphError(100, "Invalid code or redirect URI.")
       const short = `short-${++counter}`
       shortTokens.set(short, owner)

@@ -173,6 +173,13 @@ export const Channels = () => {
             note="You will sign in on TikTok and come back here. J-Post posts videos. Until TikTok approves J-Post, every post is private (Only me) and your TikTok account must be set to private. TikTok asks you to connect again every 6 months."
           />
         </Show>
+        <Show when={health().networks.x}>
+          <OAuthConnect
+            network="x"
+            label="X"
+            note="You will sign in on X and come back here. Each post spends this J-Post's X API credits: about 1.5¢, or 20¢ with a link."
+          />
+        </Show>
         <Show when={health().testNetwork}>
           <FakeForm />
         </Show>

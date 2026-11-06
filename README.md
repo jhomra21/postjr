@@ -4,7 +4,7 @@ J-Post is a social publishing app for people who manage multiple accounts.
 
 Write once, customize per network, attach images or a video (cropped, trimmed and compressed in your browser), and schedule delivery. J-Post publishes from Cloudflare without a browser open, each network on its own, and the queue page shows every result the moment it lands. You can drive it from the web app, the REST API, or an MCP client.
 
-Status: first version in progress, with a private workspace per account. Bluesky and Mastodon are built; Threads, Instagram and TikTok (video, private until TikTok audits the app) are built against a fake network and wait on the owner's developer apps for a live check; X comes next. See [the implementation plan](docs/implementation-plan.md) for the milestone table.
+Status: first version in progress, with a private workspace per account. Bluesky and Mastodon are built; Threads, Instagram, TikTok (video, private until TikTok audits the app) and X (on the instance owner's prepaid X API credits) are built against a fake network and wait on the owner's developer apps for a live check. See [the implementation plan](docs/implementation-plan.md) for the milestone table.
 
 ## Stack
 

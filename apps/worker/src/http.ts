@@ -25,7 +25,7 @@ import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce, armBefore } from "./events.ts"
 import { mailEnabled } from "./mail.ts"
-import { saveState, takeState } from "./oauth.ts"
+import { pkce, saveState, takeState } from "./oauth.ts"
 import { objectResponse } from "./stored-file.ts"
 import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, type UploadProblem } from "./media.ts"
 import { cancelPost, createPost, createPosts, deletePost, deletePosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
@@ -64,7 +64,7 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
       ok: true,
       signIn: { github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET), google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
       mail: mailEnabled(),
-      networks: { threads: registry.has("threads"), instagram: registry.has("instagram"), tiktok: registry.has("tiktok") },
+      networks: { threads: registry.has("threads"), instagram: registry.has("instagram"), tiktok: registry.has("tiktok"), x: registry.has("x") },
       testNetwork: registry.has("fake"),
     }),
   ),
@@ -168,9 +168,7 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
           yield* run("UPDATE mastodon_instance SET config_json = ?2, config_fetched_at = ?3 WHERE domain = ?1", domain, JSON.stringify(limits), now)
         }
         const state = randomToken(24)
-        const verifier = randomToken(48)
-        const challenge = btoa(String.fromCharCode(...new Uint8Array(yield* Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))))
-          .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+        const { verifier, challenge } = yield* pkce
         yield* saveState({ state, workspaceId, network: "mastodon", instanceDomain: domain, verifier })
         return { url: authorizeUrl({ domain, clientId: clientId!, redirectUri, state, codeChallenge: challenge }) }
       }),
@@ -208,8 +206,10 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
         const oauth = registry.get(params.network)?.oauth
         if (!oauth) return yield* new ConnectFailed({ message: `This J-Post is not set up for ${rulesFor(params.network).label}.` })
         const state = randomToken(24)
-        yield* saveState({ state, workspaceId, network: params.network })
-        return { url: oauth.authorizeUrl({ state, redirectUri: oauthRedirect(params.network) }) }
+        // Every connect gets a PKCE pair; networks without PKCE leave the challenge out of their consent URL.
+        const { verifier, challenge } = yield* pkce
+        yield* saveState({ state, workspaceId, network: params.network, verifier })
+        return { url: oauth.authorizeUrl({ state, redirectUri: oauthRedirect(params.network), codeChallenge: challenge }) }
       }),
     )
     .handle("finishOAuth", ({ params, query }) =>
@@ -222,7 +222,7 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
         if (query.error || !query.code) return back({ error: `${label} did not grant access.` })
         const oauth = registry.get(params.network)?.oauth
         if (!oauth) return back({ error: `This J-Post is not set up for ${label}.` })
-        const result = yield* Effect.result(oauth.exchange({ code: query.code, redirectUri: oauthRedirect(params.network) }))
+        const result = yield* Effect.result(oauth.exchange({ code: query.code, redirectUri: oauthRedirect(params.network), verifier: saved.verifier }))
         if (result._tag === "Failure") return back({ error: `${label} refused the connection: ${result.failure.message}` })
         const row = yield* upsertChannel({ workspaceId, network: params.network, ...result.success })
         return back({ connected: row.id })

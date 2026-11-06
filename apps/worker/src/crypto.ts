@@ -51,7 +51,6 @@ export const sha256Hex = async (data: string | Uint8Array<ArrayBuffer>) => {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")
 }
 
-export const randomToken = (bytes: number) => {
-  const raw = crypto.getRandomValues(new Uint8Array(bytes))
-  return btoa(String.fromCharCode(...raw)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
-}
+export const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+
+export const randomToken = (bytes: number) => base64url(crypto.getRandomValues(new Uint8Array(bytes)))

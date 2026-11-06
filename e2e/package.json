@@ -4,9 +4,11 @@
   "type": "module",
   "devDependencies": {
     "@j-post/image": "workspace:*",
-    "@playwright/test": "catalog:",
     "@modelcontextprotocol/client": "catalog:",
-    "mediabunny": "catalog:"
+    "@playwright/test": "catalog:",
+    "@types/twitter-text": "catalog:",
+    "mediabunny": "catalog:",
+    "twitter-text": "catalog:"
   },
   "scripts": {
     "test": "playwright test",
