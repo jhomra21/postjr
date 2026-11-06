@@ -82,3 +82,12 @@ The J-Post handler is already built once at module scope. `HttpEffect.toWebHandl
 4. Do current production traces emit any Effect spans on these routes? The code disables the HTTP logger, but an on-platform trace profile is needed to establish end-to-end instrumentation costs.
 
 No scratch harness is retained. The transient harness used `bun --cpu-prof --cpu-prof-md --cpu-prof-dir=scratch/effect-cpu --cpu-prof-name=profile.md run scratch/effect-cpu/bench.ts`, plus 21 separate `bun run scratch/effect-cpu/cold.ts` processes for first-use medians. It was removed after measuring.
+
+## Verified notes (2026-11-05)
+
+Checked against the installed source and primary docs after the research above.
+
+- `HttpRouter.toWebHandler` builds the layer once. `node_modules/.bun/effect@4.1.2/node_modules/effect/dist/http/HttpEffect.js`, `toWebHandlerLayerWith`, starts `Layer.buildWithScope` in one `Effect.runPromise` when the handler is created and caches the handler for later requests. Its doc comment says: "The layer is built immediately, so the cost is paid when the handler is created rather than on the first request."
+- J-Post creates no spans of its own: `apps/worker/src`, `packages/providers/src` and `packages/domain/src` have no `Effect.fn` or `Effect.withSpan`, and 87 `Effect.gen` calls. Effect's bundled guide (`effect/AGENTS.md`) recommends `Effect.fnUntraced` over `Effect.fn("name")` for reusable functions on hot paths, because `Effect.fn` adds a span per call. Keep that in mind for new code. Spans that `HttpApi` or `HttpRouter` add per request are not checked.
+- Cloudflare's limits page lists 10 ms CPU per invocation on Free and a separate 1 second Worker startup time limit.
+- The one lead worth measuring is first-use cost. In a fresh Bun process the first decode of one `Post` schema took about 0.66 ms and the first `Effect.runPromise` about 0.35 ms, against microseconds when warm. A cold invocation touches many schemas and code paths for the first time. If that work dominates a cold profile, running it during module evaluation (the startup budget) would take it out of the 10 ms. This is unmeasured on workerd.
