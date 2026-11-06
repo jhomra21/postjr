@@ -23,7 +23,7 @@ export const send = (url: string, init: RequestInit, timeoutMs = DEFAULT_TIMEOUT
         : new Ambiguous({ message: `Request to ${new URL(url).host} failed: ${String(cause)}` }),
   })
 
-const bodyText = (response: Response) =>
+export const bodyText = (response: Response) =>
   Effect.promise(() => response.text().then((t) => t.slice(0, 1000), () => ""))
 
 /** Parses a JSON body; an unreadable success body is Ambiguous because the provider did act. */

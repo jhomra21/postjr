@@ -48,6 +48,9 @@ const child = spawn("bun", [
     J_POST_MASTER_KEY: readFileSync(masterKey, "utf8").trim(),
     FAKE_PROVIDER_URL: process.env.FAKE_PROVIDER_URL ?? "http://127.0.0.1:4311",
     FAKE_PROVIDER_TIMEOUT_MS: process.env.FAKE_PROVIDER_TIMEOUT_MS ?? "6000",
+    // Networks that need the owner's developer app talk to the fake network's copy of their API.
+    THREADS_APP_ID: "fake-threads-app",
+    THREADS_APP_SECRET: "fake-threads-secret",
     // Mail goes to the fake network's outbox.
     MAIL_FROM: "J-Post <mail@j-post.test>",
   },

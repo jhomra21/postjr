@@ -15,6 +15,9 @@ export class Invalid extends Schema.TaggedError<Invalid>()(
 ) {}
 export class TooLarge extends Schema.TaggedError<TooLarge>()("TooLarge", { message: Schema.String }, { httpApiStatus: 413 }) {}
 /** The provider refused a connect attempt (bad password, unknown instance). */
+/** Networks whose accounts connect through the network's own consent page. */
+export const OAuthNetwork = Schema.Literals(["threads"])
+
 export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()("ConnectFailed", { message: Schema.String }, { httpApiStatus: 400 }) {}
 
 // ---------------------------------------------------------------- models
@@ -227,6 +230,8 @@ export class System extends HttpApiGroup.make("system").add(
       signIn: Schema.Struct({ github: Schema.Boolean, google: Schema.Boolean }),
       /** This instance can send mail, so it offers password reset and email verification. */
       mail: Schema.Boolean,
+      /** Networks that need the owner's developer app, and whether this instance has it. */
+      networks: Schema.Struct({ threads: Schema.Boolean }),
       /** True only in local end-to-end runs. */
       testNetwork: Schema.Boolean,
     }),
@@ -276,6 +281,22 @@ export class Channels extends HttpApiGroup.make("channels")
   .add(
     HttpApiEndpoint.get("finishMastodon", "/channels/mastodon/callback", {
       query: { code: Schema.optional(Schema.String), state: Schema.String, error: Schema.optional(Schema.String) },
+      success: Schema.Void,
+    }),
+  )
+  /** Networks that connect through their own consent page: answers the page to send the browser to. */
+  .add(
+    HttpApiEndpoint.post("startOAuth", "/channels/oauth/:network/connect", {
+      params: { network: OAuthNetwork },
+      success: Schema.Struct({ url: Schema.String }),
+      error: ConnectFailed,
+    }),
+  )
+  /** Where the network's consent page sends the browser back; redirects to /channels with the outcome. */
+  .add(
+    HttpApiEndpoint.get("finishOAuth", "/channels/oauth/:network/callback", {
+      params: { network: OAuthNetwork },
+      query: { code: Schema.optional(Schema.String), state: Schema.String, error: Schema.optional(Schema.String), error_description: Schema.optional(Schema.String) },
       success: Schema.Void,
     }),
   )

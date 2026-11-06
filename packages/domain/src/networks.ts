@@ -1,4 +1,4 @@
-import { graphemes, mastodonLength, utf8Bytes } from "./text.ts"
+import { graphemes, linkCount, mastodonLength, utf8Bytes } from "./text.ts"
 
 export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "x"] as const
 export type Network = (typeof Networks)[number]
@@ -45,6 +45,8 @@ export interface NetworkRules {
   readonly extra?: (text: string) => string | undefined
   readonly maxImages: number
   readonly requiresMedia: boolean
+  /** Image types the network takes, when it does not take all of IMAGE_MIME_TYPES. */
+  readonly imageMimes?: ReadonlySet<string>
   readonly imageBytes: number
   /** Width times height, when the network caps it. Mastodon caps GIFs far lower than other images. */
   readonly imagePixels: number | null
@@ -124,6 +126,21 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         video: { maxBytes: 50_000_000, maxDurationMs: 60_000, maxPixels: 1920 * 1080 },
       }
     case "threads":
+      // Threads API, posts and media specifications (developers.facebook.com, 2026-11).
+      return {
+        label: "Threads",
+        maxChars: 500,
+        length: graphemes,
+        extra: (text) => (linkCount(text) > 5 ? "Threads allows at most 5 links in a post." : undefined),
+        // Threads takes 20 in a carousel; J-Post's composer attaches up to 4.
+        maxImages: 4,
+        requiresMedia: false,
+        imageMimes: new Set(["image/jpeg", "image/png"]),
+        imageBytes: 8 * 1024 * 1024,
+        imagePixels: null,
+        gifPixels: null,
+        video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 5 * 60_000, maxPixels: null },
+      }
     case "instagram":
     case "x":
       throw new Error(`${network} is not supported yet`)
@@ -143,6 +160,10 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
   const extra = rules.extra?.(text)
   if (extra) problems.push(extra)
   if (images.length > rules.maxImages) problems.push(`${rules.label} allows ${rules.maxImages} images.`)
+  const accepted = rules.imageMimes
+  if (accepted && images.some((i) => !accepted.has(i.mime))) {
+    problems.push(`${rules.label} takes ${[...accepted].map((m) => m.slice("image/".length).toUpperCase()).join(" or ")} images.`)
+  }
   const heavy = images.find((i) => i.bytes > rules.imageBytes)
   if (heavy) problems.push(`${rules.label} allows images up to ${size(rules.imageBytes)}; one is ${size(heavy.bytes)}.`)
   const tooBig = images.find((i) => {

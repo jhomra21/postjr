@@ -18,6 +18,9 @@ export interface Env {
   readonly GITHUB_CLIENT_SECRET?: string
   readonly GOOGLE_CLIENT_ID?: string
   readonly GOOGLE_CLIENT_SECRET?: string
+  /** The Threads app of the owner's Meta developer app (Threads use case). Threads is offered only when both are set. */
+  readonly THREADS_APP_ID?: string
+  readonly THREADS_APP_SECRET?: string
   /** Sender of password reset and verification mail, e.g. "J-Post <no-reply@example.com>". Mail is off without it. */
   readonly MAIL_FROM?: string
   /** Resend API key that may send from MAIL_FROM's domain. */

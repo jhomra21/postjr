@@ -11,6 +11,7 @@ import { env } from "./env.ts"
 export const registry = adapters({
   fakeProviderUrl: env.FAKE_PROVIDER_URL,
   fakeTimeoutMs: env.FAKE_PROVIDER_TIMEOUT_MS ? Number(env.FAKE_PROVIDER_TIMEOUT_MS) : undefined,
+  threads: env.THREADS_APP_ID && env.THREADS_APP_SECRET ? { id: env.THREADS_APP_ID, secret: env.THREADS_APP_SECRET } : undefined,
 })
 
 export const adapterFor = (network: Network) => {

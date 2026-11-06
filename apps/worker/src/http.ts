@@ -10,6 +10,7 @@ import {
   TooLarge,
   Unauthorized,
 } from "@j-post/domain/api"
+import { rulesFor } from "@j-post/domain/networks"
 import { connectBluesky } from "@j-post/providers/bluesky"
 import { fakeCredentials } from "@j-post/providers/fake"
 import { authorizeUrl, exchangeCode, fetchInstanceLimits, normalizeInstance, registerApp } from "@j-post/providers/mastodon"
@@ -63,6 +64,7 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
       ok: true,
       signIn: { github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET), google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
       mail: mailEnabled(),
+      networks: { threads: registry.has("threads") },
       testNetwork: registry.has("fake"),
     }),
   ),
@@ -117,6 +119,8 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
 // ---------------------------------------------------------------- channels
 
 const mastodonRedirect = () => `${env.APP_URL}/v1/channels/mastodon/callback`
+/** The redirect URI the owner registers in each network's developer app. */
+const oauthRedirect = (network: string) => `${env.APP_URL}/v1/channels/oauth/${network}/callback`
 
 const connectFailed = (e: { readonly message: string }) => new ConnectFailed({ message: e.message })
 
@@ -195,6 +199,32 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
         )
         if (result._tag === "Failure") return back({ error: `Mastodon refused the connection: ${result.failure.message}` })
         const row = yield* upsertChannel({ workspaceId, network: "mastodon", ...result.success, instanceDomain: domain })
+        return back({ connected: row.id })
+      }),
+    )
+    .handle("startOAuth", ({ params }) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        const oauth = registry.get(params.network)?.oauth
+        if (!oauth) return yield* new ConnectFailed({ message: `This J-Post is not set up for ${rulesFor(params.network).label}.` })
+        const state = randomToken(24)
+        yield* saveState({ state, workspaceId, network: params.network })
+        return { url: oauth.authorizeUrl({ state, redirectUri: oauthRedirect(params.network) }) }
+      }),
+    )
+    .handle("finishOAuth", ({ params, query }) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        const label = rulesFor(params.network).label
+        const back = (outcome: Record<string, string>) => HttpServerResponse.redirect(`/channels?${new URLSearchParams(outcome)}`)
+        const saved = yield* takeState(workspaceId, params.network, query.state)
+        if (!saved) return back({ error: "The sign-in link expired. Try connecting again." })
+        if (query.error || !query.code) return back({ error: `${label} did not grant access.` })
+        const oauth = registry.get(params.network)?.oauth
+        if (!oauth) return back({ error: `This J-Post is not set up for ${label}.` })
+        const result = yield* Effect.result(oauth.exchange({ code: query.code, redirectUri: oauthRedirect(params.network) }))
+        if (result._tag === "Failure") return back({ error: `${label} refused the connection: ${result.failure.message}` })
+        const row = yield* upsertChannel({ workspaceId, network: params.network, ...result.success })
         return back({ connected: row.id })
       }),
     )

@@ -15,6 +15,9 @@ export const graphemes = (text: string): number => {
 
 export const utf8Bytes = (text: string): number => encoder.encode(text).length
 
+/** Distinct links in the text. The regex runs only when there may be one. */
+export const linkCount = (text: string): number => (text.includes("http") ? new Set(text.match(URL_RE)).size : 0)
+
 /** Mastodon counts every URL as `urlLength` characters and a remote mention as its local part. */
 export const mastodonLength = (text: string, urlLength = 23): number =>
   graphemes(text.replace(URL_RE, "x".repeat(urlLength)).replace(MASTO_MENTION_RE, "$1@$2"))

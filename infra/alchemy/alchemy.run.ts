@@ -47,6 +47,8 @@ export default Alchemy.Stack(
         GITHUB_CLIENT_SECRET: optional("GITHUB_CLIENT_SECRET"),
         GOOGLE_CLIENT_ID: optional("GOOGLE_CLIENT_ID"),
         GOOGLE_CLIENT_SECRET: optional("GOOGLE_CLIENT_SECRET"),
+        THREADS_APP_ID: optional("THREADS_APP_ID"),
+        THREADS_APP_SECRET: optional("THREADS_APP_SECRET"),
         MAIL_FROM: optional("MAIL_FROM"),
         RESEND_API_KEY: optional("RESEND_API_KEY"),
         FAKE_PROVIDER_URL: optional("FAKE_PROVIDER_URL"),

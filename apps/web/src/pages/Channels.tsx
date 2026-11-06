@@ -109,6 +109,21 @@ const MastodonForm = () => {
   )
 }
 
+/** Networks that connect on their own consent page and come back here. */
+const OAuthConnect = (props: { network: "threads"; label: string; note: string }) => {
+  const { busy, error, run } = useAction()
+  return (
+    <div class="card space-y-3 p-4">
+      <h2 class="font-semibold">{props.label}</h2>
+      <p class="text-sm text-stone-600">{props.note}</p>
+      <Show when={error()}>{(m) => <p class="text-sm text-red-700" role="alert">{m()}</p>}</Show>
+      <button class="btn-primary" type="button" disabled={busy()} onClick={() => run(async () => {
+        window.location.href = (await api.startOAuth(props.network)).url
+      })}>Continue to {props.label}</button>
+    </div>
+  )
+}
+
 const FakeForm = () => {
   const { busy, error, run } = useAction()
   return (
@@ -145,6 +160,9 @@ export const Channels = () => {
       <div class="grid gap-4 md:grid-cols-2">
         <BlueskyForm />
         <MastodonForm />
+        <Show when={health().networks.threads}>
+          <OAuthConnect network="threads" label="Threads" note="You will sign in on Threads and come back here." />
+        </Show>
         <Show when={health().testNetwork}>
           <FakeForm />
         </Show>
