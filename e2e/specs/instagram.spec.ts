@@ -303,3 +303,26 @@ test("the rules refuse what Instagram would, and deleting removes posts or asks 
   await expect.poll(async () => (await publication(request, kept)).deletion).toBe("deleted")
   expect((await fakePosts(request, handle)).map((p) => p.text)).toEqual([expect.stringContaining("me0@example.com")])
 })
+
+test("a photo cropped to Portrait (4:5) in the composer stays within Instagram's aspect range and publishes", async ({ page, request }) => {
+  const handle = unique("ig-portrait")
+  await connectInstagram(request, handle)
+  await page.goto("/compose")
+  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  // A phone-sized photo: rounding its 4:5 crop and its scaling to 2048 px used to land at 1638×2048, just under 4:5.
+  const photo = await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(4032, 3024)
+    const context = canvas.getContext("2d")!
+    context.fillStyle = "#468"
+    context.fillRect(0, 0, 4032, 3024)
+    return Array.from(new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg", quality: 0.8 })).arrayBuffer()))
+  })
+  await page.locator('input[type="file"]').setInputFiles({ name: "phone.jpg", mimeType: "image/jpeg", buffer: Buffer.from(photo) })
+  await page.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Portrait (4:5)" })
+  await page.getByRole("button", { name: "Use image" }).click()
+  const image = page.locator("li img")
+  await expect(image).toHaveCount(1)
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => [element.naturalWidth, element.naturalHeight])).toEqual([1639, 2048])
+  await page.getByRole("button", { name: "Publish" }).click()
+  await expect.poll(async () => (await fakePosts(request, handle)).length, { timeout: 30_000 }).toBe(1)
+})

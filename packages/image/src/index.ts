@@ -16,8 +16,11 @@ export const encodeJpeg = async (
 ) => {
   const area = options.crop ?? { left: 0, top: 0, width: bitmap.width, height: bitmap.height }
   const scale = Math.min(1, options.maxSide / Math.max(area.width, area.height))
-  const width = Math.max(1, Math.round(area.width * scale))
-  const height = Math.max(1, Math.round(area.height * scale))
+  // The short side rounds up, so scaling never makes the image narrower or
+  // wider than its crop: a 4:5 crop stays at least 4:5 (1639×2048, not 1638×2048).
+  const round = (side: number, short: boolean) => Math.max(1, short ? Math.ceil(side * scale - 1e-9) : Math.round(side * scale))
+  const width = round(area.width, area.width < area.height)
+  const height = round(area.height, area.height < area.width)
   const canvas = new OffscreenCanvas(width, height)
   const frame = await createImageBitmap(bitmap, area.left, area.top, area.width, area.height, {
     resizeWidth: width,
