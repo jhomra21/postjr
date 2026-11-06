@@ -17,16 +17,18 @@ import { Effect, Layer, Schema } from "effect"
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { ulid } from "ulid"
-import { API_KEY_PREFIX, resolveCaller } from "./caller.ts"
-import { checkChannel, getChannel, listChannels, registry, toChannel, upsertChannel } from "./channels.ts"
+import { API_KEY_PREFIX, credentialLive, resolveCaller } from "./caller.ts"
+import { checkWithFreshCredentials, getChannel, listChannels, registry, toChannel, upsertChannel } from "./channels.ts"
 import { decrypt, encrypt, randomToken, sha256Hex } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
-import { announce } from "./events.ts"
+import { announce, armBefore } from "./events.ts"
+import { mailEnabled } from "./mail.ts"
 import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, type UploadProblem } from "./media.ts"
-import { cancelPost, createPost, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
+import { cancelPost, createPost, createPosts, deletePost, deletePosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
-import { getPublicationDetail, PUBLICATION_SELECT, requestDeletion, toPublication, type PublicationRow } from "./publications.ts"
+import { withChannelLease } from "./publisher/lease.ts"
+import { deleteFromNetworks, getPublicationDetail, PUBLICATION_SELECT, requestDeletion, toPublication, type PublicationRow } from "./publications.ts"
 
 const webRequest = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest
@@ -58,6 +60,7 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
     Effect.succeed({
       ok: true,
       signIn: { github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET), google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
+      mail: mailEnabled(),
       testNetwork: registry.has("fake"),
     }),
   ),
@@ -68,8 +71,8 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
     .handle("me", () =>
       Effect.gen(function* () {
         const { userId, workspaceId } = yield* CurrentWorkspace
-        const user = (yield* first<{ email: string; name: string }>("SELECT email, name FROM user WHERE id = ?1", userId))!
-        return { userId, workspaceId, email: user.email, name: user.name }
+        const user = (yield* first<{ email: string; name: string; emailVerified: number }>('SELECT email, name, "emailVerified" FROM user WHERE id = ?1', userId))!
+        return { userId, workspaceId, email: user.email, emailVerified: user.emailVerified === 1, name: user.name }
       }),
     )
     .handle("listKeys", () =>
@@ -84,15 +87,19 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
     )
     .handle("createKey", ({ payload }) =>
       Effect.gen(function* () {
-        const { workspaceId } = yield* CurrentWorkspace
+        const { workspaceId, credential } = yield* CurrentWorkspace
         const key = `${API_KEY_PREFIX}${randomToken(32)}`
         const id = ulid()
         const createdAt = Date.now()
         const prefix = key.slice(0, API_KEY_PREFIX.length + 8)
-        yield* run(
-          "INSERT INTO api_key (id, workspace_id, name, prefix, hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-          id, workspaceId, payload.name, prefix, yield* Effect.promise(() => sha256Hex(key)), createdAt,
+        // A password reset that takes an account over revokes its keys and sessions;
+        // a request signed in before that must not leave a fresh key behind.
+        const live = credentialLive(credential)
+        const inserted = yield* run(
+          `INSERT INTO api_key (id, workspace_id, name, prefix, hash, created_at) SELECT ?, ?, ?, ?, ?, ? WHERE ${live.sql}`,
+          id, workspaceId, payload.name, prefix, yield* Effect.promise(() => sha256Hex(key)), createdAt, live.id,
         )
+        if (inserted === 0) return yield* new Unauthorized({ message: "Sign in again." })
         return { id, name: payload.name, prefix, createdAt, lastUsedAt: null, key }
       }),
     )
@@ -200,7 +207,11 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
         const row = yield* getChannel(workspaceId, params.id).pipe(Effect.flatMap(orNotFound("Channel")))
-        return toChannel(yield* checkChannel(row))
+        // The publisher holds the lease while it uses the channel; then its state is current anyway.
+        const checked = yield* withChannelLease(row.id, (lease) => checkWithFreshCredentials(row.id, lease)).pipe(
+          Effect.catchTag("ChannelBusy", () => Effect.succeed(row)),
+        )
+        return toChannel(checked)
       }),
     )
     .handle("disconnect", ({ params }) =>
@@ -305,7 +316,10 @@ const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
     .handle("schedule", ({ params, payload }) =>
       inWorkspace((workspaceId) => schedulePost(workspaceId, params.id, payload.channelIds, payload.dueAt)),
     )
-    .handle("cancel", ({ params }) => inWorkspace((workspaceId) => cancelPost(workspaceId, params.id))),
+    .handle("cancel", ({ params }) => inWorkspace((workspaceId) => cancelPost(workspaceId, params.id)))
+    .handle("delete", ({ params }) => inWorkspace((workspaceId) => deletePost(workspaceId, params.id)))
+    .handle("bulk", ({ payload }) => inWorkspace((workspaceId) => createPosts(workspaceId, payload.posts)))
+    .handle("deleteMany", ({ payload }) => inWorkspace((workspaceId) => deletePosts(workspaceId, payload.postIds, payload.fromNetworks ?? false))),
 )
 
 const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
@@ -333,6 +347,8 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
         const { workspaceId } = yield* CurrentWorkspace
         const now = Date.now()
         const where = "WHERE id = ?1 AND workspace_id = ?2 AND state = 'unconfirmed'"
+        // Arm first, so a request cut off before its claim still publishes (a minute later).
+        if ("retry" in payload) yield* armBefore(workspaceId, now)
         const changed =
           "url" in payload
             ? yield* run(`UPDATE publication SET state = 'published', external_url = ?3, error_code = NULL, error_message = NULL, updated_at = ?4 ${where}`, params.id, workspaceId, payload.url, now)
@@ -350,7 +366,8 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
     )
     .handle("delete", ({ params }) =>
       inWorkspace((workspaceId) => Effect.andThen(requestDeletion(workspaceId, params.id), getPublicationDetail(workspaceId, params.id))),
-    ),
+    )
+    .handle("deleteMany", ({ payload }) => inWorkspace((workspaceId) => deleteFromNetworks(workspaceId, payload))),
 )
 
 const ApiLive = HttpApiBuilder.layer(Api, { openapiPath: "/v1/openapi.json" }).pipe(

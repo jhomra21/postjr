@@ -24,11 +24,13 @@ export const PublicationState = Schema.Literals(PublicationStates)
 export const DeletionState = Schema.Literals(DeletionStates)
 export const ChannelStatus = Schema.Literals(["active", "needs_reconnect", "disconnected"])
 const Nullable = Schema.NullOr
-const Millis = Schema.Number
+const Millis = Schema.Finite
 
 export const Me = Schema.Struct({
   userId: Schema.String,
   email: Schema.String,
+  /** Proven by a verification link; a GitHub or Google sign-in with this email can then join the account. */
+  emailVerified: Schema.Boolean,
   name: Schema.String,
   workspaceId: Schema.String,
 })
@@ -45,14 +47,14 @@ export const Channel = Schema.Struct({
   lastError: Nullable(Schema.String),
   /** Per-network limits, already resolved for this channel (Mastodon reads them from its instance). */
   limits: Schema.Struct({
-    maxChars: Schema.Number,
-    maxImages: Schema.Number,
-    urlLength: Schema.Number,
-    imageBytes: Schema.Number,
+    maxChars: Schema.Finite,
+    maxImages: Schema.Finite,
+    urlLength: Schema.Finite,
+    imageBytes: Schema.Finite,
     /** Width times height; null means no cap. */
-    imagePixels: Schema.NullOr(Schema.Number),
-    videoBytes: Schema.Number,
-    videoPixels: Schema.NullOr(Schema.Number),
+    imagePixels: Schema.NullOr(Schema.Finite),
+    videoBytes: Schema.Finite,
+    videoPixels: Schema.NullOr(Schema.Finite),
   }),
 })
 export type Channel = typeof Channel.Type
@@ -66,9 +68,9 @@ export const Media = Schema.Struct({
   id: Schema.String,
   kind: MediaKind,
   mime: Schema.String,
-  bytes: Schema.Number,
-  width: Schema.Number,
-  height: Schema.Number,
+  bytes: Schema.Finite,
+  width: Schema.Finite,
+  height: Schema.Finite,
   /** Video only. */
   durationMs: Nullable(Millis),
   url: Schema.String,
@@ -85,7 +87,7 @@ export const Attempt = Schema.Struct({
   startedAt: Millis,
   finishedAt: Nullable(Millis),
   outcome: Nullable(Schema.String),
-  httpStatus: Nullable(Schema.Number),
+  httpStatus: Nullable(Schema.Finite),
   providerCode: Nullable(Schema.String),
   detail: Nullable(Schema.String),
 })
@@ -96,13 +98,13 @@ export const Publication = Schema.Struct({
   channelId: Schema.String,
   network: Network,
   handle: Schema.String,
-  revision: Schema.Number,
+  revision: Schema.Finite,
   text: Schema.String,
   dueAt: Millis,
   state: PublicationState,
   /** Set once deleting the published post from its network is requested. */
   deletion: Nullable(DeletionState),
-  attemptCount: Schema.Number,
+  attemptCount: Schema.Finite,
   externalId: Nullable(Schema.String),
   externalUrl: Nullable(Schema.String),
   errorCode: Nullable(Schema.String),
@@ -117,11 +119,13 @@ export const Post = Schema.Struct({
   id: Schema.String,
   body: Schema.String,
   media: Schema.Array(MediaRef),
-  revision: Schema.Number,
+  revision: Schema.Finite,
   variants: Schema.Array(Variant),
   publications: Schema.Array(Publication),
   createdAt: Millis,
   updatedAt: Millis,
+  /** Set while "delete everywhere" waits for the networks; the post is deleted when its last copy is gone. */
+  deleteRequestedAt: Nullable(Millis),
 })
 export type Post = typeof Post.Type
 
@@ -146,6 +150,34 @@ export const CreatePostInput = Schema.Struct({
     + "An existing id returns the current post with 200 and no writes only in the same workspace with the same last save intent; otherwise 409. "
     + "Body and ordered media compare exactly; omitted media/variants are empty, null variants are ignored, variants sort by channel, "
     + "and schedule compares unique sorted channelIds and the original optional dueAt, not the clamped time. A later save, schedule or cancel supersedes replay eligibility.",
+})
+
+/** Up to 20 posts, each created and scheduled on its own (see POST /posts/bulk). */
+export const BulkCreateInput = Schema.Struct({ posts: Schema.Array(CreatePostInput) })
+export const BatchError = Schema.Struct({
+  code: Schema.String,
+  message: Schema.String,
+  problems: Schema.optional(Schema.Record(Schema.String, Schema.Array(Schema.String))),
+})
+export const BulkCreateResult = Schema.Struct({
+  results: Schema.Array(Schema.Struct({ index: Schema.Finite, post: Schema.optional(Post), error: Schema.optional(BatchError) })),
+})
+
+/** Up to 100 posts. `fromNetworks` also deletes their live copies first. */
+export const DeletePostsInput = Schema.Struct({ postIds: Schema.Array(Schema.String), fromNetworks: Schema.optional(Schema.Boolean) })
+export const DeletePostsResult = Schema.Struct({
+  results: Schema.Array(
+    Schema.Struct({ postId: Schema.String, status: Schema.Literals(["deleted", "deleting", "refused"]), message: Schema.optional(Schema.String) }),
+  ),
+})
+
+/** Publications by id, and every live copy of the posts named. Up to 100 in all. */
+export const DeleteFromNetworksInput = Schema.Struct({
+  publicationIds: Schema.optional(Schema.Array(Schema.String)),
+  postIds: Schema.optional(Schema.Array(Schema.String)),
+})
+export const DeleteFromNetworksResult = Schema.Struct({
+  results: Schema.Array(Schema.Struct({ publicationId: Schema.String, status: Schema.Literals(["pending", "skipped"]), message: Schema.optional(Schema.String) })),
 })
 
 export const UpdatePostInput = Schema.Struct({
@@ -174,7 +206,12 @@ export class Authenticated extends HttpApiMiddleware.Service<Authenticated, { pr
   error: Unauthorized,
 }) {}
 
-export class CurrentWorkspace extends Context.Service<CurrentWorkspace, { readonly workspaceId: string; readonly userId: string }>()(
+export class CurrentWorkspace extends Context.Service<CurrentWorkspace, {
+  readonly workspaceId: string
+  readonly userId: string
+  /** What signed this request in: an API key or a session, by id. */
+  readonly credential: { readonly kind: "key" | "session"; readonly id: string }
+}>()(
   "CurrentWorkspace",
 ) {}
 
@@ -188,6 +225,8 @@ export class System extends HttpApiGroup.make("system").add(
       ok: Schema.Boolean,
       /** Social sign-in methods this instance has credentials for. */
       signIn: Schema.Struct({ github: Schema.Boolean, google: Schema.Boolean }),
+      /** This instance can send mail, so it offers password reset and email verification. */
+      mail: Schema.Boolean,
       /** True only in local end-to-end runs. */
       testNetwork: Schema.Boolean,
     }),
@@ -261,15 +300,36 @@ export class MediaGroup extends HttpApiGroup.make("media")
 export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.get("list", "/posts", {
-      query: { limit: Schema.optional(Schema.NumberFromString), offset: Schema.optional(Schema.NumberFromString) },
+      query: { limit: Schema.optional(Schema.FiniteFromString), offset: Schema.optional(Schema.FiniteFromString) },
       success: Schema.Array(Post),
     }),
   )
   .add(HttpApiEndpoint.post("create", "/posts", { payload: CreatePostInput, success: Post, error: [Invalid, Conflict] }))
+  /**
+   * Creates up to 20 posts, each on its own: one bad item fails alone with its
+   * problems, and a retry with the same client ids changes nothing. Send more
+   * requests for more posts (the cap keeps each request inside the Free plan's CPU).
+   */
+  .add(HttpApiEndpoint.post("bulk", "/posts/bulk", { payload: BulkCreateInput, success: BulkCreateResult, error: Invalid }))
+  /**
+   * Deletes up to 100 posts. Without `fromNetworks`, a post still live on a
+   * network is refused; with it, its scheduled copies are cancelled, its live
+   * copies are deleted from the networks, and the post goes when the last is
+   * gone ("deleting"). A post still publishing is always refused. A copy
+   * marked published by its link alone has no network id, so it stays on its
+   * network and does not hold the post.
+   */
+  .add(HttpApiEndpoint.post("deleteMany", "/posts/delete", { payload: DeletePostsInput, success: DeletePostsResult, error: Invalid }))
   .add(HttpApiEndpoint.get("get", "/posts/:id", { params: Id, success: Post, error: NotFound }))
   .add(HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict] }))
   .add(HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: ScheduleInput, success: Post, error: [NotFound, Invalid] }))
   .add(HttpApiEndpoint.post("cancel", "/posts/:id/cancel", { params: Id, success: Post, error: NotFound }))
+  /**
+   * Deletes a post or draft with its scheduled publications. 409 while any copy
+   * is live on a network (delete it there with POST /publications/:id/delete)
+   * or still publishing.
+   */
+  .add(HttpApiEndpoint.delete("delete", "/posts/:id", { params: Id, success: Schema.Void, error: [NotFound, Conflict] }))
   .middleware(Authenticated) {}
 
 export class Publications extends HttpApiGroup.make("publications")
@@ -278,10 +338,10 @@ export class Publications extends HttpApiGroup.make("publications")
       query: {
         state: Schema.optional(Schema.String),
         channelId: Schema.optional(Schema.String),
-        from: Schema.optional(Schema.NumberFromString),
-        to: Schema.optional(Schema.NumberFromString),
-        limit: Schema.optional(Schema.NumberFromString),
-        offset: Schema.optional(Schema.NumberFromString),
+        from: Schema.optional(Schema.FiniteFromString),
+        to: Schema.optional(Schema.FiniteFromString),
+        limit: Schema.optional(Schema.FiniteFromString),
+        offset: Schema.optional(Schema.FiniteFromString),
       },
       success: Schema.Array(Publication),
     }),
@@ -300,6 +360,8 @@ export class Publications extends HttpApiGroup.make("publications")
     }),
   )
   .add(HttpApiEndpoint.post("delete", "/publications/:id/delete", { params: Id, success: PublicationDetail, error: [NotFound, Conflict] }))
+  /** Deletes from the networks, keeping the J-Post posts: publications by id and every live copy of the posts named. */
+  .add(HttpApiEndpoint.post("deleteMany", "/publications/delete", { payload: DeleteFromNetworksInput, success: DeleteFromNetworksResult, error: Invalid }))
   .middleware(Authenticated) {}
 
 export class Api extends HttpApi.make("j-post")

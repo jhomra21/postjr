@@ -176,7 +176,7 @@ Stop it with Ctrl+C. `alchemy dev` leaves its `workerd` runtime running; if port
 
 1. Open http://localhost:1337 and create an account with email and password, GitHub or Google. Expect a private workspace.
 2. Create a second account with another email, by form or social sign-in. Expect a separate, empty workspace. Confirm it cannot read or change the first account's resources.
-3. Sign out. For a verified social account, sign in through the other provider with the same verified email. Expect the same account. For an email/password account, social sign-in with the same email must fail with `account_not_linked` on the sign-in screen. Password accounts stay unverified because J-Post sends no mail.
+3. Sign out. For a verified social account, sign in through the other provider with the same verified email. Expect the same account. For an unverified email/password account, social sign-in with the same email must fail with `account_not_linked` on the sign-in screen. Once mail is configured and the account is verified (Settings, "Send a verification link", opened while signed in), the same sign-in lands in that account.
 4. Better Auth allows 3 email sign-ins per 10 seconds, so a 429 after fast retries is expected.
 5. Password sign-up and sign-in derive a key in the browser with 600,000 PBKDF2-HMAC-SHA256 iterations. The form stays busy while deriving. Verify a wrong password fails, then sign in with the correct one. API password clients must call the shared `derivePasswordKey` helper with the instance origin before sending a password. Raw passwords return a 4xx.
 6. In Settings, name and add a passkey. Confirm its name and created date appear. Sign out, choose "Sign in with a passkey", and expect Queue. Delete it in Settings and confirm it disappears after reloading. The e2e suite repeats this with Chromium's virtual authenticator at `http://localhost:8790` and saves screenshots and a JSON receipt. Real Windows Hello, phone and security-key flows still need a manual check.
@@ -286,7 +286,7 @@ Alchemy keeps deployment state in `infra/alchemy/.alchemy/state`. It is gitignor
 
 Repeat 3.1 to 3.4 against `APP_URL`, connecting the channels again. Production has its own database, so Mastodon registers a new app for the production callback. Then check what only the deployed instance does:
 
-1. **The cron publishes on its own.** Schedule a post 3 minutes ahead, close the tab, and confirm it publishes within a minute of its time. A new Cron Trigger can take a few minutes to start after the first deploy.
+1. **The alarm publishes on its own.** Schedule a post 3 minutes ahead, close the tab, and confirm it publishes within a few seconds of its time (Workers Logs show the `WorkspaceEvents` alarm). Record the alarm's CPU time. The daily cron (04:17 UTC) should show one run a day in Workers Logs.
 2. **Live updates over `wss://`.** Keep the Queue page open while a post publishes and confirm it updates without a reload.
 3. **MCP against production.** Add it with `claude mcp add --transport http jpost <APP_URL>/mcp --header "Authorization: Bearer jp_..."`.
 
@@ -319,7 +319,7 @@ Commit fixes with clear messages, run `bun run typecheck` and `bun run e2e` befo
 | Mastodon idempotency replay returns the same id | | n/a | |
 | Queue updates live as each result lands | | | |
 | MCP: list, create, schedule, follow | | | |
-| Cron publishes with the tab closed | n/a | | |
+| The workspace alarm publishes with the tab closed | n/a | | |
 | Sign-in CPU time under 10 ms | n/a | | |
 | Queue CPU time and subrequests within limits | n/a | | |
 | Images binding works on the Free plan | n/a | | |

@@ -3,6 +3,7 @@ import { useSearchParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getHealth } from "../api.ts"
 import { formatDateTime, NETWORK_LABELS } from "../format.ts"
+import { field } from "../form.ts"
 
 const useAction = () => {
   const [busy, setBusy] = createSignal(false)
@@ -66,7 +67,7 @@ const BlueskyForm = () => {
         e.preventDefault()
         const form = e.currentTarget
         const data = new FormData(form)
-        const ok = await run(() => api.connectBluesky(String(data.get("identifier")), String(data.get("password")), String(data.get("service") ?? "")))
+        const ok = await run(() => api.connectBluesky(field(data, "identifier"), field(data, "password"), field(data, "service")))
         if (ok) form.reset()
       }}
     >
@@ -93,7 +94,7 @@ const MastodonForm = () => {
       class="card space-y-3 p-4"
       onSubmit={(e) => {
         e.preventDefault()
-        const instance = String(new FormData(e.currentTarget).get("instance"))
+        const instance = field(e.currentTarget, "instance")
         void run(async () => {
           window.location.href = (await api.startMastodon(instance)).url
         })
@@ -116,7 +117,7 @@ const FakeForm = () => {
       onSubmit={async (e) => {
         e.preventDefault()
         const form = e.currentTarget
-        if (await run(() => api.connectFake(String(new FormData(form).get("handle"))))) form.reset()
+        if (await run(() => api.connectFake(field(form, "handle")))) form.reset()
       }}
     >
       <h2 class="font-semibold">Test network</h2>

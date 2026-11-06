@@ -4,6 +4,7 @@ import { env } from "./env.ts"
 import { apiHandler } from "./http.ts"
 import { handleMcp } from "./mcp.ts"
 import { consumeBatch } from "./publisher/consume.ts"
+import { MAINTENANCE_CRON } from "@j-post/domain/publication"
 import { tick } from "./publisher/cron.ts"
 import type { Message } from "./publisher/messages.ts"
 
@@ -36,7 +37,7 @@ export default {
   },
 
   async scheduled(controller: ScheduledController): Promise<void> {
-    await Effect.runPromise(tick(controller.scheduledTime))
+    await Effect.runPromise(tick(controller.scheduledTime, { maintain: controller.cron === MAINTENANCE_CRON }))
   },
 
   async queue(batch: MessageBatch<Message>): Promise<void> {

@@ -36,19 +36,27 @@
       "@modelcontextprotocol/client": "2.4.0",
       "zod": "4.6.7",
       "mediabunny": "1.65.2",
-      "@mediabunny/aac-encoder": "1.65.2"
+      "@mediabunny/aac-encoder": "1.65.2",
+      "@effect/tsgo": "0.67.4",
+      "oxlint": "1.91.0",
+      "oxlint-tsgolint": "7.0.2006"
     }
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@effect/tsgo": "catalog:",
     "@types/bun": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
     "typescript": "catalog:"
   },
   "scripts": {
     "dev": "bun run --cwd apps/web build && bun run --cwd infra/alchemy dev",
     "dev:web": "bun run --cwd apps/web dev",
     "deploy": "bun run --cwd apps/web build && bun run --cwd infra/alchemy deploy",
+    "backup": "bun run --cwd infra/alchemy backup",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
+    "lint": "effect-tsgo oxlint --type-aware --deny-warnings",
     "e2e": "bun run --cwd e2e test",
     "live": "bun run --cwd e2e live"
   }

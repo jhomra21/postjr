@@ -4,8 +4,10 @@
  * - a discoverable passkey cannot sign in without an existing session
  * - another user can list or delete the credential
  * - deletion does not persist, or a deleted credential can still sign in
+ * - a stolen session older than 10 minutes registers its own passkey, and with it a fresh sign-in at will
  */
 import { expect, test } from "@playwright/test"
+import { execFileSync } from "node:child_process"
 import { OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
 
 test("a passkey can be added, used to sign in, and deleted", async ({ browser, playwright, baseURL }) => {
@@ -75,6 +77,43 @@ test("a passkey can be added, used to sign in, and deleted", async ({ browser, p
     await test.info().attach("passkey-flow.json", { body: JSON.stringify({
       rpID: "localhost", origin: baseURL, registered: true, resident: true, signedIn: true, deleted: true, deletedCredentialRefused: true,
     }), contentType: "application/json" })
+  } finally {
+    await cdp.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId })
+    await cdp.detach()
+    await context.close()
+  }
+})
+
+test("adding a passkey on an older session asks to sign in again first", async ({ browser, baseURL }) => {
+  const email = `${unique("passkey-fresh")}@example.com`
+  const password = "a password for the passkey freshness check"
+  const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.81" } })
+  const page = await context.newPage()
+  const cdp = await context.newCDPSession(page)
+  await cdp.send("WebAuthn.enable")
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: {
+    protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
+  } })
+  try {
+    const signUp = await context.request.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email, password }, baseURL!), headers: { origin: baseURL! } })
+    expect(signUp.status()).toBe(200)
+    execFileSync("bun", ["--no-env-file", "local-state.ts", "age-sessions", email, "11"], { cwd: `${import.meta.dirname}/..` })
+
+    const options = await context.request.get("/api/auth/passkey/generate-register-options")
+    expect(options.status()).toBe(403)
+    expect((await options.json()).code).toBe("SIGN_IN_AGAIN")
+
+    await page.goto("/settings")
+    const section = page.getByRole("region", { name: "Passkeys", exact: true })
+    await section.getByRole("textbox", { name: "Passkey name" }).fill("Added after signing in again")
+    await section.getByRole("button", { name: "Add a passkey" }).click()
+    const again = section.getByRole("group", { name: "Sign in again" })
+    await again.getByLabel("Your password").fill(password)
+    await page.screenshot({ path: test.info().outputPath("passkey-sign-in-again.png") })
+    await again.getByRole("button", { name: "Confirm", exact: true }).click()
+    await expect(section.getByText("Added after signing in again", { exact: true })).toBeVisible()
+    await expect(again).toHaveCount(0)
+    expect((await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials).toHaveLength(1)
   } finally {
     await cdp.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId })
     await cdp.detach()

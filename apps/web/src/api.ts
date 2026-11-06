@@ -1,4 +1,7 @@
-import type { ApiKey, Channel, CreatePostInput, Me, Media, Post, PostInput as PostSchema, Publication, PublicationDetail, UpdatePostInput } from "@j-post/domain/api"
+import type {
+  ApiKey, Channel, CreatePostInput, DeleteFromNetworksInput, DeleteFromNetworksResult, DeletePostsResult, Me, Media, Post, PostInput as PostSchema,
+  Publication, PublicationDetail, UpdatePostInput,
+} from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
 
 export class ApiError extends Error {
@@ -36,6 +39,8 @@ const request = async <T>(method: string, path: string, body?: unknown, headers:
 export interface Health {
   readonly ok: boolean
   readonly signIn: { readonly github: boolean; readonly google: boolean }
+  /** This instance can send mail: password reset and email verification. */
+  readonly mail: boolean
   readonly testNetwork: boolean
 }
 
@@ -58,14 +63,16 @@ export const getPublications = query(
   "publications",
 )
 export const getApiKeys = query(() => request<Array<ApiKey>>("GET", "/v1/api-keys"), "api-keys")
+export const getPosts = query(() => request<Array<Post>>("GET", "/v1/posts?limit=200"), "posts")
 
 const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => {
   const result = await run()
-  await revalidate([...keys])
+  // revalidate starts the refetches and returns at once.
+  revalidate([...keys])
   return result
 }
 
-const CONTENT = ["publications", "post"]
+const CONTENT = ["publications", "post", "posts"]
 
 export const api = {
   createPost: (input: typeof CreatePostInput.Type) => mutate(CONTENT, () => request<Post>("POST", "/v1/posts", input, {}, !!input.schedule)),
@@ -73,9 +80,26 @@ export const api = {
   schedule: (id: string, channelIds: ReadonlyArray<string>, dueAt?: number) =>
     mutate(CONTENT, () => request<Post>("POST", `/v1/posts/${id}/schedule`, { channelIds, dueAt })),
   cancel: (id: string) => mutate(CONTENT, () => request<Post>("POST", `/v1/posts/${id}/cancel`)),
+  /**
+   * Returns once the server has deleted the post, without waiting for lists to
+   * refresh: the editor that deleted it navigates away first, and refetching
+   * the deleted post under it would hang on its 404.
+   */
+  deletePost: async (id: string) => {
+    await request<void>("DELETE", `/v1/posts/${id}`)
+    revalidate(["publications", "posts"])
+  },
   resolve: (id: string, resolution: { url: string } | { retry: true } | { cancel: true }) =>
     mutate(CONTENT, () => request<PublicationDetail>("POST", `/v1/publications/${id}/resolve`, resolution)),
   deletePublication: (id: string) => mutate(CONTENT, () => request<PublicationDetail>("POST", `/v1/publications/${id}/delete`)),
+  deleteFromNetworks: (input: typeof DeleteFromNetworksInput.Type) =>
+    mutate(CONTENT, () => request<typeof DeleteFromNetworksResult.Type>("POST", "/v1/publications/delete", input)),
+  /** Like deletePost, does not wait for lists to refresh, so an editor can leave first. */
+  deletePosts: async (postIds: ReadonlyArray<string>, fromNetworks = false) => {
+    const result = await request<typeof DeletePostsResult.Type>("POST", "/v1/posts/delete", { postIds, fromNetworks })
+    revalidate(["publications", "posts"])
+    return result
+  },
   upload: (file: Blob, video?: VideoFacts) =>
     request<Media>(
       "POST",

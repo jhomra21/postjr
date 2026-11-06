@@ -1,26 +1,44 @@
 import { derivePasswordKey } from "@j-post/domain/password"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
-import { api, getApiKeys, getMe } from "../api.ts"
+import { api, getApiKeys, getHealth, getMe } from "../api.ts"
+import { DeleteAccount } from "../components/DeleteAccount.tsx"
+import { SignInAgain } from "../components/SignInAgain.tsx"
 import { formatDateTime } from "../format.ts"
-import { authClient } from "../session.ts"
+import { authClient, takeLinkError } from "../session.ts"
+import { field } from "../form.ts"
 
-const Passkeys = () => {
+/** Adding a passkey needs a sign-in from the last 10 minutes; an older session is asked to sign in again first. */
+const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
   const [list, setList] = createSignal(authClient.useListPasskeys.get())
   onCleanup(authClient.useListPasskeys.subscribe((value) => setList(() => value)))
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
+  /** The name of a passkey waiting on a fresh sign-in. */
+  const [pending, setPending] = createSignal<string | null>(null)
 
-  const change = async (run: () => Promise<{ error: { message?: string } | null }>) => {
+  const change = async (run: () => Promise<{ error: { code?: string; message?: string } | null }>) => {
     setBusy(true)
     setError(null)
     try {
       const result = await run()
       if (result.error) setError(result.error.message ?? "Passkey update failed. Try again.")
+      return result.error?.code ?? null
     } catch (err) {
       setError(err instanceof Error ? err.message : "Passkey update failed. Try again.")
+      return "FAILED"
     } finally {
       setBusy(false)
     }
+  }
+
+  /** True once the passkey is saved. */
+  const add = async (name: string) => {
+    const code = await change(() => authClient.passkey.addPasskey({ name }))
+    if (code === "SIGN_IN_AGAIN") {
+      setError(null)
+      setPending(name)
+    } else if (code === null) setPending(null)
+    return code === null
   }
 
   return (
@@ -32,13 +50,14 @@ const Passkeys = () => {
       <form class="flex flex-wrap gap-2" onSubmit={async (event) => {
         event.preventDefault()
         const form = event.currentTarget
-        const name = String(new FormData(form).get("name")).trim()
-        await change(() => authClient.passkey.addPasskey({ name }))
-        if (!error()) form.reset()
+        if (await add(field(form, "name").trim())) form.reset()
       }}>
         <input class="input min-w-0 flex-1" name="name" aria-label="Passkey name" placeholder="Passkey name, e.g. laptop" required disabled={busy()} />
         <button class="btn-primary" type="submit" disabled={busy() || list().isPending}>{busy() ? "Please wait…" : "Add a passkey"}</button>
       </form>
+      <Show when={pending()}>
+        {(name) => <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={async () => void (await add(name()))} />}
+      </Show>
       <Show when={error() || list().error?.message}>
         {(message) => <p class="text-sm text-red-700" role="alert">{message()}</p>}
       </Show>
@@ -60,6 +79,32 @@ const Passkeys = () => {
   )
 }
 
+/** A verified address lets a GitHub or Google sign-in with the same email join this account. */
+const VerifyEmail = (props: { email: string }) => {
+  const [state, setState] = createSignal<"idle" | "sending" | "sent">("idle")
+  const [error, setError] = createSignal<string | null>(null)
+  const send = async () => {
+    setState("sending")
+    setError(null)
+    const result = await authClient.sendVerificationEmail({ email: props.email, callbackURL: "/settings" }).catch((e: unknown) => ({ error: { message: e instanceof Error ? e.message : String(e) } }))
+    if (result.error) {
+      setError(result.error.message ?? "The link was not sent. Try again.")
+      setState("idle")
+    } else setState("sent")
+  }
+  return (
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-stone-600">This address is not verified.</span>
+      <Show when={state() === "sent"} fallback={
+        <button class="btn-secondary" type="button" disabled={state() === "sending"} onClick={send}>Send a verification link</button>
+      }>
+        <span role="status">Sent. Open the link in this browser within the hour.</span>
+      </Show>
+      <Show when={error()}>{(m) => <span class="text-red-700" role="alert">{m()}</span>}</Show>
+    </div>
+  )
+}
+
 /** Both keys are derived here: the Worker refuses raw passwords. Changing it signs out every other session. */
 const PasswordChange = (props: { email: string }) => {
   const [busy, setBusy] = createSignal(false)
@@ -69,13 +114,13 @@ const PasswordChange = (props: { email: string }) => {
     event.preventDefault()
     const form = event.currentTarget as HTMLFormElement
     const data = new FormData(form)
-    const next = String(data.get("new-password"))
-    if (next !== String(data.get("repeat-password"))) return setResult({ ok: false, message: "The new passwords do not match." })
+    const next = field(data, "new-password")
+    if (next !== field(data, "repeat-password")) return setResult({ ok: false, message: "The new passwords do not match." })
     setBusy(true)
     setResult(null)
     try {
       const [currentPassword, newPassword] = await Promise.all(
-        [String(data.get("current-password")), next].map((password) => derivePasswordKey(password, props.email, location.origin)),
+        [field(data, "current-password"), next].map((password) => derivePasswordKey(password, props.email, location.origin)),
       )
       const response = await authClient.changePassword({ currentPassword: currentPassword!, newPassword: newPassword!, revokeOtherSessions: true })
       if (response.error) return setResult({ ok: false, message: response.error.message ?? "The password was not changed. Try again." })
@@ -115,25 +160,32 @@ const PasswordChange = (props: { email: string }) => {
 
 export const Settings = () => {
   const me = createMemo(() => getMe())
+  const health = createMemo(() => getHealth())
+  /** An email verification link lands here; Better Auth reports a failure as ?error=. */
+  const linkError = takeLinkError()
   const keys = createMemo(() => getApiKeys())
-  /** Accounts that only use GitHub, Google or passkeys have no password to change. */
-  const hasPassword = createMemo(async () => ((await authClient.listAccounts()).data ?? []).some((a) => a.providerId === "credential"))
+  /** How this account signs in: "credential" (a password), "github", "google". Passkey-only accounts have none of them. */
+  const providers = createMemo(async () => new Set(((await authClient.listAccounts()).data ?? []).map((a) => a.providerId)))
   const [created, setCreated] = createSignal<string | null>(null)
   const [error, setError] = createSignal<string | null>(null)
 
   return (
     <div class="space-y-8">
       <h1 class="text-xl font-semibold">Settings</h1>
-      <section class="card p-4 text-sm">
-        <h2 class="mb-2 font-semibold">Account</h2>
+      <section class="card space-y-2 p-4 text-sm">
+        <h2 class="font-semibold">Account</h2>
         <p>{me().name} · {me().email}</p>
+        <Show when={!me().emailVerified && health().mail}>
+          <VerifyEmail email={me().email} />
+        </Show>
+        <Show when={linkError}>{(message) => <p class="text-red-700" role="alert">{message()}</p>}</Show>
       </section>
 
-      <Show when={hasPassword()}>
+      <Show when={providers().has("credential")}>
         <PasswordChange email={me().email} />
       </Show>
 
-      <Passkeys />
+      <Passkeys email={me().email} providers={providers()} />
 
       <section class="card space-y-4 p-4">
         <div>
@@ -149,7 +201,7 @@ export const Settings = () => {
             const form = e.currentTarget
             setError(null)
             try {
-              const key = await api.createKey(String(new FormData(form).get("name")))
+              const key = await api.createKey(field(form, "name"))
               setCreated(key.key)
               form.reset()
             } catch (err) {
@@ -182,6 +234,8 @@ export const Settings = () => {
           </For>
         </ul>
       </section>
+
+      <DeleteAccount email={me().email} providers={providers()} />
     </div>
   )
 }

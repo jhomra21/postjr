@@ -1,0 +1,59 @@
+/**
+ * Reads and adjusts the e2e stack's local D1 and R2 files directly, for checks
+ * no endpoint can make:
+ *
+ *   bun local-state.ts footprint <userId> <workspaceId>   prints every row and R2 object the account still has
+ *   bun local-state.ts age-sessions <email> <minutes>     backdates the account's sessions
+ */
+import { Database } from "bun:sqlite"
+import { readdirSync } from "node:fs"
+import { join } from "node:path"
+
+const local = join(import.meta.dirname, ".state", ".alchemy", "local")
+const sqliteFiles = (dir: string) =>
+  readdirSync(join(local, dir), { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile() && f.name.endsWith(".sqlite") && f.name !== "metadata.sqlite")
+    .map((f) => join(f.parentPath, f.name))
+
+/** The database that holds a given table. */
+const open = (dir: string, table: string, readonly = true) => {
+  for (const file of sqliteFiles(dir)) {
+    const db = new Database(file, { readonly })
+    if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) return db
+    db.close()
+  }
+  throw new Error(`No local ${dir} database has a ${table} table`)
+}
+
+const [command, a, b] = Bun.argv.slice(2)
+if (command === "footprint" && a && b) {
+  const d1 = open("d1", "workspace")
+  const count = (sql: string, ...params: Array<string>) => (d1.query(sql).get(...params) as { n: number }).n
+  const inPosts = "SELECT id FROM post WHERE workspace_id = ?1"
+  const inPublications = "SELECT id FROM publication WHERE workspace_id = ?1"
+  const r2 = open("r2", "_mf_objects")
+  console.log(JSON.stringify({
+    user: count(`SELECT count(*) n FROM "user" WHERE id = ?1`, a),
+    session: count(`SELECT count(*) n FROM session WHERE userId = ?1`, a),
+    account: count(`SELECT count(*) n FROM account WHERE userId = ?1`, a),
+    passkey: count(`SELECT count(*) n FROM passkey WHERE userId = ?1`, a),
+    member: count("SELECT count(*) n FROM workspace_member WHERE user_id = ?1 OR workspace_id = ?2", a, b),
+    workspace: count("SELECT count(*) n FROM workspace WHERE id = ?1", b),
+    channel: count("SELECT count(*) n FROM channel WHERE workspace_id = ?1", b),
+    post: count("SELECT count(*) n FROM post WHERE workspace_id = ?1", b),
+    variant: count(`SELECT count(*) n FROM post_variant WHERE post_id IN (${inPosts})`, b),
+    publication: count("SELECT count(*) n FROM publication WHERE workspace_id = ?1", b),
+    attempt: count(`SELECT count(*) n FROM publish_attempt WHERE publication_id IN (${inPublications})`, b),
+    media: count("SELECT count(*) n FROM media_asset WHERE workspace_id = ?1", b),
+    apiKey: count("SELECT count(*) n FROM api_key WHERE workspace_id = ?1", b),
+    oauthState: count("SELECT count(*) n FROM oauth_state WHERE workspace_id = ?1", b),
+    files: (r2.query("SELECT count(*) n FROM _mf_objects WHERE key LIKE ?1").get(`originals/${b}/%`) as { n: number }).n,
+  }))
+} else if (command === "age-sessions" && a && b) {
+  const d1 = open("d1", "session", false)
+  const createdAt = new Date(Date.now() - Number(b) * 60_000).toISOString()
+  const changed = d1.query(`UPDATE session SET createdAt = ?1 WHERE userId = (SELECT id FROM "user" WHERE email = ?2)`).run(createdAt, a).changes
+  console.log(JSON.stringify({ changed }))
+} else {
+  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | age-sessions <email> <minutes>")
+}

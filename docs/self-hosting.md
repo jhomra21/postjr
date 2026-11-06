@@ -1,0 +1,102 @@
+# Self-hosting J-Post on Cloudflare
+
+This guide deploys J-Post into your own Cloudflare account. Everything runs on the Workers Free plan: one Worker (web app, API, MCP server, queue consumer), a D1 database, an R2 bucket, a queue, a Durable Object per workspace (live updates and the publish alarm), the Images binding, Workers AI for alt text, and one daily Cron Trigger for maintenance.
+
+You need a Cloudflare account, Bun 1.4, and Node 22.12 or newer if you want to run the tests.
+
+## What you get, and what needs your own apps
+
+| Network or feature | What you set up |
+|---|---|
+| Bluesky | Nothing. Each user connects with a Bluesky app password. |
+| Mastodon | Nothing. J-Post registers itself with each Mastodon server the first time someone connects one. |
+| Sign-in with email and password, and passkeys | Nothing. |
+| Sign-in with GitHub or Google | An OAuth app of your own on each (below). Optional. |
+| Password reset and email verification | A domain verified in Resend and a Resend API key (below). Optional; without them J-Post sends no mail and hides both features. |
+| Threads, Instagram, X | Not built yet. When they are, each needs a developer app of your own: Meta does not let a self-hosted copy use J-Post's approved apps. Publishing only to your own accounts works with Meta tester roles and X prepaid credits, without app review. |
+
+## 1. Get the code
+
+```sh
+git clone https://github.com/jhomra21/j-post.git
+cd j-post
+bun install
+```
+
+## 2. Let Alchemy reach your account
+
+Alchemy creates and updates the resources. It has its own login and does not read Wrangler's. Run this once and pick your account in the browser:
+
+```sh
+bun run --cwd infra/alchemy alchemy profile edit --add Cloudflare   # choose OAuth
+```
+
+If it says no profile exists, run `bun run --cwd infra/alchemy alchemy profile create default` first. Instead of the browser sign-in, you can put `CLOUDFLARE_ACCOUNT_ID` and a `CLOUDFLARE_API_TOKEN` in `.env.prod`; the token needs edit access to Workers Scripts, D1, Workers R2 Storage and Queues, and read access to Account Settings.
+
+## 3. Create `.env.prod`
+
+In the repository root, next to `.env.example`:
+
+```sh
+APP_URL=https://placeholder.invalid        # replaced after the first deploy
+BETTER_AUTH_SECRET=<openssl rand -base64 32>
+J_POST_MASTER_KEY=<openssl rand -base64 32>
+```
+
+Keep both secrets for the life of the instance, and keep a copy somewhere safe. A new `BETTER_AUTH_SECRET` signs everyone out and breaks every password; a new `J_POST_MASTER_KEY` makes every connected channel unreadable, so each has to be connected again. `.env.prod` is gitignored; never commit it.
+
+Leave `FAKE_PROVIDER_URL` unset: it exists for the test suite.
+
+## 4. Deploy twice
+
+The Worker's `workers.dev` address is only known after the first deploy, and sign-in and the OAuth callbacks need it.
+
+```sh
+bun run deploy          # builds the web app, then deploys the stack as stage "prod"
+```
+
+1. Copy the printed URL, `https://<worker-name>.<your-subdomain>.workers.dev`.
+2. Set `APP_URL` in `.env.prod` to it and run `bun run deploy` again.
+3. Open the URL and create your account.
+
+Do not change `APP_URL` later. Passwords are derived in the browser with the origin as part of the salt, and passkeys and sessions belong to the hostname, so a new address signs everyone out for good. A custom domain should be chosen before anyone signs up.
+
+Alchemy keeps its deployment state in `infra/alchemy/.alchemy` (gitignored). Back that directory up. Without it, the next deploy creates a second copy of every resource instead of updating the first.
+
+## 5. Optional: GitHub and Google sign-in
+
+- **GitHub:** Settings, Developer settings, OAuth Apps, New OAuth App. Homepage `<APP_URL>`, callback `<APP_URL>/api/auth/callback/github`.
+- **Google:** Google Cloud Console, APIs & Services, Credentials, Create OAuth client ID, type Web application. Authorized redirect URI `<APP_URL>/api/auth/callback/google`. While the consent screen is in Testing, only the test users you list can sign in; publish it to open sign-in to everyone.
+
+Add the values to `.env.prod` and deploy again:
+
+```sh
+GITHUB_CLIENT_ID=...
+GITHUB_CLIENT_SECRET=...
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+```
+
+A GitHub or Google sign-in whose verified email matches an existing account signs into that account. A password account joins only after its address is verified, which needs mail.
+
+## 6. Optional: mail
+
+Password reset and email verification send mail through [Resend](https://resend.com). Resend's free plan sends 3,000 mails a month (100 a day) from a domain you verify with it; `workers.dev` addresses cannot be verified, so this needs a domain of your own (about $11 a year at Cloudflare Registrar).
+
+```sh
+MAIL_FROM=J-Post <no-reply@your-domain.example>
+RESEND_API_KEY=re_...
+```
+
+Deploy again. `GET <APP_URL>/v1/health` then reports `"mail": true`, and the sign-in page shows "Forgot your password?".
+
+## 7. After deploying
+
+- **Scheduling.** Each workspace's alarm publishes posts at their time; nothing polls. The one cron runs once a day (04:17 UTC) to refresh channel tokens, check channels, and re-arm every workspace as a last resort.
+- **Backups.** `bun run backup` exports the database to `~/j-post-backups` (it needs `bunx wrangler login` once). D1 also keeps 7 days of point-in-time history on the Free plan; the README shows how to restore. Uploaded media lives in R2 and is not in the export.
+- **Updating.** `git pull`, `bun install`, then `bun run deploy`. Alchemy applies new database migrations as part of the deploy. To preview what a deploy changes, run `bun run --cwd infra/alchemy alchemy plan --no-input --env-file ../../.env.prod --stage prod alchemy.run.ts`; on an existing instance it should show only updates.
+- **Limits.** The Free plan gives each invocation 10 ms of CPU. J-Post keeps its work inside that, and Workers Logs report any invocation that runs out (`exceededCpu`). Workers Paid ($5 a month) raises it to 30 s.
+
+## Removing an instance
+
+`bun run --cwd infra/alchemy destroy` deletes every resource the stack created, including the database and the uploaded media. Back up first.

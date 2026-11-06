@@ -158,7 +158,7 @@ test("a square transcode from a large source is limited to 1080 pixels", async (
   await connectFake(request, handle)
   await page.goto("/compose")
   await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
-  const bytes = await page.evaluate(async () => {
+  const { bytes, seconds } = await page.evaluate(async () => {
     const canvas = document.createElement("canvas")
     canvas.width = 2160
     canvas.height = 2160
@@ -172,16 +172,26 @@ test("a square transcode from a large source is limited to 1080 pixels", async (
     recorder.ondataavailable = (event) => chunks.push(event.data)
     const stopped = new Promise<void>((resolve) => (recorder.onstop = () => resolve()))
     recorder.start()
-    for (let frame = 0; frame < 36; frame += 1) {
-      context.fillStyle = `rgb(${frame}, 80, 120)`
+    for (let frame = 0; frame < 12; frame += 1) {
+      context.fillStyle = `rgb(${frame * 20}, 80, 120)`
       context.fillRect(0, 0, canvas.width, canvas.height)
       track.requestFrame()
-      await new Promise((resolve) => requestAnimationFrame(resolve))
+      // The software VP8 encoder needs this long per 2160 px frame on a busy
+      // machine; animation frames came faster and it dropped all but one.
+      await new Promise((resolve) => setTimeout(resolve, 100))
     }
     recorder.stop()
     await stopped
-    return Array.from(new Uint8Array(await new Blob(chunks, { type: recorder.mimeType }).arrayBuffer()))
+    const blob = new Blob(chunks, { type: recorder.mimeType })
+    const video = document.createElement("video")
+    video.src = URL.createObjectURL(blob)
+    const seconds = await new Promise<number>((resolve) => {
+      video.onloadedmetadata = () => resolve(video.duration)
+      video.onerror = () => resolve(0)
+    })
+    return { bytes: Array.from(new Uint8Array(await blob.arrayBuffer())), seconds }
   })
+  expect(seconds, "the recorded source video").toBeGreaterThan(0.5)
   await page.locator('input[type="file"]').setInputFiles({ name: "large-square.webm", mimeType: "video/webm", buffer: Buffer.from(bytes) })
   const editor = page.getByTestId("media-editor")
   await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
@@ -269,6 +279,7 @@ test("a failed transcode hidden in the background restarts after the page is vis
         document.dispatchEvent(new Event("visibilitychange"))
       },
     })
+    // oxlint-disable-next-line typescript/unbound-method -- saved to monkeypatch, then called with apply(this, args)
     const decode = VideoDecoder.prototype.decode
     let fail = true
     VideoDecoder.prototype.decode = function (...args) {
@@ -299,6 +310,7 @@ test("a visible-page transcode failure remains an error", async ({ page, request
   await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
   await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
   await page.evaluate(() => {
+    // oxlint-disable-next-line typescript/unbound-method -- saved to monkeypatch, then called with apply(this, args)
     const decode = VideoDecoder.prototype.decode
     let fail = true
     VideoDecoder.prototype.decode = function (...args) {
@@ -329,6 +341,7 @@ const TRIM = { start: 0.5, end: 21.5 }
 const generateClip = async (page: Page, fps: number) => {
   const base64 = await page.evaluate(
     async ({ source, seconds, fps }) => {
+      // oxlint-disable-next-line typescript/no-implied-eval -- page.evaluate code cannot use import(); this loads the bundled Mediabunny from a blob URL
       const mb = await new Function("url", "return import(url)")(URL.createObjectURL(new Blob([source], { type: "text/javascript" })))
       const canvas = new OffscreenCanvas(640, 360)
       const context = canvas.getContext("2d")!
@@ -361,7 +374,7 @@ const generateClip = async (page: Page, fps: number) => {
       await output.finalize()
       return await new Promise<string>((resolve) => {
         const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result).split(",")[1]!)
+        reader.onload = () => resolve((reader.result as string).split(",")[1]!)
         reader.readAsDataURL(new Blob([target.buffer!]))
       })
     },
@@ -417,6 +430,7 @@ const setVisibility = (page: Page, next: "hidden" | "visible") =>
 /** Throws from VideoEncoder.encode on the numbered calls (counted from page load), or on every call. */
 const failEncoder = (page: Page, calls: number[] | "always") =>
   page.evaluate((calls) => {
+    // oxlint-disable-next-line typescript/unbound-method -- saved to monkeypatch, then called with apply(this, args)
     const encode = VideoEncoder.prototype.encode
     let count = 0
     VideoEncoder.prototype.encode = function (...args) {
@@ -480,12 +494,14 @@ const processLong = async (
   await expect(attached).toHaveCount(1, { timeout: 80_000 })
   const elapsedMs = Date.now() - started
   const base64 = await attached.evaluate(
-    async (element: HTMLVideoElement) =>
-      new Promise<string>(async (resolve) => {
+    async (element: HTMLVideoElement) => {
+      const blob = await (await fetch(element.src)).blob()
+      return new Promise<string>((resolve) => {
         const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result).split(",")[1]!)
-        reader.readAsDataURL(await (await fetch(element.src)).blob())
-      }),
+        reader.onload = () => resolve((reader.result as string).split(",")[1]!)
+        reader.readAsDataURL(blob)
+      })
+    },
   )
   const output = Buffer.from(base64, "base64")
   return { clip, analysis: await analyze(output), elapsedMs, status: await statusLog(page), output } satisfies LongRun

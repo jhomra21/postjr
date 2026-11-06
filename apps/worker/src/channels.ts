@@ -1,8 +1,8 @@
 import type { Channel } from "@j-post/domain/api"
 import { MASTODON_DEFAULTS, type MastodonInstanceLimits, type Network, rulesFor } from "@j-post/domain/networks"
 import { adapters } from "@j-post/providers"
-import { type Credentials, type Profile, type StoredCredentials, Unauthorized } from "@j-post/providers/adapter"
-import { Effect } from "effect"
+import { type Adapter, type Credentials, type Profile, type StoredCredentials, Unauthorized } from "@j-post/providers/adapter"
+import { Effect, Result } from "effect"
 import { ulid } from "ulid"
 import { decrypt, encrypt } from "./crypto.ts"
 import { all, first, run } from "./db.ts"
@@ -145,4 +145,40 @@ export const checkChannel = (row: ChannelRow) =>
       yield* markChannel(row.id, "needs_reconnect", result.reason)
     }
     return (yield* channelById(row.id))!
+  })
+
+/** A token this close to expiry is refreshed before use. */
+const REFRESH_MARGIN_MS = 10 * 60 * 1000
+
+/**
+ * The channel's credentials, refreshed first when near expiry (or always with
+ * `force`). Needs the channel lease: refresh tokens are single-use, and the
+ * lease keeps two refreshes from racing. Unauthorized marks the channel.
+ */
+export const freshCredentials = (adapter: Adapter, channel: ChannelRow, lease: string, force = false) =>
+  Effect.gen(function* () {
+    const current = yield* credentialsOf(channel)
+    const due = channel.access_expires_at !== null && channel.access_expires_at < Date.now() + REFRESH_MARGIN_MS
+    if (!adapter.refresh || !(force || due)) return Result.succeed(current)
+    const refreshed = yield* Effect.result(adapter.refresh(current))
+    if (Result.isSuccess(refreshed)) {
+      const saved = yield* Effect.result(saveCredentials(channel, refreshed.success, lease))
+      return Result.isSuccess(saved) ? Result.succeed(refreshed.success.data) : Result.fail(saved.failure)
+    }
+    if (refreshed.failure._tag === "Unauthorized") yield* markChannel(channel.id, "needs_reconnect", refreshed.failure.message)
+    return Result.fail(refreshed.failure)
+  })
+
+/**
+ * Checks a channel the way the publisher would use it: a token about to
+ * expire is refreshed first (under the lease), so a short-lived access token
+ * that expired since the last refresh is not mistaken for a broken channel.
+ * A refresh that fails for any other reason leaves the channel as it was.
+ */
+export const checkWithFreshCredentials = (channelId: string, lease: string) =>
+  Effect.gen(function* () {
+    const channel = (yield* channelById(channelId))!
+    const fresh = yield* freshCredentials(adapterFor(channel.network), channel, lease)
+    if (Result.isFailure(fresh)) return (yield* channelById(channelId))!
+    return yield* checkChannel((yield* channelById(channelId))!)
   })

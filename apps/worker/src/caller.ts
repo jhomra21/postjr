@@ -22,7 +22,18 @@ await auth.api.getSession({ headers: new Headers() })
 export interface Caller {
   readonly workspaceId: string
   readonly userId: string
+  readonly credential: { readonly kind: "key" | "session"; readonly id: string }
 }
+
+/**
+ * A condition for writes that must not outlive the caller's key or session:
+ * a write guarded by it either commits before that credential is revoked (and
+ * goes with it) or fails, never lands in between.
+ */
+export const credentialLive = (credential: Caller["credential"]) =>
+  credential.kind === "key"
+    ? { sql: "EXISTS (SELECT 1 FROM api_key WHERE id = ? AND revoked_at IS NULL)", id: credential.id }
+    : { sql: "EXISTS (SELECT 1 FROM session WHERE id = ?)", id: credential.id }
 
 export const API_KEY_PREFIX = "jp_"
 const LAST_USED_RESOLUTION_MS = 60_000
@@ -41,7 +52,7 @@ const byApiKey = (key: string) =>
     if (!row.last_used_at || now - row.last_used_at > LAST_USED_RESOLUTION_MS) {
       yield* run("UPDATE api_key SET last_used_at = ?2 WHERE id = ?1", row.id, now)
     }
-    return { workspaceId: row.workspace_id, userId: row.user_id }
+    return { workspaceId: row.workspace_id, userId: row.user_id, credential: { kind: "key" as const, id: row.id } }
   })
 
 const bySession = (headers: Headers) =>
@@ -49,7 +60,7 @@ const bySession = (headers: Headers) =>
     const session = yield* Effect.promise(() => auth.api.getSession({ headers }))
     if (!session) return null
     const member = yield* first<{ workspace_id: string }>("SELECT workspace_id FROM workspace_member WHERE user_id = ?1", session.user.id)
-    return member ? { workspaceId: member.workspace_id, userId: session.user.id } : null
+    return member ? { workspaceId: member.workspace_id, userId: session.user.id, credential: { kind: "session" as const, id: session.session.id } } : null
   })
 
 /** The workspace a request acts on, from `Authorization: Bearer jp_...` or the Better Auth session cookie. */

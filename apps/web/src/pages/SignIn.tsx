@@ -1,35 +1,73 @@
 import { createMemo, createSignal, Show } from "solid-js"
 import { derivePasswordKey } from "@j-post/domain/password"
 import { getHealth } from "../api.ts"
-import { authClient } from "../session.ts"
+import { authClient, takeLinkError } from "../session.ts"
+import { field } from "../form.ts"
 
-/** A failed OAuth sign-in returns here as ?error=…; show it once and drop it from the address bar. */
-const oauthError = () => {
+
+/**
+ * The emailed reset link: /reset-password?token=…&email=…. The email is part
+ * of the password key's salt, so the new key is derived for that address.
+ */
+export const resetLink = () => {
+  if (location.pathname !== "/reset-password") return null
   const params = new URLSearchParams(location.search)
-  const code = params.get("error")
-  if (!code) return null
-  history.replaceState(null, "", location.pathname)
-  return params.get("error_description") ?? `Sign-in did not finish (${code}). Try again.`
+  const token = params.get("token")
+  const email = params.get("email")
+  return token && email ? { token, email } : null
 }
+
+type Mode = "sign-in" | "sign-up" | "forgot" | "reset"
+
+const INTROS: Record<Mode, string> = {
+  "sign-in": "Sign in to J-Post.",
+  "sign-up": "Create your J-Post account.",
+  forgot: "We will email you a link to choose a new password.",
+  reset: "Choose a new password.",
+}
+const SUBMITS: Record<Mode, string> = { "sign-in": "Sign in", "sign-up": "Create an account", forgot: "Email me a link", reset: "Save and sign in" }
 
 export const SignIn = () => {
   const health = createMemo(() => getHealth())
-  const [mode, setMode] = createSignal<"sign-in" | "sign-up">("sign-in")
-  const [error, setError] = createSignal<string | null>(oauthError())
+  const reset = resetLink()
+  const [mode, setMode] = createSignal<Mode>(reset ? "reset" : "sign-in")
+  const [error, setError] = createSignal<string | null>(takeLinkError())
+  const [notice, setNotice] = createSignal<string | null>(null)
   const [busy, setBusy] = createSignal(false)
+
+  const switchTo = (next: Mode) => {
+    // Leaving the reset page reloads at /, so signing in lands on a real route.
+    if (mode() === "reset") return location.assign("/")
+    setError(null)
+    setNotice(null)
+    setMode(next)
+  }
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget as HTMLFormElement)
-    const email = String(form.get("email")).trim().toLowerCase()
+    const email = reset && mode() === "reset" ? reset.email : field(form, "email").trim().toLowerCase()
     setBusy(true)
     setError(null)
+    setNotice(null)
     try {
-      const password = await derivePasswordKey(String(form.get("password")), email, location.origin)
-      const result = mode() === "sign-in"
-        ? await authClient.signIn.email({ email, password })
-        : await authClient.signUp.email({ email, password, name: String(form.get("name") || email) })
+      if (mode() === "forgot") {
+        const result = await authClient.requestPasswordReset({ email })
+        if (result.error) setError(result.error.message ?? "That did not work.")
+        else setNotice("If an account uses that address, a link to choose a new password is on its way. It works for an hour.")
+        return
+      }
+      const password = await derivePasswordKey(field(form, "password"), email, location.origin)
+      if (mode() === "reset") {
+        const result = await authClient.resetPassword({ newPassword: password, token: reset!.token })
+        if (result.error) return setError(result.error.code === "INVALID_TOKEN" ? "This link has expired or was already used. Ask for a new one." : (result.error.message ?? "That did not work."))
+      }
+      const result = mode() === "sign-up"
+        ? await authClient.signUp.email({ email, password, name: field(form, "name") || email })
+        : await authClient.signIn.email({ email, password })
       if (result.error) setError(result.error.message ?? "That did not work.")
+      // The reset page has no route of its own once signed in; leave its token out of the history too.
+      else if (mode() === "reset") location.replace("/")
     } catch (err) {
       setError(err instanceof Error ? err.message : "That did not work.")
     } finally {
@@ -55,7 +93,7 @@ export const SignIn = () => {
   return (
     <main class="mx-auto mt-24 max-w-sm px-4">
       <h1 class="mb-1 text-2xl font-semibold">J-Post</h1>
-      <p class="mb-6 text-sm text-stone-600">{mode() === "sign-in" ? "Sign in to J-Post." : "Create your J-Post account."}</p>
+      <p class="mb-6 text-sm text-stone-600">{INTROS[mode()]}</p>
       <form class="card space-y-4 p-5" onSubmit={submit}>
         <Show when={mode() === "sign-up"}>
           <div>
@@ -63,30 +101,42 @@ export const SignIn = () => {
             <input class="input" id="name" name="name" autocomplete="name" />
           </div>
         </Show>
-        <div>
-          <label class="label" for="email">Email</label>
-          <input class="input" id="email" name="email" type="email" autocomplete="email" required />
-        </div>
-        <div>
-          <label class="label" for="password">Password</label>
-          <input
-            class="input"
-            id="password"
-            name="password"
-            type="password"
-            minlength="8"
-            autocomplete={mode() === "sign-in" ? "current-password" : "new-password"}
-            required
-          />
-        </div>
+        <Show when={mode() === "reset"} fallback={
+          <div>
+            <label class="label" for="email">Email</label>
+            <input class="input" id="email" name="email" type="email" autocomplete="email" required />
+          </div>
+        }>
+          <p class="text-sm">For <span class="font-medium">{reset?.email}</span></p>
+          {/* Lets password managers save the new password under the right account. */}
+          <input type="hidden" name="email" autocomplete="username" value={reset?.email ?? ""} />
+        </Show>
+        <Show when={mode() !== "forgot"}>
+          <div>
+            <label class="label" for="password">{mode() === "reset" ? "New password" : "Password"}</label>
+            <input
+              class="input"
+              id="password"
+              name="password"
+              type="password"
+              minlength="8"
+              autocomplete={mode() === "sign-in" ? "current-password" : "new-password"}
+              required
+            />
+          </div>
+        </Show>
         <Show when={error()}>{(message) => <p class="text-sm text-red-700" role="alert">{message()}</p>}</Show>
+        <Show when={notice()}>{(message) => <p class="text-sm text-stone-700" role="status">{message()}</p>}</Show>
         <button class="btn-primary w-full" type="submit" disabled={busy()}>
-          {busy() ? "Please wait…" : mode() === "sign-in" ? "Sign in" : "Create an account"}
+          {busy() ? "Please wait…" : SUBMITS[mode()]}
         </button>
+        <Show when={mode() === "sign-in" && health().mail}>
+          <button class="text-sm text-stone-600 underline" type="button" disabled={busy()} onClick={() => switchTo("forgot")}>Forgot your password?</button>
+        </Show>
         <Show when={mode() === "sign-in"}>
           <button class="btn-secondary w-full" type="button" disabled={busy()} onClick={signInPasskey}>Sign in with a passkey</button>
         </Show>
-        <Show when={health().signIn.github || health().signIn.google}>
+        <Show when={(mode() === "sign-in" || mode() === "sign-up") && (health().signIn.github || health().signIn.google)}>
           <div class="flex gap-2">
             <Show when={health().signIn.github}>
               <button class="btn-secondary flex-1" type="button" onClick={() => social("github")}>GitHub</button>
@@ -97,16 +147,8 @@ export const SignIn = () => {
           </div>
         </Show>
       </form>
-      <button
-        class="mt-4 text-sm text-stone-600 underline"
-        type="button"
-        disabled={busy()}
-        onClick={() => {
-          setError(null)
-          setMode(mode() === "sign-in" ? "sign-up" : "sign-in")
-        }}
-      >
-        {mode() === "sign-in" ? "No account yet? Create one" : "Already have an account? Sign in"}
+      <button class="mt-4 text-sm text-stone-600 underline" type="button" disabled={busy()} onClick={() => switchTo(mode() === "sign-in" ? "sign-up" : "sign-in")}>
+        {mode() === "sign-in" ? "No account yet? Create one" : mode() === "sign-up" ? "Already have an account? Sign in" : "Back to sign in"}
       </button>
     </main>
   )

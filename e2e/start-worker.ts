@@ -48,6 +48,8 @@ const child = spawn("bun", [
     J_POST_MASTER_KEY: readFileSync(masterKey, "utf8").trim(),
     FAKE_PROVIDER_URL: process.env.FAKE_PROVIDER_URL ?? "http://127.0.0.1:4311",
     FAKE_PROVIDER_TIMEOUT_MS: process.env.FAKE_PROVIDER_TIMEOUT_MS ?? "6000",
+    // Mail goes to the fake network's outbox.
+    MAIL_FROM: "J-Post <mail@j-post.test>",
   },
   windowsHide: true,
   stdio: ["ignore", "pipe", "pipe"],

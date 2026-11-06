@@ -4,7 +4,7 @@ This plan turns the agreed expectations into tasks that a Claude Code session ca
 
 ## Status
 
-Updated 5 November 2026. Open work and who owns it: docs/handoff.md.
+Updated 6 November 2026. Open work and who owns it: docs/handoff.md.
 
 | Milestone | State |
 |---|---|
@@ -13,11 +13,11 @@ Updated 5 November 2026. Open work and who owns it: docs/handoff.md.
 | 2. Publishing engine | Done. The end-to-end suite covers the failure table. |
 | 3. Bluesky and Mastodon | Done. Verified in production, including deletion from the networks. |
 | 4. Images | Done, with video (4.5) and automatic alt text (4.2.1). Verified in production and on iPhone Safari. |
-| 5. Deploy to Cloudflare | 5.1 and 5.2 done; deploys run only from the owner's machine. 5.3: `e2e/live/check.ts` publishes and deletes live posts by hand, no Playwright project yet. 5.4 backups not built. |
+| 5. Deploy to Cloudflare | 5.1 and 5.2 done; deploys run only from the owner's machine. 5.3: `e2e/live/check.ts` publishes and deletes live posts by hand, no Playwright project yet. 5.4: `bun run backup` and the Time Travel restore steps (README) built on 6 November; the first real export runs with the next deploy. |
 | 6. Threads and Instagram | Not started. Waits on the Meta app setup. |
 | 7. X | Not started. Waits on the X app and credits. |
 | 8. API keys and MCP | Done. MCP uses Cloudflare's official stateless handler. |
-| 9. Polish | Partly done: reconnect banner, empty and error states, live queue updates. README setup is written. |
+| 9. Polish | Partly done: reconnect banner, empty and error states, live queue updates. README setup is written. Account deletion, post and draft deletion, and batch posting and deleting (web, REST, MCP) built on 6 November, awaiting deploy. Password reset and email verification built on 6 November behind `MAIL_FROM` and `RESEND_API_KEY`; production needs a sending domain (the owner's email choice) before it can send. |
 | Async publishing | Done. Channels publish concurrently, each publication settles on its own, networks that finish later are parked and resumed, and open tabs update as each result lands. |
 
 ## What v1 is
@@ -44,7 +44,7 @@ These came from the questions asked before planning. They are fixed for v1 unles
 | Sign-in | Better Auth with browser-derived password keys, passkeys, GitHub, and Google. |
 | Database | Cloudflare D1 for everything, including auth tables and the publish queue state. |
 | Hosting | Local through `alchemy dev`, and Cloudflare Workers on `workers.dev` on the Free plan. No custom domain yet. |
-| Publisher | Worker-native. A Cron Trigger claims due rows in D1 every minute and sends them to a Cloudflare Queue. The queue consumer publishes channels concurrently, and each publication settles on its own. |
+| Publisher | Worker-native. A Durable Object alarm per workspace claims due rows in D1 at their time (a daily Cron Trigger does maintenance) and sends them to a Cloudflare Queue. The queue consumer publishes channels concurrently, and each publication settles on its own. |
 | Live updates | A Durable Object per workspace pushes each publication change to open browser tabs over a hibernating WebSocket. |
 | Media | Text, images and video. All processing (resize, crop, trim, compress) runs in the browser; Mediabunny for video. |
 | Networks, in order | Bluesky, Mastodon, Threads, Instagram, X. |
@@ -125,6 +125,7 @@ Install every package by exact version with `bunfig.toml` set to `[install] exac
 | ulid | 3.0.2 | Sortable text ids |
 | @playwright/test | 1.64.1 | Runs on Node 22.12 or newer |
 | mediabunny, @mediabunny/aac-encoder | 1.65.2 | Keep equal; released in lockstep. Browser only, loaded lazily. MPL-2.0: unmodified use is fine |
+| @effect/tsgo, oxlint, oxlint-tsgolint | 0.67.4, 1.91.0, 7.0.2006 | Effect language service and its Oxlint rules (`bun run lint`). Upgrade together: each @effect/tsgo release supports specific oxlint, oxlint-tsgolint and TypeScript versions, and checks them |
 
 Pin at install time, after the task that first needs them checks they run in workerd: `aws4fetch` for milestone 6 and `twitter-text` if the X task uses it.
 
@@ -156,7 +157,7 @@ Static assets are configured with `not_found_handling: "single-page-application"
 | Queue | `PUBLISH_QUEUE` | Publish, check, reconcile, refresh and health jobs |
 | Durable Object | `EVENTS` | `WorkspaceEvents`, one per workspace: browser WebSockets for live updates |
 | Images | `IMAGES` | Reading dimensions and resizing AI description inputs |
-| Cron Trigger | none | `* * * * *` |
+| Cron Trigger | none | `17 4 * * *` (daily maintenance; publishing runs on Durable Object alarms) |
 
 v1 targets the Workers Free plan. Its limit is 10 ms of CPU per invocation; time spent waiting on the network, D1, R2 or the Images binding does not count. Better Auth's scrypt took 112–121 ms of CPU on the first deploy. Password sign-in now runs PBKDF2 in the browser and only a keyed HMAC in the Worker. Passkeys avoid password hashing. Both remove the slow server hash. In production, password sign-in then measured 34 ms of CPU on a fresh isolate and 14 ms warm; a refused raw password, which hashes nothing, took 8 ms, so most of what remains is Better Auth's own request handling.
 
@@ -311,7 +312,7 @@ A post holds content. A publication is one post revision going to one channel at
 | State | Meaning | Next states |
 |---|---|---|
 | `scheduled` | Waiting for `due_at` | `claimed`, `cancelled` |
-| `claimed` | The cron run took it and sent a queue message | `publishing`, `scheduled` (lease expired before any attempt) |
+| `claimed` | The workspace alarm (or a post-now request) took it and sent a queue message | `publishing`, `scheduled` (lease expired before any attempt) |
 | `publishing` | An attempt row exists and the provider call may have happened | `published`, `failed`, `scheduled` (retryable), `processing`, `unconfirmed` |
 | `processing` | The network accepted the work and finishes it later; a check is queued | `publishing` (a check takes it), `failed` (processing error or gave up on media), `unconfirmed` (gave up after the network committed the post) |
 | `published` | The provider confirmed; `external_id` and `external_url` are set | none |
@@ -323,7 +324,7 @@ Every SQL update that changes `state` checks the current state, and the claim to
 
 ### Publishing flow
 
-The cron handler runs every minute with `controller.scheduledTime` as its clock.
+Each workspace's Durable Object alarm runs at the earliest deadline in D1 (a due post, a lease end, an overdue check, a stalled deletion), sweeps and claims for that workspace, and arms the next one (`apps/worker/src/publisher/due.ts`, `events.ts`). A request that creates a deadline arms the alarm before it commits (`armBefore`), so a commit is never left without its wake-up, and a failing alarm tries again a minute later instead of giving up; the publisher's own transitions arm through the live-events RPC they already make, covered meanwhile by the alarm already set at the claim's lease. Nothing polls. The daily cron (`MAINTENANCE_CRON`) refreshes tokens, checks channels, reconciles posts that need review, and re-arms every workspace as a last resort; e2e runs fire the same catch-up without maintenance at a chosen `scheduledTime`.
 
 1. Claim. One statement takes up to 25 due rows:
    ```sql
@@ -333,7 +334,7 @@ The cron handler runs every minute with `controller.scheduledTime` as its clock.
                 ORDER BY due_at LIMIT 25)
    RETURNING id, claim_token;
    ```
-   It selects `due_at <= now`, not "due this minute", so a skipped cron minute only delays posts by one run.
+   It selects `due_at <= now`, not "due this minute", so a late alarm still claims everything that came due.
 2. Enqueue. `env.PUBLISH_QUEUE.sendBatch` with one `{ kind: "publish", publicationId, claimToken }` message per row, awaited inside the handler. If the send fails, the rows stay `claimed` and step 3 releases them after the lease ends.
 3. Sweep. Rows in `claimed` with an expired lease go back to `scheduled`. No attempt started for them, so this is safe. Rows in `publishing` with an expired lease move to `unconfirmed` and get a `reconcile` message, because their provider call may have happened.
 4. Maintenance, at minute 0 of each hour only. Send `refresh` messages for channels whose tokens expire within 7 days, and `health` messages for channels not checked in 24 hours.
@@ -359,7 +360,7 @@ For a `publish` message:
    - Ambiguous (timeout, dropped connection, 5xx): `unconfirmed`, then reconcile at once.
 6. Reconcile. Found means `published`. Proven absent means back to `scheduled` for a new attempt. Unknown means it stays `unconfirmed` and the UI shows it under "Needs review", where the owner can paste the live URL, retry anyway, or cancel. J-Post never retries automatically out of `unconfirmed`.
 
-A `check` message is fenced on `check_count`, so a duplicate does nothing. It moves the row from `processing` to `publishing` under a lease before calling the adapter's `resume`, because resume may make the final, non-idempotent publish call; a crash then goes through the usual lease sweep and reconciliation. Past `give_up_at` the publication fails (media phase) or becomes unconfirmed (post phase). The cron sweep re-sends checks that are more than a minute overdue, which covers lost messages and waits longer than the 15-minute queue delay J-Post uses.
+A `check` message is fenced on `check_count`, so a duplicate does nothing. It moves the row from `processing` to `publishing` under a lease before calling the adapter's `resume`, because resume may make the final, non-idempotent publish call; a crash then goes through the usual lease sweep and reconciliation. Past `give_up_at` the publication fails (media phase) or becomes unconfirmed (post phase). The workspace alarm's sweep re-sends checks that are more than a minute overdue, which covers lost messages and waits longer than the 15-minute queue delay J-Post uses.
 
 Backoff for retryable errors is `min(30 s × 2^(attempt − 1), 30 min)`, with ±20% jitter, or the provider's reset time when it sends one. The wait is stored in `due_at` or `next_check_at`, never slept inside an invocation.
 
@@ -415,7 +416,7 @@ Better Auth runs with `database: env.DB`. It detects the D1 binding and uses its
 - A derived key is a replayable password equivalent. Keep HTTPS, session protections and rate limits; never log or store it in the browser. A database-only leak cannot check guesses without the pepper. A leak of both the database and pepper still requires PBKDF2 per password guess. A compromised browser or server can capture a usable key, and this design does not prevent phishing. The server cannot enforce raw-password strength, so the form keeps its eight-character minimum. Changing `APP_URL` or `BETTER_AUTH_SECRET` invalidates password sign-in; preserve both or plan account recovery first.
 - Malformed sign-up keys return 400 `PASSWORD_KEY_REQUIRED`. A before hook makes malformed sign-ins return the normal 401 `INVALID_EMAIL_OR_PASSWORD`, including missing accounts. The hash callback also throws a readable `APIError` on malformed input. Verification returns false for malformed keys or old hashes. Better Auth 1.7.17 calls `password.hash` before user creation in `src/api/routes/sign-up.ts`; `src/api/routes/sign-in.ts` calls `hash` for missing accounts and maps a false `verify` result to 401. These are the installed package's `dist/api/routes/sign-up.mjs` and `sign-in.mjs`.
 - The official `@better-auth/passkey` 1.7.17 plugin uses `rpID: new URL(APP_URL).hostname`, `rpName: "J-Post"` and `origin: APP_URL`. Signed-in users add, list and delete passkeys in Settings. Sign-in has a separate passkey button. Registration requires a fresh session by the plugin's default. Passkeys are tied to the hostname; use `localhost`, not `127.0.0.1`, for local testing.
-- Email and password, GitHub and Google all allow sign-up. Account linking trusts GitHub and Google and keeps Better Auth's default requirement that the existing local email be verified. This prevents account pre-hijacking through password sign-up. J-Post sends no verification mail, so social sign-in to an unverified password account is refused with `account_not_linked`, shown on the sign-in page.
+- Email and password, GitHub and Google all allow sign-up. Account linking trusts GitHub and Google and keeps Better Auth's default requirement that the existing local email be verified. This prevents account pre-hijacking through password sign-up. Verification mail (when `MAIL_FROM` and `RESEND_API_KEY` are set) only verifies when its link is opened while signed in to that account, and a password reset on an unverified account removes its passkeys and API keys before verifying it. Social sign-in to an unverified password account is refused with `account_not_linked`, shown on the sign-in page.
 - `rateLimit: { enabled: true, storage: "database" }`, with the client IP read from `cf-connecting-ip`.
 - `advanced.database.validateSchema: false`, to avoid a known hang in Workers isolates (Better Auth issues 11651 and 10315). Upgrade and drop the setting once fixes ship.
 - Every user creation also creates a private workspace and its owner membership.
@@ -452,7 +453,7 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 
 | Method and path | Purpose |
 |---|---|
-| `GET /v1/me` | Current user and workspace |
+| `GET /v1/me` | Current user and workspace, and whether the email is verified |
 | `GET /v1/channels` | Connected channels with status |
 | `POST /v1/channels/bluesky` | Connect Bluesky with handle and app password |
 | `POST /v1/channels/:network/connect` | Start an OAuth connect; returns the provider URL |
@@ -466,6 +467,10 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | `GET /v1/posts/:id`, `PATCH /v1/posts/:id` | Read and edit; update accepts optional `expectedRevision` and `schedule` |
 | `POST /v1/posts/:id/schedule` | Body: `channelIds` and optional `dueAt` in UTC ms; omit `dueAt` to publish now |
 | `POST /v1/posts/:id/cancel` | Cancel live publications |
+| `DELETE /v1/posts/:id` | Delete a post or draft with its scheduled publications; 409 while a copy is live on a network or still publishing |
+| `POST /v1/posts/bulk` | Create and optionally schedule up to 20 posts; each item succeeds or fails on its own (`{index, post}` or `{index, error}`), and client ids make retries safe |
+| `POST /v1/posts/delete` | Delete up to 100 posts. `fromNetworks: true` cancels their scheduled copies, deletes their live copies from the networks first and the post once the last is gone (`deleting`); a post still publishing is refused |
+| `POST /v1/publications/delete` | Delete from the networks, keeping the posts: publication ids, and every live copy of the post ids named (up to 100) |
 | `GET /v1/publications` | Filter by state, channel and date range; offset pagination |
 | `GET /v1/publications/:id` | One publication with its attempts |
 | `POST /v1/publications/:id/resolve` | For `unconfirmed`: `{ url }`, `{ retry: true }` or `{ cancel: true }` |
@@ -473,13 +478,13 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | `GET /v1/networks` | Capability table, for clients that want to validate |
 | `GET /v1/api-keys`, `POST /v1/api-keys`, `DELETE /v1/api-keys/:id` | Manage keys; the full key is shown once |
 | `GET /v1/openapi.json` | Generated OpenAPI document |
-| `GET /v1/health` | Liveness, no auth |
+| `GET /v1/health` | Liveness, no auth; also which sign-in methods exist and whether the instance can send mail |
 
 Create and update accept `schedule: { channelIds: [string, ...string[]], dueAt?: number }`.
 Validation resolves media alt text and checks variants, targets and network limits before the write.
 The post, its variants and its new revision's publications commit in one D1 batch.
 A 422 leaves all of those rows unchanged. Due-now work is claimed after commit;
-the minute cron recovers it if the client disconnects before the claim.
+the workspace alarm, armed before the commit, recovers it if the client disconnects before the claim.
 
 Create accepts a client-generated, canonical uppercase ULID in `id`. Invalid ids return 422.
 Reusing an id in the same workspace returns the current post with 200 and no new rows
@@ -513,6 +518,9 @@ clamped time, so retrying a publish-now request does not change its due time.
 | `get_publication` | Status, URL and last error; each publication finishes on its own, so an agent polls this per publication |
 | `cancel_post` | Cancel live publications |
 | `delete_publication` | Delete a published post from its network; follow `deletion` with `get_publication` |
+| `create_posts` | Up to 20 posts in one call, each like `create_post`, with per-item results |
+| `delete_posts` | Up to 100 posts; with `fromNetworks`, also from every network first. Without it, never touches the networks |
+| `delete_from_networks` | Delete copies from the networks, keeping the posts in J-Post |
 
 Image upload stays on the REST API in v1. An agent uploads with `POST /v1/media` and passes the id to `create_post`.
 

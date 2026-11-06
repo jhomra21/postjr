@@ -9,7 +9,7 @@ Status: first version in progress, with a private workspace per account. Bluesky
 ## Stack
 
 - Solid 2 single-page app (release candidate), served as static assets by the Worker.
-- One Cloudflare Worker for the API, Better Auth, the MCP server, the cron scheduler and the queue consumer.
+- One Cloudflare Worker for the API, Better Auth, the MCP server, the publish scheduler (a Durable Object alarm per workspace, with a cron backstop) and the queue consumer.
 - Effect 4 for the API and typed errors; Cloudflare D1, R2, Queues and Images.
 - Alchemy 2 (beta) declares the resources and runs them locally with `alchemy dev`.
 - Bun for packages and scripts; Playwright for end-to-end tests.
@@ -26,9 +26,9 @@ bun run dev            # builds the SPA and serves everything on http://localhos
 bun run dev:web        # optional: Vite with hot reload on :5173, proxying to :1337
 ```
 
-Anyone can sign up. Each account gets a private workspace. For GitHub or Google sign-in, set their client id and secret in `.env` with callback `http://localhost:1337/api/auth/callback/github` (or `/google`). Matching verified social accounts can link; password accounts cannot auto-link because J-Post sends no verification mail.
+Anyone can sign up. Each account gets a private workspace. For GitHub or Google sign-in, set their client id and secret in `.env` with callback `http://localhost:1337/api/auth/callback/github` (or `/google`). Matching verified social accounts can link. A password account links to a GitHub or Google sign-in with its email only after its address is verified, which needs mail (below) and opening the link while signed in to that account; without mail it never links.
 
-Password sign-in derives a key in the browser with PBKDF2 before sending it over HTTPS. The Worker stores only a peppered HMAC to avoid a slow server hash on the Workers Free plan. API password clients must use `derivePasswordKey` from `packages/domain/src/password.ts` with the instance origin. Treat that key as a password, never log it, and keep `APP_URL` and `BETTER_AUTH_SECRET` stable. Changing either invalidates password sign-in. Settings changes the password (both keys derived in the browser) and signs out other devices. There is no reset by email: J-Post sends no mail.
+Password sign-in derives a key in the browser with PBKDF2 before sending it over HTTPS. The Worker stores only a peppered HMAC to avoid a slow server hash on the Workers Free plan. API password clients must use `derivePasswordKey` from `packages/domain/src/password.ts` with the instance origin. Treat that key as a password, never log it, and keep `APP_URL` and `BETTER_AUTH_SECRET` stable. Changing either invalidates password sign-in. Settings changes the password (both keys derived in the browser) and signs out other devices. With `MAIL_FROM` and `RESEND_API_KEY` set (see `.env.example`), "Forgot your password?" emails a reset link and sign-up emails a verification link; the reset page derives the new key in the browser and signs out every other session. Without them J-Post sends no mail and offers neither.
 
 Add a passkey in Settings, then use "Sign in with a passkey" on the sign-in screen. Passkeys require HTTPS or localhost and belong to the instance hostname. Use `localhost`, not `127.0.0.1`, for local passkey checks.
 
@@ -52,6 +52,8 @@ JPOST_API_KEY=jp_... bun run live mastodon   # connect Mastodon in the web app f
 
 ## Deploy your own instance
 
+[docs/self-hosting.md](docs/self-hosting.md) is the full guide: Cloudflare credentials, secrets that must never change, the two-step first deploy, GitHub and Google sign-in, mail, backups, updates, and which networks need developer apps of your own. In short:
+
 Create `.env.prod` with `APP_URL=https://<worker>.<subdomain>.workers.dev` and fresh secrets, log in to Cloudflare for Alchemy (`bun run --cwd infra/alchemy alchemy profile`), then:
 
 ```sh
@@ -60,9 +62,22 @@ bun run deploy
 
 Alchemy keeps deployment state in `infra/alchemy/.alchemy`; keep that directory if you deploy from one machine. Register production OAuth callbacks for GitHub and Google with the deployed URL.
 
+### Backups
+
+`bun run backup` exports the production D1 database to `~/j-post-backups/JPost-Db-prod-…-<time>.sql` (`bun run backup <stage> <directory>` for another stage or place; it refuses a directory inside the repository). It needs Wrangler signed in to the account (`bunx wrangler login`) or `CLOUDFLARE_API_TOKEN` with D1 edit access. Uploaded media lives in R2 and is not part of it.
+
+D1 also keeps a point-in-time history (Time Travel): 7 days on the Free plan, 30 on Workers Paid. To roll the database back:
+
+```sh
+bunx wrangler d1 time-travel info JPost-Db-prod-<suffix>                                  # the current bookmark; note it
+bunx wrangler d1 time-travel restore JPost-Db-prod-<suffix> --timestamp 2026-11-06T09:00:00Z
+```
+
+A restore replaces the whole database and prints the bookmark from before it, so restoring to that bookmark undoes it. To rebuild from a backup file instead, create an empty database and run `bunx wrangler d1 execute <name> --remote --file <backup>.sql`.
+
 ## Agents
 
-Send an API key as `Authorization: Bearer <key>` to `/v1` (OpenAPI at `/v1/openapi.json`) or to the MCP server at `/mcp`. MCP tools: `list_channels`, `create_post`, `schedule_post`, `list_publications`, `get_publication`, `cancel_post`, `delete_publication`. Upload images with `POST /v1/media` and pass their ids to `create_post`.
+Send an API key as `Authorization: Bearer <key>` to `/v1` (OpenAPI at `/v1/openapi.json`) or to the MCP server at `/mcp`. MCP tools: `list_channels`, `create_post`, `create_posts` (up to 20 at once), `schedule_post`, `list_publications`, `get_publication`, `cancel_post`, `delete_publication`, `delete_from_networks` and `delete_posts` (with `fromNetworks`, also deletes live copies from every network). Deleting from the networks really removes the posts there, in the background, with a result per network. Upload images with `POST /v1/media` and pass their ids to `create_post`.
 
 ## Plans
 

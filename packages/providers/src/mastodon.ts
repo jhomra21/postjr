@@ -148,7 +148,7 @@ const uploadImage = (c: MastoCredentials, image: Image) =>
 /** Streams the video from storage into the request; it is never held in memory. */
 const uploadVideo = (c: MastoCredentials, video: Video) =>
   Effect.gen(function* () {
-    const file = { field: "file", name: video.mime === "video/quicktime" ? "video.mov" : "video.mp4", mime: video.mime, bytes: video.bytes, stream: yield* video.open() }
+    const file = { field: "file", name: video.mime === "video/quicktime" ? "video.mov" : "video.mp4", mime: video.mime, bytes: video.bytes, stream: yield* video.open }
     const { body, contentType } = multipartFile({ description: video.alt }, file)
     const init = { method: "POST", headers: { ...auth(c), "content-type": contentType }, body }
     return yield* mediaId(yield* send(`https://${c.domain}/api/v2/media`, init, UPLOAD_TIMEOUT_MS))

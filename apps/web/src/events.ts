@@ -1,7 +1,7 @@
 import { revalidate } from "@solidjs/router"
 import { onCleanup } from "solid-js"
 
-const KEYS = ["publications", "post", "channels"]
+const KEYS = ["publications", "post", "posts", "channels"]
 /** Events that arrive together (one batch finishing) cause one refetch. */
 const COALESCE_MS = 100
 /** Keeps intermediaries from closing an idle socket. The server answers without waking up. */
@@ -25,7 +25,7 @@ export const useLiveEvents = () => {
 
   const refetch = () => {
     // Timer justified: coalesces a burst of events into one refetch; cleared on cleanup.
-    if (pending === undefined) pending = setTimeout(() => ((pending = undefined), void revalidate(KEYS)), COALESCE_MS)
+    if (pending === undefined) pending = setTimeout(() => ((pending = undefined), revalidate(KEYS)), COALESCE_MS)
   }
 
   const connect = () => {

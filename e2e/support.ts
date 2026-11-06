@@ -10,7 +10,7 @@ export const OWNER = { email: "owner@example.com", password: "correct horse batt
 export const passwordAccount = async (account: typeof OWNER, origin: string) => ({
   ...account, password: await derivePasswordKey(account.password, account.email, origin),
 })
-const MINUTE = 60_000
+export const MINUTE = 60_000
 
 type PublishMode = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
 
@@ -26,7 +26,7 @@ export interface FakeBehavior {
   readonly publish?: PublishMode
   readonly readback?: "ok" | "down"
   readonly retryInMs?: number
-  /** Hold each publish response this long. */
+  /** Hold each publish and delete response this long. */
   readonly delayMs?: number
   /** Answer 202 with a container that finishes after this long. */
   readonly processMs?: number
@@ -53,6 +53,7 @@ export const receiptsFor = (handles: ReadonlyArray<string>): Array<Receipt> => {
     .filter((r) => wanted.has(r.handle))
 }
 
+/** Fires a catch-up run (sweep and claim, no maintenance) as if the clock read `time`. */
 export const tick = async (request: APIRequestContext, time: number) =>
   expect((await request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent("* * * * *")}&time=${time}`)).ok()).toBe(true)
 
@@ -95,7 +96,7 @@ export const untilState = async (request: APIRequestContext, id: string, states:
   return publication(request, id)
 }
 
-/** Far enough ahead that the automatic every-minute cron never claims it first. */
+/** Far enough ahead that the workspace alarm, which runs on the real clock, never claims it during a test. */
 export const later = (minutes = 120) => Date.now() + minutes * MINUTE
 
 export const attachReceipts = async (handle: string) => {
@@ -119,3 +120,6 @@ export const startsLogged = (stateDir: string) => {
 }
 
 export const unique = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 8)}`
+
+/** A post id chosen by the client, as J-Post's create endpoints accept: 26 ULID characters. */
+export const clientId = () => `01${crypto.randomUUID().replaceAll("-", "").slice(0, 24).toUpperCase()}`

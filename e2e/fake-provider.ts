@@ -24,8 +24,12 @@
  * real video services) and answers its id; the stored sha256 and length show
  * the file arrived intact. POST /posts then names it as `video.mediaId`.
  *
- * DELETE /posts/:id removes the handle's post (404 when it is gone). `publish`
- * set to reject, rate-limit, unauthorized or error makes deletes fail the same way.
+ * POST /emails takes mail shaped like Resend's API ({ from, to, subject, text })
+ * and keeps it; GET /__emails?to= lists what one address received.
+ *
+ * DELETE /posts/:id removes the handle's post (404 when it is gone), after
+ * `delayMs` like a publish. `publish` set to reject, rate-limit, unauthorized
+ * or error makes deletes fail the same way.
  */
 import { createHash } from "node:crypto"
 import { appendFileSync, mkdirSync } from "node:fs"
@@ -87,6 +91,7 @@ let fallback: Behavior = DEFAULT
 const perHandle = new Map<string, Behavior>()
 let posts: Array<FakePost> = []
 const descriptions: Array<{ imageBytes: number; mime: string; width: number; height: number; language: string; status: number }> = []
+const emails: Array<{ id: string; from: string; to: ReadonlyArray<string>; subject: string; text: string; receivedAt: number }> = []
 /** Ids never repeat, even after deletes. */
 let created = 0
 const containers = new Map<string, Container>()
@@ -131,12 +136,22 @@ const server = Bun.serve({
       perHandle.clear()
       posts = []
       descriptions.length = 0
+      emails.length = 0
       containers.clear()
       media.clear()
       return Response.json({ ok: true })
     }
     if (route === "GET /__posts") return Response.json({ posts })
     if (route === "GET /__descriptions") return Response.json({ descriptions })
+    if (route === "POST /emails") {
+      if (!tokenOf(req)) return Response.json({ message: "Missing API key" }, { status: 401 })
+      const input = (await req.json()) as { from: string; to: string | ReadonlyArray<string>; subject: string; text: string }
+      const mail = { id: `mail_${emails.length + 1}`, from: input.from, to: typeof input.to === "string" ? [input.to] : input.to, subject: input.subject, text: input.text, receivedAt: Date.now() }
+      emails.push(mail)
+      receipt({ method: req.method, path: url.pathname, to: mail.to, subject: mail.subject, status: 200 })
+      return Response.json({ id: mail.id })
+    }
+    if (route === "GET /__emails") return Response.json({ emails: emails.filter((m) => m.to.includes(url.searchParams.get("to") ?? "")) })
     if (route === "POST /describe") {
       const input = (await req.json()) as { image: string; language: string; width: number; height: number }
       const bytes = Buffer.from(input.image.replace(/^data:image\/jpeg;base64,/, ""), "base64")
@@ -185,6 +200,7 @@ const server = Bun.serve({
 
     const deletion = req.method === "DELETE" && url.pathname.match(/^\/posts\/([^/]+)$/)
     if (deletion) {
+      if (b.delayMs) await Bun.sleep(b.delayMs)
       const failed = { reject: 400, "rate-limit": 429, unauthorized: 401, error: 503 }[b.publish as string]
       const index = posts.findIndex((p) => p.id === deletion[1] && p.handle === handle)
       const status = failed ?? (index === -1 ? 404 : 200)
@@ -208,7 +224,7 @@ const server = Bun.serve({
       for await (const chunk of req.body!) {
         hash.update(chunk)
         bytes += chunk.length
-        writer.write(chunk)
+        await writer.write(chunk)
       }
       await writer.end()
       const received = { bytes, sha256: hash.digest("hex"), contentLength: Number(length) }

@@ -18,6 +18,10 @@ export interface Env {
   readonly GITHUB_CLIENT_SECRET?: string
   readonly GOOGLE_CLIENT_ID?: string
   readonly GOOGLE_CLIENT_SECRET?: string
+  /** Sender of password reset and verification mail, e.g. "J-Post <no-reply@example.com>". Mail is off without it. */
+  readonly MAIL_FROM?: string
+  /** Resend API key that may send from MAIL_FROM's domain. */
+  readonly RESEND_API_KEY?: string
   /** Local end-to-end runs only. Enables the fake network. */
   readonly FAKE_PROVIDER_URL?: string
   readonly FAKE_PROVIDER_TIMEOUT_MS?: string

@@ -1,6 +1,7 @@
 /**
  * Queue messages. Every kind names its channel so a batch can be grouped by
- * channel. Each one can be rebuilt from D1 by the cron sweep, so losing one
+ * channel. Each one can be rebuilt from D1 by the sweep (the workspace alarm,
+ * or the cron as a backstop), so losing one
  * only delays work.
  */
 export type Message =
