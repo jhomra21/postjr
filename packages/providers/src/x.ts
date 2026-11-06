@@ -63,8 +63,14 @@ const SEGMENT_BYTES = 4 * 1024 * 1024
 const VIDEO_GIVE_UP_MS = 60 * 60_000
 /** A post whose answer was lost is looked for within this long. */
 const SENT_GIVE_UP_MS = 10 * 60_000
-/** Recent posts are read from this long before the attempt, so a retry that X refuses as a duplicate finds the earlier attempt's post. */
-const LOOKBACK_MS = 10 * 60_000
+/**
+ * Recent posts are read from this long before the publication's first
+ * attempt, for clock skew: a retry that X refuses as a duplicate then finds
+ * the earlier attempt's post, but not another publication's older post.
+ */
+const SKEW_MS = 60_000
+/** The start of the message for X's duplicate-content refusal, so the ref can keep it. */
+const DUPLICATE = "X refused this as a duplicate of an earlier post: "
 /** X takes alt text of up to 1000 characters. */
 const ALT_MAX = 1000
 
@@ -87,6 +93,8 @@ interface Ref {
   /** Video: the next segment to append. */
   readonly segment?: number
   readonly giveUpAt: number
+  /** X refused the post as a duplicate; its words, shown to the owner if no earlier attempt's post explains it. */
+  readonly duplicate?: string
 }
 
 interface TokenAnswer {
@@ -145,7 +153,7 @@ export const xError = (status: number, text: string, headers: Headers): PublishE
   const message = pick(body?.detail, first?.detail, first?.message, body?.error_description, body?.title, body?.message, text) ?? `X error ${status}`
   if (status === 401) return new Unauthorized({ message })
   if (status === 402) return new Rejected({ code: "credits_depleted", message: "X API credits ran out. Add credits at console.x.com, then retry.", status })
-  if (status === 403 && /duplicate/i.test(message)) return new Ambiguous({ message: `X refused a duplicate, so an earlier attempt may have posted it: ${message}`, status })
+  if (status === 403 && /duplicate/i.test(message)) return new Ambiguous({ message: `${DUPLICATE}${message}`, status })
   if (status === 429) return new RateLimited({ retryAt: retryAtOf(headers), message })
   if (status >= 500) return new Ambiguous({ message, status })
   const type = pick(body?.type, body?.error)
@@ -235,7 +243,8 @@ export const xAdapter = (config: XConfig): Adapter => {
       const sent = yield* Effect.result(call<{ data: { id: string } }>(api("/2/tweets"), postJson(c, body), UPLOAD_TIMEOUT_MS))
       if (Result.isSuccess(sent)) return done(publishedOf(c.user.username, sent.success.data.id))
       if (sent.failure._tag !== "Ambiguous") return yield* sent.failure
-      return later({ ...ref, stage: "sent" }, "post", checkMs)
+      const duplicate = sent.failure.message.startsWith(DUPLICATE) ? sent.failure.message : undefined
+      return later({ ...ref, stage: "sent", ...(duplicate ? { duplicate } : {}) }, "post", checkMs)
     })
 
   /** Sends the next segment: a fresh R2 range piped into a multipart body. */
@@ -380,16 +389,20 @@ export const xAdapter = (config: XConfig): Adapter => {
         const c = credentialsOf(input.credentials)
         const ref = JSON.parse(input.providerRef) as Ref
         // The stage is not trusted: a resume cut off by the time limit leaves an older ref saved.
-        const page = yield* recent(c, input.startedAt - LOOKBACK_MS)
+        const page = yield* recent(c, input.firstStartedAt - SKEW_MS)
         const posts = page.data ?? []
         const byMedia = posts.filter((p) => p.attachments?.media_keys?.some((key) => ref.mediaIds.some((id) => key.endsWith(`_${id}`))))
-        // A retry uploads its media again, so an earlier attempt's post is found by its text.
+        // A retry uploads its media again, so an earlier attempt's post is found by its text. Only text can
+        // tell posts apart: X refuses repeated text but not repeated photos, so a post without text never
+        // matches by text, or it could claim another photo-only post.
         const text = xWithoutLinks(input.text).trim()
         const hasMedia = ref.mediaIds.length > 0
-        const matches = byMedia.length > 0 ? byMedia : posts.filter((p) => Boolean(p.attachments?.media_keys?.length) === hasMedia && comparable(p) === text)
+        const matches = byMedia.length > 0 || !text ? byMedia : posts.filter((p) => Boolean(p.attachments?.media_keys?.length) === hasMedia && comparable(p) === text)
         if (matches.length === 1) return found(publishedOf(c.user.username, matches[0]!.id))
         if (matches.length > 1) return unknown("Several recent X posts match this one.")
         if (page.meta?.next_token) return unknown("The account posted too much since this attempt to look through.")
+        // X refused it as a duplicate of a post older than this publication: posting again would be refused again.
+        if (ref.duplicate) return unknown(ref.duplicate)
         return ABSENT
       }).pipe(Effect.catch((e) => Effect.succeed(unknown(`Could not ask X: ${e.message}`)))),
 

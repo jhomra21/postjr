@@ -296,6 +296,7 @@ const reconcile = (publicationId: string, lease: string) =>
       idempotencyKey: attempt.idempotency_key,
       providerRef: attempt.provider_ref,
       startedAt: attempt.started_at,
+      firstStartedAt: (yield* first<{ at: number }>("SELECT MIN(started_at) AS at FROM publish_attempt WHERE publication_id = ?1", row.id))!.at,
       now: Date.now(),
     })
     switch (outcome._tag) {

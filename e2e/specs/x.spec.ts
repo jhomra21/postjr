@@ -407,3 +407,33 @@ test("deleting from X removes the post, and a post already gone counts as delete
   await expect.poll(async () => (await publication(request, second)).deletion).toBe("deleted")
   expect(receipts(handle).filter((r) => r.path === "/x/tweets/delete").map((r) => r.status)).toEqual([200, 200, 404])
 })
+
+test("a lost photo-only post is never mistaken for an earlier photo-only post", async ({ request }) => {
+  const handle = unique("x-photos")
+  const channelId = await connectX(request, handle)
+  const photo = async () => [{ assetId: await uploadMedia(request, fixture("landscape.png"), "image/png"), alt: "A gradient" }]
+  const first = await untilState(request, await publishNow(request, channelId, "", await photo()), ["published"])
+  // The second never reaches X. Its text is empty like the first one's, so matching by text would claim the first post.
+  await fakeFor(request, handle, { publish: "timeout-before" })
+  const second = await untilRetried(request, await publishNow(request, channelId, "", await photo()))
+  expect(second.externalUrl).toBeNull()
+  await fakeFor(request, handle, {})
+  await tick(request, second.dueAt + 1000)
+  const posted = await untilState(request, second.id, ["published"])
+  expect(posted.externalUrl).not.toBe(first.externalUrl)
+  expect(await xPosts(request, handle)).toHaveLength(2)
+})
+
+test("text X refuses as a duplicate of an older post waits for review with X's reason, without retries", async ({ request }) => {
+  test.setTimeout(180_000)
+  const handle = unique("x-repeat")
+  const channelId = await connectX(request, handle)
+  const text = `Weekly reminder ${handle}`
+  await untilState(request, await publishNow(request, channelId, text), ["published"])
+  // Posted more than a minute before the repeat's first attempt, so it is not one of the repeat's own attempts.
+  await new Promise((resolve) => setTimeout(resolve, 61_000))
+  const repeat = await untilState(request, await publishNow(request, channelId, text), ["unconfirmed"], 60_000)
+  await expect.poll(async () => (await publication(request, repeat.id)).errorMessage ?? "").toContain("duplicate")
+  expect((await publication(request, repeat.id)).attemptCount).toBe(1)
+  expect(await xPosts(request, handle)).toHaveLength(1)
+})

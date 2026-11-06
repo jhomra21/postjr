@@ -75,6 +75,8 @@ export interface ReconcileInput {
   readonly idempotencyKey: string
   readonly providerRef: string | null
   readonly startedAt: number
+  /** When this publication's first attempt started: posts before it cannot be any attempt's. */
+  readonly firstStartedAt: number
   readonly now: number
 }
 

@@ -52,8 +52,10 @@ const PATH_CHAR = String.raw`[a-z0-9!*';:=+,.$/%#\[\]\-\u2013_~@|&${LATIN}\u0400
 const PATH_END = String.raw`[a-z0-9+\-=_#/${LATIN}\u0400-\u04ff]`
 const PARENS = String.raw`\((?:${PATH_CHAR}+|${PATH_CHAR}*\(${PATH_CHAR}+\)${PATH_CHAR}*)\)`
 const QUERY = String.raw`\?[a-z0-9!?*'@();:&=+$/%#\[\]\-_.,~|]*[a-z0-9\-_&=#/]`
+// Labels are capped at 63 characters, the DNS maximum: without the cap, text with no spaces (CJK prose)
+// and one dot makes every start position scan to that dot, quadratic in the text's length.
 const X_URL_RE = new RegExp(
-  String.raw`(?<![A-Za-z0-9@＠$#＃\ufffe\ufeff\uffff])(?!^[${LATIN}]${DOMAIN_CHAR})(https?:\/\/)?((?:${DOMAIN_CHAR}(?:[_-]*${DOMAIN_CHAR})*\.)*${DOMAIN_CHAR}(?:-*${DOMAIN_CHAR})*\.)${TLD}(?::\d+)?` +
+  String.raw`(?<![A-Za-z0-9@＠$#＃\ufffe\ufeff\uffff])(?!^[${LATIN}]${DOMAIN_CHAR})(https?:\/\/)?((?:${DOMAIN_CHAR}(?:[_-]*${DOMAIN_CHAR}){0,62}\.)*${DOMAIN_CHAR}(?:-*${DOMAIN_CHAR}){0,62}\.)${TLD}(?::\d+)?` +
     // A path segment, as twitter-text's regex reads once its pieces are pasted together: chars ending on an ending char, balanced parentheses alone, or @chars/.
     String.raw`(\/(?:${PATH_CHAR}*(?:${PARENS}${PATH_CHAR}*)*${PATH_END}|${PARENS}|@${PATH_CHAR}+\/)*)?(?:${QUERY})?`,
   "gi",
