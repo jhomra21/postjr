@@ -4,7 +4,7 @@ This plan turns the agreed expectations into tasks that a Claude Code session ca
 
 ## Status
 
-Updated 5 November 2026. Open work and who owns it: docs/handoff.md.
+Updated 6 November 2026. Open work and who owns it: docs/handoff.md.
 
 | Milestone | State |
 |---|---|
@@ -17,7 +17,7 @@ Updated 5 November 2026. Open work and who owns it: docs/handoff.md.
 | 6. Threads and Instagram | Not started. Waits on the Meta app setup. |
 | 7. X | Not started. Waits on the X app and credits. |
 | 8. API keys and MCP | Done. MCP uses Cloudflare's official stateless handler. |
-| 9. Polish | Partly done: reconnect banner, empty and error states, live queue updates. README setup is written. |
+| 9. Polish | Partly done: reconnect banner, empty and error states, live queue updates. README setup is written. Account deletion, post and draft deletion, and batch posting and deleting (web, REST, MCP) built on 6 November, awaiting deploy. Password reset waits on the email choice. |
 | Async publishing | Done. Channels publish concurrently, each publication settles on its own, networks that finish later are parked and resumed, and open tabs update as each result lands. |
 
 ## What v1 is
