@@ -24,8 +24,9 @@
  * real video services) and answers its id; the stored sha256 and length show
  * the file arrived intact. POST /posts then names it as `video.mediaId`.
  *
- * DELETE /posts/:id removes the handle's post (404 when it is gone). `publish`
- * set to reject, rate-limit, unauthorized or error makes deletes fail the same way.
+ * DELETE /posts/:id removes the handle's post (404 when it is gone), after
+ * `delayMs` like a publish. `publish` set to reject, rate-limit, unauthorized
+ * or error makes deletes fail the same way.
  */
 import { createHash } from "node:crypto"
 import { appendFileSync, mkdirSync } from "node:fs"
@@ -185,6 +186,7 @@ const server = Bun.serve({
 
     const deletion = req.method === "DELETE" && url.pathname.match(/^\/posts\/([^/]+)$/)
     if (deletion) {
+      if (b.delayMs) await Bun.sleep(b.delayMs)
       const failed = { reject: 400, "rate-limit": 429, unauthorized: 401, error: 503 }[b.publish as string]
       const index = posts.findIndex((p) => p.id === deletion[1] && p.handle === handle)
       const status = failed ?? (index === -1 ? 404 : 200)

@@ -58,7 +58,8 @@ export const authOptions = (env: Secrets) =>
     // pre-hijacking through password sign-up. J-Post sends no mail, so password
     // accounts stay unverified and cannot auto-link; verified social accounts can.
     account: { accountLinking: { enabled: true, trustedProviders: ["github", "google"] } },
-    rateLimit: { enabled: true, storage: "database" },
+    // /delete-user checks a password, so it gets the sign-in limit, not the default 100 per 10 seconds.
+    rateLimit: { enabled: true, storage: "database", customRules: { "/delete-user": { window: 10, max: 3 } } },
     // OAuth callback errors return to the sign-in page, which shows them, instead of Better Auth's error page.
     onAPIError: { errorURL: "/" },
     advanced: {
@@ -72,7 +73,15 @@ export const makeAuth = (env: Env) =>
   betterAuth({
     ...authOptions(env),
     database: env.DB,
-    user: { deleteUser: { enabled: true, beforeDelete: (user) => Effect.runPromise(deleteAccount(user.id)) } },
+    user: {
+      deleteUser: {
+        enabled: true,
+        beforeDelete: async (user) => {
+          const result = await Effect.runPromise(Effect.result(deleteAccount(user.id)))
+          if (result._tag === "Failure") throw new APIError("CONFLICT", { code: "DELETIONS_PENDING", message: result.failure.message })
+        },
+      },
+    },
     databaseHooks: {
       user: {
         create: {

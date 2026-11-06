@@ -5,11 +5,13 @@
  * - the deleted account's API key, session or password still works
  * - a stale session deletes without the password, or a raw or wrong password deletes
  * - the warning about posts still on the networks is missing, or "delete them first" does not delete them
+ * - the account goes while those deletions are still queued, so the posts stay on the networks
+ * - the password check on deletion can be guessed faster than sign-in allows
  */
 import { expect, test, type APIRequestContext, type Browser } from "@playwright/test"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
-import { connectFake, createPost, fakePosts, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
+import { connectFake, createPost, fakeFor, fakePosts, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
 
 const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
@@ -75,9 +77,16 @@ test("deleting an account removes everything in it, and nothing of another accou
   await page.getByRole("link", { name: "Settings" }).click()
   const section = page.getByRole("region", { name: "Delete account" })
   await expect(section.getByText("1 post you published is still on the networks")).toBeVisible()
+  await fakeFor(doomed.api, handle, { delayMs: 3000 })
   await section.getByRole("button", { name: "Delete them from the networks first" }).click()
   await expect(section.getByText("still on the networks")).toHaveCount(0)
+  // While the network still holds the post, the account stays.
+  await expect(section.getByRole("status").filter({ hasText: "Deleting 1 post from the networks" })).toBeVisible()
+  const early = await doomed.api.post("/api/auth/delete-user", { data: { password: (await passwordAccount({ ...OWNER, email: doomed.email, password: doomed.password }, baseURL!)).password } })
+  expect(early.status()).toBe(409)
+  expect((await early.json()).code).toBe("DELETIONS_PENDING")
   await expect.poll(async () => (await fakePosts(doomed.api, handle)).length).toBe(0)
+  await expect(section.getByText("Deleting 1 post from the networks")).toHaveCount(0)
 
   const remove = section.getByRole("button", { name: "Delete account" })
   await expect(remove).toBeDisabled()
@@ -121,6 +130,8 @@ test("without the password only a recent sign-in can delete, and a raw or wrong 
   expect(stale.status()).toBe(403)
   expect((await stale.json()).code).toBe("SIGN_IN_AGAIN")
   expect(localState("footprint", account.userId, account.workspaceId)).toMatchObject({ user: 1, workspace: 1 })
+  // Three tries per 10 seconds per address, as for sign-in.
+  expect((await account.api.post("/api/auth/delete-user", { data: {} })).status()).toBe(429)
 
   // Signing in again, as a passkey or GitHub would, makes the session fresh enough.
   const fresh = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.65" } })

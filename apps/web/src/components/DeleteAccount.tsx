@@ -1,6 +1,7 @@
 import { derivePasswordKey } from "@j-post/domain/password"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getPublications } from "../api.ts"
+import { isLive } from "./PublicationItem.tsx"
 import { authClient } from "../session.ts"
 import { field } from "../form.ts"
 
@@ -15,7 +16,9 @@ const PROVIDER_LABELS: Record<Provider, string> = { github: "GitHub", google: "G
  */
 export const DeleteAccount = (props: { email: string; providers: ReadonlySet<string> }) => {
   const published = createMemo(() => getPublications("published"))
-  const live = () => published().filter((p) => p.externalId !== null && (p.deletion === null || p.deletion === "failed"))
+  const live = () => published().filter(isLive)
+  /** The server refuses to delete the account until these finish; live events refresh the list. */
+  const deleting = () => published().filter((p) => p.deletion === "pending").length
   const [confirm, setConfirm] = createSignal("")
   const [busy, setBusy] = createSignal<string | null>(null)
   const [error, setError] = createSignal<string | null>(null)
@@ -76,6 +79,11 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
           <button class="btn-secondary" type="button" disabled={busy() !== null} onClick={removeLive}>Delete them from the networks first</button>
         </div>
       </Show>
+      <Show when={deleting() > 0}>
+        <p class="text-sm text-stone-600" role="status">
+          Deleting {deleting() === 1 ? "1 post" : `${deleting()} posts`} from the networks. You can delete your account once they are gone.
+        </p>
+      </Show>
       <form
         class="grid gap-3 sm:max-w-sm"
         onSubmit={(event) => {
@@ -108,7 +116,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
             </For>
           </div>
         </Show>
-        <button class="btn-danger justify-self-start" type="submit" disabled={busy() !== null || confirm() !== "DELETE"}>Delete account</button>
+        <button class="btn-danger justify-self-start" type="submit" disabled={busy() !== null || deleting() > 0 || confirm() !== "DELETE"}>Delete account</button>
       </form>
     </section>
   )

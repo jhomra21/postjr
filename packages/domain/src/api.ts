@@ -304,9 +304,11 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(HttpApiEndpoint.post("bulk", "/posts/bulk", { payload: BulkCreateInput, success: BulkCreateResult, error: Invalid }))
   /**
    * Deletes up to 100 posts. Without `fromNetworks`, a post still live on a
-   * network is refused; with it, its copies are deleted from the networks and
-   * the post goes when the last is gone ("deleting"). A post still publishing
-   * is always refused.
+   * network is refused; with it, its scheduled copies are cancelled, its live
+   * copies are deleted from the networks, and the post goes when the last is
+   * gone ("deleting"). A post still publishing is always refused. A copy
+   * marked published by its link alone has no network id, so it stays on its
+   * network and does not hold the post.
    */
   .add(HttpApiEndpoint.post("deleteMany", "/posts/delete", { payload: DeletePostsInput, success: DeletePostsResult, error: Invalid }))
   .add(HttpApiEndpoint.get("get", "/posts/:id", { params: Id, success: Post, error: NotFound }))

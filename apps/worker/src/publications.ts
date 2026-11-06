@@ -1,6 +1,6 @@
 import { Conflict, Invalid, NotFound, type Publication } from "@j-post/domain/api"
 import type { DeletionState } from "@j-post/domain/publication"
-import { Effect } from "effect"
+import { Array as Arr, Effect } from "effect"
 import { all, first } from "./db.ts"
 import { env } from "./env.ts"
 import { announce } from "./events.ts"
@@ -99,7 +99,7 @@ export const MAX_BATCH = 100
 
 /**
  * Asks the networks to delete these publications, however many: one guarded
- * UPDATE and one queue batch. Returns the ids now pending; the rest were not
+ * UPDATE, then queue batches of MAX_BATCH. Returns the ids now pending; the rest were not
  * deletable (not found, not published, or already deleted or being deleted).
  */
 export const requestDeletions = (workspaceId: string, publicationIds: ReadonlyArray<string>) =>
@@ -113,8 +113,11 @@ export const requestDeletions = (workspaceId: string, publicationIds: ReadonlyAr
       workspaceId, JSON.stringify(publicationIds), now,
     )
     if (rows.length > 0) {
-      yield* Effect.promise(() =>
-        env.PUBLISH_QUEUE.sendBatch(rows.map((r) => ({ body: { kind: "delete" as const, channelId: r.channel_id, publicationId: r.id } }))),
+      const messages = rows.map((r) => ({ body: { kind: "delete" as const, channelId: r.channel_id, publicationId: r.id } }))
+      yield* Effect.forEach(
+        Arr.chunksOf(messages, MAX_BATCH),
+        (chunk) => Effect.promise(() => env.PUBLISH_QUEUE.sendBatch(chunk)),
+        { discard: true },
       )
       yield* announce(rows.map((r) => r.id))
     }

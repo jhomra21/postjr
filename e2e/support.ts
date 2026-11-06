@@ -10,7 +10,7 @@ export const OWNER = { email: "owner@example.com", password: "correct horse batt
 export const passwordAccount = async (account: typeof OWNER, origin: string) => ({
   ...account, password: await derivePasswordKey(account.password, account.email, origin),
 })
-const MINUTE = 60_000
+export const MINUTE = 60_000
 
 type PublishMode = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
 
@@ -26,7 +26,7 @@ export interface FakeBehavior {
   readonly publish?: PublishMode
   readonly readback?: "ok" | "down"
   readonly retryInMs?: number
-  /** Hold each publish response this long. */
+  /** Hold each publish and delete response this long. */
   readonly delayMs?: number
   /** Answer 202 with a container that finishes after this long. */
   readonly processMs?: number

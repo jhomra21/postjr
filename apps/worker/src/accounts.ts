@@ -1,5 +1,6 @@
+import { Conflict } from "@j-post/domain/api"
 import { Effect } from "effect"
-import { all, batch, stmt } from "./db.ts"
+import { all, batch, first, stmt } from "./db.ts"
 import { env } from "./env.ts"
 
 /**
@@ -11,7 +12,8 @@ import { env } from "./env.ts"
  * left. Workspaces have a single owner today (shared teams are not built).
  *
  * Published posts stay on the networks: their credentials go with the
- * channels, so the composer offers deleting them first.
+ * channels, so Settings offers deleting them first. While any of those
+ * deletions is still queued the account stays, or its copies would stay live.
  *
  * R2 objects go after the batch commits. A failure there leaves unreachable
  * files, never rows that point at missing ones.
@@ -24,6 +26,9 @@ export const deleteAccount = (userId: string) =>
     )).map((w) => w.workspace_id)
     const ids = JSON.stringify(workspaces)
     const inWorkspaces = "IN (SELECT value FROM json_each(?1))"
+    if (yield* first(`SELECT 1 FROM publication WHERE workspace_id ${inWorkspaces} AND deletion = 'pending' LIMIT 1`, ids)) {
+      return yield* new Conflict({ message: "Posts are still being deleted from the networks. Delete the account once they are gone." })
+    }
     const assets = yield* all<{ id: string; r2_key: string }>(`SELECT id, r2_key FROM media_asset WHERE workspace_id ${inWorkspaces}`, ids)
     yield* batch([
       stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE workspace_id ${inWorkspaces})`, ids),

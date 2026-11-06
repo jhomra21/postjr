@@ -108,7 +108,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
     "delete_posts",
     {
       description:
-        "Delete up to 100 J-Post posts and their scheduled publications. A post still live on a network is refused unless `fromNetworks` is true: then J-Post deletes its copies from every network and deletes the post once the last is gone (status \"deleting\"). A post still publishing is always refused. Without fromNetworks this never touches the networks.",
+        "Delete up to 100 J-Post posts and their scheduled publications. A post still live on a network is refused unless `fromNetworks` is true: then J-Post cancels its scheduled copies, deletes its live copies from every network and deletes the post once the last is gone (status \"deleting\"). A post still publishing is always refused. Without fromNetworks this never touches the networks.",
       inputSchema: input(DeletePostsInput),
     },
     (args) => result(deletePosts(c.workspaceId, args.postIds, args.fromNetworks ?? false)),

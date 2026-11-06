@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getPublications } from "../api.ts"
 import { BatchAction, createSelection } from "../components/DeletePost.tsx"
-import { byId, PublicationItem } from "../components/PublicationItem.tsx"
+import { byId, isLive, PublicationItem } from "../components/PublicationItem.tsx"
 
 const FILTERS = [
   ["published,failed,cancelled", "All"],
@@ -13,10 +13,9 @@ const FILTERS = [
 export const History = () => {
   const [filter, setFilter] = createSignal<string>(FILTERS[0][0])
   const items = createMemo(() => getPublications(filter()))
-  const selection = createSelection()
+  const selection = createSelection(() => items().filter(isLive).map(byId))
   const removeSelected = async () => {
     const { results } = await api.deleteFromNetworks({ publicationIds: [...selection.ids()] })
-    selection.clear()
     return results.flatMap((r) => (r.status === "skipped" ? [r.message ?? "Skipped."] : []))
   }
   return (

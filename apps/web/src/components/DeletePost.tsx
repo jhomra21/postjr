@@ -1,5 +1,5 @@
 import type { Post } from "@j-post/domain/api"
-import { createSignal, Show } from "solid-js"
+import { createMemo, createSignal, Show } from "solid-js"
 import { api } from "../api.ts"
 
 /** Nothing of the post is on a network or headed there: what DELETE /v1/posts/:id accepts. */
@@ -9,16 +9,19 @@ export const isDraft = (post: Post) =>
 /** First words of a post, to name it in a checkbox or a message. */
 export const excerpt = (text: string) => (text.trim().replace(/\s+/g, " ").slice(0, 80) || "Untitled post")
 
-/** A set of ids toggled by checkboxes. */
-export const createSelection = () => {
-  const [ids, setIds] = createSignal<ReadonlySet<string>>(new Set())
+/**
+ * Ids toggled by checkboxes, read against the list on screen: an item that
+ * leaves the list (deleted, scheduled, or no longer eligible) leaves the
+ * selection with it, and refused items stay selected next to their reasons.
+ */
+export const createSelection = (present: () => ReadonlyArray<string>) => {
+  const [picked, setPicked] = createSignal<ReadonlySet<string>>(new Set())
+  const ids = createMemo((): ReadonlySet<string> => new Set(present().filter((id) => picked().has(id))))
   return {
     ids,
     has: (id: string) => ids().has(id),
-    toggle: (id: string) => setIds((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id]))),
-    clear: () => setIds(new Set<string>()),
-    /** Drops ids that left the list (deleted elsewhere, or no longer eligible). */
-    keep: (present: ReadonlyArray<string>) => setIds((s) => new Set(present.filter((id) => s.has(id)))),
+    toggle: (id: string) => setPicked((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id]))),
+    clear: () => setPicked(new Set<string>()),
   }
 }
 

@@ -6,6 +6,8 @@
  * - a post whose network copy was deleted cannot be deleted
  * - another workspace can delete a post
  * - drafts never show in the web app, so they cannot be found or deleted there
+ * - a post deleted elsewhere stays on an open queue
+ * - a copy marked published by its link alone, which J-Post cannot delete from its network, keeps the post forever
  */
 import { expect, test } from "@playwright/test"
 import { connectFake, createPost, fakeFor, fakePosts, later, OWNER, passwordAccount, publication, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
@@ -63,8 +65,14 @@ test("another workspace cannot delete a post", async ({ request, playwright, bas
 test("drafts are listed on the queue and can be deleted there or from the editor", async ({ page, request }) => {
   const listed = await createPost(request, `Draft to delete from the queue ${unique("q")}`)
   const opened = await createPost(request, `Draft to delete from the editor ${unique("e")}`)
+  const elsewhereText = `Draft deleted elsewhere ${unique("x")}`
+  const elsewhere = await createPost(request, elsewhereText)
   await page.goto("/")
   const drafts = page.getByRole("region", { name: "Drafts" })
+  await expect(drafts.getByText(elsewhereText)).toBeVisible()
+  expect((await request.delete(`/v1/posts/${elsewhere.id}`)).ok()).toBe(true)
+  await expect(drafts.getByText(elsewhereText)).toHaveCount(0)
+
   const item = drafts.getByTestId("draft").filter({ hasText: "Draft to delete from the queue" })
   await expect(item).toBeVisible()
   await item.getByRole("button", { name: "Delete post" }).click()
@@ -78,4 +86,20 @@ test("drafts are listed on the queue and can be deleted there or from the editor
   await page.getByRole("button", { name: "Delete", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Queue" })).toBeVisible()
   expect((await request.get(`/v1/posts/${opened.id}`)).status()).toBe(404)
+})
+
+test("a copy marked published by its link does not keep its post", async ({ request }) => {
+  const handle = unique("by-link")
+  const channel = await connectFake(request, handle)
+  await fakeFor(request, handle, { publish: "timeout-after", readback: "down" })
+  const post = await createPost(request, "Published, confirmed by its link")
+  const { publications } = await schedule(request, post.id, [channel.id])
+  await untilState(request, publications[0]!.id, ["unconfirmed"])
+  const resolved = await request.post(`/v1/publications/${publications[0]!.id}/resolve`, { data: { url: "https://example.com/p/by-link" } })
+  expect(resolved.ok(), await resolved.text()).toBe(true)
+  expect(await publication(request, publications[0]!.id)).toMatchObject({ state: "published", externalId: null })
+
+  const response = await request.post("/v1/posts/delete", { data: { postIds: [post.id], fromNetworks: true } })
+  expect(((await response.json()) as { results: ReadonlyArray<{ status: string }> }).results).toEqual([{ postId: post.id, status: "deleted" }])
+  expect((await request.get(`/v1/posts/${post.id}`)).status()).toBe(404)
 })

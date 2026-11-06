@@ -4,14 +4,10 @@ import { Effect } from "effect"
 import { all } from "./db.ts"
 import { env } from "./env.ts"
 
-/** What the browser hears: one publication changed. It refetches; D1 stays the source of truth. */
-export interface PublicationEvent {
-  readonly type: "publication"
-  readonly publicationId: string
-  readonly postId: string
-  readonly state: Publication["state"]
-  readonly at: number
-}
+/** What the browser hears: one publication changed, or a post was deleted. It refetches; D1 stays the source of truth. */
+export type WorkspaceEvent =
+  | { readonly type: "publication"; readonly publicationId: string; readonly postId: string; readonly state: Publication["state"]; readonly at: number }
+  | { readonly type: "post-removed"; readonly postId: string; readonly at: number }
 
 /** Longest an events socket lives before it must reconnect and pass the auth check again. */
 const MAX_SOCKET_AGE_MS = 60 * 60 * 1000
@@ -41,7 +37,7 @@ export class WorkspaceEvents extends DurableObject {
    * are authorized only when they open, so any older than MAX_SOCKET_AGE_MS
    * are closed instead; the tab reconnects, which checks the session again.
    */
-  async notify(events: ReadonlyArray<PublicationEvent>): Promise<void> {
+  async notify(events: ReadonlyArray<WorkspaceEvent>): Promise<void> {
     const data = JSON.stringify(events)
     const now = Date.now()
     for (const socket of this.ctx.getWebSockets()) {
@@ -61,10 +57,16 @@ export class WorkspaceEvents extends DurableObject {
 }
 
 /**
- * Tells open tabs that these publications changed. Call it after the change
- * is committed. It never fails its caller: a lost event costs one stale view
- * until the next reconnect, never wrong state.
+ * Sends events to one workspace's open tabs. It never fails its caller: a lost
+ * event costs one stale view until the next reconnect, never wrong state.
  */
+const notify = (workspaceId: string, events: ReadonlyArray<WorkspaceEvent>) =>
+  Effect.tryPromise(() => env.EVENTS.getByName(workspaceId).notify(events)).pipe(
+    Effect.timeout("2 seconds"),
+    Effect.catchCause((cause) => Effect.sync(() => console.warn("announce failed", cause))),
+  )
+
+/** Tells open tabs that these publications changed. Call it after the change is committed. */
 export const announce = (publicationIds: ReadonlyArray<string>) =>
   publicationIds.length === 0
     ? Effect.void
@@ -73,18 +75,14 @@ export const announce = (publicationIds: ReadonlyArray<string>) =>
           "SELECT id, workspace_id, post_id, state, updated_at FROM publication WHERE id IN (SELECT value FROM json_each(?1))",
           JSON.stringify([...new Set(publicationIds)]),
         )
-        const byWorkspace = Map.groupBy(rows, (r) => r.workspace_id)
         yield* Effect.forEach(
-          byWorkspace,
+          Map.groupBy(rows, (r) => r.workspace_id),
           ([workspaceId, items]) =>
-            Effect.tryPromise(() =>
-              env.EVENTS.getByName(workspaceId).notify(
-                items.map((r) => ({ type: "publication" as const, publicationId: r.id, postId: r.post_id, state: r.state, at: r.updated_at })),
-              ),
-            ),
+            notify(workspaceId, items.map((r) => ({ type: "publication" as const, publicationId: r.id, postId: r.post_id, state: r.state, at: r.updated_at }))),
           { concurrency: "unbounded", discard: true },
         )
-      }).pipe(
-        Effect.timeout("2 seconds"),
-        Effect.catchCause((cause) => Effect.sync(() => console.warn("announce failed", cause))),
-      )
+      }).pipe(Effect.catchCause((cause) => Effect.sync(() => console.warn("announce failed", cause))))
+
+/** Tells open tabs that these posts were deleted. Their rows are gone, so the caller names them. */
+export const announceRemoved = (workspaceId: string, postIds: ReadonlyArray<string>) =>
+  postIds.length === 0 ? Effect.void : notify(workspaceId, postIds.map((postId) => ({ type: "post-removed" as const, postId, at: Date.now() })))

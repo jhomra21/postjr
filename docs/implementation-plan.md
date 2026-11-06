@@ -469,7 +469,7 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | `POST /v1/posts/:id/cancel` | Cancel live publications |
 | `DELETE /v1/posts/:id` | Delete a post or draft with its scheduled publications; 409 while a copy is live on a network or still publishing |
 | `POST /v1/posts/bulk` | Create and optionally schedule up to 20 posts; each item succeeds or fails on its own (`{index, post}` or `{index, error}`), and client ids make retries safe |
-| `POST /v1/posts/delete` | Delete up to 100 posts. `fromNetworks: true` deletes their live copies from the networks first and the post once the last is gone (`deleting`); a post still publishing is refused |
+| `POST /v1/posts/delete` | Delete up to 100 posts. `fromNetworks: true` cancels their scheduled copies, deletes their live copies from the networks first and the post once the last is gone (`deleting`); a post still publishing is refused |
 | `POST /v1/publications/delete` | Delete from the networks, keeping the posts: publication ids, and every live copy of the post ids named (up to 100) |
 | `GET /v1/publications` | Filter by state, channel and date range; offset pagination |
 | `GET /v1/publications/:id` | One publication with its attempts |

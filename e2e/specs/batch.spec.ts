@@ -7,10 +7,12 @@
  * - "delete from the networks" misses a channel, or touches the J-Post post record
  * - "delete everywhere" deletes a post while a copy is still live, or never deletes it once the copies are gone
  * - a post that is still publishing is deleted from under the publisher
+ * - a scheduled copy of a post being deleted everywhere still publishes while a network deletion lags
+ * - deleting posts with more network copies than one queue batch takes fails halfway and strands them
  * - the web app has no way to select and act on several posts at once, to delete or to publish them
  */
 import { expect, test, type APIRequestContext } from "@playwright/test"
-import { clientId, connectFake, createPost, fakeFor, fakePosts, later, publication, schedule, unique, untilState } from "../support.ts"
+import { clientId, connectFake, createPost, fakeFor, fakePosts, later, MINUTE, publication, schedule, tick, unique, untilState } from "../support.ts"
 
 interface BulkResult {
   readonly index: number
@@ -101,6 +103,40 @@ test("deleting posts everywhere waits for the networks, refuses what is still pu
   expect(await fakePosts(request, a)).toHaveLength(0)
   expect(await fakePosts(request, b)).toHaveLength(0)
   expect((await request.get(`/v1/posts/${publishing.id}`)).ok()).toBe(true)
+})
+
+test("deleting a post everywhere cancels its scheduled copies, so a lagging network deletion cannot let one publish", async ({ request }) => {
+  const [live, queued] = [unique("cancel-live"), unique("cancel-queued")]
+  const channels = await Promise.all([connectFake(request, live), connectFake(request, queued)])
+  const post = await publishedTo(request, "Live on one network, scheduled on another", [channels[0]!.id])
+  const due = later()
+  const scheduled = (await schedule(request, post.postId, [channels[1]!.id], due)).publications.find((p) => p.channelId === channels[1]!.id)!.id
+  await fakeFor(request, live, { publish: "error" })
+
+  const response = await request.post("/v1/posts/delete", { data: { postIds: [post.postId], fromNetworks: true } })
+  expect(((await response.json()) as { results: ReadonlyArray<{ status: string }> }).results).toEqual([{ postId: post.postId, status: "deleting" }])
+  expect((await publication(request, scheduled)).state).toBe("cancelled")
+  await tick(request, due + MINUTE)
+  expect((await publication(request, scheduled)).state).toBe("cancelled")
+  expect(await fakePosts(request, queued)).toHaveLength(0)
+  await fakeFor(request, live, { publish: "ok" })
+})
+
+test("deleting posts with more network copies than one queue batch deletes them all", async ({ request }) => {
+  test.setTimeout(240_000)
+  const handles = [unique("many-a"), unique("many-b")]
+  const channelIds = (await Promise.all(handles.map((h) => connectFake(request, h)))).map((c) => c.id)
+  const items = Array.from({ length: 51 }, (_, n) => ({ id: clientId(), body: `Copy ${n}`, schedule: { channelIds } }))
+  const created = []
+  for (let i = 0; i < items.length; i += 20) created.push(...(await bulk(request, items.slice(i, i + 20))))
+  const copies = created.flatMap((r) => r.post!.publications.map((p) => p.id))
+  expect(copies).toHaveLength(102)
+  for (const id of copies) await untilState(request, id, ["published"], 120_000)
+
+  const response = await request.post("/v1/posts/delete", { data: { postIds: items.map((i) => i.id), fromNetworks: true } })
+  expect(response.ok(), await response.text()).toBe(true)
+  for (const h of handles) await expect.poll(async () => (await fakePosts(request, h)).length, { timeout: 120_000 }).toBe(0)
+  for (const { id } of items) await expect.poll(async () => (await request.get(`/v1/posts/${id}`)).status(), { timeout: 30_000 }).toBe(404)
 })
 
 test("the web app selects several drafts or publications and acts on them together", async ({ page, request }) => {

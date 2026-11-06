@@ -7,7 +7,7 @@ import { channelsByIds, type ChannelRow, limitsOf } from "./channels.ts"
 import { sha256Hex } from "./crypto.ts"
 import { all, batch, first, stmt } from "./db.ts"
 import { env } from "./env.ts"
-import { announce } from "./events.ts"
+import { announce, announceRemoved } from "./events.ts"
 import { describeAsset, factsOf, findAssets, snapshotMedia } from "./media.ts"
 import { claim } from "./publisher/cron.ts"
 import { MAX_BATCH, PUBLICATION_SELECT, requestDeletions, toPublication, type PublicationRow, type Snapshot } from "./publications.ts"
@@ -302,34 +302,39 @@ export const cancelPost = (workspaceId: string, postId: string) =>
 
 /**
  * A publication keeps its post while the post is live on a network (deleting
- * it there is POST /v1/publications/:id/delete) or on its way to one.
+ * it there is POST /v1/publications/:id/delete) or on its way to one. A copy
+ * marked published by its link alone has no network id J-Post could delete,
+ * so it does not hold the post.
  */
-const KEEPS_POST = `(state IN ('claimed', 'publishing', 'processing', 'unconfirmed') OR (state = 'published' AND (deletion IS NULL OR deletion <> 'deleted')))`
+const KEEPS_POST = `(state IN ('claimed', 'publishing', 'processing', 'unconfirmed') OR (state = 'published' AND external_id IS NOT NULL AND (deletion IS NULL OR deletion <> 'deleted')))`
 const IN_FLIGHT = ["claimed", "publishing", "processing", "unconfirmed"]
 
 const publishing = () => new Conflict({ message: "This post is publishing. Delete it once it has finished." })
 const live = () => new Conflict({ message: "This post is still on a network. Delete it there first, then delete the post." })
 
 /**
- * Deletes the post with its variants and its scheduled, failed, cancelled and
- * network-deleted publications, in one batch. If the cron claims a
- * publication meanwhile, that row still references the post, so the post's
- * delete fails its foreign key and the whole batch rolls back.
+ * Deletes the posts with their variants and their scheduled, failed,
+ * cancelled and network-deleted publications, in one batch. If the cron
+ * claims a publication meanwhile, that row still references its post, so the
+ * post's delete fails its foreign key and the whole batch rolls back.
+ * `onlyRequested` skips posts whose "delete everywhere" was withdrawn by
+ * scheduling or editing them again, checked inside the same batch.
  */
-const removePost = (workspaceId: string, postId: string) =>
+const removePosts = (workspaceId: string, postIds: ReadonlyArray<string>, onlyRequested = false) =>
   Effect.gen(function* () {
-    const gone = yield* all<{ id: string }>("SELECT id FROM publication WHERE post_id = ?1", postId)
+    const posts = `SELECT id FROM post WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))${onlyRequested ? " AND delete_requested_at IS NOT NULL" : ""}`
+    const list = JSON.stringify(postIds)
     yield* Effect.tryPromise({
       try: () =>
         env.DB.batch([
-          stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE post_id = ?1 AND NOT ${KEEPS_POST})`, postId),
-          stmt(`DELETE FROM publication WHERE post_id = ?1 AND NOT ${KEEPS_POST}`, postId),
-          stmt("DELETE FROM post_variant WHERE post_id = ?1", postId),
-          stmt("DELETE FROM post WHERE id = ?1 AND workspace_id = ?2", postId, workspaceId),
+          stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST})`, workspaceId, list),
+          stmt(`DELETE FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST}`, workspaceId, list),
+          stmt(`DELETE FROM post_variant WHERE post_id IN (${posts})`, workspaceId, list),
+          stmt(`DELETE FROM post WHERE id IN (${posts})`, workspaceId, list),
         ]),
       catch: publishing,
     })
-    yield* announce(gone.map((p) => p.id))
+    yield* announceRemoved(workspaceId, postIds)
   })
 
 /** Deletes a post that nothing ties to a network; 409 otherwise. */
@@ -339,7 +344,7 @@ export const deletePost = (workspaceId: string, postId: string) =>
     const keeping = yield* all<{ state: string }>(`SELECT state FROM publication WHERE post_id = ?1 AND ${KEEPS_POST}`, postId)
     if (keeping.some((p) => IN_FLIGHT.includes(p.state))) return yield* publishing()
     if (keeping.length > 0) return yield* live()
-    yield* removePost(workspaceId, postId)
+    yield* removePosts(workspaceId, [postId])
   })
 
 export type DeletePostResult =
@@ -348,10 +353,11 @@ export type DeletePostResult =
 
 /**
  * Deletes many posts. A post with nothing on a network goes at once. With
- * `fromNetworks`, a post still live somewhere has its copies deleted from the
- * networks, and the publisher deletes the post when the last one is gone
- * (status "deleting"); without it, such a post is refused. A post still
- * publishing is always refused, so nothing is deleted from under the publisher.
+ * `fromNetworks`, a post still live somewhere has its scheduled copies
+ * cancelled and its live ones deleted from the networks, and the publisher
+ * deletes the post when the last one is gone (status "deleting"); without it,
+ * such a post is refused. A post still publishing is always refused, so
+ * nothing is deleted from under the publisher.
  */
 export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>, fromNetworks: boolean) =>
   Effect.gen(function* () {
@@ -366,27 +372,53 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
       ),
       (p) => p.post_id,
     )
-    const results: Array<DeletePostResult> = []
+    const refused = new Map<string, string>()
     const toNetworks: Array<string> = []
     const waiting: Array<string> = []
+    const removable: Array<string> = []
     for (const id of ids) {
       const pubs = keeping.get(id) ?? []
-      if (!found.has(id)) results.push({ postId: id, status: "refused", message: "Post not found." })
-      else if (pubs.some((p) => IN_FLIGHT.includes(p.state))) results.push({ postId: id, status: "refused", message: publishing().message })
-      else if (pubs.length > 0 && !fromNetworks) results.push({ postId: id, status: "refused", message: live().message })
+      if (!found.has(id)) refused.set(id, "Post not found.")
+      else if (pubs.some((p) => IN_FLIGHT.includes(p.state))) refused.set(id, publishing().message)
+      else if (pubs.length > 0 && !fromNetworks) refused.set(id, live().message)
       else if (pubs.length > 0) {
         toNetworks.push(...pubs.filter((p) => p.deletion !== "pending").map((p) => p.id))
         waiting.push(id)
-        results.push({ postId: id, status: "deleting" })
-      } else {
-        const removed = yield* Effect.result(removePost(workspaceId, id))
-        results.push(removed._tag === "Success" ? { postId: id, status: "deleted" } : { postId: id, status: "refused", message: publishing().message })
-      }
+      } else removable.push(id)
     }
     if (waiting.length > 0) {
-      yield* batch([stmt("UPDATE post SET delete_requested_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))", JSON.stringify(waiting), Date.now())])
+      const now = Date.now()
+      const waitingList = JSON.stringify(waiting)
+      const [, cancelled] = yield* Effect.promise(() =>
+        env.DB.batch<{ id: string }>([
+          stmt("UPDATE post SET mutation_key = NULL, delete_requested_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))", waitingList, now),
+          stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id IN (SELECT value FROM json_each(?1)) AND state = 'scheduled' RETURNING id", waitingList, now),
+        ]),
+      )
+      yield* announce((cancelled?.results ?? []).map((r) => r.id))
       yield* requestDeletions(workspaceId, toNetworks)
+      // A deletion already pending may have finished before delete_requested_at
+      // was set, when the publisher saw nothing to finish; such posts go now.
+      const held = new Set((yield* all<{ post_id: string }>(
+        `SELECT DISTINCT post_id FROM publication WHERE post_id IN (SELECT value FROM json_each(?1)) AND ${KEEPS_POST}`,
+        waitingList,
+      )).map((r) => r.post_id))
+      removable.push(...waiting.filter((id) => !held.has(id)))
     }
+    const deleted = new Set<string>()
+    if (removable.length > 0) {
+      // One batch for all; if a publication was claimed meanwhile it rolls back, so retry one by one.
+      const together = yield* Effect.result(removePosts(workspaceId, removable))
+      for (const id of removable) {
+        if (together._tag === "Success" || (yield* Effect.result(removePosts(workspaceId, [id])))._tag === "Success") deleted.add(id)
+        else refused.set(id, publishing().message)
+      }
+    }
+    const results = ids.map((postId): DeletePostResult => {
+      const message = refused.get(postId)
+      if (message !== undefined) return { postId, status: "refused", message }
+      return { postId, status: deleted.has(postId) ? "deleted" : "deleting" }
+    })
     return { results }
   })
 
@@ -399,7 +431,7 @@ export const finishRequestedDelete = (postId: string) =>
     const post = yield* first<{ workspace_id: string; delete_requested_at: number | null }>("SELECT workspace_id, delete_requested_at FROM post WHERE id = ?1", postId)
     if (!post?.delete_requested_at) return
     if (yield* first(`SELECT 1 FROM publication WHERE post_id = ?1 AND ${KEEPS_POST} LIMIT 1`, postId)) return
-    yield* Effect.ignore(removePost(post.workspace_id, postId))
+    yield* Effect.ignore(removePosts(post.workspace_id, [postId], true))
   })
 
 /**

@@ -93,10 +93,9 @@ export const Queue = () => {
   const posts = createMemo(() => getPosts())
   /** Saved but not scheduled, or with nothing left on a network: otherwise reachable only by link. */
   const drafts = () => posts().filter(isDraft)
-  const selection = createSelection()
+  const selection = createSelection(() => drafts().map((post) => post.id))
   const deleteSelected = async () => {
     const { results } = await api.deletePosts([...selection.ids()])
-    selection.clear()
     return results.flatMap((r) => (r.status === "refused" ? [r.message ?? "Refused."] : []))
   }
   const empty = () => upcoming().length === 0 && review().length === 0 && failed().length === 0 && justPublished().length === 0 && drafts().length === 0
