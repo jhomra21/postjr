@@ -200,6 +200,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
           text: snapshot.text,
           images,
           video: snapshot.video ? videoOf(snapshot.video) : null,
+          settings: snapshot.settings ?? {},
           credentials,
           idempotencyKey: key,
           saveProviderRef: (ref) => Effect.asVoid(run("UPDATE publish_attempt SET provider_ref = ?2 WHERE id = ?1", attemptId, ref)),

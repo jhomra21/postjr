@@ -1,7 +1,53 @@
 import { graphemes, hashtagCount, instagramMentionCount, linkCount, mastodonLength, utf8Bytes } from "./text.ts"
 
-export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "x"] as const
+export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x"] as const
 export type Network = (typeof Networks)[number]
+
+/** Who can see a TikTok post. TikTok offers each account a subset (creator_info's privacy_level_options). */
+export const TikTokPrivacyLevels = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const
+export type TikTokPrivacy = (typeof TikTokPrivacyLevels)[number]
+
+/**
+ * The settings TikTok requires for each post (its Content Sharing Guidelines).
+ * Privacy has no default: the owner chooses it. Interactions and disclosures
+ * are off unless turned on.
+ */
+export interface TikTokSettings {
+  readonly privacy: TikTokPrivacy
+  readonly allowComment?: boolean | undefined
+  readonly allowDuet?: boolean | undefined
+  readonly allowStitch?: boolean | undefined
+  /** The video promotes the owner's own brand ("Promotional content"). */
+  readonly yourBrand?: boolean | undefined
+  /** The video promotes a third party ("Paid partnership"). */
+  readonly brandedContent?: boolean | undefined
+  readonly aiGenerated?: boolean | undefined
+}
+
+/** A TikTok account's posting options, read fresh before each post (creator_info). */
+export interface TikTokCreator {
+  readonly nickname: string
+  readonly username: string
+  readonly privacyOptions: ReadonlyArray<TikTokPrivacy>
+  /** The account turned these interactions off in TikTok, so a post cannot allow them. */
+  readonly commentDisabled: boolean
+  readonly duetDisabled: boolean
+  readonly stitchDisabled: boolean
+  readonly maxDurationSec: number
+}
+
+/** Per-network settings of one post. Only TikTok has any. */
+export interface PostSettings {
+  readonly tiktok?: TikTokSettings | undefined
+}
+
+/** What the API refuses in a post's TikTok settings, as messages. */
+export const tiktokProblems = (settings: TikTokSettings | undefined): ReadonlyArray<string> =>
+  !settings
+    ? ["Choose who can see this TikTok post."]
+    : settings.brandedContent && settings.privacy === "SELF_ONLY"
+      ? ["Branded content visibility cannot be set to private."]
+      : []
 
 export interface MastodonInstanceLimits {
   readonly maxChars: number
@@ -34,6 +80,8 @@ export interface VideoRules {
   readonly maxDurationMs: number | null
   /** Shortest video the network takes, when it sets one. */
   readonly minDurationMs?: number
+  /** Fewest pixels on each side, when the network sets it. */
+  readonly minSide?: number
   /** Width times height, when the network caps it. */
   readonly maxPixels: number | null
 }
@@ -166,6 +214,21 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         // Posted as a Reel.
         video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 15 * 60_000, minDurationMs: 3000, maxPixels: null },
       }
+    case "tiktok":
+      // Content Posting API, Direct Post and media transfer guide (developers.tiktok.com, 2026-11). J-Post posts video only for now.
+      return {
+        label: "TikTok",
+        // TikTok counts the title in UTF-16 runes.
+        maxChars: 2200,
+        length: (text) => text.length,
+        maxImages: 0,
+        requiresMedia: true,
+        imageBytes: 0,
+        imagePixels: null,
+        gifPixels: null,
+        // Every creator may post 3 minutes, some up to 10; the publisher checks the account's own limit.
+        video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 10 * 60_000, minSide: 360, maxPixels: null },
+      }
     case "x":
       throw new Error(`${network} is not supported yet`)
   }
@@ -183,7 +246,7 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
   if (length > rules.maxChars) problems.push(`${rules.label} allows ${rules.maxChars} characters; this has ${length}.`)
   const extra = rules.extra?.(text)
   if (extra) problems.push(extra)
-  if (images.length > rules.maxImages) problems.push(`${rules.label} allows ${rules.maxImages} images.`)
+  if (images.length > rules.maxImages) problems.push(rules.maxImages === 0 ? `${rules.label} takes video only.` : `${rules.label} allows ${rules.maxImages} images.`)
   const accepted = rules.imageMimes
   if (accepted && images.some((i) => !accepted.has(i.mime))) {
     problems.push(`${rules.label} takes ${[...accepted].map((m) => m.slice("image/".length).toUpperCase()).join(" or ")} images.`)
@@ -207,10 +270,11 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
         if (video.bytes > v.maxBytes) problems.push(`${rules.label} allows videos up to ${size(v.maxBytes)}; this one is ${size(video.bytes)}.`)
         if (v.maxDurationMs !== null && (video.durationMs ?? 0) > v.maxDurationMs) problems.push(`${rules.label} allows videos up to ${minutes(v.maxDurationMs)}.`)
         if (v.minDurationMs !== undefined && (video.durationMs ?? 0) < v.minDurationMs) problems.push(`${rules.label} needs videos of at least ${minutes(v.minDurationMs)}.`)
+        if (v.minSide !== undefined && Math.min(video.width, video.height) < v.minSide) problems.push(`${rules.label} needs videos at least ${v.minSide} pixels on each side; this one is ${video.width}×${video.height}.`)
         if (v.maxPixels !== null && video.width * video.height > v.maxPixels) problems.push(`${rules.label} allows videos up to ${v.maxPixels.toLocaleString("en")} pixels per frame; this one is ${video.width}×${video.height}.`)
       }
     }
   }
-  if (rules.requiresMedia && media.length === 0) problems.push(`${rules.label} needs an image or a video.`)
+  if (rules.requiresMedia && media.length === 0) problems.push(`${rules.label} needs ${rules.maxImages === 0 ? "a video" : "an image or a video"}.`)
   return problems
 }

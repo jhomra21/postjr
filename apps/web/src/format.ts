@@ -25,6 +25,7 @@ export const NETWORK_LABELS: Record<Network, string> = {
   mastodon: "Mastodon",
   threads: "Threads",
   instagram: "Instagram",
+  tiktok: "TikTok",
   x: "X",
 }
 

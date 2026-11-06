@@ -1,4 +1,4 @@
-import type { Network } from "@j-post/domain/networks"
+import type { Network, PostSettings, TikTokCreator } from "@j-post/domain/networks"
 import { Data, Effect } from "effect"
 
 /** Opaque per-network credential data. The worker encrypts it; adapters read and return it. */
@@ -46,6 +46,8 @@ export interface Video {
   readonly durationMs: number
   readonly bytes: number
   readonly open: Effect.Effect<ReadableStream<Uint8Array>>
+  /** A fresh stream of `length` bytes from `offset`, for networks that take a video in chunks (TikTok). */
+  readonly openRange: (offset: number, length: number) => Effect.Effect<ReadableStream<Uint8Array>>
   /** An expiring link to the file, for networks that fetch it themselves. Never store or log it. */
   readonly publicUrl: Effect.Effect<string>
 }
@@ -55,6 +57,8 @@ export interface PublishInput {
   readonly images: ReadonlyArray<Image>
   /** A post carries images or one video, never both. */
   readonly video: Video | null
+  /** The post's per-network settings, as scheduled. */
+  readonly settings: PostSettings
   readonly credentials: Credentials
   /** Unique per attempt. Sent to providers that support idempotency keys. */
   readonly idempotencyKey: string
@@ -163,4 +167,6 @@ export interface Adapter {
   readonly delete: (input: DeleteInput) => Effect.Effect<void, PublishError>
   readonly refresh?: (credentials: Credentials) => Effect.Effect<StoredCredentials, Unauthorized | Ambiguous | RateLimited>
   readonly health: (credentials: Credentials) => Effect.Effect<HealthResult>
+  /** TikTok only: the account's posting options, which the composer shows before each post. */
+  readonly creatorInfo?: (credentials: Credentials) => Effect.Effect<TikTokCreator, PublishError>
 }

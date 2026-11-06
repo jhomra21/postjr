@@ -1,6 +1,6 @@
 import { Context, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
-import { Networks } from "./networks.ts"
+import { Networks, TikTokPrivacyLevels } from "./networks.ts"
 import { DeletionStates, PublicationStates } from "./publication.ts"
 
 // ---------------------------------------------------------------- errors
@@ -14,10 +14,10 @@ export class Invalid extends Schema.TaggedError<Invalid>()(
   { httpApiStatus: 422 },
 ) {}
 export class TooLarge extends Schema.TaggedError<TooLarge>()("TooLarge", { message: Schema.String }, { httpApiStatus: 413 }) {}
-/** The provider refused a connect attempt (bad password, unknown instance). */
 /** Networks whose accounts connect through the network's own consent page. */
-export const OAuthNetwork = Schema.Literals(["threads", "instagram"])
+export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok"])
 
+/** The network refused a request made for the owner: a connect attempt (bad password, unknown instance), or reading an account's options. */
 export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()("ConnectFailed", { message: Schema.String }, { httpApiStatus: 400 }) {}
 
 // ---------------------------------------------------------------- models
@@ -79,10 +79,39 @@ export const Media = Schema.Struct({
   url: Schema.String,
 })
 
+export const TikTokPrivacy = Schema.Literals(TikTokPrivacyLevels)
+
+export const TikTokSettings = Schema.Struct({
+  privacy: TikTokPrivacy,
+  allowComment: Schema.optional(Schema.Boolean),
+  allowDuet: Schema.optional(Schema.Boolean),
+  allowStitch: Schema.optional(Schema.Boolean),
+  yourBrand: Schema.optional(Schema.Boolean),
+  brandedContent: Schema.optional(Schema.Boolean),
+  aiGenerated: Schema.optional(Schema.Boolean),
+}).annotate({
+  description: "Required for a TikTok channel. `privacy` has no default: choose one of the account's privacyOptions (GET /v1/channels/:id/tiktok). "
+    + "Comments, Duet, Stitch, the brand disclosures (`yourBrand`: promotes yourself; `brandedContent`: promotes a third party, which cannot be SELF_ONLY) "
+    + "and the AI-generated label are off unless true. Scheduling a TikTok post records your agreement to TikTok's Music Usage Confirmation, "
+    + "and with brandedContent its Branded Content Policy.",
+})
+
+/** What a TikTok account may post: read from TikTok before each post, as TikTok requires. */
+export const TikTokCreator = Schema.Struct({
+  nickname: Schema.String,
+  username: Schema.String,
+  privacyOptions: Schema.Array(TikTokPrivacy),
+  commentDisabled: Schema.Boolean,
+  duetDisabled: Schema.Boolean,
+  stitchDisabled: Schema.Boolean,
+  maxDurationSec: Schema.Finite,
+})
+
 export const Variant = Schema.Struct({
   channelId: Schema.String,
   /** null means the post's shared text. */
   body: Nullable(Schema.String),
+  tiktok: Schema.optional(TikTokSettings),
 })
 
 export const Attempt = Schema.Struct({
@@ -151,7 +180,7 @@ export const CreatePostInput = Schema.Struct({
 }).annotate({
   description: "Save and optionally schedule in one atomic batch. Optional id must be a canonical uppercase ULID (otherwise 422). "
     + "An existing id returns the current post with 200 and no writes only in the same workspace with the same last save intent; otherwise 409. "
-    + "Body and ordered media compare exactly; omitted media/variants are empty, null variants are ignored, variants sort by channel, "
+    + "Body and ordered media compare exactly; omitted media/variants are empty, variants with a null body and no tiktok settings are ignored, variants sort by channel, "
     + "and schedule compares unique sorted channelIds and the original optional dueAt, not the clamped time. A later save, schedule or cancel supersedes replay eligibility.",
 })
 
@@ -189,7 +218,7 @@ export const UpdatePostInput = Schema.Struct({
 }).annotate({
   description: "Save and optionally schedule in one atomic batch. schedule requires expectedRevision, the revision edited (otherwise 422). "
     + "A revision mismatch returns 409 unless the last save committed this same content and schedule from expectedRevision; then return the current post with 200 and no writes, even after publication. "
-    + "Body and ordered media compare exactly; omitted media/variants are empty, null variants are ignored, variants sort by channel, "
+    + "Body and ordered media compare exactly; omitted media/variants are empty, variants with a null body and no tiktok settings are ignored, variants sort by channel, "
     + "and schedule compares unique sorted channelIds and the original optional dueAt. Explicit schedule replaces scheduled targets; omitting it preserves their times and channels. "
     + "A later save, schedule or cancel supersedes replay eligibility.",
 })
@@ -231,7 +260,7 @@ export class System extends HttpApiGroup.make("system").add(
       /** This instance can send mail, so it offers password reset and email verification. */
       mail: Schema.Boolean,
       /** Networks that need the owner's developer app, and whether this instance has it. */
-      networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean }),
+      networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean }),
       /** True only in local end-to-end runs. */
       testNetwork: Schema.Boolean,
     }),
@@ -301,6 +330,8 @@ export class Channels extends HttpApiGroup.make("channels")
     }),
   )
   .add(HttpApiEndpoint.post("check", "/channels/:id/check", { params: Id, success: Channel, error: NotFound }))
+  /** A TikTok channel's posting options, read from TikTok now. Show them before posting, as TikTok requires. */
+  .add(HttpApiEndpoint.get("tiktok", "/channels/:id/tiktok", { params: Id, success: TikTokCreator, error: [NotFound, ConnectFailed] }))
   .add(HttpApiEndpoint.delete("disconnect", "/channels/:id", { params: Id, success: Schema.Void, error: NotFound }))
   .middleware(Authenticated) {}
 

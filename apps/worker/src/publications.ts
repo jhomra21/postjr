@@ -1,4 +1,5 @@
 import { Conflict, Invalid, NotFound, type Publication } from "@j-post/domain/api"
+import type { PostSettings } from "@j-post/domain/networks"
 import type { DeletionState } from "@j-post/domain/publication"
 import { Array as Arr, Effect } from "effect"
 import { all, first } from "./db.ts"
@@ -37,6 +38,8 @@ export interface Snapshot {
   readonly images: ReadonlyArray<SnapshotImage>
   /** Absent in snapshots written before video support. */
   readonly video?: SnapshotVideo
+  /** Absent in snapshots written before per-network settings. */
+  readonly settings?: PostSettings
 }
 
 export const PUBLICATION_SELECT =

@@ -14,12 +14,12 @@ import { rulesFor } from "@j-post/domain/networks"
 import { connectBluesky } from "@j-post/providers/bluesky"
 import { fakeCredentials } from "@j-post/providers/fake"
 import { authorizeUrl, exchangeCode, fetchInstanceLimits, normalizeInstance, registerApp } from "@j-post/providers/mastodon"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Result, Schema } from "effect"
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { ulid } from "ulid"
 import { API_KEY_PREFIX, credentialLive, resolveCaller } from "./caller.ts"
-import { checkWithFreshCredentials, getChannel, listChannels, registry, toChannel, upsertChannel } from "./channels.ts"
+import { channelById, checkWithFreshCredentials, credentialsOf, freshCredentials, getChannel, listChannels, registry, toChannel, upsertChannel } from "./channels.ts"
 import { decrypt, encrypt, randomToken, sha256Hex } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
@@ -64,7 +64,7 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
       ok: true,
       signIn: { github: Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET), google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
       mail: mailEnabled(),
-      networks: { threads: registry.has("threads"), instagram: registry.has("instagram") },
+      networks: { threads: registry.has("threads"), instagram: registry.has("instagram"), tiktok: registry.has("tiktok") },
       testNetwork: registry.has("fake"),
     }),
   ),
@@ -237,6 +237,21 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
           Effect.catchTag("ChannelBusy", () => Effect.succeed(row)),
         )
         return toChannel(checked)
+      }),
+    )
+    .handle("tiktok", ({ params }) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* CurrentWorkspace
+        const row = yield* getChannel(workspaceId, params.id).pipe(Effect.flatMap(orNotFound("Channel")))
+        const adapter = registry.get(row.network)
+        const creatorInfo = row.network === "tiktok" ? adapter?.creatorInfo : undefined
+        if (!adapter || !creatorInfo) return yield* notFound("TikTok channel")
+        // A TikTok token lasts 2 hours, and refreshing it needs the lease. While the publisher holds the lease, the token it uses is current.
+        const credentials = yield* withChannelLease(row.id, (lease) => Effect.flatMap(channelById(row.id), (current) => freshCredentials(adapter, current!, lease))).pipe(
+          Effect.catchTag("ChannelBusy", () => Effect.map(credentialsOf(row), Result.succeed)),
+        )
+        if (Result.isFailure(credentials)) return yield* connectFailed(credentials.failure)
+        return yield* creatorInfo(credentials.success).pipe(Effect.mapError(connectFailed))
       }),
     )
     .handle("disconnect", ({ params }) =>

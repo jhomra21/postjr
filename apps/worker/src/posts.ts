@@ -1,5 +1,6 @@
 import { Conflict, type CreatePostInput, Invalid, type MediaRef, NotFound, type Post, type PostInput, type Publication, type UpdatePostInput } from "@j-post/domain/api"
-import { rulesFor, validateVariant } from "@j-post/domain/networks"
+import { rulesFor, tiktokProblems, validateVariant } from "@j-post/domain/networks"
+import type { PostSettings } from "@j-post/domain/networks"
 import { LiveStates } from "@j-post/domain/publication"
 import { Effect } from "effect"
 import { ulid } from "ulid"
@@ -29,8 +30,8 @@ export type PostContent = typeof PostInput.Type
 const hydrate = (rows: ReadonlyArray<PostRow>) =>
   Effect.gen(function* () {
     const ids = JSON.stringify(rows.map((r) => r.id))
-    const variants = yield* all<{ post_id: string; channel_id: string; body: string | null }>(
-      "SELECT post_id, channel_id, body FROM post_variant WHERE post_id IN (SELECT value FROM json_each(?1))",
+    const variants = yield* all<{ post_id: string; channel_id: string; body: string | null; settings_json: string }>(
+      "SELECT post_id, channel_id, body, settings_json FROM post_variant WHERE post_id IN (SELECT value FROM json_each(?1))",
       ids,
     )
     const pubs = yield* all<PublicationRow>(
@@ -46,7 +47,7 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
         body: r.body,
         media: JSON.parse(r.media_json) as Array<MediaRef>,
         revision: r.revision,
-        variants: (v.get(r.id) ?? []).map((x) => ({ channelId: x.channel_id, body: x.body })),
+        variants: (v.get(r.id) ?? []).map((x) => ({ channelId: x.channel_id, body: x.body, ...(JSON.parse(x.settings_json) as PostSettings) })),
         publications: (p.get(r.id) ?? []).map(toPublication),
         createdAt: r.created_at,
         updatedAt: r.updated_at,
@@ -93,11 +94,16 @@ const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>) =>
     return { resolved, assets }
   })
 
+/** Variants that change anything: their own text, or settings. */
+const kept = (variants: PostContent["variants"]) => (variants ?? []).filter((v) => v.body !== null || v.tiktok)
+
 const variantStatements = (postId: string, variants: PostContent["variants"], token: string) => [
   stmt("DELETE FROM post_variant WHERE post_id = ?1 AND EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?2)", postId, token),
-  ...(variants ?? [])
-    .filter((v) => v.body !== null)
-    .map((v) => stmt("INSERT INTO post_variant (post_id, channel_id, body) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?4)", postId, v.channelId, v.body, token)),
+  ...kept(variants).map((v) =>
+    stmt(
+      "INSERT INTO post_variant (post_id, channel_id, body, settings_json) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?5)",
+      postId, v.channelId, v.body, JSON.stringify(v.tiktok ? { tiktok: v.tiktok } satisfies PostSettings : {}), token,
+    )),
 ]
 
 const checkVariants = (workspaceId: string, variants: PostContent["variants"]) =>
@@ -117,8 +123,8 @@ const mutationKey = (content: PostContent, expectedRevision?: number) =>
   Effect.promise(() => sha256Hex(JSON.stringify({
     body: content.body,
     media: (content.media ?? []).map(({ assetId, alt }) => ({ assetId, alt })),
-    variants: (content.variants ?? []).filter((v) => v.body !== null)
-      .map(({ channelId, body }) => ({ channelId, body })).sort((a, b) => a.channelId.localeCompare(b.channelId)),
+    variants: kept(content.variants).map(({ channelId, body, tiktok }) => ({ channelId, body, tiktok }))
+      .sort((a, b) => a.channelId.localeCompare(b.channelId)),
     schedule: content.schedule && { channelIds: [...new Set(content.schedule.channelIds)].sort(), dueAt: content.schedule.dueAt ?? null },
     expectedRevision,
   })))
@@ -192,12 +198,16 @@ const planPublications = (o: {
   Effect.gen(function* () {
     const { resolved, assets } = o.media
     const facts = resolved.map((m) => factsOf(assets.get(m.assetId)!))
-    const variants = new Map((o.content.variants ?? []).map((v) => [v.channelId, v.body]))
+    const variants = new Map((o.content.variants ?? []).map((v) => [v.channelId, v]))
+    const textOf = (channelId: string) => variants.get(channelId)?.body ?? o.content.body
+    const tiktokOf = (channelId: string) => variants.get(channelId)?.tiktok
     const problems: Record<string, Array<string>> = {}
     for (const target of o.targets) {
-      const text = variants.get(target.id) ?? o.content.body
-      const found = validateVariant(rulesFor(target.network, limitsOf(target)), text, facts)
-      if (found.length > 0) problems[target.id] = [...found]
+      const found = [
+        ...validateVariant(rulesFor(target.network, limitsOf(target)), textOf(target.id), facts),
+        ...(target.network === "tiktok" ? tiktokProblems(tiktokOf(target.id)) : []),
+      ]
+      if (found.length > 0) problems[target.id] = found
     }
     if (Object.keys(problems).length > 0) return yield* new Invalid({ message: "Fix the highlighted channels before scheduling.", problems })
     const files = snapshotMedia(assets, resolved)
@@ -205,7 +215,8 @@ const planPublications = (o: {
     const ids: Array<string> = []
     const statements: Array<D1PreparedStatement> = []
     for (const target of o.targets) {
-      const snapshot: Snapshot = { text: variants.get(target.id) ?? o.content.body, ...files }
+      // The snapshot of a TikTok post is also the record of the owner's consent to TikTok's terms, given by scheduling it.
+      const snapshot: Snapshot = { text: textOf(target.id), ...files, ...(target.network === "tiktok" ? { settings: { tiktok: tiktokOf(target.id) } } : {}) }
       const id = ulid()
       ids.push(id)
       statements.push(

@@ -29,6 +29,9 @@ const seed: Record<string, string> = {
       VALUES ('m1', 'w1', 'originals/w1/abc', 'image/png', 10, 2, 2, 'abc', 0);
     INSERT INTO media_rendition (asset_id, profile, r2_key, mime, bytes, width, height)
       VALUES ('m1', 'bsky', 'renditions/m1/bsky', 'image/jpeg', 5, 2, 2);`,
+  "0011_tiktok.sql": `
+    INSERT INTO channel (id, workspace_id, network, external_id, handle, credentials_ct, status, created_at, updated_at)
+      VALUES ('c2', 'w1', 'tiktok', 'open-1', '@bob', x'01', 'active', 0, 0);`,
 }
 
 for (const file of files) {
@@ -42,8 +45,9 @@ const violations = db.query("PRAGMA foreign_key_check").all()
 const attempts = db.query("SELECT count(*) AS n FROM publish_attempt").get() as { n: number }
 const publications = db.query("SELECT count(*) AS n FROM publication").get() as { n: number }
 const images = db.query("SELECT count(*) AS n FROM media_asset WHERE kind = 'image' AND sha256 = 'abc'").get() as { n: number }
-if (violations.length > 0 || attempts.n !== 1 || publications.n !== 1 || images.n !== 1) {
-  console.error("migration check failed", { violations, attempts, publications, images })
+const channels = db.query("SELECT group_concat(network, ',') AS networks FROM (SELECT network FROM channel ORDER BY id)").get() as { networks: string }
+if (violations.length > 0 || attempts.n !== 1 || publications.n !== 1 || images.n !== 1 || channels.networks !== "fake,tiktok") {
+  console.error("migration check failed", { violations, attempts, publications, images, channels })
   process.exit(1)
 }
 console.log("migrations keep existing data intact")

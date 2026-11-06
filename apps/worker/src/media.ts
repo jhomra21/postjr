@@ -275,8 +275,8 @@ export const snapshotMedia = (assets: ReadonlyMap<string, AssetRow>, media: Read
 
 export const hasObject = (key: string) => Effect.promise(async () => (await env.MEDIA.head(key)) !== null)
 
-const fetchObject = async (key: string) => {
-  const object = await env.MEDIA.get(key)
+const fetchObject = async (key: string, range?: R2Range) => {
+  const object = await env.MEDIA.get(key, range ? { range } : {})
   if (!object) throw new Error(`Missing media object ${key}`)
   return object
 }
@@ -312,5 +312,6 @@ export const videoOf = (v: SnapshotVideo): Video => ({
   bytes: v.bytes,
   // Effect.promise runs its function on every execution, so each yield* opens a fresh stream.
   open: Effect.promise(async () => (await fetchObject(v.key)).body),
+  openRange: (offset, length) => Effect.promise(async () => (await fetchObject(v.key, { offset, length })).body),
   publicUrl: publicMediaUrl({ key: v.key, mime: v.mime, kind: "video", bytes: v.bytes }),
 })
