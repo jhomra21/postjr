@@ -1,0 +1,16 @@
+{
+  // The bindings of ../wrangler.jsonc, with a harness as the entry. See harness.ts.
+  "name": "j-post-profile-startup",
+  "main": "harness.ts",
+  "compatibility_date": "2026-10-01",
+  "vars": {
+    "APP_URL": "http://localhost:8890",
+    "BETTER_AUTH_SECRET": "profile-only-secret-not-for-production-use",
+    "FAKE_PROVIDER_URL": "http://127.0.0.1:4411",
+    "FAKE_PROVIDER_TIMEOUT_MS": "6000"
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "profile", "database_id": "profile" }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "profile-media" }],
+  "images": { "binding": "IMAGES" },
+  "queues": { "producers": [{ "binding": "PUBLISH_QUEUE", "queue": "profile-publish" }] }
+}

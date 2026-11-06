@@ -1,0 +1,10 @@
+{
+  // Front door for the profile run. It forwards every request to the main
+  // Worker, and POST /__send puts a message on the queue without invoking the
+  // main Worker, so the main Worker's first invocation can be its queue handler.
+  "name": "j-post-profile-producer",
+  "main": "producer.ts",
+  "compatibility_date": "2026-10-01",
+  "queues": { "producers": [{ "binding": "PUBLISH_QUEUE", "queue": "profile-publish" }] },
+  "services": [{ "binding": "MAIN", "service": "j-post-profile" }]
+}
