@@ -64,7 +64,7 @@ bun run deploy          # builds the web app, then deploys the stack as stage "p
 
 Do not change `APP_URL` later. Passwords are derived in the browser with the origin as part of the salt, and passkeys and sessions belong to the hostname, so a new address signs everyone out for good. A custom domain should be chosen before anyone signs up.
 
-Alchemy keeps its deployment state in `infra/alchemy/.alchemy` (gitignored). Back that directory up. Without it, the next deploy creates a second copy of every resource instead of updating the first.
+Alchemy keeps its deployment state in `infra/alchemy/.alchemy` (gitignored). Back that directory up. Without it, the next deploy creates a second copy of every resource instead of updating the first. To keep the state in your Cloudflare account instead and deploy from any machine, follow "Proposal: deploying from cloud sessions" in `docs/handoff.md` (`ALCHEMY_STATE=cloudflare` and `infra/alchemy/copy-state.ts`).
 
 ## 5. Optional: GitHub and Google sign-in
 

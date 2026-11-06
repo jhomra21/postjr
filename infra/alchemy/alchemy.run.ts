@@ -15,9 +15,16 @@ const optional = (name: string) => Config.String(name).pipe(Config.withDefault("
  * re-arm every workspace's alarm as a last resort.
  * Values come from .env or the shell; see .env.example.
  */
+/**
+ * Deploy state lives in .alchemy on this machine, or in the account's
+ * Cloudflare state store with ALCHEMY_STATE=cloudflare (copy-state.ts moves a
+ * stage there). Local dev and e2e keep the local store, which needs no login.
+ */
+const state = process.env.ALCHEMY_STATE === "cloudflare" ? Cloudflare.state() : Alchemy.localState()
+
 export default Alchemy.Stack(
   "JPost",
-  { providers: Cloudflare.providers(), state: Alchemy.localState() },
+  { providers: Cloudflare.providers(), state },
   Effect.gen(function* () {
     const db = yield* Cloudflare.D1.Database("Db", { migrations: path.join(root, "apps/worker/migrations") })
     const media = yield* Cloudflare.R2.Bucket("Media")
