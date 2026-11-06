@@ -24,6 +24,7 @@ import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce, armBefore } from "./events.ts"
 import { mailEnabled } from "./mail.ts"
+import { saveState, takeState } from "./oauth.ts"
 import { objectResponse } from "./stored-file.ts"
 import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, type UploadProblem } from "./media.ts"
 import { cancelPost, createPost, createPosts, deletePost, deletePosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
@@ -115,7 +116,6 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
 
 // ---------------------------------------------------------------- channels
 
-const OAUTH_STATE_TTL_MS = 10 * 60 * 1000
 const mastodonRedirect = () => `${env.APP_URL}/v1/channels/mastodon/callback`
 
 const connectFailed = (e: { readonly message: string }) => new ConnectFailed({ message: e.message })
@@ -167,10 +167,7 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
         const verifier = randomToken(48)
         const challenge = btoa(String.fromCharCode(...new Uint8Array(yield* Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))))
           .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
-        yield* run(
-          "INSERT INTO oauth_state (state, workspace_id, network, instance_domain, verifier_ct, expires_at) VALUES (?1, ?2, 'mastodon', ?3, ?4, ?5)",
-          state, workspaceId, domain, yield* encrypt(verifier, ["oauth", state]), now + OAUTH_STATE_TTL_MS,
-        )
+        yield* saveState({ state, workspaceId, network: "mastodon", instanceDomain: domain, verifier })
         return { url: authorizeUrl({ domain, clientId: clientId!, redirectUri, state, codeChallenge: challenge }) }
       }),
     )
@@ -178,29 +175,26 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
         const back = (params: Record<string, string>) => HttpServerResponse.redirect(`/channels?${new URLSearchParams(params)}`)
-        // Single use, but another workspace must not consume this state.
-        const saved = yield* first<{ workspace_id: string; instance_domain: string; verifier_ct: ArrayBuffer; expires_at: number }>(
-          "DELETE FROM oauth_state WHERE state = ?1 AND workspace_id = ?2 RETURNING workspace_id, instance_domain, verifier_ct, expires_at",
-          query.state, workspaceId,
-        )
-        if (!saved || saved.workspace_id !== workspaceId || saved.expires_at < Date.now()) return back({ error: "The sign-in link expired. Try connecting again." })
+        const saved = yield* takeState(workspaceId, "mastodon", query.state)
+        if (!saved?.instanceDomain) return back({ error: "The sign-in link expired. Try connecting again." })
+        const domain = saved.instanceDomain
         if (query.error || !query.code) return back({ error: "Mastodon did not grant access." })
         const app = (yield* first<{ client_id: string; client_secret_ct: ArrayBuffer; redirect_uri: string }>(
           "SELECT client_id, client_secret_ct, redirect_uri FROM mastodon_instance WHERE domain = ?1",
-          saved.instance_domain,
+          domain,
         ))!
         const result = yield* Effect.result(
           exchangeCode({
-            domain: saved.instance_domain,
+            domain,
             clientId: app.client_id,
-            clientSecret: yield* decrypt(app.client_secret_ct, ["mastodon", saved.instance_domain]),
+            clientSecret: yield* decrypt(app.client_secret_ct, ["mastodon", domain]),
             redirectUri: app.redirect_uri,
             code: query.code,
-            verifier: yield* decrypt(saved.verifier_ct, ["oauth", query.state]),
+            verifier: saved.verifier,
           }),
         )
         if (result._tag === "Failure") return back({ error: `Mastodon refused the connection: ${result.failure.message}` })
-        const row = yield* upsertChannel({ workspaceId, network: "mastodon", ...result.success, instanceDomain: saved.instance_domain })
+        const row = yield* upsertChannel({ workspaceId, network: "mastodon", ...result.success, instanceDomain: domain })
         return back({ connected: row.id })
       }),
     )

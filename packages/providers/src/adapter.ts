@@ -138,8 +138,23 @@ export const unknown = (reason: string): Reconciled => ({ _tag: "Unknown", reaso
 export const healthy = (profile: Profile): HealthResult => ({ ok: true, profile })
 export const unhealthy = (reason: string): HealthResult => ({ ok: false, reason })
 
+/**
+ * A network whose accounts connect by redirecting to the network's consent
+ * page and back with a code (Threads, Instagram, TikTok). The worker keeps
+ * the state and the redirect URI; the adapter builds the URL and trades the
+ * code for long-lived credentials and the account's profile.
+ */
+export interface OAuthConnect {
+  readonly authorizeUrl: (o: { readonly state: string; readonly redirectUri: string }) => string
+  readonly exchange: (o: { readonly code: string; readonly redirectUri: string }) => Effect.Effect<
+    { readonly stored: StoredCredentials; readonly profile: Profile },
+    Rejected | RateLimited | Unauthorized | Ambiguous
+  >
+}
+
 export interface Adapter {
   readonly network: Network
+  readonly oauth?: OAuthConnect
   readonly publish: (input: PublishInput) => Effect.Effect<Step, PublishError>
   /** Asks the provider once whether the waiting work finished, and makes the final call if it did. Required when publish can Wait. */
   readonly resume?: (input: ResumeInput) => Effect.Effect<Step, PublishError>
