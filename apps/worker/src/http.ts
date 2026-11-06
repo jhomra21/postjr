@@ -6,13 +6,14 @@ import {
   CurrentWorkspace,
   Invalid,
   NotFound,
+  Post,
   TooLarge,
   Unauthorized,
 } from "@j-post/domain/api"
 import { connectBluesky } from "@j-post/providers/bluesky"
 import { fakeCredentials } from "@j-post/providers/fake"
 import { authorizeUrl, exchangeCode, fetchInstanceLimits, normalizeInstance, registerApp } from "@j-post/providers/mastodon"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { ulid } from "ulid"
@@ -359,3 +360,6 @@ const ApiLive = HttpApiBuilder.layer(Api, { openapiPath: "/v1/openapi.json" }).p
 )
 
 export const apiHandler = HttpRouter.toWebHandler(ApiLive, { disableLogger: true })
+
+// Effect builds a schema's parser on first use. An empty array builds the Post parser here, at startup, instead of in the first request that returns posts.
+Schema.encodeUnknownSync(Schema.Array(Post))([])

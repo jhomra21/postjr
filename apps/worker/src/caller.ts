@@ -12,6 +12,12 @@ export const auth = makeAuth(env)
  * no network or database calls (telemetry is off), so global scope allows it.
  */
 await auth.$context
+/**
+ * A request without a cookie walks Better Auth's endpoint, hook and cookie
+ * code and returns null before any database call. Doing it here leaves that
+ * first-run cost out of the first request.
+ */
+await auth.api.getSession({ headers: new Headers() })
 
 export interface Caller {
   readonly workspaceId: string
