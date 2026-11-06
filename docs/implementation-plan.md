@@ -14,7 +14,7 @@ Updated 6 November 2026. Open work and who owns it: docs/handoff.md.
 | 3. Bluesky and Mastodon | Done. Verified in production, including deletion from the networks. |
 | 4. Images | Done, with video (4.5) and automatic alt text (4.2.1). Verified in production and on iPhone Safari. |
 | 5. Deploy to Cloudflare | 5.1 and 5.2 done; deploys run only from the owner's machine. 5.3: `e2e/live/check.ts` publishes and deletes live posts by hand, no Playwright project yet. 5.4: `bun run backup` and the Time Travel restore steps (README) built on 6 November; the first real export runs with the next deploy. |
-| 6. Threads and Instagram | Both built against the fake network (`threads.spec.ts`, `instagram.spec.ts`); live checks wait on the owner's Meta app setup. |
+| 6. Threads, Instagram and TikTok | All three built against the fake network (`threads.spec.ts`, `instagram.spec.ts`, `tiktok.spec.ts`); live checks wait on the owner's Meta and TikTok app setup. TikTok (6.6) is video only and private until TikTok audits the app. |
 | 7. X | Not started. Waits on the X app and credits. |
 | 8. API keys and MCP | Done. MCP uses Cloudflare's official stateless handler. |
 | 9. Polish | Partly done: reconnect banner, empty and error states, live queue updates. README setup is written. Account deletion, post and draft deletion, and batch posting and deleting (web, REST, MCP) built on 6 November, awaiting deploy. Password reset and email verification built on 6 November behind `MAIL_FROM` and `RESEND_API_KEY`; production needs a sending domain (the owner's email choice) before it can send. |
@@ -47,8 +47,8 @@ These came from the questions asked before planning. They are fixed for v1 unles
 | Publisher | Worker-native. A Durable Object alarm per workspace claims due rows in D1 at their time (a daily Cron Trigger does maintenance) and sends them to a Cloudflare Queue. The queue consumer publishes channels concurrently, and each publication settles on its own. |
 | Live updates | A Durable Object per workspace pushes each publication change to open browser tabs over a hibernating WebSocket. |
 | Media | Text, images and video. All processing (resize, crop, trim, compress) runs in the browser; Mediabunny for video. |
-| Networks, in order | Bluesky, Mastodon, Threads, Instagram, X. |
-| Skipped networks | LinkedIn, TikTok, YouTube. Reasons are under "Out of scope". |
+| Networks, in order | Bluesky, Mastodon, Threads, Instagram, TikTok, X. |
+| Skipped networks | LinkedIn, YouTube. Reasons are under "Out of scope". |
 | Agent access | REST API with API keys, plus an MCP server over the same domain code. |
 | Stack | Solid 2 RC, Effect 4, Alchemy 2 beta, all pinned exactly. |
 | UI bar | Clean and usable. Tailwind and native HTML elements, no component library. |
@@ -468,14 +468,16 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | `GET /v1/posts/:id`, `PATCH /v1/posts/:id` | Read and edit; update accepts optional `expectedRevision` and `schedule` |
 | `POST /v1/posts/:id/schedule` | Body: `channelIds` and optional `dueAt` in UTC ms; omit `dueAt` to publish now |
 | `POST /v1/posts/:id/cancel` | Cancel live publications |
-| `DELETE /v1/posts/:id` | Delete a post or draft with its scheduled publications; 409 while a copy is live on a network or still publishing |
+| `DELETE /v1/posts/:id` | Delete a post or draft with its scheduled publications; 409 while a copy is live on a network (a TikTok copy until it is marked deleted) or still publishing |
 | `POST /v1/posts/bulk` | Create and optionally schedule up to 20 posts; each item succeeds or fails on its own (`{index, post}` or `{index, error}`), and client ids make retries safe |
-| `POST /v1/posts/delete` | Delete up to 100 posts. `fromNetworks: true` cancels their scheduled copies, deletes their live copies from the networks first and the post once the last is gone (`deleting`); a post still publishing is refused |
+| `POST /v1/posts/delete` | Delete up to 100 posts. `fromNetworks: true` cancels their scheduled copies, deletes their live copies from the networks first and the post once the last is gone (`deleting`); a post still publishing, or with a TikTok copy not marked deleted, is refused |
 | `POST /v1/publications/delete` | Delete from the networks, keeping the posts: publication ids, and every live copy of the post ids named (up to 100) |
 | `GET /v1/publications` | Filter by state, channel and date range; offset pagination |
 | `GET /v1/publications/:id` | One publication with its attempts |
 | `POST /v1/publications/:id/resolve` | For `unconfirmed`: `{ url }`, `{ retry: true }` or `{ cancel: true }` |
-| `POST /v1/publications/:id/delete` | Delete a published post from its network in the background; `deletion` goes `pending` → `deleted` or `failed` (reason in `errorMessage`, retry allowed) |
+| `POST /v1/publications/:id/delete` | Delete a published post from its network in the background; `deletion` goes `pending` → `deleted` or `failed` (reason in `errorMessage`, retry allowed). 409 on TikTok, whose API cannot delete |
+| `POST /v1/publications/:id/mark-deleted` | Record that a TikTok copy was deleted in TikTok (`deletion` becomes `deleted`); only for networks that cannot delete |
+| `GET /v1/channels/:id/tiktok` | A TikTok channel's posting options, read from TikTok now (privacy levels, interactions turned off, longest video) |
 | `GET /v1/networks` | Capability table, for clients that want to validate |
 | `GET /v1/api-keys`, `POST /v1/api-keys`, `DELETE /v1/api-keys/:id` | Manage keys; the full key is shown once |
 | `GET /v1/openapi.json` | Generated OpenAPI document |
@@ -502,7 +504,7 @@ Without `schedule`, edits keep the existing scheduled channels and times.
 Separate `/schedule` and `/cancel` calls clear save replay eligibility.
 
 Content comparison keeps body text and media order exact, treats omitted media and variants
-as empty, ignores null variants, and sorts variants by channel id. Schedule channel ids are
+as empty, ignores variants with a null body and no TikTok settings, and sorts variants by channel id. Schedule channel ids are
 deduplicated and sorted. The original optional due time is compared, not the server's
 clamped time, so retrying a publish-now request does not change its due time.
 
@@ -522,6 +524,8 @@ clamped time, so retrying a publish-now request does not change its due time.
 | `create_posts` | Up to 20 posts in one call, each like `create_post`, with per-item results |
 | `delete_posts` | Up to 100 posts; with `fromNetworks`, also from every network first. Without it, never touches the networks |
 | `delete_from_networks` | Delete copies from the networks, keeping the posts in J-Post |
+| `get_tiktok_options` | A TikTok channel's posting options, to show before scheduling a TikTok post |
+| `mark_publication_deleted` | Record that a TikTok copy was deleted in TikTok |
 
 Image upload stays on the REST API in v1. An agent uploads with `POST /v1/media` and passes the id to `create_post`.
 
@@ -715,6 +719,8 @@ Before starting, the owner confirms in the Meta app dashboard: the Threads use c
 
 **6.5 Instagram adapter.** Image container with `image_url`, caption and alt text, or child containers (no caption) plus a `CAROUSEL` container; one video is a `REELS` container with `share_to_feed=true` and no alt text. An image container is checked at once and a Reel waits (30 seconds, then every 60). `resume` reads `status_code` once and calls `media_publish` only on `FINISHED`; anything else waits, `ERROR` and `EXPIRED` are rejections, `PUBLISHED` reconciles. Deleting a carousel deletes the album. Instagram's error codes are classified in `meta.ts`. Read `content_publishing_limit` and stop at its quota. The composer blocks an Instagram variant without an image and shows the crop. `reconcile` checks the container, then lists recent media by timestamp and caption. Check (live script): a single image, a carousel and a Reel, each deleted afterwards.
 
+**6.6 TikTok** (added on 6 November at the owner's request). Login Kit for Web (scopes `user.info.basic,video.publish`, no PKCE for a web client; the token answer's `scope` must include `video.publish`), a 2-hour access token and a rotating refresh token that dies 180 days after the first sign-in (health asks to reconnect a week ahead). Content Posting API, Direct Post, video only as FILE_UPLOAD: `creator_info` before each post (privacy offered, longest video), `video/init`, then one chunk per queue message piped from an R2 range (`Video.openRange`), one chunk up to 64,000,000 bytes, otherwise two halves. A lost chunk answer resyncs from `status/fetch`'s `uploaded_bytes`; an expired link or `FAILED internal` goes through reconcile to a fresh attempt; the attempt gives up 55 minutes after init, inside the upload link's hour. A post's TikTok variant carries `tiktok` settings (privacy with no default, interactions, disclosures, AI-generated), which the composer shows with TikTok's consent line. The publish id names the post; only a public post gets a post id (19 digits, read from the text). TikTok's API cannot delete, so such a copy is marked deleted by hand (`POST /v1/publications/:id/mark-deleted`) before its post can be deleted. Migration 0011 widens the channel CHECK. No webhooks: status checks are delayed queue messages. Check (e2e): `tiktok.spec.ts`; (live script): `bun run live tiktok`, one private video.
+
 ### Milestone 7: X
 
 Before starting, the owner creates an app at console.x.com with OAuth 2.0 user authentication, the production callback, and prepaid credits.
@@ -757,7 +763,7 @@ Exit: all five done criteria hold.
 | Item | Reason |
 |---|---|
 | LinkedIn | The self-serve API terms prohibit automated posting; the Community Management API is for registered organizations. |
-| TikTok | Video-first, and unaudited apps can only post privately. TikTok rejects personal-use tools in audit. |
+| TikTok photos, public TikTok posts | Photos need a verified media host and another endpoint. Public posts need TikTok's audit, which TikTok refuses to tools that post only to their owner's accounts. |
 | YouTube | Video only. |
 | Bluesky link cards | J-Post would have to fetch arbitrary URLs for Open Graph data. |
 | Bluesky OAuth | App passwords work and need no public client metadata. |

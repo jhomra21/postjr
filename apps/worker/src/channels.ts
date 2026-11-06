@@ -1,4 +1,4 @@
-import type { Channel } from "@j-post/domain/api"
+import { type Channel, ConnectFailed, NotFound } from "@j-post/domain/api"
 import { MASTODON_DEFAULTS, type MastodonInstanceLimits, type Network, rulesFor } from "@j-post/domain/networks"
 import { adapters } from "@j-post/providers"
 import { type Adapter, type Credentials, type Profile, type StoredCredentials, Unauthorized } from "@j-post/providers/adapter"
@@ -7,6 +7,7 @@ import { ulid } from "ulid"
 import { decrypt, encrypt } from "./crypto.ts"
 import { all, first, run } from "./db.ts"
 import { env } from "./env.ts"
+import { withChannelLease } from "./publisher/lease.ts"
 
 export const registry = adapters({
   fakeProviderUrl: env.FAKE_PROVIDER_URL,
@@ -15,6 +16,7 @@ export const registry = adapters({
   instagram: env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET && env.INSTAGRAM_CONFIG_ID
     ? { id: env.INSTAGRAM_APP_ID, secret: env.INSTAGRAM_APP_SECRET, configId: env.INSTAGRAM_CONFIG_ID }
     : undefined,
+  tiktok: env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET ? { id: env.TIKTOK_CLIENT_KEY, secret: env.TIKTOK_CLIENT_SECRET } : undefined,
 })
 
 export const adapterFor = (network: Network) => {
@@ -185,4 +187,22 @@ export const checkWithFreshCredentials = (channelId: string, lease: string) =>
     const fresh = yield* freshCredentials(adapterFor(channel.network), channel, lease)
     if (Result.isFailure(fresh)) return (yield* channelById(channelId))!
     return yield* checkChannel((yield* channelById(channelId))!)
+  })
+
+/**
+ * A TikTok channel's posting options, read from TikTok now. A TikTok token
+ * lasts 2 hours, and refreshing it needs the lease; while the publisher holds
+ * the lease, the token it uses is current.
+ */
+export const tiktokCreator = (workspaceId: string, channelId: string) =>
+  Effect.gen(function* () {
+    const row = yield* getChannel(workspaceId, channelId)
+    const adapter = row ? registry.get(row.network) : undefined
+    const creatorInfo = row?.network === "tiktok" ? adapter?.creatorInfo : undefined
+    if (!row || !adapter || !creatorInfo) return yield* new NotFound({ message: "TikTok channel not found." })
+    const credentials = yield* withChannelLease(row.id, (lease) => Effect.flatMap(channelById(row.id), (current) => freshCredentials(adapter, current!, lease))).pipe(
+      Effect.catchTag("ChannelBusy", () => Effect.map(credentialsOf(row), Result.succeed)),
+    )
+    if (Result.isFailure(credentials)) return yield* new ConnectFailed({ message: credentials.failure.message })
+    return yield* creatorInfo(credentials.success).pipe(Effect.mapError((e) => new ConnectFailed({ message: e.message })))
   })

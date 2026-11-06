@@ -166,6 +166,13 @@ export const Channels = () => {
         <Show when={health().networks.instagram}>
           <OAuthConnect network="instagram" label="Instagram" note="You will sign in with Facebook, choose your Instagram account and its Page, and come back here." />
         </Show>
+        <Show when={health().networks.tiktok}>
+          <OAuthConnect
+            network="tiktok"
+            label="TikTok"
+            note="You will sign in on TikTok and come back here. J-Post posts videos. Until TikTok approves J-Post, every post is private (Only me) and your TikTok account must be set to private. TikTok asks you to connect again every 6 months."
+          />
+        </Show>
         <Show when={health().testNetwork}>
           <FakeForm />
         </Show>

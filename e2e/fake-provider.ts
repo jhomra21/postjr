@@ -27,6 +27,9 @@
  * POST /emails takes mail shaped like Resend's API ({ from, to, subject, text })
  * and keeps it; GET /__emails?to= lists what one address received.
  *
+ * GET /__tiktok/refresh-token?handle= answers the handle's newest TikTok
+ * refresh token, so a test can use it up as a lost refresh answer would.
+ *
  * DELETE /posts/:id removes the handle's post (404 when it is gone), after
  * `delayMs` like a publish. `publish` set to reject, rate-limit, unauthorized
  * or error makes deletes fail the same way.
@@ -36,6 +39,7 @@ import { appendFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
 import { instagramFake } from "./fake/instagram.ts"
 import { threadsFake } from "./fake/threads.ts"
+import { tiktokFake } from "./fake/tiktok.ts"
 
 type Publish = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
 
@@ -54,6 +58,21 @@ interface Behavior {
   /** Instagram: how many Instagram accounts the handle's Facebook Pages carry, and whether deleting is allowed. */
   readonly igAccounts: number
   readonly canDelete: boolean
+  /**
+   * TikTok: the account's type, whether TikTok audited the app, the scopes a
+   * consent grants, the creator's longest video, an error creator_info answers
+   * with HTTP 200, posts allowed a day, a chunk answer to lose, why processing
+   * fails, and how long refresh tokens last.
+   */
+  readonly account: "private" | "public"
+  readonly audited: boolean
+  readonly scopes: string
+  readonly maxDurationSec: number
+  readonly creatorError: string | null
+  readonly dailyCap: number
+  readonly upload: "ok" | "lose-chunk-answer" | "lose-final-answer" | "expired"
+  readonly failReason: string
+  readonly refreshTtlS: number
 }
 
 interface FakePost {
@@ -97,6 +116,8 @@ mkdirSync(dirname(receiptsFile), { recursive: true })
 const DEFAULT: Behavior = {
   publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0,
   tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250, igAccounts: 1, canDelete: true,
+  account: "private", audited: false, scopes: "user.info.basic,video.publish", maxDurationSec: 600, creatorError: null, dailyCap: 15,
+  upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60,
 }
 let fallback: Behavior = DEFAULT
 const perHandle = new Map<string, Behavior>()
@@ -125,6 +146,7 @@ const createPost = (key: string | null, handle: string, content: Content) => {
 
 const threads = threadsFake({ behaviorOf, receipt, hang, port })
 const instagram = instagramFake({ behaviorOf, receipt, hang, port })
+const tiktok = tiktokFake({ behaviorOf, receipt, hang, port })
 
 const server = Bun.serve({
   hostname: "127.0.0.1",
@@ -151,15 +173,18 @@ const server = Bun.serve({
       posts = []
       threads.reset()
       instagram.reset()
+      tiktok.reset()
       descriptions.length = 0
       emails.length = 0
       containers.clear()
       media.clear()
       return Response.json({ ok: true })
     }
-    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts()] })
+    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts()] })
+    if (route === "GET /__tiktok/refresh-token") return Response.json({ refreshToken: tiktok.refreshTokenOf(url.searchParams.get("handle") ?? "") })
     if (url.pathname.startsWith("/threads/")) return threads.handle(req, url)
     if (url.pathname.startsWith("/instagram/")) return instagram.handle(req, url)
+    if (url.pathname.startsWith("/tiktok/")) return tiktok.handle(req, url)
     if (route === "GET /__descriptions") return Response.json({ descriptions })
     if (route === "POST /emails") {
       if (!tokenOf(req)) return Response.json({ message: "Missing API key" }, { status: 401 })

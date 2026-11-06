@@ -96,7 +96,7 @@ export const getPublicationDetail = (workspaceId: string, id: string) =>
   })
 
 /** On a network whose API cannot delete posts (CANNOT_DELETE). */
-export const ON_UNDELETABLE = `channel_id IN (SELECT id FROM channel WHERE network IN (${[...CANNOT_DELETE].map((n) => `'${n}'`).join(",")}))`
+const ON_UNDELETABLE = `channel_id IN (SELECT id FROM channel WHERE network IN (${[...CANNOT_DELETE].map((n) => `'${n}'`).join(",")}))`
 
 /** A publication J-Post can ask its network to delete: live there, not already deleted or being deleted, and on a network that can delete. */
 const DELETABLE = `state = 'published' AND external_id IS NOT NULL AND (deletion IS NULL OR deletion = 'failed') AND NOT ${ON_UNDELETABLE}`

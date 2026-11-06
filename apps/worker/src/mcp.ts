@@ -3,7 +3,7 @@ import { McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Effect, Schema } from "effect"
 import { API_KEY_PREFIX, type Caller, resolveCaller } from "./caller.ts"
-import { listChannels, toChannel } from "./channels.ts"
+import { listChannels, tiktokCreator, toChannel } from "./channels.ts"
 import { all } from "./db.ts"
 import { env } from "./env.ts"
 import { cancelPost, createPost, createPosts, deletePosts, MAX_BULK, schedulePost } from "./posts.ts"
@@ -41,10 +41,19 @@ const createServer = ({ authInfo }: McpRequestContext) => {
     () => result(Effect.map(listChannels(c.workspaceId), (rows) => rows.map(toChannel))),
   )
   server.registerTool(
+    "get_tiktok_options",
+    {
+      description:
+        "Read a TikTok channel's posting options from TikTok: the account's nickname, the privacy levels it offers, interactions it turned off, and its longest video in seconds. Show them to the person and let them choose before scheduling a TikTok post, as TikTok requires.",
+      inputSchema: input(Schema.Struct({ channelId: Schema.String })),
+    },
+    (args) => result(tiktokCreator(c.workspaceId, args.channelId)),
+  )
+  server.registerTool(
     "create_post",
     {
       description:
-        "Create a post. Optional `schedule` saves and schedules atomically; it takes channelIds and optional dueAt in UTC milliseconds, omitted to publish now. Supply an optional ULID `id` for safe retries of identical content and schedule. `body` is the shared text; `variants` overrides it per channel id; `media` lists uploaded media ids and optional alt text: up to 4 images, or one video on its own. J-Post uses the photo caption or generates missing image alt text. Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.",
+        "Create a post. Optional `schedule` saves and schedules atomically; it takes channelIds and optional dueAt in UTC milliseconds, omitted to publish now. Supply an optional ULID `id` for safe retries of identical content and schedule. `body` is the shared text; `variants` overrides it per channel id; `media` lists uploaded media ids and optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs `tiktok` settings with a privacy the person chose from get_tiktok_options (there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. J-Post uses the photo caption or generates missing image alt text. Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.",
       inputSchema: input(CreatePostInput),
     },
     (args) => result(createPost(c.workspaceId, args)),

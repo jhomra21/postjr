@@ -8,6 +8,7 @@ import { api, ApiError, getChannels, getMedia, getPost, NetworkError } from "../
 import { DeleteEverywhere, DeletePost, isDraft } from "../components/DeletePost.tsx"
 import { MediaEditor, pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
 import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx"
+import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel, tiktokSettings } from "../components/TikTokSettings.tsx"
 import { NETWORK_LABELS, toLocalInput } from "../format.ts"
 
 type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean }
@@ -29,6 +30,8 @@ interface Draft {
   media: Array<DraftMedia>
   /** Channel id to override text. Absent means the shared text. */
   overrides: Record<string, string>
+  /** TikTok channel id to its settings. */
+  tiktok: Record<string, TikTokDraft>
   selected: Array<string>
   when: "now" | "later"
   at: string
@@ -36,17 +39,24 @@ interface Draft {
 
 const rulesOf = (channel: Channel) => rulesFor(channel.network, channel.limits)
 
+/** What keeps a channel's version from being sent. */
+const issuesOf = (channel: Channel, draft: Draft) => [
+  ...validateVariant(rulesOf(channel), draft.overrides[channel.id] ?? draft.body, draft.media),
+  ...(channel.network === "tiktok" ? tiktokIssues(draft.tiktok[channel.id]) : []),
+]
+
 const ChannelCard = (props: {
   channel: Channel
   draft: Draft
   problems: ReadonlyArray<string>
   onOverride: (text: string | null) => void
+  onTikTok: (patch: Partial<TikTokDraft>) => void
 }) => {
   const override = () => props.draft.overrides[props.channel.id]
   const text = () => override() ?? props.draft.body
   const rules = () => rulesOf(props.channel)
   const length = () => rules().length(text())
-  const issues = () => [...validateVariant(rules(), text(), props.draft.media), ...props.problems]
+  const issues = () => [...issuesOf(props.channel, props.draft), ...props.problems]
   return (
     <div class="card p-4" data-testid={`variant-${props.channel.id}`}>
       <div class="mb-2 flex items-center gap-2 text-sm">
@@ -77,6 +87,14 @@ const ChannelCard = (props: {
           Use shared text
         </button>
       </Show>
+      <Show when={props.channel.network === "tiktok"}>
+        <TikTokPanel
+          channel={props.channel}
+          draft={props.draft.tiktok[props.channel.id] ?? tiktokDraft()}
+          videoMs={props.draft.media.find((m) => m.kind === "video")?.durationMs ?? null}
+          onChange={props.onTikTok}
+        />
+      </Show>
       <Show when={issues().length > 0}>
         <ul class="mt-2 space-y-1 text-sm text-red-700">
           <For each={issues()}>{(issue) => <li>{issue}</li>}</For>
@@ -98,6 +116,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
     body: props.post?.body ?? "",
     media: [...(props.media ?? [])],
     overrides: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.body === null ? [] : [[v.channelId, v.body]]))),
+    tiktok: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.tiktok ? [[v.channelId, tiktokDraft(v.tiktok)]] : []))),
     selected: [...new Set(scheduled.map((p) => p.channelId))],
     when: scheduled[0] ? "later" : "now",
     at: toLocalInput(scheduled[0]?.dueAt ?? Date.now() + 60 * 60_000),
@@ -109,9 +128,9 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
   const [picked, setPicked] = createSignal<Picked | null>(null)
 
   const selectedChannels = () => active().filter((c) => draft.selected.includes(c.id))
-  const maxImages = () => Math.min(4, ...selectedChannels().map((c) => rulesOf(c).maxImages))
-  const blocked = () =>
-    selectedChannels().some((c) => validateVariant(rulesOf(c), draft.overrides[c.id] ?? draft.body, draft.media).length > 0)
+  // Every network takes one video, so one attachment is always possible, even where images are not (TikTok).
+  const maxMedia = () => Math.max(1, Math.min(4, ...selectedChannels().map((c) => rulesOf(c).maxImages)))
+  const blocked = () => selectedChannels().some((c) => issuesOf(c, draft).length > 0)
 
   const toggle = (id: string) =>
     setDraft((d) => {
@@ -170,7 +189,10 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
   const input = () => ({
     body: draft.body,
     media: draft.media.map(({ assetId, alt }) => ({ assetId, alt })),
-    variants: Object.entries(draft.overrides).map(([channelId, body]) => ({ channelId, body })),
+    variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
+      const tiktok = tiktokSettings(draft.tiktok[channelId])
+      return { channelId, body: draft.overrides[channelId] ?? null, ...(tiktok ? { tiktok } : {}) }
+    }),
   })
 
   const save = async (schedule: boolean) => {
@@ -252,13 +274,13 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
         <div>
           <div class="mb-2 flex items-center justify-between">
             <span class="label mb-0">Media</span>
-            <label class={`btn-secondary cursor-pointer ${picked() || draft.media.length >= maxImages() ? "pointer-events-none opacity-50" : ""}`}>
+            <label class={`btn-secondary cursor-pointer ${picked() || draft.media.length >= maxMedia() ? "pointer-events-none opacity-50" : ""}`}>
               Add media
               <input
                 class="sr-only"
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
-                disabled={picked() !== null || draft.media.length >= maxImages()}
+                disabled={picked() !== null || draft.media.length >= maxMedia()}
                 onChange={(e) => void pick(e.currentTarget)}
               />
             </label>
@@ -308,6 +330,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
                       else d.overrides[channel.id] = text
                     })
                   }
+                  onTikTok={(patch) => setDraft((d) => void (d.tiktok[channel.id] = { ...(d.tiktok[channel.id] ?? tiktokDraft()), ...patch }))}
                 />
               )}
             </For>

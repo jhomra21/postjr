@@ -5,6 +5,7 @@ import { fakeAdapter } from "./fake.ts"
 import { instagramAdapter } from "./instagram.ts"
 import { mastodonAdapter } from "./mastodon.ts"
 import { threadsAdapter } from "./threads.ts"
+import { tiktokAdapter } from "./tiktok.ts"
 
 /** A developer app's id and secret, registered by the instance's owner. */
 export interface AppCredentials {
@@ -20,6 +21,8 @@ export interface AdapterConfig {
   readonly threads?: AppCredentials | undefined
   /** The Meta app's id and secret, and its Facebook Login for Business configuration. */
   readonly instagram?: (AppCredentials & { readonly configId: string }) | undefined
+  /** The TikTok app's client key and client secret. */
+  readonly tiktok?: AppCredentials | undefined
 }
 
 export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> => {
@@ -43,6 +46,16 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       graphHost: fake ? `${fake}/instagram` : "https://graph.facebook.com",
       authHost: fake ? `${fake}/instagram` : "https://www.facebook.com",
       ...(fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000 } : {}),
+    }))
+  }
+  if (config.tiktok) {
+    all.push(tiktokAdapter({
+      clientKey: config.tiktok.id,
+      clientSecret: config.tiktok.secret,
+      apiHost: fake ? `${fake}/tiktok` : "https://open.tiktokapis.com",
+      authHost: fake ? `${fake}/tiktok` : "https://www.tiktok.com",
+      // The fake network scales TikTok's MB down to 6,250 bytes (e2e/fake/tiktok.ts), so its 64 MB is 400,000 bytes.
+      ...(fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000, singleChunkMaxBytes: 400_000 } : {}),
     }))
   }
   return new Map(all.map((a) => [a.network, a]))

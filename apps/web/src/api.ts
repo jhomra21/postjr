@@ -1,6 +1,6 @@
 import type {
   ApiKey, Channel, CreatePostInput, DeleteFromNetworksInput, DeleteFromNetworksResult, DeletePostsResult, Me, Media, OAuthNetwork, Post, PostInput as PostSchema,
-  Publication, PublicationDetail, UpdatePostInput,
+  Publication, PublicationDetail, TikTokCreator, UpdatePostInput,
 } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
 
@@ -64,6 +64,8 @@ export const getPublications = query(
   (states: string) => request<Array<Publication>>("GET", `/v1/publications?state=${encodeURIComponent(states)}&limit=200`),
   "publications",
 )
+/** A TikTok channel's posting options, read from TikTok each time the composer shows them, as TikTok requires. */
+export const getTikTokCreator = query((channelId: string) => request<typeof TikTokCreator.Type>("GET", `/v1/channels/${channelId}/tiktok`), "tiktok-creator")
 export const getApiKeys = query(() => request<Array<ApiKey>>("GET", "/v1/api-keys"), "api-keys")
 export const getPosts = query(() => request<Array<Post>>("GET", "/v1/posts?limit=200"), "posts")
 

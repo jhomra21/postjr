@@ -19,6 +19,14 @@ export const cannotDeleteMessage = (network: Network) => {
 export const TikTokPrivacyLevels = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const
 export type TikTokPrivacy = (typeof TikTokPrivacyLevels)[number]
 
+/** TikTok's own names for each privacy level. */
+export const TIKTOK_PRIVACY_LABELS: Record<TikTokPrivacy, string> = {
+  PUBLIC_TO_EVERYONE: "Everyone",
+  MUTUAL_FOLLOW_FRIENDS: "Friends",
+  FOLLOWER_OF_CREATOR: "Followers",
+  SELF_ONLY: "Only me",
+}
+
 /**
  * The settings TikTok requires for each post (its Content Sharing Guidelines).
  * Privacy has no default: the owner chooses it. Interactions and disclosures

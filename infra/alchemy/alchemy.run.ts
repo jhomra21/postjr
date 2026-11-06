@@ -52,6 +52,8 @@ export default Alchemy.Stack(
         INSTAGRAM_APP_ID: optional("INSTAGRAM_APP_ID"),
         INSTAGRAM_APP_SECRET: optional("INSTAGRAM_APP_SECRET"),
         INSTAGRAM_CONFIG_ID: optional("INSTAGRAM_CONFIG_ID"),
+        TIKTOK_CLIENT_KEY: optional("TIKTOK_CLIENT_KEY"),
+        TIKTOK_CLIENT_SECRET: optional("TIKTOK_CLIENT_SECRET"),
         MAIL_FROM: optional("MAIL_FROM"),
         RESEND_API_KEY: optional("RESEND_API_KEY"),
         FAKE_PROVIDER_URL: optional("FAKE_PROVIDER_URL"),

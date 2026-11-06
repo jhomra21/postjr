@@ -4,17 +4,23 @@
  *
  *   JPOST_API_KEY=jp_... bun run live bluesky     # also needs BLUESKY_HANDLE and BLUESKY_APP_PASSWORD
  *   JPOST_API_KEY=jp_... bun run live mastodon    # connect the account in the web app first
+ *   JPOST_API_KEY=jp_... bun run live tiktok      # connect a private TikTok account in the web app first
  *
  * It publishes a text post, an image post and a video post (fixtures/clip.mp4,
  * 3 s of H.264 and AAC), then deletes all three through J-Post, so the run
  * also checks deletion on the network. Set KEEP_POSTS=1 to keep them and
  * look at them first. JPOST_URL defaults to http://localhost:1337. Receipts go
  * to e2e/results/live/.
+ *
+ * TikTok takes video only and its API cannot delete, so the TikTok run posts
+ * the video alone, as "Only me" (TIKTOK_PRIVACY=FOLLOWER_OF_CREATOR tries
+ * another privacy, to see what an unaudited app gets), and leaves it: delete it
+ * in TikTok, then choose "Mark as deleted" in J-Post.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 
 const network = process.argv[2]
-if (network !== "bluesky" && network !== "mastodon") throw new Error("Usage: bun live/check.ts bluesky|mastodon")
+if (network !== "bluesky" && network !== "mastodon" && network !== "tiktok") throw new Error("Usage: bun live/check.ts bluesky|mastodon|tiktok")
 const base = process.env.JPOST_URL ?? "http://localhost:1337"
 const key = process.env.JPOST_API_KEY
 if (!key) throw new Error("Set JPOST_API_KEY to a key from Settings.")
@@ -56,7 +62,8 @@ const channel = async (): Promise<Channel> => {
 }
 
 const publish = async (target: Channel, body: string, media: Array<{ assetId: string; alt: string }>) => {
-  const post = await call<{ id: string }>("POST", "/v1/posts", { body, media })
+  const tiktok = network === "tiktok" ? [{ channelId: target.id, body: null, tiktok: { privacy: process.env.TIKTOK_PRIVACY ?? "SELF_ONLY" } }] : []
+  const post = await call<{ id: string }>("POST", "/v1/posts", { body, media, variants: tiktok })
   const scheduled = await call<{ publications: Array<{ id: string }> }>("POST", `/v1/posts/${post.id}/schedule`, { channelIds: [target.id] })
   return until(scheduled.publications[0]!.id, (p) => !["scheduled", "claimed", "publishing", "processing"].includes(p.state), 15)
 }
@@ -75,12 +82,15 @@ const video = await call<{ id: string }>("POST", "/v1/media", readFileSync(new U
   "x-media-height": "360",
   "x-media-duration-ms": "3000",
 })
-const published = {
-  text: await publish(target, `J-Post live check ${stamp} https://example.com #jpost`, []),
-  image: await publish(target, `J-Post live check with an image ${stamp}`, [{ assetId: image.id, alt: "A colour gradient used by the J-Post live check" }]),
-  video: await publish(target, `J-Post live check with a video ${stamp}`, [{ assetId: video.id, alt: "A test pattern with a tone, used by the J-Post live check" }]),
-}
-const keep = process.env.KEEP_POSTS === "1"
+const videoPost = () => publish(target, `J-Post live check with a video ${stamp}`, [{ assetId: video.id, alt: "A test pattern with a tone, used by the J-Post live check" }])
+const published = network === "tiktok"
+  ? { video: await videoPost() }
+  : {
+      text: await publish(target, `J-Post live check ${stamp} https://example.com #jpost`, []),
+      image: await publish(target, `J-Post live check with an image ${stamp}`, [{ assetId: image.id, alt: "A colour gradient used by the J-Post live check" }]),
+      video: await videoPost(),
+    }
+const keep = process.env.KEEP_POSTS === "1" || network === "tiktok"
 const deleted = keep ? null : Object.fromEntries(await Promise.all(Object.entries(published).map(async ([k, p]) => [k, await remove(p)] as const)))
 const results = { network, handle: target.handle, at: stamp, published, deleted }
 mkdirSync(new URL("../results/live/", import.meta.url), { recursive: true })

@@ -28,6 +28,9 @@ export interface Env {
   readonly INSTAGRAM_APP_ID?: string
   readonly INSTAGRAM_APP_SECRET?: string
   readonly INSTAGRAM_CONFIG_ID?: string
+  /** The TikTok developer app's client key and secret (Login Kit and Content Posting API). TikTok is offered only when both are set. */
+  readonly TIKTOK_CLIENT_KEY?: string
+  readonly TIKTOK_CLIENT_SECRET?: string
   /** Sender of password reset and verification mail, e.g. "J-Post <no-reply@example.com>". Mail is off without it. */
   readonly MAIL_FROM?: string
   /** Resend API key that may send from MAIL_FROM's domain. */

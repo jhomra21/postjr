@@ -59,18 +59,26 @@ export const tokenStore = (behaviorOf: (handle: string) => { readonly publish: s
 }
 
 /**
- * The consent page and its one-use codes. `authorize` shows a handle field
- * with Approve and Deny, which submit to the `decide` URL; with `__handle=` it
- * approves at once, for API tests. `fragment` is what the network appends to
- * the redirect, and `denied` what it adds to `error=access_denied`.
+ * The consent page and its one-use codes (TikTok's fake uses it too).
+ * `authorize` shows a handle field with Approve and Deny, which submit to the
+ * `decide` URL; with `__handle=` it approves at once, for API tests.
+ * `fragment` is what the network appends to the redirect, `denied` what it
+ * adds to `error=access_denied`, and `granted` what it adds to an approval.
  */
-export const consent = (o: { readonly label: string; readonly decide: string; readonly fragment: string; readonly denied?: Readonly<Record<string, string>> }) => {
+export const consent = (o: {
+  readonly label: string
+  readonly decide: string
+  readonly fragment: string
+  readonly denied?: Readonly<Record<string, string>>
+  readonly granted?: (handle: string) => Readonly<Record<string, string>>
+}) => {
   const codes = new Map<string, string>()
   let counter = 0
   const approve = (redirect: URL, handle: string) => {
     const code = `code-${++counter}`
     codes.set(code, handle)
     redirect.searchParams.set("code", code)
+    for (const [key, value] of Object.entries(o.granted?.(handle) ?? {})) redirect.searchParams.set(key, value)
     return Response.redirect(`${redirect}${o.fragment}`, 302)
   }
   return {

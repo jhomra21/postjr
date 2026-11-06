@@ -37,6 +37,16 @@ export interface FakeBehavior {
   /** Instagram: how many Instagram accounts the handle's Facebook Pages carry (default 1), and whether deleting is allowed. */
   readonly igAccounts?: number
   readonly canDelete?: boolean
+  /** TikTok: see e2e/fake/tiktok.ts. */
+  readonly account?: "private" | "public"
+  readonly audited?: boolean
+  readonly scopes?: string
+  readonly maxDurationSec?: number
+  readonly creatorError?: string | null
+  readonly dailyCap?: number
+  readonly upload?: "ok" | "lose-chunk-answer" | "lose-final-answer" | "expired"
+  readonly failReason?: string
+  readonly refreshTtlS?: number
 }
 
 export const fakeFor = async (request: APIRequestContext, handle: string, behavior: FakeBehavior) =>
@@ -84,6 +94,7 @@ export const schedule = async (request: APIRequestContext, postId: string, chann
 
 export interface PublicationView {
   id: string
+  postId: string
   state: string
   attemptCount: number
   dueAt: number
