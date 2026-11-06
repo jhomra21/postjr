@@ -1,0 +1,21 @@
+{
+  // wrangler.jsonc with WorkspaceEvents served by events/wrangler.jsonc, so the
+  // Durable Object runs in its own isolate. Used with PROFILE_SPLIT=1.
+  "name": "j-post-profile",
+  "main": "../../apps/worker/src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "vars": {
+    "APP_URL": "http://localhost:8890",
+    "BETTER_AUTH_SECRET": "profile-only-secret-not-for-production-use",
+    "FAKE_PROVIDER_URL": "http://127.0.0.1:4411",
+    "FAKE_PROVIDER_TIMEOUT_MS": "6000"
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "profile", "database_id": "profile", "migrations_dir": "../../apps/worker/migrations" }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "profile-media" }],
+  "images": { "binding": "IMAGES" },
+  "durable_objects": { "bindings": [{ "name": "EVENTS", "class_name": "WorkspaceEvents", "script_name": "j-post-profile-events" }] },
+  "queues": {
+    "producers": [{ "binding": "PUBLISH_QUEUE", "queue": "profile-publish" }],
+    "consumers": [{ "queue": "profile-publish", "max_batch_size": 4, "max_batch_timeout": 1, "max_retries": 5, "retry_delay": 30 }]
+  }
+}

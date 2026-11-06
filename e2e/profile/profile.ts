@@ -22,7 +22,13 @@ const here = import.meta.dirname
 const state = resolve(here, "../.state-profile")
 const persist = join(state, "persist")
 const snapshot = join(state, "persist-prepared")
-const wrangler = join(state, "tools/node_modules/.bin/wrangler.exe")
+const wrangler = join(state, "tools/node_modules/.bin", process.platform === "win32" ? "wrangler.exe" : "wrangler")
+/**
+ * PROFILE_SPLIT=1 runs WorkspaceEvents in a Worker of its own (events/), so the
+ * Durable Object gets its own isolate as in production and the main Worker's
+ * profile holds only the caller's side of each call.
+ */
+const split = process.env.PROFILE_SPLIT === "1"
 const ORIGIN = "http://localhost:8890"
 const FAKE = "http://127.0.0.1:4411"
 const ACCOUNT = { email: "profile@example.com", name: "Profile", password: "correct horse battery staple" }
@@ -47,7 +53,7 @@ const writeDevVars = () => {
   const keyFile = join(state, ".master-key")
   if (!existsSync(keyFile)) writeFileSync(keyFile, randomBytes(32).toString("base64"))
   const vars = `J_POST_MASTER_KEY=${readFileSync(keyFile, "utf8").trim()}\n`
-  for (const dir of [here, join(here, "startup")]) writeFileSync(join(dir, ".dev.vars"), vars)
+  for (const dir of [here, join(here, "startup"), join(here, "events")]) writeFileSync(join(dir, ".dev.vars"), vars)
 }
 
 const spawnLogged = (name: string, cmd: Array<string>, env: Record<string, string>, cwd = here) => {
@@ -76,7 +82,7 @@ const startFake = async () => {
 const startWorker = async () => {
   writeDevVars()
   const proc = spawnLogged("wrangler", [
-    wrangler, "dev", "-c", "producer/wrangler.jsonc", "-c", "wrangler.jsonc",
+    wrangler, "dev", "-c", "producer/wrangler.jsonc", "-c", split ? "wrangler.split.jsonc" : "wrangler.jsonc", ...(split ? ["-c", "events/wrangler.jsonc"] : []),
     "--port", "8890", "--ip", "127.0.0.1", "--inspector-port", "9339", "--persist-to", persist,
   ], {})
   // The front door answers /__ping itself, so waiting does not invoke the main Worker.
@@ -85,10 +91,19 @@ const startWorker = async () => {
 }
 
 /** workerd serves every Worker as a target on a random inspector port; wrangler's own proxy shows only the front door. */
-const inspectorTarget = async () => {
+const workerdPorts = () => {
+  if (process.platform !== "win32") {
+    // lsof exits 1 when nothing listens yet.
+    const out = (() => { try { return execFileSync("lsof", ["-nP", "-a", "-c", "workerd", "-iTCP", "-sTCP:LISTEN", "-Fn"], { encoding: "utf8" }) } catch { return "" } })()
+    return [...new Set(out.split("\n").filter((l) => l.startsWith("n")).map((l) => l.slice(l.lastIndexOf(":") + 1)))]
+  }
   const script = `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'workerd.exe' -and $_.ExecutablePath -like '*.state-profile*' } | ForEach-Object { Get-NetTCPConnection -State Listen -OwningProcess $_.ProcessId -ErrorAction SilentlyContinue } | ForEach-Object { $_.LocalPort }`
+  return execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).split(/\s+/).filter(Boolean)
+}
+
+const inspectorTarget = async () => {
   return until("workerd inspector", async () => {
-    const ports = execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).split(/\s+/).filter(Boolean)
+    const ports = workerdPorts()
     for (const port of ports) {
       // Most listening ports are sockets of the Workers themselves, not the inspector.
       const targets = await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(2000) })
