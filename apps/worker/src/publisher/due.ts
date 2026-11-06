@@ -84,6 +84,8 @@ export const claimStatement = (token: string, now: number, scope: { readonly ids
  *   and its next_check_at moves to now so the next sweep waits another grace period.
  *
  * Their deadlines are what nextDeadlineStatement and deadlineOf read: change the three together.
+ * The lease sweeps repeat the publication_lease index's own predicate, which
+ * SQLite needs before it uses a partial index; without it they scan the table.
  */
 const sweepStatements = (now: number, workspaceId?: string) => {
   /** Binds the statement's own parameters, then the workspace as the next one when scoped. */
@@ -92,13 +94,13 @@ const sweepStatements = (now: number, workspaceId?: string) => {
   return [
     scoped(
       `UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, updated_at = ?1
-       WHERE state = 'claimed' AND lease_until < ?1 {scope} RETURNING ${RETURNED}`,
+       WHERE state IN ('claimed', 'publishing') AND state = 'claimed' AND lease_until < ?1 {scope} RETURNING ${RETURNED}`,
       now,
     ),
     scoped(
       `UPDATE publication SET state = 'unconfirmed', claim_token = NULL, lease_until = NULL, updated_at = ?1,
          error_message = 'The publisher stopped before recording a result.'
-       WHERE state = 'publishing' AND lease_until < ?1 {scope} RETURNING ${RETURNED}`,
+       WHERE state IN ('claimed', 'publishing') AND state = 'publishing' AND lease_until < ?1 {scope} RETURNING ${RETURNED}`,
       now,
     ),
     scoped(
