@@ -286,7 +286,7 @@ Alchemy keeps deployment state in `infra/alchemy/.alchemy/state`. It is gitignor
 
 Repeat 3.1 to 3.4 against `APP_URL`, connecting the channels again. Production has its own database, so Mastodon registers a new app for the production callback. Then check what only the deployed instance does:
 
-1. **The alarm publishes on its own.** Schedule a post 3 minutes ahead, close the tab, and confirm it publishes within a few seconds of its time (Workers Logs show the `WorkspaceEvents` alarm). Record the alarm's CPU time. Once this holds, switch the cron to `0 * * * *`.
+1. **The alarm publishes on its own.** Schedule a post 3 minutes ahead, close the tab, and confirm it publishes within a few seconds of its time (Workers Logs show the `WorkspaceEvents` alarm). Record the alarm's CPU time. The daily cron (04:17 UTC) should show one run a day in Workers Logs.
 2. **Live updates over `wss://`.** Keep the Queue page open while a post publishes and confirm it updates without a reload.
 3. **MCP against production.** Add it with `claude mcp add --transport http jpost <APP_URL>/mcp --header "Authorization: Bearer jp_..."`.
 
@@ -319,7 +319,7 @@ Commit fixes with clear messages, run `bun run typecheck` and `bun run e2e` befo
 | Mastodon idempotency replay returns the same id | | n/a | |
 | Queue updates live as each result lands | | | |
 | MCP: list, create, schedule, follow | | | |
-| Cron publishes with the tab closed | n/a | | |
+| The workspace alarm publishes with the tab closed | n/a | | |
 | Sign-in CPU time under 10 ms | n/a | | |
 | Queue CPU time and subrequests within limits | n/a | | |
 | Images binding works on the Free plan | n/a | | |

@@ -7,7 +7,7 @@ import { channelsByIds, type ChannelRow, limitsOf } from "./channels.ts"
 import { sha256Hex } from "./crypto.ts"
 import { all, batch, first, stmt } from "./db.ts"
 import { env } from "./env.ts"
-import { announce, announceRemoved } from "./events.ts"
+import { announce, announceRemoved, armBefore } from "./events.ts"
 import { describeAsset, factsOf, findAssets, snapshotMedia } from "./media.ts"
 import { claim } from "./publisher/cron.ts"
 import { MAX_BATCH, PUBLICATION_SELECT, requestDeletions, toPublication, type PublicationRow, type Snapshot } from "./publications.ts"
@@ -125,7 +125,11 @@ const mutationKey = (content: PostContent, expectedRevision?: number) =>
 
 const conflict = () => new Conflict({ message: "The post changed or this request cannot be replayed. Reload it before editing." })
 
-export const createPost = (workspaceId: string, content: typeof CreatePostInput.Type) =>
+/**
+ * `armedAt`: the alarm time a caller already armed for this workspace (bulk
+ * create arms once for all its posts), so a post due no earlier skips its own.
+ */
+export const createPost = (workspaceId: string, content: typeof CreatePostInput.Type, armedAt?: number) =>
   Effect.gen(function* () {
     if (content.id !== undefined && !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(content.id)) {
       return yield* new Invalid({ message: "Post id must be a canonical uppercase ULID." })
@@ -146,6 +150,7 @@ export const createPost = (workspaceId: string, content: typeof CreatePostInput.
       ? yield* planPublications({ workspaceId, postId: id, revision: 1, content, media,
           targets: yield* loadTargets(workspaceId, [...new Set(content.schedule.channelIds)]), dueAt, token })
       : { ids: [], statements: [] }
+    if (content.schedule && !(armedAt !== undefined && armedAt <= dueAt)) yield* armBefore(workspaceId, dueAt)
     yield* batch([
       stmt(`INSERT INTO post (id, workspace_id, body, media_json, revision, created_at, updated_at, mutation_key, mutation_token)
             VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5, ?6, ?7) ON CONFLICT (id) DO NOTHING`,
@@ -236,6 +241,7 @@ export const schedulePost = (workspaceId: string, postId: string, channelIds: Re
     const due = Math.max(dueAt ?? now, now)
     const media = yield* checkMedia(workspaceId, post.media)
     const { ids, statements } = yield* planPublications({ workspaceId, postId, revision: post.revision, content: post, media, targets, dueAt: due })
+    yield* armBefore(workspaceId, due)
     yield* batch([
       // Scheduling again means the owner no longer wants a pending "delete everywhere".
       stmt("UPDATE post SET mutation_key = NULL, delete_requested_at = NULL WHERE id = ?1 AND workspace_id = ?2", postId, workspaceId),
@@ -273,6 +279,7 @@ export const updatePost = (workspaceId: string, postId: string, content: typeof 
     const plans = yield* Effect.forEach(byDue, ([dueAt, pubs]) =>
       Effect.flatMap(loadTargets(workspaceId, pubs.map((p) => p.channelId)), (targets) => planPublications({ workspaceId, postId, revision, content, media, targets, dueAt, token })),
     )
+    if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))
     yield* batch([
       stmt(`UPDATE post SET body = ?1, media_json = ?2, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL
             WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9
@@ -444,8 +451,13 @@ export const MAX_BULK = 20
 export const createPosts = (workspaceId: string, items: ReadonlyArray<typeof CreatePostInput.Type>) =>
   Effect.gen(function* () {
     if (items.length === 0 || items.length > MAX_BULK) return yield* new Invalid({ message: `Send between 1 and ${MAX_BULK} posts per request.` })
+    // One alarm for the earliest due time covers every post in the batch.
+    const now = Date.now()
+    const dues = items.flatMap((item) => (item.schedule ? [Math.max(item.schedule.dueAt ?? now, now)] : []))
+    const armedAt = dues.length > 0 ? Math.min(...dues) : undefined
+    if (armedAt !== undefined) yield* armBefore(workspaceId, armedAt)
     const results = yield* Effect.forEach(items, (item, index) =>
-      Effect.result(createPost(workspaceId, item)).pipe(
+      Effect.result(createPost(workspaceId, item, armedAt)).pipe(
         Effect.map((r) =>
           r._tag === "Success"
             ? { index, post: r.success }

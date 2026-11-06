@@ -21,7 +21,7 @@ import { checkChannel, getChannel, listChannels, registry, toChannel, upsertChan
 import { decrypt, encrypt, randomToken, sha256Hex } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
-import { announce } from "./events.ts"
+import { announce, armBefore } from "./events.ts"
 import { mailEnabled } from "./mail.ts"
 import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, type UploadProblem } from "./media.ts"
 import { cancelPost, createPost, createPosts, deletePost, deletePosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
@@ -341,6 +341,8 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
         const { workspaceId } = yield* CurrentWorkspace
         const now = Date.now()
         const where = "WHERE id = ?1 AND workspace_id = ?2 AND state = 'unconfirmed'"
+        // A retry is due now: arm first, so a request cut off before its claim still publishes.
+        if ("retry" in payload) yield* armBefore(workspaceId, now)
         const changed =
           "url" in payload
             ? yield* run(`UPDATE publication SET state = 'published', external_url = ?3, error_code = NULL, error_message = NULL, updated_at = ?4 ${where}`, params.id, workspaceId, payload.url, now)

@@ -6,8 +6,8 @@ import { catchUp, CHECK_GRACE_MS, claimStatement, DELETION_GRACE_MS, send } from
 import type { Message } from "./messages.ts"
 
 const HOUR = 60 * 60 * 1000
-/** Workspaces whose next deadline is this close get their alarm armed by the cron; longer than the cron interval. */
-const REARM_HORIZON_MS = 2 * HOUR
+/** Most workspaces one maintenance run re-arms: each is a Durable Object call, and a Free invocation may make 1,000. */
+const REARM_LIMIT = 500
 
 /**
  * Claims due publications and queues one message each. `ids` limits the
@@ -23,21 +23,22 @@ export const claim = (now: number, ids?: ReadonlyArray<string>) =>
   })
 
 /**
- * Arms the alarm of every workspace with a deadline before the next cron run,
- * so a wake-up lost after a commit (a failed announce, an isolate killed
- * between the two) costs at most one cron interval.
+ * Arms the alarm of every workspace with a deadline. Deadlines are armed
+ * before they are committed, so this is a last resort, and it arms posts
+ * scheduled before the alarms existed after the first deploy that has them.
  */
-const rearm = (now: number) =>
+const rearm = () =>
   Effect.gen(function* () {
     const rows = yield* all<{ workspace_id: string; at: number }>(
       `SELECT workspace_id, MIN(t) AS at FROM (
-         SELECT workspace_id, due_at AS t FROM publication WHERE state = 'scheduled' AND due_at < ?1
+         SELECT workspace_id, due_at AS t FROM publication WHERE state = 'scheduled'
          UNION ALL SELECT workspace_id, lease_until FROM publication WHERE state IN ('claimed', 'publishing')
-         UNION ALL SELECT workspace_id, next_check_at + ?2 FROM publication WHERE state = 'processing'
-         UNION ALL SELECT workspace_id, deletion_requested_at + ?3 FROM publication WHERE deletion = 'pending')
-       GROUP BY workspace_id`,
-      now + REARM_HORIZON_MS, CHECK_GRACE_MS, DELETION_GRACE_MS,
+         UNION ALL SELECT workspace_id, next_check_at + ?1 FROM publication WHERE state = 'processing'
+         UNION ALL SELECT workspace_id, deletion_requested_at + ?2 FROM publication WHERE deletion = 'pending')
+       GROUP BY workspace_id ORDER BY at LIMIT ${REARM_LIMIT}`,
+      CHECK_GRACE_MS, DELETION_GRACE_MS,
     )
+    if (rows.length === REARM_LIMIT) console.warn(`re-armed only the ${REARM_LIMIT} workspaces with the earliest deadlines`)
     yield* Effect.forEach(rows, (r) => arm(r.workspace_id, r.at), { concurrency: 10, discard: true })
   })
 
@@ -46,15 +47,17 @@ const maintenance = (now: number) =>
     yield* run("DELETE FROM oauth_state WHERE expires_at < ?1", now)
     const expiring = yield* all<{ id: string }>(
       "SELECT id FROM channel WHERE status = 'active' AND access_expires_at IS NOT NULL AND access_expires_at < ?1",
-      now + 75 * 60 * 1000,
+      // Runs daily: refresh whatever would expire before the next run.
+      now + 25 * HOUR,
     )
     const stale = yield* all<{ id: string }>(
       "SELECT id FROM channel WHERE status = 'active' AND (last_checked_at IS NULL OR last_checked_at < ?1)",
-      now - 24 * HOUR,
+      // A little under a day, so a channel checked by yesterday's run is checked again today.
+      now - 23 * HOUR,
     )
     const open = yield* all<{ id: string; channel_id: string }>(
       `SELECT p.id, p.channel_id FROM publication p JOIN channel c ON c.id = p.channel_id AND c.status = 'active'
-       WHERE p.state = 'unconfirmed' ORDER BY p.updated_at LIMIT 25`,
+       WHERE p.state = 'unconfirmed' ORDER BY p.updated_at LIMIT 100`,
     )
     yield* send([
       ...expiring.map((r): Message => ({ kind: "refresh", channelId: r.id })),
@@ -64,15 +67,15 @@ const maintenance = (now: number) =>
   })
 
 /**
- * The Cron Trigger: the backstop behind the workspace alarms. It sweeps and
- * claims for every workspace, re-arms their alarms, and runs maintenance on
- * the hour. `now` is the trigger's scheduled time, which e2e runs set to
- * travel in time.
+ * A scheduled run. `now` is its scheduled time, which e2e runs set to travel
+ * in time; those runs only catch up. The daily Cron Trigger also re-arms
+ * every workspace and does maintenance.
  */
-export const tick = (now: number) =>
+export const tick = (now: number, { maintain }: { readonly maintain: boolean }) =>
   Effect.gen(function* () {
     const { changed } = yield* catchUp(now)
     yield* announce(changed.map((r) => r.id))
-    yield* rearm(now)
-    if (new Date(now).getUTCMinutes() === 0) yield* maintenance(now)
+    if (!maintain) return
+    yield* rearm()
+    yield* maintenance(now)
   })

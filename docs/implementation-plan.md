@@ -44,7 +44,7 @@ These came from the questions asked before planning. They are fixed for v1 unles
 | Sign-in | Better Auth with browser-derived password keys, passkeys, GitHub, and Google. |
 | Database | Cloudflare D1 for everything, including auth tables and the publish queue state. |
 | Hosting | Local through `alchemy dev`, and Cloudflare Workers on `workers.dev` on the Free plan. No custom domain yet. |
-| Publisher | Worker-native. A Durable Object alarm per workspace claims due rows in D1 at their time (a Cron Trigger is the backstop) and sends them to a Cloudflare Queue. The queue consumer publishes channels concurrently, and each publication settles on its own. |
+| Publisher | Worker-native. A Durable Object alarm per workspace claims due rows in D1 at their time (a daily Cron Trigger does maintenance) and sends them to a Cloudflare Queue. The queue consumer publishes channels concurrently, and each publication settles on its own. |
 | Live updates | A Durable Object per workspace pushes each publication change to open browser tabs over a hibernating WebSocket. |
 | Media | Text, images and video. All processing (resize, crop, trim, compress) runs in the browser; Mediabunny for video. |
 | Networks, in order | Bluesky, Mastodon, Threads, Instagram, X. |
@@ -157,7 +157,7 @@ Static assets are configured with `not_found_handling: "single-page-application"
 | Queue | `PUBLISH_QUEUE` | Publish, check, reconcile, refresh and health jobs |
 | Durable Object | `EVENTS` | `WorkspaceEvents`, one per workspace: browser WebSockets for live updates |
 | Images | `IMAGES` | Reading dimensions and resizing AI description inputs |
-| Cron Trigger | none | `* * * * *` |
+| Cron Trigger | none | `17 4 * * *` (daily maintenance; publishing runs on Durable Object alarms) |
 
 v1 targets the Workers Free plan. Its limit is 10 ms of CPU per invocation; time spent waiting on the network, D1, R2 or the Images binding does not count. Better Auth's scrypt took 112–121 ms of CPU on the first deploy. Password sign-in now runs PBKDF2 in the browser and only a keyed HMAC in the Worker. Passkeys avoid password hashing. Both remove the slow server hash. In production, password sign-in then measured 34 ms of CPU on a fresh isolate and 14 ms warm; a refused raw password, which hashes nothing, took 8 ms, so most of what remains is Better Auth's own request handling.
 
@@ -312,7 +312,7 @@ A post holds content. A publication is one post revision going to one channel at
 | State | Meaning | Next states |
 |---|---|---|
 | `scheduled` | Waiting for `due_at` | `claimed`, `cancelled` |
-| `claimed` | The cron run took it and sent a queue message | `publishing`, `scheduled` (lease expired before any attempt) |
+| `claimed` | The workspace alarm (or a post-now request) took it and sent a queue message | `publishing`, `scheduled` (lease expired before any attempt) |
 | `publishing` | An attempt row exists and the provider call may have happened | `published`, `failed`, `scheduled` (retryable), `processing`, `unconfirmed` |
 | `processing` | The network accepted the work and finishes it later; a check is queued | `publishing` (a check takes it), `failed` (processing error or gave up on media), `unconfirmed` (gave up after the network committed the post) |
 | `published` | The provider confirmed; `external_id` and `external_url` are set | none |
@@ -324,7 +324,7 @@ Every SQL update that changes `state` checks the current state, and the claim to
 
 ### Publishing flow
 
-Each workspace's Durable Object alarm runs at the earliest deadline in D1 (a due post, a lease end, an overdue check, a stalled deletion), sweeps and claims for that workspace, and arms the next one; every change that creates a deadline arms it through the live-events RPC it already makes (`apps/worker/src/publisher/due.ts`, `events.ts`). The cron handler is the backstop: it does the same for every workspace with `controller.scheduledTime` as its clock, re-arms the alarms of workspaces with a deadline in the next two hours, and runs maintenance on the hour.
+Each workspace's Durable Object alarm runs at the earliest deadline in D1 (a due post, a lease end, an overdue check, a stalled deletion), sweeps and claims for that workspace, and arms the next one (`apps/worker/src/publisher/due.ts`, `events.ts`). A request that creates a deadline arms the alarm before it commits (`armBefore`), so a commit is never left without its wake-up, and a failing alarm tries again a minute later instead of giving up; the publisher's own transitions arm through the live-events RPC they already make, covered meanwhile by the alarm already set at the claim's lease. Nothing polls. The daily cron (`MAINTENANCE_CRON`) refreshes tokens, checks channels, reconciles posts that need review, and re-arms every workspace as a last resort; e2e runs fire the same catch-up without maintenance at a chosen `scheduledTime`.
 
 1. Claim. One statement takes up to 25 due rows:
    ```sql
@@ -334,7 +334,7 @@ Each workspace's Durable Object alarm runs at the earliest deadline in D1 (a due
                 ORDER BY due_at LIMIT 25)
    RETURNING id, claim_token;
    ```
-   It selects `due_at <= now`, not "due this minute", so a skipped cron minute only delays posts by one run.
+   It selects `due_at <= now`, not "due this minute", so a late alarm still claims everything that came due.
 2. Enqueue. `env.PUBLISH_QUEUE.sendBatch` with one `{ kind: "publish", publicationId, claimToken }` message per row, awaited inside the handler. If the send fails, the rows stay `claimed` and step 3 releases them after the lease ends.
 3. Sweep. Rows in `claimed` with an expired lease go back to `scheduled`. No attempt started for them, so this is safe. Rows in `publishing` with an expired lease move to `unconfirmed` and get a `reconcile` message, because their provider call may have happened.
 4. Maintenance, at minute 0 of each hour only. Send `refresh` messages for channels whose tokens expire within 7 days, and `health` messages for channels not checked in 24 hours.
@@ -360,7 +360,7 @@ For a `publish` message:
    - Ambiguous (timeout, dropped connection, 5xx): `unconfirmed`, then reconcile at once.
 6. Reconcile. Found means `published`. Proven absent means back to `scheduled` for a new attempt. Unknown means it stays `unconfirmed` and the UI shows it under "Needs review", where the owner can paste the live URL, retry anyway, or cancel. J-Post never retries automatically out of `unconfirmed`.
 
-A `check` message is fenced on `check_count`, so a duplicate does nothing. It moves the row from `processing` to `publishing` under a lease before calling the adapter's `resume`, because resume may make the final, non-idempotent publish call; a crash then goes through the usual lease sweep and reconciliation. Past `give_up_at` the publication fails (media phase) or becomes unconfirmed (post phase). The cron sweep re-sends checks that are more than a minute overdue, which covers lost messages and waits longer than the 15-minute queue delay J-Post uses.
+A `check` message is fenced on `check_count`, so a duplicate does nothing. It moves the row from `processing` to `publishing` under a lease before calling the adapter's `resume`, because resume may make the final, non-idempotent publish call; a crash then goes through the usual lease sweep and reconciliation. Past `give_up_at` the publication fails (media phase) or becomes unconfirmed (post phase). The workspace alarm's sweep re-sends checks that are more than a minute overdue, which covers lost messages and waits longer than the 15-minute queue delay J-Post uses.
 
 Backoff for retryable errors is `min(30 s × 2^(attempt − 1), 30 min)`, with ±20% jitter, or the provider's reset time when it sends one. The wait is stored in `due_at` or `next_check_at`, never slept inside an invocation.
 
@@ -484,7 +484,7 @@ Create and update accept `schedule: { channelIds: [string, ...string[]], dueAt?:
 Validation resolves media alt text and checks variants, targets and network limits before the write.
 The post, its variants and its new revision's publications commit in one D1 batch.
 A 422 leaves all of those rows unchanged. Due-now work is claimed after commit;
-the minute cron recovers it if the client disconnects before the claim.
+the workspace alarm, armed before the commit, recovers it if the client disconnects before the claim.
 
 Create accepts a client-generated, canonical uppercase ULID in `id`. Invalid ids return 422.
 Reusing an id in the same workspace returns the current post with 200 and no new rows

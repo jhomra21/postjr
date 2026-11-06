@@ -53,6 +53,7 @@ export const receiptsFor = (handles: ReadonlyArray<string>): Array<Receipt> => {
     .filter((r) => wanted.has(r.handle))
 }
 
+/** Fires a catch-up run (sweep and claim, no maintenance) as if the clock read `time`. */
 export const tick = async (request: APIRequestContext, time: number) =>
   expect((await request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent("* * * * *")}&time=${time}`)).ok()).toBe(true)
 
@@ -95,7 +96,7 @@ export const untilState = async (request: APIRequestContext, id: string, states:
   return publication(request, id)
 }
 
-/** Far enough ahead that the automatic every-minute cron never claims it first. */
+/** Far enough ahead that the workspace alarm, which runs on the real clock, never claims it during a test. */
 export const later = (minutes = 120) => Date.now() + minutes * MINUTE
 
 export const attachReceipts = async (handle: string) => {

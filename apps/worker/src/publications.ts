@@ -3,7 +3,8 @@ import type { DeletionState } from "@j-post/domain/publication"
 import { Array as Arr, Effect } from "effect"
 import { all, first } from "./db.ts"
 import { env } from "./env.ts"
-import { announce } from "./events.ts"
+import { announce, armBefore } from "./events.ts"
+import { DELETION_GRACE_MS } from "./publisher/due.ts"
 import type { SnapshotImage, SnapshotVideo } from "./media.ts"
 
 export interface PublicationRow {
@@ -106,6 +107,8 @@ export const requestDeletions = (workspaceId: string, publicationIds: ReadonlyAr
   Effect.gen(function* () {
     if (publicationIds.length === 0) return new Set<string>()
     const now = Date.now()
+    // A deletion whose message is lost fails after the grace period; arm that wake-up before committing.
+    yield* armBefore(workspaceId, now + DELETION_GRACE_MS)
     const rows = yield* all<{ id: string; channel_id: string }>(
       `UPDATE publication SET deletion = 'pending', deletion_requested_at = ?3, error_code = NULL, error_message = NULL, updated_at = ?3
        WHERE id IN (SELECT value FROM json_each(?2)) AND workspace_id = ?1 AND ${DELETABLE}

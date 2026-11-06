@@ -1,6 +1,6 @@
 # Self-hosting J-Post on Cloudflare
 
-This guide deploys J-Post into your own Cloudflare account. Everything runs on the Workers Free plan: one Worker (web app, API, MCP server, queue consumer), a D1 database, an R2 bucket, a queue, a Durable Object per workspace (live updates and the publish alarm), the Images binding, Workers AI for alt text, and one Cron Trigger as a backstop.
+This guide deploys J-Post into your own Cloudflare account. Everything runs on the Workers Free plan: one Worker (web app, API, MCP server, queue consumer), a D1 database, an R2 bucket, a queue, a Durable Object per workspace (live updates and the publish alarm), the Images binding, Workers AI for alt text, and one daily Cron Trigger for maintenance.
 
 You need a Cloudflare account, Bun 1.4, and Node 22.12 or newer if you want to run the tests.
 
@@ -92,7 +92,7 @@ Deploy again. `GET <APP_URL>/v1/health` then reports `"mail": true`, and the sig
 
 ## 7. After deploying
 
-- **Scheduling.** Each workspace's alarm publishes posts at their time. The cron is a backstop and runs every minute by default. Once Workers Logs show alarms claiming posts on time, change `crons` in `infra/alchemy/alchemy.run.ts` to `["0 * * * *"]` and deploy: 24 runs a day instead of 1,440, and a lost alarm then costs at most an hour.
+- **Scheduling.** Each workspace's alarm publishes posts at their time; nothing polls. The one cron runs once a day (04:17 UTC) to refresh channel tokens, check channels, and re-arm every workspace as a last resort.
 - **Backups.** `bun run backup` exports the database to `~/j-post-backups` (it needs `bunx wrangler login` once). D1 also keeps 7 days of point-in-time history on the Free plan; the README shows how to restore. Uploaded media lives in R2 and is not in the export.
 - **Updating.** `git pull`, `bun install`, then `bun run deploy`. Alchemy applies new database migrations as part of the deploy. To preview what a deploy changes, run `bun run --cwd infra/alchemy alchemy plan --no-input --env-file ../../.env.prod --stage prod alchemy.run.ts`; on an existing instance it should show only updates.
 - **Limits.** The Free plan gives each invocation 10 ms of CPU. J-Post keeps its work inside that, and Workers Logs report any invocation that runs out (`exceededCpu`). Workers Paid ($5 a month) raises it to 30 s.

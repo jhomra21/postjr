@@ -30,3 +30,11 @@ export const backoffMs = (attempt: number, random: number): number => {
   const base = Math.min(30_000 * 2 ** Math.max(0, attempt - 1), 30 * 60_000)
   return Math.round(base * (0.8 + 0.4 * random))
 }
+
+/**
+ * The one Cron Trigger: daily maintenance (token refresh, channel health,
+ * reconciling posts that need review, expired OAuth states), plus re-arming
+ * every workspace alarm as a last resort. Publishing itself runs on the
+ * workspace alarms, never on this.
+ */
+export const MAINTENANCE_CRON = "17 4 * * *"

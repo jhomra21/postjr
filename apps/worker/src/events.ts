@@ -10,6 +10,9 @@ export type WorkspaceEvent =
   | { readonly type: "publication"; readonly publicationId: string; readonly postId: string; readonly state: Publication["state"]; readonly at: number }
   | { readonly type: "post-removed"; readonly postId: string; readonly at: number }
 
+/** How long a failed alarm waits before it tries again. */
+const ALARM_RETRY_MS = 60_000
+
 /** Longest an events socket lives before it must reconnect and pass the auth check again. */
 const MAX_SOCKET_AGE_MS = 60 * 60 * 1000
 
@@ -52,14 +55,20 @@ export class WorkspaceEvents extends DurableObject {
 
   /**
    * Claims and recovers what is due in this workspace, tells its tabs, and
-   * arms the next deadline. A throw is retried by the runtime (6 times from
-   * 2 s); after that the cron's sweep covers it.
+   * arms the next deadline. It never gives up: if the work fails (D1 down, a
+   * queue error), it tries again a minute later instead of letting the
+   * runtime's six retries run out, so a due post is never left without a wake-up.
    */
   override async alarm(): Promise<void> {
     const workspaceId = this.ctx.id.name
     if (!workspaceId) return console.error("workspace alarm without a name")
-    const { changed, next } = await Effect.runPromise(catchUp(Date.now(), workspaceId))
-    await this.notify(changed.map(toEvent), next === null ? undefined : Math.max(next, Date.now() + MIN_GAP_MS))
+    try {
+      const { changed, next } = await Effect.runPromise(catchUp(Date.now(), workspaceId))
+      await this.notify(changed.map(toEvent), next === null ? undefined : Math.max(next, Date.now() + MIN_GAP_MS))
+    } catch (error) {
+      console.error("workspace alarm failed; trying again in a minute", error)
+      await this.#wakeBy(Date.now() + ALARM_RETRY_MS)
+    }
   }
 
   /** Moves the alarm earlier, never later: a later deadline means an earlier one still waits. */
@@ -90,7 +99,8 @@ export class WorkspaceEvents extends DurableObject {
 /**
  * Sends events to one workspace's open tabs and arms its alarm. It never
  * fails its caller: a lost event costs one stale view until the next
- * reconnect, and a lost wake-up at most one cron interval, never wrong state.
+ * reconnect. Deadlines are armed before their commit (armBefore), so a lost
+ * wake-up here only delays work until the workspace's next alarm.
  */
 const notify = (workspaceId: string, events: ReadonlyArray<WorkspaceEvent>, wakeAt?: number) =>
   Effect.tryPromise(() => env.EVENTS.getByName(workspaceId).notify(events, wakeAt)).pipe(
@@ -118,8 +128,17 @@ export const announce = (publicationIds: ReadonlyArray<string>) =>
         )
       }).pipe(Effect.catchCause((cause) => Effect.sync(() => console.warn("announce failed", cause))))
 
-/** Arms a workspace's alarm without telling its tabs anything. */
+/** Arms a workspace's alarm without telling its tabs anything; a failure is only logged. */
 export const arm = (workspaceId: string, at: number) => notify(workspaceId, [], at)
+
+/**
+ * Arms a workspace's alarm before a commit that creates a deadline, and fails
+ * (500, so the client retries) if it cannot. Arming first means a commit is
+ * never left without its wake-up; if the commit then fails, the alarm finds
+ * nothing to do. The announce after the commit only tells open tabs.
+ */
+export const armBefore = (workspaceId: string, at: number) =>
+  Effect.tryPromise(() => env.EVENTS.getByName(workspaceId).notify([], at)).pipe(Effect.timeout("2 seconds"), Effect.orDie)
 
 /** Tells open tabs that these posts were deleted. Their rows are gone, so the caller names them. */
 export const announceRemoved = (workspaceId: string, postIds: ReadonlyArray<string>) =>
