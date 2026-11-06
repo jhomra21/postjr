@@ -40,7 +40,8 @@ J-Post schedules a post once and publishes it to each social account the user co
 2. To enable cloud deploys, propose the plan under "Proposal" below to the owner first. Do not guess the secret values or generate new ones for production.
 3. Local commands work on Linux as documented. `bun run dev` and `bun run e2e` need no Cloudflare login. Install browsers with `bunx --cwd e2e playwright install chromium` (add `--with-deps` on a fresh Linux image).
 4. Never print or commit secrets. `.env` and `.env.prod` are gitignored. Never rewrite `.env.prod` from a tool's view of it: file reads can mask secret values with `*`, and writing that view back destroys them. Edit it with a script that reads and writes the file itself.
-5. Post to the owner's real accounts only when a check needs it, and delete those posts afterwards. "Browsers and production checks" below has the rules for the owner's browser.
+5. **Effect is required.** Write every API and backend service with Effect (AGENTS.md). Do not replace it to save CPU: an earlier test rewrite of the queue path in plain async measured 17.3 → 9.3 ms cold for a text post, and the owner rejected that trade. Cut CPU inside Effect instead (less work per message, renditions after upload, smaller batches).
+6. Post to the owner's real accounts only when a check needs it, and delete those posts afterwards. "Browsers and production checks" below has the rules for the owner's browser.
 
 ## Open work
 
@@ -67,8 +68,7 @@ The cloud agent owns all of this except the short list under "Only the owner". I
 1. **Deploys,** until cloud deploys are set up: the deploy state and the production secrets exist only on the owner's Windows machine. This includes adding any new secret to `.env.prod`.
 2. **Meta and X developer apps and accounts** for Threads, Instagram and X: the Threads use case and Instagram API with Instagram Login, tester roles on the owner's professional accounts, the production callback URLs; an app at console.x.com with OAuth 2.0 user authentication, the production callback, and prepaid credits (about 1.5 cents a post, 20 cents with a URL).
 3. **Anything that costs money:** Workers Paid (raises the CPU limit to 30 s), a domain for sending email, a paid mail plan.
-4. **Replacing Effect on the queue path.** It measured 17.3 → 9.3 ms cold for a text post, but AGENTS.md requires Effect, and it rewrites the timeout, lease and record logic. Not recommended; the owner decides.
-5. **Checks on the owner's iPhone.** Ask when a change touches phone behavior (media processing, background handling, Safari).
+4. **Checks on the owner's iPhone.** Ask when a change touches phone behavior (media processing, background handling, Safari).
 
 ## Browsers and production checks
 
