@@ -9,7 +9,7 @@ export interface Config {
 }
 
 /** $JPOST_CONFIG, else $XDG_CONFIG_HOME/j-post/config.json (~/.config when unset), or %APPDATA%\j-post\config.json on Windows. */
-export const configPath = () => {
+const configPath = () => {
   if (process.env.JPOST_CONFIG) return process.env.JPOST_CONFIG
   if (process.platform === "win32" && process.env.APPDATA) return join(process.env.APPDATA, "j-post", "config.json")
   return join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "j-post", "config.json")

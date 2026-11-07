@@ -130,7 +130,7 @@ const mutationKey = (content: PostContent, expectedRevision?: number) =>
   })))
 
 /** A schedule's time in UTC milliseconds (undefined: now), or Invalid when it names both `dueAt` and `at` or `at` is not a time. */
-export const scheduleDueAt = (schedule: typeof ScheduleInput.Type) => {
+const scheduleDueAt = (schedule: typeof ScheduleInput.Type) => {
   const due = dueAtOf(schedule)
   return typeof due === "object" ? Effect.fail(new Invalid({ message: due.problem })) : Effect.succeed(due)
 }

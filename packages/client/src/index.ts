@@ -5,7 +5,6 @@ import { type HttpApi, HttpApiClient } from "effect/http-api"
 import { describe, download, upload } from "./media.ts"
 
 export { type Problem, toProblem } from "./errors.ts"
-export type { UploadFacts } from "./media.ts"
 
 /**
  * The J-Post client: every call is derived from the API contract in

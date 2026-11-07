@@ -19,7 +19,7 @@ await auth.$context
  */
 await auth.api.getSession({ headers: new Headers() })
 
-export interface Caller {
+interface Caller {
   readonly workspaceId: string
   readonly userId: string
   readonly credential: { readonly kind: "key" | "session"; readonly id: string }

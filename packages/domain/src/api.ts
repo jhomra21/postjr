@@ -176,8 +176,8 @@ const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3
 
 /**
  * The time a schedule names, in UTC milliseconds: `dueAt`, or `at` read as an
- * ISO 8601 time. Neither means now (undefined). Every client and the server
- * read a schedule through this; the server answers a problem as Invalid.
+ * ISO 8601 time. Neither means now (undefined). The server reads every
+ * schedule through this and answers a problem as Invalid.
  * `at` must be exact: Date.parse alone also takes "tomorrow 9" (a time in
  * 2001, which the server would move up to now) and rolls 30 February over.
  */
@@ -575,4 +575,3 @@ export class Api extends HttpApi.make("j-post")
 export type Me = typeof Me.Type
 export type Media = typeof Media.Type
 export type ApiKey = typeof ApiKey.Type
-export type PublicationDetail = typeof PublicationDetail.Type

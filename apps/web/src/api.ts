@@ -1,5 +1,5 @@
 import { type Client, makeClient, toProblem } from "@j-post/client"
-import type { ApiKey, Channel, CreatePostInput, DeleteFromNetworksInput, Health as HealthSchema, Me, Media, OAuthNetwork, Post, PostInput as PostSchema, Publication, UpdatePostInput } from "@j-post/domain/api"
+import type { ApiKey, Channel, CreatePostInput, DeleteFromNetworksInput, Health as HealthSchema, Me, Media, OAuthNetwork, Post, Publication, UpdatePostInput } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
 import { Effect } from "effect"
 import { FetchHttpClient } from "effect/http"
@@ -48,7 +48,7 @@ const run = async <A, E>(call: (client: Client) => Effect.Effect<A, E>, keepaliv
 /** A save is sent with keepalive when its body fits the browser's limit. */
 const fitsKeepalive = (payload: unknown) => new TextEncoder().encode(JSON.stringify(payload)).byteLength < 60_000
 
-export type Health = typeof HealthSchema.Type
+type Health = typeof HealthSchema.Type
 
 /** Display size after rotation, and duration: the API stores video without decoding it. */
 export interface VideoFacts {
@@ -56,8 +56,6 @@ export interface VideoFacts {
   readonly height: number
   readonly durationMs: number
 }
-
-export type PostInput = typeof PostSchema.Type
 
 export const getHealth = query((): Promise<Health> => run((c) => c.system.health()), "health")
 export const getMe = query((): Promise<Me> => run((c) => c.account.me()), "me")
@@ -114,7 +112,7 @@ export const api = {
   },
   upload: (file: Blob, video?: VideoFacts) =>
     run((c) => c.media.upload(file, { contentType: file.type || "application/octet-stream", ...video })),
-  describe: (id: string, frame?: Blob, language = navigator.language) => run((c) => c.media.describe(id, { frame, language })),
+  describe: (id: string, frame: Blob | undefined, language: string) => run((c) => c.media.describe(id, { frame, language })),
   connectFake: (handle: string) => mutate(["channels"], () => run((c) => c.channels.connectFake({ payload: { handle } }))),
   connectBluesky: (identifier: string, appPassword: string, service?: string, channelId?: string) =>
     mutate(["channels"], () => run((c) => c.channels.connectBluesky({ payload: { identifier, appPassword, service: service || undefined, channelId } }))),

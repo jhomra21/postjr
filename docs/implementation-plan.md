@@ -49,7 +49,7 @@ These came from the questions asked before planning. They are fixed for v1 unles
 | Media | Text, images and video. All processing (resize, crop, trim, compress) runs in the browser; Mediabunny for video. |
 | Networks, in order | Bluesky, Mastodon, Threads, Instagram, TikTok, X. |
 | Skipped networks | LinkedIn, YouTube. Reasons are under "Out of scope". |
-| Agent access | REST API with API keys, plus an MCP server over the same domain code. |
+| Agent access | REST API with API keys; the web app, the CLI and the MCP server are clients of that one API (`docs/one-api-many-clients.md`). |
 | Stack | Solid 2 RC, Effect 4, Alchemy 2 beta, all pinned exactly. |
 | UI bar | Clean and usable. Tailwind and native HTML elements, no component library. |
 | Builder | Claude Code sessions, one milestone or less per session. |
@@ -66,24 +66,27 @@ The docs in this PR first described PostgreSQL, a long-lived container publisher
 - There is no Alchemy 1.x. The pre-2.0 line is 0.94.0, which stopped receiving releases in August 2026. Pinning the 2.0 beta exactly is the hedge, not a fallback to an older line.
 - The Worker is a plain module (`fetch`, `scheduled`, `queue`) with bindings declared in the Alchemy stack. Alchemy's Effect-native Worker form would tie application code to Alchemy's beta runtime, so only `infra/alchemy` imports Alchemy.
 - The MCP server uses Cloudflare's official stateless handler (`createMcpHandler` from `agents/mcp/server`) over the MCP SDK v2. Under workerd the SDK validates with a JSON Schema validator that generates no code, so it runs on Workers without a Durable Object.
-- The web app calls the API through a small typed `fetch` wrapper that uses the domain package's types. Deriving a client from the HttpApi would put the Effect runtime in the browser bundle for little gain.
+- Web, CLI and MCP call the API through `@j-post/client`, which derives each call from the HttpApi contract. That puts the Effect runtime in the browser bundle; the owner accepted the cost (about +67 kB gzip on the main chunk, `docs/one-api-many-clients.md`, step 6).
 - Channels publish concurrently. A lease row in D1 per channel keeps one channel's provider calls and single-use token refreshes from overlapping across invocations. A Durable Object per channel is the upgrade if lease contention ever shows up.
 
 ## Repository layout
 
 ```
 apps/
+  cli/                 Bun CLI over @j-post/client
   web/                 Solid 2 SPA, built by Vite into apps/web/dist
   worker/              The one Cloudflare Worker: HTTP, cron, queue consumer
     src/
       index.ts         Worker entry: fetch, scheduled, queue
-      http/            Effect HttpApi handlers for /v1, Better Auth mount, MCP route
+      http.ts          Effect HttpApi handlers for /v1
+      mcp.ts           MCP tools, each calling one /v1 endpoint through @j-post/client
       publisher/       claim, consume, sweep, reconcile, refresh
       db/              D1 service and query functions
       media/           R2 storage, upload checks, presigned URLs
       crypto/          credential encryption
     migrations/        Numbered .sql files, applied by Alchemy and by the e2e setup
 packages/
+  client/              Typed client derived from the HttpApi, shared by web, CLI and MCP
   domain/              Pure code shared by web and worker
     src/
       api.ts           HttpApi definition (groups, endpoints, schemas, errors)
@@ -91,6 +94,7 @@ packages/
       networks.ts      Capability table per network
       publication.ts   Publication state machine as pure functions
       errors.ts        Tagged error types
+  image/               Image helpers shared by web and worker
   providers/           One adapter per network plus the fake adapter
 infra/
   alchemy/
@@ -103,7 +107,7 @@ e2e/
 docs/
 ```
 
-Three workspace packages plus the infra package. The worker owns its database code because nothing else touches D1. The domain package is the only code the browser and the Worker share, and it does no I/O.
+Four workspace packages plus the infra package. The worker owns its database code because nothing else touches D1. The domain package does no I/O; the client package does only the HTTP calls the contract defines.
 
 ## Pinned versions
 
@@ -456,16 +460,18 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | `GET /v1/me` | Current user and workspace, and whether the email is verified |
 | `GET /v1/channels` | Connected channels with status |
 | `POST /v1/channels/bluesky` | Connect Bluesky with handle and app password |
-| `POST /v1/channels/:network/connect` | Start an OAuth connect; returns the provider URL |
-| `GET /v1/channels/:network/callback` | OAuth callback; redirects to the channels page |
+| `POST /v1/channels/mastodon/connect`, `POST /v1/channels/oauth/:network/connect` | Start a connect; returns the provider URL |
+| `GET /v1/channels/mastodon/callback`, `GET /v1/channels/oauth/:network/callback` | Connect callbacks; redirect to the channels page |
+| `POST /v1/channels/:id/reconnect` | Start signing a channel in again; returns the provider URL |
 | `POST /v1/channels/:id/check` | Run a health check now |
 | `DELETE /v1/channels/:id` | Disconnect; cancels its live publications |
 | `POST /v1/media` | Upload an image |
 | `GET /v1/media/:id` | Image metadata and a short-lived preview URL |
+| `GET /v1/media/:id/file` | The stored file, with byte ranges |
 | `POST /v1/media/:id/describe` | Read the saved caption or generate alt text; video accepts an optional JPEG frame |
 | `GET /v1/posts`, `POST /v1/posts` | List and create posts; create accepts optional `id` and `schedule` |
 | `GET /v1/posts/:id`, `PATCH /v1/posts/:id` | Read and edit; update accepts optional `expectedRevision` and `schedule` |
-| `POST /v1/posts/:id/schedule` | Body: `channelIds` and optional `dueAt` in UTC ms; omit `dueAt` to publish now |
+| `POST /v1/posts/:id/schedule` | Body: `channelIds` and optional `dueAt` in UTC ms or `at` (ISO 8601 with an offset or Z), at most one; omit both to publish now |
 | `POST /v1/posts/:id/cancel` | Cancel live publications |
 | `DELETE /v1/posts/:id` | Delete a post or draft with its scheduled publications; 409 while a copy is live on a network (a TikTok copy until it is marked deleted) or still publishing |
 | `POST /v1/posts/bulk` | Create and optionally schedule up to 20 posts; each item succeeds or fails on its own (`{index, post}` or `{index, error}`), and client ids make retries safe |
@@ -477,12 +483,11 @@ The HttpApi definition lives in `packages/domain/src/api.ts` and is the single s
 | `POST /v1/publications/:id/delete` | Delete a published post from its network in the background; `deletion` goes `pending` → `deleted` or `failed` (reason in `errorMessage`, retry allowed). 409 on TikTok, whose API cannot delete |
 | `POST /v1/publications/:id/mark-deleted` | Record that a TikTok copy was deleted in TikTok (`deletion` becomes `deleted`); only for networks that cannot delete |
 | `GET /v1/channels/:id/tiktok` | A TikTok channel's posting options, read from TikTok now (privacy levels, interactions turned off, longest video) |
-| `GET /v1/networks` | Capability table, for clients that want to validate |
-| `GET /v1/api-keys`, `POST /v1/api-keys`, `DELETE /v1/api-keys/:id` | Manage keys; the full key is shown once |
+| `GET /v1/api-keys`, `POST /v1/api-keys`, `DELETE /v1/api-keys/:id` | Manage keys; the full key is shown once. Only a signed-in session may call these: an API-key caller gets 403 |
 | `GET /v1/openapi.json` | Generated OpenAPI document |
 | `GET /v1/health` | Liveness, no auth; also which sign-in methods exist and whether the instance can send mail |
 
-Create and update accept `schedule: { channelIds: [string, ...string[]], dueAt?: number }`.
+Create and update accept `schedule: { channelIds: [string, ...string[]], dueAt?: number, at?: string }`.
 Validation resolves media alt text and checks variants, targets and network limits before the write.
 The post, its variants and its new revision's publications commit in one D1 batch.
 A 422 leaves all of those rows unchanged. Due-now work is claimed after commit;
@@ -509,15 +514,20 @@ clamped time, so retrying a publish-now request does not change its due time.
 
 ### MCP server
 
-`/mcp` serves the Model Context Protocol through Cloudflare's stateless `createMcpHandler` (agents 0.33.0, `@modelcontextprotocol/server` 2.4.0, zod 4.6.7; upgrade them together). It speaks both the 2026-07-28 per-request protocol and older `initialize` clients, needs no Durable Object, and accepts only a bearer API key; a session cookie is refused, and requests from another origin get 403. Tool inputs are Effect Schemas exposed as Standard Schema with JSON Schema. Each tool calls the same domain functions as the REST handlers, and changes are announced to open tabs.
+`/mcp` serves the Model Context Protocol through Cloudflare's stateless `createMcpHandler` (agents 0.33.0, `@modelcontextprotocol/server` 2.4.0, zod 4.6.7; upgrade them together). It speaks both the 2026-07-28 per-request protocol and older `initialize` clients, needs no Durable Object, and accepts only a bearer API key; a session cookie is refused, and requests from another origin get 403. Tool inputs are Effect Schemas exposed as Standard Schema with JSON Schema. Each tool calls one `/v1` endpoint through `@j-post/client` in process, with the caller's own API key, and answers the API's body (`docs/one-api-many-clients.md`); changes are announced to open tabs.
 
 | Tool | Does |
 |---|---|
 | `list_channels` | Channels with network, handle, status and resolved text limits |
+| `check_channel` | Run a channel's health check now |
+| `get_media` | An uploaded file's kind, type, size, dimensions and description |
+| `list_posts`, `get_post` | Read posts |
 | `create_post` | Text, optional per-channel overrides, media ids, retry-safe `id` and atomic `schedule` |
-| `schedule_post` | Post id, channel ids, ISO 8601 time or now |
-| `list_publications` | Filter by state |
+| `update_post` | Edit a post; with `schedule` and `expectedRevision`, save and schedule atomically |
+| `schedule_post` | Post id, channel ids, `dueAt` (ms) or `at` (ISO 8601), or neither for now |
+| `list_publications` | Filter by state (comma list), channel and due-time range; 20 by default |
 | `get_publication` | Status, URL and last error; each publication finishes on its own, so an agent polls this per publication |
+| `resolve_publication` | For `unconfirmed`: exactly one of `url`, `retry` or `cancel` |
 | `cancel_post` | Cancel live publications |
 | `delete_publication` | Delete a published post from its network; follow `deletion` with `get_publication` |
 | `create_posts` | Up to 20 posts in one call, each like `create_post`, with per-item results |

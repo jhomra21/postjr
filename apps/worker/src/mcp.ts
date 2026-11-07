@@ -63,8 +63,8 @@ type CallError = HttpClientError.HttpClientError | Schema.SchemaError | Unauthor
 type Call = Effect.Effect<HttpClientResponse.HttpClientResponse, CallError>
 
 type Group = keyof Client
-/** The derived endpoints of a group (media's hand-written upload and download are not). */
-type Endpoint<G extends Group> = Exclude<{ [K in keyof Client[G]]: Client[G][K] extends (request: any) => any ? K : never }[keyof Client[G]], "upload" | "download">
+/** The derived endpoints of a group. Media's hand-written download takes one argument like them, so it is left out by name; upload and describe take two. */
+type Endpoint<G extends Group> = Exclude<{ [K in keyof Client[G]]: Client[G][K] extends (request: any) => any ? K : never }[keyof Client[G]], "download">
 type RequestOf<G extends Group, K extends Endpoint<G>> = Client[G][K] extends (request: infer R) => any ? Omit<NonNullable<R>, "responseMode"> : never
 
 interface Tool {
