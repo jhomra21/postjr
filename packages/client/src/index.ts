@@ -1,7 +1,7 @@
 import { Api } from "@j-post/domain/api"
 import { Context, Effect } from "effect"
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
-import { HttpApiClient } from "effect/http-api"
+import { FetchHttpClient, HttpClient, type HttpClientError, HttpClientRequest } from "effect/http"
+import { type HttpApi, HttpApiClient } from "effect/http-api"
 import { upload } from "./media.ts"
 
 export { type Problem, toProblem } from "./errors.ts"
@@ -28,14 +28,19 @@ export interface ClientOptions {
    */
   readonly apiKey?: string | undefined
   /** Replaces fetch for every call, as the MCP adapter does to reach the API handler in process. */
-  readonly fetch?: typeof globalThis.fetch | undefined
+  readonly fetch?: ((input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) | undefined
 }
+
+type Groups = typeof Api extends HttpApi.HttpApi<string, infer G> ? G : never
+/** The client's typed shape, as HttpApiClient derives it from the contract. */
+type Derived = HttpApiClient.Client<Groups, HttpClientError.HttpClientError>
+type GroupName = "system" | "account" | "channels" | "posts" | "publications"
 
 export const makeClient = (options: ClientOptions) =>
   Effect.gen(function* () {
     const base = yield* HttpClient.HttpClient
     // FetchHttpClient reads Fetch from the calling fiber when a request runs, so a replacement is provided around each request, not once here.
-    const fetched = options.fetch ? HttpClient.transformResponse(base, Effect.provideService(FetchHttpClient.Fetch, options.fetch)) : base
+    const fetched = options.fetch ? HttpClient.transformResponse(base, Effect.provideService(FetchHttpClient.Fetch, options.fetch as typeof globalThis.fetch)) : base
     const httpClient = HttpClient.mapRequestEffect(fetched, (request) =>
       Effect.map(Effect.service(CallerAuthorization), (caller) => {
         const authorization = caller ?? (options.apiKey ? `Bearer ${options.apiKey}` : undefined)
@@ -43,14 +48,34 @@ export const makeClient = (options: ClientOptions) =>
       }),
     )
     const baseUrl = options.baseUrl
+    // Each call is built when it is first used, then kept: building them all
+    // costs a cold Worker about 10 ms, and an MCP call needs one.
+    type Call = (request?: unknown) => Effect.Effect<unknown, HttpClientError.HttpClientError>
+    const built = new Map<string, Call>()
+    const call = (group: GroupName | "media", endpoint: string, request?: unknown) =>
+      Effect.flatMap(
+        Effect.suspend(() => {
+          const key = `${group}.${endpoint}`
+          const ready = built.get(key)
+          return ready
+            ? Effect.succeed(ready)
+            : Effect.map(HttpApiClient.endpoint(Api, { group, endpoint: endpoint as never, httpClient, baseUrl }), (fn) => {
+                built.set(key, fn as unknown as Call)
+                return fn as unknown as Call
+              })
+        }),
+        (fn) => fn(request),
+      )
+    const group = <G extends GroupName>(name: G) =>
+      new Proxy({}, { get: (_, endpoint) => (typeof endpoint === "string" ? (request?: unknown) => call(name, endpoint, request) : undefined) }) as Derived[G]
     return {
-      system: yield* HttpApiClient.group(Api, { group: "system", httpClient, baseUrl }),
-      account: yield* HttpApiClient.group(Api, { group: "account", httpClient, baseUrl }),
-      channels: yield* HttpApiClient.group(Api, { group: "channels", httpClient, baseUrl }),
-      posts: yield* HttpApiClient.group(Api, { group: "posts", httpClient, baseUrl }),
-      publications: yield* HttpApiClient.group(Api, { group: "publications", httpClient, baseUrl }),
+      system: group("system"),
+      account: group("account"),
+      channels: group("channels"),
+      posts: group("posts"),
+      publications: group("publications"),
       media: {
-        get: yield* HttpApiClient.endpoint(Api, { group: "media", endpoint: "get", httpClient, baseUrl }),
+        get: ((request: unknown) => call("media", "get", request)) as Derived["media"]["get"],
         upload: upload(httpClient, baseUrl),
       },
     }

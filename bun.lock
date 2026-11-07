@@ -39,6 +39,7 @@
       "name": "@j-post/worker",
       "dependencies": {
         "@better-auth/passkey": "catalog:",
+        "@j-post/client": "workspace:*",
         "@j-post/domain": "workspace:*",
         "@j-post/image": "workspace:*",
         "@j-post/providers": "workspace:*",
@@ -59,6 +60,7 @@
       "name": "@j-post/e2e",
       "devDependencies": {
         "@j-post/client": "workspace:*",
+        "@j-post/domain": "workspace:*",
         "@j-post/image": "workspace:*",
         "@modelcontextprotocol/client": "catalog:",
         "@playwright/test": "catalog:",

@@ -4,7 +4,7 @@ Goal: every J-Post client is a presentation of one server API. Web, CLI, MCP and
 
 This document studies two projects that do this, states where J-Post stands, and plans the change.
 
-Status: steps 1 (baselines), 2 (contract fixes) and 3 (`packages/client`) done on 2026-11-07; steps 4-9 not started. The plan was written by a research agent, reviewed (9 findings applied), then reviewed against `a9cebe1` (multi-account) with the fixes marked "Review" below. The client factory, the `HttpApi.reflect` description lookup, the endpoint annotation and the CLI flag definitions were compiled against this checkout (Effect 4.1.2) in a scratch file, then removed. The rest of each snippet is a sketch. The size numbers come from real builds.
+Status: steps 1-3 done on 2026-11-07. Step 4 (MCP on the client) is built and tested but over both CPU limits in local measurement; it waits for the owner's call before it is deployed (section 10). Steps 5-9 not started. The plan was written by a research agent, reviewed (9 findings applied), then reviewed against `a9cebe1` (multi-account) with the fixes marked "Review" below. The client factory, the `HttpApi.reflect` description lookup, the endpoint annotation and the CLI flag definitions were compiled against this checkout (Effect 4.1.2) in a scratch file, then removed. The rest of each snippet is a sketch. The size numbers come from real builds.
 
 ## 1. How two projects do it
 
@@ -320,7 +320,7 @@ Each step lands alone and keeps `bun run typecheck`, `bun run lint` and `bun run
    - Move `MAX_BULK` (`posts.ts:469`) to `@j-post/domain`. The count check stays in the handler and keeps returning `Invalid` (422) with today's message (owner's call: a schema `maxItems` would answer HttpApi's 400 decode error instead). `posts.ts` imports the constant, so the step 5 ban on `./posts.ts` holds.
    - Declare the `x-media-width`, `x-media-height` and `x-media-duration-ms` headers on `upload` so they are part of the contract. The body stays raw (see risks).
 3. **Create `packages/client`.** Done on 2026-11-07 (`e2e/specs/client.spec.ts`; `e2e/package.json` gains `effect` and `@j-post/client`). With it, the owner's API-key rule: `Forbidden` (403) in the contract on the three key endpoints, enforced in the handlers (`e2e/specs/api-keys.spec.ts`; `tenants.spec.ts` now expects 403 there for a key). A `network` problem means no answer came back, not that nothing happened: resend only idempotent calls or calls with their own `id`. Files: `packages/client/package.json`, `src/index.ts`, `src/errors.ts`, `src/media.ts`; add to the root workspace (already `packages/*`). Typecheck is covered by the root `tsconfig.json` `include` (`packages/*/src`).
-4. **Move MCP to the client.** Files: `apps/worker/src/mcp.ts`, `apps/worker/package.json` (add `@j-post/client`), `e2e/specs/agents.spec.ts`. Delete the service imports and the SQL. Add the new tools from the gap table. Update `agents.spec.ts` for the new tool list and the API error bodies. Measure warm and cold CPU against the step 1 baseline and apply the decision rules. Land the REST-vs-MCP parity spec (section 8) in this step. It proves the move changed no behavior.
+4. **Move MCP to the client.** Built on 2026-11-07, pending the owner's CPU call (section 10). `mcp.ts` is one table of tools over the shared client: each row names the tool, its endpoint (listed to clients as `_meta["j-post/endpoint"]`), the tool's own input schema and the call; descriptions come from the contract. New tools: `check_channel`, `get_media`, `list_posts`, `get_post`, `update_post`, `resolve_publication`. `upload_media` waits for its own design (a URL to fetch or capped base64; see risks). `e2e/specs/parity.spec.ts` runs the same flow through REST and MCP and compares the transcripts, and fails when an endpoint has no surface decision or the tools call other endpoints than those marked for MCP. Files: `apps/worker/src/mcp.ts`, `apps/worker/package.json` (add `@j-post/client`), `e2e/specs/agents.spec.ts`. Delete the service imports and the SQL. Add the new tools from the gap table. Update `agents.spec.ts` for the new tool list and the API error bodies. Measure warm and cold CPU against the step 1 baseline and apply the decision rules. Land the REST-vs-MCP parity spec (section 8) in this step. It proves the move changed no behavior.
 5. **Lock it in.** Files: `.oxlintrc.json`. Add a `no-restricted-imports` override for `apps/worker/src/mcp.ts` that bans `./posts.ts`, `./publications.ts`, `./channels.ts`, `./media.ts` and `./db.ts`, with a reason in the comment. A tool can no longer reach a service.
 6. **Move web to the client.** Files: `apps/web/src/api.ts`, `apps/web/package.json` (no new dependency, `effect` is already listed). Run `bun run --cwd apps/web build` and record the real size next to the step 1 baseline. Map errors to `ApiError` as described in section 5.
 7. **Add the CLI.** Files: `apps/cli/package.json`, `src/main.ts`, `src/config.ts`, `src/commands/*.ts`, root `package.json` (script `cli`), root `tsconfig.json` `include` (`apps/cli/src`).
@@ -395,4 +395,30 @@ The MCP request skips Better Auth's session lookup (an API key is one D1 read), 
 
 Reproduce: `bun e2e/profile/profile.ts prep 3`, then `PROFILE_SPLIT=1 bun e2e/profile/profile.ts run <label> D 8 3` and `... E 8 3`, then `bun e2e/profile/profile.ts report <label>`.
 
-Production: read `$workers.cpuTimeMs` in Workers Logs for `POST /v1/posts` and a `POST /mcp` `create_post` on the deployed `a9cebe1`, cold and warm, and record them here before step 4.
+Production, recorded by the owner on 2026-11-07 around 17:22 UTC on `71e78a3` (Workers Logs, `$workers.cpuTimeMs` and wall time, API key caller, draft posts). Not a fresh isolate: the deploy's health check and a browser session reached the new version first, so "first" is the first call of that route on a warm isolate.
+
+| Call | First | Second |
+| --- | ---: | ---: |
+| `POST /v1/posts` | 15 ms (wall 175) | 5 ms (wall 127) |
+| MCP `tools/call create_post` | 8 ms (wall 123) | 7 ms (wall 122) |
+| MCP `initialize`, `notifications/initialized`, `GET /mcp` | 10, 3, 1 ms | |
+
+In the same window: `GET /api/auth/get-session` 18-29 ms, `GET /v1/publications?limit=200` 20-23 ms, `GET /v1/channels` 25 ms then 6 ms.
+
+## 10. Step 4 CPU, and the owner's call
+
+Same harness and machine as section 9 (`PROFILE_SPLIT=1`, 8 cold starts, 24 warm requests).
+
+| MCP `create_post` | Step 1 baseline | Step 4, client built whole | Step 4, endpoints built on first use |
+| --- | ---: | ---: | ---: |
+| Cold median | 29.49 ms | 49.29 ms | 43.44 ms |
+| Warm median | 9.93 ms | 12.50 ms | 12.97 ms |
+
+`POST /v1/posts` (D) did not move: 28.48 ms cold, 11.31 ms warm.
+
+- Building every endpoint's encoder at once cost a cold isolate about 6 ms (Bun: 11.7 ms for all groups, 2.3 ms for one endpoint), so `packages/client` now builds each call on its first use and keeps it.
+- What remains is the in-process pass through the API, the price of option A: the router's and middleware's first use, a second key lookup (one D1 read), a `Request` and `Response`, and the server's decode. Warm, it is +1.5 ms in Web APIs (the extra request and the D1 read) and +1.3 ms in Effect internals; schema work is 0.2 ms, so option B (skipping the client's encode) would recover almost nothing.
+- Against the rules in section 5: warm grows about 3 ms (2.6 and 3.0 in two runs; the limit is 3), and cold grows 14 ms (the limit is 5). The cold case is the first request of a fresh isolate being an MCP call; when web or REST traffic warmed the isolate first, as in the owner's production check, the router is already built.
+- Scaled by the production-to-local ratio of today's MCP call (7-8 ms against 9.9 ms locally), the expected production cost is about +2 ms warm and up to about +10 ms on a truly cold isolate. Production has run past 10 ms routinely without an `exceededCpu` outcome (handoff item 5).
+- Options: ship step 4 and read `$workers.cpuTimeMs` for `tools/call` after the deploy (recommended: the cost buys one code path for every client, and the leeway has held so far); or keep the hot tools (`create_post`, `schedule_post`) on direct service calls, which breaks the plan's goal for those two.
+

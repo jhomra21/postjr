@@ -3,16 +3,17 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@better-auth/passkey": "catalog:",
+    "@j-post/client": "workspace:*",
     "@j-post/domain": "workspace:*",
     "@j-post/image": "workspace:*",
     "@j-post/providers": "workspace:*",
+    "@modelcontextprotocol/client": "catalog:",
+    "@modelcontextprotocol/server": "catalog:",
+    "agents": "catalog:",
     "better-auth": "catalog:",
-    "@better-auth/passkey": "catalog:",
     "effect": "catalog:",
     "ulid": "catalog:",
-    "agents": "catalog:",
-    "@modelcontextprotocol/server": "catalog:",
-    "@modelcontextprotocol/client": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

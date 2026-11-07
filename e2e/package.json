@@ -4,6 +4,7 @@
   "type": "module",
   "devDependencies": {
     "@j-post/client": "workspace:*",
+    "@j-post/domain": "workspace:*",
     "@j-post/image": "workspace:*",
     "@modelcontextprotocol/client": "catalog:",
     "@playwright/test": "catalog:",

@@ -1,147 +1,153 @@
-import { CreatePostInput, DeleteFromNetworksInput, DeletePostsInput, MAX_BULK } from "@j-post/domain/api"
+import { CallerAuthorization, type Client, makeClient, toProblem } from "@j-post/client"
+import { Api, type Conflict, type ConnectFailed, CreatePostInput, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, type Invalid, MAX_BULK, type NotFound, ScheduleInput, type TooLarge, type Unauthorized, UpdatePostInput } from "@j-post/domain/api"
 import { McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
-import { Effect, Schema } from "effect"
-import { API_KEY_PREFIX, type Caller, resolveCaller } from "./caller.ts"
-import { listChannels, tiktokCreator, toChannel } from "./channels.ts"
-import { all } from "./db.ts"
+import { Context, Effect, Schema } from "effect"
+import type { HttpClientError, HttpClientResponse } from "effect/http"
+import { HttpApi, OpenApi } from "effect/http-api"
+import { API_KEY_PREFIX, resolveCaller } from "./caller.ts"
 import { env } from "./env.ts"
-import { cancelPost, createPost, createPosts, deletePosts, schedulePost } from "./posts.ts"
-import { deleteFromNetworks, getPublication, markDeleted, PUBLICATION_SELECT, type PublicationRow, requestDeletion, toPublication } from "./publications.ts"
+import { apiHandler } from "./http.ts"
 
 /**
  * MCP over Streamable HTTP through Cloudflare's stateless handler. It serves
  * both the 2026-07-28 per-request protocol and 2025-era `initialize` clients,
- * with no Durable Object. Tools call the same functions as the REST API.
+ * with no Durable Object.
+ *
+ * Every tool is a presentation of one API endpoint (docs/one-api-many-clients.md):
+ * it calls the endpoint through the shared client, in process, with the
+ * caller's own API key, and answers the API's own body. No tool reaches a
+ * service or the database; the tool's description comes from the contract.
  */
 
 /** Effect Schema as a Standard Schema with JSON Schema, which the MCP SDK validates and lists. */
 const input = <S extends Schema.Codec<any, any, never, never>>(schema: S) =>
   Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(schema))
 
-const result = <A>(effect: Effect.Effect<A, { readonly message: string }>) =>
+/** Each endpoint's description from the contract, read once at startup (no I/O). */
+const descriptions = new Map<string, string>()
+HttpApi.reflect(Api, {
+  onGroup: () => {},
+  onEndpoint: ({ group, endpoint, mergedAnnotations }) => {
+    const description = Context.getOrUndefined(mergedAnnotations, OpenApi.Description)
+    if (description) descriptions.set(`${group.identifier}.${endpoint.identifier}`, description)
+  },
+})
+
+/**
+ * The client, built on the first tool call: building it does no I/O, but it
+ * need not cost every isolate at startup. It has no key of its own; each call
+ * carries the caller's (CallerAuthorization), and its fetch is the API handler.
+ */
+let client: Client | undefined
+const getClient = () =>
+  (client ??= Effect.runSync(makeClient({ baseUrl: env.APP_URL, fetch: (input, init) => apiHandler.handler(new Request(input, init)) })))
+
+/** What a call can fail with: the contract's errors (typed, though response-only mode answers them as responses), a request that got no answer, or arguments the contract refuses. */
+type CallError = HttpClientError.HttpClientError | Schema.SchemaError | Unauthorized | Forbidden | NotFound | Conflict | Invalid | TooLarge | ConnectFailed
+type Call = Effect.Effect<HttpClientResponse.HttpClientResponse, CallError>
+
+interface Tool {
+  readonly name: string
+  /** `group.endpoint` in the contract; listed as `_meta["j-post/endpoint"]` so a client can see what each tool calls. */
+  readonly endpoint: string
+  readonly input?: ReturnType<typeof input>
+  /** Where this tool differs from the endpoint it calls. */
+  readonly note?: string
+  readonly call: (client: Client, args: any) => Call
+}
+
+const tool = <S extends Schema.Codec<any, any, never, never>>(
+  name: string,
+  endpoint: string,
+  schema: S | null,
+  call: (client: Client, args: S["Type"]) => Call,
+  note?: string,
+): Tool => ({ name, endpoint, call, ...(schema ? { input: input(schema) } : {}), ...(note ? { note } : {}) })
+
+const Id = Schema.Struct({ id: Schema.String })
+const raw = { responseMode: "response-only" } as const
+
+/** The tools: names and argument names are what agents already use. */
+const TOOLS: ReadonlyArray<Tool> = [
+  tool("list_channels", "channels.list", null, (c) => c.channels.list(raw)),
+  tool("check_channel", "channels.check", Schema.Struct({ channelId: Schema.String }), (c, a) => c.channels.check({ params: { id: a.channelId }, ...raw })),
+  tool("get_tiktok_options", "channels.tiktok", Schema.Struct({ channelId: Schema.String }), (c, a) => c.channels.tiktok({ params: { id: a.channelId }, ...raw })),
+  tool("get_media", "media.get", Id, (c, a) => c.media.get({ params: { id: a.id }, ...raw })),
+  tool(
+    "list_posts", "posts.list", Schema.Struct({ limit: Schema.optional(Schema.Finite), offset: Schema.optional(Schema.Finite) }),
+    (c, a) => c.posts.list({ query: a, ...raw }),
+  ),
+  tool("get_post", "posts.get", Id, (c, a) => c.posts.get({ params: { id: a.id }, ...raw })),
+  tool("create_post", "posts.create", CreatePostInput, (c, a) => c.posts.create({ payload: a, ...raw })),
+  tool(
+    "create_posts", "posts.bulk", Schema.Struct({ posts: Schema.Array(CreatePostInput) }), (c, a) => c.posts.bulk({ payload: a, ...raw }),
+    `At most ${MAX_BULK} posts per call; call again for more.`,
+  ),
+  tool(
+    "update_post", "posts.update", Schema.Struct({ postId: Schema.String, ...UpdatePostInput.fields }),
+    (c, { postId, ...payload }) => c.posts.update({ params: { id: postId }, payload, ...raw }),
+  ),
+  tool(
+    "schedule_post", "posts.schedule", Schema.Struct({ postId: Schema.String, ...ScheduleInput.fields }),
+    (c, { postId, ...payload }) => c.posts.schedule({ params: { id: postId }, payload, ...raw }),
+  ),
+  tool("cancel_post", "posts.cancel", Schema.Struct({ postId: Schema.String }), (c, a) => c.posts.cancel({ params: { id: a.postId }, ...raw })),
+  tool("delete_posts", "posts.deleteMany", DeletePostsInput, (c, a) => c.posts.deleteMany({ payload: a, ...raw })),
+  tool(
+    "list_publications", "publications.list",
+    Schema.Struct({
+      state: Schema.optional(Schema.String),
+      channelId: Schema.optional(Schema.String),
+      from: Schema.optional(Schema.Finite),
+      to: Schema.optional(Schema.Finite),
+      limit: Schema.optional(Schema.Finite),
+      offset: Schema.optional(Schema.Finite),
+    }),
+    (c, a) => c.publications.list({ query: { limit: 20, ...a }, ...raw }),
+    "This tool answers 20 by default.",
+  ),
+  tool("get_publication", "publications.get", Id, (c, a) => c.publications.get({ params: { id: a.id }, ...raw })),
+  tool(
+    "resolve_publication", "publications.resolve",
+    Schema.Struct({ id: Schema.String, url: Schema.optional(Schema.String), retry: Schema.optional(Schema.Literal(true)), cancel: Schema.optional(Schema.Literal(true)) }),
+    (c, { id, url, retry, cancel }) =>
+      c.publications.resolve({ params: { id }, payload: url !== undefined ? { url } : retry ? { retry } : cancel ? { cancel } : (undefined as never), ...raw }),
+    "Send exactly one of `url`, `retry` or `cancel`.",
+  ),
+  tool("delete_publication", "publications.delete", Id, (c, a) => c.publications.delete({ params: { id: a.id }, ...raw })),
+  tool("mark_publication_deleted", "publications.markDeleted", Id, (c, a) => c.publications.markDeleted({ params: { id: a.id }, ...raw })),
+  tool("delete_from_networks", "publications.deleteMany", DeleteFromNetworksInput, (c, a) => c.publications.deleteMany({ payload: a, ...raw })),
+]
+
+/** Runs one tool call as the caller and answers the API's body; a status of 400 or more is an error result. */
+const answer = (authorization: string, call: Call) =>
   Effect.runPromise(
-    effect.pipe(
-      Effect.match({
-        onSuccess: (value) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] }),
-        onFailure: (error) => ({ content: [{ type: "text" as const, text: JSON.stringify({ error: error.message, ...error }) }], isError: true }),
-      }),
+    call.pipe(
+      Effect.flatMap((response) =>
+        Effect.map(response.text, (text) => ({ content: [{ type: "text" as const, text }], ...(response.status >= 400 ? { isError: true } : {}) })),
+      ),
+      // Arguments the contract refuses before sending, or no answer from the handler.
+      Effect.catch((error) => Effect.map(toProblem(error), (problem) => ({ content: [{ type: "text" as const, text: JSON.stringify({ error: problem.message, ...problem }) }], isError: true }))),
+      Effect.provideService(CallerAuthorization, authorization),
     ),
   )
 
+/** One server per request (the stateless handler): its tools carry that request's own API key. */
 const createServer = ({ authInfo }: McpRequestContext) => {
-  const c = authInfo?.extra?.caller as Caller
+  const authorization = `Bearer ${authInfo?.token ?? ""}`
   const server = new McpServer(
     { name: "j-post", version: "0.1.0" },
     { instructions: "Draft posts, schedule them to connected channels, and check whether they published." },
   )
-  server.registerTool(
-    "list_channels",
-    { description: "List connected social channels with their network, handle, status and text limits." },
-    () => result(Effect.map(listChannels(c.workspaceId), (rows) => rows.map(toChannel))),
-  )
-  server.registerTool(
-    "get_tiktok_options",
-    {
-      description:
-        "Read a TikTok channel's posting options from TikTok: the account's nickname, the privacy levels it offers, interactions it turned off, and its longest video in seconds. Show them to the person and let them choose before scheduling a TikTok post, as TikTok requires.",
-      inputSchema: input(Schema.Struct({ channelId: Schema.String })),
-    },
-    (args) => result(tiktokCreator(c.workspaceId, args.channelId)),
-  )
-  server.registerTool(
-    "create_post",
-    {
-      description:
-        "Create a post. Optional `schedule` saves and schedules atomically; it takes channelIds and optional dueAt in UTC milliseconds, omitted to publish now. Supply an optional ULID `id` for safe retries of identical content and schedule. `body` is the shared text; `variants` overrides it per channel id; `media` lists uploaded media ids and optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs `tiktok` settings with a privacy the person chose from get_tiktok_options (there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). J-Post uses the photo caption or generates missing image alt text. Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.",
-      inputSchema: input(CreatePostInput),
-    },
-    (args) => result(createPost(c.workspaceId, args)),
-  )
-  server.registerTool(
-    "create_posts",
-    {
-      description: `Create and optionally schedule up to ${MAX_BULK} posts in one call, each exactly like create_post. Each item succeeds or fails on its own; the result lists every item by index with its post or its error. Give each item an \`id\` (ULID) so a retry of the whole call never duplicates a post. Call again for more posts.`,
-      inputSchema: input(Schema.Struct({ posts: Schema.Array(CreatePostInput) })),
-    },
-    (args) => result(createPosts(c.workspaceId, args.posts)),
-  )
-  server.registerTool(
-    "schedule_post",
-    {
-      description: "Schedule a post to channels. Missing image alt text is filled from its caption or Workers AI before publishing. `at` is an ISO 8601 time; omit it to publish now.",
-      inputSchema: input(Schema.Struct({ postId: Schema.String, channelIds: Schema.NonEmptyArray(Schema.String), at: Schema.optional(Schema.String) })),
-    },
-    (args) => result(schedulePost(c.workspaceId, args.postId, { channelIds: args.channelIds, at: args.at })),
-  )
-  server.registerTool(
-    "list_publications",
-    {
-      description:
-        "List publications, newest due time first. Filter by state: scheduled, claimed, publishing, processing (waiting on the network), published, failed, unconfirmed (needs review), cancelled.",
-      inputSchema: input(Schema.Struct({ state: Schema.optional(Schema.String), limit: Schema.optional(Schema.Finite) })),
-    },
-    (args) =>
-      result(
-        Effect.map(
-          all<PublicationRow>(
-            `${PUBLICATION_SELECT} WHERE p.workspace_id = ?1 AND (?2 IS NULL OR p.state = ?2) ORDER BY p.due_at DESC LIMIT ?3`,
-            c.workspaceId, args.state ?? null, Math.min(args.limit ?? 20, 100),
-          ),
-          (rows) => rows.map(toPublication),
-        ),
-      ),
-  )
-  server.registerTool(
-    "get_publication",
-    {
-      description:
-        "Get one publication: its state, live URL once published, and last error. Each publication finishes on its own; poll this to follow one.",
-      inputSchema: input(Schema.Struct({ id: Schema.String })),
-    },
-    (args) => result(getPublication(c.workspaceId, args.id).pipe(Effect.mapError(({ message }) => ({ message })))),
-  )
-  server.registerTool(
-    "cancel_post",
-    { description: "Cancel every scheduled publication of a post that has not started publishing.", inputSchema: input(Schema.Struct({ postId: Schema.String })) },
-    (args) => result(cancelPost(c.workspaceId, args.postId)),
-  )
-  server.registerTool(
-    "delete_posts",
-    {
-      description:
-        "Delete up to 100 J-Post posts and their scheduled publications. A post still live on a network is refused unless `fromNetworks` is true: then J-Post cancels its scheduled copies, deletes its live copies from every network and deletes the post once the last is gone (status \"deleting\"). A post still publishing is always refused, and so is one with a TikTok copy until it is marked deleted (TikTok cannot delete through its API). Without fromNetworks this never touches the networks.",
-      inputSchema: input(DeletePostsInput),
-    },
-    (args) => result(deletePosts(c.workspaceId, args.postIds, args.fromNetworks ?? false)),
-  )
-  server.registerTool(
-    "delete_from_networks",
-    {
-      description:
-        "Delete posts from the social networks themselves, keeping them in J-Post: publications by id, and every live copy of the posts named (up to 100 in all). Runs in the background; follow each with get_publication until `deletion` is deleted or failed. TikTok copies are skipped: TikTok cannot delete through its API.",
-      inputSchema: input(DeleteFromNetworksInput),
-    },
-    (args) => result(deleteFromNetworks(c.workspaceId, args)),
-  )
-  server.registerTool(
-    "delete_publication",
-    {
-      description:
-        "Delete a published post from its network. Runs in the background: `deletion` goes from pending to deleted, or to failed with the reason in errorMessage. A failed deletion can be requested again. Refused for TikTok, which cannot delete through its API: see mark_publication_deleted.",
-      inputSchema: input(Schema.Struct({ id: Schema.String })),
-    },
-    (args) => result(Effect.andThen(requestDeletion(c.workspaceId, args.id), getPublication(c.workspaceId, args.id).pipe(Effect.mapError(({ message }) => ({ message }))))),
-  )
-  server.registerTool(
-    "mark_publication_deleted",
-    {
-      description:
-        "Record that a published TikTok copy was deleted in TikTok. TikTok cannot delete posts through its API, so the owner deletes it in TikTok first; only then may its J-Post post be deleted. Refused for any other copy.",
-      inputSchema: input(Schema.Struct({ id: Schema.String })),
-    },
-    (args) => result(markDeleted(c.workspaceId, args.id)),
-  )
+  for (const t of TOOLS) {
+    const description = [descriptions.get(t.endpoint), t.note].filter(Boolean).join(" ")
+    server.registerTool(
+      t.name,
+      { description, ...(t.input ? { inputSchema: t.input } : {}), _meta: { "j-post/endpoint": t.endpoint } },
+      (args: unknown) => answer(authorization, t.call(getClient(), args ?? {})),
+    )
+  }
   return server
 }
 
@@ -149,10 +155,15 @@ const host = new URL(env.APP_URL).hostname
 /** Module scope: one handler per isolate. Same-origin only; MCP clients send no Origin. */
 const handler = createMcpHandler(createServer, { allowedHostnames: [host], allowedOriginHostnames: [host], corsOptions: false })
 
-/** API keys only: a session cookie on /mcp would let any page the owner visits act as them. */
+/**
+ * API keys only: a session cookie on /mcp would let any page the owner visits
+ * act as them. The key is checked here, then forwarded alone to the API, which
+ * checks it again; cookies never reach the tools.
+ */
 export const handleMcp = async (request: Request): Promise<Response> => {
-  const bearer = request.headers.get("authorization")?.startsWith(`Bearer ${API_KEY_PREFIX}`)
-  const caller = bearer ? await Effect.runPromise(resolveCaller(request.headers)) : null
+  const authorization = request.headers.get("authorization")
+  const bearer = authorization?.startsWith(`Bearer ${API_KEY_PREFIX}`)
+  const caller = bearer ? await Effect.runPromise(resolveCaller(new Headers({ authorization: authorization! }))) : null
   if (!caller) return new Response("Send an API key as a bearer token.", { status: 401, headers: { "www-authenticate": 'Bearer realm="j-post"' } })
-  return handler.fetch(request, { authInfo: { token: "", clientId: caller.userId, scopes: [], extra: { caller } } })
+  return handler.fetch(request, { authInfo: { token: authorization!.slice("Bearer ".length), clientId: caller.userId, scopes: [], extra: { caller } } })
 }
