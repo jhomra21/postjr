@@ -6,29 +6,44 @@ import { env } from "./env.ts"
  * version (1 byte) | key id (4 bytes) | IV (12 bytes) | ciphertext and tag.
  * The additional data binds a ciphertext to its workspace, row and field, so a
  * value copied to another row does not decrypt.
+ *
+ * The key id is the first 4 bytes of the key's SHA-256; values sealed before
+ * that carry 1. While J_POST_MASTER_KEY_PREVIOUS is set, values the previous
+ * key sealed still open, and rotation.ts re-seals the long-lived ones.
  */
 const VERSION = 1
-const KEY_ID = 1
 
-let key: Promise<CryptoKey> | undefined
-const masterKey = () =>
-  (key ??= (() => {
-    const raw = Uint8Array.from(atob(env.J_POST_MASTER_KEY ?? ""), (c) => c.charCodeAt(0))
-    if (raw.length !== 32) return Promise.reject(new Error("J_POST_MASTER_KEY must be 32 bytes, base64-encoded."))
-    return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"])
-  })())
+interface Key {
+  readonly id: number
+  readonly key: CryptoKey
+}
+
+const importKey = async (base64: string, name: string): Promise<Key> => {
+  const raw = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+  if (raw.length !== 32) throw new Error(`${name} must be 32 bytes, base64-encoded.`)
+  const digest = await crypto.subtle.digest("SHA-256", raw)
+  return { id: new DataView(digest).getUint32(0), key: await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]) }
+}
+
+let ring: Promise<{ readonly current: Key; readonly previous: Key | null }> | undefined
+const keys = () =>
+  (ring ??= (async () => ({
+    current: await importKey(env.J_POST_MASTER_KEY ?? "", "J_POST_MASTER_KEY"),
+    previous: env.J_POST_MASTER_KEY_PREVIOUS ? await importKey(env.J_POST_MASTER_KEY_PREVIOUS, "J_POST_MASTER_KEY_PREVIOUS") : null,
+  }))())
 
 const aad = (scope: ReadonlyArray<string>) => new TextEncoder().encode(scope.join("|"))
 
 export const encrypt = (plaintext: string, scope: ReadonlyArray<string>) =>
   Effect.promise(async () => {
+    const { current } = await keys()
     const iv = crypto.getRandomValues(new Uint8Array(12))
     const sealed = new Uint8Array(
-      await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(scope) }, await masterKey(), new TextEncoder().encode(plaintext)),
+      await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(scope) }, current.key, new TextEncoder().encode(plaintext)),
     )
     const out = new Uint8Array(5 + 12 + sealed.length)
     new DataView(out.buffer).setUint8(0, VERSION)
-    new DataView(out.buffer).setUint32(1, KEY_ID)
+    new DataView(out.buffer).setUint32(1, current.id)
     out.set(iv, 5)
     out.set(sealed, 17)
     return out
@@ -38,13 +53,26 @@ export const decrypt = (blob: ArrayBuffer | Uint8Array | ReadonlyArray<number>, 
   Effect.promise(async () => {
     const bytes = blob instanceof Uint8Array ? blob : new Uint8Array(blob as ArrayBuffer | ArrayLike<number>)
     if (bytes[0] !== VERSION) throw new Error(`Unknown credential format ${bytes[0]}`)
-    const plain = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: bytes.slice(5, 17), additionalData: aad(scope) },
-      await masterKey(),
-      bytes.slice(17),
-    )
-    return new TextDecoder().decode(plain)
+    const { current, previous } = await keys()
+    const id = new DataView(bytes.buffer, bytes.byteOffset).getUint32(1)
+    // The key the id names first; a value from before hashed ids (1) tries both.
+    const candidates = (previous ? [current, previous] : [current]).toSorted((a, b) => Number(b.id === id) - Number(a.id === id))
+    for (const { key } of candidates) {
+      const plain = await crypto.subtle
+        .decrypt({ name: "AES-GCM", iv: bytes.slice(5, 17), additionalData: aad(scope) }, key, bytes.slice(17))
+        .catch(() => null)
+      if (plain) return new TextDecoder().decode(plain)
+    }
+    throw new Error("A stored secret opens with neither J_POST_MASTER_KEY nor J_POST_MASTER_KEY_PREVIOUS.")
   })
+
+/** The current key's id as the 4 bytes stored after the version, and whether a rotation is under way. */
+export const keyStatus = Effect.promise(async () => {
+  const { current, previous } = await keys()
+  const id = new Uint8Array(4)
+  new DataView(id.buffer).setUint32(0, current.id)
+  return { currentId: id, rotating: previous !== null }
+})
 
 export const sha256Hex = async (data: string | Uint8Array<ArrayBuffer>) => {
   const digest = await crypto.subtle.digest("SHA-256", typeof data === "string" ? new TextEncoder().encode(data) : data)

@@ -16,6 +16,8 @@ mkdirSync(state, { recursive: true })
 
 const masterKey = resolve(state, ".master-key")
 if (!existsSync(masterKey)) writeFileSync(masterKey, randomBytes(32).toString("base64"))
+// Set only by a test of master key rotation.
+const previousKey = resolve(state, ".previous-master-key")
 
 const emptyEnv = resolve(state, ".empty-env")
 writeFileSync(emptyEnv, "")
@@ -48,6 +50,7 @@ const child = spawn("bun", [
     APP_URL: `http://localhost:${port}`,
     BETTER_AUTH_SECRET: "e2e-only-secret-not-for-production-use",
     J_POST_MASTER_KEY: readFileSync(masterKey, "utf8").trim(),
+    J_POST_MASTER_KEY_PREVIOUS: existsSync(previousKey) ? readFileSync(previousKey, "utf8").trim() : "",
     FAKE_PROVIDER_URL: process.env.FAKE_PROVIDER_URL ?? "http://127.0.0.1:4311",
     FAKE_PROVIDER_TIMEOUT_MS: process.env.FAKE_PROVIDER_TIMEOUT_MS ?? "6000",
     // Networks that need the owner's developer app talk to the fake network's copy of their API.

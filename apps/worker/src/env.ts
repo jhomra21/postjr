@@ -14,6 +14,8 @@ export interface Env {
   readonly BETTER_AUTH_SECRET: string
   /** 32 random bytes, base64. Encrypts provider credentials. */
   readonly J_POST_MASTER_KEY: string
+  /** The master key being replaced, set only during a rotation (docs/self-hosting.md). */
+  readonly J_POST_MASTER_KEY_PREVIOUS?: string
   readonly GITHUB_CLIENT_ID?: string
   readonly GITHUB_CLIENT_SECRET?: string
   readonly GOOGLE_CLIENT_ID?: string

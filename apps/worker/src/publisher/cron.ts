@@ -2,6 +2,7 @@ import { Effect } from "effect"
 import { ulid } from "ulid"
 import { all, run } from "../db.ts"
 import { announce, arm } from "../events.ts"
+import { reseal } from "../rotation.ts"
 import { catchUp, CHECK_GRACE_MS, claimStatement, DELETION_GRACE_MS, send } from "./due.ts"
 import type { Message } from "./messages.ts"
 
@@ -45,6 +46,7 @@ const rearm = () =>
 const maintenance = (now: number) =>
   Effect.gen(function* () {
     yield* run("DELETE FROM oauth_state WHERE expires_at < ?1", now)
+    yield* reseal
     const expiring = yield* all<{ id: string }>(
       "SELECT id FROM channel WHERE status = 'active' AND access_expires_at IS NOT NULL AND access_expires_at < ?1",
       // Runs daily. A week ahead gives a 60-day Meta token seven daily chances to

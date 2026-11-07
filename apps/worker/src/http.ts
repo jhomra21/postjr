@@ -19,7 +19,7 @@ import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "e
 import { HttpApiBuilder } from "effect/http-api"
 import { ulid } from "ulid"
 import { API_KEY_PREFIX, credentialLive, resolveCaller } from "./caller.ts"
-import { checkWithFreshCredentials, getChannel, listChannels, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
+import { checkWithFreshCredentials, getChannel, listChannels, mastodonSecretScope, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
 import { decrypt, encrypt, randomToken, sha256Hex } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
@@ -162,7 +162,7 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
             `INSERT INTO mastodon_instance (domain, client_id, client_secret_ct, redirect_uri, config_json, config_fetched_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT (domain) DO UPDATE SET client_id = ?2, client_secret_ct = ?3, redirect_uri = ?4, config_json = ?5, config_fetched_at = ?6`,
-            domain, registered.clientId, yield* encrypt(registered.clientSecret, ["mastodon", domain]), redirectUri, JSON.stringify(limits), now,
+            domain, registered.clientId, yield* encrypt(registered.clientSecret, mastodonSecretScope(domain)), redirectUri, JSON.stringify(limits), now,
           )
         } else {
           yield* run("UPDATE mastodon_instance SET config_json = ?2, config_fetched_at = ?3 WHERE domain = ?1", domain, JSON.stringify(limits), now)
@@ -189,7 +189,7 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
           exchangeCode({
             domain,
             clientId: app.client_id,
-            clientSecret: yield* decrypt(app.client_secret_ct, ["mastodon", domain]),
+            clientSecret: yield* decrypt(app.client_secret_ct, mastodonSecretScope(domain)),
             redirectUri: app.redirect_uri,
             code: query.code,
             verifier: saved.verifier,

@@ -80,10 +80,14 @@ export const getChannel = (workspaceId: string, id: string) =>
 
 export const channelById = (id: string) => first<ChannelRow>(`${SELECT} WHERE c.id = ?1`, id)
 
-const scope = (row: Pick<ChannelRow, "workspace_id" | "id">) => [row.workspace_id, row.id, "credentials"]
+/** What a channel's credentials are sealed to: its workspace, its row and the field. */
+export const credentialsScope = (row: Pick<ChannelRow, "workspace_id" | "id">) => [row.workspace_id, row.id, "credentials"]
+
+/** What the client secret J-Post registered with a Mastodon server is sealed to. */
+export const mastodonSecretScope = (domain: string) => ["mastodon", domain]
 
 export const credentialsOf = (row: ChannelRow) =>
-  Effect.map(decrypt(row.credentials_ct, scope(row)), (json) => JSON.parse(json) as Credentials)
+  Effect.map(decrypt(row.credentials_ct, credentialsScope(row)), (json) => JSON.parse(json) as Credentials)
 
 /**
  * Stores refreshed credentials, fenced on the channel lease: a holder whose
@@ -93,7 +97,7 @@ export const credentialsOf = (row: ChannelRow) =>
  */
 export const saveCredentials = (row: Pick<ChannelRow, "workspace_id" | "id">, stored: StoredCredentials, lease: string) =>
   Effect.gen(function* () {
-    const ct = yield* encrypt(JSON.stringify(stored.data), scope(row))
+    const ct = yield* encrypt(JSON.stringify(stored.data), credentialsScope(row))
     const changed = yield* run(
       `UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = 'active', last_error = NULL, updated_at = ?3
        WHERE id = ?4 AND lock_token = ?5 AND status != 'disconnected'`,
@@ -127,7 +131,7 @@ export const upsertChannel = (o: {
       o.workspaceId, o.network, o.profile.externalId,
     )
     const id = existing?.id ?? ulid()
-    const ct = yield* encrypt(JSON.stringify(o.stored.data), [o.workspaceId, id, "credentials"])
+    const ct = yield* encrypt(JSON.stringify(o.stored.data), credentialsScope({ workspace_id: o.workspaceId, id }))
     yield* run(
       `INSERT INTO channel (id, workspace_id, network, external_id, handle, display_name, avatar_url, instance_domain,
          credentials_ct, access_expires_at, status, last_checked_at, created_at, updated_at)

@@ -46,7 +46,7 @@ BETTER_AUTH_SECRET=<openssl rand -base64 32>
 J_POST_MASTER_KEY=<openssl rand -base64 32>
 ```
 
-Keep both secrets for the life of the instance, and keep a copy somewhere safe. A new `BETTER_AUTH_SECRET` signs everyone out and breaks every password; a new `J_POST_MASTER_KEY` makes every connected channel unreadable, so each has to be connected again. `.env.prod` is gitignored; never commit it.
+Keep both secrets for the life of the instance, and keep a copy somewhere safe. A new `BETTER_AUTH_SECRET` signs everyone out and breaks every password. `J_POST_MASTER_KEY` can be replaced only by rotating it (section 7); simply changing it makes every connected channel unreadable, so each has to be connected again. `.env.prod` is gitignored; never commit it.
 
 Leave `FAKE_PROVIDER_URL` unset: it exists for the test suite.
 
@@ -98,6 +98,12 @@ Deploy again. `GET <APP_URL>/v1/health` then reports `"mail": true`, and the sig
 - **Scheduling.** Each workspace's alarm publishes posts at their time; nothing polls. The one cron runs once a day (04:17 UTC) to refresh channel tokens, check channels, and re-arm every workspace as a last resort.
 - **Backups.** `bun run backup` exports the database to `~/j-post-backups` (it needs `bunx wrangler login` once). D1 also keeps 7 days of point-in-time history on the Free plan; the README shows how to restore. Uploaded media lives in R2 and is not in the export.
 - **Updating.** `git pull`, `bun install`, then `bun run deploy`. Alchemy applies new database migrations as part of the deploy. To preview what a deploy changes, run `bun run --cwd infra/alchemy alchemy plan --no-input --env-file ../../.env.prod --stage prod alchemy.run.ts`; on an existing instance it should show only updates.
+- **Rotating the master key.** `J_POST_MASTER_KEY` encrypts each channel's tokens and the app secret J-Post holds for each Mastodon server. To replace it, for example after `.env.prod` was exposed:
+  1. In `.env.prod`, move the old value to `J_POST_MASTER_KEY_PREVIOUS`, set `J_POST_MASTER_KEY` to a new `openssl rand -base64 32`, and deploy. Both keys now open stored values; new ones are sealed with the new key.
+  2. The next daily run re-seals what the old key sealed, 50 channels and 50 Mastodon servers per run, and logs `Master key rotation: re-sealed <n>, <m> left.` in Workers Logs. Wait for `0 left`.
+  3. Remove `J_POST_MASTER_KEY_PREVIOUS` and deploy again.
+
+  Rotation protects what is stored from the old key from then on. It cannot take back tokens someone already decrypted: if the database leaked together with the key, also revoke J-Post's access on each network (on Bluesky delete the app password; elsewhere use the network's settings for connected apps), then connect each channel again.
 - **Limits.** The Free plan gives each invocation 10 ms of CPU. J-Post keeps its work inside that, and Workers Logs report any invocation that runs out (`exceededCpu`). Workers Paid ($5 a month) raises it to 30 s.
 
 ## Removing an instance

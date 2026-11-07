@@ -1,5 +1,6 @@
 .state
 .state-profile
 .state-restart
+.state-rotation
 profile/**/.wrangler
 profile/**/.dev.vars

@@ -50,6 +50,7 @@ export default Alchemy.Stack(
         APP_URL: Config.String("APP_URL"),
         BETTER_AUTH_SECRET: Config.Redacted("BETTER_AUTH_SECRET"),
         J_POST_MASTER_KEY: Config.Redacted("J_POST_MASTER_KEY"),
+        J_POST_MASTER_KEY_PREVIOUS: optional("J_POST_MASTER_KEY_PREVIOUS"),
         GITHUB_CLIENT_ID: optional("GITHUB_CLIENT_ID"),
         GITHUB_CLIENT_SECRET: optional("GITHUB_CLIENT_SECRET"),
         GOOGLE_CLIENT_ID: optional("GOOGLE_CLIENT_ID"),

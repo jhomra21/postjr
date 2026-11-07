@@ -85,7 +85,7 @@ When a change is ready, give the owner:
 1. The commit to deploy, and confirmation that `bun run typecheck` and `bun run e2e` passed on it.
 2. New migrations (`apps/worker/migrations/00NN_*.sql`), and whether they are safe to run before the new code (add columns and tables; never drop or rename in the same deploy).
 3. New or changed environment variables and secrets, with where the owner gets each value. Never put values in the repo or the message.
-4. The plan to expect: usually `[Db] update` for a migration and `[Worker] update`. Any create, delete or replace, or a change to `BETTER_AUTH_SECRET` or `J_POST_MASTER_KEY`, means stop.
+4. The plan to expect: usually `[Db] update` for a migration and `[Worker] update`. Any create, delete or replace, or a change to `BETTER_AUTH_SECRET` or `J_POST_MASTER_KEY`, means stop, unless it is a master key rotation the owner chose (`docs/self-hosting.md`, "Rotating the master key").
 5. What to check on the live site afterwards, and what to measure in Workers Logs.
 ## Useful facts
 
