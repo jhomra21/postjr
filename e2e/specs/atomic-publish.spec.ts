@@ -35,17 +35,19 @@ const visibility = (page: Page, state: string) => page.evaluate((state) => {
 test("composer publishes in one keepalive request without a schedule call", async ({ page, request }) => {
   const handle = unique("atomic-ui")
   await connectFake(request, handle)
-  await prepare(page, handle)
-  await page.evaluate(() => {
+  // Before the page loads: the client keeps the fetch it finds first.
+  await page.addInitScript(() => {
     const original = window.fetch
     Object.defineProperty(window, "__publishRequests", { value: [] })
     Object.defineProperty(window, "fetch", { value: (input: RequestInfo | URL, init?: RequestInit) => {
-      if (input === "/v1/posts") {
+      // The client calls fetch with the whole URL.
+      if (init?.method === "POST" && new URL(input instanceof Request ? input.url : String(input), location.href).pathname === "/v1/posts") {
         (window as unknown as { __publishRequests: unknown[] }).__publishRequests.push({ keepalive: init?.keepalive, body: init?.body })
       }
       return original(input, init)
     } })
   })
+  await prepare(page, handle)
   const writes: string[] = []
   page.on("request", (r) => { if (["POST", "PATCH"].includes(r.method()) && r.url().includes("/v1/posts")) writes.push(r.url()) })
   await page.getByRole("button", { name: "Publish", exact: true }).click()

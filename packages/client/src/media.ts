@@ -39,3 +39,24 @@ export const upload =
           },
         }),
     )
+
+/**
+ * POST /v1/media/:id/describe. A video sends one frame as the raw body (an
+ * image is read from storage), and the answer is written in `language`. Built
+ * like `upload`, so the answer and errors decode as the contract declares.
+ */
+export const describe =
+  <E, R>(http: HttpClient.HttpClient.With<E, R>, baseUrl: string) =>
+  (id: string, options: { readonly frame?: Blob | undefined; readonly language: string }) =>
+    Effect.flatMap(
+      HttpApiClient.endpoint(Api, {
+        group: "media",
+        endpoint: "describe",
+        baseUrl,
+        httpClient: HttpClient.mapRequest(http, (request) => {
+          const withLanguage = HttpClientRequest.setHeader(request, "accept-language", options.language)
+          return options.frame ? HttpClientRequest.setBody(withLanguage, HttpBody.raw(options.frame, { contentType: options.frame.type || "application/octet-stream" })) : withLanguage
+        }),
+      }),
+      (call) => call({ params: { id } }),
+    )

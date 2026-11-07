@@ -2,7 +2,7 @@ import { Api } from "@j-post/domain/api"
 import { Context, Effect } from "effect"
 import { FetchHttpClient, HttpClient, type HttpClientError, HttpClientRequest } from "effect/http"
 import { type HttpApi, HttpApiClient } from "effect/http-api"
-import { upload } from "./media.ts"
+import { describe, upload } from "./media.ts"
 
 export { type Problem, toProblem } from "./errors.ts"
 export type { UploadFacts } from "./media.ts"
@@ -11,8 +11,8 @@ export type { UploadFacts } from "./media.ts"
  * The J-Post client: every call is derived from the API contract in
  * @j-post/domain/api, so a change there reaches web, CLI and MCP at once. It
  * holds no business rules; those live in the domain package or on the server.
- * The raw media endpoints are left out (upload has its own call below;
- * describe and file take or answer raw bodies that only the web uses).
+ * The raw media endpoints are not derived: upload and describe send raw
+ * bodies and have their own calls below; the file is a URL, not a call.
  */
 
 /** Per-call credentials, as a whole Authorization value. Overrides the client's API key: the MCP adapter forwards each request's own bearer token. */
@@ -77,6 +77,7 @@ export const makeClient = (options: ClientOptions) =>
       media: {
         get: ((request: unknown) => call("media", "get", request)) as Derived["media"]["get"],
         upload: upload(httpClient, baseUrl),
+        describe: describe(httpClient, baseUrl),
       },
     }
   }).pipe(Effect.provide(FetchHttpClient.layer))

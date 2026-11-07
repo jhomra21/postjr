@@ -1,8 +1,8 @@
-import type {
-  ApiKey, Channel, CreatePostInput, DeleteFromNetworksInput, DeleteFromNetworksResult, DeletePostsResult, Me, Media, OAuthNetwork, Post, PostInput as PostSchema,
-  Publication, PublicationDetail, TikTokCreator, UpdatePostInput,
-} from "@j-post/domain/api"
+import { type Client, makeClient, toProblem } from "@j-post/client"
+import type { ApiKey, Channel, CreatePostInput, DeleteFromNetworksInput, Me, Media, OAuthNetwork, Post, PostInput as PostSchema, Publication, UpdatePostInput } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
+import { Effect } from "effect"
+import { FetchHttpClient } from "effect/http"
 
 export class ApiError extends Error {
   constructor(
@@ -15,26 +15,38 @@ export class ApiError extends Error {
   }
 }
 
+/** No answer came back (the request may still have reached the server); Compose resends a save that carries its own id or revision. */
 export class NetworkError extends Error {}
 
-const request = async <T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}, keepalive = false): Promise<T> => {
-  const init: RequestInit = { method, headers }
-  if (body instanceof Blob) {
-    init.body = body
-    init.headers = { ...headers, "content-type": body.type || "application/octet-stream" }
-  } else if (body !== undefined) {
-    init.body = JSON.stringify(body)
-    init.keepalive = keepalive && new TextEncoder().encode(init.body).byteLength < 60_000
-    init.headers = { ...headers, "content-type": "application/json" }
-  }
-  const response = await fetch(path, init).catch((error: unknown) => {
-    throw new NetworkError(error instanceof Error ? error.message : String(error))
-  })
-  if (response.status === 204) return undefined as T
-  const data = await response.json().catch(() => null)
-  if (!response.ok) throw new ApiError(response.status, data?.message ?? `Request failed (${response.status})`, data?.problems)
-  return data as T
+/**
+ * The shared client (packages/client): every call is derived from the API
+ * contract, so the web app sends what the CLI and the MCP tools send. Built on
+ * first use; the session cookie signs requests in (same origin).
+ */
+let client: Client | undefined
+const getClient = () => (client ??= Effect.runSync(makeClient({ baseUrl: window.location.origin })))
+
+/**
+ * Runs a call and answers its value, or throws the errors the pages handle:
+ * ApiError with the status and problems, NetworkError when no answer came
+ * back. `keepalive` lets a save finish if the page closes (browsers cap such
+ * bodies at 64 kB).
+ */
+const run = async <A, E>(call: (client: Client) => Effect.Effect<A, E>, keepalive = false): Promise<A> => {
+  const outcome = await Effect.runPromise(
+    call(getClient()).pipe(
+      keepalive ? Effect.provideService(FetchHttpClient.RequestInit, { keepalive: true }) : (effect) => effect,
+      Effect.matchEffect({ onSuccess: (value) => Effect.succeed({ value }), onFailure: (error) => Effect.map(toProblem(error), (problem) => ({ problem })) }),
+    ),
+  )
+  if ("value" in outcome) return outcome.value
+  const { problem } = outcome
+  if (problem.kind === "network") throw new NetworkError(problem.message)
+  throw new ApiError(problem.kind === "api" ? problem.status : 500, problem.message, problem.kind === "api" ? { ...problem.problems } : {})
 }
+
+/** A save is sent with keepalive when its body fits the browser's limit. */
+const fitsKeepalive = (payload: unknown) => new TextEncoder().encode(JSON.stringify(payload)).byteLength < 60_000
 
 export interface Health {
   readonly ok: boolean
@@ -55,19 +67,19 @@ export interface VideoFacts {
 
 export type PostInput = typeof PostSchema.Type
 
-export const getHealth = query(() => request<Health>("GET", "/v1/health"), "health")
-export const getMe = query(() => request<Me>("GET", "/v1/me"), "me")
-export const getChannels = query(() => request<Array<Channel>>("GET", "/v1/channels"), "channels")
-export const getPost = query((id: string) => request<Post>("GET", `/v1/posts/${id}`), "post")
-export const getMedia = query((id: string) => request<Media>("GET", `/v1/media/${id}`), "media")
+export const getHealth = query((): Promise<Health> => run((c) => c.system.health()), "health")
+export const getMe = query((): Promise<Me> => run((c) => c.account.me()), "me")
+export const getChannels = query((): Promise<ReadonlyArray<Channel>> => run((c) => c.channels.list()), "channels")
+export const getPost = query((id: string): Promise<Post> => run((c) => c.posts.get({ params: { id } })), "post")
+export const getMedia = query((id: string): Promise<Media> => run((c) => c.media.get({ params: { id } })), "media")
 export const getPublications = query(
-  (states: string) => request<Array<Publication>>("GET", `/v1/publications?state=${encodeURIComponent(states)}&limit=200`),
+  (states: string): Promise<ReadonlyArray<Publication>> => run((c) => c.publications.list({ query: { state: states, limit: 200 } })),
   "publications",
 )
 /** A TikTok channel's posting options, read from TikTok each time the composer shows them, as TikTok requires. */
-export const getTikTokCreator = query((channelId: string) => request<typeof TikTokCreator.Type>("GET", `/v1/channels/${channelId}/tiktok`), "tiktok-creator")
-export const getApiKeys = query(() => request<Array<ApiKey>>("GET", "/v1/api-keys"), "api-keys")
-export const getPosts = query(() => request<Array<Post>>("GET", "/v1/posts?limit=200"), "posts")
+export const getTikTokCreator = query((channelId: string) => run((c) => c.channels.tiktok({ params: { id: channelId } })), "tiktok-creator")
+export const getApiKeys = query((): Promise<ReadonlyArray<ApiKey>> => run((c) => c.account.listKeys()), "api-keys")
+export const getPosts = query((): Promise<ReadonlyArray<Post>> => run((c) => c.posts.list({ query: { limit: 200 } })), "posts")
 
 const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => {
   const result = await run()
@@ -79,54 +91,47 @@ const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => 
 const CONTENT = ["publications", "post", "posts"]
 
 export const api = {
-  createPost: (input: typeof CreatePostInput.Type) => mutate(CONTENT, () => request<Post>("POST", "/v1/posts", input, {}, !!input.schedule)),
-  updatePost: (id: string, input: typeof UpdatePostInput.Type) => mutate(CONTENT, () => request<Post>("PATCH", `/v1/posts/${id}`, input, {}, !!input.schedule)),
+  createPost: (input: typeof CreatePostInput.Type) =>
+    mutate(CONTENT, () => run((c) => c.posts.create({ payload: input }), !!input.schedule && fitsKeepalive(input))),
+  updatePost: (id: string, input: typeof UpdatePostInput.Type) =>
+    mutate(CONTENT, () => run((c) => c.posts.update({ params: { id }, payload: input }), !!input.schedule && fitsKeepalive(input))),
+  // The server refuses an empty list; the contract's non-empty type is the server's to check here.
   schedule: (id: string, channelIds: ReadonlyArray<string>, dueAt?: number) =>
-    mutate(CONTENT, () => request<Post>("POST", `/v1/posts/${id}/schedule`, { channelIds, dueAt })),
-  cancel: (id: string) => mutate(CONTENT, () => request<Post>("POST", `/v1/posts/${id}/cancel`)),
+    mutate(CONTENT, () => run((c) => c.posts.schedule({ params: { id }, payload: { channelIds: channelIds as readonly [string, ...Array<string>], dueAt } }))),
+  cancel: (id: string) => mutate(CONTENT, () => run((c) => c.posts.cancel({ params: { id } }))),
   /**
    * Returns once the server has deleted the post, without waiting for lists to
    * refresh: the editor that deleted it navigates away first, and refetching
    * the deleted post under it would hang on its 404.
    */
   deletePost: async (id: string) => {
-    await request<void>("DELETE", `/v1/posts/${id}`)
+    await run((c) => c.posts.delete({ params: { id } }))
     revalidate(["publications", "posts"])
   },
   resolve: (id: string, resolution: { url: string } | { retry: true } | { cancel: true }) =>
-    mutate(CONTENT, () => request<PublicationDetail>("POST", `/v1/publications/${id}/resolve`, resolution)),
-  deletePublication: (id: string) => mutate(CONTENT, () => request<PublicationDetail>("POST", `/v1/publications/${id}/delete`)),
-  markDeleted: (id: string) => mutate(CONTENT, () => request<PublicationDetail>("POST", `/v1/publications/${id}/mark-deleted`)),
+    mutate(CONTENT, () => run((c) => c.publications.resolve({ params: { id }, payload: resolution }))),
+  deletePublication: (id: string) => mutate(CONTENT, () => run((c) => c.publications.delete({ params: { id } }))),
+  markDeleted: (id: string) => mutate(CONTENT, () => run((c) => c.publications.markDeleted({ params: { id } }))),
   deleteFromNetworks: (input: typeof DeleteFromNetworksInput.Type) =>
-    mutate(CONTENT, () => request<typeof DeleteFromNetworksResult.Type>("POST", "/v1/publications/delete", input)),
+    mutate(CONTENT, () => run((c) => c.publications.deleteMany({ payload: input }))),
   /** Like deletePost, does not wait for lists to refresh, so an editor can leave first. */
   deletePosts: async (postIds: ReadonlyArray<string>, fromNetworks = false) => {
-    const result = await request<typeof DeletePostsResult.Type>("POST", "/v1/posts/delete", { postIds, fromNetworks })
+    const result = await run((c) => c.posts.deleteMany({ payload: { postIds, fromNetworks } }))
     revalidate(["publications", "posts"])
     return result
   },
   upload: (file: Blob, video?: VideoFacts) =>
-    request<Media>(
-      "POST",
-      "/v1/media",
-      file,
-      video && {
-        "x-media-width": String(video.width),
-        "x-media-height": String(video.height),
-        "x-media-duration-ms": String(video.durationMs),
-      },
-    ),
-  describe: (id: string, frame?: Blob, language = navigator.language) =>
-    request<{ alt: string }>("POST", `/v1/media/${id}/describe`, frame, { "accept-language": language }),
-  connectFake: (handle: string) => mutate(["channels"], () => request<Channel>("POST", "/v1/channels/fake", { handle })),
+    run((c) => c.media.upload(file, { contentType: file.type || "application/octet-stream", ...video })),
+  describe: (id: string, frame?: Blob, language = navigator.language) => run((c) => c.media.describe(id, { frame, language })),
+  connectFake: (handle: string) => mutate(["channels"], () => run((c) => c.channels.connectFake({ payload: { handle } }))),
   connectBluesky: (identifier: string, appPassword: string, service?: string, channelId?: string) =>
-    mutate(["channels"], () => request<Channel>("POST", "/v1/channels/bluesky", { identifier, appPassword, service: service || undefined, channelId })),
-  startMastodon: (instance: string) => request<{ url: string }>("POST", "/v1/channels/mastodon/connect", { instance }),
-  startOAuth: (network: typeof OAuthNetwork.Type) => request<{ url: string }>("POST", `/v1/channels/oauth/${network}/connect`),
+    mutate(["channels"], () => run((c) => c.channels.connectBluesky({ payload: { identifier, appPassword, service: service || undefined, channelId } }))),
+  startMastodon: (instance: string) => run((c) => c.channels.startMastodon({ payload: { instance } })),
+  startOAuth: (network: typeof OAuthNetwork.Type) => run((c) => c.channels.startOAuth({ params: { network } })),
   /** Where to send the browser to sign the channel's account in again. */
-  reconnect: (id: string) => request<{ url: string }>("POST", `/v1/channels/${id}/reconnect`),
-  checkChannel: (id: string) => mutate(["channels"], () => request<Channel>("POST", `/v1/channels/${id}/check`)),
-  disconnect: (id: string) => mutate(["channels", ...CONTENT], () => request<void>("DELETE", `/v1/channels/${id}`)),
-  createKey: (name: string) => mutate(["api-keys"], () => request<ApiKey & { key: string }>("POST", "/v1/api-keys", { name })),
-  revokeKey: (id: string) => mutate(["api-keys"], () => request<void>("DELETE", `/v1/api-keys/${id}`)),
+  reconnect: (id: string) => run((c) => c.channels.reconnect({ params: { id } })),
+  checkChannel: (id: string) => mutate(["channels"], () => run((c) => c.channels.check({ params: { id } }))),
+  disconnect: (id: string) => mutate(["channels", ...CONTENT], () => run((c) => c.channels.disconnect({ params: { id } }))),
+  createKey: (name: string) => mutate(["api-keys"], () => run((c) => c.account.createKey({ payload: { name } }))),
+  revokeKey: (id: string) => mutate(["api-keys"], () => run((c) => c.account.revokeKey({ params: { id } }))),
 }

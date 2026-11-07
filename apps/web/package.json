@@ -7,13 +7,14 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@better-auth/passkey": "catalog:",
+    "@j-post/client": "workspace:*",
     "@j-post/domain": "workspace:*",
     "@j-post/image": "workspace:*",
     "@mediabunny/aac-encoder": "catalog:",
     "@solidjs/router": "catalog:",
     "@solidjs/web": "catalog:",
     "better-auth": "catalog:",
-    "@better-auth/passkey": "catalog:",
     "effect": "catalog:",
     "mediabunny": "catalog:",
     "solid-js": "catalog:",

@@ -17,6 +17,7 @@
       "name": "@j-post/web",
       "dependencies": {
         "@better-auth/passkey": "catalog:",
+        "@j-post/client": "workspace:*",
         "@j-post/domain": "workspace:*",
         "@j-post/image": "workspace:*",
         "@mediabunny/aac-encoder": "catalog:",

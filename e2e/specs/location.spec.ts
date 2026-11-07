@@ -154,7 +154,8 @@ for (const [extension, mime] of [fixtures[0], fixtures[3], fixtures[4]]) {
     await page.addInitScript(() => {
       const original = window.fetch
       window.fetch = Object.assign(async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
-        if (input === "/v1/media" && init?.body instanceof Blob) {
+        // The client calls fetch with the whole URL.
+        if (new URL(input instanceof Request ? input.url : String(input), location.href).pathname === "/v1/media" && init?.body instanceof Blob) {
           ;(window as unknown as { captured: { bytes: number[]; mime: string } }).captured = {
             bytes: Array.from(new Uint8Array(await init.body.arrayBuffer())), mime: init.body.type,
           }
