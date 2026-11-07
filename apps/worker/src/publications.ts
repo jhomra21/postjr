@@ -1,4 +1,4 @@
-import { Conflict, Invalid, NotFound, type Publication } from "@j-post/domain/api"
+import { Conflict, Invalid, NotFound, type Publication, PUBLICATIONS_PAGE } from "@j-post/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage, type Network, type PostSettings } from "@j-post/domain/networks"
 import type { DeletionState } from "@j-post/domain/publication"
 import { Array as Arr, Effect } from "effect"
@@ -63,6 +63,25 @@ export const toPublication = (r: PublicationRow): Publication => ({
   errorMessage: r.error_message,
   updatedAt: r.updated_at,
 })
+
+/** One page of a workspace's publications, newest due time first. `state` is one state or several separated by commas. */
+export const listPublications = (
+  workspaceId: string,
+  q: { readonly state?: string | undefined; readonly channelId?: string | undefined; readonly from?: number | undefined; readonly to?: number | undefined; readonly limit?: number | undefined; readonly offset?: number | undefined },
+) =>
+  Effect.map(
+    all<PublicationRow>(
+      `${PUBLICATION_SELECT} WHERE p.workspace_id = ?1
+         AND (?2 IS NULL OR p.state IN (SELECT value FROM json_each(?2)))
+         AND (?3 IS NULL OR p.channel_id = ?3)
+         AND (?4 IS NULL OR p.due_at >= ?4)
+         AND (?5 IS NULL OR p.due_at < ?5)
+       ORDER BY p.due_at DESC LIMIT ?6 OFFSET ?7`,
+      workspaceId, q.state ? JSON.stringify(q.state.split(",")) : null, q.channelId ?? null, q.from ?? null, q.to ?? null,
+      Math.min(q.limit ?? PUBLICATIONS_PAGE.default, PUBLICATIONS_PAGE.max), q.offset ?? 0,
+    ),
+    (rows) => rows.map(toPublication),
+  )
 
 export const getPublication = (workspaceId: string, id: string) =>
   first<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.workspace_id = ?1 AND p.id = ?2`, workspaceId, id).pipe(

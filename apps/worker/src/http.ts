@@ -30,10 +30,10 @@ import { mailEnabled } from "./mail.ts"
 import { pkce, saveState, takeState } from "./oauth.ts"
 import { objectResponse } from "./stored-file.ts"
 import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, type UploadProblem } from "./media.ts"
-import { cancelPost, createPost, createPosts, deletePost, deletePosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
+import { cancelPost, createPost, createPosts, deletePost, deletePosts, getPost, listPosts, scheduleDueAt, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
 import { withChannelLease } from "./publisher/lease.ts"
-import { deleteFromNetworks, getPublicationDetail, markDeleted, PUBLICATION_SELECT, requestDeletion, toPublication, type PublicationRow } from "./publications.ts"
+import { deleteFromNetworks, getPublicationDetail, listPublications, markDeleted, requestDeletion } from "./publications.ts"
 
 const webRequest = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest
@@ -393,7 +393,7 @@ const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
     .handle("get", ({ params }) => inWorkspace((workspaceId) => getPost(workspaceId, params.id)))
     .handle("update", ({ params, payload }) => inWorkspace((workspaceId) => updatePost(workspaceId, params.id, payload)))
     .handle("schedule", ({ params, payload }) =>
-      inWorkspace((workspaceId) => schedulePost(workspaceId, params.id, payload.channelIds, payload.dueAt)),
+      inWorkspace((workspaceId) => Effect.flatMap(scheduleDueAt(payload), (dueAt) => schedulePost(workspaceId, params.id, payload.channelIds, dueAt))),
     )
     .handle("cancel", ({ params }) => inWorkspace((workspaceId) => cancelPost(workspaceId, params.id)))
     .handle("delete", ({ params }) => inWorkspace((workspaceId) => deletePost(workspaceId, params.id)))
@@ -403,23 +403,7 @@ const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
 
 const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
   h
-    .handle("list", ({ query }) =>
-      Effect.gen(function* () {
-        const { workspaceId } = yield* CurrentWorkspace
-        const states = query.state ? query.state.split(",") : null
-        const rows = yield* all<PublicationRow>(
-          `${PUBLICATION_SELECT} WHERE p.workspace_id = ?1
-             AND (?2 IS NULL OR p.state IN (SELECT value FROM json_each(?2)))
-             AND (?3 IS NULL OR p.channel_id = ?3)
-             AND (?4 IS NULL OR p.due_at >= ?4)
-             AND (?5 IS NULL OR p.due_at < ?5)
-           ORDER BY p.due_at DESC LIMIT ?6 OFFSET ?7`,
-          workspaceId, states && JSON.stringify(states), query.channelId ?? null, query.from ?? null, query.to ?? null,
-          Math.min(query.limit ?? 100, 500), query.offset ?? 0,
-        )
-        return rows.map(toPublication)
-      }),
-    )
+    .handle("list", ({ query }) => inWorkspace((workspaceId) => listPublications(workspaceId, query)))
     .handle("get", ({ params }) => inWorkspace((workspaceId) => getPublicationDetail(workspaceId, params.id)))
     .handle("resolve", ({ params, payload }) =>
       Effect.gen(function* () {

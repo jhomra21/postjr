@@ -1,5 +1,5 @@
 import { Context, Schema } from "effect"
-import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
+import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, OpenApi } from "effect/http-api"
 import { Networks, TikTokPrivacyLevels } from "./networks.ts"
 import { DeletionStates, PublicationStates } from "./publication.ts"
 
@@ -163,9 +163,23 @@ export type Post = typeof Post.Type
 
 export const ScheduleInput = Schema.Struct({
   channelIds: Schema.NonEmptyArray(Schema.String),
-  /** UTC milliseconds. Omit to publish now. */
+  /** UTC milliseconds. Send this or `at`, or neither to publish now. */
   dueAt: Schema.optional(Millis),
+  /** ISO 8601 time with an offset or Z, such as 2026-11-07T09:30:00Z. Send this or `dueAt`, or neither to publish now. */
+  at: Schema.optional(Schema.String),
 })
+
+/**
+ * The time a schedule names, in UTC milliseconds: `dueAt`, or `at` read as an
+ * ISO 8601 time. Neither means now (undefined). Every client and the server
+ * read a schedule through this; the server answers a problem as Invalid.
+ */
+export const dueAtOf = (schedule: { readonly dueAt?: number | undefined; readonly at?: string | undefined }): number | undefined | { readonly problem: string } => {
+  if (schedule.at === undefined) return schedule.dueAt
+  if (schedule.dueAt !== undefined) return { problem: "Send dueAt or at, not both." }
+  const ms = Date.parse(schedule.at)
+  return Number.isNaN(ms) ? { problem: `Cannot read the time "${schedule.at}". Send an ISO 8601 time such as 2026-11-07T09:30:00Z.` } : ms
+}
 
 export const PostInput = Schema.Struct({
   body: Schema.String,
@@ -184,7 +198,14 @@ export const CreatePostInput = Schema.Struct({
     + "and schedule compares unique sorted channelIds and the original optional dueAt, not the clamped time. A later save, schedule or cancel supersedes replay eligibility.",
 })
 
-/** Up to 20 posts, each created and scheduled on its own (see POST /posts/bulk). */
+/**
+ * Posts one bulk create takes. It keeps each request inside the Free plan's
+ * 10 ms of CPU; send more requests for more posts. The handler checks it, so
+ * a request over it is Invalid (422).
+ */
+export const MAX_BULK = 20
+
+/** Up to MAX_BULK posts, each created and scheduled on its own (see POST /posts/bulk). */
 export const BulkCreateInput = Schema.Struct({ posts: Schema.Array(CreatePostInput) })
 export const BatchError = Schema.Struct({
   code: Schema.String,
@@ -251,6 +272,12 @@ export class CurrentWorkspace extends Context.Service<CurrentWorkspace, {
 
 const Id = { id: Schema.String }
 
+/** Summary and description of an endpoint, for the OpenAPI document and the MCP tools that call it. */
+const doc = (summary: string, description?: string) => OpenApi.annotations({ summary, description })
+
+/** Publications one list call answers: by default, and at most. */
+export const PUBLICATIONS_PAGE = { default: 100, max: 500 } as const
+
 export class System extends HttpApiGroup.make("system").add(
   HttpApiEndpoint.get("health", "/health", {
     success: Schema.Struct({
@@ -264,29 +291,38 @@ export class System extends HttpApiGroup.make("system").add(
       /** True only in local end-to-end runs. */
       testNetwork: Schema.Boolean,
     }),
-  }),
+  }).annotateMerge(doc("Instance status", "Whether the instance is up, which sign-in methods and networks it has keys for, whether it can send mail, and whether the test network is on. Needs no sign-in.")),
 ) {}
 
 export class Account extends HttpApiGroup.make("account")
-  .add(HttpApiEndpoint.get("me", "/me", { success: Me }))
-  .add(HttpApiEndpoint.get("listKeys", "/api-keys", { success: Schema.Array(ApiKey) }))
+  .add(HttpApiEndpoint.get("me", "/me", { success: Me }).annotateMerge(doc("Who is calling", "The user behind the session or API key, and their workspace.")))
+  .add(HttpApiEndpoint.get("listKeys", "/api-keys", { success: Schema.Array(ApiKey) }).annotateMerge(doc("List API keys", "The workspace's API keys, without their secrets.")))
   .add(
     HttpApiEndpoint.post("createKey", "/api-keys", {
       payload: Schema.Struct({ name: Schema.NonEmptyString }),
       success: Schema.Struct({ ...ApiKey.fields, key: Schema.String }),
-    }),
+    }).annotateMerge(doc("Create an API key", "Answers the secret once, in `key`. Send it as a bearer token to /v1 and /mcp.")),
   )
-  .add(HttpApiEndpoint.delete("revokeKey", "/api-keys/:id", { params: Id, success: Schema.Void, error: NotFound }))
+  .add(
+    HttpApiEndpoint.delete("revokeKey", "/api-keys/:id", { params: Id, success: Schema.Void, error: NotFound })
+      .annotateMerge(doc("Revoke an API key", "The key stops working at once.")),
+  )
   .middleware(Authenticated) {}
 
+/** Where a consent page sends the browser back. */
+const CALLBACK = "Redirects to /channels with `connected` (a new channel), `reconnected` (the same channel again) or `error`."
+
 export class Channels extends HttpApiGroup.make("channels")
-  .add(HttpApiEndpoint.get("list", "/channels", { success: Schema.Array(Channel) }))
+  .add(
+    HttpApiEndpoint.get("list", "/channels", { success: Schema.Array(Channel) })
+      .annotateMerge(doc("List channels", "Connected social accounts with their network, handle, status and text limits. A workspace can hold several accounts on one network.")),
+  )
   .add(
     HttpApiEndpoint.post("connectFake", "/channels/fake", {
       payload: Schema.Struct({ handle: Schema.NonEmptyString }),
       success: Channel,
       error: [NotFound, ConnectFailed],
-    }),
+    }).annotateMerge(doc("Connect a test channel", "Local end-to-end runs only.")),
   )
   .add(
     HttpApiEndpoint.post("connectBluesky", "/channels/bluesky", {
@@ -300,105 +336,154 @@ export class Channels extends HttpApiGroup.make("channels")
       }),
       success: Channel,
       error: [NotFound, ConnectFailed],
-    }),
+    }).annotateMerge(doc(
+      "Connect Bluesky",
+      "Signs in with a handle and an app password, never the main password. With `channelId`, reconnects that channel on its own server and refuses a different account.",
+    )),
   )
   .add(
     HttpApiEndpoint.post("startMastodon", "/channels/mastodon/connect", {
       payload: Schema.Struct({ instance: Schema.NonEmptyString }),
       success: Schema.Struct({ url: Schema.String }),
       error: ConnectFailed,
-    }),
+    }).annotateMerge(doc(
+      "Start connecting Mastodon",
+      "Registers J-Post with the server if needed and answers the consent page to send the browser to. The server signs in whoever the browser is signed in as there.",
+    )),
   )
   .add(
     HttpApiEndpoint.get("finishMastodon", "/channels/mastodon/callback", {
       query: { code: Schema.optional(Schema.String), state: Schema.String, error: Schema.optional(Schema.String) },
       success: Schema.Void,
-    }),
+    }).annotateMerge(doc("Mastodon callback", CALLBACK)),
   )
-  /** Networks that connect through their own consent page: answers the page to send the browser to. */
   .add(
     HttpApiEndpoint.post("startOAuth", "/channels/oauth/:network/connect", {
       params: { network: OAuthNetwork },
       success: Schema.Struct({ url: Schema.String }),
       error: ConnectFailed,
-    }),
+    }).annotateMerge(doc(
+      "Start connecting Threads, Instagram, TikTok or X",
+      "Answers the network's consent page to send the browser to. Each network signs in whoever the browser is signed in as there.",
+    )),
   )
-  /** Where the network's consent page sends the browser back; redirects to /channels with the outcome. */
   .add(
     HttpApiEndpoint.get("finishOAuth", "/channels/oauth/:network/callback", {
       params: { network: OAuthNetwork },
       query: { code: Schema.optional(Schema.String), state: Schema.String, error: Schema.optional(Schema.String), error_description: Schema.optional(Schema.String) },
       success: Schema.Void,
-    }),
+    }).annotateMerge(doc("Network callback", CALLBACK)),
   )
-  /**
-   * Starts connecting this channel again through its network's consent page,
-   * for networks with one (Mastodon and the OAuth networks). The callback
-   * refuses a different account instead of adding it. Bluesky reconnects
-   * through connectBluesky with channelId.
-   */
   .add(
     HttpApiEndpoint.post("reconnect", "/channels/:id/reconnect", {
       params: Id,
       success: Schema.Struct({ url: Schema.String }),
       error: [NotFound, ConnectFailed],
-    }),
+    }).annotateMerge(doc(
+      "Reconnect a channel",
+      "Answers the consent page to sign the channel's account in again, for Mastodon and the OAuth networks. The callback refuses a different account instead of adding it. Bluesky reconnects through POST /channels/bluesky with channelId.",
+    )),
   )
-  .add(HttpApiEndpoint.post("check", "/channels/:id/check", { params: Id, success: Channel, error: NotFound }))
-  /** A TikTok channel's posting options, read from TikTok now. Show them before posting, as TikTok requires. */
-  .add(HttpApiEndpoint.get("tiktok", "/channels/:id/tiktok", { params: Id, success: TikTokCreator, error: [NotFound, ConnectFailed] }))
-  .add(HttpApiEndpoint.delete("disconnect", "/channels/:id", { params: Id, success: Schema.Void, error: NotFound }))
+  .add(
+    HttpApiEndpoint.post("check", "/channels/:id/check", { params: Id, success: Channel, error: NotFound })
+      .annotateMerge(doc("Check a channel", "Asks the network whether the channel's sign-in still works, refreshing it first when it is about to expire, and records the result in its status.")),
+  )
+  .add(
+    HttpApiEndpoint.get("tiktok", "/channels/:id/tiktok", { params: Id, success: TikTokCreator, error: [NotFound, ConnectFailed] }).annotateMerge(doc(
+      "Read a TikTok channel's posting options",
+      "Read from TikTok now: the account's nickname, the privacy levels it offers, interactions it turned off, and its longest video in seconds. Show them to the person and let them choose before scheduling a TikTok post, as TikTok requires.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.delete("disconnect", "/channels/:id", { params: Id, success: Schema.Void, error: NotFound })
+      .annotateMerge(doc("Disconnect a channel", "Deletes its credentials and cancels its scheduled publications.")),
+  )
   .middleware(Authenticated) {}
 
 export class MediaGroup extends HttpApiGroup.make("media")
-  /**
-   * The raw file is the body, typed by Content-Type. Images: JPEG, PNG, WebP or
-   * GIF up to 20 MB. Video: MP4 or QuickTime up to VIDEO_TARGET.maxBytes, with
-   * Content-Length and the headers x-media-width, x-media-height and
-   * x-media-duration-ms. J-Post does not process media: send files already
-   * sized for the networks you post to (the web composer does this).
-   */
-  .add(HttpApiEndpoint.post("upload", "/media", { success: Media, error: [Invalid, TooLarge] }))
-  .add(HttpApiEndpoint.get("get", "/media/:id", { params: Id, success: Media, error: NotFound }))
-  .add(HttpApiEndpoint.get("file", "/media/:id/file", { params: Id, success: Schema.Void, error: NotFound }))
-  .add(HttpApiEndpoint.post("describe", "/media/:id/describe", { params: Id, success: Schema.Struct({ alt: Schema.String }), error: [Invalid, NotFound] }))
+  .add(
+    HttpApiEndpoint.post("upload", "/media", {
+      // Declared as text so the handler, not the schema, answers a bad value (Invalid, 422).
+      headers: {
+        "x-media-width": Schema.optional(Schema.String),
+        "x-media-height": Schema.optional(Schema.String),
+        "x-media-duration-ms": Schema.optional(Schema.String),
+      },
+      success: Media,
+      error: [Invalid, TooLarge],
+    }).annotateMerge(doc(
+      "Upload an image or video",
+      "The raw file is the body, typed by Content-Type. Images: JPEG, PNG, WebP or GIF up to 20 MB. Video: MP4 or QuickTime up to VIDEO_TARGET.maxBytes, with Content-Length and the headers x-media-width, x-media-height and x-media-duration-ms. J-Post does not process media: send files already sized for the networks you post to (the web composer does this).",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.get("get", "/media/:id", { params: Id, success: Media, error: NotFound })
+      .annotateMerge(doc("Get media", "An uploaded file's kind, type, size, dimensions and description.")),
+  )
+  .add(
+    HttpApiEndpoint.get("file", "/media/:id/file", { params: Id, success: Schema.Void, error: NotFound })
+      .annotateMerge(doc("Download media", "The stored file, with byte ranges.")),
+  )
+  .add(
+    HttpApiEndpoint.post("describe", "/media/:id/describe", { params: Id, success: Schema.Struct({ alt: Schema.String }), error: [Invalid, NotFound] })
+      .annotateMerge(doc("Suggest alt text", "From the image's own caption, else from Workers AI. Scheduling fills missing alt text the same way.")),
+  )
   .middleware(Authenticated) {}
+
+/** What a schedule's time accepts, for every endpoint that takes one. */
+const WHEN = "`dueAt` (UTC milliseconds) or `at` (ISO 8601 with an offset or Z), at most one; neither publishes now."
 
 export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.get("list", "/posts", {
       query: { limit: Schema.optional(Schema.FiniteFromString), offset: Schema.optional(Schema.FiniteFromString) },
       success: Schema.Array(Post),
-    }),
+    }).annotateMerge(doc("List posts", "Newest first, with their variants and publications.")),
   )
-  .add(HttpApiEndpoint.post("create", "/posts", { payload: CreatePostInput, success: Post, error: [Invalid, Conflict] }))
-  /**
-   * Creates up to 20 posts, each on its own: one bad item fails alone with its
-   * problems, and a retry with the same client ids changes nothing. Send more
-   * requests for more posts (the cap keeps each request inside the Free plan's CPU).
-   */
-  .add(HttpApiEndpoint.post("bulk", "/posts/bulk", { payload: BulkCreateInput, success: BulkCreateResult, error: Invalid }))
-  /**
-   * Deletes up to 100 posts. Without `fromNetworks`, a post still live on a
-   * network is refused; with it, its scheduled copies are cancelled, its live
-   * copies are deleted from the networks, and the post goes when the last is
-   * gone ("deleting"). A post still publishing is always refused, and so is
-   * one with a copy on a network that cannot delete posts (TikTok) until that
-   * copy is marked deleted. A copy marked published by its link alone has no
-   * network id, so it stays on its network and does not hold the post.
-   */
-  .add(HttpApiEndpoint.post("deleteMany", "/posts/delete", { payload: DeletePostsInput, success: DeletePostsResult, error: Invalid }))
-  .add(HttpApiEndpoint.get("get", "/posts/:id", { params: Id, success: Post, error: NotFound }))
-  .add(HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict] }))
-  .add(HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: ScheduleInput, success: Post, error: [NotFound, Invalid] }))
-  .add(HttpApiEndpoint.post("cancel", "/posts/:id/cancel", { params: Id, success: Post, error: NotFound }))
-  /**
-   * Deletes a post or draft with its scheduled publications. 409 while any copy
-   * is live on a network (delete it there with POST /publications/:id/delete,
-   * or by hand and then POST /publications/:id/mark-deleted on TikTok) or
-   * still publishing.
-   */
-  .add(HttpApiEndpoint.delete("delete", "/posts/:id", { params: Id, success: Schema.Void, error: [NotFound, Conflict] }))
+  .add(
+    HttpApiEndpoint.post("create", "/posts", { payload: CreatePostInput, success: Post, error: [Invalid, Conflict] }).annotateMerge(doc(
+      "Create a post",
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). J-Post uses the photo caption or generates missing image alt text. Upload with POST /media; J-Post does not resize, crop or trim, so send files that already fit the networks.`,
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("bulk", "/posts/bulk", { payload: BulkCreateInput, success: BulkCreateResult, error: Invalid }).annotateMerge(doc(
+      "Create several posts",
+      `Creates up to ${MAX_BULK} posts, each exactly like POST /posts and each on its own: one bad item fails alone with its problems, and the result lists every item by index with its post or its error. Give each item an \`id\` (ULID) so a retry of the whole call never duplicates a post. Send more requests for more posts (the cap keeps each request inside the Free plan's CPU).`,
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("deleteMany", "/posts/delete", { payload: DeletePostsInput, success: DeletePostsResult, error: Invalid }).annotateMerge(doc(
+      "Delete posts",
+      "Deletes up to 100 J-Post posts and their scheduled publications. Without `fromNetworks`, a post still live on a network is refused and the networks are never touched; with it, its scheduled copies are cancelled, its live copies are deleted from the networks, and the post goes when the last is gone (\"deleting\"). A post still publishing is always refused, and so is one with a copy on a network that cannot delete posts (TikTok) until that copy is marked deleted. A copy marked published by its link alone has no network id, so it stays on its network and does not hold the post.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.get("get", "/posts/:id", { params: Id, success: Post, error: NotFound })
+      .annotateMerge(doc("Get a post", "With its variants and publications.")),
+  )
+  .add(
+    HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict] }).annotateMerge(doc(
+      "Edit a post",
+      `Replaces its body, media and variants. With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409.`,
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: ScheduleInput, success: Post, error: [NotFound, Invalid] }).annotateMerge(doc(
+      "Schedule a post",
+      `Schedules the post to \`channelIds\` at ${WHEN} Missing image alt text is filled from its caption or Workers AI before publishing.`,
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("cancel", "/posts/:id/cancel", { params: Id, success: Post, error: NotFound })
+      .annotateMerge(doc("Cancel scheduled publications", "Cancels every scheduled publication of the post that has not started publishing.")),
+  )
+  .add(
+    HttpApiEndpoint.delete("delete", "/posts/:id", { params: Id, success: Schema.Void, error: [NotFound, Conflict] }).annotateMerge(doc(
+      "Delete a post",
+      "Deletes a post or draft with its scheduled publications. 409 while any copy is live on a network (delete it there with POST /publications/:id/delete, or by hand and then POST /publications/:id/mark-deleted on TikTok) or still publishing.",
+    )),
+  )
   .middleware(Authenticated) {}
 
 export class Publications extends HttpApiGroup.make("publications")
@@ -413,9 +498,17 @@ export class Publications extends HttpApiGroup.make("publications")
         offset: Schema.optional(Schema.FiniteFromString),
       },
       success: Schema.Array(Publication),
-    }),
+    }).annotateMerge(doc(
+      "List publications",
+      `Newest due time first, ${PUBLICATIONS_PAGE.default} by default and at most ${PUBLICATIONS_PAGE.max} (\`limit\`, \`offset\`). \`state\` takes one or more states separated by commas: scheduled, claimed, publishing, processing (waiting on the network), published, failed, unconfirmed (needs review), cancelled. \`channelId\` keeps one channel; \`from\` (inclusive) and \`to\` (exclusive) bound the due time in UTC milliseconds.`,
+    )),
   )
-  .add(HttpApiEndpoint.get("get", "/publications/:id", { params: Id, success: PublicationDetail, error: NotFound }))
+  .add(
+    HttpApiEndpoint.get("get", "/publications/:id", { params: Id, success: PublicationDetail, error: NotFound }).annotateMerge(doc(
+      "Get a publication",
+      "Its state, live URL once published, last error, and every attempt. Each publication finishes on its own; fetch it again to follow one.",
+    )),
+  )
   .add(
     HttpApiEndpoint.post("resolve", "/publications/:id/resolve", {
       params: Id,
@@ -426,18 +519,29 @@ export class Publications extends HttpApiGroup.make("publications")
       ]),
       success: PublicationDetail,
       error: [NotFound, Conflict],
-    }),
+    }).annotateMerge(doc(
+      "Resolve an unconfirmed publication",
+      "For a publication J-Post could not confirm: send the live `url` if it went out, `retry` to publish it again, or `cancel`.",
+    )),
   )
-  /** Deletes a published copy from its network, in the background. 409 on a network whose API cannot delete posts (TikTok): use mark-deleted. */
-  .add(HttpApiEndpoint.post("delete", "/publications/:id/delete", { params: Id, success: PublicationDetail, error: [NotFound, Conflict] }))
-  /**
-   * Records that you deleted a published copy yourself, on a network whose API
-   * cannot delete posts (TikTok). Its J-Post post can then be deleted. 409 for
-   * any other copy.
-   */
-  .add(HttpApiEndpoint.post("markDeleted", "/publications/:id/mark-deleted", { params: Id, success: PublicationDetail, error: [NotFound, Conflict] }))
-  /** Deletes from the networks, keeping the J-Post posts: publications by id and every live copy of the posts named. */
-  .add(HttpApiEndpoint.post("deleteMany", "/publications/delete", { payload: DeleteFromNetworksInput, success: DeleteFromNetworksResult, error: Invalid }))
+  .add(
+    HttpApiEndpoint.post("delete", "/publications/:id/delete", { params: Id, success: PublicationDetail, error: [NotFound, Conflict] }).annotateMerge(doc(
+      "Delete a published copy from its network",
+      "Runs in the background: `deletion` goes from pending to deleted, or to failed with the reason in errorMessage. A failed deletion can be requested again. 409 on a network whose API cannot delete posts (TikTok): use mark-deleted.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("markDeleted", "/publications/:id/mark-deleted", { params: Id, success: PublicationDetail, error: [NotFound, Conflict] }).annotateMerge(doc(
+      "Mark a copy deleted",
+      "Records that you deleted a published copy yourself, on a network whose API cannot delete posts (TikTok). Its J-Post post can then be deleted. 409 for any other copy.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("deleteMany", "/publications/delete", { payload: DeleteFromNetworksInput, success: DeleteFromNetworksResult, error: Invalid }).annotateMerge(doc(
+      "Delete from the networks",
+      "Keeps the J-Post posts: deletes publications by id, and every live copy of the posts named (up to 100 in all). Runs in the background; follow each with GET /publications/:id until `deletion` is deleted or failed. TikTok copies are skipped: TikTok cannot delete through its API.",
+    )),
+  )
   .middleware(Authenticated) {}
 
 export class Api extends HttpApi.make("j-post")

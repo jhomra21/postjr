@@ -1,4 +1,4 @@
-import { CreatePostInput, DeleteFromNetworksInput, DeletePostsInput } from "@j-post/domain/api"
+import { CreatePostInput, DeleteFromNetworksInput, DeletePostsInput, MAX_BULK } from "@j-post/domain/api"
 import { McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Effect, Schema } from "effect"
@@ -6,7 +6,7 @@ import { API_KEY_PREFIX, type Caller, resolveCaller } from "./caller.ts"
 import { listChannels, tiktokCreator, toChannel } from "./channels.ts"
 import { all } from "./db.ts"
 import { env } from "./env.ts"
-import { cancelPost, createPost, createPosts, deletePosts, MAX_BULK, schedulePost } from "./posts.ts"
+import { cancelPost, createPost, createPosts, deletePosts, schedulePost } from "./posts.ts"
 import { deleteFromNetworks, getPublication, markDeleted, PUBLICATION_SELECT, type PublicationRow, requestDeletion, toPublication } from "./publications.ts"
 
 /**

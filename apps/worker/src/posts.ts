@@ -1,4 +1,4 @@
-import { Conflict, type CreatePostInput, Invalid, type MediaRef, NotFound, type Post, type PostInput, type Publication, type UpdatePostInput } from "@j-post/domain/api"
+import { Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, type MediaRef, NotFound, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@j-post/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage, type Network, type PostSettings, rulesFor, tiktokProblems, validateVariant } from "@j-post/domain/networks"
 import { LiveStates } from "@j-post/domain/publication"
 import { Effect } from "effect"
@@ -128,10 +128,23 @@ const mutationKey = (content: PostContent, expectedRevision?: number) =>
     expectedRevision,
   })))
 
+/** A schedule's time in UTC milliseconds (undefined: now), or Invalid when it names both `dueAt` and `at` or `at` is not a time. */
+export const scheduleDueAt = (schedule: typeof ScheduleInput.Type) => {
+  const due = dueAtOf(schedule)
+  return typeof due === "object" ? Effect.fail(new Invalid({ message: due.problem })) : Effect.succeed(due)
+}
+
+/** The content with its schedule's time read into `dueAt`, so replay compares the time and not how it was written. */
+const withDueAt = <C extends { readonly schedule?: typeof ScheduleInput.Type | undefined }>(content: C) =>
+  content.schedule
+    ? Effect.map(scheduleDueAt(content.schedule), (dueAt) => ({ ...content, schedule: { channelIds: content.schedule!.channelIds, dueAt } }))
+    : Effect.succeed(content)
+
 const conflict = () => new Conflict({ message: "The post changed or this request cannot be replayed. Reload it before editing." })
 
-export const createPost = (workspaceId: string, content: typeof CreatePostInput.Type) =>
+export const createPost = (workspaceId: string, input: typeof CreatePostInput.Type) =>
   Effect.gen(function* () {
+    const content = yield* withDueAt(input)
     if (content.id !== undefined && !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(content.id)) {
       return yield* new Invalid({ message: "Post id must be a canonical uppercase ULID." })
     }
@@ -257,8 +270,9 @@ export const schedulePost = (workspaceId: string, postId: string, channelIds: Re
     return yield* changedPost(workspaceId, postId)
   })
 
-export const updatePost = (workspaceId: string, postId: string, content: typeof UpdatePostInput.Type) =>
+export const updatePost = (workspaceId: string, postId: string, input: typeof UpdatePostInput.Type) =>
   Effect.gen(function* () {
+    const content = yield* withDueAt(input)
     if (content.schedule && content.expectedRevision === undefined) {
       return yield* new Invalid({ message: "expectedRevision is required when saving and scheduling an existing post." })
     }
@@ -461,12 +475,6 @@ export const finishRequestedDelete = (postId: string) =>
     if (yield* first(`SELECT 1 FROM publication WHERE post_id = ?1 AND ${KEEPS_POST} LIMIT 1`, postId)) return
     yield* Effect.ignore(removePosts(post.workspace_id, [postId], true))
   })
-
-/**
- * Bulk create keeps each request inside the Free plan's 10 ms of CPU; send
- * more requests for more posts. Each item reuses its client id on retry.
- */
-export const MAX_BULK = 20
 
 /** Creates each post on its own: a bad item fails alone, and a retry with the same ids changes nothing. */
 export const createPosts = (workspaceId: string, items: ReadonlyArray<typeof CreatePostInput.Type>) =>

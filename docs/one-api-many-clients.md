@@ -4,7 +4,7 @@ Goal: every J-Post client is a presentation of one server API. Web, CLI, MCP and
 
 This document studies two projects that do this, states where J-Post stands, and plans the change.
 
-Status: step 1 (baselines) done on 2026-11-07; steps 2-9 not started. The plan was written by a research agent, reviewed (9 findings applied), then reviewed against `a9cebe1` (multi-account) with the fixes marked "Review" below. The client factory, the `HttpApi.reflect` description lookup, the endpoint annotation and the CLI flag definitions were compiled against this checkout (Effect 4.1.2) in a scratch file, then removed. The rest of each snippet is a sketch. The size numbers come from real builds.
+Status: steps 1 (baselines) and 2 (contract fixes) done on 2026-11-07; steps 3-9 not started. The plan was written by a research agent, reviewed (9 findings applied), then reviewed against `a9cebe1` (multi-account) with the fixes marked "Review" below. The client factory, the `HttpApi.reflect` description lookup, the endpoint annotation and the CLI flag definitions were compiled against this checkout (Effect 4.1.2) in a scratch file, then removed. The rest of each snippet is a sketch. The size numbers come from real builds.
 
 ## 1. How two projects do it
 
@@ -313,7 +313,7 @@ Review: the adapter keeps three behaviours of today's `request()`:
 Each step lands alone and keeps `bun run typecheck`, `bun run lint` and `bun run e2e` green. A separate branch is making the e2e harness run in parallel (`playwright.config.ts`, `support.ts`, `start-worker.ts`, `setup.ts`, `fake-provider.ts`); these steps add specs but do not edit those files.
 
 1. **Baselines.** Done on 2026-11-07; numbers in section 9.
-2. **Fix the contract first.** Files: `packages/domain/src/api.ts`, `packages/domain/src/publication.ts` (or a new domain module), `apps/worker/src/http.ts`, `apps/worker/src/posts.ts`, `apps/worker/src/publications.ts`.
+2. **Fix the contract first.** Done on 2026-11-07 (`e2e/specs/contract.spec.ts`): every endpoint has an OpenAPI summary and description (the endpoint JSDoc moved into them, merged with the MCP tool texts); `GET /publications` keeps REST's default 100 and max 500 as `PUBLICATIONS_PAGE` in the contract, with its query in `listPublications`; `ScheduleInput.at` and `dueAtOf`; `MAX_BULK` in the contract; the three media headers declared as optional text. Files: `packages/domain/src/api.ts`, `packages/domain/src/publication.ts` (or a new domain module), `apps/worker/src/http.ts`, `apps/worker/src/posts.ts`, `apps/worker/src/publications.ts`.
    - Add `OpenApi` summary and description annotations; move the JSDoc text into them.
    - Make `GET /publications` the one list. Keep its comma `state` list, the `channelId`, `from`, `to`, `offset` filters. Pick one default and one max limit.
    - Review: add `at` (ISO 8601 text) to `ScheduleInput` as an optional field of the decoded type, beside the optional `dueAt`, with no schema transform, so typed clients can send either. One shared `dueAtOf(schedule)` in `@j-post/domain` turns it into milliseconds; the server calls it, and the save intent that replay compares is computed from its result. Both are optional, since omitting both means publish now: the handler checks that at most one is present and that `at` parses, and refuses otherwise with `Invalid` (422), as today's checks do (owner's call). This removes the parsing in `mcp.ts:76-83`.
