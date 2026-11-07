@@ -74,6 +74,8 @@ for (const mode of ["legacy", "auto"] as const) {
 
     expect((await call("schedule_post", { postId: post.id })).isError).toBe(true)
     expect((await call("schedule_post", { postId: post.id, channelIds: [channels[0]!.id], at: "not a time" })).value).toContain("Cannot read the time")
+    // A choice the contract's union cannot refuse cleanly is refused by the tool, as Invalid.
+    expect(JSON.parse((await call("resolve_publication", { id: scheduled.publications[0].id })).value)).toEqual({ _tag: "Invalid", message: "Send exactly one of url, retry or cancel." })
 
     // Batch: two drafts in one call, then a post still on the networks is refused,
     // removed from the networks, and deleted with the drafts.

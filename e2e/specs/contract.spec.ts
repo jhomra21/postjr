@@ -76,6 +76,17 @@ test("a create retried with the same time written as at replays instead of confl
   expect(later.status()).toBe(409)
 })
 
+test("a negative limit answers one row, not every row", async ({ request }) => {
+  const channel = await connectFake(request, unique("limit"))
+  for (const body of ["Limit one", "Limit two"]) {
+    const post = await createPost(request, body)
+    expect((await request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channel.id], dueAt: Date.now() + 2 * HOUR } })).ok()).toBe(true)
+  }
+  // SQLite reads LIMIT -1 as no limit.
+  expect(((await (await request.get(`/v1/publications?channelId=${channel.id}&limit=-1`)).json()) as Array<unknown>)).toHaveLength(1)
+  expect(((await (await request.get("/v1/posts?limit=-1")).json()) as Array<unknown>)).toHaveLength(1)
+})
+
 test("every endpoint in the OpenAPI document has a summary", async ({ request }) => {
   const spec = (await (await request.get("/v1/openapi.json")).json()) as { paths: Record<string, Record<string, { summary?: string; description?: string }>> }
   const operations = Object.entries(spec.paths).flatMap(([path, methods]) => Object.entries(methods).map(([method, op]) => ({ at: `${method.toUpperCase()} ${path}`, ...op })))

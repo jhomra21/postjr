@@ -54,7 +54,11 @@ const mcp = async (baseURL: string, key: string): Promise<Surface> => {
   const client = new McpClient({ name: "parity", version: "1" })
   await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${key}` } } }))
   const call = async (name: string, args: Record<string, unknown>) => {
-    const result = await client.callTool({ name, arguments: args }).catch(() => ({ isError: true, content: [{ text: JSON.stringify({ _tag: "Unauthorized" }) }] }))
+    // A refused key fails the HTTP request itself (the client throws an error with status 401); anything else must surface.
+    const result = await client.callTool({ name, arguments: args }).catch((error: unknown) => {
+      if ((error as { status?: number }).status === 401) return { isError: true, content: [{ text: JSON.stringify({ _tag: "Unauthorized" }) }] }
+      throw error
+    })
     const text = (result as { content: Array<{ text: string }> }).content[0]!.text
     const value = JSON.parse(text) as { _tag?: string }
     return (result as { isError?: boolean }).isError ? { error: value._tag ?? "unexpected" } : value

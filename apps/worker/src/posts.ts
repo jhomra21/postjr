@@ -70,7 +70,8 @@ const changedPost = (workspaceId: string, id: string) =>
   getPost(workspaceId, id).pipe(Effect.tap((post) => announce(post.publications.map((p) => p.id))))
 
 export const listPosts = (workspaceId: string, limit = 50, offset = 0) =>
-  all<PostRow>("SELECT * FROM post WHERE workspace_id = ?1 ORDER BY updated_at DESC LIMIT ?2 OFFSET ?3", workspaceId, Math.min(limit, 200), offset).pipe(
+  // SQLite reads a negative LIMIT as no limit.
+  all<PostRow>("SELECT * FROM post WHERE workspace_id = ?1 ORDER BY updated_at DESC LIMIT ?2 OFFSET ?3", workspaceId, Math.max(1, Math.min(limit, 200)), Math.max(0, offset)).pipe(
     Effect.flatMap(hydrate),
   )
 

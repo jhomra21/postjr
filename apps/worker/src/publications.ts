@@ -78,12 +78,13 @@ export const listPublications = (
          AND (?5 IS NULL OR p.due_at < ?5)
        ORDER BY p.due_at DESC LIMIT ?6 OFFSET ?7`,
       workspaceId, q.state ? JSON.stringify(q.state.split(",")) : null, q.channelId ?? null, q.from ?? null, q.to ?? null,
-      Math.min(q.limit ?? PUBLICATIONS_PAGE.default, PUBLICATIONS_PAGE.max), q.offset ?? 0,
+      // SQLite reads a negative LIMIT as no limit.
+      Math.max(1, Math.min(q.limit ?? PUBLICATIONS_PAGE.default, PUBLICATIONS_PAGE.max)), Math.max(0, q.offset ?? 0),
     ),
     (rows) => rows.map(toPublication),
   )
 
-export const getPublication = (workspaceId: string, id: string) =>
+const getPublication = (workspaceId: string, id: string) =>
   first<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.workspace_id = ?1 AND p.id = ?2`, workspaceId, id).pipe(
     Effect.flatMap((row) => row ? Effect.succeed(toPublication(row)) : Effect.fail(new NotFound({ message: "Publication not found." }))),
   )

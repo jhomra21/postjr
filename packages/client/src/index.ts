@@ -34,7 +34,7 @@ export interface ClientOptions {
 type Groups = typeof Api extends HttpApi.HttpApi<string, infer G> ? G : never
 /** The client's typed shape, as HttpApiClient derives it from the contract. */
 type Derived = HttpApiClient.Client<Groups, HttpClientError.HttpClientError>
-type GroupName = "system" | "account" | "channels" | "posts" | "publications"
+type GroupName = Exclude<keyof Derived, "media">
 
 export const makeClient = (options: ClientOptions) =>
   Effect.gen(function* () {
@@ -49,7 +49,7 @@ export const makeClient = (options: ClientOptions) =>
     )
     const baseUrl = options.baseUrl
     // Each call is built when it is first used, then kept: building them all
-    // costs a cold Worker about 10 ms, and an MCP call needs one.
+    // cost a cold Worker about 6 ms, and an MCP call needs one.
     type Call = (request?: unknown) => Effect.Effect<unknown, HttpClientError.HttpClientError>
     const built = new Map<string, Call>()
     const call = (group: GroupName | "media", endpoint: string, request?: unknown) =>
