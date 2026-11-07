@@ -249,8 +249,10 @@ const planPublications = (o: {
 const busy = (pubs: ReadonlyArray<Publication>, channelIds?: ReadonlySet<string>) =>
   pubs.find((p) => (!channelIds || channelIds.has(p.channelId)) && LiveStates.has(p.state) && p.state !== "scheduled")
 
-export const schedulePost = (workspaceId: string, postId: string, channelIds: ReadonlyArray<string>, dueAt?: number) =>
+export const schedulePost = (workspaceId: string, postId: string, schedule: typeof ScheduleInput.Type) =>
   Effect.gen(function* () {
+    const dueAt = yield* scheduleDueAt(schedule)
+    const channelIds = schedule.channelIds
     const now = Date.now()
     const post = yield* getPost(workspaceId, postId)
     const unique = [...new Set(channelIds)]

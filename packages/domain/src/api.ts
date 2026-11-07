@@ -1,6 +1,6 @@
 import { Context, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, OpenApi } from "effect/http-api"
-import { Networks, TikTokPrivacyLevels } from "./networks.ts"
+import { Networks, TikTokPrivacyLevels, VIDEO_TARGET } from "./networks.ts"
 import { DeletionStates, PublicationStates } from "./publication.ts"
 
 // ---------------------------------------------------------------- errors
@@ -169,16 +169,25 @@ export const ScheduleInput = Schema.Struct({
   at: Schema.optional(Schema.String),
 })
 
+/** A full ISO 8601 time with an offset or Z. A time without one would read differently on each client's clock. */
+const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-](\d{2}):(\d{2}))$/
+
 /**
  * The time a schedule names, in UTC milliseconds: `dueAt`, or `at` read as an
  * ISO 8601 time. Neither means now (undefined). Every client and the server
  * read a schedule through this; the server answers a problem as Invalid.
+ * `at` must be exact: Date.parse alone also takes "tomorrow 9" (a time in
+ * 2001, which the server would move up to now) and rolls 30 February over.
  */
 export const dueAtOf = (schedule: { readonly dueAt?: number | undefined; readonly at?: string | undefined }): number | undefined | { readonly problem: string } => {
   if (schedule.at === undefined) return schedule.dueAt
   if (schedule.dueAt !== undefined) return { problem: "Send dueAt or at, not both." }
-  const ms = Date.parse(schedule.at)
-  return Number.isNaN(ms) ? { problem: `Cannot read the time "${schedule.at}". Send an ISO 8601 time such as 2026-11-07T09:30:00Z.` } : ms
+  const parts = ISO_TIME.exec(schedule.at)?.slice(1).map((p) => (p === undefined ? 0 : Number(p)))
+  const [year, month, day, hour, minute, second, offsetHour, offsetMinute] = parts ?? []
+  // Date.UTC rolls an impossible date over, so a date that comes back changed did not exist.
+  const date = parts ? new Date(Date.UTC(year!, month! - 1, day!)) : null
+  const exact = date !== null && date.getUTCMonth() === month! - 1 && date.getUTCDate() === day! && hour! < 24 && minute! < 60 && second! < 60 && offsetHour! < 24 && offsetMinute! < 60
+  return exact ? Date.parse(schedule.at) : { problem: `Cannot read the time "${schedule.at}". Send an ISO 8601 time with an offset or Z, such as 2026-11-07T09:30:00Z.` }
 }
 
 export const PostInput = Schema.Struct({
@@ -381,7 +390,7 @@ export class Channels extends HttpApiGroup.make("channels")
       error: [NotFound, ConnectFailed],
     }).annotateMerge(doc(
       "Reconnect a channel",
-      "Answers the consent page to sign the channel's account in again, for Mastodon and the OAuth networks. The callback refuses a different account instead of adding it. Bluesky reconnects through POST /channels/bluesky with channelId.",
+      "Answers the consent page to sign the channel's account in again, for Mastodon and the OAuth networks. The callback refuses a different account instead of adding it. Bluesky reconnects through POST /v1/channels/bluesky with channelId.",
     )),
   )
   .add(
@@ -413,7 +422,7 @@ export class MediaGroup extends HttpApiGroup.make("media")
       error: [Invalid, TooLarge],
     }).annotateMerge(doc(
       "Upload an image or video",
-      "The raw file is the body, typed by Content-Type. Images: JPEG, PNG, WebP or GIF up to 20 MB. Video: MP4 or QuickTime up to VIDEO_TARGET.maxBytes, with Content-Length and the headers x-media-width, x-media-height and x-media-duration-ms. J-Post does not process media: send files already sized for the networks you post to (the web composer does this).",
+      `The raw file is the body, typed by Content-Type. Images: JPEG, PNG, WebP or GIF up to 20 MB. Video: MP4 or QuickTime up to ${VIDEO_TARGET.maxBytes / 1_000_000} MB, with Content-Length and the headers x-media-width, x-media-height and x-media-duration-ms. J-Post does not process media: send files already sized for the networks you post to (the web composer does this).`,
     )),
   )
   .add(
@@ -438,18 +447,18 @@ export class Posts extends HttpApiGroup.make("posts")
     HttpApiEndpoint.get("list", "/posts", {
       query: { limit: Schema.optional(Schema.FiniteFromString), offset: Schema.optional(Schema.FiniteFromString) },
       success: Schema.Array(Post),
-    }).annotateMerge(doc("List posts", "Newest first, with their variants and publications.")),
+    }).annotateMerge(doc("List posts", "Most recently edited first, 50 by default and at most 200 (`limit`, `offset`), with their variants and publications.")),
   )
   .add(
     HttpApiEndpoint.post("create", "/posts", { payload: CreatePostInput, success: Post, error: [Invalid, Conflict] }).annotateMerge(doc(
       "Create a post",
-      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). J-Post uses the photo caption or generates missing image alt text. Upload with POST /media; J-Post does not resize, crop or trim, so send files that already fit the networks.`,
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). J-Post uses the photo caption or generates missing image alt text. Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.`,
     )),
   )
   .add(
     HttpApiEndpoint.post("bulk", "/posts/bulk", { payload: BulkCreateInput, success: BulkCreateResult, error: Invalid }).annotateMerge(doc(
       "Create several posts",
-      `Creates up to ${MAX_BULK} posts, each exactly like POST /posts and each on its own: one bad item fails alone with its problems, and the result lists every item by index with its post or its error. Give each item an \`id\` (ULID) so a retry of the whole call never duplicates a post. Send more requests for more posts (the cap keeps each request inside the Free plan's CPU).`,
+      `Creates up to ${MAX_BULK} posts, each exactly like POST /v1/posts and each on its own: one bad item fails alone with its problems, and the result lists every item by index with its post or its error. Give each item an \`id\` (ULID) so a retry of the whole call never duplicates a post. Send more requests for more posts (the cap keeps each request inside the Free plan's CPU).`,
     )),
   )
   .add(
@@ -481,7 +490,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.delete("delete", "/posts/:id", { params: Id, success: Schema.Void, error: [NotFound, Conflict] }).annotateMerge(doc(
       "Delete a post",
-      "Deletes a post or draft with its scheduled publications. 409 while any copy is live on a network (delete it there with POST /publications/:id/delete, or by hand and then POST /publications/:id/mark-deleted on TikTok) or still publishing.",
+      "Deletes a post or draft with its scheduled publications. 409 while any copy is live on a network (delete it there with POST /v1/publications/:id/delete, or by hand and then POST /v1/publications/:id/mark-deleted on TikTok) or still publishing.",
     )),
   )
   .middleware(Authenticated) {}
@@ -539,7 +548,7 @@ export class Publications extends HttpApiGroup.make("publications")
   .add(
     HttpApiEndpoint.post("deleteMany", "/publications/delete", { payload: DeleteFromNetworksInput, success: DeleteFromNetworksResult, error: Invalid }).annotateMerge(doc(
       "Delete from the networks",
-      "Keeps the J-Post posts: deletes publications by id, and every live copy of the posts named (up to 100 in all). Runs in the background; follow each with GET /publications/:id until `deletion` is deleted or failed. TikTok copies are skipped: TikTok cannot delete through its API.",
+      "Keeps the J-Post posts: deletes publications by id, and every live copy of the posts named (up to 100 in all). Runs in the background; follow each with GET /v1/publications/:id until `deletion` is deleted or failed. TikTok copies are skipped: TikTok cannot delete through its API.",
     )),
   )
   .middleware(Authenticated) {}

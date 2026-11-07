@@ -30,7 +30,7 @@ import { mailEnabled } from "./mail.ts"
 import { pkce, saveState, takeState } from "./oauth.ts"
 import { objectResponse } from "./stored-file.ts"
 import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, type UploadProblem } from "./media.ts"
-import { cancelPost, createPost, createPosts, deletePost, deletePosts, getPost, listPosts, scheduleDueAt, schedulePost, updatePost } from "./posts.ts"
+import { cancelPost, createPost, createPosts, deletePost, deletePosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
 import { withChannelLease } from "./publisher/lease.ts"
 import { deleteFromNetworks, getPublicationDetail, listPublications, markDeleted, requestDeletion } from "./publications.ts"
@@ -393,7 +393,7 @@ const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
     .handle("get", ({ params }) => inWorkspace((workspaceId) => getPost(workspaceId, params.id)))
     .handle("update", ({ params, payload }) => inWorkspace((workspaceId) => updatePost(workspaceId, params.id, payload)))
     .handle("schedule", ({ params, payload }) =>
-      inWorkspace((workspaceId) => Effect.flatMap(scheduleDueAt(payload), (dueAt) => schedulePost(workspaceId, params.id, payload.channelIds, dueAt))),
+      inWorkspace((workspaceId) => schedulePost(workspaceId, params.id, payload)),
     )
     .handle("cancel", ({ params }) => inWorkspace((workspaceId) => cancelPost(workspaceId, params.id)))
     .handle("delete", ({ params }) => inWorkspace((workspaceId) => deletePost(workspaceId, params.id)))

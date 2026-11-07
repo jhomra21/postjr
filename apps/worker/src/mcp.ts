@@ -72,14 +72,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
       description: "Schedule a post to channels. Missing image alt text is filled from its caption or Workers AI before publishing. `at` is an ISO 8601 time; omit it to publish now.",
       inputSchema: input(Schema.Struct({ postId: Schema.String, channelIds: Schema.NonEmptyArray(Schema.String), at: Schema.optional(Schema.String) })),
     },
-    (args) =>
-      result(
-        Effect.gen(function* () {
-          const dueAt = args.at === undefined ? undefined : Date.parse(args.at)
-          if (dueAt !== undefined && Number.isNaN(dueAt)) return yield* Effect.fail({ message: `Cannot read the time "${args.at}".` })
-          return yield* schedulePost(c.workspaceId, args.postId, args.channelIds, dueAt)
-        }),
-      ),
+    (args) => result(schedulePost(c.workspaceId, args.postId, { channelIds: args.channelIds, at: args.at })),
   )
   server.registerTool(
     "list_publications",
