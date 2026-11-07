@@ -20,9 +20,25 @@ import { apiHandler } from "./http.ts"
  * service or the database; the tool's description comes from the contract.
  */
 
-/** Effect Schema as a Standard Schema with JSON Schema, which the MCP SDK validates and lists. */
-const input = <S extends Schema.Codec<any, any, never, never>>(schema: S) =>
-  Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(schema))
+/**
+ * Effect Schema as a Standard Schema with JSON Schema, which the MCP SDK
+ * validates and lists. Each JSON Schema is converted once and kept. The SDK
+ * converts every tool's schema on each tools/list, and the called tool's before
+ * each modern-era tools/call, keeping it only on that request's server, which
+ * the stateless handler builds per request. The SDK copies what it gets and
+ * does not change it.
+ */
+const input = <S extends Schema.Codec<any, any, never, never>>(schema: S) => {
+  const standard = Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(schema))["~standard"]
+  const converted = new Map<string, Record<string, unknown>>()
+  const once = (io: "input" | "output") => (options: Parameters<typeof standard.jsonSchema.input>[0]) => {
+    const key = `${io} ${options.target}`
+    let json = converted.get(key)
+    if (!json) converted.set(key, (json = standard.jsonSchema[io](options)))
+    return json
+  }
+  return { "~standard": { ...standard, jsonSchema: { input: once("input"), output: once("output") } } }
+}
 
 /** Each endpoint's description from the contract, read once at startup (no I/O). */
 const descriptions = new Map<string, string>()
@@ -188,9 +204,10 @@ const createServer = ({ authInfo }: McpRequestContext) => {
  * which made the first tools/call of an isolate cost about 26 ms more than a
  * warm one locally (docs/one-api-many-clients.md, section 10). Startup has its
  * own budget, so the parts that need no I/O run here instead:
- * - a create_post through a second client whose fetch answers 204 itself, for
- *   the client's request path and the create_post payload encoder;
- * - the SDK's tools/call path over an in-memory transport: an initialize and a
+ * - the hot calls through a second client whose fetch answers 204 itself, for
+ *   the client's request path and each call's encoders;
+ * - the SDK over an in-memory transport: an initialize, a tools/list (which
+ *   also converts every tool's JSON Schema, kept by `input`) and a
  *   resolve_publication that `refuse` answers before the client.
  * Neither can send anything: workerd refuses I/O, and reading a request body,
  * during startup. An error is logged and the Worker starts anyway. A step that
@@ -198,9 +215,17 @@ const createServer = ({ authInfo }: McpRequestContext) => {
  * reach the client or wait on the network.
  */
 const warmUp = async () => {
+  const schedule = { channelIds: ["startup"], at: "2026-01-01T00:00:00Z" } as const
   await Effect.runPromise(
     Effect.flatMap(makeClient({ baseUrl: env.APP_URL, fetch: async () => new Response(null, { status: 204 }) }), (warm) =>
-      warm.posts.create({ payload: { body: "" }, responseMode: "response-only" }),
+      Effect.all([
+        warm.posts.create({ payload: { body: "", schedule }, responseMode: "response-only" }),
+        warm.posts.schedule({ params: { id: "startup" }, payload: schedule, responseMode: "response-only" }),
+        warm.posts.update({ params: { id: "startup" }, payload: { body: "", expectedRevision: 1 }, responseMode: "response-only" }),
+        warm.posts.list({ query: { limit: 20 }, responseMode: "response-only" }),
+        warm.publications.list({ query: { limit: 20, state: "published" }, responseMode: "response-only" }),
+        warm.publications.get({ params: { id: "startup" }, responseMode: "response-only" }),
+      ]),
     ),
   )
   const [ours, theirs] = InMemoryTransport.createLinkedPair()
@@ -215,7 +240,8 @@ const warmUp = async () => {
     })
   await ask(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "j-post startup", version: "0" } })
   await ours.send({ jsonrpc: "2.0", method: "notifications/initialized" })
-  await ask(2, "tools/call", { name: "resolve_publication", arguments: { id: "startup" } })
+  await ask(2, "tools/list", {})
+  await ask(3, "tools/call", { name: "resolve_publication", arguments: { id: "startup" } })
   await server.close()
 }
 await warmUp().catch((error: unknown) => console.error("MCP warm-up failed; the first tools/call will be slower.", error))

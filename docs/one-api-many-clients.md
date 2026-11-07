@@ -457,8 +457,8 @@ The first `tools/call` cost about 26 ms more than a warm one (E). Of that, about
 What moved to startup (`apps/worker/src/mcp.ts`, `packages/client/src/index.ts`):
 
 - The client is built at module scope. Each tool resolves its endpoint call when it is defined: the client now builds a call when it is first accessed, not when it first runs. Each tool also builds its input decoder by validating `{}` once.
-- One `create_post` runs through a second client whose `fetch` answers 204 itself, so the request path and the payload encoder are compiled. Compiled code and Effect's schema caches are shared between clients.
-- One `initialize` and one `resolve_publication`, which `refuse` answers before the client, run through a server built by `createServer`, over the SDK's `InMemoryTransport`.
+- The hot calls run through a second client whose `fetch` answers 204 itself: `posts.create` (with a schedule), `posts.schedule`, `posts.update`, `posts.list`, `publications.list` and `publications.get`. This compiles the request path and each call's encoders. Compiled code and Effect's schema caches are shared between clients. (`cf46c3d` ran only `posts.create`; the others came with the follow-ups below.)
+- One `initialize`, one `tools/list` and one `resolve_publication` (which `refuse` answers before the client) run through a server built by `createServer`, over the SDK's `InMemoryTransport`. (`tools/list` came with the follow-ups.)
 - None of it can do I/O: workerd refuses it at startup ("Disallowed operation called within global scope"). It also refuses reading a request or response body, which is why the HTTP transport cannot be warmed. A warm-up error is logged and the Worker starts anyway. A warm-up that never settles fails startup ("Top-level await in module is unsettled"), so `bun run e2e`, which starts the real Worker, catches it.
 - Startup grew about 14 ms (median 185 to 199 ms locally, 8 starts each, `profile.ts startup 8`), against Cloudflare's 1 s startup limit.
 
@@ -478,3 +478,44 @@ Cloudflare's [limits page](https://developers.cloudflare.com/workers/platform/li
 - **Next reading:** after deploying this change, read `tools/call` CPU in the first minutes and an hour later. To tell isolates apart, a lazy per-isolate id in the log would do (`isolate ??= crypto.randomUUID()` inside the handler; random values are refused at startup).
 
 Reproduce: `PROFILE_SPLIT=1 bun e2e/profile/profile.ts run <label> E 8 1`, the same with `F`, then `bun e2e/profile/profile.ts report <label>`. For startup, `bun e2e/profile/profile.ts startup 8`.
+
+### Production after the deploy (cf46c3d)
+
+Recorded by the owner on 2026-11-07 the same way as for `0faadb1`: the key was made before the deploy and MCP came first. Every outcome was `ok`, with no `exceededCpu`.
+
+| Call | `0faadb1` | `cf46c3d` (wall) |
+| --- | ---: | ---: |
+| `initialize` POST | 16 ms | 18 ms (64) |
+| `notifications/initialized` | 6 ms | 3 ms |
+| `GET /mcp` stream | 1 ms | 1 ms |
+| `create_post` #1 | 69 ms | 26 ms (162) |
+| `create_post` #2 | 42 ms | 14 ms (141) |
+| `create_post` #3 | 10 ms | 8 ms (138) |
+| `list_publications` | 10 ms | 7 ms (49) |
+
+The first two calls fell by 43 and 28 ms, more than the 12-14 ms measured locally, as expected from cold isolates running slower in production. Warm calls are now under 10 ms. Owner's decision (2026-11-07): keep the startup warm-ups and the revised rule; remove them if a later deploy shows no gain. If warm calls read 11 ms or more, or any `exceededCpu` appears, ask the owner before cutting work or changing plans.
+
+### Follow-ups after cf46c3d
+
+Built on the owner's decision of 2026-11-07:
+
+- **Each tool's JSON Schema is converted once** (`input` in `mcp.ts`). The SDK converted every tool's input schema on each `tools/list`. It also converted the called tool's schema before each modern-era (2026-07-28) `tools/call`, and kept the result only on that request's server, which the stateless handler builds per request. The in-memory pass at startup now includes a `tools/list`, so all 18 schemas are converted before any caller arrives.
+- **The other hot calls run through the 204 stub client at startup**, beside `create_post`: `schedule`, `update`, `posts.list`, `publications.list` and `publications.get`.
+- **The `Post` warm-up in `http.ts` now builds the parsers the router uses.** The router encodes a post with `Schema.toCodecJson(Post)`, a different AST from `Post`, and the old line encoded an empty array, which builds no field. It now encodes one full post (media, a TikTok variant, a publication) through that codec with `Schema.encodeExit`. The sample is type-checked against `Post`, and a failed encode cannot stop startup.
+- **Full-sample validation per tool was skipped,** as the owner allowed.
+
+New profile scenarios: G sends `tools/list` and H sends `tools/call list_publications`, each as the isolate's first request. Same harness and machine: 8 fresh starts, 24 warm requests, medians.
+
+| Scenario | `cf46c3d` cold | Now cold | `cf46c3d` warm | Now warm |
+| --- | ---: | ---: | ---: | ---: |
+| E: `create_post` | 26.28 | 24.89, 23.43 | 12.38 | 13.36, 12.50 |
+| G: `tools/list` | 18.02 | 10.56 | 6.12 | 3.97 |
+| H: `list_publications` | 18.54 | 16.97 | 7.09 | 7.38 |
+| Startup (module evaluation) | 200 | 213 | | |
+
+- **`tools/list`:** 7.5 ms off the first call and 2 ms off every later one.
+- **`list_publications`:** the stub-client calls take about 1.5 ms off the first call. That is inside the run-to-run spread (15-25 ms cold ranges), so production has to show whether it holds; drop them if it does not.
+- **`create_post`:** unchanged within noise. Two runs of identical code read 13.36 and 12.50 ms warm, so differences under about 1 ms between runs mean nothing. A run without the extra stub calls read 12.35 ms warm, so they add no warm cost.
+- **Startup:** grows about 13 ms, to about 0.2 s of the 1 s limit.
+
+Reproduce: `PROFILE_SPLIT=1 bun e2e/profile/profile.ts run <label> G 8 3`, and the same with `H`.

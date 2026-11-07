@@ -451,5 +451,40 @@ const ApiLive = HttpApiBuilder.layer(Api, { openapiPath: "/v1/openapi.json" }).p
 
 export const apiHandler = HttpRouter.toWebHandler(ApiLive, { disableLogger: true })
 
-// Effect builds a schema's parser on first use. An empty array builds the Post parser here, at startup, instead of in the first request that returns posts.
-Schema.encodeUnknownSync(Schema.Array(Post))([])
+/**
+ * Effect builds a parser on first use and caches it by schema. The router
+ * encodes a post with Post's JSON codec (Schema.toCodecJson(Post)), so one
+ * full post through that codec builds every field's parser here, at startup,
+ * instead of in the first request that returns a post. Typed, so it cannot
+ * drift from Post; an Exit, so a refinement it fails cannot stop startup.
+ */
+Schema.encodeExit(Schema.toCodecJson(Post))({
+  id: "startup",
+  body: "",
+  media: [{ assetId: "startup", alt: "" }],
+  revision: 1,
+  variants: [{ channelId: "startup", body: null, tiktok: { privacy: "SELF_ONLY", allowComment: false } }],
+  publications: [
+    {
+      id: "startup",
+      postId: "startup",
+      channelId: "startup",
+      network: "fake",
+      handle: "startup",
+      revision: 1,
+      text: "",
+      dueAt: 0,
+      state: "published",
+      deletion: null,
+      attemptCount: 1,
+      externalId: null,
+      externalUrl: null,
+      errorCode: null,
+      errorMessage: null,
+      updatedAt: 0,
+    },
+  ],
+  createdAt: 0,
+  updatedAt: 0,
+  deleteRequestedAt: null,
+})
