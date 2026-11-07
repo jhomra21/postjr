@@ -2,6 +2,18 @@
 
 Instructions for a Claude Code session on the owner's machine. Everything here builds on the current branch (`claude/keen-noether-1lmham`, also pushed as `docs/initial-product-architecture` for PR #1). Read AGENTS.md and docs/implementation-plan.md first.
 
+## First production backup (2026-11-07)
+
+Run by the owner's Droid session on the Windows machine, with Wrangler 4.157.0 signed in to the owner's account, against production at `cce38a6`.
+
+| Check | Result |
+|---|---|
+| `bun run backup` | Exit 0 in 5 s. Wrote `~/j-post-backups/JPost-Db-prod-obq3ud2jdlg33uqy-2026-11-07T23-47-00.357Z.sql`, 105.6 KB |
+| Restore into an empty SQLite database (`bun:sqlite`, in memory) | The file runs without errors and creates all 18 tables. Counts: 3 users, 3 workspaces, 5 channels, 32 posts, 41 publications, 23 media assets, 8 API keys |
+| Channel credentials | All 5 channels keep a non-empty `credentials_ct`. They decrypt only with production's `J_POST_MASTER_KEY`, so keep that key with the backups |
+| Migration record | `__alchemy_migrations` lists 0001 to 0012, so a restored database will not rerun them |
+
+Not in the file: R2 media. The `originals/` objects need a separate copy; a restored database whose media rows point at missing objects fails those posts with `media_missing`.
 ## Round 3: deploy of `7b03557` (2026-11-07)
 
 Run by the owner's Droid session on the Windows machine. This deploy brought account and post deletion, batches, the per-workspace alarm in place of the every-minute cron, password reset and email verification (off without mail settings), and the Threads, Instagram, TikTok and X adapters (off without keys).
