@@ -558,7 +558,7 @@ Network state reaches the UI through `apps/web/src/api.ts`: router `query` funct
 
 ### Local runtime and testing
 
-The end-to-end suite is Playwright, run with `bunx playwright test` under Node 22.12 or newer. Global setup builds the web app once. Each Playwright worker starts its own `e2e/fake-provider.ts` and Worker on Cloudflare's local runtime, with separate ports, state, stage, owner account and receipts. Set `E2E_WORKERS` to tune the worker count (eight by default).
+The end-to-end suite is Playwright, run with `bunx playwright test` under Node 22.12 or newer. Global setup builds the web app once. Each Playwright worker starts its own `e2e/fake-provider.ts` and Worker on Cloudflare's local runtime, with separate ports, state, stage, owner account and receipts. Set `E2E_WORKERS` to tune the worker count (by default about one per 3 GiB of memory, at most eight).
 
 Each worker's fake provider appends one JSON line per call to `e2e/results/receipts-<worker>.jsonl` with time, path, idempotency key, body and the response it gave. `POST /__mode` switches its behavior per scenario: `ok`, `timeout-before` (hang and record nothing), `timeout-after` (record, then hang), `rate-limit` (429 with a reset time), `reject` (400) and `unauthorized` (401). `GET /__posts` returns what it recorded, for reconciliation. The `fake` network adapter in `packages/providers` talks to it, and is only registered when `FAKE_PROVIDER_URL` is set.
 

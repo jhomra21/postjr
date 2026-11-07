@@ -41,7 +41,7 @@ bun run typecheck
 bun run e2e            # builds once, then starts an isolated Worker and fake network per Playwright worker
 ```
 
-The suite defaults to eight workers (`E2E_WORKERS` sets the count). Each worker gets an isolated local state directory, Worker, fake provider, owner account and receipt file. Reports land in `e2e/report`, traces, screenshots and per-worker receipts in `e2e/results`.
+The suite runs up to eight workers, about one per 3 GiB of memory (`E2E_WORKERS` sets the count). Each worker gets an isolated local state directory, Worker, fake provider, owner account and receipt file. Reports land in `e2e/report`, traces, screenshots and per-worker receipts in `e2e/results`.
 
 To publish real posts through a running instance, create an API key in Settings and run:
 
