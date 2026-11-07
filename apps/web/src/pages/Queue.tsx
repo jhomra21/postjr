@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getPosts, getPublications } from "../api.ts"
 import { BatchAction, createSelection, DeletePost, excerpt, isDraft } from "../components/DeletePost.tsx"
 import { byId, PublicationItem } from "../components/PublicationItem.tsx"
-import { dayKey, formatDateTime, formatDay } from "../format.ts"
+import { channelName, dayKey, formatDateTime, formatDay } from "../format.ts"
 
 const byDay = (items: ReadonlyArray<Publication>) => {
   const groups = new Map<string, Array<Publication>>()
@@ -60,7 +60,7 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; onDone: () =>
                 <label class="flex items-center gap-2">
                   <input type="checkbox" checked={targets().has(c.id)}
                     onChange={() => setTargets((s) => (s.has(c.id) ? new Set([...s].filter((x) => x !== c.id)) : new Set([...s, c.id])))} />
-                  {c.handle}
+                  {channelName(c)}
                 </label>
               )}
             </For>

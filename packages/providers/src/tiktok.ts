@@ -326,9 +326,11 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
     network: "tiktok",
 
     oauth: {
-      // A confidential web client: TikTok needs no PKCE for it.
+      // A confidential web client: TikTok needs no PKCE for it. disable_auto_auth=1
+      // "always displays the authorization page" (developers.tiktok.com/doc/login-kit-web),
+      // so a returning owner sees Switch account instead of being signed in silently.
       authorizeUrl: ({ state, redirectUri }) =>
-        withQuery(`${config.authHost}/v2/auth/authorize/`, { client_key: config.clientKey, response_type: "code", scope: SCOPES, redirect_uri: redirectUri, state }),
+        withQuery(`${config.authHost}/v2/auth/authorize/`, { client_key: config.clientKey, response_type: "code", scope: SCOPES, redirect_uri: redirectUri, state, disable_auto_auth: 1 }),
       exchange: ({ code, redirectUri }) =>
         Effect.gen(function* () {
           const token = yield* tokens({ grant_type: "authorization_code", code, redirect_uri: redirectUri })

@@ -11,12 +11,23 @@ export const pkce = Effect.promise(async () => {
   return { verifier, challenge: base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)))) }
 })
 
-/** Remembers one OAuth connect attempt under its random `state`, with its PKCE verifier encrypted and bound to the state. */
-export const saveState = (o: { readonly state: string; readonly workspaceId: string; readonly network: string; readonly instanceDomain?: string; readonly verifier: string }) =>
+/**
+ * Remembers one OAuth connect attempt under its random `state`, with its PKCE
+ * verifier encrypted and bound to the state. `channelId` names the channel a
+ * reconnect is for; a plain connect adds whichever account signs in.
+ */
+export const saveState = (o: {
+  readonly state: string
+  readonly workspaceId: string
+  readonly network: string
+  readonly instanceDomain?: string
+  readonly channelId?: string
+  readonly verifier: string
+}) =>
   Effect.gen(function* () {
     yield* run(
-      "INSERT INTO oauth_state (state, workspace_id, network, instance_domain, verifier_ct, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-      o.state, o.workspaceId, o.network, o.instanceDomain ?? null, yield* encrypt(o.verifier, ["oauth", o.state]), Date.now() + OAUTH_STATE_TTL_MS,
+      "INSERT INTO oauth_state (state, workspace_id, network, instance_domain, channel_id, verifier_ct, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+      o.state, o.workspaceId, o.network, o.instanceDomain ?? null, o.channelId ?? null, yield* encrypt(o.verifier, ["oauth", o.state]), Date.now() + OAUTH_STATE_TTL_MS,
     )
   })
 
@@ -27,10 +38,10 @@ export const saveState = (o: { readonly state: string; readonly workspaceId: str
  */
 export const takeState = (workspaceId: string, network: string, state: string) =>
   Effect.gen(function* () {
-    const saved = yield* first<{ instance_domain: string | null; verifier_ct: ArrayBuffer; expires_at: number }>(
-      "DELETE FROM oauth_state WHERE state = ?1 AND workspace_id = ?2 AND network = ?3 RETURNING instance_domain, verifier_ct, expires_at",
+    const saved = yield* first<{ instance_domain: string | null; channel_id: string | null; verifier_ct: ArrayBuffer; expires_at: number }>(
+      "DELETE FROM oauth_state WHERE state = ?1 AND workspace_id = ?2 AND network = ?3 RETURNING instance_domain, channel_id, verifier_ct, expires_at",
       state, workspaceId, network,
     )
     if (!saved || saved.expires_at < Date.now()) return null
-    return { instanceDomain: saved.instance_domain, verifier: yield* decrypt(saved.verifier_ct, ["oauth", state]) }
+    return { instanceDomain: saved.instance_domain, channelId: saved.channel_id, verifier: yield* decrypt(saved.verifier_ct, ["oauth", state]) }
   })

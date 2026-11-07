@@ -81,7 +81,13 @@ export const registerApp = (domain: string, redirectUri: string, website: string
     return { clientId: app.client_id, clientSecret: app.client_secret }
   })
 
-export const authorizeUrl = (o: { domain: string; clientId: string; redirectUri: string; state: string; codeChallenge: string }) =>
+/**
+ * `promptLogin` asks the server to sign in again (OpenID Connect `prompt=login`,
+ * Mastodon 5.0 and later; older servers ignore it), so a second account on the
+ * same server can be chosen. docs.joinmastodon.org/methods/oauth: "If they are
+ * already logged in, they will be asked to log out first."
+ */
+export const authorizeUrl = (o: { domain: string; clientId: string; redirectUri: string; state: string; codeChallenge: string; promptLogin?: boolean }) =>
   `https://${o.domain}/oauth/authorize?${new URLSearchParams({
     response_type: "code",
     client_id: o.clientId,
@@ -90,6 +96,7 @@ export const authorizeUrl = (o: { domain: string; clientId: string; redirectUri:
     state: o.state,
     code_challenge: o.codeChallenge,
     code_challenge_method: "S256",
+    ...(o.promptLogin ? { prompt: "login" } : {}),
   })}`
 
 const verify = (domain: string, token: string) =>
@@ -100,7 +107,8 @@ const verify = (domain: string, token: string) =>
   })
 
 const toProfile = (domain: string, a: MastoAccount): Profile => ({
-  externalId: a.id,
+  // Account ids are unique per server only.
+  externalId: `${a.id}@${domain}`,
   handle: a.acct.includes("@") ? `@${a.acct}` : `@${a.acct}@${domain}`,
   displayName: a.display_name || null,
   avatarUrl: a.avatar || null,

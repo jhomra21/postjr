@@ -295,9 +295,11 @@ export class Channels extends HttpApiGroup.make("channels")
         appPassword: Schema.NonEmptyString,
         /** PDS or entryway, defaults to https://bsky.social. */
         service: Schema.optional(Schema.String),
+        /** Reconnects this channel: refused unless the identifier signs in as the same account. */
+        channelId: Schema.optional(Schema.String),
       }),
       success: Channel,
-      error: ConnectFailed,
+      error: [NotFound, ConnectFailed],
     }),
   )
   .add(
@@ -327,6 +329,19 @@ export class Channels extends HttpApiGroup.make("channels")
       params: { network: OAuthNetwork },
       query: { code: Schema.optional(Schema.String), state: Schema.String, error: Schema.optional(Schema.String), error_description: Schema.optional(Schema.String) },
       success: Schema.Void,
+    }),
+  )
+  /**
+   * Starts connecting this channel again through its network's consent page,
+   * for networks with one (Mastodon and the OAuth networks). The callback
+   * refuses a different account instead of adding it. Bluesky reconnects
+   * through connectBluesky with channelId.
+   */
+  .add(
+    HttpApiEndpoint.post("reconnect", "/channels/:id/reconnect", {
+      params: Id,
+      success: Schema.Struct({ url: Schema.String }),
+      error: [NotFound, ConnectFailed],
     }),
   )
   .add(HttpApiEndpoint.post("check", "/channels/:id/check", { params: Id, success: Channel, error: NotFound }))

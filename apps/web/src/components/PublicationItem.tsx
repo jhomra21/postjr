@@ -2,7 +2,7 @@ import type { Publication } from "@j-post/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage } from "@j-post/domain/networks"
 import { createSignal, Show } from "solid-js"
 import { api } from "../api.ts"
-import { formatDateTime, NETWORK_LABELS, STATE_LABELS, STATE_STYLES } from "../format.ts"
+import { channelName, formatDateTime, NETWORK_LABELS, STATE_LABELS, STATE_STYLES } from "../format.ts"
 
 /**
  * List key for publications. Refetches return new objects, and keying on them
@@ -31,7 +31,7 @@ export const MarkDeleted = (props: { publication: Publication }) => {
   }
   return (
     <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
-      <span class="text-stone-600">{cannotDeleteMessage(props.publication.network)}</span>
+      <span class="text-stone-600">{channelName(props.publication)}: {cannotDeleteMessage(props.publication.network)}</span>
       <button class="text-red-700 underline" type="button" disabled={busy()} onClick={mark}>Mark as deleted</button>
       <Show when={error()}>{(message) => <span class="text-red-700" role="alert">{message()}</span>}</Show>
     </div>

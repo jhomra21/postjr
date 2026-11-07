@@ -1,8 +1,9 @@
 import type { Channel, OAuthNetwork } from "@j-post/domain/api"
+import { accountHint } from "@j-post/domain/networks"
 import { useSearchParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getHealth } from "../api.ts"
-import { formatDateTime, NETWORK_LABELS } from "../format.ts"
+import { channelName, formatDateTime, NETWORK_LABELS } from "../format.ts"
 import { field } from "../form.ts"
 
 const useAction = () => {
@@ -24,9 +25,35 @@ const useAction = () => {
   return { busy, error, run }
 }
 
+/** Bluesky has no sign-in page: reconnecting takes a new app password for the same handle. */
+const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
+  const { busy, error, run } = useAction()
+  return (
+    <form
+      class="mt-2 flex w-full flex-wrap items-center gap-2"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        const data = new FormData(e.currentTarget)
+        if (await run(() => api.connectBluesky(props.channel.handle.replace(/^@/, ""), field(data, "password"), undefined, props.channel.id))) props.done()
+      }}
+    >
+      <input class="input max-w-xs" name="password" type="password" placeholder="New app password" aria-label={`New app password for ${props.channel.handle}`} required />
+      <button class="btn-primary" type="submit" disabled={busy()}>Reconnect</button>
+      <Show when={error()}>{(m) => <p class="w-full text-sm text-red-700" role="alert">{m()}</p>}</Show>
+    </form>
+  )
+}
+
 const Row = (props: { channel: Channel }) => {
   const { busy, error, run } = useAction()
+  const [bluesky, setBluesky] = createSignal(false)
   const c = () => props.channel
+  const reconnect = () =>
+    c().network === "bluesky"
+      ? setBluesky(true)
+      : void run(async () => {
+          window.location.href = (await api.reconnect(c().id)).url
+        })
   return (
     <li class="card flex flex-wrap items-center gap-3 p-4" data-testid="channel" data-status={c().status}>
       <Show when={c().avatarUrl}>{(src) => <img src={src()} alt="" class="h-9 w-9 rounded-full" />}</Show>
@@ -42,18 +69,24 @@ const Row = (props: { channel: Channel }) => {
         <Show when={error()}>{(m) => <p class="mt-1 text-sm text-red-700">{m()}</p>}</Show>
       </div>
       <div class="ml-auto flex gap-2">
+        <Show when={c().network !== "fake"}>
+          <button class="btn-secondary" type="button" disabled={busy()} onClick={reconnect}>Reconnect</button>
+        </Show>
         <button class="btn-secondary" type="button" disabled={busy()} onClick={() => run(() => api.checkChannel(c().id))}>Check</button>
         <button
           class="btn-danger"
           type="button"
           disabled={busy()}
           onClick={() => {
-            if (confirm(`Disconnect ${c().handle}? Its scheduled posts will be cancelled.`)) void run(() => api.disconnect(c().id))
+            if (confirm(`Disconnect ${channelName(c())}? Its scheduled posts will be cancelled.`)) void run(() => api.disconnect(c().id))
           }}
         >
           Disconnect
         </button>
       </div>
+      <Show when={bluesky()}>
+        <BlueskyReconnect channel={c()} done={() => setBluesky(false)} />
+      </Show>
     </li>
   )
 }
@@ -101,7 +134,7 @@ const MastodonForm = () => {
       }}
     >
       <h2 class="font-semibold">Mastodon</h2>
-      <p class="text-sm text-stone-600">You will sign in on your server and come back here.</p>
+      <p class="text-sm text-stone-600">You will sign in on your server and come back here. {accountHint("mastodon")}</p>
       <input class="input" name="instance" placeholder="mastodon.social" aria-label="Mastodon server" required />
       <Show when={error()}>{(m) => <p class="text-sm text-red-700" role="alert">{m()}</p>}</Show>
       <button class="btn-primary" type="submit" disabled={busy()}>Continue to Mastodon</button>
@@ -115,7 +148,7 @@ const OAuthConnect = (props: { network: typeof OAuthNetwork.Type; label: string;
   return (
     <div class="card space-y-3 p-4">
       <h2 class="font-semibold">{props.label}</h2>
-      <p class="text-sm text-stone-600">{props.note}</p>
+      <p class="text-sm text-stone-600">{props.note} {accountHint(props.network)}</p>
       <Show when={error()}>{(m) => <p class="text-sm text-red-700" role="alert">{m()}</p>}</Show>
       <button class="btn-primary" type="button" disabled={busy()} onClick={() => run(async () => {
         window.location.href = (await api.startOAuth(props.network)).url
@@ -147,11 +180,18 @@ const FakeForm = () => {
 export const Channels = () => {
   const channels = createMemo(() => getChannels())
   const health = createMemo(() => getHealth())
-  const [search] = useSearchParams<{ error?: string; connected?: string }>()
+  const [search] = useSearchParams<{ error?: string; connected?: string; reconnected?: string }>()
+  // Names the account that came back, so a sign-in as the wrong account is seen at once.
+  const outcome = () => {
+    const id = search.reconnected ?? search.connected
+    const channel = id ? channels().find((c) => c.id === id) : undefined
+    return channel ? `${search.reconnected ? "Reconnected" : "Connected"} ${channelName(channel)}.` : null
+  }
   return (
     <div class="space-y-8">
       <h1 class="text-xl font-semibold">Channels</h1>
       <Show when={search.error}>{(m) => <p class="rounded-md bg-red-50 p-3 text-sm text-red-800" role="alert">{m()}</p>}</Show>
+      <Show when={outcome()}>{(m) => <p class="rounded-md bg-green-50 p-3 text-sm text-green-900" role="status">{m()}</p>}</Show>
       <Show when={channels().length > 0} fallback={<p class="text-sm text-stone-600">No channels yet. Connect one below.</p>}>
         <ul class="space-y-3">
           <For each={channels()}>{(c) => <Row channel={c} />}</For>

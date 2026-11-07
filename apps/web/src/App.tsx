@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web"
 import { createMemo, For, Loading, Show } from "solid-js"
 import { getChannels } from "./api.ts"
+import { channelName } from "./format.ts"
 import { useLiveEvents } from "./events.ts"
 import { legalPage } from "./pages/Legal.tsx"
 import { resetLink, SignIn } from "./pages/SignIn.tsx"
@@ -20,7 +21,7 @@ const ReconnectBanner = () => {
   return (
     <Show when={broken().length > 0}>
       <div class="border-b border-orange-200 bg-orange-50 px-4 py-2 text-sm text-orange-900" role="status">
-        {broken().map((c) => c.handle).join(", ")} {broken().length === 1 ? "needs" : "need"} reconnecting.{" "}
+        {broken().map(channelName).join(", ")} {broken().length === 1 ? "needs" : "need"} reconnecting.{" "}
         <a class="font-medium underline" href="/channels">Open channels</a>
       </div>
     </Show>

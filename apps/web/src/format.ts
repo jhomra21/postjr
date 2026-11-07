@@ -29,6 +29,9 @@ export const NETWORK_LABELS: Record<Network, string> = {
   x: "X",
 }
 
+/** One account, named so two accounts on a network, or one handle on two networks, stay apart. */
+export const channelName = (c: { readonly handle: string; readonly network: Network }) => `${c.handle} on ${NETWORK_LABELS[c.network]}`
+
 export const STATE_LABELS: Record<Publication["state"], string> = {
   scheduled: "Scheduled",
   claimed: "Publishing",

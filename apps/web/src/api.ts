@@ -119,10 +119,12 @@ export const api = {
   describe: (id: string, frame?: Blob, language = navigator.language) =>
     request<{ alt: string }>("POST", `/v1/media/${id}/describe`, frame, { "accept-language": language }),
   connectFake: (handle: string) => mutate(["channels"], () => request<Channel>("POST", "/v1/channels/fake", { handle })),
-  connectBluesky: (identifier: string, appPassword: string, service?: string) =>
-    mutate(["channels"], () => request<Channel>("POST", "/v1/channels/bluesky", { identifier, appPassword, service: service || undefined })),
+  connectBluesky: (identifier: string, appPassword: string, service?: string, channelId?: string) =>
+    mutate(["channels"], () => request<Channel>("POST", "/v1/channels/bluesky", { identifier, appPassword, service: service || undefined, channelId })),
   startMastodon: (instance: string) => request<{ url: string }>("POST", "/v1/channels/mastodon/connect", { instance }),
   startOAuth: (network: typeof OAuthNetwork.Type) => request<{ url: string }>("POST", `/v1/channels/oauth/${network}/connect`),
+  /** Where to send the browser to sign the channel's account in again. */
+  reconnect: (id: string) => request<{ url: string }>("POST", `/v1/channels/${id}/reconnect`),
   checkChannel: (id: string) => mutate(["channels"], () => request<Channel>("POST", `/v1/channels/${id}/check`)),
   disconnect: (id: string) => mutate(["channels", ...CONTENT], () => request<void>("DELETE", `/v1/channels/${id}`)),
   createKey: (name: string) => mutate(["api-keys"], () => request<ApiKey & { key: string }>("POST", "/v1/api-keys", { name })),

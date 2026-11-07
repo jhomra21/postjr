@@ -15,6 +15,22 @@ export const cannotDeleteMessage = (network: Network) => {
   return `${label} doesn't let apps delete posts. Delete it in ${label}, then mark it deleted here.`
 }
 
+/**
+ * How to make a network's consent page sign in the account the owner wants.
+ * None of these networks documents an account picker: each signs in whoever
+ * the browser is signed in as (Mastodon 5.0 and later can ask; J-Post asks it
+ * when the server already has a channel). Bluesky takes a handle instead.
+ */
+const ACCOUNT_HINTS: Partial<Record<Network, string>> = {
+  tiktok: "TikTok connects the account this browser is signed in to. For another account, choose Switch account on the TikTok screen.",
+  x: "X connects the account signed in on x.com in this browser. For another account, switch accounts or sign out on x.com first.",
+  threads: "Threads connects the account signed in on threads.com in this browser. For another account, sign out there first or use a private window.",
+  instagram: "Facebook shows the Instagram accounts your Facebook account manages. Tick only the one to connect.",
+  mastodon: "Mastodon connects the account signed in on that server in this browser. For another account, sign out there first.",
+}
+
+export const accountHint = (network: Network): string | null => ACCOUNT_HINTS[network] ?? null
+
 /** Who can see a TikTok post. TikTok offers each account a subset (creator_info's privacy_level_options). */
 export const TikTokPrivacyLevels = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const
 export type TikTokPrivacy = (typeof TikTokPrivacyLevels)[number]
