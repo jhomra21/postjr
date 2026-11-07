@@ -519,3 +519,22 @@ New profile scenarios: G sends `tools/list` and H sends `tools/call list_publica
 - **Startup:** grows about 13 ms, to about 0.2 s of the 1 s limit.
 
 Reproduce: `PROFILE_SPLIT=1 bun e2e/profile/profile.ts run <label> G 8 3`, and the same with `H`.
+
+### Production after the deploy (7052d12)
+
+Recorded by the owner on 2026-11-07 the same way (key made before the deploy, MCP first). Every outcome was `ok`, with no `exceededCpu`. In call order, `$workers.cpuTimeMs` with wall time in brackets:
+
+| Call | `cf46c3d` | `7052d12` (wall) |
+| --- | ---: | ---: |
+| `initialize` | 18 ms | 12 ms (56) |
+| `notifications/initialized` | 3 ms | 3 ms |
+| `GET /mcp` stream | 1 ms | 1 ms |
+| `tools/list` #1 | | 11 ms (26) |
+| `create_post` #1 | 26 ms | 17 ms (157) |
+| `create_post` #2 | 14 ms | 9 ms (144) |
+| `create_post` #3 | 8 ms | 12 ms (136) |
+| `list_publications` #1 | 7 ms | 7 ms (63) |
+| `list_publications` #2 | | 9 ms (46) |
+| `tools/list` #2 | | 5 ms (24) |
+
+The first `create_post` fell from 26 to 17 ms. A warm `create_post` (#3) read 12 ms, which trips the owner's 11 ms rule. That is one sample; #2 read 9 ms. Locally, warm `create_post` did not change within noise (section above). As the rule says, nothing else changes until the owner decides.
