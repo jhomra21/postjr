@@ -82,10 +82,12 @@ export const registerApp = (domain: string, redirectUri: string, website: string
   })
 
 /**
- * `promptLogin` asks the server to sign in again (OpenID Connect `prompt=login`,
- * Mastodon 5.0 and later; older servers ignore it), so a second account on the
- * same server can be chosen. docs.joinmastodon.org/methods/oauth: "If they are
- * already logged in, they will be asked to log out first."
+ * `promptLogin` asks the server to sign in again, so a second account on the
+ * same server can be chosen (docs.joinmastodon.org/methods/oauth). Mastodon
+ * 5.0 and later take `prompt=login`: "If they are already logged in, they will
+ * be asked to log out first." Older servers (2.6 and later) take only
+ * `force_login`, which shows the consent screen again instead of approving at
+ * once, but does not sign the browser out.
  */
 export const authorizeUrl = (o: { domain: string; clientId: string; redirectUri: string; state: string; codeChallenge: string; promptLogin?: boolean }) =>
   `https://${o.domain}/oauth/authorize?${new URLSearchParams({
@@ -96,7 +98,7 @@ export const authorizeUrl = (o: { domain: string; clientId: string; redirectUri:
     state: o.state,
     code_challenge: o.codeChallenge,
     code_challenge_method: "S256",
-    ...(o.promptLogin ? { prompt: "login" } : {}),
+    ...(o.promptLogin ? { prompt: "login", force_login: "true" } : {}),
   })}`
 
 const verify = (domain: string, token: string) =>

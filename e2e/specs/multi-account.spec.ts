@@ -103,8 +103,7 @@ test("the Channels page tells two accounts apart and says which account came bac
   await connectX(request, second)
   await page.goto("/channels")
   const row = (handle: string) => page.getByTestId("channel").filter({ hasText: `@${handle}` })
-  await expect(row(first)).toContainText("X")
-  await expect(row(second)).toContainText("X")
+  await expect(page.getByTestId("channel").filter({ hasText: /@xpage/ })).toHaveCount(2)
   await expect(page.getByText("X connects the account signed in on x.com in this browser.")).toBeVisible()
 
   // Reconnecting the first while the "browser" is signed in as the second.

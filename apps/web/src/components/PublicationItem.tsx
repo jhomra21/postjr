@@ -59,7 +59,7 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
     <li class="card p-4" data-testid="publication" data-state={p().state} data-handle={p().handle}>
       <div class="flex flex-wrap items-center gap-2 text-sm">
         <Show when={props.selection && isLive(p())}>
-          <input type="checkbox" aria-label={`Select publication: ${p().text.trim().replace(/\s+/g, " ").slice(0, 80)} (${p().handle})`}
+          <input type="checkbox" aria-label={`Select publication: ${p().text.trim().replace(/\s+/g, " ").slice(0, 80)} (${channelName(p())})`}
             checked={props.selection!.selected} onChange={() => props.selection!.toggle()} />
         </Show>
         <span class={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${STATE_STYLES[p().state]}`}>{STATE_LABELS[p().state]}</span>
@@ -87,7 +87,7 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
       <Show when={isMarkable(p())}><MarkDeleted publication={p()} /></Show>
       <Show when={deletable() && confirming()}>
         <div class="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-red-50 p-3 text-sm">
-          <span>Delete this post from {p().handle}? This cannot be undone.</span>
+          <span>Delete this post from {channelName(p())}? This cannot be undone.</span>
           <button class="btn-danger" type="button" onClick={() => (setConfirming(false), run(() => api.deletePublication(p().id)))}>Delete</button>
           <button class="btn-secondary" type="button" onClick={() => setConfirming(false)}>Keep</button>
         </div>
@@ -95,7 +95,7 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
       <Show when={p().errorMessage}>{(message) => <p class="mt-2 text-sm text-red-700">{message()}</p>}</Show>
       <Show when={p().state === "unconfirmed"}>
         <div class="mt-3 space-y-2 rounded-md bg-orange-50 p-3 text-sm">
-          <p>J-Post could not confirm whether this was published. Check {p().handle}, then choose:</p>
+          <p>J-Post could not confirm whether this was published. Check {channelName(p())}, then choose:</p>
           <form
             class="flex gap-2"
             onSubmit={(e) => {

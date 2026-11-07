@@ -10,7 +10,7 @@ import { DeleteEverywhere, DeletePost, isDraft } from "../components/DeletePost.
 import { MediaEditor, pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
 import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx"
 import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel, tiktokSettings } from "../components/TikTokSettings.tsx"
-import { NETWORK_LABELS, toLocalInput } from "../format.ts"
+import { channelName, NETWORK_LABELS, toLocalInput } from "../format.ts"
 
 type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean }
 
@@ -85,7 +85,7 @@ const ChannelCard = (props: {
       >
         <textarea
           class="input min-h-24"
-          aria-label={`Text for ${props.channel.handle}`}
+          aria-label={`Text for ${channelName(props.channel)}`}
           value={override()}
           onInput={(e) => props.onOverride(e.currentTarget.value)}
         />

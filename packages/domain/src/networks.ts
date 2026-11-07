@@ -18,8 +18,9 @@ export const cannotDeleteMessage = (network: Network) => {
 /**
  * How to make a network's consent page sign in the account the owner wants.
  * None of these networks documents an account picker: each signs in whoever
- * the browser is signed in as (Mastodon 5.0 and later can ask; J-Post asks it
- * when the server already has a channel). Bluesky takes a handle instead.
+ * the browser is signed in as. When the workspace already has a channel on a
+ * Mastodon server, J-Post asks that server to sign in again (5.0 and later
+ * offer it). Bluesky takes a handle instead.
  */
 const ACCOUNT_HINTS: Partial<Record<Network, string>> = {
   tiktok: "TikTok connects the account this browser is signed in to. For another account, choose Switch account on the TikTok screen.",

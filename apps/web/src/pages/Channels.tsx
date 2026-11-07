@@ -34,7 +34,7 @@ const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
       onSubmit={async (e) => {
         e.preventDefault()
         const data = new FormData(e.currentTarget)
-        if (await run(() => api.connectBluesky(props.channel.handle.replace(/^@/, ""), field(data, "password"), undefined, props.channel.id))) props.done()
+        if (await run(() => api.connectBluesky(props.channel.handle, field(data, "password"), undefined, props.channel.id))) props.done()
       }}
     >
       <input class="input max-w-xs" name="password" type="password" placeholder="New app password" aria-label={`New app password for ${props.channel.handle}`} required />

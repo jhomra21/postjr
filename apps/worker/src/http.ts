@@ -21,7 +21,7 @@ import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "e
 import { HttpApiBuilder } from "effect/http-api"
 import { ulid } from "ulid"
 import { API_KEY_PREFIX, credentialLive, resolveCaller } from "./caller.ts"
-import { checkWithFreshCredentials, getChannel, listChannels, mastodonSecretScope, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
+import { checkWithFreshCredentials, credentialsOf, getChannel, listChannels, mastodonSecretScope, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
 import { decrypt, encrypt, randomToken, sha256Hex } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
@@ -184,8 +184,11 @@ const wrongAccount = (workspaceId: string, channelId: string | null | undefined,
     const row = yield* getChannel(workspaceId, channelId)
     if (!row || row.network !== network) return "The channel you were reconnecting is gone. Nothing changed."
     if (row.external_id === profile.externalId) return null
+    const label = rulesFor(network).label
+    // Same name, different account id: TikTok, for one, gives each app its own id for an account.
+    if (profile.handle === row.handle) return `${label} answered for ${profile.handle} with a different account id, so this J-Post sees a new account. Nothing changed. Connect it as a new account and disconnect the old channel.`
     const hint = accountHint(network)
-    return `You signed in to ${rulesFor(network).label} as ${profile.handle}, not ${row.handle}. Nothing changed.${hint ? ` ${hint}` : ""}`
+    return `You signed in to ${label} as ${profile.handle}, not ${row.handle}. Nothing changed.${hint ? ` ${hint}` : ""}`
   })
 
 const isOAuthNetwork = Schema.is(OAuthNetwork)
@@ -208,7 +211,12 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
         const { channelId, ...login } = payload
-        const { stored, profile } = yield* connectBluesky(login).pipe(Effect.mapError(connectFailed))
+        // A reconnect signs in on the channel's own server unless another is given.
+        const target = channelId ? yield* getChannel(workspaceId, channelId) : null
+        if (channelId && target?.network !== "bluesky") return yield* notFound("Channel")
+        // A disconnected channel keeps no credentials, so its server is unknown.
+        const service = login.service || (target && target.status !== "disconnected" ? ((yield* credentialsOf(target)) as { readonly pds?: string }).pds : undefined)
+        const { stored, profile } = yield* connectBluesky({ ...login, service }).pipe(Effect.mapError(connectFailed))
         const wrong = yield* wrongAccount(workspaceId, channelId, "bluesky", profile)
         if (wrong) return yield* new ConnectFailed({ message: wrong })
         return toChannel(yield* upsertChannel({ workspaceId, network: "bluesky", profile, stored }))
