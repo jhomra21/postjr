@@ -1,10 +1,10 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, ownerState } from "../support.ts"
 import { attachReceipts, connectFake, fakePosts, tick, unique, untilState } from "../support.ts"
 
 test("a post scheduled in the browser publishes after the tab is closed", async ({ browser, request, baseURL }) => {
   const handle = unique("ui")
   await connectFake(request, handle)
-  const context = await browser.newContext({ baseURL, storageState: "results/owner.json", timezoneId: "Europe/Berlin" })
+  const context = await browser.newContext({ baseURL, storageState: ownerState(), timezoneId: "Europe/Berlin" })
   const page = await context.newPage()
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Scheduled from the browser https://example.com #jpost")
@@ -34,7 +34,7 @@ test("a post scheduled in the browser publishes after the tab is closed", async 
 test("schedule times follow the browser's zone across daylight saving changes", async ({ browser, request, baseURL }) => {
   const handle = unique("dst")
   await connectFake(request, handle)
-  const context = await browser.newContext({ baseURL, storageState: "results/owner.json", timezoneId: "America/New_York" })
+  const context = await browser.newContext({ baseURL, storageState: ownerState(), timezoneId: "America/New_York" })
   const page = await context.newPage()
   for (const [local, utc] of [
     ["2030-03-09T12:00", Date.UTC(2030, 2, 9, 17, 0)], // before DST starts: UTC-5

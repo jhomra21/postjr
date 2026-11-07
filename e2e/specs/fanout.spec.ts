@@ -7,7 +7,7 @@
  * - a processing network blocks the rest
  * - any channel gets the post twice
  */
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../support.ts"
 import { readFileSync } from "node:fs"
 import { connectFake, createPost, fake, fakeFor, receiptsFor, unique } from "../support.ts"
 

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../support.ts"
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { connectFake, fakeFor, fakePosts, SIGNED_OUT, unique, untilState } from "../support.ts"
 

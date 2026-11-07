@@ -21,7 +21,7 @@
  * - deleting does not delete, or a missing delete permission looks like anything but a reason to reconnect
  * - posts Instagram refuses (text only, over 2200 characters, 31 hashtags, 21 mentions, PNG, outside 4:5 to 1.91:1, 5 images, a video under 3 s) are accepted
  */
-import { expect, test, type APIRequestContext } from "@playwright/test"
+import { expect, test, type APIRequestContext, receiptsFile, FAKE } from "../support.ts"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
@@ -81,10 +81,10 @@ interface Sent {
 
 /** The fake network's receipts for one handle. */
 const receipts = (handle: string) =>
-  readFileSync(`${import.meta.dirname}/../results/receipts.jsonl`, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Sent).filter((r) => r.handle === handle)
+  readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Sent).filter((r) => r.handle === handle)
 
 const fakeMedia = async (request: APIRequestContext, handle: string) =>
-  ((await (await request.get("http://127.0.0.1:4311/__posts")).json()) as { posts: Array<{ handle: string; media: Array<{ kind: string; sha256: string; hasLocation: boolean; status: number; alt: string }> }> }).posts
+  ((await (await request.get(`${FAKE()}/__posts`)).json()) as { posts: Array<{ handle: string; media: Array<{ kind: string; sha256: string; hasLocation: boolean; status: number; alt: string }> }> }).posts
     .filter((p) => p.handle === handle)
     .flatMap((p) => p.media)
 

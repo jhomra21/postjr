@@ -26,7 +26,7 @@
  * The 22 s clip is made in the page with Mediabunny's CanvasSource and AudioBufferSource (H.264 and Opus
  * in MP4), because Chromium is the only encoder available to the suite and Node has no WebCodecs.
  */
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test"
+import { expect, test, type APIRequestContext, type Page, FAKE } from "../support.ts"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } from "mediabunny"
@@ -56,7 +56,7 @@ interface SentVideo {
 }
 
 const sentVideo = async (request: APIRequestContext, handle: string) => {
-  const { posts } = (await (await request.get("http://127.0.0.1:4311/__posts")).json()) as { posts: Array<{ handle: string; video?: SentVideo }> }
+  const { posts } = (await (await request.get(`${FAKE()}/__posts`)).json()) as { posts: Array<{ handle: string; video?: SentVideo }> }
   return posts.find((p) => p.handle === handle)?.video
 }
 

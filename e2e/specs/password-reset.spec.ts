@@ -12,10 +12,9 @@
  * - resetting an account someone else signed up with your address leaves them a passkey or API key to get back in
  * - a reset link opened in a browser signed in to some account shows nothing
  */
-import { expect, test, type APIRequestContext } from "@playwright/test"
+import { expect, test, type APIRequestContext, FAKE } from "../support.ts"
 import { OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
 
-const FAKE = "http://127.0.0.1:4311"
 
 interface Mail {
   readonly from: string
@@ -24,7 +23,7 @@ interface Mail {
 }
 
 const inbox = async (request: APIRequestContext, to: string) =>
-  ((await (await request.get(`${FAKE}/__emails?to=${encodeURIComponent(to)}`)).json()) as { emails: Array<Mail> }).emails
+  ((await (await request.get(`${FAKE()}/__emails?to=${encodeURIComponent(to)}`)).json()) as { emails: Array<Mail> }).emails
 
 /** Waits for the next mail whose subject matches and returns its link. */
 const linkFrom = async (request: APIRequestContext, to: string, subject: RegExp, skip = 0) => {

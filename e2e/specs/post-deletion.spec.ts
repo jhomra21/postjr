@@ -9,7 +9,7 @@
  * - a post deleted elsewhere stays on an open queue
  * - a copy marked published by its link alone, which J-Post cannot delete from its network, keeps the post forever
  */
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../support.ts"
 import { connectFake, createPost, fakeFor, fakePosts, later, OWNER, passwordAccount, publication, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
 test("a draft or a scheduled post is deleted with its publications, and never publishes", async ({ request }) => {

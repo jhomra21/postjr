@@ -95,7 +95,7 @@ When a change is ready, give the owner:
 - Deploy (owner's machine only): `bun run --cwd apps/web build`, then `bun run --cwd infra/alchemy deploy --yes`. Build first, or the old web app ships. Check `alchemy plan --no-input --env-file ../../.env.prod --stage prod alchemy.run.ts` first; it should show only updates.
 - `alchemy logs --tail` shows HTTP requests only. Workers Logs show every invocation type with CPU time.
 - Resetting local dev data: `rm -rf infra/alchemy/.alchemy/local infra/alchemy/.alchemy/state/JPost/dev_*` (never the `prod` state).
-- e2e uses fixed ports 4311, 8790 and 8791, and Playwright clears `e2e/results` at startup, so two suites at once break both.
+- e2e assigns isolated ports and state to each Playwright worker. Do not run two suites at once: both still write the shared Playwright report and artifact directories under `e2e/results`.
 
 ## Proposal: deploying from cloud sessions
 

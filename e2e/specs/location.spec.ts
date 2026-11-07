@@ -7,7 +7,7 @@
  * - The composer's unedited video or animated GIF retains metadata.
  * - A sanitizer-only assertion misses metadata recognized by ExifTool.
  */
-import { expect, test } from "@playwright/test"
+import { expect, test, FAKE, stateDir } from "../support.ts"
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import { hasLocation } from "../../packages/image/src/metadata.ts"
@@ -122,7 +122,7 @@ for (const [extension, mime] of fixtures) {
       }
       // Only images were stored before upload stripping; PNG fixtures cannot be restored byte for byte.
       const legacy = !mime.startsWith("video/") && extension !== "png"
-      const restore = (mode: string) => execFileSync("bun", ["--no-env-file", "restore-location-original.ts", asset.id, extension, mode], { cwd: `${import.meta.dirname}/..`, encoding: "utf8" })
+      const restore = (mode: string) => execFileSync("bun", ["--no-env-file", "restore-location-original.ts", asset.id, extension, mode], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } })
       if (legacy) {
         expect(restore("original")).toContain("GPS-bearing legacy original")
         expect(hasLocation(await (await client.get(asset.url)).body(), mime)).toBe(true)
@@ -131,9 +131,9 @@ for (const [extension, mime] of fixtures) {
         const post = await createPost(client, `Clean ${extension}`, [{ assetId: asset.id, alt: "Synthetic public landmark coordinates" }])
         const { publications } = await schedule(client, post.id, [channel.id])
         await untilState(client, publications[0]!.id, ["published"])
-        const { uploads } = await (await request.get(`http://127.0.0.1:4311/__media?handle=${handle}`)).json() as { uploads: Array<{ id: string }> }
+        const { uploads } = await (await request.get(`${FAKE()}/__media?handle=${handle}`)).json() as { uploads: Array<{ id: string }> }
         expect(uploads).toHaveLength(1)
-        const received = await (await request.get(`http://127.0.0.1:4311/__media/${uploads[0]!.id}`)).body()
+        const received = await (await request.get(`${FAKE()}/__media/${uploads[0]!.id}`)).body()
         expect(hasLocation(received, mime)).toBe(false)
         expect(received.length).toBe(clean.length)
         expect(Buffer.compare(received, clean)).toBe(0)

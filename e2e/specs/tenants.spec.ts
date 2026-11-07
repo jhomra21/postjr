@@ -8,7 +8,7 @@
  * - duplicate email sign-up replaces an existing account
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
-import { type APIRequestContext, type APIResponse, expect, test } from "@playwright/test"
+import { type APIRequestContext, type APIResponse, expect, test } from "../support.ts"
 import { readFileSync } from "node:fs"
 import { connectFake, createPost, later, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
 
@@ -19,7 +19,11 @@ test("each account has a private workspace across REST, MCP and live events", as
     expect(response.status(), `${caller}: ${endpoint}`).toBe(status)
     return response
   }
-  const userB = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+  const userB = await playwright.request.newContext({
+    baseURL,
+    storageState: SIGNED_OUT,
+    extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.88" },
+  })
   const client = new Client({ name: "tenant-e2e", version: "1" })
   const sockets = await browser.newContext({ baseURL, storageState: SIGNED_OUT })
   let keyed: APIRequestContext | undefined

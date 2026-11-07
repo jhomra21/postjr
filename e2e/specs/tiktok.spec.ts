@@ -21,13 +21,12 @@
  * - J-Post claims to delete a TikTok post, deletes its J-Post post while the copy is live, or offers "Delete from TikTok"
  * - posts TikTok refuses (text only, images, no settings, branded and private, over 2200 characters, under 360 px) are accepted
  */
-import { expect, test, type APIRequestContext } from "@playwright/test"
+import { expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { connectFake, createPost, fakeFor, publication, schedule, tick, unique, untilState } from "../support.ts"
 
-const FAKE = "http://127.0.0.1:4311"
 const MESSAGE = "TikTok doesn't let apps delete posts. Delete it in TikTok, then mark it deleted here."
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
 /** A top-level `free` box makes the clip larger and leaves it a valid MP4. */
@@ -94,7 +93,7 @@ interface Sent {
 
 /** The fake network's receipts for one handle. */
 const receipts = (handle: string) =>
-  readFileSync(`${import.meta.dirname}/../results/receipts.jsonl`, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Sent).filter((r) => r.handle === handle)
+  readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Sent).filter((r) => r.handle === handle)
 
 interface TikTokPost {
   readonly id: string
@@ -106,7 +105,7 @@ interface TikTokPost {
 }
 
 const tiktokPosts = async (request: APIRequestContext, handle: string) =>
-  ((await (await request.get(`${FAKE}/__posts`)).json()) as { posts: Array<TikTokPost> }).posts.filter((p) => p.handle === handle && "postInfo" in p)
+  ((await (await request.get(`${FAKE()}/__posts`)).json()) as { posts: Array<TikTokPost> }).posts.filter((p) => p.handle === handle && "postInfo" in p)
 
 /** Fires the daily maintenance run (token refresh, health checks) as if the clock read `time`. */
 const maintain = async (request: APIRequestContext, time: number) =>
@@ -352,8 +351,8 @@ test("refresh tokens rotate and are saved, a used one asks to reconnect, and so 
   expect(new Set(used.map(([token]) => token)).size).toBe(used.length)
 
   // Someone else uses the current refresh token, as a refresh whose answer was lost would: TikTok refuses J-Post's copy.
-  const { refreshToken } = (await (await request.get(`${FAKE}/__tiktok/refresh-token?handle=${handle}`)).json()) as { refreshToken: string }
-  const stolen = await request.post(`${FAKE}/tiktok/v2/oauth/token/`, {
+  const { refreshToken } = (await (await request.get(`${FAKE()}/__tiktok/refresh-token?handle=${handle}`)).json()) as { refreshToken: string }
+  const stolen = await request.post(`${FAKE()}/tiktok/v2/oauth/token/`, {
     form: { client_key: "fake-tiktok-key", client_secret: "fake-tiktok-secret", grant_type: "refresh_token", refresh_token: refreshToken },
   })
   expect(((await stolen.json()) as { access_token?: string }).access_token).toBeTruthy()
@@ -375,8 +374,8 @@ test("a refresh that fails while TikTok processes a finished upload waits for re
   const id = await publishNow(request, channelId, "Refresh fails mid-processing", await uploadVideo(request))
   await expect.poll(() => receipts(handle).some((r) => r.path === "/tiktok/upload" && r.status === 201), { timeout: 30_000 }).toBe(true)
   // The upload is complete, so TikTok will post it. Using the refresh token elsewhere makes J-Post's next refresh fail.
-  const { refreshToken } = (await (await request.get(`${FAKE}/__tiktok/refresh-token?handle=${handle}`)).json()) as { refreshToken: string }
-  await request.post(`${FAKE}/tiktok/v2/oauth/token/`, {
+  const { refreshToken } = (await (await request.get(`${FAKE()}/__tiktok/refresh-token?handle=${handle}`)).json()) as { refreshToken: string }
+  await request.post(`${FAKE()}/tiktok/v2/oauth/token/`, {
     form: { client_key: "fake-tiktok-key", client_secret: "fake-tiktok-secret", grant_type: "refresh_token", refresh_token: refreshToken },
   })
   const settled = await untilState(request, id, ["unconfirmed", "failed", "scheduled"], 60_000)

@@ -8,7 +8,7 @@
  * - a network that refuses the token leaves the channel looking healthy
  * - a deleted post stays under the queue's "Published in the last hour"
  */
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../support.ts"
 import { connectFake, createPost, fakeFor, fakePosts, passwordAccount, OWNER, publication, receiptsFor, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
 
 const untilDeletion = async (request: Parameters<typeof publication>[0], id: string, deletion: string) => {

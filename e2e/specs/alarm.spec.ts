@@ -11,7 +11,7 @@
  * - an alarm and a cron run at the same moment publish a post twice
  * - a publisher retry (rate limit) is never armed, so it waits for the next cron run
  */
-import { expect, test, type APIRequestContext } from "@playwright/test"
+import { expect, test, type APIRequestContext } from "../support.ts"
 import { attachReceipts, connectFake, createPost, fakeFor, fakePosts, later, publication, receiptsFor, schedule, tick, unique, untilState } from "../support.ts"
 
 /** Seconds from now, as a due time. */

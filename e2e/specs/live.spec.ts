@@ -3,7 +3,7 @@
  * - the events socket opens without a session, or from another site
  * - the queue only changes after a reload or navigation
  */
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../support.ts"
 import { connectFake, createPost, later, schedule, SIGNED_OUT, tick, unique } from "../support.ts"
 
 test("the events endpoint needs a session, our origin and a WebSocket upgrade", async ({ playwright, request, baseURL }) => {

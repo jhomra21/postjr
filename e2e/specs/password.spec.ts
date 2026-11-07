@@ -5,7 +5,7 @@
  * - the old password still signs in after a change, or the new one does not
  * - other signed-in devices keep their sessions after a change, or the device that changed it is signed out
  */
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../support.ts"
 import { passwordAccount, SIGNED_OUT, unique } from "../support.ts"
 
 const OLD = "first password for change"

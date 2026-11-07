@@ -5,7 +5,7 @@
  * - a duplicate check (the cron sweep re-sending one) publishes twice
  * - a processing error or a network that never finishes leaves the post stuck
  */
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../support.ts"
 import { connectFake, createPost, fake, fakeFor, fakePosts, publication, receiptsFor, schedule, tick, unique, untilState } from "../support.ts"
 
 test.afterEach(async ({ request }) => fake(request, "ok"))

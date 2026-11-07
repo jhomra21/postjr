@@ -4,7 +4,7 @@
  * - one channel's failure stops or fails its siblings
  * - two posts to the same channel call the provider at the same time
  */
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../support.ts"
 import { connectFake, createPost, fake, fakeFor, publication, receiptsFor, schedule, unique, untilState } from "../support.ts"
 
 test.afterEach(async ({ request }) => fake(request, "ok"))

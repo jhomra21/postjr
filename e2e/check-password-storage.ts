@@ -6,7 +6,7 @@ import { derivePasswordKey } from "../packages/domain/src/password.ts"
 const [email, password, origin] = Bun.argv.slice(2)
 if (!email || !password || !origin) throw new Error("Expected test email, password and origin")
 const key = await derivePasswordKey(password, email, origin)
-const state = join(import.meta.dirname, ".state")
+const state = join(import.meta.dirname, process.env.E2E_STATE_DIR ?? ".state")
 const files = readdirSync(state, { recursive: true, withFileTypes: true })
   .filter((file) => file.isFile() && file.name.endsWith(".sqlite"))
 let checked = 0

@@ -5,7 +5,7 @@
  * - a wrong derived password authenticates, or D1 holds raw passwords or derived keys
  * - the privacy, terms and data-deletion pages the networks' developer apps link to need a sign-in
  */
-import { expect, test } from "@playwright/test"
+import { expect, test, stateDir } from "../support.ts"
 import { execFileSync } from "node:child_process"
 import { OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
 
@@ -62,7 +62,7 @@ test("password APIs reject raw inputs and wrong keys, and D1 stores only a peppe
     expect((await wrong.json()).code).toBe("INVALID_EMAIL_OR_PASSWORD")
     expect((await anonymous.get("/v1/me")).status()).toBe(401)
     const output = execFileSync("bun", ["--no-env-file", "check-password-storage.ts", OWNER.email, OWNER.password, baseURL!], {
-      cwd: `${import.meta.dirname}/..`, encoding: "utf8",
+      cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() },
     })
     expect(output).toContain("D1 stores a jp1 hash, not the raw password or derived key")
     await test.info().attach("password-storage.txt", { body: output, contentType: "text/plain" })

@@ -1,8 +1,77 @@
-import { type APIRequestContext, expect, test } from "@playwright/test"
+import { type APIRequestContext, expect, test as playwrightTest } from "@playwright/test"
+import { spawn, type ChildProcess } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
+import { mkdir, rm } from "node:fs/promises"
+import { stopProcessTree } from "./process-tree.ts"
 import { derivePasswordKey } from "../packages/domain/src/password.ts"
 
-const FAKE = "http://127.0.0.1:4311"
+export { expect } from "@playwright/test"
+export type { APIRequestContext, APIResponse, Browser, Page } from "@playwright/test"
+
+const parallelIndex = () => playwrightTest.info().parallelIndex
+const workerPaths = (index: number) => ({
+  fake: `http://127.0.0.1:${4320 + index}`,
+  receipts: `${import.meta.dirname}/results/receipts-${index}.jsonl`,
+  owner: `results/owner-${index}.json`,
+  state: `.state-${index}`,
+  port: 8800 + index,
+  providerPort: 4320 + index,
+})
+export const FAKE = () => workerPaths(parallelIndex()).fake
+export const receiptsFile = () => workerPaths(parallelIndex()).receipts
+export const ownerState = () => workerPaths(parallelIndex()).owner
+export const uiOwnerState = () => ownerState().replace("owner-", "ui-owner-")
+export const stateDir = () => workerPaths(parallelIndex()).state
+
+export const test = playwrightTest.extend<{}, { workerStack: void; baseURL: string; storageState: string }>({
+  workerStack: [async ({ playwright }, use, workerInfo) => {
+    const index = workerInfo.parallelIndex
+    const paths = workerPaths(index)
+    await mkdir("results", { recursive: true })
+    await rm(paths.receipts, { force: true })
+    const fake = spawn("bun", ["fake-provider.ts"], {
+      cwd: import.meta.dirname,
+      env: { ...process.env, FAKE_PROVIDER_PORT: String(paths.providerPort), RECEIPTS_FILE: paths.receipts },
+      windowsHide: true,
+      stdio: "ignore",
+    })
+    const worker: ChildProcess = spawn("bun", ["start-worker.ts", paths.state, String(paths.port)], {
+      cwd: import.meta.dirname,
+      env: { ...process.env, STAGE: `e2e-${index}`, FAKE_PROVIDER_URL: paths.fake, RECEIPTS_FILE: paths.receipts, E2E_STATE_DIR: paths.state },
+      windowsHide: true,
+      stdio: "ignore",
+    })
+    try {
+      await expect.poll(async () => {
+        try {
+          return (await fetch(`http://localhost:${paths.port}/v1/health`)).ok
+        } catch {
+          return false
+        }
+      }, { timeout: 180_000 }).toBe(true)
+      await stackReady(paths.state, 1)
+      const api = await playwright.request.newContext({ baseURL: `http://localhost:${paths.port}` })
+      const origin = `http://localhost:${paths.port}`
+      const response = await api.post("/api/auth/sign-up/email", {
+        data: await passwordAccount(OWNER, origin),
+        headers: { origin },
+      })
+      if (!response.ok()) throw new Error(`Worker ${index} owner signup failed: ${await response.text()}`)
+      await api.storageState({ path: paths.owner })
+      await api.dispose()
+      await use()
+    } finally {
+      if (worker.pid) await stopProcessTree(worker.pid)
+      if (fake.pid) await stopProcessTree(fake.pid)
+    }
+  }, { scope: "worker", auto: true }],
+  baseURL: async ({ workerStack: _workerStack }, use, workerInfo) => {
+    await use(`http://localhost:${8800 + workerInfo.parallelIndex}`)
+  },
+  storageState: async ({ workerStack: _workerStack }, use, workerInfo) => {
+    await use(workerPaths(workerInfo.parallelIndex).owner)
+  },
+})
 /** Overrides the config's saved owner session for contexts that must be signed out. */
 export const SIGNED_OUT = { cookies: [], origins: [] }
 
@@ -15,10 +84,10 @@ export const MINUTE = 60_000
 type PublishMode = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
 
 export const fake = async (request: APIRequestContext, publish: PublishMode, options: { readback?: "ok" | "down"; retryInMs?: number } = {}) =>
-  expect((await request.post(`${FAKE}/__mode`, { data: { publish, ...options } })).ok()).toBe(true)
+  expect((await request.post(`${FAKE()}/__mode`, { data: { publish, ...options } })).ok()).toBe(true)
 
 export const fakePosts = async (request: APIRequestContext, handle: string) =>
-  ((await (await request.get(`${FAKE}/__posts`)).json()) as { posts: Array<{ handle: string; text: string; images: Array<{ width: number; height: number; mime: string; alt: string }> }> }).posts.filter(
+  ((await (await request.get(`${FAKE()}/__posts`)).json()) as { posts: Array<{ handle: string; text: string; images: Array<{ width: number; height: number; mime: string; alt: string }> }> }).posts.filter(
     (p) => p.handle === handle,
   )
 
@@ -55,7 +124,7 @@ export interface FakeBehavior {
 }
 
 export const fakeFor = async (request: APIRequestContext, handle: string, behavior: FakeBehavior) =>
-  expect((await request.post(`${FAKE}/__mode`, { data: { handle, ...behavior } })).ok()).toBe(true)
+  expect((await request.post(`${FAKE()}/__mode`, { data: { handle, ...behavior } })).ok()).toBe(true)
 
 export interface Receipt {
   readonly receivedAt: number
@@ -67,7 +136,7 @@ export interface Receipt {
 
 export const receiptsFor = (handles: ReadonlyArray<string>): Array<Receipt> => {
   const wanted = new Set(handles)
-  return readFileSync(`${import.meta.dirname}/results/receipts.jsonl`, "utf8")
+  return readFileSync(receiptsFile(), "utf8")
     .split("\n")
     .filter(Boolean)
     .map((l) => JSON.parse(l) as Receipt)
@@ -122,7 +191,7 @@ export const untilState = async (request: APIRequestContext, id: string, states:
 export const later = (minutes = 120) => Date.now() + minutes * MINUTE
 
 export const attachReceipts = async (handle: string) => {
-  const lines = readFileSync(`${import.meta.dirname}/results/receipts.jsonl`, "utf8").split("\n").filter(Boolean)
+  const lines = readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean)
   const mine = lines.map((l) => JSON.parse(l)).filter((r) => r.handle === handle)
   await test.info().attach(`receipts-${handle}.json`, { body: JSON.stringify(mine, null, 2), contentType: "application/json" })
   return mine as Array<{ status: number; idempotencyKey: string }>

@@ -10,7 +10,7 @@
  * - a retried create that writes the same time as `at` instead of `dueAt` is taken for a different save (409)
  * - an endpoint reaches the OpenAPI document without a summary or description, so clients and the MCP tools have no text for it
  */
-import { expect, test, type APIRequestContext } from "@playwright/test"
+import { expect, test, type APIRequestContext } from "../support.ts"
 import { clientId, connectFake, createPost, unique } from "../support.ts"
 
 const HOUR = 60 * 60_000

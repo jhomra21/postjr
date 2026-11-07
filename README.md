@@ -38,10 +38,10 @@ Connect Bluesky with an app password and Mastodon by entering your server. Masto
 
 ```sh
 bun run typecheck
-bun run e2e            # starts a throwaway instance on :8790 and a fake network on :4311
+bun run e2e            # builds once, then starts an isolated Worker and fake network per Playwright worker
 ```
 
-The suite covers sign-in, the publishing failure table (rate limits, rejections, timeouts before and after the provider acted, restarts), images, API keys and MCP. Reports land in `e2e/report`, traces and screenshots in `e2e/results`.
+The suite defaults to eight workers (`E2E_WORKERS` sets the count). Each worker gets an isolated local state directory, Worker, fake provider, owner account and receipt file. Reports land in `e2e/report`, traces, screenshots and per-worker receipts in `e2e/results`.
 
 To publish real posts through a running instance, create an API key in Settings and run:
 

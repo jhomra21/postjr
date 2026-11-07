@@ -1,4 +1,4 @@
-import { type APIRequestContext, expect, test } from "@playwright/test"
+import { FAKE, type APIRequestContext, expect, test } from "../support.ts"
 import { type ChildProcess, spawn } from "node:child_process"
 import { rmSync } from "node:fs"
 import { connectFake, createPost, fake, fakePosts, OWNER, passwordAccount, publication, schedule, SIGNED_OUT, stackReady, startsLogged, tick, unique, untilState } from "../support.ts"
@@ -15,7 +15,7 @@ const start = async (keep: boolean) => {
     cwd: `${import.meta.dirname}/..`,
     // Its own stage, so its local queue is not shared with the main e2e instance.
     // A long provider timeout, so the kill always lands while the request is open.
-    env: { ...process.env, STAGE: "e2e-restart", FAKE_PROVIDER_TIMEOUT_MS: "60000" },
+    env: { ...process.env, STAGE: "e2e-restart", FAKE_PROVIDER_URL: FAKE(), FAKE_PROVIDER_TIMEOUT_MS: "60000" },
     detached: true,
     windowsHide: true,
     stdio: "ignore",

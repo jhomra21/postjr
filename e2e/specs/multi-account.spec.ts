@@ -12,7 +12,7 @@
  * - the Channels page cannot tell two accounts on a network apart, or does not say which account came back
  * - TikTok's consent screen, where Switch account is, is skipped for a returning owner
  */
-import { expect, test, type APIRequestContext } from "@playwright/test"
+import { expect, test, type APIRequestContext } from "../support.ts"
 import { connectFake, createPost, fakePosts, schedule, tick, unique, untilState } from "../support.ts"
 
 interface ChannelView {

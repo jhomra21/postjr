@@ -6,12 +6,12 @@
  * - deletion does not persist, or a deleted credential can still sign in
  * - a stolen session older than 10 minutes registers its own passkey, and with it a fresh sign-in at will
  */
-import { expect, test } from "@playwright/test"
+import { expect, test, stateDir } from "../support.ts"
 import { execFileSync } from "node:child_process"
 import { OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
 
 test("a passkey can be added, used to sign in, and deleted", async ({ browser, playwright, baseURL }) => {
-  expect(baseURL).toBe("http://localhost:8790")
+  expect(baseURL).toBe(`http://localhost:${8800 + test.info().parallelIndex}`)
   const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT })
   const page = await context.newPage()
   const cdp = await context.newCDPSession(page)
@@ -97,7 +97,7 @@ test("adding a passkey on an older session asks to sign in again first", async (
   try {
     const signUp = await context.request.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email, password }, baseURL!), headers: { origin: baseURL! } })
     expect(signUp.status()).toBe(200)
-    execFileSync("bun", ["--no-env-file", "local-state.ts", "age-sessions", email, "11"], { cwd: `${import.meta.dirname}/..` })
+    execFileSync("bun", ["--no-env-file", "local-state.ts", "age-sessions", email, "11"], { cwd: `${import.meta.dirname}/..`, env: { ...process.env, E2E_STATE_DIR: stateDir() } })
 
     const options = await context.request.get("/api/auth/passkey/generate-register-options")
     expect(options.status()).toBe(403)

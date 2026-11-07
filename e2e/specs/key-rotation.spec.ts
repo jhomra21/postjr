@@ -8,7 +8,7 @@
  * - the daily run does not re-seal, so dropping the old key afterwards breaks the channel
  * - a re-seal writes something the current key cannot open, so the channel breaks after the daily run
  */
-import { type APIRequestContext, expect, test } from "@playwright/test"
+import { FAKE, type APIRequestContext, expect, test } from "../support.ts"
 import { type ChildProcess, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -31,7 +31,7 @@ const start = async (current: string, previous?: string) => {
   const child = spawn("bun", ["start-worker.ts", STATE, String(PORT), "keep"], {
     cwd: `${import.meta.dirname}/..`,
     // Its own stage, so its local queue is not shared with the main e2e instance.
-    env: { ...process.env, STAGE: "e2e-rotation" },
+    env: { ...process.env, STAGE: "e2e-rotation", FAKE_PROVIDER_URL: FAKE() },
     detached: true,
     windowsHide: true,
     stdio: "ignore",

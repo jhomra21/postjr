@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../support.ts"
 import { readFileSync } from "node:fs"
 import { connectFake, createPost, fakePosts, schedule, unique, untilState } from "../support.ts"
 

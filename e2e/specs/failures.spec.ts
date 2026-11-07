@@ -2,7 +2,7 @@
  * The publishing failure table from docs/implementation-plan.md, milestone 2.
  * Each test uses its own fake channel, so posts and receipts never mix.
  */
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../support.ts"
 import { readFileSync } from "node:fs"
 import { attachReceipts, connectFake, createPost, fake, fakePosts, later, publication, schedule, tick, unique, untilState } from "../support.ts"
 

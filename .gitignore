@@ -6,4 +6,5 @@ dist
 .env*
 !.env.example
 e2e/results
+e2e/.state*/
 e2e/report

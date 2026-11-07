@@ -11,7 +11,7 @@
  * - deleting from Threads does not delete, or a post Threads already removed blocks deletion
  * - posts Threads refuses (over 500 characters, more than 5 links, a GIF) are accepted
  */
-import { expect, test, type APIRequestContext } from "@playwright/test"
+import { expect, test, type APIRequestContext, receiptsFile, FAKE } from "../support.ts"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
@@ -41,7 +41,7 @@ const upload = async (request: APIRequestContext) => {
 }
 
 /** Every receipt the fake network wrote, one JSON line each. */
-const receiptLines = () => readFileSync(`${import.meta.dirname}/../results/receipts.jsonl`, "utf8").split("\n").filter(Boolean)
+const receiptLines = () => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean)
 
 /** Fires the daily maintenance run (token refresh, health checks) as if the clock read `time`. */
 const maintain = async (request: APIRequestContext, time: number) =>
@@ -93,7 +93,7 @@ test("text, an image and a carousel publish once each, with the media Threads fe
   const posted = await fakePosts(request, handle)
   expect(posted.map((p) => p.text)).toEqual([`Hello Threads ${handle}`, "One picture", "Two pictures"])
   const stored = createHash("sha256").update(new Uint8Array(await (await request.get(`/v1/media/${one}/file`)).body())).digest("hex")
-  const all = ((await (await request.get("http://127.0.0.1:4311/__posts")).json()) as { posts: Array<{ handle: string; media?: Array<{ sha256: string; hasLocation: boolean; status: number; alt: string }> }> }).posts
+  const all = ((await (await request.get(`${FAKE()}/__posts`)).json()) as { posts: Array<{ handle: string; media?: Array<{ sha256: string; hasLocation: boolean; status: number; alt: string }> }> }).posts
   const media = all.filter((p) => p.handle === handle).flatMap((p) => p.media ?? [])
   expect(media).toHaveLength(3)
   expect(media.every((m) => m.status === 200 && !m.hasLocation)).toBe(true)

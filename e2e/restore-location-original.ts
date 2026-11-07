@@ -9,7 +9,7 @@ import { join } from "node:path"
 
 const [assetId, extension, mode] = Bun.argv.slice(2)
 if (!assetId || !["jpg", "webp", "gif", "mp4", "mov"].includes(extension ?? "")) throw new Error("Expected fixture asset id and extension")
-const local = join(import.meta.dirname, ".state", ".alchemy", "local")
+const local = join(import.meta.dirname, process.env.E2E_STATE_DIR ?? ".state", ".alchemy", "local")
 const files = readdirSync(local, { recursive: true, withFileTypes: true })
 const databases = files.filter((f) => f.isFile() && f.name.endsWith(".sqlite"))
 let key: string | undefined

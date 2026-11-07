@@ -15,7 +15,7 @@
  * - a rate limit is retried before X's reset, spent credits are retried or unexplained, a revoked token does not ask to reconnect
  * - deleting leaves the post on X, or a post already gone fails to count as deleted
  */
-import { expect, test, type APIRequestContext } from "@playwright/test"
+import { expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 // twitter-text is CommonJS, so Node offers it only as a default export.
@@ -24,7 +24,6 @@ import { stripImageLocation } from "../../packages/image/src/metadata.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { attachReceipts, createPost, fakeFor, publication, schedule, tick, unique, untilState } from "../support.ts"
 
-const FAKE = "http://127.0.0.1:4311"
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
 const SCOPES = "tweet.read tweet.write users.read offline.access media.write"
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
@@ -81,7 +80,7 @@ interface Sent {
 }
 
 const receipts = (handle: string) =>
-  readFileSync(`${import.meta.dirname}/../results/receipts.jsonl`, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Sent).filter((r) => r.handle === handle)
+  readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Sent).filter((r) => r.handle === handle)
 const postCalls = (handle: string) => receipts(handle).filter((r) => r.path === "/x/tweets").map((r) => r.status)
 
 interface XPost {
@@ -93,7 +92,7 @@ interface XPost {
 }
 
 const xPosts = async (request: APIRequestContext, handle: string) =>
-  ((await (await request.get(`${FAKE}/__posts`)).json()) as { posts: Array<XPost> }).posts.filter((p) => p.handle === handle && "xText" in p)
+  ((await (await request.get(`${FAKE()}/__posts`)).json()) as { posts: Array<XPost> }).posts.filter((p) => p.handle === handle && "xText" in p)
 
 /** Fires the daily maintenance run (token refresh, health checks) as if the clock read `time`. */
 const maintain = async (request: APIRequestContext, time: number) =>
@@ -113,8 +112,8 @@ const channelStatus = async (request: APIRequestContext, id: string) =>
 
 /** Gets a working token pair from the fake with the channel's newest refresh token, which uses that token up, as a refresh whose answer was lost would. */
 const stealTokens = async (request: APIRequestContext, handle: string) => {
-  const { refreshToken } = (await (await request.get(`${FAKE}/__x/refresh-token?handle=${handle}`)).json()) as { refreshToken: string }
-  const answer = await request.post(`${FAKE}/x/2/oauth2/token`, {
+  const { refreshToken } = (await (await request.get(`${FAKE()}/__x/refresh-token?handle=${handle}`)).json()) as { refreshToken: string }
+  const answer = await request.post(`${FAKE()}/x/2/oauth2/token`, {
     headers: { authorization: `Basic ${btoa("fake-x-client:fake-x-secret")}` },
     form: { grant_type: "refresh_token", refresh_token: refreshToken },
   })
@@ -173,12 +172,12 @@ test("an X account connects with PKCE; a denied, replayed or permission-less con
 
   // The fake refuses a code without the matching verifier or the client's Basic auth, so the exchange above proves both.
   const code = new URL(await approvedCallback(request, unique("x-verifier")), "http://x").searchParams.get("code")!
-  const wrong = await request.post(`${FAKE}/x/2/oauth2/token`, {
+  const wrong = await request.post(`${FAKE()}/x/2/oauth2/token`, {
     headers: { authorization: `Basic ${btoa("fake-x-client:fake-x-secret")}` },
     form: { grant_type: "authorization_code", code, redirect_uri: consent.searchParams.get("redirect_uri")!, code_verifier: "not-the-verifier" },
   })
   expect(wrong.status()).toBe(400)
-  expect((await request.post(`${FAKE}/x/2/oauth2/token`, { form: { grant_type: "authorization_code", code } })).status()).toBe(401)
+  expect((await request.post(`${FAKE()}/x/2/oauth2/token`, { form: { grant_type: "authorization_code", code } })).status()).toBe(401)
 })
 
 test("the composer counts as X does and shows each post's cost; the rules refuse what X would", async ({ page, request }) => {
@@ -402,7 +401,7 @@ test("deleting from X removes the post, and a post already gone counts as delete
   await untilState(request, second, ["published"])
   const [post] = await xPosts(request, handle)
   const { access_token } = await stealTokens(request, handle)
-  expect((await request.delete(`${FAKE}/x/2/tweets/${post!.id}`, { headers: { authorization: `Bearer ${access_token}` } })).ok()).toBe(true)
+  expect((await request.delete(`${FAKE()}/x/2/tweets/${post!.id}`, { headers: { authorization: `Bearer ${access_token}` } })).ok()).toBe(true)
   expect((await request.post(`/v1/publications/${second}/delete`)).ok()).toBe(true)
   await expect.poll(async () => (await publication(request, second)).deletion).toBe("deleted")
   expect(receipts(handle).filter((r) => r.path === "/x/tweets/delete").map((r) => r.status)).toEqual([200, 200, 404])

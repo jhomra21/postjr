@@ -11,7 +11,7 @@
  * - keepalive is omitted or the retry changes the captured payload
  */
 import type { Post } from "../../packages/domain/src/api.ts"
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test"
+import { expect, test, type APIRequestContext, type Page } from "../support.ts"
 import { attachReceipts, clientId, connectFake, fakePosts, later, OWNER, passwordAccount, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
 const postId = clientId

@@ -2,7 +2,7 @@
  * Failure mode covered: a migration that passes on the empty database every
  * e2e run starts from, but fails on an instance that already has data.
  */
-import { expect, test } from "@playwright/test"
+import { expect, test } from "../support.ts"
 import { execFileSync } from "node:child_process"
 
 test("migrations apply on top of existing publications and attempts", () => {

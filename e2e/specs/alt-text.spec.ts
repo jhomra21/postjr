@@ -8,7 +8,7 @@
  * - REST, MCP or another workspace can bypass the shared description path.
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
-import { expect, test } from "@playwright/test"
+import { expect, test, FAKE } from "../support.ts"
 import { readImageCaption, hasLocation } from "../../packages/image/src/metadata.ts"
 import { readFileSync } from "node:fs"
 import { connectFake, createPost, schedule, unique } from "../support.ts"
@@ -57,7 +57,7 @@ const upload = async (request: Parameters<typeof connectFake>[0], bytes: Buffer,
 }
 
 const attachDescriptions = async (request: Parameters<typeof connectFake>[0]) => {
-  const response = await request.get("http://127.0.0.1:4311/__descriptions")
+  const response = await request.get(`${FAKE()}/__descriptions`)
   await test.info().attach("alt-text-descriptions.json", { body: JSON.stringify(await response.json(), null, 2), contentType: "application/json" })
 }
 
@@ -84,7 +84,7 @@ test("blank image alt is generated from a small JPEG and explicit alt is preserv
   await expect((await request.get(`/v1/posts/${post.id}`)).json()).resolves.toMatchObject({
     media: [{ assetId: media.id, alt: "A fake description of the image." }],
   })
-  const calls = (await (await request.get("http://127.0.0.1:4311/__descriptions")).json()).descriptions
+  const calls = (await (await request.get(`${FAKE()}/__descriptions`)).json()).descriptions
   expect(calls.at(-1)).toMatchObject({ mime: "image/jpeg", width: 1024, height: 512, language: "en", status: 200 })
   expect(calls.at(-1).imageBytes).toBeGreaterThan(0)
 
@@ -96,7 +96,7 @@ test("blank image alt is generated from a small JPEG and explicit alt is preserv
 })
 
 test("a failed image model returns 422 with the existing media alt error", async ({ request }) => {
-  await request.post("http://127.0.0.1:4311/__mode", { data: { describe: "error" } })
+  await request.post(`${FAKE()}/__mode`, { data: { describe: "error" } })
   try {
     const media = await upload(request, WITHOUT_CAPTION, "image/png")
     const response = await request.post("/v1/posts", { data: { body: "Failure", media: [{ assetId: media.id }] } })
@@ -104,7 +104,7 @@ test("a failed image model returns 422 with the existing media alt error", async
     expect(await response.json()).toMatchObject({ message: "Every image and video needs alt text.", problems: { media: ["Every image and video needs alt text."] } })
     await attachDescriptions(request)
   } finally {
-    await request.post("http://127.0.0.1:4311/__mode", { data: { describe: "ok" } })
+    await request.post(`${FAKE()}/__mode`, { data: { describe: "ok" } })
   }
 })
 
@@ -118,7 +118,7 @@ test("composer keeps a source caption and generates alt before publishing an emp
   await page.getByRole("button", { name: "Use image" }).click()
   await expect(page.getByLabel("Alt text")).toHaveValue(CAPTION)
   await page.getByRole("button", { name: "Publish" }).click()
-  await expect.poll(async () => (await (await request.get("http://127.0.0.1:4311/__posts")).json()).posts.find((p: { handle: string }) => p.handle === handle)?.images[0]?.alt).toBe(CAPTION)
+  await expect.poll(async () => (await (await request.get(`${FAKE()}/__posts`)).json()).posts.find((p: { handle: string }) => p.handle === handle)?.images[0]?.alt).toBe(CAPTION)
 
   const generatedHandle = unique("generated-ui")
   await connectFake(request, generatedHandle)
@@ -130,12 +130,12 @@ test("composer keeps a source caption and generates alt before publishing an emp
   await expect(page.getByLabel("Alt text")).toHaveValue("A fake description of the image.")
   await page.getByLabel("Alt text").fill("")
   await page.getByRole("button", { name: "Publish" }).click()
-  await expect.poll(async () => (await (await request.get("http://127.0.0.1:4311/__posts")).json()).posts.find((p: { handle: string }) => p.handle === generatedHandle)?.images[0]?.alt).toBe("A fake description of the image.")
+  await expect.poll(async () => (await (await request.get(`${FAKE()}/__posts`)).json()).posts.find((p: { handle: string }) => p.handle === generatedHandle)?.images[0]?.alt).toBe("A fake description of the image.")
   await attachDescriptions(request)
 })
 
 test("typing before the model responds is preserved", async ({ page, request }) => {
-  await request.post("http://127.0.0.1:4311/__mode", { data: { describeDelayMs: 1000 } })
+  await request.post(`${FAKE()}/__mode`, { data: { describeDelayMs: 1000 } })
   try {
     await page.goto("/compose")
     await page.locator('input[type="file"]').setInputFiles({ name: "no-caption.png", mimeType: "image/png", buffer: WITHOUT_CAPTION })
@@ -146,7 +146,7 @@ test("typing before the model responds is preserved", async ({ page, request }) 
     await expect(alt).toHaveAttribute("placeholder", "Describe the image for people who cannot see it")
     await expect(alt).toHaveValue("Words typed by the owner")
   } finally {
-    await request.post("http://127.0.0.1:4311/__mode", { data: { describeDelayMs: 0 } })
+    await request.post(`${FAKE()}/__mode`, { data: { describeDelayMs: 0 } })
   }
 })
 
@@ -160,10 +160,10 @@ test("video composer sends a JPEG frame; API video without a frame returns 422",
   await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
   await page.getByRole("button", { name: "Use video" }).click()
   await expect(page.getByLabel("Alt text")).toHaveValue("A fake description of the image.", { timeout: 60_000 })
-  const receipt = (await (await request.get("http://127.0.0.1:4311/__descriptions")).json()).descriptions.at(-1)
+  const receipt = (await (await request.get(`${FAKE()}/__descriptions`)).json()).descriptions.at(-1)
   expect(receipt).toMatchObject({ mime: "image/jpeg", width: 640, height: 360, status: 200 })
   await page.getByRole("button", { name: "Publish" }).click()
-  await expect.poll(async () => (await (await request.get("http://127.0.0.1:4311/__posts")).json()).posts.find((p: { handle: string }) => p.handle === handle)?.video?.alt).toBe("A fake description of the image.")
+  await expect.poll(async () => (await (await request.get(`${FAKE()}/__posts`)).json()).posts.find((p: { handle: string }) => p.handle === handle)?.video?.alt).toBe("A fake description of the image.")
 
   const uploadedVideo = await request.post("/v1/media", {
     data: CLIP,

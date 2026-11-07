@@ -11,7 +11,7 @@
  * - deleting posts with more network copies than one queue batch takes fails halfway and strands them
  * - the web app has no way to select and act on several posts at once, to delete or to publish them
  */
-import { expect, test, type APIRequestContext } from "@playwright/test"
+import { expect, test, type APIRequestContext } from "../support.ts"
 import { clientId, connectFake, createPost, fakeFor, fakePosts, later, MINUTE, publication, schedule, tick, unique, untilState } from "../support.ts"
 
 interface BulkResult {

@@ -8,7 +8,7 @@
  * - the account goes while those deletions are still queued, so the posts stay on the networks
  * - the password check on deletion can be guessed faster than sign-in allows
  */
-import { expect, test, type APIRequestContext, type Browser } from "@playwright/test"
+import { expect, test, type APIRequestContext, type Browser, stateDir } from "../support.ts"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { connectFake, createPost, fakeFor, fakePosts, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
@@ -17,7 +17,7 @@ const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
 
 const localState = (...args: Array<string>) =>
-  JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", ...args], { cwd: `${import.meta.dirname}/..`, encoding: "utf8" }))
+  JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", ...args], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } }))
 
 interface Account {
   readonly email: string
