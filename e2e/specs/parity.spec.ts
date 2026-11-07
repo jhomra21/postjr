@@ -25,6 +25,7 @@ import { Effect } from "effect"
 import { HttpApi } from "effect/http-api"
 import { execFile } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import { clientId, connectFake, expect, fakePosts, test, unique, untilState, type APIRequestContext } from "../support.ts"
 
 /** The same operations on each surface; failures come back as `{ error: tag }`. */
@@ -83,7 +84,7 @@ const mcp = async (baseURL: string, key: string): Promise<Surface> => {
   }
 }
 
-const CLI = new URL("../../apps/cli/src/main.ts", import.meta.url).pathname
+const CLI = fileURLToPath(new URL("../../apps/cli/src/main.ts", import.meta.url))
 
 /** Runs `j-post` as a script would; failures come back as `{ error: tag }` from the JSON on stderr, with a non-zero exit. */
 const runCli = (args: ReadonlyArray<string>, env: Record<string, string>, input?: string) =>
@@ -258,7 +259,8 @@ test("j-post login keeps only a key the server accepts, in a file only its owner
     expect(login.code, login.stderr).toBe(0)
     expect(JSON.parse(login.stdout)).toMatchObject({ workspaceId: expect.any(String) })
     expect(JSON.parse(readFileSync(config, "utf8"))).toEqual({ url: baseURL, apiKey: key.key })
-    expect(statSync(config).mode & 0o777).toBe(0o600)
+    // Windows has no POSIX mode bits (Node reports 0o666); there the file is guarded by the per-user %APPDATA% ACL.
+    if (process.platform !== "win32") expect(statSync(config).mode & 0o777).toBe(0o600)
     // Later commands read the file alone.
     const whoami = await runCli(["whoami"], env)
     expect(whoami.code, whoami.stderr).toBe(0)
@@ -283,7 +285,7 @@ test("the CLI moves files unchanged, and posts update keeps the media and varian
     return JSON.parse(stdout)
   }
   try {
-    const fixture = new URL("../fixtures/square.jpg", import.meta.url).pathname
+    const fixture = fileURLToPath(new URL("../fixtures/square.jpg", import.meta.url))
     const media = (await ok("media", "upload", fixture)) as { id: string }
     await ok("media", "download", media.id, `${dir}/copy.jpg`)
     expect(readFileSync(`${dir}/copy.jpg`).equals(readFileSync(fixture))).toBe(true)
