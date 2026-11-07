@@ -75,9 +75,13 @@ bunx wrangler d1 time-travel restore JPost-Db-prod-<suffix> --timestamp 2026-11-
 
 A restore replaces the whole database and prints the bookmark from before it, so restoring to that bookmark undoes it. To rebuild from a backup file instead, create an empty database and run `bunx wrangler d1 execute <name> --remote --file <backup>.sql`.
 
-## Agents
+## Agents and the CLI
 
-Send an API key as `Authorization: Bearer <key>` to `/v1` (OpenAPI at `/v1/openapi.json`) or to the MCP server at `/mcp`. MCP tools: `list_channels`, `create_post`, `create_posts` (up to 20 at once), `schedule_post`, `list_publications`, `get_publication`, `cancel_post`, `delete_publication`, `delete_from_networks` and `delete_posts` (with `fromNetworks`, also deletes live copies from every network). Deleting from the networks really removes the posts there, in the background, with a result per network. Upload images with `POST /v1/media` and pass their ids to `create_post`.
+Web, MCP and the CLI are presentations of one API (`docs/one-api-many-clients.md`): each calls the endpoints in `packages/domain/src/api.ts` through `packages/client`. Make an API key in Settings (only a signed-in session can manage keys) and send it as `Authorization: Bearer <key>`.
+
+- **REST:** `/v1`, described at `/v1/openapi.json`.
+- **MCP:** `/mcp`. Each tool calls one endpoint and lists it in `_meta["j-post/endpoint"]`: `list_channels`, `check_channel`, `get_tiktok_options`, `get_media`, `list_posts`, `get_post`, `create_post`, `create_posts` (up to 20), `update_post`, `schedule_post`, `cancel_post`, `delete_posts`, `list_publications`, `get_publication`, `resolve_publication`, `delete_publication`, `mark_publication_deleted` and `delete_from_networks`. Deleting from the networks really removes the posts there, in the background, with a result per network.
+- **CLI:** `bun run cli -- <command>` (or `bun apps/cli/src/main.ts`). `j-post login --url <instance>` reads the key from a prompt or stdin, checks it and saves both in `~/.config/j-post/config.json` (mode 0600; `JPOST_CONFIG`, `JPOST_URL` and `JPOST_API_KEY` override it). Commands: `status`, `whoami`, `channels`, `media`, `posts`, `publications`; `--help` on any of them. Output is JSON on stdout; a failure is JSON on stderr with exit code 1.
 
 ## Plans
 

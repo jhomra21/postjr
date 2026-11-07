@@ -1,0 +1,231 @@
+#!/usr/bin/env bun
+import { BunRuntime, BunServices } from "@effect/platform-bun"
+import { type Client, makeClient, toProblem } from "@j-post/client"
+import { Api, OAuthNetwork } from "@j-post/domain/api"
+import { Data, Effect, Option, Redacted } from "effect"
+import { Argument, Command, Flag, Prompt } from "effect/cli"
+import { HttpApiClient } from "effect/http-api"
+import { readFileSync, writeFileSync } from "node:fs"
+import { extname } from "node:path"
+import { readConfig, writeConfig } from "./config.ts"
+
+/**
+ * j-post: the J-Post API from a terminal. Every command is one call through
+ * @j-post/client, so it sends what the web app and the MCP tools send.
+ * Output is JSON on stdout; a failure prints its problem as JSON on stderr and
+ * exits 1. Configure it with `j-post login`, or JPOST_URL and JPOST_API_KEY.
+ * API keys are made in the web app's Settings (the API refuses a key that
+ * manages keys).
+ */
+
+class NotConfigured extends Data.TaggedError("NotConfigured")<{ readonly message: string }> {}
+class BadUsage extends Data.TaggedError("BadUsage")<{ readonly message: string }> {}
+
+const client = Effect.suspend(() => {
+  const { url, apiKey } = readConfig()
+  if (!url || !apiKey) return Effect.fail(new NotConfigured({ message: "No J-Post configured: run `j-post login --url <url>`, or set JPOST_URL and JPOST_API_KEY." }))
+  return makeClient({ baseUrl: url, apiKey })
+})
+
+/**
+ * Writes one JSON line. Not console.log or console.error: Bun colors those
+ * when FORCE_COLOR is set (as in CI), and scripts parse this output.
+ */
+const print = (stream: NodeJS.WriteStream, value: unknown) => Effect.sync(() => void stream.write(`${JSON.stringify(value ?? null)}\n`))
+
+/** Prints a failure's problem on stderr and exits 1, so scripts can tell. */
+const failed = (error: unknown) =>
+  Effect.flatMap(
+    error instanceof NotConfigured || error instanceof BadUsage ? Effect.succeed({ kind: "usage", message: error.message }) : toProblem(error),
+    (problem) => print(process.stderr, problem).pipe(Effect.andThen(Effect.sync(() => void (process.exitCode = 1)))),
+  )
+
+/** Runs one call and prints its answer as JSON. */
+const out = <A, E>(call: (client: Client) => Effect.Effect<A, E>) =>
+  Effect.flatMap(client, call).pipe(
+    Effect.flatMap((value) => print(process.stdout, value)),
+    Effect.catch(failed),
+  )
+
+const id = Argument.String("id")
+const channels = Flag.String("channel").pipe(Flag.atLeast(0), Flag.withDescription("A channel id; repeat for several"))
+const at = Flag.String("at").pipe(Flag.optional, Flag.withDescription("When to publish, ISO 8601 with an offset or Z; leave out to publish now"))
+const nonEmpty = (ids: ReadonlyArray<string>) => ids as unknown as readonly [string, ...Array<string>]
+const opt = <A>(o: Option.Option<A>) => Option.getOrUndefined(o)
+
+/** The whole of stdin, trimmed: how secrets reach the CLI without a flag. */
+const stdin = Effect.promise(async () => (await Bun.stdin.text()).trim())
+/** A secret from a masked prompt in a terminal, or from stdin in a pipe. */
+const secret = (message: string) =>
+  process.stdin.isTTY ? Effect.map(Prompt.Password({ message }), Redacted.value) : stdin
+
+// ---------------------------------------------------------------- account
+
+const status = Command.make("status", {}, () => out((c) => c.system.health())).pipe(Command.withDescription("What the instance offers"))
+const whoami = Command.make("whoami", {}, () => out((c) => c.account.me())).pipe(Command.withDescription("The user and workspace of the API key"))
+const login = Command.make(
+  "login",
+  { url: Flag.String("url").pipe(Flag.withDescription("The instance, such as https://j-post.example.workers.dev")) },
+  ({ url }) =>
+    Effect.gen(function* () {
+      const apiKey = yield* secret("API key (made in Settings)")
+      const me = yield* Effect.flatMap(makeClient({ baseUrl: url, apiKey }), (c) => c.account.me())
+      writeConfig({ url, apiKey })
+      yield* print(process.stdout, me)
+    }).pipe(Effect.catch(failed)),
+).pipe(Command.withDescription("Check an API key against an instance (GET /v1/me) and save both; the key comes from a prompt or stdin"))
+
+// ---------------------------------------------------------------- channels
+
+const channelsCommand = Command.make("channels").pipe(
+  Command.withDescription("Connected social accounts"),
+  Command.withSubcommands([
+    Command.make("list", {}, () => out((c) => c.channels.list())),
+    Command.make("check", { id }, ({ id }) => out((c) => c.channels.check({ params: { id } }))),
+    Command.make("tiktok", { id }, ({ id }) => out((c) => c.channels.tiktok({ params: { id } }))).pipe(Command.withDescription("A TikTok channel's posting options")),
+    Command.make(
+      "add-bluesky",
+      { identifier: Flag.String("identifier"), service: Flag.String("service").pipe(Flag.optional), channel: Flag.String("channel").pipe(Flag.optional, Flag.withDescription("Reconnect this channel")) },
+      ({ identifier, service, channel }) =>
+        Effect.flatMap(secret("Bluesky app password"), (appPassword) =>
+          out((c) => c.channels.connectBluesky({ payload: { identifier, appPassword, service: opt(service), channelId: opt(channel) } })),
+        ),
+    ).pipe(Command.withDescription("Connect Bluesky with an app password from a prompt or stdin")),
+    Command.make(
+      "connect",
+      { network: Argument.Literals("network", ["mastodon", ...OAuthNetwork.literals]), instance: Flag.String("instance").pipe(Flag.optional) },
+      ({ network, instance }) =>
+        network === "mastodon"
+          ? Option.isSome(instance)
+            ? out((c) => c.channels.startMastodon({ payload: { instance: instance.value } }))
+            : failed(new BadUsage({ message: "Mastodon needs --instance, such as mastodon.social." }))
+          : out((c) => c.channels.startOAuth({ params: { network } })),
+    ).pipe(Command.withDescription("Print the consent page to open in a browser")),
+    Command.make("reconnect", { id }, ({ id }) => out((c) => c.channels.reconnect({ params: { id } }))).pipe(Command.withDescription("Print the consent page to sign the channel in again")),
+    Command.make("remove", { id }, ({ id }) => out((c) => c.channels.disconnect({ params: { id } }))),
+  ]),
+)
+
+// ---------------------------------------------------------------- media
+
+const MIME: Readonly<Record<string, string>> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".mov": "video/quicktime" }
+
+const media = Command.make("media").pipe(
+  Command.withDescription("Uploaded images and videos"),
+  Command.withSubcommands([
+    Command.make(
+      "upload",
+      { file: Argument.String("file"), width: Flag.Int("width").pipe(Flag.optional), height: Flag.Int("height").pipe(Flag.optional), durationMs: Flag.Int("duration-ms").pipe(Flag.optional) },
+      ({ file, width, height, durationMs }) =>
+        out((c) =>
+          c.media.upload(new Blob([readFileSync(file)]), {
+            contentType: MIME[extname(file).toLowerCase()] ?? "application/octet-stream",
+            width: opt(width),
+            height: opt(height),
+            durationMs: opt(durationMs),
+          }),
+        ),
+    ).pipe(Command.withDescription("Upload a file sized for the networks; a video needs --width, --height and --duration-ms")),
+    Command.make("get", { id }, ({ id }) => out((c) => c.media.get({ params: { id } }))),
+    Command.make("download", { id, to: Argument.String("to") }, ({ id, to }) =>
+      Effect.gen(function* () {
+        const { url, apiKey } = readConfig()
+        if (!url || !apiKey) return yield* new NotConfigured({ message: "No J-Post configured: run `j-post login --url <url>`." })
+        const link = HttpApiClient.urlBuilder(Api, { baseUrl: url }).media.file({ params: { id } })
+        const response = yield* Effect.promise(() => fetch(link, { headers: { authorization: `Bearer ${apiKey}` } }))
+        if (!response.ok) return yield* new BadUsage({ message: `The file could not be read (${response.status}).` })
+        writeFileSync(to, new Uint8Array(yield* Effect.promise(() => response.arrayBuffer())))
+        yield* print(process.stdout, { id, file: to })
+      }).pipe(Effect.catch(failed)),
+    ).pipe(Command.withDescription("Save the stored file")),
+  ]),
+)
+
+// ---------------------------------------------------------------- posts
+
+const posts = Command.make("posts").pipe(
+  Command.withDescription("Posts and drafts"),
+  Command.withSubcommands([
+    Command.make("list", { limit: Flag.Int("limit").pipe(Flag.optional), offset: Flag.Int("offset").pipe(Flag.optional) }, ({ limit, offset }) =>
+      out((c) => c.posts.list({ query: { limit: opt(limit), offset: opt(offset) } })),
+    ),
+    Command.make("get", { id }, ({ id }) => out((c) => c.posts.get({ params: { id } }))),
+    Command.make(
+      "create",
+      { body: Argument.String("body"), id: Flag.String("id").pipe(Flag.optional, Flag.withDescription("A ULID, so a retry never posts twice")), channel: channels, at, media: Flag.String("media").pipe(Flag.atLeast(0)) },
+      ({ body, id, channel, at, media }) =>
+        out((c) =>
+          c.posts.create({
+            payload: {
+              body,
+              id: opt(id),
+              media: media.length ? media.map((assetId) => ({ assetId })) : undefined,
+              schedule: channel.length ? { channelIds: nonEmpty(channel), at: opt(at) } : undefined,
+            },
+          }),
+        ),
+    ).pipe(Command.withDescription("Create a post; with --channel it is scheduled in the same save")),
+    Command.make("create-many", { file: Argument.String("file") }, ({ file }) =>
+      Effect.flatMap(Effect.try(() => JSON.parse(readFileSync(file, "utf8")) as unknown), (json) =>
+        out((c) => c.posts.bulk({ payload: { posts: (Array.isArray(json) ? json : (json as { posts: ReadonlyArray<unknown> }).posts) as never } })),
+      ).pipe(Effect.catch(failed)),
+    ).pipe(Command.withDescription("Create the posts in a JSON file: an array, or { \"posts\": [...] }, as POST /v1/posts/bulk takes")),
+    Command.make(
+      "update",
+      { id, body: Argument.String("body"), expectedRevision: Flag.Int("expected-revision").pipe(Flag.optional), channel: channels, at },
+      ({ id, body, expectedRevision, channel, at }) =>
+        out((c) => c.posts.update({ params: { id }, payload: { body, expectedRevision: opt(expectedRevision), schedule: channel.length ? { channelIds: nonEmpty(channel), at: opt(at) } : undefined } })),
+    ),
+    Command.make("schedule", { id, channel: Flag.String("channel").pipe(Flag.atLeast(1)), at }, ({ id, channel, at }) =>
+      out((c) => c.posts.schedule({ params: { id }, payload: { channelIds: nonEmpty(channel), at: opt(at) } })),
+    ),
+    Command.make("cancel", { id }, ({ id }) => out((c) => c.posts.cancel({ params: { id } }))),
+    Command.make("delete", { ids: Argument.String("id").pipe(Argument.variadic({ min: 1 })), fromNetworks: Flag.Boolean("from-networks").pipe(Flag.withDefault(false)) }, ({ ids, fromNetworks }) =>
+      out((c) => c.posts.deleteMany({ payload: { postIds: ids, fromNetworks } })),
+    ).pipe(Command.withDescription("Delete posts; --from-networks also deletes their live copies first")),
+  ]),
+)
+
+// ---------------------------------------------------------------- publications
+
+const publications = Command.make("publications").pipe(
+  Command.withDescription("Each post's copy on each channel"),
+  Command.withSubcommands([
+    Command.make(
+      "list",
+      {
+        state: Flag.String("state").pipe(Flag.optional, Flag.withDescription("One state or several, comma-separated")),
+        channel: Flag.String("channel").pipe(Flag.optional),
+        from: Flag.Finite("from").pipe(Flag.optional),
+        to: Flag.Finite("to").pipe(Flag.optional),
+        limit: Flag.Int("limit").pipe(Flag.optional),
+        offset: Flag.Int("offset").pipe(Flag.optional),
+      },
+      ({ state, channel, from, to, limit, offset }) =>
+        out((c) => c.publications.list({ query: { state: opt(state), channelId: opt(channel), from: opt(from), to: opt(to), limit: opt(limit), offset: opt(offset) } })),
+    ),
+    Command.make("get", { id }, ({ id }) => out((c) => c.publications.get({ params: { id } }))),
+    Command.make(
+      "resolve",
+      { id, url: Flag.String("url").pipe(Flag.optional), retry: Flag.Boolean("retry").pipe(Flag.withDefault(false)), cancel: Flag.Boolean("cancel").pipe(Flag.withDefault(false)) },
+      ({ id, url, retry, cancel }) =>
+        [Option.isSome(url), retry, cancel].filter(Boolean).length !== 1
+          ? failed(new BadUsage({ message: "Give exactly one of --url, --retry or --cancel." }))
+          : out((c) => c.publications.resolve({ params: { id }, payload: Option.isSome(url) ? { url: url.value } : retry ? { retry: true } : { cancel: true } })),
+    ),
+    Command.make("delete", { id }, ({ id }) => out((c) => c.publications.delete({ params: { id } }))).pipe(Command.withDescription("Delete one published copy from its network")),
+    Command.make("mark-deleted", { id }, ({ id }) => out((c) => c.publications.markDeleted({ params: { id } }))),
+    Command.make(
+      "delete-from-networks",
+      { publication: Flag.String("publication").pipe(Flag.atLeast(0)), post: Flag.String("post").pipe(Flag.atLeast(0)) },
+      ({ publication, post }) => out((c) => c.publications.deleteMany({ payload: { publicationIds: publication, postIds: post } })),
+    ).pipe(Command.withDescription("Delete copies from the networks, keeping the posts")),
+  ]),
+)
+
+const jpost = Command.make("j-post").pipe(
+  Command.withDescription("The J-Post API from a terminal: JSON out, problems on stderr"),
+  Command.withSubcommands([status, whoami, login, channelsCommand, media, posts, publications]),
+)
+
+jpost.pipe(Command.run({ version: "0.1.0" }), Effect.provide(BunServices.layer), BunRuntime.runMain)

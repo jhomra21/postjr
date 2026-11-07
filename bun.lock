@@ -13,6 +13,18 @@
         "typescript": "catalog:",
       },
     },
+    "apps/cli": {
+      "name": "@j-post/cli",
+      "bin": {
+        "j-post": "./src/main.ts",
+      },
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@j-post/client": "workspace:*",
+        "@j-post/domain": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "apps/web": {
       "name": "@j-post/web",
       "dependencies": {
@@ -377,6 +389,8 @@
     "@img/sharp-win32-ia32": ["@img/sharp-win32-ia32@0.35.5", "", { "os": "win32", "cpu": "ia32" }, "sha512-5Zm82LoBc43nhwNybZlG7Y1KO//Zhsn306fQl29ZOuStHLGTo3BWL83q3cznX0poxSAMuYL1On/BHBxkBeKr6A=="],
 
     "@img/sharp-win32-x64": ["@img/sharp-win32-x64@0.35.5", "", { "os": "win32", "cpu": "x64" }, "sha512-x76eH0vEiHlcMQu8Y8IenntaACtddpT6W0wmXtWrnKcnKI7ME5DdgqhAD6SEWOEl1v2zDvkZDhFA9KnURwpfqg=="],
+
+    "@j-post/cli": ["@j-post/cli@workspace:apps/cli"],
 
     "@j-post/client": ["@j-post/client@workspace:packages/client"],
 

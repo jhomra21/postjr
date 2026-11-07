@@ -27,13 +27,16 @@
         "diagnostics": false,
         "allowedUnstableApis": [
           "effect/http",
-          "effect/http-api"
+          "effect/http-api",
+          "effect/cli",
+          "@effect/platform-bun"
         ]
       }
     ]
   },
   "include": [
     "apps/worker/src",
+    "apps/cli/src",
     "packages/*/src",
     "infra/alchemy/*.ts",
     "e2e"

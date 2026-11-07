@@ -2,12 +2,14 @@
  * One API, many clients (docs/one-api-many-clients.md, section 8): the same
  * flow through the shared client (REST) and the MCP tools gives the same
  * results, and every endpoint has an explicit decision about each surface.
- * The CLI joins in step 7.
+ * The CLI runs as a real child process with its config from the environment.
  *
  * Failure modes guarded against:
  * - a surface sends a different request (another default, a missing field) and the result differs
  * - a surface masks an error (an MCP text versus a typed API error, or a 4xx answered as success)
  * - a surface skips auth: a revoked key still works on one of them
+ * - the CLI reports a failure on stdout or exits 0, so a script cannot tell
+ * - `j-post login` keeps a key the server refused, or writes its config readable by others
  * - schedule time parsing differs between surfaces (`at`)
  * - list filters differ between surfaces
  * - a retry with the same `id` duplicates a post on one surface only
@@ -18,6 +20,8 @@ import { Api } from "@j-post/domain/api"
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Effect } from "effect"
 import { HttpApi } from "effect/http-api"
+import { execFile } from "node:child_process"
+import { existsSync, readFileSync, statSync } from "node:fs"
 import { clientId, connectFake, expect, fakePosts, test, unique, untilState, type APIRequestContext } from "../support.ts"
 
 /** The same operations on each surface; failures come back as `{ error: tag }`. */
@@ -76,6 +80,39 @@ const mcp = async (baseURL: string, key: string): Promise<Surface> => {
   }
 }
 
+const CLI = new URL("../../apps/cli/src/main.ts", import.meta.url).pathname
+
+/** Runs `j-post` as a script would; failures come back as `{ error: tag }` from the JSON on stderr, with a non-zero exit. */
+const runCli = (args: ReadonlyArray<string>, env: Record<string, string>, input?: string) =>
+  new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
+    const child = execFile("bun", [CLI, ...args], { env: { ...process.env, ...env } }, (error, stdout, stderr) =>
+      resolve({ code: error ? ((error as { code?: number }).code ?? 1) : 0, stdout, stderr }),
+    )
+    child.stdin?.end(input ?? "")
+  })
+
+const cli = async (baseURL: string, key: string, configDir: string): Promise<Surface> => {
+  const env = { JPOST_URL: baseURL, JPOST_API_KEY: key, JPOST_CONFIG: `${configDir}/absent.json` }
+  const run = async (...args: Array<string>) => {
+    const { code, stdout, stderr } = await runCli(args, env)
+    if (code === 0) return JSON.parse(stdout)
+    expect(stdout).toBe("")
+    const problem = JSON.parse(stderr) as { kind: string; tag?: string }
+    return { error: problem.kind === "api" ? problem.tag : problem.kind }
+  }
+  return {
+    createPost: ({ id, body }) => run("posts", "create", body, "--id", id),
+    schedule: (postId, channelIds, at) => run("posts", "schedule", postId, ...channelIds.flatMap((c) => ["--channel", c]), "--at", at),
+    listPublications: ({ state, channelId }) => run("publications", "list", "--state", state, "--channel", channelId),
+    getPublication: (id) => run("publications", "get", id),
+    updatePost: (postId, body, expectedRevision) => run("posts", "update", postId, body, "--expected-revision", String(expectedRevision)),
+    deleteFromNetworks: (postIds) => run("publications", "delete-from-networks", ...postIds.flatMap((p) => ["--post", p])),
+    deletePosts: (postIds) => run("posts", "delete", ...postIds),
+    listChannels: () => run("channels", "list"),
+    close: async () => {},
+  }
+}
+
 /** Runs the flow on one surface and answers what it saw, without ids, times or names. */
 const flow = async (request: APIRequestContext, surface: Surface, keyId: string, label: string) => {
   const handle = unique(`parity-${label}`)
@@ -106,9 +143,11 @@ const flow = async (request: APIRequestContext, surface: Surface, keyId: string,
   return seen
 }
 
-test("the same flow through REST and MCP gives the same results", async ({ request, baseURL }) => {
+test("the same flow through REST, MCP and the CLI gives the same results", async ({ request, baseURL }) => {
+  test.setTimeout(120_000)
   const transcripts: Record<string, Array<unknown>> = {}
-  for (const [label, open] of [["rest", rest], ["mcp", mcp]] as const) {
+  const surfaces = [["rest", rest], ["mcp", mcp], ["cli", (url: string, key: string) => cli(url, key, test.info().outputDir)]] as const
+  for (const [label, open] of surfaces) {
     const key = (await (await request.post("/v1/api-keys", { data: { name: unique(`parity ${label}`) } })).json()) as { id: string; key: string }
     const surface = await open(baseURL, key.key)
     try {
@@ -119,6 +158,7 @@ test("the same flow through REST and MCP gives the same results", async ({ reque
     await test.info().attach(`parity-${label}.json`, { body: JSON.stringify(transcripts[label], null, 2), contentType: "application/json" })
   }
   expect(transcripts.mcp).toEqual(transcripts.rest)
+  expect(transcripts.cli).toEqual(transcripts.rest)
   expect(transcripts.rest).toEqual([
     { created: 1, replayed: 1 },
     { scheduled: [true] },
@@ -165,7 +205,7 @@ const SURFACES: Record<string, ReadonlyArray<"web" | "mcp" | "cli">> = {
   "posts.update": ["web", "mcp", "cli"],
   "posts.schedule": ["web", "mcp", "cli"],
   "posts.cancel": ["web", "mcp", "cli"],
-  "posts.delete": ["web", "cli"],
+  "posts.delete": ["web"],
   "publications.list": ["web", "mcp", "cli"],
   "publications.get": ["mcp", "cli"],
   "publications.resolve": ["web", "mcp", "cli"],
@@ -192,6 +232,30 @@ test("every endpoint has a decision about each surface, and the MCP tools call e
     for (const t of tools) expect(t.description?.length ?? 0).toBeGreaterThan(20)
   } finally {
     await client.close()
+    await request.delete(`/v1/api-keys/${key.id}`)
+  }
+})
+
+test("j-post login keeps only a key the server accepts, in a file only its owner can read", async ({ request, baseURL }) => {
+  const config = `${test.info().outputDir}/config.json`
+  const env = { JPOST_CONFIG: config, JPOST_URL: "", JPOST_API_KEY: "" }
+  const refused = await runCli(["login", "--url", baseURL], env, "jp_not-a-key\n")
+  expect(refused.code).not.toBe(0)
+  expect(JSON.parse(refused.stderr)).toMatchObject({ kind: "api", status: 401 })
+  expect(existsSync(config)).toBe(false)
+
+  const key = (await (await request.post("/v1/api-keys", { data: { name: unique("cli login") } })).json()) as { id: string; key: string }
+  try {
+    const login = await runCli(["login", "--url", baseURL], env, `${key.key}\n`)
+    expect(login.code, login.stderr).toBe(0)
+    expect(JSON.parse(login.stdout)).toMatchObject({ workspaceId: expect.any(String) })
+    expect(JSON.parse(readFileSync(config, "utf8"))).toEqual({ url: baseURL, apiKey: key.key })
+    expect(statSync(config).mode & 0o777).toBe(0o600)
+    // Later commands read the file alone.
+    const whoami = await runCli(["whoami"], env)
+    expect(whoami.code, whoami.stderr).toBe(0)
+    expect(JSON.parse(whoami.stdout).workspaceId).toBe(JSON.parse(login.stdout).workspaceId)
+  } finally {
     await request.delete(`/v1/api-keys/${key.id}`)
   }
 })
