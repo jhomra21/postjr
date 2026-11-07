@@ -95,7 +95,7 @@ export const credentialsOf = (row: ChannelRow) =>
  * channel the owner disconnected meanwhile stays disconnected, and the
  * refresh counts as unauthorized.
  */
-export const saveCredentials = (row: Pick<ChannelRow, "workspace_id" | "id">, stored: StoredCredentials, lease: string) =>
+const saveCredentials = (row: Pick<ChannelRow, "workspace_id" | "id">, stored: StoredCredentials, lease: string) =>
   Effect.gen(function* () {
     const ct = yield* encrypt(JSON.stringify(stored.data), credentialsScope(row))
     const changed = yield* run(
@@ -144,7 +144,7 @@ export const upsertChannel = (o: {
     return (yield* getChannel(o.workspaceId, id))!
   })
 
-export const checkChannel = (row: ChannelRow) =>
+const checkChannel = (row: ChannelRow) =>
   Effect.gen(function* () {
     const result = yield* adapterFor(row.network).health(yield* credentialsOf(row))
     if (result.ok) {

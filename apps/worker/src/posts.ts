@@ -24,7 +24,7 @@ interface PostRow {
   readonly delete_requested_at: number | null
 }
 
-export type PostContent = typeof PostInput.Type
+type PostContent = typeof PostInput.Type
 
 const hydrate = (rows: ReadonlyArray<PostRow>) =>
   Effect.gen(function* () {
@@ -397,7 +397,7 @@ export const deletePost = (workspaceId: string, postId: string) =>
     yield* removePosts(workspaceId, [postId])
   })
 
-export type DeletePostResult =
+type DeletePostResult =
   | { readonly postId: string; readonly status: "deleted" | "deleting" }
   | { readonly postId: string; readonly status: "refused"; readonly message: string }
 
