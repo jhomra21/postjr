@@ -537,4 +537,4 @@ Recorded by the owner on 2026-11-07 the same way (key made before the deploy, MC
 | `list_publications` #2 | | 9 ms (46) |
 | `tools/list` #2 | | 5 ms (24) |
 
-The first `create_post` fell from 26 to 17 ms. A warm `create_post` (#3) read 12 ms, which trips the owner's 11 ms rule. That is one sample; #2 read 9 ms. Locally, warm `create_post` did not change within noise (section above). As the rule says, nothing else changes until the owner decides.
+The first `create_post` fell from 26 to 17 ms. A warm `create_post` (#3) read 12 ms, which trips the owner's 11 ms rule. That is one sample; #2 read 9 ms. Locally, warm `create_post` did not change within noise (section above). Owner's decision (2026-11-07): ignore warm readings around 10-12 ms and act only if an `exceededCpu` outcome appears, then ask the owner. 7052d12 stays as it is, extra stub calls included. This replaces the 11 ms rule recorded for `cf46c3d` above.
