@@ -7,5 +7,25 @@
     // Our Schema classes are tagged errors: their `_tag` literal already keeps them apart.
     "effecttsgo/schema-class-missing-brand": "off"
   },
+  "overrides": [
+    {
+      // docs/one-api-many-clients.md, step 5: MCP tools present the API through @j-post/client and never
+      // reach a service or the database, so they cannot drift from what REST, the web app and the CLI do.
+      "files": ["apps/worker/src/mcp.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["./posts.ts", "./publications.ts", "./channels.ts", "./media.ts", "./db.ts", "./accounts.ts", "./publisher/*"],
+                "message": "An MCP tool calls the API through @j-post/client (see docs/one-api-many-clients.md), not a service or the database."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
   "ignorePatterns": ["**/dist/**", "e2e/results/**", "e2e/report/**", "e2e/.state/**", "infra/alchemy/.alchemy/**"]
 }
