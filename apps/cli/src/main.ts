@@ -1,10 +1,9 @@
 #!/usr/bin/env bun
 import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { type Client, makeClient, toProblem } from "@j-post/client"
-import { Api, OAuthNetwork } from "@j-post/domain/api"
-import { Data, Effect, Option, Redacted } from "effect"
-import { Argument, Command, Flag, Prompt } from "effect/cli"
-import { HttpApiClient } from "effect/http-api"
+import { OAuthNetwork, type ScheduleInput } from "@j-post/domain/api"
+import { Data, Effect, Option } from "effect"
+import { Argument, CliError, CliOutput, Command, Flag } from "effect/cli"
 import { readFileSync, writeFileSync } from "node:fs"
 import { extname } from "node:path"
 import { readConfig, writeConfig } from "./config.ts"
@@ -12,20 +11,22 @@ import { readConfig, writeConfig } from "./config.ts"
 /**
  * j-post: the J-Post API from a terminal. Every command is one call through
  * @j-post/client, so it sends what the web app and the MCP tools send.
- * Output is JSON on stdout; a failure prints its problem as JSON on stderr and
- * exits 1. Configure it with `j-post login`, or JPOST_URL and JPOST_API_KEY.
+ * Output is JSON on stdout; a failure, a mistyped command included, prints its
+ * problem as JSON on stderr and exits 1. Only --help and --version print text. Configure it with `j-post login`, or JPOST_URL and JPOST_API_KEY.
  * API keys are made in the web app's Settings (the API refuses a key that
  * manages keys).
  */
 
-class NotConfigured extends Data.TaggedError("NotConfigured")<{ readonly message: string }> {}
+/** A problem with the command or the machine it runs on, found before or beside any call. */
 class BadUsage extends Data.TaggedError("BadUsage")<{ readonly message: string }> {}
 
 const client = Effect.suspend(() => {
-  const { url, apiKey } = readConfig()
-  if (!url || !apiKey) return Effect.fail(new NotConfigured({ message: "No J-Post configured: run `j-post login --url <url>`, or set JPOST_URL and JPOST_API_KEY." }))
-  return makeClient({ baseUrl: url, apiKey })
+  const config = readConfig()
+  return typeof config === "string" ? Effect.fail(new BadUsage({ message: config })) : makeClient({ baseUrl: config.url, apiKey: config.apiKey })
 })
+
+/** A local file operation, failing as BadUsage with the system's own reason. */
+const local = <A>(what: string, run: () => A) => Effect.try({ try: run, catch: (error) => new BadUsage({ message: `${what}: ${(error as Error).message}` }) })
 
 /**
  * Writes one JSON line. Not console.log or console.error: Bun colors those
@@ -36,7 +37,7 @@ const print = (stream: NodeJS.WriteStream, value: unknown) => Effect.sync(() => 
 /** Prints a failure's problem on stderr and exits 1, so scripts can tell. */
 const failed = (error: unknown) =>
   Effect.flatMap(
-    error instanceof NotConfigured || error instanceof BadUsage ? Effect.succeed({ kind: "usage", message: error.message }) : toProblem(error),
+    error instanceof BadUsage ? Effect.succeed({ kind: "usage", message: error.message }) : toProblem(error),
     (problem) => print(process.stderr, problem).pipe(Effect.andThen(Effect.sync(() => void (process.exitCode = 1)))),
   )
 
@@ -55,9 +56,46 @@ const opt = <A>(o: Option.Option<A>) => Option.getOrUndefined(o)
 
 /** The whole of stdin, trimmed: how secrets reach the CLI without a flag. */
 const stdin = Effect.promise(async () => (await Bun.stdin.text()).trim())
-/** A secret from a masked prompt in a terminal, or from stdin in a pipe. */
-const secret = (message: string) =>
-  process.stdin.isTTY ? Effect.map(Prompt.Password({ message }), Redacted.value) : stdin
+
+/**
+ * A secret typed at a terminal, never echoed. The prompt goes to stderr, so
+ * stdout carries only the command's JSON even when it is redirected. Enter
+ * ends it, backspace erases, and Ctrl-C cancels.
+ */
+const typed = (message: string) =>
+  Effect.callback<string, BadUsage>((resume) => {
+    const input = process.stdin
+    let value = ""
+    const stop = () => {
+      input.off("data", onData)
+      input.setRawMode(false)
+      input.pause()
+      process.stderr.write("\n")
+    }
+    const finish = (result: Effect.Effect<string, BadUsage>) => {
+      stop()
+      resume(result)
+    }
+    const onData = (chunk: Buffer) => {
+      for (const char of chunk.toString("utf8")) {
+        if (char === "\r" || char === "\n") return finish(Effect.succeed(value))
+        if (char === "\u0003") return finish(Effect.fail(new BadUsage({ message: "Cancelled." })))
+        value = char === "\u007f" || char === "\b" ? value.slice(0, -1) : value + char
+      }
+    }
+    process.stderr.write(`${message}: `)
+    input.setRawMode(true)
+    input.on("data", onData)
+    input.resume()
+    return Effect.sync(stop)
+  })
+
+/** A secret from a terminal, or from stdin in a pipe. */
+const secret = (message: string) => (process.stdin.isTTY ? typed(message) : stdin)
+
+/** A schedule from --channel and --at; --at alone is a mistake, not a draft. */
+const scheduleOf = (channel: ReadonlyArray<string>, at: Option.Option<string>): Effect.Effect<typeof ScheduleInput.Type | undefined, BadUsage> =>
+  channel.length ? Effect.succeed({ channelIds: nonEmpty(channel), at: opt(at) }) : Option.isSome(at) ? Effect.fail(new BadUsage({ message: "--at needs at least one --channel." })) : Effect.undefined
 
 // ---------------------------------------------------------------- account
 
@@ -70,7 +108,7 @@ const login = Command.make(
     Effect.gen(function* () {
       const apiKey = yield* secret("API key (made in Settings)")
       const me = yield* Effect.flatMap(makeClient({ baseUrl: url, apiKey }), (c) => c.account.me())
-      writeConfig({ url, apiKey })
+      yield* local("The config could not be saved", () => writeConfig({ url, apiKey }))
       yield* print(process.stdout, me)
     }).pipe(Effect.catch(failed)),
 ).pipe(Command.withDescription("Check an API key against an instance (GET /v1/me) and save both; the key comes from a prompt or stdin"))
@@ -99,7 +137,9 @@ const channelsCommand = Command.make("channels").pipe(
           ? Option.isSome(instance)
             ? out((c) => c.channels.startMastodon({ payload: { instance: instance.value } }))
             : failed(new BadUsage({ message: "Mastodon needs --instance, such as mastodon.social." }))
-          : out((c) => c.channels.startOAuth({ params: { network } })),
+          : Option.isSome(instance)
+            ? failed(new BadUsage({ message: "--instance is for Mastodon only." }))
+            : out((c) => c.channels.startOAuth({ params: { network } })),
     ).pipe(Command.withDescription("Print the consent page to open in a browser")),
     Command.make("reconnect", { id }, ({ id }) => out((c) => c.channels.reconnect({ params: { id } }))).pipe(Command.withDescription("Print the consent page to sign the channel in again")),
     Command.make("remove", { id }, ({ id }) => out((c) => c.channels.disconnect({ params: { id } }))),
@@ -117,26 +157,28 @@ const media = Command.make("media").pipe(
       "upload",
       { file: Argument.String("file"), width: Flag.Int("width").pipe(Flag.optional), height: Flag.Int("height").pipe(Flag.optional), durationMs: Flag.Int("duration-ms").pipe(Flag.optional) },
       ({ file, width, height, durationMs }) =>
-        out((c) =>
-          c.media.upload(new Blob([readFileSync(file)]), {
-            contentType: MIME[extname(file).toLowerCase()] ?? "application/octet-stream",
-            width: opt(width),
-            height: opt(height),
-            durationMs: opt(durationMs),
-          }),
+        local(`${file} could not be read`, () => readFileSync(file)).pipe(
+          Effect.flatMap((bytes) =>
+            out((c) =>
+              c.media.upload(new Blob([bytes]), {
+                contentType: MIME[extname(file).toLowerCase()] ?? "application/octet-stream",
+                width: opt(width),
+                height: opt(height),
+                durationMs: opt(durationMs),
+              }),
+            ),
+          ),
+          Effect.catch(failed),
         ),
     ).pipe(Command.withDescription("Upload a file sized for the networks; a video needs --width, --height and --duration-ms")),
     Command.make("get", { id }, ({ id }) => out((c) => c.media.get({ params: { id } }))),
     Command.make("download", { id, to: Argument.String("to") }, ({ id, to }) =>
-      Effect.gen(function* () {
-        const { url, apiKey } = readConfig()
-        if (!url || !apiKey) return yield* new NotConfigured({ message: "No J-Post configured: run `j-post login --url <url>`." })
-        const link = HttpApiClient.urlBuilder(Api, { baseUrl: url }).media.file({ params: { id } })
-        const response = yield* Effect.promise(() => fetch(link, { headers: { authorization: `Bearer ${apiKey}` } }))
-        if (!response.ok) return yield* new BadUsage({ message: `The file could not be read (${response.status}).` })
-        writeFileSync(to, new Uint8Array(yield* Effect.promise(() => response.arrayBuffer())))
-        yield* print(process.stdout, { id, file: to })
-      }).pipe(Effect.catch(failed)),
+      out((c) =>
+        c.media.download(id).pipe(
+          Effect.flatMap((bytes) => local(`${to} could not be written`, () => writeFileSync(to, new Uint8Array(bytes)))),
+          Effect.as({ id, file: to }),
+        ),
+      ),
     ).pipe(Command.withDescription("Save the stored file")),
   ]),
 )
@@ -154,28 +196,39 @@ const posts = Command.make("posts").pipe(
       "create",
       { body: Argument.String("body"), id: Flag.String("id").pipe(Flag.optional, Flag.withDescription("A ULID, so a retry never posts twice")), channel: channels, at, media: Flag.String("media").pipe(Flag.atLeast(0)) },
       ({ body, id, channel, at, media }) =>
-        out((c) =>
-          c.posts.create({
-            payload: {
-              body,
-              id: opt(id),
-              media: media.length ? media.map((assetId) => ({ assetId })) : undefined,
-              schedule: channel.length ? { channelIds: nonEmpty(channel), at: opt(at) } : undefined,
-            },
-          }),
+        scheduleOf(channel, at).pipe(
+          Effect.flatMap((schedule) =>
+            out((c) => c.posts.create({ payload: { body, id: opt(id), media: media.length ? media.map((assetId) => ({ assetId })) : undefined, schedule } })),
+          ),
+          Effect.catch(failed),
         ),
     ).pipe(Command.withDescription("Create a post; with --channel it is scheduled in the same save")),
     Command.make("create-many", { file: Argument.String("file") }, ({ file }) =>
-      Effect.flatMap(Effect.try(() => JSON.parse(readFileSync(file, "utf8")) as unknown), (json) =>
-        out((c) => c.posts.bulk({ payload: { posts: (Array.isArray(json) ? json : (json as { posts: ReadonlyArray<unknown> }).posts) as never } })),
-      ).pipe(Effect.catch(failed)),
+      local(`${file} is not JSON`, () => JSON.parse(readFileSync(file, "utf8")) as unknown).pipe(
+        Effect.flatMap((json) => {
+          const list = Array.isArray(json) ? json : typeof json === "object" && json !== null && "posts" in json && Array.isArray(json.posts) ? json.posts : undefined
+          // Each post is checked against the contract when the call encodes it.
+          return list ? out((c) => c.posts.bulk({ payload: { posts: list } })) : Effect.fail(new BadUsage({ message: `${file} needs an array of posts, or { "posts": [...] }.` }))
+        }),
+        Effect.catch(failed),
+      ),
     ).pipe(Command.withDescription("Create the posts in a JSON file: an array, or { \"posts\": [...] }, as POST /v1/posts/bulk takes")),
     Command.make(
       "update",
       { id, body: Argument.String("body"), expectedRevision: Flag.Int("expected-revision").pipe(Flag.optional), channel: channels, at },
       ({ id, body, expectedRevision, channel, at }) =>
-        out((c) => c.posts.update({ params: { id }, payload: { body, expectedRevision: opt(expectedRevision), schedule: channel.length ? { channelIds: nonEmpty(channel), at: opt(at) } : undefined } })),
-    ),
+        scheduleOf(channel, at).pipe(
+          // The API replaces media and variants with what it is sent, so they are read first and sent back as they are.
+          Effect.flatMap((schedule) =>
+            out((c) =>
+              Effect.flatMap(c.posts.get({ params: { id } }), (post) =>
+                c.posts.update({ params: { id }, payload: { body, media: post.media, variants: post.variants, expectedRevision: opt(expectedRevision) ?? post.revision, schedule } }),
+              ),
+            ),
+          ),
+          Effect.catch(failed),
+        ),
+    ).pipe(Command.withDescription("Change a post's text, keeping its media and variants; a post edited since --expected-revision (by default, the one just read) is refused")),
     Command.make("schedule", { id, channel: Flag.String("channel").pipe(Flag.atLeast(1)), at }, ({ id, channel, at }) =>
       out((c) => c.posts.schedule({ params: { id }, payload: { channelIds: nonEmpty(channel), at: opt(at) } })),
     ),
@@ -228,4 +281,24 @@ const jpost = Command.make("j-post").pipe(
   Command.withSubcommands([status, whoami, login, channelsCommand, media, posts, publications]),
 )
 
-jpost.pipe(Command.run({ version: "0.1.0" }), Effect.provide(BunServices.layer), BunRuntime.runMain)
+/** --help and --version print as usual on stdout; a mistyped command is reported below instead, as JSON. */
+const presenter: CliOutput.Presenter = {
+  present: (event) => (event._tag === "Help" && event.reason === "Implicit" ? Effect.void : CliOutput.defaultPresenter.present(event)),
+}
+
+/** A command the parser refused, as a usage problem. */
+const usage = (error: CliError.ShowHelp) =>
+  failed(
+    new BadUsage({
+      message: error.errors.length
+        ? error.errors.map((e) => e.message).join("\n")
+        : `\`${error.commandPath.join(" ")}\` needs a command: run \`${error.commandPath.join(" ")} --help\`.`,
+    }),
+  )
+
+jpost.pipe(
+  Command.run({ version: "0.1.0", renderErrors: false }),
+  Effect.catch((error) => (CliError.isCliError(error) && error._tag === "ShowHelp" ? usage(error) : failed(error))),
+  Effect.provide([BunServices.layer, CliOutput.layerPresenter(presenter)]),
+  BunRuntime.runMain,
+)

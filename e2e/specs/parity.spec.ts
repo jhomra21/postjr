@@ -9,7 +9,10 @@
  * - a surface masks an error (an MCP text versus a typed API error, or a 4xx answered as success)
  * - a surface skips auth: a revoked key still works on one of them
  * - the CLI reports a failure on stdout or exits 0, so a script cannot tell
- * - `j-post login` keeps a key the server refused, or writes its config readable by others
+ * - `j-post login` keeps a key the server refused, or leaves its config readable by others, even one that was before
+ * - JPOST_URL sends the saved key to another instance
+ * - `j-post posts update` drops the post's media or variants, which the API replaces with what it is sent
+ * - a file goes up or comes down changed, or a failed download leaves a file behind
  * - schedule time parsing differs between surfaces (`at`)
  * - list filters differ between surfaces
  * - a retry with the same `id` duplicates a post on one surface only
@@ -21,7 +24,7 @@ import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontex
 import { Effect } from "effect"
 import { HttpApi } from "effect/http-api"
 import { execFile } from "node:child_process"
-import { existsSync, readFileSync, statSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { clientId, connectFake, expect, fakePosts, test, unique, untilState, type APIRequestContext } from "../support.ts"
 
 /** The same operations on each surface; failures come back as `{ error: tag }`. */
@@ -96,6 +99,7 @@ const cli = async (baseURL: string, key: string, configDir: string): Promise<Sur
   const run = async (...args: Array<string>) => {
     const { code, stdout, stderr } = await runCli(args, env)
     if (code === 0) return JSON.parse(stdout)
+    expect(code).toBe(1)
     expect(stdout).toBe("")
     const problem = JSON.parse(stderr) as { kind: string; tag?: string }
     return { error: problem.kind === "api" ? problem.tag : problem.kind }
@@ -244,6 +248,10 @@ test("j-post login keeps only a key the server accepts, in a file only its owner
   expect(JSON.parse(refused.stderr)).toMatchObject({ kind: "api", status: 401 })
   expect(existsSync(config)).toBe(false)
 
+  // A file left from before, readable by others.
+  mkdirSync(test.info().outputDir, { recursive: true })
+  writeFileSync(config, "{}\n")
+  chmodSync(config, 0o644)
   const key = (await (await request.post("/v1/api-keys", { data: { name: unique("cli login") } })).json()) as { id: string; key: string }
   try {
     const login = await runCli(["login", "--url", baseURL], env, `${key.key}\n`)
@@ -255,6 +263,41 @@ test("j-post login keeps only a key the server accepts, in a file only its owner
     const whoami = await runCli(["whoami"], env)
     expect(whoami.code, whoami.stderr).toBe(0)
     expect(JSON.parse(whoami.stdout).workspaceId).toBe(JSON.parse(login.stdout).workspaceId)
+    // Another instance in JPOST_URL gets no key from the file: a usage problem, where sending would have been a network one.
+    const elsewhere = await runCli(["whoami"], { ...env, JPOST_URL: "http://127.0.0.1:9" })
+    expect(elsewhere.code).toBe(1)
+    expect(JSON.parse(elsewhere.stderr)).toMatchObject({ kind: "usage", message: expect.stringContaining("JPOST_API_KEY") })
+  } finally {
+    await request.delete(`/v1/api-keys/${key.id}`)
+  }
+})
+
+test("the CLI moves files unchanged, and posts update keeps the media and variants it does not change", async ({ request, baseURL }) => {
+  const dir = test.info().outputDir
+  mkdirSync(dir, { recursive: true })
+  const key = (await (await request.post("/v1/api-keys", { data: { name: unique("cli files") } })).json()) as { id: string; key: string }
+  const env = { JPOST_URL: baseURL, JPOST_API_KEY: key.key, JPOST_CONFIG: `${dir}/absent.json` }
+  const ok = async (...args: Array<string>) => {
+    const { code, stdout, stderr } = await runCli(args, env)
+    expect(code, stderr).toBe(0)
+    return JSON.parse(stdout)
+  }
+  try {
+    const fixture = new URL("../fixtures/square.jpg", import.meta.url).pathname
+    const media = (await ok("media", "upload", fixture)) as { id: string }
+    await ok("media", "download", media.id, `${dir}/copy.jpg`)
+    expect(readFileSync(`${dir}/copy.jpg`).equals(readFileSync(fixture))).toBe(true)
+    const missing = await runCli(["media", "download", "no-such-media", `${dir}/missing.jpg`], env)
+    expect(missing.code).toBe(1)
+    expect(JSON.parse(missing.stderr)).toMatchObject({ kind: "api", status: 404 })
+    expect(existsSync(`${dir}/missing.jpg`)).toBe(false)
+
+    const channel = await connectFake(request, unique("parity-update"))
+    const post = await ok("posts", "create", "First text", "--media", media.id)
+    const variants = [{ channelId: channel.id, body: "Its own text" }]
+    const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "First text", media: post.media, variants, expectedRevision: post.revision } })
+    expect(edited.ok(), await edited.text()).toBe(true)
+    expect(await ok("posts", "update", post.id, "Second text")).toMatchObject({ body: "Second text", media: [{ assetId: media.id }], variants })
   } finally {
     await request.delete(`/v1/api-keys/${key.id}`)
   }

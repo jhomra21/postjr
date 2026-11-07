@@ -60,3 +60,13 @@ export const describe =
       }),
       (call) => call({ params: { id } }),
     )
+
+/**
+ * GET /v1/media/:id/file: the stored bytes, which the contract cannot describe
+ * as a schema, so this is a plain GET to the contract's own URL. An error
+ * status fails as an HttpClientError that toProblem reads like any other.
+ */
+export const download =
+  <E, R>(http: HttpClient.HttpClient.With<E, R>, baseUrl: string) =>
+  (id: string) =>
+    Effect.flatMap(HttpClient.filterStatusOk(http).get(HttpApiClient.urlBuilder(Api, { baseUrl }).media.file({ params: { id } })), (response) => response.arrayBuffer)

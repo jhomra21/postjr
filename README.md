@@ -81,7 +81,7 @@ Web, MCP and the CLI are presentations of one API (`docs/one-api-many-clients.md
 
 - **REST:** `/v1`, described at `/v1/openapi.json`.
 - **MCP:** `/mcp`. Each tool calls one endpoint and lists it in `_meta["j-post/endpoint"]`: `list_channels`, `check_channel`, `get_tiktok_options`, `get_media`, `list_posts`, `get_post`, `create_post`, `create_posts` (up to 20), `update_post`, `schedule_post`, `cancel_post`, `delete_posts`, `list_publications`, `get_publication`, `resolve_publication`, `delete_publication`, `mark_publication_deleted` and `delete_from_networks`. Deleting from the networks really removes the posts there, in the background, with a result per network.
-- **CLI:** `bun run cli -- <command>` (or `bun apps/cli/src/main.ts`). `j-post login --url <instance>` reads the key from a prompt or stdin, checks it and saves both in `~/.config/j-post/config.json` (mode 0600; `JPOST_CONFIG`, `JPOST_URL` and `JPOST_API_KEY` override it). Commands: `status`, `whoami`, `channels`, `media`, `posts`, `publications`; `--help` on any of them. Output is JSON on stdout; a failure is JSON on stderr with exit code 1.
+- **CLI:** `bun run cli -- <command>` (or `bun apps/cli/src/main.ts`). `j-post login --url <instance>` reads the key from a prompt or stdin, checks it and saves both in `~/.config/j-post/config.json` (mode 0600; `JPOST_CONFIG` moves it; `JPOST_URL` with `JPOST_API_KEY`, or `JPOST_API_KEY` alone, override it, but a saved key is never sent to another `JPOST_URL`). Commands: `status`, `whoami`, `channels`, `media`, `posts`, `publications`; `--help` on any of them. Output is JSON on stdout; a failure is JSON on stderr with exit code 1.
 
 ## Plans
 

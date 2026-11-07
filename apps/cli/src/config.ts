@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 
@@ -15,25 +15,47 @@ export const configPath = () => {
   return join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "j-post", "config.json")
 }
 
-const readFile = (): Partial<Config> => {
+/** The saved config: undefined when there is no file, a message when the file cannot be used. */
+const readFile = (): Partial<Config> | string | undefined => {
+  const path = configPath()
+  let text: string
   try {
-    return JSON.parse(readFileSync(configPath(), "utf8")) as Partial<Config>
-  } catch {
-    return {}
+    text = readFileSync(path, "utf8")
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined
+    return `${path} could not be read: ${(error as Error).message}`
   }
+  try {
+    const json = JSON.parse(text) as unknown
+    if (typeof json === "object" && json !== null && !Array.isArray(json)) return json as Partial<Config>
+  } catch {}
+  return `${path} is not a J-Post config: run \`j-post login --url <url>\` to write it again.`
 }
 
-/** The file, with JPOST_URL and JPOST_API_KEY taking precedence. A key never comes from a flag: process lists show flags. */
-export const readConfig = (): Partial<Config> => ({
-  ...readFile(),
-  ...(process.env.JPOST_URL ? { url: process.env.JPOST_URL } : {}),
-  ...(process.env.JPOST_API_KEY ? { apiKey: process.env.JPOST_API_KEY } : {}),
-})
+/**
+ * The instance and key to call, or why there are none. JPOST_URL and
+ * JPOST_API_KEY take precedence over the file, but a saved key goes only to
+ * its saved URL: JPOST_URL alone would send that key to another host. A key
+ * never comes from a flag: process lists show flags.
+ */
+export const readConfig = (): Config | string => {
+  const { JPOST_URL: url, JPOST_API_KEY: apiKey } = process.env
+  if (url && apiKey) return { url, apiKey }
+  if (url) return "JPOST_URL needs JPOST_API_KEY: a saved key is only sent to the instance it was saved with."
+  const file = readFile()
+  if (typeof file === "string") return file
+  const saved = file?.url && file.apiKey ? { url: file.url, apiKey: file.apiKey } : undefined
+  if (!saved) return "No J-Post configured: run `j-post login --url <url>`, or set JPOST_URL and JPOST_API_KEY."
+  return apiKey ? { url: saved.url, apiKey } : saved
+}
 
-/** Writes the file readable by its owner only. */
+/** Writes the file readable by its owner only, whole: a temporary file made 0600 is renamed over it, so no other reader ever sees the key. */
 export const writeConfig = (config: Config) => {
   const path = configPath()
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 })
-  chmodSync(path, 0o600)
+  const temporary = `${path}.${process.pid}.tmp`
+  writeFileSync(temporary, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600, flag: "wx" })
+  // The mode above is filtered by the umask; set it outright before the key is visible at the real path.
+  chmodSync(temporary, 0o600)
+  renameSync(temporary, path)
 }
