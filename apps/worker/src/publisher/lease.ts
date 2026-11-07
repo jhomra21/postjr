@@ -2,8 +2,12 @@ import { CHANNEL_LEASE_MS } from "@j-post/domain/publication"
 import { Data, Effect } from "effect"
 import { ulid } from "ulid"
 import { run } from "../db.ts"
+import { env } from "../env.ts"
 
 export class ChannelBusy extends Data.TaggedError("ChannelBusy")<{ readonly channelId: string }> {}
+
+/** Production always uses CHANNEL_LEASE_MS; only an instance wired to the fake network can shorten it. */
+const leaseMs = () => (env.FAKE_PROVIDER_URL && env.FAKE_CHANNEL_LEASE_MS ? Number(env.FAKE_CHANNEL_LEASE_MS) : CHANNEL_LEASE_MS)
 
 /**
  * Runs `use` while holding the channel's lease, a row lock in D1 that works
@@ -18,7 +22,7 @@ export const withChannelLease = <A, E, R>(channelId: string, use: (token: string
       const now = Date.now()
       const changed = yield* run(
         "UPDATE channel SET lock_token = ?2, lock_until = ?3 WHERE id = ?1 AND (lock_until IS NULL OR lock_until < ?4)",
-        channelId, token, now + CHANNEL_LEASE_MS, now,
+        channelId, token, now + leaseMs(), now,
       )
       if (changed === 0) return yield* new ChannelBusy({ channelId })
       return token

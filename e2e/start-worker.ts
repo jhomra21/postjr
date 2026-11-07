@@ -53,6 +53,8 @@ const child = spawn("bun", [
     J_POST_MASTER_KEY_PREVIOUS: existsSync(previousKey) ? readFileSync(previousKey, "utf8").trim() : "",
     FAKE_PROVIDER_URL: process.env.FAKE_PROVIDER_URL ?? "http://127.0.0.1:4311",
     FAKE_PROVIDER_TIMEOUT_MS: process.env.FAKE_PROVIDER_TIMEOUT_MS ?? "6000",
+    // Only the restart test sets it.
+    FAKE_CHANNEL_LEASE_MS: process.env.FAKE_CHANNEL_LEASE_MS ?? "",
     // Networks that need the owner's developer app talk to the fake network's copy of their API.
     THREADS_APP_ID: "fake-threads-app",
     THREADS_APP_SECRET: "fake-threads-secret",

@@ -15,7 +15,8 @@ const start = async (keep: boolean) => {
     cwd: `${import.meta.dirname}/..`,
     // Its own stage, so its local queue is not shared with the main e2e instance.
     // A long provider timeout, so the kill always lands while the request is open.
-    env: { ...process.env, STAGE: "e2e-restart", FAKE_PROVIDER_URL: FAKE(), FAKE_PROVIDER_TIMEOUT_MS: "60000" },
+    // A short channel lease, so the one the killed instance leaves behind expires in seconds, not minutes.
+    env: { ...process.env, STAGE: "e2e-restart", FAKE_PROVIDER_URL: FAKE(), FAKE_PROVIDER_TIMEOUT_MS: "60000", FAKE_CHANNEL_LEASE_MS: "15000" },
     detached: true,
     windowsHide: true,
     stdio: "ignore",
@@ -29,7 +30,7 @@ const kill = (child: ChildProcess) => {
 }
 
 test("an attempt cut off by a restart is reconciled, then published once", async ({ playwright, request }) => {
-  test.setTimeout(420_000)
+  test.setTimeout(120_000)
   let worker = await start(false)
   const api: APIRequestContext = await playwright.request.newContext({ baseURL: BASE, storageState: SIGNED_OUT })
   try {
@@ -51,10 +52,10 @@ test("an attempt cut off by a restart is reconciled, then published once", async
     expect((await publication(api, id)).state).toBe("publishing")
     // After the publication's lease the sweep marks it unconfirmed and queues a
     // reconcile. The killed instance also left its channel lease behind, which
-    // expires on the real clock, so the reconcile waits for it (up to about
-    // two minutes) before finding no post and scheduling a retry.
+    // expires on the real clock (15 s here), so the reconcile may wait for it
+    // before finding no post and scheduling a retry.
     await tick(api, Date.now() + 16 * 60_000)
-    const retry = await untilState(api, id, ["scheduled"], 200_000)
+    const retry = await untilState(api, id, ["scheduled"], 60_000)
     // The cut-off attempt never recorded an outcome: the worker died mid-call.
     expect(retry.attempts.map((a) => a.outcome)).toEqual([null])
     await fake(request, "ok")

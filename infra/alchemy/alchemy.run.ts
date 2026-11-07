@@ -68,6 +68,7 @@ export default Alchemy.Stack(
         RESEND_API_KEY: optional("RESEND_API_KEY"),
         FAKE_PROVIDER_URL: optional("FAKE_PROVIDER_URL"),
         FAKE_PROVIDER_TIMEOUT_MS: optional("FAKE_PROVIDER_TIMEOUT_MS"),
+        FAKE_CHANNEL_LEASE_MS: optional("FAKE_CHANNEL_LEASE_MS"),
       },
     })
     // Batches of 4 keep a batch under the Free plan's 50 external subrequests

@@ -46,6 +46,8 @@ export interface Env {
   /** Local end-to-end runs only. Enables the fake network. */
   readonly FAKE_PROVIDER_URL?: string
   readonly FAKE_PROVIDER_TIMEOUT_MS?: string
+  /** Local end-to-end runs only, and only with FAKE_PROVIDER_URL: a shorter channel lease, in milliseconds. */
+  readonly FAKE_CHANNEL_LEASE_MS?: string
 }
 
 /** Worker bindings, available at module scope through `cloudflare:workers`. */
