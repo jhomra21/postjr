@@ -1,6 +1,6 @@
 import { CallerAuthorization, type Client, makeClient, toProblem } from "@j-post/client"
 import { Api, type Conflict, type ConnectFailed, CreatePostInput, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, type Invalid, MAX_BULK, type NotFound, ScheduleInput, type TooLarge, type Unauthorized, UpdatePostInput } from "@j-post/domain/api"
-import { McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
+import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Context, Effect, Schema } from "effect"
 import type { HttpClientError, HttpClientResponse } from "effect/http"
@@ -35,13 +35,12 @@ HttpApi.reflect(Api, {
 })
 
 /**
- * The client, built on the first tool call: building it does no I/O, but it
- * need not cost every isolate at startup. It has no key of its own; each call
- * carries the caller's (CallerAuthorization), and its fetch is the API handler.
+ * The client, built at startup with each tool's call and input decoder (in
+ * `tool` below), so the first tools/call does not build them; none of it does
+ * I/O. It has no key of its own; each call carries the caller's
+ * (CallerAuthorization), and its fetch is the API handler.
  */
-let client: Client | undefined
-const getClient = () =>
-  (client ??= Effect.runSync(makeClient({ baseUrl: env.APP_URL, fetch: (input, init) => apiHandler.handler(new Request(input, init)) })))
+const client = Effect.runSync(makeClient({ baseUrl: env.APP_URL, fetch: (input, init) => apiHandler.handler(new Request(input, init)) }))
 
 /** What a call can fail with: the contract's errors (typed, though response-only mode answers them as responses), a request that got no answer, or arguments the contract refuses. */
 type CallError = HttpClientError.HttpClientError | Schema.SchemaError | Unauthorized | Forbidden | NotFound | Conflict | Invalid | TooLarge | ConnectFailed
@@ -60,7 +59,7 @@ interface Tool {
   /** Where this tool differs from the endpoint it calls, or names the tools an agent uses where the contract names endpoints. */
   readonly note?: string
   /** The call, derived from the label, so the label and the call cannot disagree; or a refusal before any call. */
-  readonly run: (client: Client, args: any) => Call | { readonly refused: string }
+  readonly run: (args: any) => Call | { readonly refused: string }
 }
 
 const tool = <S extends Schema.Codec<any, any, never, never>, G extends Group, K extends Endpoint<G>>(o: {
@@ -72,18 +71,22 @@ const tool = <S extends Schema.Codec<any, any, never, never>, G extends Group, K
   readonly note?: string
   /** A problem with the arguments the contract cannot express, answered as Invalid without calling. */
   readonly refuse?: (args: S["Type"]) => string | undefined
-}): Tool => ({
-  name: o.name,
-  endpoint: `${o.group}.${String(o.endpoint)}`,
-  ...(o.schema ? { input: input(o.schema) } : {}),
-  ...(o.note ? { note: o.note } : {}),
-  run: (client, args) => {
-    const refused = o.refuse?.(args)
-    if (refused) return { refused }
-    const call = (client[o.group] as unknown as Record<PropertyKey, (request: unknown) => Call>)[o.endpoint as PropertyKey]!
-    return call({ ...o.request(args), responseMode: "response-only" })
-  },
-})
+}): Tool => {
+  const call = (client[o.group] as unknown as Record<PropertyKey, (request: unknown) => Call>)[o.endpoint as PropertyKey]!
+  const schema = o.schema && input(o.schema)
+  // The SDK checks arguments with this decoder, which Effect builds on first use: build it now. The result is discarded.
+  void schema?.["~standard"].validate({})
+  return {
+    name: o.name,
+    endpoint: `${o.group}.${String(o.endpoint)}`,
+    ...(schema ? { input: schema } : {}),
+    ...(o.note ? { note: o.note } : {}),
+    run: (args) => {
+      const refused = o.refuse?.(args)
+      return refused ? { refused } : call({ ...o.request(args), responseMode: "response-only" })
+    },
+  }
+}
 
 const Id = Schema.Struct({ id: Schema.String })
 const ChannelId = Schema.Struct({ channelId: Schema.String })
@@ -174,11 +177,48 @@ const createServer = ({ authInfo }: McpRequestContext) => {
     server.registerTool(
       t.name,
       { description, ...(t.input ? { inputSchema: t.input } : {}), _meta: { "j-post/endpoint": t.endpoint } },
-      (args: unknown) => answer(authorization, t.run(getClient(), args ?? {})),
+      (args: unknown) => answer(authorization, t.run(args ?? {})),
     )
   }
   return server
 }
+
+/**
+ * Startup: code that runs only inside a request is compiled on its first run,
+ * which made the first tools/call of an isolate cost about 26 ms more than a
+ * warm one locally (docs/one-api-many-clients.md, section 10). Startup has its
+ * own budget, so the parts that need no I/O run here instead:
+ * - a create_post through a second client whose fetch answers 204 itself, for
+ *   the client's request path and the create_post payload encoder;
+ * - the SDK's tools/call path over an in-memory transport: an initialize and a
+ *   resolve_publication that `refuse` answers before the client.
+ * Neither can send anything: workerd refuses I/O, and reading a request body,
+ * during startup. An error is logged and the Worker starts anyway. A step that
+ * never finishes fails startup (`bun run e2e` catches it), so no step here may
+ * reach the client or wait on the network.
+ */
+const warmUp = async () => {
+  await Effect.runPromise(
+    Effect.flatMap(makeClient({ baseUrl: env.APP_URL, fetch: async () => new Response(null, { status: 204 }) }), (warm) =>
+      warm.posts.create({ payload: { body: "" }, responseMode: "response-only" }),
+    ),
+  )
+  const [ours, theirs] = InMemoryTransport.createLinkedPair()
+  const waiting = new Map<unknown, () => void>()
+  ours.onmessage = (message: JSONRPCMessage) => void ("id" in message && waiting.get(message.id)?.())
+  const server = createServer({ era: "legacy" })
+  await server.connect(theirs)
+  const ask = (id: number, method: string, params: Record<string, unknown>) =>
+    new Promise<void>((resolve) => {
+      waiting.set(id, resolve)
+      void ours.send({ jsonrpc: "2.0", id, method, params })
+    })
+  await ask(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "j-post startup", version: "0" } })
+  await ours.send({ jsonrpc: "2.0", method: "notifications/initialized" })
+  await ask(2, "tools/call", { name: "resolve_publication", arguments: { id: "startup" } })
+  await server.close()
+}
+await warmUp().catch((error: unknown) => console.error("MCP warm-up failed; the first tools/call will be slower.", error))
 
 const host = new URL(env.APP_URL).hostname
 /** Module scope: one handler per isolate. Same-origin only; MCP clients send no Origin. */

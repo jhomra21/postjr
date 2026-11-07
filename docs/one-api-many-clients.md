@@ -4,7 +4,7 @@ Goal: every J-Post client is a presentation of one server API. Web, CLI, MCP and
 
 This document studies two projects that do this, states where J-Post stands, and plans the change.
 
-Status: all nine steps done on 2026-11-07. Step 4 went over both local CPU limits; the owner chose to ship it and read production CPU after the deploy (section 10). The plan was written by a research agent, reviewed (9 findings applied), then reviewed against `a9cebe1` (multi-account) with the fixes marked "Review" below. The client factory, the `HttpApi.reflect` description lookup, the endpoint annotation and the CLI flag definitions were compiled against this checkout (Effect 4.1.2) in a scratch file, then removed. The rest of each snippet is a sketch. The size numbers come from real builds.
+Status: all nine steps done on 2026-11-07. Step 4 went over both local CPU limits; the owner chose to ship it and read production CPU after the deploy (section 10). Those readings are recorded there, with the startup work that takes about a third off a cold `tools/call`. The plan was written by a research agent, reviewed (9 findings applied), then reviewed against `a9cebe1` (multi-account) with the fixes marked "Review" below. The client factory, the `HttpApi.reflect` description lookup, the endpoint annotation and the CLI flag definitions were compiled against this checkout (Effect 4.1.2) in a scratch file, then removed. The rest of each snippet is a sketch. The size numbers come from real builds.
 
 ## 1. How two projects do it
 
@@ -258,7 +258,7 @@ Two ways to call the handler, and why the in-process fetch is the default:
 
 Workers Free gives 10 ms of CPU per invocation, with per-isolate leeway for infrequent overruns. Existing production measurements: schedule requests 10-32 ms, first session request 27-39 ms, no `exceededCpu` outcomes (`docs/local-verification.md`, round 2). The in-process call adds a second `resolveCaller` (SHA-256 plus one D1 read, mostly wall time), a `Request` and `Response`, a router pass, and schema work on both sides. Step 1 recorded the local workerd baseline; step 4 measures the change.
 
-Cold-start cost is the larger risk. The client builds its endpoint encoders on first use, as `http.ts:461-462` does for the `Post` parser. Workers forbid I/O in global scope, and every authenticated endpoint reads D1 in `resolveCaller`. Review: warm-up stays synchronous only, pre-encoding the hot payload schemas the way `http.ts` already does for `Post`. No in-process request (not even `GET /v1/health`) runs at module scope, and nothing awaits a client there.
+Cold-start cost is the larger risk. The client builds its endpoint encoders on first use, as `http.ts:461-462` does for the `Post` parser. Workers forbid I/O in global scope, and every authenticated endpoint reads D1 in `resolveCaller`. Review: warm-up stays synchronous only, pre-encoding the hot payload schemas the way `http.ts` already does for `Post`. No in-process request (not even `GET /v1/health`) runs at module scope, and nothing awaits a client there. (Revised after the deploy, section 10: still no request into the API at module scope, which workerd would not let finish anyway. A client whose `fetch` answers by itself and an in-memory MCP server are now awaited there, because neither can reach a binding.)
 
 Decision rules for step 4, using `$workers.cpuTimeMs` in production and the step 1 local baseline:
 
@@ -424,3 +424,57 @@ Same harness and machine as section 9 (`PROFILE_SPLIT=1`, 8 cold starts, 24 warm
 - Options: ship step 4 and read `$workers.cpuTimeMs` for `tools/call` after the deploy (recommended: the cost buys one code path for every client, and the leeway has held so far); or keep the hot tools (`create_post`, `schedule_post`) on direct service calls, which breaks the plan's goal for those two.
 - Owner's decision (2026-11-07): ship it. After the deploy the owner reads `$workers.cpuTimeMs` for MCP `tools/call`, cold and warm, and any `exceededCpu` outcome; record them here.
 
+
+### Production after the deploy (0faadb1)
+
+Recorded by the owner on 2026-11-07, `$workers.cpuTimeMs` with wall time in brackets. The API key was made before the deploy, so MCP was the first traffic the new version saw. Every outcome was `ok`, with no `exceededCpu`.
+
+| Call | CPU (wall) |
+| --- | ---: |
+| `initialize` POST | 16 ms (71) |
+| `notifications/initialized` | 6 ms |
+| `GET /mcp` stream | 1 ms |
+| `create_post` #1 | 69 ms (249) |
+| `create_post` #2 | 42 ms (209) |
+| `create_post` #3 | 10 ms (149) |
+| `list_publications` (`state=published`) | 10 ms (51) |
+
+Warm is 10 ms against 7-8 ms on `71e78a3`: about +2-3 ms, as section 10 predicted. The first two calls are far over the local cold estimate. Workers does not send a client's requests to the same isolate ("there is no guarantee that any two user requests will be routed to the same or a different instance", [How Workers works](https://developers.cloudflare.com/workers/reference/how-workers-works/)). After a deploy every isolate is new, so #1 most likely ran on a fresh isolate that `initialize` had not touched. #2 then ran on `initialize`'s isolate, or on a second fresh one. Workers Logs carries no isolate id, so the logs cannot say which. The design has to assume that any `tools/call` can be the first request of its isolate.
+
+### What the first tools/call builds, and what moved to startup
+
+Measured with `e2e/profile/profile.ts` on the Linux container, `PROFILE_SPLIT=1`, 8 fresh workerd starts each. Scenario E sends `tools/call create_post` as the isolate's first request. The new scenario F sends an unprofiled `initialize` first, which is production's order when both land on one isolate. Each sample was split by the first frame up its stack that names a stage, with a throwaway script.
+
+| Median CPU, ms | E cold | F cold | Warm |
+| --- | ---: | ---: | ---: |
+| `0faadb1` | 38.78 | 30.44 | 12.22 |
+| Client, its calls and the tool decoders built at startup | | 28.32 | 11.98 |
+| ...and a stub-client `create_post` at startup | 31.32 | 21.40 | 12.45 |
+| ...and the SDK's `tools/call` path at startup (this change) | 25.14 | 18.75 | 11.85 |
+
+The first `tools/call` cost about 26 ms more than a warm one (E). Of that, about 12 ms was the MCP SDK's first run (zod's first parses, the stateless handler, the transport, Protocol dispatch), about 5 ms the client (each endpoint's build, the request path and the payload encoder) and about 2 ms each for `mcp.ts`, the router and `createPost`. The rest was Effect's fiber and native code. Almost none of it is building objects. It is V8 compiling and first running code that only a request reaches. Better Auth is not on the path: an API key never reaches it, and its context is built at startup (`caller.ts`).
+
+What moved to startup (`apps/worker/src/mcp.ts`, `packages/client/src/index.ts`):
+
+- The client is built at module scope. Each tool resolves its endpoint call when it is defined: the client now builds a call when it is first accessed, not when it first runs. Each tool also builds its input decoder by validating `{}` once.
+- One `create_post` runs through a second client whose `fetch` answers 204 itself, so the request path and the payload encoder are compiled. Compiled code and Effect's schema caches are shared between clients.
+- One `initialize` and one `resolve_publication`, which `refuse` answers before the client, run through a server built by `createServer`, over the SDK's `InMemoryTransport`.
+- None of it can do I/O: workerd refuses it at startup ("Disallowed operation called within global scope"). It also refuses reading a request or response body, which is why the HTTP transport cannot be warmed. A warm-up error is logged and the Worker starts anyway. A warm-up that never settles fails startup ("Top-level await in module is unsettled"), so `bun run e2e`, which starts the real Worker, catches it.
+- Startup grew about 14 ms (median 185 to 199 ms locally, 8 starts each, `profile.ts startup 8`), against Cloudflare's 1 s startup limit.
+
+What cannot move, found by trying each in workerd's startup:
+
+- The router's request path. `apiHandler.handler` never settles during startup, not even for `GET /v1/health`, while its layer build does. So the layer is already off the request path, and the per-request pipeline (about 2 ms on a first call) is not.
+- The HTTP transport and `agents`' request classification, which read the body. These are most of the SDK's remaining first-call cost.
+- `createPost`, the two caller lookups and their D1 reads, which need bindings.
+- `preloadSchemas()` from the SDK is not needed: the SDK's workerd shim already calls it at import, and both wrangler's and Alchemy's bundles pick that shim.
+
+### Is 10 ms at risk?
+
+Cloudflare's [limits page](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) says: "Each isolate has some built-in flexibility to allow for cases where your Worker infrequently runs over the configured limit. If your Worker starts hitting the limit consistently, its execution will be terminated." The page gives no number and no window. Over the limit, the client gets error 1102 and the log shows `exceededCpu`.
+
+- **A burst of first calls:** a burst spreads over many fresh isolates, each with one cold overrun and its own leeway. Every first request measured so far has gone over 10 ms (first session request 27-39 ms, schedule 10-32 ms, this `create_post` 69 ms) and none has been refused. Locally this change takes 12-14 ms off a cold call, about a third (38.78 to 25.14 ms in E, 30.44 to 18.75 ms in F). Cold calls in production run slower than local ones relative to warm, so production should save more. A first call still goes over 10 ms, and nothing that needs I/O can go below that.
+- **Warm calls are the larger risk:** a warm `create_post` and `list_publications` now read 10 ms, at the limit on every call, and the leeway is for infrequent overruns. If warm calls start reading 11 ms or more, or any `exceededCpu` appears, the choices are Workers Paid (30 s default CPU) or cutting per-request work. That work is mostly the SDK's per-request server and transport (about 2.6 ms warm locally) and the in-process pass through the API (about 2.5 ms).
+- **Next reading:** after deploying this change, read `tools/call` CPU in the first minutes and an hour later. To tell isolates apart, a lazy per-isolate id in the log would do (`isolate ??= crypto.randomUUID()` inside the handler; random values are refused at startup).
+
+Reproduce: `PROFILE_SPLIT=1 bun e2e/profile/profile.ts run <label> E 8 1`, the same with `F`, then `bun e2e/profile/profile.ts report <label>`. For startup, `bun e2e/profile/profile.ts startup 8`.

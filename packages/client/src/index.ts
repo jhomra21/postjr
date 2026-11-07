@@ -48,26 +48,23 @@ export const makeClient = (options: ClientOptions) =>
       }),
     )
     const baseUrl = options.baseUrl
-    // Each call is built when it is first used, then kept: building them all
-    // cost a cold Worker about 6 ms, and an MCP call needs one.
+    const context = yield* Effect.context<never>()
+    // Each call is built on first access, then kept: building them all cost a
+    // cold Worker about 6 ms, and an MCP call needs one. Building does no I/O,
+    // so a server can access the calls it will need at startup.
     type Call = (request?: unknown) => Effect.Effect<unknown, HttpClientError.HttpClientError>
     const built = new Map<string, Call>()
-    const call = (group: GroupName | "media", endpoint: string, request?: unknown) =>
-      Effect.flatMap(
-        Effect.suspend(() => {
-          const key = `${group}.${endpoint}`
-          const ready = built.get(key)
-          return ready
-            ? Effect.succeed(ready)
-            : Effect.map(HttpApiClient.endpoint(Api, { group, endpoint: endpoint as never, httpClient, baseUrl }), (fn) => {
-                built.set(key, fn as unknown as Call)
-                return fn as unknown as Call
-              })
-        }),
-        (fn) => fn(request),
-      )
+    const endpoint = (group: GroupName | "media", name: string): Call | undefined => {
+      const key = `${group}.${name}`
+      const ready = built.get(key)
+      if (ready) return ready
+      // Undefined for a name the contract does not have, such as `then` when a group is awaited.
+      const fn = Effect.runSyncWith(context)(HttpApiClient.endpoint(Api, { group, endpoint: name as never, httpClient, baseUrl })) as unknown as Call | undefined
+      if (fn) built.set(key, fn)
+      return fn
+    }
     const group = <G extends GroupName>(name: G) =>
-      new Proxy({}, { get: (_, endpoint) => (typeof endpoint === "string" ? (request?: unknown) => call(name, endpoint, request) : undefined) }) as Derived[G]
+      new Proxy({}, { get: (_, key) => (typeof key === "string" ? endpoint(name, key) : undefined) }) as Derived[G]
     return {
       system: group("system"),
       account: group("account"),
@@ -75,7 +72,9 @@ export const makeClient = (options: ClientOptions) =>
       posts: group("posts"),
       publications: group("publications"),
       media: {
-        get: ((request: unknown) => call("media", "get", request)) as Derived["media"]["get"],
+        get get() {
+          return endpoint("media", "get") as Derived["media"]["get"]
+        },
         upload: upload(httpClient, baseUrl),
         describe: describe(httpClient, baseUrl),
         download: download(httpClient, baseUrl),

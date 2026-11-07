@@ -2,7 +2,7 @@
  * CPU profiles of the J-Post Worker in workerd, cold and warm.
  *
  *   bun e2e/profile/profile.ts prep [n]                     one-time state: account, channel, n claimed posts per kind
- *   bun e2e/profile/profile.ts run <label> <A|B|C|D|E> [cold] [warm]   A text and C image queue messages, B list posts, D create a post over REST, E over MCP
+ *   bun e2e/profile/profile.ts run <label> <A|B|C|D|E|F> [cold] [warm]   A text and C image queue messages, B list posts, D create a post over REST, E over MCP, F over MCP after an unprofiled initialize
  *   bun e2e/profile/profile.ts report <label>               tables from the saved profiles
  *
  * `wrangler dev` runs the Worker (alchemy dev gives no inspector option, see
@@ -226,8 +226,8 @@ const mainBundle = () => {
   return files.sort((a, b) => statSync(b).size - statSync(a).size)[0]!
 }
 
-/** Scenarios that are requests, not queue messages: B lists posts, D creates one over REST, E creates one over MCP. */
-const REQUESTS = new Set(["B", "D", "E"])
+/** Scenarios that are requests, not queue messages: B lists posts, D creates one over REST, E creates one over MCP, F does too after an initialize. */
+const REQUESTS = new Set(["B", "D", "E", "F"])
 
 /** One MCP tools/call, as an agent sends it (the stateless handler needs no initialize first). */
 const mcpCreatePost = async (apiKey: string, body: string) => {
@@ -240,7 +240,18 @@ const mcpCreatePost = async (apiKey: string, body: string) => {
   if (!text.includes('"result"') || text.includes('"isError":true')) throw new Error(`MCP create_post failed: ${text}`)
 }
 
-const run = async (label: string, scenario: "A" | "B" | "C" | "D" | "E", cold: number, warm: number) => {
+/** An MCP initialize, as a 2025-era client sends it before its first call. */
+const mcpInitialize = async (apiKey: string) => {
+  const response = await api("/mcp", {
+    method: "POST",
+    headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "profile", version: "1" } } }),
+  })
+  const text = await response.text()
+  if (!text.includes('"result"')) throw new Error(`MCP initialize failed: ${text}`)
+}
+
+const run = async (label: string, scenario: "A" | "B" | "C" | "D" | "E" | "F", cold: number, warm: number) => {
   const out = join(state, "results", label)
   mkdirSync(out, { recursive: true })
   rmSync(join(here, ".wrangler/tmp"), { recursive: true, force: true }) // so mainBundle finds this run's build only
@@ -259,6 +270,8 @@ const run = async (label: string, scenario: "A" | "B" | "C" | "D" | "E", cold: n
         await cdp.send("Profiler.enable")
         await cdp.send("Profiler.setSamplingInterval", { interval: 100 })
         if (c === 0) copyFileSync(mainBundle(), join(out, "bundle.js"))
+        // Production's order after a deploy: the client initializes, then calls; only the call is profiled.
+        if (scenario === "F") await mcpInitialize(plan.apiKey)
         for (let k = 0; k <= warm; k++) {
           const message = queue[used] as ({ publicationId: string } & object) | undefined
           if (!REQUESTS.has(scenario) && !message) throw new Error("Out of prepared messages; run prep with a larger n")
@@ -268,7 +281,7 @@ const run = async (label: string, scenario: "A" | "B" | "C" | "D" | "E", cold: n
             await api("/v1/posts?limit=20", { cookie: plan.cookie })
           } else if (scenario === "D") {
             await api("/v1/posts", { method: "POST", cookie: plan.cookie, headers: { "content-type": "application/json" }, body: JSON.stringify({ body: `Profile post D ${c} ${k}` }) })
-          } else if (scenario === "E") {
+          } else if (scenario === "E" || scenario === "F") {
             await mcpCreatePost(plan.apiKey, `Profile post E ${c} ${k}`)
           } else {
             await api("/__send", { method: "POST", body: JSON.stringify(message) })
@@ -380,7 +393,7 @@ const report = (label: string) => {
   const whereIs = regions(join(dir, "bundle.js"))
   const files = readdirSync(dir).filter((x) => x.endsWith(".cpuprofile"))
   const lines: Array<string> = []
-  for (const scenario of ["A", "B", "C", "D", "E"]) for (const phase of ["cold", "warm"]) {
+  for (const scenario of ["A", "B", "C", "D", "E", "F"]) for (const phase of ["cold", "warm"]) {
     const samples = files.filter((x) => x.startsWith(`${scenario}-${phase}-`)).map((x) => analyse(JSON.parse(readFileSync(join(dir, x), "utf8")), whereIs))
     if (samples.length === 0) continue
     const totals = samples.map((s) => s.total)
@@ -399,8 +412,8 @@ const report = (label: string) => {
 
 const [command, ...args] = process.argv.slice(2)
 if (command === "prep") await prep(Number(args[0] ?? 24))
-else if (command === "run") await run(args[0]!, args[1] as "A" | "B" | "C" | "D" | "E", Number(args[2] ?? 5), Number(args[3] ?? 3))
+else if (command === "run") await run(args[0]!, args[1] as "A" | "B" | "C" | "D" | "E" | "F", Number(args[2] ?? 5), Number(args[3] ?? 3))
 else if (command === "startup") await startup(Number(args[0] ?? 5))
 else if (command === "report") report(args[0]!)
-else console.log("Usage: profile.ts prep [n] | run <label> <A|B|C|D|E> [cold] [warm] | report <label>")
+else console.log("Usage: profile.ts prep [n] | run <label> <A|B|C|D|E|F> [cold] [warm] | startup [n] | report <label>")
 process.exit(0)
