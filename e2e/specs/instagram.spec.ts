@@ -119,7 +119,8 @@ test("an Instagram account connects through Facebook's dialog, and only one shar
   await page.getByRole("button", { name: "Continue to Instagram" }).click()
   await page.getByLabel("Instagram handle").fill(handle)
   await page.getByRole("button", { name: "Approve" }).click()
-  await expect(page.getByText(`@${handle}`)).toBeVisible()
+  await expect(page.getByRole("status").filter({ hasText: "Connected" })).toHaveText(`Connected @${handle} on Instagram.`)
+  await expect(page.getByTestId("channel").filter({ hasText: `@${handle}` })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("instagram-connected.png"), fullPage: true })
   const channels = (await (await request.get("/v1/channels")).json()) as Array<{ network: string; handle: string }>
   expect(channels).toContainEqual(expect.objectContaining({ network: "instagram", handle: `@${handle}` }))

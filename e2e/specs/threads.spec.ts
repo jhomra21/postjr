@@ -53,7 +53,8 @@ test("a Threads account connects through its consent page, and a denied or repla
   await page.getByRole("button", { name: "Continue to Threads" }).click()
   await page.getByLabel("Threads handle").fill(handle)
   await page.getByRole("button", { name: "Approve" }).click()
-  await expect(page.getByText(`@${handle}`)).toBeVisible()
+  await expect(page.getByRole("status").filter({ hasText: "Connected" })).toHaveText(`Connected @${handle} on Threads.`)
+  await expect(page.getByTestId("channel").filter({ hasText: `@${handle}` })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("threads-connected.png"), fullPage: true })
   const channels = (await (await request.get("/v1/channels")).json()) as Array<{ network: string; handle: string }>
   expect(channels).toContainEqual(expect.objectContaining({ network: "threads", handle: `@${handle}` }))
