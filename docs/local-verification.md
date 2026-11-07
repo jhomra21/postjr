@@ -2,6 +2,25 @@
 
 Instructions for a Claude Code session on the owner's machine. Everything here builds on the current branch (`claude/keen-noether-1lmham`, also pushed as `docs/initial-product-architecture` for PR #1). Read AGENTS.md and docs/implementation-plan.md first.
 
+## Round 3: deploy of `7b03557` (2026-11-07)
+
+Run by the owner's Droid session on the Windows machine. This deploy brought account and post deletion, batches, the per-workspace alarm in place of the every-minute cron, password reset and email verification (off without mail settings), and the Threads, Instagram, TikTok and X adapters (off without keys).
+
+| Check | Result |
+|---|---|
+| Before deploying | Typecheck and lint pass; `bun run e2e` 147 of 147 on Windows (the known ECONNRESET video test failed once and passed on rerun) |
+| Migration 0011 on a copy of the local dev database | Both channel rows byte for byte identical, `credentials_ct` included; 26 publications kept; `foreign_key_check` clean |
+| D1 Time Travel bookmark | `0000000f-00000006-0000511b-890c2af6b426b551cce195d4ec0a7eeb`, 2026-11-06 23:53 UTC, database `JPost-Db-prod-obq3ud2jdlg33uqy` |
+| Plan | `[Db] update` and `[Worker] update`, plus 11 new optional bindings, all empty |
+| Migrations | `__alchemy_migrations` lists 0009, 0010 and 0011 at 2026-11-07 00:10:54 UTC |
+| Existing channels | The owner's Bluesky and Mastodon channels still active |
+| `/v1/health` | Mail and the four new networks off, as expected without keys |
+| Alarm scheduler | A Mastodon text post scheduled 90 s ahead from the owner's second account (`@jhomra21@mastodon.social` connected to it for this check, and left connected): due 00:13:15 UTC, published 00:13:18 on attempt 1. Deleted through J-Post: Mastodon answers 404 and the account has 0 statuses |
+| CPU (Workers Logs) | `WorkspaceEvents` alarm 4 ms; the queue invocation that published 15 ms (outcome ok); the queue invocation that deleted 10 ms; every `jsrpc` call into `WorkspaceEvents` 0 ms, so the object's startup is not billed to the queue consumer. The decision this led to is item 5 in `docs/handoff.md` |
+| Old cron | The every-minute trigger still fired at 00:11:55, 00:12:55, 00:13:55 and 00:14:55 UTC, although the schedules API lists only `17 4 * * *` (modified 00:11:03). Cloudflare documents up to 15 minutes for cron changes to propagate. Harmless meanwhile: a cron other than the daily one runs only `catchUp`, the same atomic sweep and claim the alarms use, so a post cannot be claimed twice; it costs one D1 batch a minute. Recheck that it stopped |
+
+Still to record from production: queue CPU for a post to two or more channels in one batch, and for an image or video post, when real posts go out.
+
 ## Round 2: changes since the first deploy (`ec461b7`)
 
 Round 1 (sections 1 to 5 below) passed; `docs/handoff.md` records its results. Production still runs `ec461b7`. Since then the cloud session added the following, all verified locally against the fake network (53 end-to-end specs) but not against real accounts or production:

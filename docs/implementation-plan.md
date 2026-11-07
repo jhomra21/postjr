@@ -14,10 +14,10 @@ Updated 6 November 2026. Open work and who owns it: docs/handoff.md.
 | 3. Bluesky and Mastodon | Done. Verified in production, including deletion from the networks. |
 | 4. Images | Done, with video (4.5) and automatic alt text (4.2.1). Verified in production and on iPhone Safari. |
 | 5. Deploy to Cloudflare | 5.1 and 5.2 done; deploys run only from the owner's machine. 5.3: `e2e/live/check.ts` publishes and deletes live posts by hand, no Playwright project yet. 5.4: `bun run backup` and the Time Travel restore steps (README) built on 6 November; the first real export runs with the next deploy. |
-| 6. Threads, Instagram and TikTok | All three built against the fake network (`threads.spec.ts`, `instagram.spec.ts`, `tiktok.spec.ts`); live checks wait on the owner's Meta and TikTok app setup. TikTok (6.6) is video only and private until TikTok audits the app. |
-| 7. X | Built against the fake network (`x.spec.ts`): OAuth 2.0 with PKCE, text, up to 4 images with alt text, video in segments, reconcile from the timeline, deletion, weighted counting and the cost label. The live check waits on the owner's X app and credits. |
+| 6. Threads, Instagram and TikTok | All three built against the fake network (`threads.spec.ts`, `instagram.spec.ts`, `tiktok.spec.ts`) and deployed on 7 November, off until their keys are set; live checks wait on the owner's Meta and TikTok app setup. TikTok (6.6) is video only and private until TikTok audits the app. |
+| 7. X | Built against the fake network (`x.spec.ts`) and deployed on 7 November, off until its keys are set: OAuth 2.0 with PKCE, text, up to 4 images with alt text, video in segments, reconcile from the timeline, deletion, weighted counting and the cost label. The live check waits on the owner's X app and credits. |
 | 8. API keys and MCP | Done. MCP uses Cloudflare's official stateless handler. |
-| 9. Polish | Partly done: reconnect banner, empty and error states, live queue updates. README setup is written. Account deletion, post and draft deletion, and batch posting and deleting (web, REST, MCP) built on 6 November, awaiting deploy. Password reset and email verification built on 6 November behind `MAIL_FROM` and `RESEND_API_KEY`; production needs a sending domain (the owner's email choice) before it can send. |
+| 9. Polish | Partly done: reconnect banner, empty and error states, live queue updates. README setup is written. Account deletion, post and draft deletion, and batch posting and deleting (web, REST, MCP) built on 6 November, deployed on 7 November (`7b03557`). Password reset and email verification built on 6 November behind `MAIL_FROM` and `RESEND_API_KEY`; production needs a sending domain (the owner's email choice) before it can send. |
 | Async publishing | Done. Channels publish concurrently, each publication settles on its own, networks that finish later are parked and resumed, and open tabs update as each result lands. |
 
 ## What v1 is
@@ -779,7 +779,7 @@ Exit: all five done criteria hold.
 ## Risks and upgrade triggers
 
 - `alchemy dev` 2.0.0-beta.85 leaves its `workerd` runtime running when stopped, and `workerd` sits in its own process group. `e2e/start-worker.ts` stops the whole process tree; stop a manual `bun run dev` with Ctrl+C and check for a leftover `workerd` if a port stays busy. Re-check on each Alchemy upgrade.
-- The batch size of 4 and the 10 ms Free-plan CPU budget are estimates. After the first deploy, read `cpuTime` and subrequest counts in Workers observability and lower the batch size if invocations exceed limits.
+- The batch size of 4 stays: production queue invocations run 7–59 ms with no `exceededCpu` outcome so far, and Cloudflare tolerates infrequent overruns per isolate. Lower it when Workers Logs shows `exceededCpu` on a queue invocation (item 5 in `docs/handoff.md`).
 
 - Solid 2 is at RC 18 and the router at `2.0.0-next.42`. Pin both. Upgrade when Solid 2.0.0 ships, in its own PR, after the e2e suite passes.
 - Alchemy 2 is a beta with breaking changes between betas. Pin it, keep `alchemy.run.ts` short, and read the changelog before every bump.
