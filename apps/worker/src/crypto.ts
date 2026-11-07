@@ -25,25 +25,26 @@ const importKey = async (base64: string, name: string): Promise<Key> => {
   return { id: new DataView(digest).getUint32(0), key: await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]) }
 }
 
-let ring: Promise<{ readonly current: Key; readonly previous: Key | null }> | undefined
-const keys = () =>
-  (ring ??= (async () => ({
-    current: await importKey(env.J_POST_MASTER_KEY ?? "", "J_POST_MASTER_KEY"),
-    previous: env.J_POST_MASTER_KEY_PREVIOUS ? await importKey(env.J_POST_MASTER_KEY_PREVIOUS, "J_POST_MASTER_KEY_PREVIOUS") : null,
-  }))())
+let current: Promise<Key> | undefined
+const currentKey = () => (current ??= importKey(env.J_POST_MASTER_KEY ?? "", "J_POST_MASTER_KEY"))
+
+/** Kept apart from the current key, so a mistyped previous key breaks only values that need it. */
+let previous: Promise<Key | null> | undefined
+const previousKey = () =>
+  (previous ??= env.J_POST_MASTER_KEY_PREVIOUS ? importKey(env.J_POST_MASTER_KEY_PREVIOUS, "J_POST_MASTER_KEY_PREVIOUS") : Promise.resolve(null))
 
 const aad = (scope: ReadonlyArray<string>) => new TextEncoder().encode(scope.join("|"))
 
 export const encrypt = (plaintext: string, scope: ReadonlyArray<string>) =>
   Effect.promise(async () => {
-    const { current } = await keys()
+    const key = await currentKey()
     const iv = crypto.getRandomValues(new Uint8Array(12))
     const sealed = new Uint8Array(
-      await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(scope) }, current.key, new TextEncoder().encode(plaintext)),
+      await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(scope) }, key.key, new TextEncoder().encode(plaintext)),
     )
     const out = new Uint8Array(5 + 12 + sealed.length)
     new DataView(out.buffer).setUint8(0, VERSION)
-    new DataView(out.buffer).setUint32(1, current.id)
+    new DataView(out.buffer).setUint32(1, key.id)
     out.set(iv, 5)
     out.set(sealed, 17)
     return out
@@ -53,25 +54,28 @@ export const decrypt = (blob: ArrayBuffer | Uint8Array | ReadonlyArray<number>, 
   Effect.promise(async () => {
     const bytes = blob instanceof Uint8Array ? blob : new Uint8Array(blob as ArrayBuffer | ArrayLike<number>)
     if (bytes[0] !== VERSION) throw new Error(`Unknown credential format ${bytes[0]}`)
-    const { current, previous } = await keys()
     const id = new DataView(bytes.buffer, bytes.byteOffset).getUint32(1)
+    const open = (key: Key | null) =>
+      key ? crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(5, 17), additionalData: aad(scope) }, key.key, bytes.slice(17)).catch(() => null) : null
+    const viaCurrent = async () => open(await currentKey())
+    // A previous key that does not import counts as absent here; the daily run reports it.
+    const viaPrevious = async () => open(await previousKey().catch(() => null))
     // The key the id names first; a value from before hashed ids (1) tries both.
-    const candidates = (previous ? [current, previous] : [current]).toSorted((a, b) => Number(b.id === id) - Number(a.id === id))
-    for (const { key } of candidates) {
-      const plain = await crypto.subtle
-        .decrypt({ name: "AES-GCM", iv: bytes.slice(5, 17), additionalData: aad(scope) }, key, bytes.slice(17))
-        .catch(() => null)
-      if (plain) return new TextDecoder().decode(plain)
-    }
+    const plain = id === (await currentKey()).id ? ((await viaCurrent()) ?? (await viaPrevious())) : ((await viaPrevious()) ?? (await viaCurrent()))
+    if (plain) return new TextDecoder().decode(plain)
     throw new Error("A stored secret opens with neither J_POST_MASTER_KEY nor J_POST_MASTER_KEY_PREVIOUS.")
   })
 
-/** The current key's id as the 4 bytes stored after the version, and whether a rotation is under way. */
-export const keyStatus = Effect.promise(async () => {
-  const { current, previous } = await keys()
+/**
+ * The current key's id as the 4 bytes stored after the version, and whether a
+ * rotation is under way. Fails when J_POST_MASTER_KEY_PREVIOUS is set but is
+ * not a key, so the daily run reports it.
+ */
+export const keyStatus = Effect.tryPromise(async () => {
+  const [key, old] = await Promise.all([currentKey(), previousKey()])
   const id = new Uint8Array(4)
-  new DataView(id.buffer).setUint32(0, current.id)
-  return { currentId: id, rotating: previous !== null }
+  new DataView(id.buffer).setUint32(0, key.id)
+  return { currentId: id, rotating: old !== null }
 })
 
 export const sha256Hex = async (data: string | Uint8Array<ArrayBuffer>) => {

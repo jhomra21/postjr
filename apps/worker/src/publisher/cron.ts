@@ -46,7 +46,6 @@ const rearm = () =>
 const maintenance = (now: number) =>
   Effect.gen(function* () {
     yield* run("DELETE FROM oauth_state WHERE expires_at < ?1", now)
-    yield* reseal
     const expiring = yield* all<{ id: string }>(
       "SELECT id FROM channel WHERE status = 'active' AND access_expires_at IS NOT NULL AND access_expires_at < ?1",
       // Runs daily. A week ahead gives a 60-day Meta token seven daily chances to
@@ -69,6 +68,8 @@ const maintenance = (now: number) =>
       ...stale.map((r): Message => ({ kind: "health", channelId: r.id })),
       ...open.map((r): Message => ({ kind: "reconcile", channelId: r.channel_id, publicationId: r.id })),
     ])
+    // Last, so a failed re-seal never costs the day's refreshes and checks.
+    yield* reseal.pipe(Effect.catchCause((cause) => Effect.sync(() => console.error("Master key rotation failed", cause))))
   })
 
 /**

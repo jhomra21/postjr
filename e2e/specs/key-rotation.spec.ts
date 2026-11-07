@@ -68,7 +68,7 @@ test("rotating the master key keeps every channel, and the old key can go after 
     // The new key alone cannot open what the old key sealed.
     stop(worker)
     worker = await start(newKey)
-    expect((await check(api, channel.id)).ok()).toBe(false)
+    expect((await check(api, channel.id)).status()).toBe(500)
 
     // With the old key as the previous one, the channel works before anything is re-sealed.
     stop(worker)

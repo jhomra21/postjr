@@ -14,7 +14,10 @@ import { all, batch, first, stmt } from "./db.ts"
  * one read, so credentials a refresh saved meanwhile are kept.
  */
 
-/** Rows of each kind per run; a few cryptographic calls each, well inside a run's CPU. */
+/**
+ * Rows of each kind per run; a few cryptographic calls each, well inside a run's CPU.
+ * Picked at random, so rows neither key opens cannot hold back the rest.
+ */
 const LIMIT = 50
 
 interface Sealed {
@@ -24,17 +27,18 @@ interface Sealed {
   readonly scope: ReadonlyArray<string>
 }
 
-const STALE_CHANNELS = "FROM channel WHERE substr(credentials_ct, 2, 4) != ?1"
+// Disconnected channels hold no credentials.
+const STALE_CHANNELS = "FROM channel WHERE status != 'disconnected' AND substr(credentials_ct, 2, 4) != ?1"
 const STALE_INSTANCES = "FROM mastodon_instance WHERE substr(client_secret_ct, 2, 4) != ?1"
 
 export const reseal = Effect.gen(function* () {
   const { currentId, rotating } = yield* keyStatus
   if (!rotating) return
   const channels = yield* all<{ id: string; workspace_id: string; credentials_ct: ArrayBuffer }>(
-    `SELECT id, workspace_id, credentials_ct ${STALE_CHANNELS} LIMIT ?2`, currentId, LIMIT,
+    `SELECT id, workspace_id, credentials_ct ${STALE_CHANNELS} ORDER BY random() LIMIT ?2`, currentId, LIMIT,
   )
   const instances = yield* all<{ domain: string; client_secret_ct: ArrayBuffer }>(
-    `SELECT domain, client_secret_ct ${STALE_INSTANCES} LIMIT ?2`, currentId, LIMIT,
+    `SELECT domain, client_secret_ct ${STALE_INSTANCES} ORDER BY random() LIMIT ?2`, currentId, LIMIT,
   )
   const sealed: ReadonlyArray<Sealed> = [
     ...channels.map((c) => ({ update: "UPDATE channel SET credentials_ct = ?1 WHERE id = ?2 AND credentials_ct = ?3", key: c.id, value: c.credentials_ct, scope: credentialsScope(c) })),
