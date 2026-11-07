@@ -180,6 +180,12 @@ test("a square transcode from a large source is limited to 1080 pixels", async (
       // machine; animation frames came faster and it dropped all but one.
       await new Promise((resolve) => setTimeout(resolve, 100))
     }
+    // The clip ends at the last frame the encoder kept, and a busy encoder
+    // (parallel workers) drops the last ones. Once it is idle, one more frame
+    // is always kept, so the clip lasts past 1.2 s however loaded the machine is.
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    track.requestFrame()
+    await new Promise((resolve) => setTimeout(resolve, 400))
     recorder.stop()
     await stopped
     const blob = new Blob(chunks, { type: recorder.mimeType })
