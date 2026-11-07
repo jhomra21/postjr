@@ -2,7 +2,7 @@
  * CPU profiles of the J-Post Worker in workerd, cold and warm.
  *
  *   bun e2e/profile/profile.ts prep [n]                     one-time state: account, channel, n claimed posts per kind
- *   bun e2e/profile/profile.ts run <label> <A|B|C> [cold] [warm]
+ *   bun e2e/profile/profile.ts run <label> <A|B|C|D|E> [cold] [warm]   A text and C image queue messages, B list posts, D create a post over REST, E over MCP
  *   bun e2e/profile/profile.ts report <label>               tables from the saved profiles
  *
  * `wrangler dev` runs the Worker (alchemy dev gives no inspector option, see
@@ -36,6 +36,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 interface Plan {
   readonly cookie: string
+  /** For scenario E, which calls /mcp with an API key. */
+  readonly apiKey: string
   readonly A: Array<unknown>
   readonly C: Array<unknown>
 }
@@ -198,7 +200,8 @@ const prep = async (n: number) => {
       }
       return out
     }
-    const plan: Plan = { cookie, A: await messages("A"), C: await messages("C") }
+    const apiKey = ((await (await api("/v1/api-keys", { method: "POST", cookie, headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "profile" }) })).json()) as { key: string }).key
+    const plan: Plan = { cookie, apiKey, A: await messages("A"), C: await messages("C") }
     writeFileSync(planFile, JSON.stringify(plan))
   } finally {
     killProcessTree(worker.pid)
@@ -223,7 +226,21 @@ const mainBundle = () => {
   return files.sort((a, b) => statSync(b).size - statSync(a).size)[0]!
 }
 
-const run = async (label: string, scenario: "A" | "B" | "C", cold: number, warm: number) => {
+/** Scenarios that are requests, not queue messages: B lists posts, D creates one over REST, E creates one over MCP. */
+const REQUESTS = new Set(["B", "D", "E"])
+
+/** One MCP tools/call, as an agent sends it (the stateless handler needs no initialize first). */
+const mcpCreatePost = async (apiKey: string, body: string) => {
+  const response = await api("/mcp", {
+    method: "POST",
+    headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "create_post", arguments: { body } } }),
+  })
+  const text = await response.text()
+  if (!text.includes('"result"') || text.includes('"isError":true')) throw new Error(`MCP create_post failed: ${text}`)
+}
+
+const run = async (label: string, scenario: "A" | "B" | "C" | "D" | "E", cold: number, warm: number) => {
   const out = join(state, "results", label)
   mkdirSync(out, { recursive: true })
   rmSync(join(here, ".wrangler/tmp"), { recursive: true, force: true }) // so mainBundle finds this run's build only
@@ -231,7 +248,7 @@ const run = async (label: string, scenario: "A" | "B" | "C", cold: number, warm:
   rmSync(persist, { recursive: true, force: true })
   cpSync(snapshot, persist, { recursive: true })
   const plan = JSON.parse(readFileSync(planFile, "utf8")) as Plan
-  const queue = scenario === "B" ? [] : (plan[scenario] as Array<{ publicationId: string }>)
+  const queue = REQUESTS.has(scenario) ? [] : (plan[scenario as "A" | "C"] as Array<{ publicationId: string }>)
   const fake = await startFake()
   let used = 0
   try {
@@ -244,11 +261,15 @@ const run = async (label: string, scenario: "A" | "B" | "C", cold: number, warm:
         if (c === 0) copyFileSync(mainBundle(), join(out, "bundle.js"))
         for (let k = 0; k <= warm; k++) {
           const message = queue[used] as ({ publicationId: string } & object) | undefined
-          if (scenario !== "B" && !message) throw new Error("Out of prepared messages; run prep with a larger n")
-          if (scenario !== "B") used++
+          if (!REQUESTS.has(scenario) && !message) throw new Error("Out of prepared messages; run prep with a larger n")
+          if (!REQUESTS.has(scenario)) used++
           await cdp.send("Profiler.start")
           if (scenario === "B") {
             await api("/v1/posts?limit=20", { cookie: plan.cookie })
+          } else if (scenario === "D") {
+            await api("/v1/posts", { method: "POST", cookie: plan.cookie, headers: { "content-type": "application/json" }, body: JSON.stringify({ body: `Profile post D ${c} ${k}` }) })
+          } else if (scenario === "E") {
+            await mcpCreatePost(plan.apiKey, `Profile post E ${c} ${k}`)
           } else {
             await api("/__send", { method: "POST", body: JSON.stringify(message) })
             const db = new Database(d1File(), { readonly: true })
@@ -359,7 +380,7 @@ const report = (label: string) => {
   const whereIs = regions(join(dir, "bundle.js"))
   const files = readdirSync(dir).filter((x) => x.endsWith(".cpuprofile"))
   const lines: Array<string> = []
-  for (const scenario of ["A", "B", "C"]) for (const phase of ["cold", "warm"]) {
+  for (const scenario of ["A", "B", "C", "D", "E"]) for (const phase of ["cold", "warm"]) {
     const samples = files.filter((x) => x.startsWith(`${scenario}-${phase}-`)).map((x) => analyse(JSON.parse(readFileSync(join(dir, x), "utf8")), whereIs))
     if (samples.length === 0) continue
     const totals = samples.map((s) => s.total)
@@ -378,8 +399,8 @@ const report = (label: string) => {
 
 const [command, ...args] = process.argv.slice(2)
 if (command === "prep") await prep(Number(args[0] ?? 24))
-else if (command === "run") await run(args[0]!, args[1] as "A" | "B" | "C", Number(args[2] ?? 5), Number(args[3] ?? 3))
+else if (command === "run") await run(args[0]!, args[1] as "A" | "B" | "C" | "D" | "E", Number(args[2] ?? 5), Number(args[3] ?? 3))
 else if (command === "startup") await startup(Number(args[0] ?? 5))
 else if (command === "report") report(args[0]!)
-else console.log("Usage: profile.ts prep [n] | run <label> <A|B|C> [cold] [warm] | report <label>")
+else console.log("Usage: profile.ts prep [n] | run <label> <A|B|C|D|E> [cold] [warm] | report <label>")
 process.exit(0)
