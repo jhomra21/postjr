@@ -289,20 +289,21 @@ const doc = (summary: string, description?: string) => OpenApi.annotations({ sum
 /** Publications one list call answers: by default, and at most. */
 export const PUBLICATIONS_PAGE = { default: 100, max: 500 } as const
 
+/** What this instance offers, for clients deciding what to show. */
+export const Health = Schema.Struct({
+  ok: Schema.Boolean,
+  /** Social sign-in methods this instance has credentials for. */
+  signIn: Schema.Struct({ github: Schema.Boolean, google: Schema.Boolean }),
+  /** This instance can send mail, so it offers password reset and email verification. */
+  mail: Schema.Boolean,
+  /** Networks that need the owner's developer app, and whether this instance has it. */
+  networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean }),
+  /** True only in local end-to-end runs. */
+  testNetwork: Schema.Boolean,
+})
+
 export class System extends HttpApiGroup.make("system").add(
-  HttpApiEndpoint.get("health", "/health", {
-    success: Schema.Struct({
-      ok: Schema.Boolean,
-      /** Social sign-in methods this instance has credentials for. */
-      signIn: Schema.Struct({ github: Schema.Boolean, google: Schema.Boolean }),
-      /** This instance can send mail, so it offers password reset and email verification. */
-      mail: Schema.Boolean,
-      /** Networks that need the owner's developer app, and whether this instance has it. */
-      networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean }),
-      /** True only in local end-to-end runs. */
-      testNetwork: Schema.Boolean,
-    }),
-  }).annotateMerge(doc("Instance status", "Whether the instance is up, which sign-in methods and networks it has keys for, whether it can send mail, and whether the test network is on. Needs no sign-in.")),
+  HttpApiEndpoint.get("health", "/health", { success: Health }).annotateMerge(doc("Instance status", "Whether the instance is up, which sign-in methods and networks it has keys for, whether it can send mail, and whether the test network is on. Needs no sign-in.")),
 ) {}
 
 /** API keys are managed by a person signed in, so a leaked key cannot mint more keys or keep itself alive. */

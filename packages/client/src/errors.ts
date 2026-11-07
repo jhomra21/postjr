@@ -38,7 +38,9 @@ const undeclared = (response: HttpClientResponse.HttpClientResponse) =>
       }
     })()
     const tag = typeof body === "object" && body !== null && "_tag" in body && typeof body._tag === "string" ? body._tag : "HttpError"
-    const message = typeof body === "object" && body !== null && "message" in body && typeof body.message === "string" ? body.message : text || `HTTP ${response.status}`
+    // A plain-text answer is a message; anything else (an HTML error page from in front of the Worker) is not shown.
+    const plain = (response.headers["content-type"] ?? "").startsWith("text/plain")
+    const message = typeof body === "object" && body !== null && "message" in body && typeof body.message === "string" ? body.message : plain && text ? text : `Request failed (${response.status})`
     return { kind: "api", status: response.status, tag, message }
   })
 

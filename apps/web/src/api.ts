@@ -1,5 +1,5 @@
 import { type Client, makeClient, toProblem } from "@j-post/client"
-import type { ApiKey, Channel, CreatePostInput, DeleteFromNetworksInput, Me, Media, OAuthNetwork, Post, PostInput as PostSchema, Publication, UpdatePostInput } from "@j-post/domain/api"
+import type { ApiKey, Channel, CreatePostInput, DeleteFromNetworksInput, Health as HealthSchema, Me, Media, OAuthNetwork, Post, PostInput as PostSchema, Publication, UpdatePostInput } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
 import { Effect } from "effect"
 import { FetchHttpClient } from "effect/http"
@@ -48,15 +48,7 @@ const run = async <A, E>(call: (client: Client) => Effect.Effect<A, E>, keepaliv
 /** A save is sent with keepalive when its body fits the browser's limit. */
 const fitsKeepalive = (payload: unknown) => new TextEncoder().encode(JSON.stringify(payload)).byteLength < 60_000
 
-export interface Health {
-  readonly ok: boolean
-  readonly signIn: { readonly github: boolean; readonly google: boolean }
-  /** This instance can send mail: password reset and email verification. */
-  readonly mail: boolean
-  /** Networks that need the owner's developer app, and whether this instance has it. */
-  readonly networks: { readonly threads: boolean; readonly instagram: boolean; readonly tiktok: boolean; readonly x: boolean }
-  readonly testNetwork: boolean
-}
+export type Health = typeof HealthSchema.Type
 
 /** Display size after rotation, and duration: the API stores video without decoding it. */
 export interface VideoFacts {
@@ -95,7 +87,7 @@ export const api = {
     mutate(CONTENT, () => run((c) => c.posts.create({ payload: input }), !!input.schedule && fitsKeepalive(input))),
   updatePost: (id: string, input: typeof UpdatePostInput.Type) =>
     mutate(CONTENT, () => run((c) => c.posts.update({ params: { id }, payload: input }), !!input.schedule && fitsKeepalive(input))),
-  // The server refuses an empty list; the contract's non-empty type is the server's to check here.
+  // Queue enables Schedule only with a channel chosen; the client would refuse an empty list before sending.
   schedule: (id: string, channelIds: ReadonlyArray<string>, dueAt?: number) =>
     mutate(CONTENT, () => run((c) => c.posts.schedule({ params: { id }, payload: { channelIds: channelIds as readonly [string, ...Array<string>], dueAt } }))),
   cancel: (id: string) => mutate(CONTENT, () => run((c) => c.posts.cancel({ params: { id } }))),

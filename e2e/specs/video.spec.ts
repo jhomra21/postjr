@@ -158,9 +158,10 @@ test("a square transcode from a large source is limited to 1080 pixels", async (
   await connectFake(request, handle)
   await page.goto("/compose")
   await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
-  // A 2160 x 2160 VP8 clip of 13 solid frames, 1.66 s, recorded once on an idle
-  // machine: recording it during the run made a clip as short as 0.1 s whenever
-  // parallel workers kept the software encoder busy.
+  // A 2160 x 2160 VP8 clip of 12 solid frames, 1.66 s, recorded once on an idle
+  // machine with MediaRecorder from a canvas (captureStream(0), a frame every
+  // 150 ms, then one more after 800 ms): recording it during the run made a clip
+  // as short as 0.1 s whenever parallel workers kept the software encoder busy.
   const bytes = readFileSync(new URL("../fixtures/large-square.webm", import.meta.url))
   await page.locator('input[type="file"]').setInputFiles({ name: "large-square.webm", mimeType: "video/webm", buffer: bytes })
   const editor = page.getByTestId("media-editor")

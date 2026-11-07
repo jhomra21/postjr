@@ -67,6 +67,9 @@ test("errors keep their status and problems; undeclared statuses and unanswered 
 
   const anonymous = await Effect.runPromise(makeClient({ baseUrl: baseURL }))
   expect(await problemOf(anonymous.account.me())).toMatchObject({ kind: "api", status: 401 })
+  // An HTML error page from in front of the Worker is not shown as a message.
+  const html = await Effect.runPromise(makeClient({ baseUrl: baseURL, fetch: (async () => new Response("<!doctype html><title>503</title>", { status: 503, headers: { "content-type": "text/html" } })) as unknown as typeof globalThis.fetch }))
+  expect(await problemOf(html.system.health())).toEqual({ kind: "api", status: 503, tag: "HttpError", message: "Request failed (503)" })
   // A status no endpoint declares keeps its status and the body's text.
   const down = await Effect.runPromise(makeClient({ baseUrl: baseURL, fetch: (async () => new Response("Down for maintenance", { status: 503 })) as unknown as typeof globalThis.fetch }))
   expect(await problemOf(down.system.health())).toEqual({ kind: "api", status: 503, tag: "HttpError", message: "Down for maintenance" })

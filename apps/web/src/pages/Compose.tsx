@@ -207,12 +207,17 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
     setPublishing(schedule)
     setError(null)
     setProblems({})
+    const dueAt = draft.when === "now" ? undefined : new Date(draft.at).getTime()
+    // The client checks a save against the contract before sending it, so an empty date is caught here, in words.
+    if (schedule && dueAt !== undefined && !Number.isFinite(dueAt)) {
+      setError("Choose a date and time to publish.")
+      setBusy(false)
+      setPublishing(false)
+      return
+    }
     const payload = {
       ...input(),
-      ...(schedule ? { schedule: {
-        channelIds: [...draft.selected] as [string, ...string[]],
-        dueAt: draft.when === "now" ? undefined : new Date(draft.at).getTime(),
-      } } : {}),
+      ...(schedule ? { schedule: { channelIds: [...draft.selected] as [string, ...string[]], dueAt } } : {}),
     }
     try {
       for (let attempt = 0; ; attempt += 1) {
