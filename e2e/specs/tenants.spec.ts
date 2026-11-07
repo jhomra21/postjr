@@ -49,10 +49,15 @@ test("each account has a private workspace across REST, MCP and live events", as
     const publicationId = publications[0]!.id
     const keyA = await (await request.post("/v1/api-keys", { data: { name: "Tenant A isolation" } })).json()
 
-    const hidden = async (context: APIRequestContext, caller: string, ownKeys: Array<string> = []) => {
+    // An API key may not manage API keys at all (403), so a keyed caller is refused there before any workspace check.
+    const hidden = async (context: APIRequestContext, caller: string, byKey = false) => {
       for (const endpoint of ["/v1/posts", "/v1/channels", "/v1/publications", "/v1/api-keys"]) {
+        if (byKey && endpoint === "/v1/api-keys") {
+          await checked(caller, `GET ${endpoint}`, await context.get(endpoint), 403)
+          continue
+        }
         const rows = await (await checked(caller, `GET ${endpoint}`, await context.get(endpoint), 200)).json()
-        expect(rows.map((row: { id: string }) => row.id)).toEqual(endpoint === "/v1/api-keys" ? ownKeys : [])
+        expect(rows.map((row: { id: string }) => row.id)).toEqual([])
       }
       for (const endpoint of [`/v1/posts/${post.id}`, `/v1/publications/${publicationId}`, `/v1/media/${media.id}`, `/v1/media/${media.id}/file`, `/v1/media/${media.id}/describe`]) {
         await checked(caller, `GET ${endpoint}`, await context.get(endpoint), 404)
@@ -64,13 +69,13 @@ test("each account has a private workspace across REST, MCP and live events", as
       await checked(caller, "POST /v1/publications/:id/resolve", await context.post(`/v1/publications/${publicationId}/resolve`, { data: { cancel: true } }), 404)
       await checked(caller, "POST /v1/channels/:id/check", await context.post(`/v1/channels/${channel.id}/check`), 404)
       await checked(caller, "DELETE /v1/channels/:id", await context.delete(`/v1/channels/${channel.id}`), 404)
-      await checked(caller, "DELETE /v1/api-keys/:id", await context.delete(`/v1/api-keys/${keyA.id}`), 404)
+      await checked(caller, "DELETE /v1/api-keys/:id", await context.delete(`/v1/api-keys/${keyA.id}`), byKey ? 403 : 404)
     }
     await hidden(userB, "B session")
     const activeKey = await (await userB.post("/v1/api-keys", { data: { name: "Tenant B active" } })).json()
     keyed = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { authorization: `Bearer ${activeKey.key}` } })
     expect((await (await checked("B key", "GET /v1/me", await keyed.get("/v1/me"), 200)).json()).workspaceId).toBe(b.workspaceId)
-    await hidden(keyed, "B key", [activeKey.id])
+    await hidden(keyed, "B key", true)
 
     await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${activeKey.key}` } } }))
     const call = async (name: string, args: Record<string, unknown>) => {

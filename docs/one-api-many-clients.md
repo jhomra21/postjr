@@ -131,9 +131,9 @@ Legend: yes = used or exposed today. "add" = exists on the server, should be exp
 | --- | --- | --- | --- | --- |
 | `GET /health` | yes | none | none | `status` |
 | `GET /me` | yes | none | none | `whoami` |
-| `GET /api-keys` | yes | none | no (an agent must not mint or list keys) | `keys list` |
-| `POST /api-keys` | yes | none | no | `keys create` |
-| `DELETE /api-keys/:id` | yes | none | no | `keys revoke` |
+| `GET /api-keys` | yes | none | no | no (session only, owner's rule: an API key gets 403) |
+| `POST /api-keys` | yes | none | no | no (session only; the first key is made in the web Settings page) |
+| `DELETE /api-keys/:id` | yes | none | no | no (session only) |
 | `GET /channels` | yes | `list_channels` | same | `channels list` |
 | `POST /channels/fake` | yes (test only) | none | no | no |
 | `POST /channels/bluesky` | yes, also to reconnect (`channelId`) | none | no (carries an app password) | `channels add bluesky`, `channels reconnect` (password from stdin) |
@@ -168,7 +168,7 @@ Legend: yes = used or exposed today. "add" = exists on the server, should be exp
 Answers to the questions in the brief:
 
 - MCP tools with no REST endpoint: none. Every tool has a REST twin. The two real gaps are behavioral: `list_publications` has its own SQL and caps, and `schedule_post` has its own time parsing. Move both into `Api` first.
-- REST endpoints with no MCP tool: the ones marked "add" (check channel, media, list/get/update post, resolve) and the ones marked "no" (keys, connect, reconnect, disconnect, describe). The "no" rows are policy, and the adapter enforces them by what it lists.
+- REST endpoints with no MCP tool: the ones marked "add" (check channel, media, list/get/update post, resolve) and the ones marked "no" (keys, connect, reconnect, disconnect, describe). The "no" rows are policy. Keys are enforced on the server: managing them needs a signed-in session, and an API key gets 403 Forbidden. The others are enforced by what the adapter lists.
 - REST endpoints the web does not use: `POST /posts/bulk`, `GET /publications/:id`, and the two callbacks (which the browser follows).
 - Outside `Api`: `/v1/events`, `/v1/public-media/*` (the sealed link is its authorization; networks fetch it, no client calls it) and `/api/auth/*`. Events carry no payload (the web only refetches, `apps/web/src/events.ts:41-43`), so no contract is needed. Auth stays Better Auth.
 
@@ -293,7 +293,7 @@ Rules:
 - Output is JSON on stdout. Errors go to stderr with a non-zero exit code. A `--pretty` flag may format for people. Scripts and agents get the default.
 - `Client` is a layer built from the config below, so every command shares one client.
 - Config location: `$JPOST_CONFIG`, else `$XDG_CONFIG_HOME/j-post/config.json`, else `~/.config/j-post/config.json` (`%APPDATA%\j-post\config.json` on Windows). It holds `{ "url": "...", "apiKey": "jp_..." }`. Create it with mode `0600`. Environment variables `JPOST_URL` and `JPOST_API_KEY` override the file. Never accept the key as a command-line flag, because process lists expose it.
-- `j-post login` reads the URL and key (from a prompt or stdin), calls `GET /v1/me` to check them, then writes the file. The first key is created in the web Settings page. A device-style login is a later API addition, not part of this plan.
+- `j-post login` reads the URL and key (from a prompt or stdin), calls `GET /v1/me` to check them, then writes the file. Keys are made, listed and revoked only in the web Settings page: the key endpoints need a signed-in session, so the CLI has no `keys` commands. A device-style login is a later API addition, not part of this plan.
 - `--wait` on a publication must not poll in a loop, because AGENTS.md bans polling when an event source exists. Use `/v1/events` as a hint and refetch with `GET /v1/publications/:id`, as the web does. Leave `--wait` out of the first cut if that WebSocket client is not ready. Callers can run `publications get` themselves meanwhile.
 
 ### Web
@@ -319,7 +319,7 @@ Each step lands alone and keeps `bun run typecheck`, `bun run lint` and `bun run
    - Review: add `at` (ISO 8601 text) to `ScheduleInput` as an optional field of the decoded type, beside the optional `dueAt`, with no schema transform, so typed clients can send either. One shared `dueAtOf(schedule)` in `@j-post/domain` turns it into milliseconds; the server calls it, and the save intent that replay compares is computed from its result. Both are optional, since omitting both means publish now: the handler checks that at most one is present and that `at` parses, and refuses otherwise with `Invalid` (422), as today's checks do (owner's call). This removes the parsing in `mcp.ts:76-83`.
    - Move `MAX_BULK` (`posts.ts:469`) to `@j-post/domain`. The count check stays in the handler and keeps returning `Invalid` (422) with today's message (owner's call: a schema `maxItems` would answer HttpApi's 400 decode error instead). `posts.ts` imports the constant, so the step 5 ban on `./posts.ts` holds.
    - Declare the `x-media-width`, `x-media-height` and `x-media-duration-ms` headers on `upload` so they are part of the contract. The body stays raw (see risks).
-3. **Create `packages/client`.** Done on 2026-11-07 (`e2e/specs/client.spec.ts`; `e2e/package.json` gains `effect` and `@j-post/client`). Files: `packages/client/package.json`, `src/index.ts`, `src/errors.ts`, `src/media.ts`; add to the root workspace (already `packages/*`). Typecheck is covered by the root `tsconfig.json` `include` (`packages/*/src`).
+3. **Create `packages/client`.** Done on 2026-11-07 (`e2e/specs/client.spec.ts`; `e2e/package.json` gains `effect` and `@j-post/client`). With it, the owner's API-key rule: `Forbidden` (403) in the contract on the three key endpoints, enforced in the handlers (`e2e/specs/api-keys.spec.ts`; `tenants.spec.ts` now expects 403 there for a key). A `network` problem means no answer came back, not that nothing happened: resend only idempotent calls or calls with their own `id`. Files: `packages/client/package.json`, `src/index.ts`, `src/errors.ts`, `src/media.ts`; add to the root workspace (already `packages/*`). Typecheck is covered by the root `tsconfig.json` `include` (`packages/*/src`).
 4. **Move MCP to the client.** Files: `apps/worker/src/mcp.ts`, `apps/worker/package.json` (add `@j-post/client`), `e2e/specs/agents.spec.ts`. Delete the service imports and the SQL. Add the new tools from the gap table. Update `agents.spec.ts` for the new tool list and the API error bodies. Measure warm and cold CPU against the step 1 baseline and apply the decision rules. Land the REST-vs-MCP parity spec (section 8) in this step. It proves the move changed no behavior.
 5. **Lock it in.** Files: `.oxlintrc.json`. Add a `no-restricted-imports` override for `apps/worker/src/mcp.ts` that bans `./posts.ts`, `./publications.ts`, `./channels.ts`, `./media.ts` and `./db.ts`, with a reason in the comment. A tool can no longer reach a service.
 6. **Move web to the client.** Files: `apps/web/src/api.ts`, `apps/web/package.json` (no new dependency, `effect` is already listed). Run `bun run --cwd apps/web build` and record the real size next to the step 1 baseline. Map errors to `ApiError` as described in section 5.
@@ -339,9 +339,9 @@ Each step lands alone and keeps `bun run typecheck`, `bun run lint` and `bun run
 - **Unstable Effect modules.** `effect/http-api` and `effect/http` are marked unstable. They are already allowed in both tsconfigs, and the versions are pinned (`package.json` catalog). Review upgrades as AGENTS.md says.
 - **MCP auth policy stays in `mcp.ts`.** Bearer API key only, host and origin checks (`mcp.ts:155-165`). That is presentation policy for one surface, not API logic, so it does not move.
 
-### Open question for the owner
+### Decided: API keys are managed by a signed-in session only
 
-- **API keys manage API keys over REST.** `GET`, `POST /v1/api-keys` and `DELETE /v1/api-keys/:id` accept an API key caller (they only check that the credential is still live). So "MCP: no keys" is enforced only by the tools the adapter lists, and a leaked key can mint further keys over plain REST. If key management should need a signed-in session, that rule belongs on the server, in line with this plan's principle, and `j-post keys create` would then need a session too. Left as is until the owner decides.
+Owner's decision on 2026-11-07. `GET` and `POST /v1/api-keys` and `DELETE /v1/api-keys/:id` need a signed-in session; an API key caller gets `403 Forbidden` (a new error class in the contract, declared on the three endpoints and stated in their descriptions). A leaked key therefore cannot mint further keys or keep itself alive. Consequences: the CLI has no `keys` commands (the first key is made in the web Settings page, and `j-post login` checks it with `GET /v1/me`), and MCP never lists the key endpoints. `e2e/specs/api-keys.spec.ts` checks all three refusals.
 
 ## 8. E2E parity plan
 

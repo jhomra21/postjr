@@ -4,6 +4,7 @@ import {
   Conflict,
   ConnectFailed,
   CurrentWorkspace,
+  Forbidden,
   Invalid,
   NotFound,
   OAuthNetwork,
@@ -72,6 +73,11 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
   ),
 )
 
+/** API keys are managed only by a person signed in (the owner's rule): an API key caller is Forbidden. */
+const sessionOnly = Effect.flatMap(CurrentWorkspace, ({ credential }) =>
+  credential.kind === "session" ? Effect.void : Effect.fail(new Forbidden({ message: "Manage API keys while signed in to J-Post, not with an API key." })),
+)
+
 const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
   h
     .handle("me", () =>
@@ -83,6 +89,7 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
     )
     .handle("listKeys", () =>
       Effect.gen(function* () {
+        yield* sessionOnly
         const { workspaceId } = yield* CurrentWorkspace
         const rows = yield* all<{ id: string; name: string; prefix: string; created_at: number; last_used_at: number | null }>(
           "SELECT id, name, prefix, created_at, last_used_at FROM api_key WHERE workspace_id = ?1 AND revoked_at IS NULL ORDER BY created_at DESC",
@@ -93,6 +100,7 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
     )
     .handle("createKey", ({ payload }) =>
       Effect.gen(function* () {
+        yield* sessionOnly
         const { workspaceId, credential } = yield* CurrentWorkspace
         const key = `${API_KEY_PREFIX}${randomToken(32)}`
         const id = ulid()
@@ -111,6 +119,7 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
     )
     .handle("revokeKey", ({ params }) =>
       Effect.gen(function* () {
+        yield* sessionOnly
         const { workspaceId } = yield* CurrentWorkspace
         const changed = yield* run("UPDATE api_key SET revoked_at = ?3 WHERE id = ?1 AND workspace_id = ?2 AND revoked_at IS NULL", params.id, workspaceId, Date.now())
         if (changed === 0) return yield* notFound("API key")

@@ -6,6 +6,8 @@ import { DeletionStates, PublicationStates } from "./publication.ts"
 // ---------------------------------------------------------------- errors
 
 export class Unauthorized extends Schema.TaggedError<Unauthorized>()("Unauthorized", { message: Schema.String }, { httpApiStatus: 401 }) {}
+/** Signed in, but this kind of credential may not do this (an API key managing API keys). */
+export class Forbidden extends Schema.TaggedError<Forbidden>()("Forbidden", { message: Schema.String }, { httpApiStatus: 403 }) {}
 export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", { message: Schema.String }, { httpApiStatus: 404 }) {}
 export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", { message: Schema.String }, { httpApiStatus: 409 }) {}
 export class Invalid extends Schema.TaggedError<Invalid>()(
@@ -303,18 +305,25 @@ export class System extends HttpApiGroup.make("system").add(
   }).annotateMerge(doc("Instance status", "Whether the instance is up, which sign-in methods and networks it has keys for, whether it can send mail, and whether the test network is on. Needs no sign-in.")),
 ) {}
 
+/** API keys are managed by a person signed in, so a leaked key cannot mint more keys or keep itself alive. */
+const SESSION_ONLY = "Needs a signed-in session: an API key gets 403 Forbidden. Make the first key in the web app's Settings."
+
 export class Account extends HttpApiGroup.make("account")
   .add(HttpApiEndpoint.get("me", "/me", { success: Me }).annotateMerge(doc("Who is calling", "The user behind the session or API key, and their workspace.")))
-  .add(HttpApiEndpoint.get("listKeys", "/api-keys", { success: Schema.Array(ApiKey) }).annotateMerge(doc("List API keys", "The workspace's API keys, without their secrets.")))
+  .add(
+    HttpApiEndpoint.get("listKeys", "/api-keys", { success: Schema.Array(ApiKey), error: Forbidden })
+      .annotateMerge(doc("List API keys", `The workspace's API keys, without their secrets. ${SESSION_ONLY}`)),
+  )
   .add(
     HttpApiEndpoint.post("createKey", "/api-keys", {
       payload: Schema.Struct({ name: Schema.NonEmptyString }),
       success: Schema.Struct({ ...ApiKey.fields, key: Schema.String }),
-    }).annotateMerge(doc("Create an API key", "Answers the secret once, in `key`. Send it as a bearer token to /v1 and /mcp.")),
+      error: Forbidden,
+    }).annotateMerge(doc("Create an API key", `Answers the secret once, in \`key\`. Send it as a bearer token to /v1 and /mcp. ${SESSION_ONLY}`)),
   )
   .add(
-    HttpApiEndpoint.delete("revokeKey", "/api-keys/:id", { params: Id, success: Schema.Void, error: NotFound })
-      .annotateMerge(doc("Revoke an API key", "The key stops working at once.")),
+    HttpApiEndpoint.delete("revokeKey", "/api-keys/:id", { params: Id, success: Schema.Void, error: [NotFound, Forbidden] })
+      .annotateMerge(doc("Revoke an API key", `The key stops working at once. ${SESSION_ONLY}`)),
   )
   .middleware(Authenticated) {}
 

@@ -21,7 +21,11 @@ export const CallerAuthorization = Context.Reference<string | undefined>("@j-pos
 export interface ClientOptions {
   /** The instance's origin, such as https://j-post.example.workers.dev. In the browser, the page's own origin. */
   readonly baseUrl: string
-  /** Sent as a bearer token. Leave it out in the browser, where the session cookie signs requests in. */
+  /**
+   * Sent as a bearer token. Leave it out in the browser, where the session
+   * cookie signs requests in, and in the MCP adapter, which must send only each
+   * request's own token (CallerAuthorization), never a key of its own.
+   */
   readonly apiKey?: string | undefined
   /** Replaces fetch for every call, as the MCP adapter does to reach the API handler in process. */
   readonly fetch?: typeof globalThis.fetch | undefined

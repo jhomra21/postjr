@@ -4,7 +4,9 @@ import { HttpClientError, type HttpClientResponse } from "effect/http"
 /**
  * What a presentation needs from a failed call. `api`: the server answered
  * with an error (its status, tag and message, and Invalid's problems).
- * `network`: the request never got an answer, so it may be sent again.
+ * `network`: no answer came back. The server may still have acted (a dropped
+ * connection, or an in-process handler that failed after writing), so resend
+ * only calls that are idempotent or carry their own `id`.
  * `unexpected`: anything else, such as a body that does not match the contract.
  */
 export type Problem =
@@ -36,7 +38,8 @@ const undeclared = (response: HttpClientResponse.HttpClientResponse) =>
       }
     })()
     const tag = typeof body === "object" && body !== null && "_tag" in body && typeof body._tag === "string" ? body._tag : "HttpError"
-    return { kind: "api", status: response.status, tag, message: body === null ? text || `HTTP ${response.status}` : messageOf(body) }
+    const message = typeof body === "object" && body !== null && "message" in body && typeof body.message === "string" ? body.message : text || `HTTP ${response.status}`
+    return { kind: "api", status: response.status, tag, message }
   })
 
 /** One mapping from a client failure to a Problem, for every presentation. */
@@ -48,7 +51,7 @@ export const toProblem = (error: unknown): Effect.Effect<Problem> => {
   }
   if (HttpClientError.isHttpClientError(error)) {
     const reason = error.reason
-    if (reason._tag === "TransportError") return Effect.succeed({ kind: "network", message: reason.description ?? "The request did not reach the server." })
+    if (reason._tag === "TransportError") return Effect.succeed({ kind: "network", message: reason.description ?? (reason.cause === undefined ? "No answer came back." : messageOf(reason.cause)) })
     // An error status the endpoint does not declare arrives as a decode failure; a 2xx body that does not match stays unexpected.
     if ((reason._tag === "StatusCodeError" || reason._tag === "DecodeError") && reason.response.status >= 400) return undeclared(reason.response)
   }

@@ -9,6 +9,7 @@
  * - a declared error decodes as something else, or loses its status or Invalid's problems
  * - a status the contract does not declare, or a request that never got an answer, is reported as a declared error
  * - an upload loses its raw body or its media headers, or its errors do not decode as the contract declares
+ * - an API key may manage API keys (the owner's rule: only a signed-in session can)
  */
 import { readFileSync } from "node:fs"
 import { Effect } from "effect"
@@ -42,8 +43,11 @@ test("derived calls reach the server as the contract says, with the API key or a
   expect(listed.map((p) => p.postId)).toContain(post.id)
   const me = await Effect.runPromise(client.account.me())
   expect(me.workspaceId).toBeTruthy()
-  // Every call went through the replacement fetch.
-  expect(sent).toEqual(["POST /v1/posts", "GET /v1/publications", "GET /v1/me"])
+  await Effect.runPromise(client.media.upload(new Blob([PNG]), { contentType: "image/png" }))
+  // Every call went through the replacement fetch, the upload included.
+  expect(sent).toEqual(["POST /v1/posts", "GET /v1/publications", "GET /v1/me", "POST /v1/media"])
+  // The client's own key may not manage keys.
+  expect(await problemOf(client.account.listKeys())).toMatchObject({ kind: "api", status: 403, tag: "Forbidden" })
 
   // A per-call Authorization wins over the client's key: a revoked one is refused.
   const other = await newKey(request)
@@ -66,7 +70,8 @@ test("errors keep their status and problems; undeclared statuses and unanswered 
   // A status no endpoint declares keeps its status and the body's text.
   const down = await Effect.runPromise(makeClient({ baseUrl: baseURL, fetch: (async () => new Response("Down for maintenance", { status: 503 })) as unknown as typeof globalThis.fetch }))
   expect(await problemOf(down.system.health())).toEqual({ kind: "api", status: 503, tag: "HttpError", message: "Down for maintenance" })
-  const nowhere = await Effect.runPromise(makeClient({ baseUrl: "http://127.0.0.1:9", apiKey: "jp_x" }))
+  // A request that gets no answer, as fetch reports a refused connection.
+  const nowhere = await Effect.runPromise(makeClient({ baseUrl: baseURL, fetch: (() => Promise.reject(new TypeError("fetch failed"))) as unknown as typeof globalThis.fetch }))
   expect(await problemOf(nowhere.system.health())).toMatchObject({ kind: "network" })
 })
 
@@ -75,6 +80,8 @@ test("an upload sends the raw file and decodes Media, or the contract's errors",
   const media = await Effect.runPromise(client.media.upload(new Blob([PNG]), { contentType: "image/png" }))
   expect(media).toMatchObject({ kind: "image", mime: "image/png", bytes: PNG.byteLength })
   expect(await Effect.runPromise(client.media.get({ params: { id: media.id } }))).toMatchObject({ id: media.id })
-  // A video without its size and length is refused by the handler, as Invalid.
-  expect(await problemOf(client.media.upload(new Uint8Array(1000), { contentType: "video/mp4" }))).toMatchObject({ kind: "api", status: 422, tag: "Invalid" })
+  // With its size and length the upload reaches the file check, so the body and the headers both arrived: these bytes are no video.
+  expect(await problemOf(client.media.upload(new Uint8Array(1000), { contentType: "video/mp4", width: 1080, height: 1920, durationMs: 5000 }))).toEqual({
+    kind: "api", status: 422, tag: "Invalid", message: "The file is not an MP4 or QuickTime video.", problems: undefined,
+  })
 })

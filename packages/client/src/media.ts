@@ -26,7 +26,8 @@ export const upload =
         endpoint: "upload",
         baseUrl,
         httpClient: HttpClient.mapRequest(http, (request) =>
-          HttpClientRequest.setBody(request, HttpBody.raw(body, { contentType: facts.contentType, contentLength: body instanceof Blob ? body.size : body.byteLength })),
+          // fetch works out Content-Length from the body itself.
+          HttpClientRequest.setBody(request, HttpBody.raw(body, { contentType: facts.contentType })),
         ),
       }),
       (call) =>
