@@ -4,7 +4,7 @@ Goal: every J-Post client is a presentation of one server API. Web, CLI, MCP and
 
 This document studies two projects that do this, states where J-Post stands, and plans the change.
 
-Status: steps 1 (baselines) and 2 (contract fixes) done on 2026-11-07; steps 3-9 not started. The plan was written by a research agent, reviewed (9 findings applied), then reviewed against `a9cebe1` (multi-account) with the fixes marked "Review" below. The client factory, the `HttpApi.reflect` description lookup, the endpoint annotation and the CLI flag definitions were compiled against this checkout (Effect 4.1.2) in a scratch file, then removed. The rest of each snippet is a sketch. The size numbers come from real builds.
+Status: steps 1 (baselines), 2 (contract fixes) and 3 (`packages/client`) done on 2026-11-07; steps 4-9 not started. The plan was written by a research agent, reviewed (9 findings applied), then reviewed against `a9cebe1` (multi-account) with the fixes marked "Review" below. The client factory, the `HttpApi.reflect` description lookup, the endpoint annotation and the CLI flag definitions were compiled against this checkout (Effect 4.1.2) in a scratch file, then removed. The rest of each snippet is a sketch. The size numbers come from real builds.
 
 ## 1. How two projects do it
 
@@ -89,7 +89,7 @@ Yes. Read from `node_modules/.bun/effect@4.1.2/node_modules/effect/src/http-api/
 - The transport is whatever `HttpClient` you give it. `FetchHttpClient.layer` uses `globalThis.fetch`. The `FetchHttpClient.Fetch` reference (`http/FetchHttpClient.ts:35`) swaps in any function with fetch's signature. That is how the MCP adapter calls the handler in process.
 - Runtimes: the module uses only `fetch`, `Request`, `Response` and Effect core. It runs in browsers, Bun and Workers. The package exports it as `effect/http-api` (and the transport as `effect/http`). Both are already in `allowedUnstableApis` in both tsconfigs.
 
-Typechecked scratch code (Effect 4.1.2, root `tsc` passed):
+Typechecked scratch code (Effect 4.1.2, root `tsc` passed). Step 3 found it wrong in one place: `FetchHttpClient` reads `Fetch` from the calling fiber each time a request runs (`fiber.getRef(Fetch)`, `http/FetchHttpClient.ts:118`), so providing it once around `make` has no effect on later calls, and the MCP adapter would have sent `http://internal` to the network. `packages/client` provides it around each request with `HttpClient.transformResponse`:
 
 ```ts
 import { Context, Effect } from "effect"
@@ -186,10 +186,10 @@ apps/cli/                         new: Bun CLI over the client
 
 `packages/client` depends on `effect` and `@j-post/domain`. It never imports from `apps/*`. It exports:
 
-- `makeClient({ baseUrl, apiKey?, fetch? })`, as in the typechecked snippet above, over an `Api` composed without `media.upload`, `media.describe` and `media.file` (Review): they take raw bodies the derived client cannot send, so a derived `media.upload()` would only invite a call with no body. Compose the client API without them (or build per-group clients with `HttpApiClient.group`, line 682).
+- `makeClient({ baseUrl, apiKey?, fetch? })`, built from per-group clients (`HttpApiClient.group`) plus `HttpApiClient.endpoint` for `media.get`, so `media.upload`, `media.describe` and `media.file` are not derived (Review): they take or answer raw bodies, and a derived `media.upload()` would only invite a call with no body.
 - `CallerAuthorization`, a `Context.Reference` for per-call credentials (MCP).
-- `uploadMedia(client, blob, facts?)`, the one hand-written call (see risks).
-- `toProblem(error)`, one mapping from client errors to `{ status, message, problems }` for presentations. The status comes from each error class's `httpApiStatus` annotation (Review), as a `_tag`-to-status map built once from the error schemas.
+- `client.media.upload(body, facts)`: builds the contract's own `media.upload` call over an `HttpClient` that attaches the raw body (`HttpBody.raw`) and sends the media headers, so its success and errors still decode as the contract declares (`Media`, `Invalid`, `TooLarge`). Nothing about it is decoded by hand.
+- `toProblem(error)`, one mapping from a failed call to a `Problem`: `api` (status, tag, message, Invalid's problems), `network` (only a `TransportError`: the request got no answer), or `unexpected`. A declared error's status is read from its own class's `httpApiStatus` annotation (`SchemaAST.resolveAt`), since the client decodes declared errors into those classes; `HttpApi.reflect` hands back wrapped schemas, not the classes, so no table is built. A status no endpoint declares arrives as a `DecodeError` with the response, and keeps that status and the body's message.
 
 Nothing in the client knows about posts, channels or schedules. If a client needs a rule (time parsing, validation of TikTok settings), the rule lives in `@j-post/domain` or on the server.
 
@@ -319,7 +319,7 @@ Each step lands alone and keeps `bun run typecheck`, `bun run lint` and `bun run
    - Review: add `at` (ISO 8601 text) to `ScheduleInput` as an optional field of the decoded type, beside the optional `dueAt`, with no schema transform, so typed clients can send either. One shared `dueAtOf(schedule)` in `@j-post/domain` turns it into milliseconds; the server calls it, and the save intent that replay compares is computed from its result. Both are optional, since omitting both means publish now: the handler checks that at most one is present and that `at` parses, and refuses otherwise with `Invalid` (422), as today's checks do (owner's call). This removes the parsing in `mcp.ts:76-83`.
    - Move `MAX_BULK` (`posts.ts:469`) to `@j-post/domain`. The count check stays in the handler and keeps returning `Invalid` (422) with today's message (owner's call: a schema `maxItems` would answer HttpApi's 400 decode error instead). `posts.ts` imports the constant, so the step 5 ban on `./posts.ts` holds.
    - Declare the `x-media-width`, `x-media-height` and `x-media-duration-ms` headers on `upload` so they are part of the contract. The body stays raw (see risks).
-3. **Create `packages/client`.** Files: `packages/client/package.json`, `src/index.ts`, `src/errors.ts`, `src/media.ts`; add to the root workspace (already `packages/*`). Typecheck is covered by the root `tsconfig.json` `include` (`packages/*/src`).
+3. **Create `packages/client`.** Done on 2026-11-07 (`e2e/specs/client.spec.ts`; `e2e/package.json` gains `effect` and `@j-post/client`). Files: `packages/client/package.json`, `src/index.ts`, `src/errors.ts`, `src/media.ts`; add to the root workspace (already `packages/*`). Typecheck is covered by the root `tsconfig.json` `include` (`packages/*/src`).
 4. **Move MCP to the client.** Files: `apps/worker/src/mcp.ts`, `apps/worker/package.json` (add `@j-post/client`), `e2e/specs/agents.spec.ts`. Delete the service imports and the SQL. Add the new tools from the gap table. Update `agents.spec.ts` for the new tool list and the API error bodies. Measure warm and cold CPU against the step 1 baseline and apply the decision rules. Land the REST-vs-MCP parity spec (section 8) in this step. It proves the move changed no behavior.
 5. **Lock it in.** Files: `.oxlintrc.json`. Add a `no-restricted-imports` override for `apps/worker/src/mcp.ts` that bans `./posts.ts`, `./publications.ts`, `./channels.ts`, `./media.ts` and `./db.ts`, with a reason in the comment. A tool can no longer reach a service.
 6. **Move web to the client.** Files: `apps/web/src/api.ts`, `apps/web/package.json` (no new dependency, `effect` is already listed). Run `bun run --cwd apps/web build` and record the real size next to the step 1 baseline. Map errors to `ApiError` as described in section 5.

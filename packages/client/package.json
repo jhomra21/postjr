@@ -1,0 +1,7 @@
+{
+  "name": "@j-post/client",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@j-post/domain": "workspace:*", "effect": "catalog:" }
+}
