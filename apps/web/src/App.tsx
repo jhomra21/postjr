@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web"
 import { useLocation } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js"
+import { CommandPalette } from "./components/CommandPalette.tsx"
 import { Icon } from "./components/Icons.tsx"
 import { FerryMark } from "./components/Marks.tsx"
 import { Sidebar } from "./components/Sidebar.tsx"
@@ -8,20 +9,31 @@ import { useLiveEvents } from "./events.ts"
 import { legalPage } from "./pages/Legal.tsx"
 import { resetLink, SignIn } from "./pages/SignIn.tsx"
 import { useSession } from "./session.ts"
-import { buttonVariants } from "./ui/button.tsx"
+import { createSidebarState, useShortcuts } from "./shell.ts"
+import { Button, buttonVariants } from "./ui/button.tsx"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet.tsx"
 import { Toaster } from "./ui/toast.tsx"
 import { useNarrow } from "./viewport.ts"
 
 /**
  * Mounted only while signed in, so the events socket opens with a session.
- * The sidebar is a column from 768px up; below that it folds into a top bar
- * whose menu button opens it as a Sheet, closed on every navigation.
+ * The sidebar is a column from 768px up, an icon rail when collapsed; below
+ * that it folds into a top bar whose menu button opens it as a Sheet, closed
+ * on every navigation. The command palette opens from Ctrl/Cmd+K, the
+ * sidebar's search row or the top bar's search button.
  */
 const SignedIn = (props: { children?: JSX.Element }) => {
   useLiveEvents()
   const narrow = useNarrow()
   const [open, setOpen] = createSignal(false)
+  const [paletteOpen, setPaletteOpen] = createSignal(false)
+  const [collapsed, toggleSidebar] = createSidebarState()
+  useShortcuts({
+    palette: () => setPaletteOpen(!paletteOpen()),
+    // The phone has no rail to collapse.
+    sidebar: () => narrow() || toggleSidebar(),
+    paletteOpen,
+  })
   const location = useLocation()
   createEffect(
     () => location.pathname,
@@ -30,20 +42,18 @@ const SignedIn = (props: { children?: JSX.Element }) => {
     },
   )
   return (
-    <div class="min-h-screen md:grid md:grid-cols-[240px_minmax(0,1fr)]">
+    <div class={["min-h-screen md:grid", collapsed() ? "md:grid-cols-[3rem_minmax(0,1fr)]" : "md:grid-cols-[16rem_minmax(0,1fr)]"]}>
       <Show
         when={narrow()}
         fallback={
           <div class="sticky top-0 h-screen self-start overflow-y-auto">
-            <Sidebar />
+            <Sidebar collapsed={collapsed()} onToggle={toggleSidebar} onSearch={() => setPaletteOpen(true)} />
           </div>
         }
       >
-        <header class="flex items-center gap-3 px-4 py-3">
-          <FerryMark />
-          <span class="font-display text-[17px] font-semibold">J-Post</span>
+        <header class="flex items-center gap-2 px-4 py-3">
           <Sheet open={open()} onOpenChange={setOpen}>
-            <SheetTrigger class={buttonVariants({ variant: "secondary", size: "icon", class: "ml-auto" })} aria-label="Menu">
+            <SheetTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} aria-label="Menu">
               <Icon name="menu" />
             </SheetTrigger>
             <SheetContent side="left">
@@ -51,11 +61,17 @@ const SignedIn = (props: { children?: JSX.Element }) => {
               <Sidebar onNavigate={() => setOpen(false)} />
             </SheetContent>
           </Sheet>
+          <FerryMark />
+          <span class="font-display text-[17px] font-semibold">J-Post</span>
+          <Button variant="ghost" size="icon" class="ml-auto" aria-label="Search" onClick={() => setPaletteOpen(true)}>
+            <Icon name="search" />
+          </Button>
         </header>
       </Show>
       <main class="flex min-w-0 flex-col">
         <Loading fallback={<p class="p-7 text-sm text-muted-foreground">Loading…</p>}>{props.children}</Loading>
       </main>
+      <CommandPalette open={paletteOpen()} onOpenChange={setPaletteOpen} onToggleSidebar={narrow() ? undefined : toggleSidebar} />
       <Toaster />
     </div>
   )

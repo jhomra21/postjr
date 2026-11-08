@@ -1,0 +1,249 @@
+import type { Network } from "@j-post/domain/networks"
+import { useNavigate } from "@solidjs/router"
+import { createEffect, createMemo, createSignal, createUniqueId, For, Loading, onSettled, Show } from "solid-js"
+import { getChannels, getPosts, useAttentionCount } from "../api.ts"
+import { excerpt, formatDeparture, NETWORK_LABELS, STATE_LABELS, worstState } from "../format.ts"
+import { signOut } from "../session.ts"
+import { MOD } from "../shell.ts"
+import { Dialog, DialogPanel, DialogTitle } from "../ui/dialog.tsx"
+import { Kbd } from "../ui/kbd.tsx"
+import { isDraft } from "./DeletePost.tsx"
+import { Icon, type IconName } from "./Icons.tsx"
+import { AccountMark } from "./Marks.tsx"
+
+const GROUPS = ["Go to", "Posts", "Accounts", "Actions"] as const
+type Group = (typeof GROUPS)[number]
+
+interface Command {
+  readonly id: string
+  readonly group: Group
+  readonly label: string
+  /** Text the query may also match: a post's whole text, an account's network. */
+  readonly extra?: string
+  readonly icon?: IconName
+  readonly network?: Network
+  readonly meta?: string
+  readonly shortcut?: ReadonlyArray<string>
+  readonly run: () => void
+}
+
+/**
+ * 0 when the command does not match. Every word of the query has to match: at
+ * the start of the label (4), at the start of a word in it (3), inside a word
+ * (2), inside `extra` (1), or, for the short labels of pages and actions, as
+ * letters in order ("agd" finds Agenda, 1). A post's text is never matched
+ * that way: scattered letters would match nearly every post.
+ */
+const rank = (command: Command, query: string) => {
+  const label = command.label.toLowerCase()
+  const extra = command.extra?.toLowerCase() ?? ""
+  const scattered = command.group === "Go to" || command.group === "Actions"
+  let total = 1
+  for (const word of query.toLowerCase().split(/\s+/).filter(Boolean)) {
+    const at = label.indexOf(word)
+    if (at === 0) total += 4
+    else if (at > 0) total += label[at - 1] === " " ? 3 : 2
+    else if ((scattered && inOrder(label, word)) || extra.includes(word)) total += 1
+    else return 0
+  }
+  return total
+}
+
+const inOrder = (text: string, word: string) => {
+  let next = 0
+  for (const letter of text) if (letter === word[next] && ++next === word.length) return true
+  return false
+}
+
+const postMeta = (post: { readonly publications: ReadonlyArray<{ readonly state: string; readonly dueAt: number }> }, draft: boolean) => {
+  if (draft) return "Draft"
+  const due = post.publications.filter((p) => p.state === "scheduled").map((p) => p.dueAt)
+  return due.length > 0 ? formatDeparture(Math.min(...due), new Date()) : undefined
+}
+
+const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) => {
+  const navigate = useNavigate()
+  const posts = createMemo(() => getPosts())
+  const channels = createMemo(() => getChannels())
+  const attention = useAttentionCount()
+  const id = createUniqueId()
+  const [query, setQuery] = createSignal("")
+  const [active, setActive] = createSignal(0)
+  let input!: HTMLInputElement
+  let list!: HTMLDivElement
+
+  const commands = createMemo((): ReadonlyArray<Command> => {
+    const go = (path: string) => () => navigate(path)
+    const recent = posts()
+      .filter((p) => p.deleteRequestedAt === null)
+      .toSorted((a, b) => b.updatedAt - a.updatedAt)
+    return [
+      { id: "calendar", group: "Go to", label: "Calendar", icon: "calendar", run: go("/calendar") },
+      {
+        id: "agenda",
+        group: "Go to",
+        label: "Agenda",
+        icon: "agenda",
+        meta: attention() > 0 ? `${attention()} ${attention() === 1 ? "needs" : "need"} attention` : undefined,
+        run: go("/agenda"),
+      },
+      { id: "new-post", group: "Go to", label: "New post", icon: "compose", run: go("/compose") },
+      { id: "history", group: "Go to", label: "History", icon: "history", run: go("/history") },
+      { id: "accounts", group: "Go to", label: "Accounts", icon: "accounts", run: go("/accounts") },
+      { id: "settings", group: "Go to", label: "Settings", icon: "settings", run: go("/settings") },
+      ...recent.map((post): Command => {
+        const draft = isDraft(post)
+        return {
+          id: `post-${post.id}`,
+          group: "Posts",
+          label: excerpt(post.body),
+          extra: post.body,
+          icon: draft ? "compose" : "clock",
+          meta: postMeta(post, draft) ?? STATE_LABELS[worstState(post.publications)],
+          run: go(`/posts/${post.id}`),
+        }
+      }),
+      ...channels().map((channel): Command => ({
+        id: `account-${channel.id}`,
+        group: "Accounts",
+        label: channel.status === "needs_reconnect" ? `Reconnect ${channel.handle}` : channel.handle,
+        extra: NETWORK_LABELS[channel.network],
+        network: channel.network,
+        meta: channel.status === "needs_reconnect" ? "needs reconnecting" : undefined,
+        run: go("/accounts"),
+      })),
+      ...(props.onToggleSidebar ? [{ id: "sidebar", group: "Actions", label: "Toggle sidebar", icon: "panel", shortcut: [MOD, "B"], run: props.onToggleSidebar } satisfies Command] : []),
+      { id: "sign-out", group: "Actions", label: "Sign out", icon: "signOut", run: () => void signOut() },
+    ]
+  })
+
+  /** Matches in group order, best first, each with its position in the whole list for arrow keys. */
+  const groups = createMemo(() => {
+    const words = query().trim()
+    const ranked = commands().flatMap((command) => {
+      const score = rank(command, words)
+      return score > 0 ? [{ command, score }] : []
+    })
+    let index = 0
+    return GROUPS.flatMap((name) => {
+      const items = ranked
+        .filter((r) => r.command.group === name)
+        .toSorted((a, b) => b.score - a.score)
+        .slice(0, name === "Posts" ? (words ? 8 : 5) : undefined)
+        .map((r) => ({ command: r.command, index: index++ }))
+      return items.length > 0 ? [{ name, items }] : []
+    })
+  })
+  const flat = createMemo(() => groups().flatMap((g) => g.items))
+  const current = () => Math.min(active(), Math.max(0, flat().length - 1))
+  const optionId = (index: number) => `${id}-option-${index}`
+
+  createEffect(current, (index) => {
+    if (index === 0) list.scrollTop = 0
+    else document.getElementById(optionId(index))?.scrollIntoView({ block: "nearest" })
+  })
+  onSettled(() => input.focus())
+
+  const run = (command: Command) => {
+    props.onClose()
+    command.run()
+  }
+  const onKeyDown = (event: KeyboardEvent) => {
+    const count = flat().length
+    if ((event.key === "ArrowDown" || event.key === "ArrowUp") && count > 0) {
+      event.preventDefault()
+      setActive((current() + (event.key === "ArrowDown" ? 1 : -1) + count) % count)
+    } else if (event.key === "Enter" && !event.isComposing) {
+      const hit = flat()[current()]
+      if (!hit) return
+      event.preventDefault()
+      run(hit.command)
+    }
+  }
+
+  return (
+    <>
+      <div class="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-4 text-muted-foreground">
+        <Icon name="search" />
+        <input
+          ref={(node) => (input = node)}
+          class="min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+          type="text"
+          role="combobox"
+          aria-label="Search commands, posts and accounts"
+          aria-expanded="true"
+          aria-controls={`${id}-list`}
+          aria-activedescendant={flat().length > 0 ? optionId(current()) : undefined}
+          aria-autocomplete="list"
+          autocomplete="off"
+          spellcheck={false}
+          placeholder="Type a command or search posts and accounts…"
+          value={query()}
+          onInput={(e) => {
+            setQuery(e.currentTarget.value)
+            setActive(0)
+          }}
+          onKeyDown={onKeyDown}
+        />
+      </div>
+      <div ref={(node) => (list = node)} id={`${id}-list`} role="listbox" aria-label="Results" class="min-h-0 flex-1 overflow-y-auto p-1.5">
+        <For each={groups()}>
+          {(group) => (
+            <div role="group" aria-labelledby={`${id}-group-${group.name}`}>
+              <div id={`${id}-group-${group.name}`} role="presentation" class="px-2.5 pt-2 pb-1 text-[11px] text-muted-foreground">{group.name}</div>
+              <For each={group.items}>
+                {({ command, index }) => (
+                  <div
+                    id={optionId(index)}
+                    role="option"
+                    aria-selected={current() === index ? "true" : "false"}
+                    class="flex h-8 cursor-default items-center gap-2.5 rounded-lg px-2.5 text-[13px] aria-selected:bg-accent"
+                    onPointerMove={() => setActive(index)}
+                    onClick={() => run(command)}
+                  >
+                    {command.network ? <AccountMark network={command.network} size={18} /> : command.icon && <Icon name={command.icon} class="text-muted-foreground" />}
+                    <span class="min-w-0 truncate">{command.label}</span>
+                    <span class="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                      {command.meta}
+                      <For each={command.shortcut}>{(key) => <Kbd>{key}</Kbd>}</For>
+                    </span>
+                  </div>
+                )}
+              </For>
+            </div>
+          )}
+        </For>
+        <Show when={flat().length === 0}>
+          <p class="px-3 py-6 text-center text-sm text-muted-foreground" role="status">No matches</p>
+        </Show>
+      </div>
+      <footer class="flex shrink-0 gap-3.5 border-t border-border px-3.5 py-2 text-[11px] text-muted-foreground max-md:hidden">
+        <span class="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> move</span>
+        <span class="flex items-center gap-1"><Kbd>↵</Kbd> open</span>
+        <span class="flex items-center gap-1"><Kbd>esc</Kbd> close</span>
+      </footer>
+    </>
+  )
+}
+
+/**
+ * Ctrl/Cmd+K: go to a page, jump to a post or draft by its text, open an
+ * account, or run an action. The dialog is the platform's <dialog>, so focus
+ * is trapped, Escape closes it and focus returns to what opened it. It opens
+ * and closes without animation: it is a keyboard action.
+ */
+export const CommandPalette = (props: { open: boolean; onOpenChange: (open: boolean) => void; onToggleSidebar?: () => void }) => (
+  <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+    <DialogPanel
+      data-slot="command"
+      class="mx-auto mt-[12vh] mb-auto max-h-[min(34rem,calc(100dvh-12vh-1rem))] w-[min(600px,calc(100vw-1rem))] flex-col overflow-hidden rounded-2xl border border-border bg-popover p-0 text-popover-foreground shadow-[0_24px_70px_rgba(31,42,55,.28)] open:flex backdrop:bg-foreground/30"
+    >
+      <DialogTitle class="sr-only">Command palette</DialogTitle>
+      <Show when={props.open}>
+        <Loading fallback={<p class="p-6 text-center text-sm text-muted-foreground">Loading…</p>}>
+          <Palette onClose={() => props.onOpenChange(false)} onToggleSidebar={props.onToggleSidebar} />
+        </Loading>
+      </Show>
+    </DialogPanel>
+  </Dialog>
+)

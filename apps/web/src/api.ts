@@ -2,6 +2,7 @@ import { type Client, makeClient, toProblem } from "@j-post/client"
 import type { ApiKey, Channel, CreateGroupInput, CreatePostInput, DeleteFromNetworksInput, Group, Health as HealthSchema, Me, Media, OAuthNetwork, Post, Publication, UpdateGroupInput, UpdatePostInput } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
 import { Effect } from "effect"
+import { createMemo } from "solid-js"
 import { FetchHttpClient } from "effect/http"
 
 export class ApiError extends Error {
@@ -66,6 +67,12 @@ export const getPublications = query(
   (states: string): Promise<ReadonlyArray<Publication>> => run((c) => c.publications.list({ query: { state: states, limit: 200 } })),
   "publications",
 )
+/** Copies that did not go out or need a look: what the Agenda lists under "Needs attention". Call inside a component, under a Loading boundary. */
+export const useAttentionCount = () => {
+  const failed = createMemo(() => getPublications("failed"))
+  const unconfirmed = createMemo(() => getPublications("unconfirmed"))
+  return () => failed().length + unconfirmed().length
+}
 const CALENDAR_STATES = "scheduled,claimed,publishing,processing,published,failed,unconfirmed"
 const PAGE = 500
 /**

@@ -12,7 +12,7 @@
  * - resetting an account someone else signed up with your address leaves them a passkey or API key to get back in
  * - a reset link opened in a browser signed in to some account shows nothing
  */
-import { expect, test, type APIRequestContext, FAKE } from "../support.ts"
+import { expect, openAccountMenu, test, type APIRequestContext, FAKE } from "../support.ts"
 import { OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
 
 
@@ -74,6 +74,7 @@ test("a forgotten password is reset from an emailed link, once, and signs out ev
 
   // The link is spent.
   await page.goto("/")
+  await openAccountMenu(page)
   await page.getByRole("button", { name: "Sign out" }).click()
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible()
   await page.goto(link.pathname + link.search)

@@ -1,13 +1,18 @@
 import type { Channel, Publication } from "@j-post/domain/api"
 import type { Network } from "@j-post/domain/networks"
-import { createMemo, For, Loading, Show } from "solid-js"
-import { getChannels, getHealth, getMe, getPublications } from "../api.ts"
+import type { JSX } from "@solidjs/web"
+import { type Accessor, createContext, createMemo, For, Loading, omit, Show, useContext } from "solid-js"
+import { getChannels, getHealth, getMe, getPublications, useAttentionCount } from "../api.ts"
 import { excerpt, formatDeparture, NETWORK_LABELS } from "../format.ts"
-import { authClient } from "../session.ts"
+import { signOut } from "../session.ts"
+import { MOD } from "../shell.ts"
 import { Icon, type IconName } from "./Icons.tsx"
 import { AccountMark, FerryMark } from "./Marks.tsx"
 import { buttonVariants } from "../ui/button.tsx"
+import { Kbd } from "../ui/kbd.tsx"
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
+import { Tooltip, TooltipContent, TooltipLink, TooltipTrigger } from "../ui/tooltip.tsx"
 
 const NAV: ReadonlyArray<readonly [href: string, label: string, icon: IconName]> = [
   ["/calendar", "Calendar", "calendar"],
@@ -17,16 +22,6 @@ const NAV: ReadonlyArray<readonly [href: string, label: string, icon: IconName]>
   ["/settings", "Settings", "settings"],
 ]
 
-/**
- * Reloads after signing out. A session request still in flight from sign-in
- * can otherwise land after sign-out and restore the old session in the
- * client; the reload also closes the events socket and drops cached data.
- */
-const signOut = async () => {
-  await authClient.signOut()
-  window.location.assign("/")
-}
-
 /** Networks this instance can connect, in the order the Accounts page offers them. */
 const offered = (health: { networks: Record<"threads" | "instagram" | "tiktok" | "x", boolean>; testNetwork: boolean }): ReadonlyArray<Network> => [
   "bluesky",
@@ -35,7 +30,39 @@ const offered = (health: { networks: Record<"threads" | "instagram" | "tiktok" |
   ...(health.testNetwork ? (["fake"] as const) : []),
 ]
 
-const row = "flex h-[34px] items-center gap-2.5 rounded-full px-2.5 text-[13px] text-foreground hover:bg-accent/60"
+/** Whether the sidebar is drawn as the icon rail. The rail hides text with `group-data-[state=collapsed]/sidebar`, but keeps it for screen readers where a name is needed. */
+const CollapsedContext = createContext<Accessor<boolean>>(() => false)
+
+const row = "relative flex h-[34px] items-center gap-2.5 rounded-full px-2.5 text-[13px] text-foreground hover:bg-accent/60 group-data-[state=collapsed]/sidebar:mx-auto group-data-[state=collapsed]/sidebar:size-9 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0"
+const text = "min-w-0 flex-1 truncate group-data-[state=collapsed]/sidebar:sr-only"
+const railOnly = "group-data-[state=collapsed]/sidebar:hidden"
+
+/** A link that names itself in a tooltip to its right while the sidebar is the icon rail. */
+const RailLink = (props: JSX.AnchorHTMLAttributes<HTMLAnchorElement> & { tip: JSX.Element }) => {
+  const collapsed = useContext(CollapsedContext)
+  return (
+    <Tooltip>
+      <TooltipLink {...omit(props, "tip")} />
+      <Show when={collapsed()}>
+        <TooltipContent side="right">{props.tip}</TooltipContent>
+      </Show>
+    </Tooltip>
+  )
+}
+
+const AgendaBadge = () => {
+  const attention = useAttentionCount()
+  return (
+    <Show when={attention() > 0}>
+      <span class={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rust-soft px-[5px] text-[11px] font-semibold text-rust-ink ${railOnly}`}>{attention()}</span>
+    </Show>
+  )
+}
+
+const AgendaTip = () => {
+  const attention = useAttentionCount()
+  return <Show when={attention() > 0}> · {attention()} {attention() === 1 ? "needs" : "need"} attention</Show>
+}
 
 const Accounts = () => {
   const channels = createMemo(() => getChannels())
@@ -43,26 +70,26 @@ const Accounts = () => {
   const connected = () => new Set(channels().map((c) => c.network))
   const missing = () => offered(health()).filter((n) => !connected().has(n))
   return (
-    <div class="mt-5">
-      <div class="px-2.5 pb-1.5 text-xs text-muted-foreground">Accounts</div>
+    <div class="mt-5 group-data-[state=collapsed]/sidebar:mt-3">
+      <div class={`px-2.5 pb-1.5 text-xs text-muted-foreground ${railOnly}`}>Accounts</div>
       <For each={channels()}>
         {(c) => (
-          <a class={row} href="/accounts" data-testid="sidebar-account" data-status={c.status}>
+          <RailLink class={row} href="/accounts" tip={c.handle} data-testid="sidebar-account" data-status={c.status}>
             <AccountMark network={c.network} />
-            <span class="min-w-0 flex-1 truncate">{c.handle}</span>
+            <span class={text}>{c.handle}</span>
             <Show when={c.status === "needs_reconnect"}>
-              <i class="h-[7px] w-[7px] shrink-0 rounded-full bg-ochre" title="Needs reconnecting" />
+              <i class="h-[7px] w-[7px] shrink-0 rounded-full bg-ochre group-data-[state=collapsed]/sidebar:absolute group-data-[state=collapsed]/sidebar:top-1.5 group-data-[state=collapsed]/sidebar:right-1.5" title="Needs reconnecting" />
             </Show>
-          </a>
+          </RailLink>
         )}
       </For>
       <For each={missing()}>
         {(network) => (
-          <a class={`${row} text-muted-foreground`} href="/accounts">
+          <RailLink class={`${row} text-muted-foreground`} href="/accounts" tip={`Connect ${NETWORK_LABELS[network]}`}>
             <AccountMark network={network} off />
-            <span class="min-w-0 flex-1 truncate">{NETWORK_LABELS[network]}</span>
-            <span class="text-xs">Connect</span>
-          </a>
+            <span class={text}>{NETWORK_LABELS[network]}</span>
+            <span class={`text-xs ${railOnly}`}>Connect</span>
+          </RailLink>
         )}
       </For>
     </div>
@@ -81,9 +108,9 @@ const Departures = () => {
   const atRisk = (channel: Channel) => scheduled().filter((p) => p.channelId === channel.id).length
   return (
     <>
-      <div class="mt-auto flex items-center gap-2.5 rounded-card bg-card p-3 text-xs leading-[1.45]" data-testid="next-departure">
+      <div class="mt-auto flex items-center gap-2.5 rounded-card bg-card p-3 text-xs leading-[1.45] group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:p-1.5" data-testid="next-departure">
         <FerryMark size={30} />
-        <div class="min-w-0">
+        <div class={`min-w-0 ${railOnly}`}>
           <span class="text-muted-foreground">Next departure</span>
           <br />
           <Show when={next()} fallback={<span>Nothing scheduled</span>}>
@@ -92,7 +119,7 @@ const Departures = () => {
         </div>
       </div>
       <Show when={broken().length > 0}>
-        <div class="mt-3 rounded-card border border-notice-line bg-notice px-3 py-2.5 text-xs leading-[1.45] text-notice-ink" role="status" data-testid="reconnect-notice">
+        <div class={`mt-3 rounded-card border border-notice-line bg-notice px-3 py-2.5 text-xs leading-[1.45] text-notice-ink ${railOnly}`} role="status" data-testid="reconnect-notice">
           <For each={broken()}>
             {(c, i) => (
               <>
@@ -114,49 +141,149 @@ const Departures = () => {
 
 const Workspace = () => {
   const me = createMemo(() => getMe())
-  return <div class="truncate px-2 pb-3 text-xs text-muted-foreground">{me().name} · personal workspace</div>
+  return <div class="mt-1 truncate text-[11px] leading-none text-muted-foreground">{me().name} · personal</div>
 }
 
 const User = () => {
   const me = createMemo(() => getMe())
   return (
-    <div class="mt-3 flex items-center gap-2.5 px-2 py-1.5 text-xs text-muted-foreground">
-      <span class="inline-flex h-[22px] w-[22px] items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-foreground">{me().name.slice(0, 1).toUpperCase()}</span>
-      <span class="min-w-0 truncate">{me().name}</span>
-      <span>·</span>
-      <button class="hover:text-foreground" type="button" onClick={signOut}>Sign out</button>
-    </div>
+    <Popover>
+      <PopoverTrigger
+        class={`mt-3 flex h-10 w-full items-center gap-2.5 rounded-full px-1.5 text-left text-[13px] hover:bg-accent/60 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0`}
+        aria-label="Account menu"
+      >
+        <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-foreground">{me().name.slice(0, 1).toUpperCase()}</span>
+        <span class={`min-w-0 flex-1 leading-tight ${railOnly}`}>
+          <span class="block truncate">{me().name}</span>
+          <span class="block truncate text-[11px] text-muted-foreground">{me().email}</span>
+        </span>
+        <Icon name="chevron" class={`text-muted-foreground ${railOnly}`} />
+      </PopoverTrigger>
+      <PopoverContent class="w-56" aria-label="Account">
+        <div class="truncate px-2.5 pt-1.5 pb-1 text-xs text-muted-foreground">{me().email}</div>
+        <button class="flex h-8 w-full items-center rounded-lg px-2.5 text-sm hover:bg-accent" type="button" onClick={signOut}>Sign out</button>
+      </PopoverContent>
+    </Popover>
   )
 }
 
-/** The left column: mark, New post, the five destinations, accounts, the next departure and the reconnect warning. */
-export const Sidebar = (props: { onNavigate?: () => void }) => (
-  <aside class="flex min-h-full flex-col px-3.5 py-[18px] [&>*]:shrink-0" onClick={(e) => e.target instanceof HTMLAnchorElement && props.onNavigate?.()}>
-    <div class="flex items-center gap-2.5 px-2 py-1">
-      <FerryMark />
-      <span class="font-display text-[17px] font-semibold">J-Post</span>
-    </div>
-    <Loading fallback={<div class="px-2 pb-3"><Skeleton class="h-3 w-36" /></div>}>
-      <Workspace />
-    </Loading>
-    <a class={buttonVariants({ class: "mx-1 mb-3.5" })} href="/compose">
-      <Icon name="compose" />
-      New post
-    </a>
-    <nav class="flex flex-col gap-px">
-      <For each={NAV}>
-        {([href, label, icon]) => (
-          <a class="flex h-[34px] items-center gap-2.5 rounded-full px-2.5 text-sm text-[#3d4756] hover:bg-accent/60" href={href}>
-            <Icon name={icon} class="text-muted-foreground" />
-            <span>{label}</span>
-          </a>
-        )}
-      </For>
-    </nav>
-    <Loading>
-      <Accounts />
-      <Departures />
-      <User />
-    </Loading>
-  </aside>
-)
+export interface SidebarProps {
+  /** Draw the icon rail instead of the full column. */
+  readonly collapsed?: boolean
+  /** Shows the collapse button; the phone's Sheet has none. */
+  readonly onToggle?: () => void
+  /** Shows the search row that opens the command palette; the phone's top bar has its own button. */
+  readonly onSearch?: () => void
+  readonly onNavigate?: () => void
+}
+
+/** The left column: mark, New post, search, the five destinations, accounts, the next departure, the reconnect warning and the account menu. */
+export const Sidebar = (props: SidebarProps) => {
+  const collapsed = () => props.collapsed ?? false
+  return (
+    <CollapsedContext value={collapsed}>
+      <aside
+        class="group/sidebar flex min-h-full flex-col px-3.5 py-[18px] data-[state=collapsed]:px-1.5 [&>*]:shrink-0"
+        data-state={collapsed() ? "collapsed" : "expanded"}
+        onClick={(e) => e.target instanceof HTMLAnchorElement && props.onNavigate?.()}
+      >
+        <div class="flex items-center gap-2.5 px-2 pb-2.5 group-data-[state=collapsed]/sidebar:flex-col group-data-[state=collapsed]/sidebar:px-0">
+          <FerryMark />
+          <div class={`min-w-0 ${railOnly}`}>
+            <div class="font-display text-[17px] leading-none font-semibold">J-Post</div>
+            <Loading fallback={<Skeleton class="mt-1 h-[11px] w-28" />}>
+              <Workspace />
+            </Loading>
+          </div>
+          <Show when={props.onToggle}>
+            {(toggle) => (
+              <Tooltip>
+                <TooltipTrigger
+                  class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "ml-auto group-data-[state=collapsed]/sidebar:ml-0" })}
+                  type="button"
+                  aria-label="Toggle sidebar"
+                  aria-expanded={collapsed() ? "false" : "true"}
+                  aria-keyshortcuts={`${MOD === "⌘" ? "Meta" : "Control"}+B`}
+                  onClick={toggle()}
+                >
+                  <Icon name="panel" />
+                </TooltipTrigger>
+                <TooltipContent side="right">
+                  Toggle sidebar <Kbd class="ml-1.5 border-transparent bg-white/15 text-white">{MOD}</Kbd> <Kbd class="border-transparent bg-white/15 text-white">B</Kbd>
+                </TooltipContent>
+              </Tooltip>
+            )}
+          </Show>
+        </div>
+        <RailLink
+          class={buttonVariants({ class: "mx-1 mb-2 group-data-[state=collapsed]/sidebar:mx-auto group-data-[state=collapsed]/sidebar:size-9 group-data-[state=collapsed]/sidebar:px-0" })}
+          href="/compose"
+          tip="New post"
+        >
+          <Icon name="compose" />
+          <span class="group-data-[state=collapsed]/sidebar:sr-only">New post</span>
+        </RailLink>
+        <Show when={props.onSearch}>
+          {(search) => (
+            <Tooltip>
+              <TooltipTrigger
+                class={`${row} mb-1.5 w-full text-left text-sm text-muted-foreground`}
+                type="button"
+                aria-label="Search"
+                aria-keyshortcuts={`${MOD === "⌘" ? "Meta" : "Control"}+K`}
+                onClick={search()}
+              >
+                <Icon name="search" />
+                <span class={text} aria-hidden="true">Search</span>
+                <span class={`flex gap-0.5 ${railOnly}`} aria-hidden="true">
+                  <Kbd>{MOD}</Kbd>
+                  <Kbd>K</Kbd>
+                </span>
+              </TooltipTrigger>
+              <Show when={collapsed()}>
+                <TooltipContent side="right">
+                  Search <Kbd class="ml-1.5 border-transparent bg-white/15 text-white">{MOD}</Kbd> <Kbd class="border-transparent bg-white/15 text-white">K</Kbd>
+                </TooltipContent>
+              </Show>
+            </Tooltip>
+          )}
+        </Show>
+        <nav class="flex flex-col gap-px">
+          <For each={NAV}>
+            {([href, label, icon]) => (
+              <RailLink
+                class="relative flex h-[34px] items-center gap-2.5 rounded-full px-2.5 text-sm text-[#3d4756] hover:bg-accent/60 group-data-[state=collapsed]/sidebar:mx-auto group-data-[state=collapsed]/sidebar:size-9 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0"
+                href={href}
+                tip={
+                  href === "/agenda" ? (
+                    <>
+                      {label}
+                      <Loading>
+                        <AgendaTip />
+                      </Loading>
+                    </>
+                  ) : (
+                    label
+                  )
+                }
+              >
+                <Icon name={icon} class="text-muted-foreground" />
+                <span class={text}>{label}</span>
+                {href === "/agenda" && (
+                  <Loading>
+                    <AgendaBadge />
+                  </Loading>
+                )}
+              </RailLink>
+            )}
+          </For>
+        </nav>
+        <Loading>
+          <Accounts />
+          <Departures />
+          <User />
+        </Loading>
+      </aside>
+    </CollapsedContext>
+  )
+}

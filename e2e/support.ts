@@ -227,5 +227,8 @@ export const scheduleAt = async (page: Page, at: string) => {
   await page.keyboard.press("Escape")
 }
 
+/** Opens the sidebar's account menu, which holds Sign out. */
+export const openAccountMenu = (page: Page) => page.getByRole("button", { name: "Account menu" }).click()
+
 /** A post id chosen by the client, as J-Post's create endpoints accept: 26 ULID characters. */
 export const clientId = () => `01${crypto.randomUUID().replaceAll("-", "").slice(0, 24).toUpperCase()}`

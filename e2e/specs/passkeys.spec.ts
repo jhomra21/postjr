@@ -6,7 +6,7 @@
  * - deletion does not persist, or a deleted credential can still sign in
  * - a stolen session older than 10 minutes registers its own passkey, and with it a fresh sign-in at will
  */
-import { expect, test, stateDir } from "../support.ts"
+import { expect, openAccountMenu, test, stateDir } from "../support.ts"
 import { execFileSync } from "node:child_process"
 import { OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
 
@@ -54,6 +54,7 @@ test("a passkey can be added, used to sign in, and deleted", async ({ browser, p
     } finally {
       await anonymous.dispose()
     }
+    await openAccountMenu(page)
     await Promise.all([
       page.waitForURL(`${baseURL}/`, { waitUntil: "load" }),
       page.getByRole("button", { name: "Sign out" }).click(),
@@ -67,6 +68,7 @@ test("a passkey can be added, used to sign in, and deleted", async ({ browser, p
     await page.reload()
     await expect(section.getByText("No passkeys yet.")).toBeVisible()
     await page.screenshot({ path: test.info().outputPath("passkey-deleted.png") })
+    await openAccountMenu(page)
     await Promise.all([
       page.waitForURL(`${baseURL}/`, { waitUntil: "load" }),
       page.getByRole("button", { name: "Sign out" }).click(),

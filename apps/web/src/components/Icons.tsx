@@ -13,6 +13,10 @@ const PATHS = {
   clock: () => <><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3.2l2.2 1.3" /></>,
   paperclip: () => <path d="M13 7.5 8 12.5a3 3 0 0 1-4.2-4.2l5.2-5.2a2 2 0 0 1 2.8 2.8L6.7 11a1 1 0 0 1-1.4-1.4L10 5" />,
   chevron: () => <path d="M4 6.5l4 4 4-4" />,
+  accounts: () => <><circle cx="8" cy="5.5" r="2.5" /><path d="M3 13.5c0-2.5 2.2-4 5-4s5 1.5 5 4" /></>,
+  signOut: () => <><path d="M6 3H3.5v10H6" /><path d="M6.5 8h7M11 5.5 13.5 8 11 10.5" /></>,
+  panel: () => <><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M6 3v10" /></>,
+  search: () => <><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></>,
 } satisfies Record<string, () => JSX.Element>
 
 export type IconName = keyof typeof PATHS

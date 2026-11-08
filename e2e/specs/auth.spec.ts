@@ -5,7 +5,7 @@
  * - a wrong derived password authenticates, or D1 holds raw passwords or derived keys
  * - the privacy, terms and data-deletion pages the networks' developer apps link to need a sign-in
  */
-import { expect, test, stateDir } from "../support.ts"
+import { expect, openAccountMenu, test, stateDir } from "../support.ts"
 import { execFileSync } from "node:child_process"
 import { OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
 
@@ -28,6 +28,7 @@ test("signing out shows the sign-in screen and signing in returns to the app", a
   await page.getByLabel("Password").fill(OWNER.password)
   await page.getByRole("button", { name: "Sign in", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
+  await openAccountMenu(page)
   await page.getByRole("button", { name: "Sign out" }).click()
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("password-sign-out.png") })

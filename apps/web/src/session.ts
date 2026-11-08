@@ -4,6 +4,16 @@ import { createSignal, onCleanup } from "solid-js"
 
 export const authClient = createAuthClient({ plugins: [passkeyClient()] })
 
+/**
+ * Reloads after signing out. A session request still in flight from sign-in
+ * can otherwise land after sign-out and restore the old session in the
+ * client; the reload also closes the events socket and drops cached data.
+ */
+export const signOut = async () => {
+  await authClient.signOut()
+  window.location.assign("/")
+}
+
 type SessionState = ReturnType<typeof authClient.useSession.get>
 
 /**
