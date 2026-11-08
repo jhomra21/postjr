@@ -568,8 +568,10 @@ const Composer = (props: {
         <div
           class={[
             "rounded-2xl border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring",
-            dragging() ? "border-ring ring-2 ring-ring/20" : "border-border",
+            dragging() || dropping() === "post" ? "border-ring ring-2 ring-ring/20" : "border-border",
           ]}
+          data-drop="post"
+          data-over={dropping() === "post" ? "true" : "false"}
           onDragOver={(e) => hasFiles(e) && e.preventDefault()}
           onDragEnter={(e) => hasFiles(e) && setDragging(true)}
           onDragLeave={(e) => e.currentTarget.contains(e.relatedTarget as Node | null) || setDragging(false)}
@@ -654,12 +656,8 @@ const Composer = (props: {
             disabled={full()}
             onChange={(e) => void pickInput(e.currentTarget)}
           />
-          <ul
-            class={`mx-2 flex flex-wrap items-center gap-2 rounded-lg px-2 pb-3 pt-1 ${dropping() === "post" ? "bg-sea-soft ring-2 ring-ring/40" : ""}`}
-            data-drop="post"
-            data-over={dropping() === "post" ? "true" : "false"}
-            aria-label="Media in the post"
-          >
+          <Show when={draft.media.length > 0}>
+          <ul class="mx-2 flex flex-wrap items-center gap-2 px-2 pb-3 pt-1" aria-label="Media in the post">
             <For each={draft.media}>
               {(item, index) => (
                 <Thumbnail
@@ -677,18 +675,8 @@ const Composer = (props: {
                 />
               )}
             </For>
-            <li>
-              <button
-                class="inline-flex size-16 items-center justify-center rounded-field border border-dashed border-input text-muted-foreground hover:bg-accent/60 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-                type="button"
-                aria-label="Add media"
-                disabled={full()}
-                onClick={() => fileInput.click()}
-              >
-                <Icon name="plus" />
-              </button>
-            </li>
           </ul>
+          </Show>
           <Show when={draft.media[altIndex()]}>
             {(item) => (
               <div class="mx-4 mb-3 flex gap-2 rounded-field bg-background p-2">
