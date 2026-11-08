@@ -13,7 +13,6 @@ const NAV: ReadonlyArray<readonly [href: string, label: string, icon: IconName]>
   ["/calendar", "Calendar", "calendar"],
   ["/agenda", "Agenda", "agenda"],
   ["/canvas", "Canvas", "canvas"],
-  ["/compose", "Compose", "compose"],
   ["/history", "History", "history"],
   ["/settings", "Settings", "settings"],
 ]
@@ -130,7 +129,7 @@ const User = () => {
   )
 }
 
-/** The left column: mark, New post, the six destinations, accounts, the next departure and the reconnect warning. */
+/** The left column: mark, New post, the five destinations, accounts, the next departure and the reconnect warning. */
 export const Sidebar = (props: { onNavigate?: () => void }) => (
   <aside class="flex min-h-full flex-col px-3.5 py-[18px] [&>*]:shrink-0" onClick={(e) => e.target instanceof HTMLAnchorElement && props.onNavigate?.()}>
     <div class="flex items-center gap-2.5 px-2 py-1">
