@@ -226,6 +226,14 @@ About nine working days before phase 7.
 - **CPU on the Worker.** The new work rides existing queries. The one thing to watch is `mutationKey` hashing a longer JSON; 2 KB is nothing. Read `$workers.cpuTimeMs` for `PATCH /v1/posts/:id` after the deploy as the one-API doc did.
 - **The copy tabs and the previews must not drift.** Both read the same store path and the same `rulesFor`; a shared `copyOf(draft, channel)` helper in `draft.ts` is the one place that resolves override-or-shared.
 
+## Owner decisions (Nov 8)
+
+- **Canvas items in the post stay on the canvas** with a tick that marks them as in the post. Dragging into the composer adds the asset to `media` and keeps the canvas item; removing it from the post clears the tick. No "Back to canvas".
+- **Every account has its own copy from the start.** Each selected account's copy exists the moment it is selected, seeded from the composer text, so the first keystroke in a preview edits that copy with no extra work. Typing in the composer updates every copy not yet edited in its preview; editing a preview makes that copy the account's own. No "Customize this copy" button.
+- **Orphan media cleanup:** a weekly cron deletes `media_asset` rows and R2 objects older than 7 days that no `post.media_json`, `post.canvas_json` or publication snapshot names.
+- **Order:** round-2 shell and command palette first, then this plan.
+- Defaults kept: camera fits to content on open, 24 items, phone strip plus stacked previews.
+
 ## Open questions for the owner
 
 1. Canvas items also in the post: when an item is dragged into the composer, does it leave the canvas (the canvas is "not yet posted" media) or stay (the canvas is "all media of this draft", with a tick on the ones posted)? The plan assumes it leaves and "Back to canvas" returns it.
