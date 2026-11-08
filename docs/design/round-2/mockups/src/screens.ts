@@ -138,7 +138,6 @@ export const commandScreen = () =>
 
 /* Compose, concept C */
 const BODY = "The 7:10 ferry, sped up 40×. Three weeks of mornings in twenty seconds, shot from the upper deck with the phone wedged in a cup holder."
-const BSKY = "The 7:10 ferry, sped up 40×. Three weeks of mornings in twenty seconds. Full clip on TikTok, link in bio."
 const copyTabs = (active: string, compare = false) => `<div data-slot="tabs-list" role="tablist" style="align-items:center">
   ${[["Shared", ""], ["Bluesky", "131/300"], ["Mastodon", "131/500"], ["TikTok", "dot"]].map(([n, c]) => `<button data-slot="tabs-trigger" role="tab" data-state="${n === active ? "active" : ""}">${n}${c === "dot" ? `<i class="dot"></i>` : c ? `<span class="count">${c}</span>` : ""}</button>`).join("")}
   <span style="margin-left:auto;flex:none">${button(icon("split") + (compare ? "Comparing" : "Compare"), "ghost", "", "sm")}</span>
@@ -155,7 +154,7 @@ const needCard = () => `<section data-slot="card" class="need">
 
 const mediaRow = () => `<div class="media"><div class="thumb"><i></i></div><div class="alt"><span style="font-weight:500">timelapse-0710.mp4</span> · 0:20 · 1080×1920<small>Alt text, written for you: a blue and white ferry leaving a sand-coloured harbour at dawn, clouds moving fast. <a href="#" style="text-decoration:underline">Edit</a></small></div>${button(icon("close"), "ghost", 'aria-label="Remove video"', "icon-sm")}</div>`
 
-const targets = (o: { jess?: boolean } = {}) => `<div class="targets">
+const targets = () => `<div class="targets">
   <span class="target set on">${icon("check")}Personal <span class="count" style="opacity:.7">2</span></span>
   ${accounts.map((a) => {
     const on = a.status === "active"
