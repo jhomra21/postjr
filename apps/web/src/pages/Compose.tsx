@@ -12,11 +12,12 @@ import { MediaEditor, pickMedia, type Picked, type Prepared } from "../component
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx"
 import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel, tiktokSettings } from "../components/TikTokSettings.tsx"
-import { channelName, NETWORK_LABELS, toLocalInput } from "../format.ts"
+import { channelName, excerpt, formatDeparture, NETWORK_LABELS, toLocalInput } from "../format.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Card, cardClass } from "../ui/card.tsx"
 import { Input } from "../ui/input.tsx"
 import { Textarea } from "../ui/textarea.tsx"
+import { toast } from "../ui/toast.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip.tsx"
 
 type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean }
@@ -245,7 +246,18 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
           const post = props.post
             ? await api.updatePost(id, { ...payload, expectedRevision: props.post.revision })
             : await api.createPost({ ...payload, id })
-          if (!controller.signal.aborted) navigate(schedule ? "/agenda" : `/posts/${post.id}`)
+          if (controller.signal.aborted) break
+          if (schedule) {
+            toast({
+              key: `post:${post.id}`,
+              title: dueAt === undefined ? "Departing now" : `Departs ${formatDeparture(dueAt, new Date())}`,
+              description: excerpt(draft.body, 60),
+              networks: selectedChannels().map((c) => c.network),
+              departure: "scheduled",
+              href: `/posts/${post.id}`,
+            })
+          } else toast({ title: "Draft saved", description: excerpt(draft.body, 60) })
+          navigate(schedule ? "/agenda" : `/posts/${post.id}`)
           break
         } catch (e) {
           if (!schedule || !(e instanceof NetworkError) || attempt >= 3 || controller.signal.aborted) throw e

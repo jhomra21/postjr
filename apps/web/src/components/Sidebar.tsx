@@ -2,7 +2,7 @@ import type { Channel, Publication } from "@j-post/domain/api"
 import type { Network } from "@j-post/domain/networks"
 import { createMemo, For, Loading, Show } from "solid-js"
 import { getChannels, getHealth, getMe, getPublications } from "../api.ts"
-import { dayLabel, excerpt, formatTime, NETWORK_LABELS, startOfDay } from "../format.ts"
+import { excerpt, formatDeparture, NETWORK_LABELS } from "../format.ts"
 import { authClient } from "../session.ts"
 import { Icon, type IconName } from "./Icons.tsx"
 import { AccountMark, FerryMark } from "./Marks.tsx"
@@ -80,10 +80,6 @@ const Departures = () => {
   }
   const broken = () => channels().filter((c) => c.status === "needs_reconnect")
   const atRisk = (channel: Channel) => scheduled().filter((p) => p.channelId === channel.id).length
-  const when = (dueAt: number) => {
-    const label = dayLabel(startOfDay(dueAt), new Date())
-    return `${formatTime(dueAt)} ${label === "Today" || label === "Tomorrow" ? label.toLowerCase() : label}`
-  }
   return (
     <>
       <div class="mt-auto flex items-center gap-2.5 rounded-card bg-card p-3 text-xs leading-[1.45]" data-testid="next-departure">
@@ -92,7 +88,7 @@ const Departures = () => {
           <span class="text-muted-foreground">Next departure</span>
           <br />
           <Show when={next()} fallback={<span>Nothing scheduled</span>}>
-            {(p) => <span class="block truncate">{when(p().dueAt)} · {excerpt(p().text, 40)}</span>}
+            {(p) => <span class="block truncate">{formatDeparture(p().dueAt, new Date())} · {excerpt(p().text, 40)}</span>}
           </Show>
         </div>
       </div>

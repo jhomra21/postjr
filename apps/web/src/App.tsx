@@ -10,6 +10,7 @@ import { resetLink, SignIn } from "./pages/SignIn.tsx"
 import { useSession } from "./session.ts"
 import { buttonVariants } from "./ui/button.tsx"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet.tsx"
+import { Toaster } from "./ui/toast.tsx"
 import { useNarrow } from "./viewport.ts"
 
 /**
@@ -55,6 +56,7 @@ const SignedIn = (props: { children?: JSX.Element }) => {
       <main class="flex min-w-0 flex-col">
         <Loading fallback={<p class="p-7 text-sm text-muted-foreground">Loading…</p>}>{props.children}</Loading>
       </main>
+      <Toaster />
     </div>
   )
 }

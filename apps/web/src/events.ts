@@ -1,5 +1,7 @@
 import { revalidate } from "@solidjs/router"
 import { onCleanup } from "solid-js"
+import { api } from "./api.ts"
+import { departed } from "./ui/toast.tsx"
 
 const KEYS = ["publications", "post", "posts", "channels", "groups"]
 /** Events that arrive together (one batch finishing) cause one refetch. */
@@ -7,6 +9,25 @@ const COALESCE_MS = 100
 /** Keeps intermediaries from closing an idle socket. The server answers without waking up. */
 const PING_MS = 30_000
 const MAX_BACKOFF_MS = 30_000
+
+/** What the server sends (apps/worker/src/events.ts, WorkspaceEvent): a JSON array; only a copy's "published" matters here. */
+const publishedIds = (data: unknown): ReadonlyArray<string> => {
+  if (typeof data !== "string") return []
+  try {
+    const events: unknown = JSON.parse(data)
+    if (!Array.isArray(events)) return []
+    return events.flatMap((e: unknown) =>
+      typeof e === "object" && e !== null && "type" in e && e.type === "publication" && "state" in e && e.state === "published" && "publicationId" in e && typeof e.publicationId === "string"
+        ? [e.publicationId]
+        : [],
+    )
+  } catch {
+    return []
+  }
+}
+
+/** The departure toast is a courtesy: if the copy cannot be read, the refetch still shows it. */
+const announce = (id: string) => api.publication(id).then(departed, () => undefined)
 
 /**
  * Listens for publication changes on /v1/events and refetches the affected
@@ -39,7 +60,9 @@ export const useLiveEvents = () => {
       ping = setInterval(() => socket?.send("ping"), PING_MS)
     }
     socket.onmessage = (event) => {
-      if (event.data !== "pong") refetch()
+      if (event.data === "pong") return
+      refetch()
+      for (const id of publishedIds(event.data)) void announce(id)
     }
     socket.onclose = () => {
       clearInterval(ping)

@@ -42,6 +42,11 @@ export const monthCells = (month: Date) => {
 /** "Today", "Tomorrow", or "Sat 7 Nov". */
 export const dayLabel = (date: Date, now: Date) =>
   sameDay(date, now) ? "Today" : sameDay(date, addDays(now, 1)) ? "Tomorrow" : `${formatWeekday(date)} ${formatDayMonth(date)}`
+/** A departure's time with its day: "17:00 tomorrow", "09:30 Sat 7 Nov". */
+export const formatDeparture = (dueAt: number, now: Date) => {
+  const label = dayLabel(startOfDay(dueAt), now)
+  return `${formatTime(dueAt)} ${label === "Today" || label === "Tomorrow" ? label.toLowerCase() : label}`
+}
 
 /** `<input type="datetime-local">` value for a UTC time, in the browser's zone. */
 export const toLocalInput = (ms: number) => {
