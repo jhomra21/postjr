@@ -192,7 +192,7 @@ test("the composer counts as X does and shows each post's cost; the rules refuse
   const body = page.getByLabel("Text", { exact: true })
   await body.fill(`${exact}x`)
   await expect(page.getByTestId("counter")).toHaveText("1 over")
-  await expect(page.getByText("X allows 280 characters; this has 281.")).toBeVisible()
+  await expect(page.getByTestId("issues").getByText("X allows 280 characters; this has 281.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled()
   await page.screenshot({ path: test.info().outputPath("x-counter-over.png"), fullPage: true })
   const plain = "Kana かな and an emoji 🎉, no link"
@@ -200,7 +200,7 @@ test("the composer counts as X does and shows each post's cost; the rules refuse
   await expect(page.getByTestId("counter")).toHaveText(`${280 - twitterText.parseTweet(plain).weightedLength} left`)
   await expect(page.getByTestId("x-cost")).toHaveText("about 1.5¢")
   await body.fill("$AAPL beats $GOOG")
-  await expect(page.getByText("X allows one $cashtag in a post made through its API.")).toBeVisible()
+  await expect(page.getByTestId("issues").getByText("X allows one $cashtag in a post made through its API.")).toBeVisible()
 
   // Alt text is set through media metadata, half a cent each.
   const image = await uploadMedia(request, fixture("square.jpg"), "image/jpeg")

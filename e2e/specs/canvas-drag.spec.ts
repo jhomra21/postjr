@@ -72,6 +72,9 @@ test("a canvas item dragged onto the media row joins the post and keeps its plac
   expect(await item.evaluate((el) => [el.style.left, el.style.top])).toEqual(["100px", "100px"])
   await expect(page.getByTestId("save-state")).toHaveText("Saved")
   await expect.poll(() => stored(request, id)).toMatchObject({ media: [{ assetId: asset }], canvas: [{ assetId: asset, x: 100, y: 100 }] })
+  // The open alt text made the composer taller; Fit brings the item back into what the previews leave.
+  await page.getByRole("button", { name: "Fit" }).click()
+  await expect(item).toBeInViewport()
   await page.screenshot({ path: test.info().outputPath("canvas-in-post.png") })
 
   // Dragging it again adds nothing.

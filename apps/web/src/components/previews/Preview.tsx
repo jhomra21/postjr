@@ -1,0 +1,105 @@
+import type { Channel } from "@j-post/domain/api"
+import { createSignal, For, Show } from "solid-js"
+import { copyOf, type Draft, issuesOf, rulesOf } from "../../compose/draft.ts"
+import { channelName, NETWORK_LABELS } from "../../format.ts"
+import { AccountMark } from "../Marks.tsx"
+import { Carousel, InstagramFrame, MediaGrid, TikTokFrame } from "./PreviewMedia.tsx"
+
+/** Networks whose posts carry a display name over the handle. */
+const NAMED = new Set(["bluesky", "mastodon", "x", "fake"])
+
+/** The account's picture, or its network mark when there is none or it does not load. */
+const Avatar = (props: { readonly channel: Channel }) => {
+  const [broken, setBroken] = createSignal(false)
+  return (
+    <Show when={!broken() && props.channel.avatarUrl} fallback={<AccountMark network={props.channel.network} size={32} />}>
+      {(url) => <img src={url()} alt="" class="size-8 shrink-0 rounded-full object-cover" onError={() => setBroken(true)} />}
+    </Show>
+  )
+}
+
+/**
+ * One account's post the way its network shows it: name and handle, the text
+ * with its line breaks, the attachments in the network's framing, and the
+ * network's counter and problems from the same rules the composer uses. The
+ * text is editable in place: the first keystroke makes the copy the
+ * account's own, "Reset" returns it to the shared text. Plain text only, no
+ * link cards.
+ */
+export const Preview = (props: {
+  readonly channel: Channel
+  readonly draft: Draft
+  /** The account's own text, or null to post the shared text again. */
+  readonly onText: (text: string | null) => void
+  readonly onKeyDown: (e: KeyboardEvent) => void
+}) => {
+  const rules = () => rulesOf(props.channel)
+  const text = () => copyOf(props.draft, props.channel.id)
+  const edited = () => props.draft.overrides[props.channel.id] !== undefined
+  const left = () => rules().maxChars - rules().length(text())
+  const issues = () => issuesOf(props.channel, props.draft)
+  /** What the network takes: a video-only network shows no images. */
+  const media = () => props.draft.media.filter((m) => m.kind === "video" || rules().maxImages > 0)
+  /** Some networks store the handle with its @ already; Mastodon adds the server. */
+  const handle = () => {
+    const at = props.channel.handle.startsWith("@") ? props.channel.handle : `@${props.channel.handle}`
+    return props.channel.network === "mastodon" && props.channel.instanceDomain ? `${at}@${props.channel.instanceDomain}` : at
+  }
+  const network = () => props.channel.network
+  const body = (
+    <textarea
+      class="block w-full max-h-20 resize-none bg-transparent px-3 py-2 text-sm leading-snug outline-none [field-sizing:content] placeholder:text-faint"
+      aria-label={`Text for ${channelName(props.channel)}`}
+      placeholder="Nothing yet"
+      value={text()}
+      onInput={(e) => props.onText(e.currentTarget.value)}
+      onKeyDown={props.onKeyDown}
+    />
+  )
+  return (
+    <article
+      class="flex w-64 shrink-0 flex-col max-h-full overflow-y-auto rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring"
+      aria-label={`Preview for ${channelName(props.channel)}`}
+      data-testid={`preview-${props.channel.id}`}
+      data-edited={edited() ? "true" : "false"}
+    >
+      <header class="flex items-center gap-2.5 px-3 pt-3">
+        <Avatar channel={props.channel} />
+        <div class="min-w-0 flex-1 leading-tight">
+          <Show when={NAMED.has(network())}>
+            <div class="truncate text-[13px] font-semibold">{props.channel.displayName ?? props.channel.handle}</div>
+          </Show>
+          <div class={`truncate ${NAMED.has(network()) ? "text-xs text-muted-foreground" : "text-[13px] font-semibold"}`}>{handle()}</div>
+        </div>
+        <Show when={edited()}>
+          <span class="inline-flex items-center gap-1.5 text-[11px] text-ochre-ink">
+            Edited
+            <button class="rounded-full bg-ochre-soft px-2 py-0.5 font-medium hover:bg-ochre/20" type="button" aria-label={`Reset ${props.channel.handle} to the shared text`} onClick={() => props.onText(null)}>
+              Reset
+            </button>
+          </span>
+        </Show>
+      </header>
+      <Show when={network() === "instagram"}>
+        <div class="mt-2"><InstagramFrame media={media()} /></div>
+        <div class="px-3 pt-2 text-[13px] font-semibold">{props.channel.handle}</div>
+      </Show>
+      <Show when={network() === "tiktok"}><TikTokFrame media={media()} /></Show>
+      {body}
+      <Show when={network() === "threads"}><Carousel media={media()} /></Show>
+      <Show when={!["instagram", "tiktok", "threads"].includes(network())}><MediaGrid media={media()} /></Show>
+      <Show when={issues().length > 0}>
+        <div class="space-y-0.5 px-3 pb-2 text-xs text-destructive">
+          <For each={issues()}>{(issue) => <p>{issue}</p>}</For>
+        </div>
+      </Show>
+      <footer class="mt-auto flex items-center gap-1.5 border-t border-rule px-3 py-1.5 text-[11px] text-muted-foreground">
+        <AccountMark network={network()} size={14} />
+        {NETWORK_LABELS[network()]}
+        <span class={`ml-auto tabular-nums ${left() < 0 ? "font-semibold text-destructive" : ""}`} data-testid="preview-counter" data-network={network()}>
+          {left() < 0 ? `${-left()} over` : `${left()} left`}
+        </span>
+      </footer>
+    </article>
+  )
+}

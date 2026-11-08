@@ -14,6 +14,7 @@ import { DeleteEverywhere, DeletePost, isDraft } from "../components/DeletePost.
 import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { MediaEditor, pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
+import { Preview } from "../components/previews/Preview.tsx"
 import { PublishButton } from "../components/PublishButton.tsx"
 import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx"
 import { tiktokDraft, type TikTokDraft, TikTokPanel, tiktokSettings } from "../components/TikTokSettings.tsx"
@@ -178,8 +179,11 @@ const Composer = (props: {
   const [dropping, setDropping] = createSignal<"post" | "canvas" | null>(null)
   /** The thumbnail being dragged towards the stage, drawn under the pointer. */
   const [ghost, setGhost] = createSignal<{ media: Media; x: number; y: number } | null>(null)
+  /** The docked composer's height, so the previews sit right above it. */
+  const [dockHeight, setDockHeight] = createSignal(0)
   let fileInput!: HTMLInputElement
   let stage: StageHandle | undefined
+  let previewsRow: HTMLDivElement | undefined
 
   const selectedChannels = () => active().filter((c) => draft.selected.includes(c.id))
   /** The tab's account; a tab whose account was removed falls back to All accounts. */
@@ -499,8 +503,13 @@ const Composer = (props: {
   const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true
 
   let dock!: HTMLDivElement
+  createEffect(() => undefined, () => {
+    const observer = new ResizeObserver(() => setDockHeight(dock.offsetHeight))
+    observer.observe(dock)
+    onCleanup(() => observer.disconnect())
+  })
   return (
-    // From md up the page is the stage with the composer docked over its bottom edge; on a phone the composer alone, in flow.
+    // From md up the page is the stage with the composer docked over its bottom edge and the previews above it; on a phone the composer alone, in flow.
     <div class="relative md:h-dvh md:overflow-hidden">
       <div class="hidden md:block">
         <Stage
@@ -508,7 +517,7 @@ const Composer = (props: {
           items={draft.canvas}
           over={dropping() === "canvas"}
           onFiles={(dropped, at) => void addToCanvas(dropped, at)}
-          covered={() => dock.offsetHeight}
+          covered={() => dock.offsetHeight + (previewsRow?.offsetHeight ?? 0)}
         >
           {(camera) => (
             <For each={draft.canvas}>
@@ -535,6 +544,13 @@ const Composer = (props: {
           )}
         </Stage>
       </div>
+      <Show when={selectedChannels().length > 0}>
+        <div class="pointer-events-none absolute inset-x-0 top-0 hidden flex-col items-center justify-end overflow-hidden md:flex" style={{ bottom: `${dockHeight()}px` }}>
+          <div ref={(el) => (previewsRow = el)} class="pointer-events-auto flex min-h-0 max-h-[40dvh] max-w-full items-end gap-3 overflow-x-auto px-7 pt-3 pb-2" data-testid="previews">
+            <For each={selectedChannels()}>{(c) => <Preview channel={c} draft={draft} onText={(text) => setOverride(c.id, text)} onKeyDown={shortcut} />}</For>
+          </div>
+        </div>
+      </Show>
       <Show when={ghost()}>
         {(g) => (
           <div class="pointer-events-none fixed z-50 size-16 -translate-1/2 overflow-hidden rounded-field border border-border bg-card opacity-90 shadow-lg" style={{ left: `${g().x}px`, top: `${g().y}px` }} data-testid="drag-ghost" aria-hidden="true">
@@ -618,7 +634,7 @@ const Composer = (props: {
           </div>
 
           <Show when={issues().length > 0}>
-            <ul class="space-y-1 px-4 pb-3 text-sm text-destructive">
+            <ul class="space-y-1 px-4 pb-3 text-sm text-destructive" data-testid="issues">
               <For each={issues()}>{({ handle, issue }) => <li>{handle}: {issue}</li>}</For>
             </ul>
           </Show>

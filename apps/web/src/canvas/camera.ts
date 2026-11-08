@@ -48,14 +48,18 @@ export const boundsOf = (items: ReadonlyArray<{ readonly x: number; readonly y: 
 
 /**
  * A camera that shows `bounds` centred in the viewport with `padding` around
- * it, never above 100%. An empty canvas puts the world origin at the centre.
+ * it, never above 100%. When even the smallest zoom does not fit, the
+ * content starts at the top-left padding, the corner the composer and the
+ * previews leave free, instead of being centred off the edge. An empty
+ * canvas puts the world origin at the centre.
  */
 export const fit = (viewport: { readonly width: number; readonly height: number }, bounds: Rect | null, padding = 48): Camera => {
   if (!bounds || bounds.width <= 0 || bounds.height <= 0) return { x: viewport.width / 2, y: viewport.height / 2, z: 1 }
   const z = Math.max(ZOOM.min, Math.min(1, (viewport.width - 2 * padding) / bounds.width, (viewport.height - 2 * padding) / bounds.height))
+  const fits = bounds.width * z <= viewport.width - 2 * padding && bounds.height * z <= viewport.height - 2 * padding
   return {
     z,
-    x: (viewport.width - bounds.width * z) / 2 - bounds.x * z,
-    y: (viewport.height - bounds.height * z) / 2 - bounds.y * z,
+    x: (fits ? (viewport.width - bounds.width * z) / 2 : padding) - bounds.x * z,
+    y: (fits ? (viewport.height - bounds.height * z) / 2 : padding) - bounds.y * z,
   }
 }
