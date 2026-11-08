@@ -1,10 +1,10 @@
 import { createRouter, useLocation, useNavigate } from "@solidjs/router"
 import { Accounts } from "./pages/Accounts.tsx"
+import { Agenda } from "./pages/Agenda.tsx"
 import { Calendar } from "./pages/Calendar.tsx"
 import { Canvas } from "./pages/Canvas.tsx"
 import { ComposeNew, EditPost } from "./pages/Compose.tsx"
 import { History } from "./pages/History.tsx"
-import { Queue } from "./pages/Queue.tsx"
 import { Settings } from "./pages/Settings.tsx"
 
 /** A route that only sends the browser elsewhere, keeping the query (a connect callback lands with one). */
@@ -15,10 +15,16 @@ const redirect = (to: string) => () => {
   return null
 }
 
+/**
+ * `/` opens the agenda: it is the view that lists what needs attention and
+ * what is due, which is what the old queue did at `/`. The calendar is one
+ * click away in the sidebar and in the Month | Week | Agenda control.
+ */
 export const Router = createRouter({
   routes: [
-    { path: "/", component: Queue },
+    { path: "/", component: redirect("/agenda") },
     { path: "/calendar/:view?", component: Calendar },
+    { path: "/agenda", component: Agenda },
     { path: "/canvas", component: Canvas },
     { path: "/compose", component: ComposeNew },
     { path: "/posts/:id", component: EditPost },

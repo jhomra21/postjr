@@ -1,0 +1,332 @@
+import type { Channel, Post, Publication } from "@j-post/domain/api"
+import { createMemo, createSignal, For, Show } from "solid-js"
+import { api, getChannels, getPosts, getPublications } from "../api.ts"
+import { BatchAction, createSelection, DeletePost, isDraft } from "../components/DeletePost.tsx"
+import { Icon } from "../components/Icons.tsx"
+import { AccountMark, CopyMark } from "../components/Marks.tsx"
+import { PageBody, PageHeader } from "../components/PageHeader.tsx"
+import { byId, ResolveUnconfirmed } from "../components/PublicationItem.tsx"
+import { addDays, channelName, dayKey, dayLabel, excerpt, formatDateTime, formatDayMonth, formatTime, formatWeekday, startOfDay } from "../format.ts"
+
+/** A post's copies that go out together: one row of the agenda. */
+interface Row {
+  readonly key: string
+  readonly postId: string
+  readonly dueAt: number
+  readonly text: string
+  readonly copies: ReadonlyArray<Publication>
+}
+
+const toRows = (items: ReadonlyArray<Publication>) => {
+  const rows = new Map<string, Array<Publication>>()
+  for (const p of [...items].sort((a, b) => a.dueAt - b.dueAt)) {
+    const key = `${p.postId}:${p.dueAt}`
+    rows.set(key, [...(rows.get(key) ?? []), p])
+  }
+  return [...rows].map(([key, copies]): Row => ({ key, postId: copies[0]!.postId, dueAt: copies[0]!.dueAt, text: copies[0]!.text, copies }))
+}
+
+const byDay = (rows: ReadonlyArray<Row>) => {
+  const days = new Map<string, Array<Row>>()
+  for (const row of rows) days.set(dayKey(row.dueAt), [...(days.get(dayKey(row.dueAt)) ?? []), row])
+  return [...days.values()]
+}
+
+/** Schedules every selected draft to the same channels at the same time, one post at a time. */
+const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; onDone: () => void }) => {
+  const all = createMemo(() => getChannels())
+  const channels = () => all().filter((c) => c.status === "active")
+  const [open, setOpen] = createSignal(false)
+  const [targets, setTargets] = createSignal<ReadonlySet<string>>(new Set())
+  const [when, setWhen] = createSignal("")
+  const [busy, setBusy] = createSignal(false)
+  const [problems, setProblems] = createSignal<ReadonlyArray<string>>([])
+  const schedule = async () => {
+    setBusy(true)
+    setProblems([])
+    const dueAt = when() ? new Date(when()).getTime() : undefined
+    const failed: Array<string> = []
+    for (const id of props.postIds) await api.schedule(id, [...targets()], dueAt).catch((e: unknown) => failed.push(e instanceof Error ? e.message : String(e)))
+    setBusy(false)
+    setProblems(failed)
+    if (failed.length === 0) {
+      setOpen(false)
+      props.onDone()
+    }
+  }
+  return (
+    <div class="text-sm">
+      <Show when={open()} fallback={<button class="btn-secondary" type="button" onClick={() => setOpen(true)}>Schedule selected ({props.postIds.length})</button>}>
+        <div class="space-y-3 rounded-field border border-line bg-sand p-3">
+          <fieldset class="space-y-1">
+            <legend class="font-medium">Publish to</legend>
+            <For each={channels()}>
+              {(c) => (
+                <label class="flex items-center gap-2">
+                  <input type="checkbox" checked={targets().has(c.id)}
+                    onChange={() => setTargets((s) => (s.has(c.id) ? new Set([...s].filter((x) => x !== c.id)) : new Set([...s, c.id])))} />
+                  {channelName(c)}
+                </label>
+              )}
+            </For>
+          </fieldset>
+          <label class="block">
+            <span class="label">When (leave empty to publish now)</span>
+            <input class="input" type="datetime-local" aria-label="Schedule selected at" value={when()} onInput={(e) => setWhen(e.currentTarget.value)} />
+          </label>
+          <div class="flex gap-2">
+            <button class="btn-primary" type="button" disabled={busy() || targets().size === 0} onClick={schedule}>{when() ? "Schedule" : "Publish"} {props.postIds.length}</button>
+            <button class="btn-secondary" type="button" disabled={busy()} onClick={() => setOpen(false)}>Close</button>
+          </div>
+        </div>
+      </Show>
+      <Show when={problems().length > 0}><ul class="mt-1 list-disc pl-5 text-rust" role="alert">{problems().map((m) => <li>{m}</li>)}</ul></Show>
+    </div>
+  )
+}
+
+/** One copy as a chip: the account, and what is special about this copy's state. */
+const Chip = (props: { publication: Publication; channel?: Channel }) => {
+  const p = () => props.publication
+  const note = () => {
+    switch (p().state) {
+      case "failed":
+        return <em class="font-medium text-rust not-italic">failed{p().errorMessage ? ` · ${p().errorMessage}` : ""}</em>
+      case "unconfirmed":
+        return <em class="font-medium text-rust not-italic">needs review</em>
+      case "claimed":
+      case "publishing":
+        return <em class="font-medium text-ochre not-italic">publishing</em>
+      case "processing":
+        return <em class="font-medium text-ochre not-italic">waiting on the network</em>
+      case "published":
+        return <em class="font-semibold text-moss not-italic">✓</em>
+      case "scheduled":
+        return props.channel?.status === "needs_reconnect" ? <em class="font-medium text-ochre not-italic">needs reconnect</em> : null
+      default:
+        return null
+    }
+  }
+  return (
+    <span
+      class={[
+        "inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border border-line bg-sand py-0 pr-2 pl-1 text-xs",
+        { "border-rust-line bg-rust-bg": p().state === "failed" || p().state === "unconfirmed", "bg-cream": p().state === "published" },
+      ]}
+      data-testid="publication"
+      data-state={p().state}
+      data-handle={p().handle}
+    >
+      <AccountMark network={p().network} size={16} />
+      <span class="truncate">{p().handle}</span>
+      {note()}
+    </span>
+  )
+}
+
+const AgendaRow = (props: { row: Row; channels: ReadonlyArray<Channel> }) => {
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal<string | null>(null)
+  const scheduled = () => props.row.copies.some((c) => c.state === "scheduled")
+  const cancel = () => {
+    setBusy(true)
+    setError(null)
+    api.cancel(props.row.postId)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <div class="grid grid-cols-[52px_1fr] gap-x-3 gap-y-1 border-t border-rule py-2.5 pb-3 sm:grid-cols-[52px_1fr_auto]" data-testid="agenda-row" data-post={props.row.postId}>
+      <div class="pt-px text-muted">{formatTime(props.row.dueAt)}</div>
+      <div class="min-w-0">
+        <a class="font-medium" href={`/posts/${props.row.postId}`}>{excerpt(props.row.text)}</a>
+        <div class="mt-1.5 flex flex-wrap gap-1.5">
+          <For each={props.row.copies} keyed={byId}>{(p) => <Chip publication={p()} channel={props.channels.find((c) => c.id === p().channelId)} />}</For>
+        </div>
+        <Show when={error()}>{(m) => <p class="mt-1 text-xs text-rust" role="alert">{m()}</p>}</Show>
+      </div>
+      <div class="col-start-2 flex items-start gap-3 text-xs text-muted sm:col-start-3">
+        <Show when={props.row.copies.find((c) => c.state === "published" && c.deletion !== "deleted" && c.externalUrl)}>
+          {(p) => <a class="underline" href={p().externalUrl!} target="_blank" rel="noreferrer">View post</a>}
+        </Show>
+        <Show when={scheduled()}>
+          <button class="underline" type="button" disabled={busy()} onClick={cancel}>Cancel</button>
+        </Show>
+      </div>
+    </div>
+  )
+}
+
+/** A failed or unconfirmed copy, with what to do about it. */
+const Attention = (props: { publication: Publication; channels: ReadonlyArray<Channel> }) => {
+  const p = () => props.publication
+  const channel = () => props.channels.find((c) => c.id === p().channelId)
+  return (
+    <div class="border-t border-rust-line py-2.5 first:border-t-0" data-testid="publication" data-state={p().state} data-handle={p().handle}>
+      <div class="grid grid-cols-[auto_1fr] items-center gap-3 sm:grid-cols-[auto_1fr_auto]">
+        <CopyMark publication={p()} size={18} />
+        <div class="min-w-0">
+          <div class="font-medium">{p().handle} · {excerpt(p().text, 60)}</div>
+          <div class="text-xs text-muted">
+            {p().state === "failed" ? `Failed ${formatDateTime(p().updatedAt)}` : `Needs review since ${formatDateTime(p().updatedAt)}`}
+            {p().errorMessage ? ` · ${p().errorMessage}` : ""}
+          </div>
+        </div>
+        <div class="col-start-2 flex gap-3 text-xs font-medium sm:col-start-3">
+          <a class="underline" href={`/posts/${p().postId}`}>Open</a>
+          <Show when={channel()?.status === "needs_reconnect"}>
+            <a class="underline" href="/accounts">Reconnect account</a>
+          </Show>
+        </div>
+      </div>
+      <Show when={p().state === "unconfirmed"}><ResolveUnconfirmed publication={p()} /></Show>
+    </div>
+  )
+}
+
+const Drafts = (props: { drafts: ReadonlyArray<Post> }) => {
+  const selection = createSelection(() => props.drafts.map((post) => post.id))
+  const deleteSelected = async () => {
+    const { results } = await api.deletePosts([...selection.ids()])
+    return results.flatMap((r) => (r.status === "refused" ? [r.message ?? "Refused."] : []))
+  }
+  return (
+    <section class="card p-4" aria-labelledby="drafts-heading">
+      <h3 class="mb-2 flex items-baseline gap-2 text-sm font-semibold" id="drafts-heading">Drafts <span class="text-xs font-normal text-muted">{props.drafts.length}</span></h3>
+      <Show when={selection.ids().size > 0}>
+        <div class="mb-2 flex flex-wrap items-start gap-2">
+          <BatchAction label={`Delete selected (${selection.ids().size})`} question={`Delete ${selection.ids().size} drafts? This cannot be undone.`} run={deleteSelected} />
+          <ScheduleSelected postIds={[...selection.ids()]} onDone={selection.clear} />
+        </div>
+      </Show>
+      <ul>
+        <For each={props.drafts} keyed={(post) => post.id} fallback={<li class="text-sm text-muted">No drafts.</li>}>
+          {(post) => (
+            <li class="flex gap-2 border-t border-rule py-2 first:border-t-0" data-testid="draft">
+              <input type="checkbox" class="mt-1" aria-label={`Select draft: ${excerpt(post().body)}`} checked={selection.has(post().id)} onChange={() => selection.toggle(post().id)} />
+              <div class="min-w-0 flex-1">
+                <p class="line-clamp-2 text-sm font-medium whitespace-pre-wrap">{post().body || <span class="text-faint">No text</span>}</p>
+                <div class="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-muted">
+                  <span>Saved {formatDateTime(post().updatedAt)}</span>
+                  <a class="underline" href={`/posts/${post().id}`}>Open</a>
+                  <DeletePost postId={post().id} />
+                </div>
+              </div>
+            </li>
+          )}
+        </For>
+      </ul>
+    </section>
+  )
+}
+
+export const Agenda = () => {
+  const upcoming = createMemo(() => getPublications("scheduled,claimed,publishing,processing"))
+  const recent = createMemo(() => getPublications("published"))
+  const review = createMemo(() => getPublications("unconfirmed"))
+  const failed = createMemo(() => getPublications("failed"))
+  const posts = createMemo(() => getPosts())
+  const channels = createMemo(() => getChannels())
+  // The clock the day labels and the 14-day window use: read when the data arrives, never on a timer.
+  const now = createMemo(() => (upcoming(), new Date()))
+  /**
+   * Published in the last hour, so a batch's results stay visible as each one
+   * finishes. Deleting also touches updatedAt, so deleted posts are left to History.
+   */
+  const justPublished = () => recent().filter((p) => p.deletion === null && p.updatedAt > now().getTime() - 60 * 60_000)
+  /** Saved but not scheduled, or with nothing left on a network: otherwise reachable only by link. */
+  const drafts = () => posts().filter(isDraft)
+  const attention = () => [...review(), ...failed().slice(0, 10)]
+  const rows = createMemo(() => toRows([...upcoming(), ...justPublished()]))
+  const horizon = () => addDays(startOfDay(now().getTime()), 14).getTime()
+  const soon = () => rows().filter((r) => r.dueAt < horizon())
+  const perAccount = () => {
+    const copies = soon().flatMap((r) => r.copies)
+    return channels()
+      .map((c) => ({ channel: c, n: copies.filter((p) => p.channelId === c.id).length }))
+      .sort((a, b) => b.n - a.n)
+  }
+  const empty = () => rows().length === 0 && attention().length === 0 && drafts().length === 0
+  const facts = () => {
+    const copies = soon().flatMap((r) => r.copies)
+    return (
+      <>
+        Next 14 days · <b class="font-medium text-ink">{soon().length} {soon().length === 1 ? "post" : "posts"}</b>, {copies.length} {copies.length === 1 ? "copy" : "copies"}
+        {attention().length > 0 && <> · <span class="font-medium text-rust">{attention().length} need{attention().length === 1 ? "s" : ""} attention</span></>}
+      </>
+    )
+  }
+
+  return (
+    <>
+      <PageHeader title="Agenda" finding={facts()}>
+        <nav class="seg" aria-label="View">
+          <a class="seg-item" href="/calendar">Month</a>
+          <a class="seg-item" href="/calendar/week">Week</a>
+          <a class="seg-item" href="/agenda">Agenda</a>
+        </nav>
+        <a class="btn-primary" href="/compose"><Icon name="compose" />New post</a>
+      </PageHeader>
+      <PageBody>
+        <Show when={!empty()} fallback={<p class="text-sm text-muted">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>
+          <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div class="min-w-0 space-y-5 text-sm">
+              <Show when={attention().length > 0}>
+                <section class="rounded-card border border-rust-line bg-rust-bg px-3.5 pt-3 pb-1" aria-labelledby="attention-heading">
+                  <h2 class="mb-1 flex items-baseline gap-2 text-[13px] font-semibold text-rust" id="attention-heading">Needs attention <span class="text-xs font-normal">{attention().length}</span></h2>
+                  <For each={attention()} keyed={byId}>{(p) => <Attention publication={p()} channels={channels()} />}</For>
+                </section>
+              </Show>
+              <For each={byDay(rows())}>
+                {(group) => {
+                  const day = () => startOfDay(group[0]!.dueAt)
+                  return (
+                    <section class="card px-3.5 pt-3" aria-label={dayLabel(day(), now())}>
+                      <h2 class="flex items-baseline gap-2 pb-2 text-[13px] font-semibold">
+                        {dayLabel(day(), now())}
+                        <Show when={dayLabel(day(), now()) !== `${formatWeekday(day())} ${formatDayMonth(day())}`}>
+                          <span class="text-xs font-normal text-muted">{formatWeekday(day())} {formatDayMonth(day())}</span>
+                        </Show>
+                      </h2>
+                      <For each={group} keyed={(r) => r.key}>{(row) => <AgendaRow row={row()} channels={channels()} />}</For>
+                    </section>
+                  )
+                }}
+              </For>
+            </div>
+            <aside class="space-y-4">
+              <div class="card p-4">
+                <h3 class="mb-2.5 text-sm font-semibold">Next 14 days</h3>
+                <div class="grid grid-cols-3">
+                  <div class="flex flex-col"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().length}</span><span class="text-xs text-muted">posts</span></div>
+                  <div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().flatMap((r) => r.copies).length}</span><span class="text-xs text-muted">copies</span></div>
+                  <div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em] text-rust">{attention().length}</span><span class="text-xs text-muted">failed</span></div>
+                </div>
+              </div>
+              <Show when={perAccount().length > 0}>
+                <div class="card p-4">
+                  <h3 class="mb-2.5 text-sm font-semibold">Copies per account</h3>
+                  <For each={perAccount()}>
+                    {({ channel, n }, i) => (
+                      <div class="py-1">
+                        <div class="flex items-center gap-2 text-[13px]">
+                          <AccountMark network={channel.network} size={16} />
+                          <span class="min-w-0 flex-1 truncate">{channel.handle}</span>
+                          <span class="text-muted">{n}</span>
+                        </div>
+                        <div class="mt-1 h-0.5 rounded bg-rule">
+                          <i class={`block h-full rounded ${i() === 0 ? "bg-ink" : "bg-control"}`} style={{ width: `${(n / Math.max(1, perAccount()[0]!.n)) * 100}%` }} />
+                        </div>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </Show>
+              <Drafts drafts={drafts()} />
+            </aside>
+          </div>
+        </Show>
+      </PageBody>
+    </>
+  )
+}
