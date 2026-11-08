@@ -1,5 +1,6 @@
 // Sheet from shadcn/ui (MIT, https://ui.shadcn.com/docs/components/sheet), ported to Solid 2: the Dialog, slid in from one edge.
 import { omit } from "solid-js"
+import { Icon } from "../components/Icons.tsx"
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPanel, type DialogPanelProps, DialogTitle, DialogTrigger } from "./dialog.tsx"
 
 export const Sheet = Dialog
@@ -23,7 +24,12 @@ export const SheetContent = (props: DialogPanelProps & { readonly side?: SheetSi
   <DialogPanel
     data-slot="sheet-content"
     data-side={props.side ?? "right"}
-    {...omit(props, "class", "side")}
+    {...omit(props, "class", "side", "children")}
     class={["fixed m-0 flex max-h-none flex-col overflow-y-auto border-sidebar-border bg-sidebar p-0 text-sidebar-foreground shadow-[0_0_40px_rgba(31,42,55,.25)]", SIDES[props.side ?? "right"], props.class]}
-  />
+  >
+    {props.children}
+    <SheetClose variant="ghost" size="icon-sm" class="absolute top-3 right-3" aria-label="Close">
+      <Icon name="close" />
+    </SheetClose>
+  </DialogPanel>
 )

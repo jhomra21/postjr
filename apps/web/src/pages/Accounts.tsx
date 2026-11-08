@@ -7,8 +7,9 @@ import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { channelName, formatDateTime, NETWORK_LABELS } from "../format.ts"
 import { field } from "../form.ts"
-import { Button } from "../ui/button.tsx"
+import { Button, buttonVariants } from "../ui/button.tsx"
 import { Card, cardClass } from "../ui/card.tsx"
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog.tsx"
 import { Input } from "../ui/input.tsx"
 
 const useAction = () => {
@@ -78,16 +79,19 @@ const Row = (props: { channel: Channel }) => {
           <Button variant="secondary" type="button" disabled={busy()} onClick={reconnect}>Reconnect</Button>
         </Show>
         <Button variant="secondary" type="button" disabled={busy()} onClick={() => run(() => api.checkChannel(c().id))}>Check</Button>
-        <Button
-          variant="destructive"
-          type="button"
-          disabled={busy()}
-          onClick={() => {
-            if (confirm(`Disconnect ${channelName(c())}? Its scheduled posts will be cancelled.`)) void run(() => api.disconnect(c().id))
-          }}
-        >
-          Disconnect
-        </Button>
+        <Dialog>
+          <DialogTrigger class={buttonVariants({ variant: "destructive" })} disabled={busy()}>Disconnect</DialogTrigger>
+          <DialogContent role="alertdialog">
+            <DialogHeader>
+              <DialogTitle>Disconnect {channelName(c())}?</DialogTitle>
+              <DialogDescription>Its scheduled posts will be cancelled.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogClose variant="secondary">Keep</DialogClose>
+              <DialogClose variant="destructive" onClick={() => void run(() => api.disconnect(c().id))}>Disconnect</DialogClose>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
       <Show when={bluesky()}>
         <BlueskyReconnect channel={c()} done={() => setBluesky(false)} />

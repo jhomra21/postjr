@@ -8,15 +8,18 @@ import { useLiveEvents } from "./events.ts"
 import { legalPage } from "./pages/Legal.tsx"
 import { resetLink, SignIn } from "./pages/SignIn.tsx"
 import { useSession } from "./session.ts"
-import { Button } from "./ui/button.tsx"
+import { buttonVariants } from "./ui/button.tsx"
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet.tsx"
+import { useNarrow } from "./viewport.ts"
 
 /**
  * Mounted only while signed in, so the events socket opens with a session.
  * The sidebar is a column from 768px up; below that it folds into a top bar
- * with a menu button, and the menu closes on every navigation.
+ * whose menu button opens it as a Sheet, closed on every navigation.
  */
 const SignedIn = (props: { children?: JSX.Element }) => {
   useLiveEvents()
+  const narrow = useNarrow()
   const [open, setOpen] = createSignal(false)
   const location = useLocation()
   createEffect(
@@ -27,16 +30,28 @@ const SignedIn = (props: { children?: JSX.Element }) => {
   )
   return (
     <div class="min-h-screen md:grid md:grid-cols-[240px_minmax(0,1fr)]">
-      <header class="flex items-center gap-3 px-4 py-3 md:hidden">
-        <FerryMark />
-        <span class="font-display text-[17px] font-semibold">J-Post</span>
-        <Button variant="secondary" size="icon" class="ml-auto" type="button" aria-label="Menu" aria-expanded={open() ? "true" : "false"} onClick={() => setOpen((o) => !o)}>
-          <Icon name={open() ? "close" : "menu"} />
-        </Button>
-      </header>
-      <div class={`${open() ? "fixed inset-0 z-20 overflow-y-auto bg-background pt-14" : "hidden"} md:sticky md:top-0 md:block md:h-screen md:self-start md:overflow-y-auto`}>
-        <Sidebar onNavigate={() => setOpen(false)} />
-      </div>
+      <Show
+        when={narrow()}
+        fallback={
+          <div class="sticky top-0 h-screen self-start overflow-y-auto">
+            <Sidebar />
+          </div>
+        }
+      >
+        <header class="flex items-center gap-3 px-4 py-3">
+          <FerryMark />
+          <span class="font-display text-[17px] font-semibold">J-Post</span>
+          <Sheet open={open()} onOpenChange={setOpen}>
+            <SheetTrigger class={buttonVariants({ variant: "secondary", size: "icon", class: "ml-auto" })} aria-label="Menu">
+              <Icon name="menu" />
+            </SheetTrigger>
+            <SheetContent side="left">
+              <SheetTitle class="sr-only">Menu</SheetTitle>
+              <Sidebar onNavigate={() => setOpen(false)} />
+            </SheetContent>
+          </Sheet>
+        </header>
+      </Show>
       <main class="flex min-w-0 flex-col">
         <Loading fallback={<p class="p-7 text-sm text-muted-foreground">Loading…</p>}>{props.children}</Loading>
       </main>
