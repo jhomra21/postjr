@@ -146,6 +146,48 @@ const channelsCommand = Command.make("channels").pipe(
   ]),
 )
 
+// ---------------------------------------------------------------- groups
+
+const groupChannels = Flag.String("channel").pipe(Flag.atLeast(0), Flag.withDescription("A channel id in the group; repeat for several, in order"))
+const publishTarget = Flag.Boolean("publish-target").pipe(Flag.optional, Flag.withDescription("Offer the group as one choice when composing"))
+const position = Flag.Int("position").pipe(Flag.optional)
+
+const groups = Command.make("groups").pipe(
+  Command.withDescription("Named sets of channels"),
+  Command.withSubcommands([
+    Command.make("list", {}, () => out((c) => c.groups.list())),
+    Command.make("create", { name: Argument.String("name"), channel: groupChannels, publishTarget, position }, ({ name, channel, publishTarget, position }) =>
+      out((c) => c.groups.create({ payload: { name, channelIds: channel, publishTarget: opt(publishTarget), position: opt(position) } })),
+    ),
+    Command.make(
+      "update",
+      {
+        id,
+        name: Flag.String("name").pipe(Flag.optional),
+        channel: groupChannels,
+        members: Flag.Boolean("set-channels").pipe(Flag.withDefault(false), Flag.withDescription("Replace the members with the --channel flags given, none included")),
+        publishTarget,
+        position,
+        expectedRevision: Flag.Int("expected-revision").pipe(Flag.optional),
+      },
+      ({ id, name, channel, members, publishTarget, position, expectedRevision }) =>
+        out((c) =>
+          c.groups.update({
+            params: { id },
+            payload: {
+              name: opt(name),
+              channelIds: members || channel.length ? channel : undefined,
+              publishTarget: opt(publishTarget),
+              position: opt(position),
+              expectedRevision: opt(expectedRevision),
+            },
+          }),
+        ),
+    ).pipe(Command.withDescription("Change a group's name, members (--channel, or --set-channels alone to empty it), publish-target flag or position")),
+    Command.make("delete", { id }, ({ id }) => out((c) => c.groups.delete({ params: { id } }).pipe(Effect.as({ id, deleted: true })))),
+  ]),
+)
+
 // ---------------------------------------------------------------- media
 
 const MIME: Readonly<Record<string, string>> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".mov": "video/quicktime" }
@@ -278,7 +320,7 @@ const publications = Command.make("publications").pipe(
 
 const jpost = Command.make("j-post").pipe(
   Command.withDescription("The J-Post API from a terminal: JSON out, problems on stderr"),
-  Command.withSubcommands([status, whoami, login, channelsCommand, media, posts, publications]),
+  Command.withSubcommands([status, whoami, login, channelsCommand, groups, media, posts, publications]),
 )
 
 /** --help and --version print as usual on stdout; a mistyped command is reported below instead, as JSON. */

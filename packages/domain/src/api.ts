@@ -263,6 +263,41 @@ export const ApiKey = Schema.Struct({
   lastUsedAt: Nullable(Millis),
 })
 
+/** A named set of the workspace's channels. A publish still names channel ids; a group is a saved set of them. */
+export const Group = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  /** Offered as one choice when composing: picking it schedules to every channel in it. */
+  publishTarget: Schema.Boolean,
+  /** Sort order among the workspace's groups; lower comes first. */
+  position: Schema.Finite,
+  /** In the group's own order. Disconnected channels leave the group. */
+  channelIds: Schema.Array(Schema.String),
+  revision: Schema.Finite,
+  createdAt: Millis,
+  updatedAt: Millis,
+})
+export type Group = typeof Group.Type
+
+export const CreateGroupInput = Schema.Struct({
+  name: Schema.NonEmptyString,
+  publishTarget: Schema.optional(Schema.Boolean),
+  /** Channels of this workspace; any other is refused (422). */
+  channelIds: Schema.optional(Schema.Array(Schema.String)),
+  /** Defaults to after the last group. */
+  position: Schema.optional(Schema.Finite),
+})
+
+export const UpdateGroupInput = Schema.Struct({
+  name: Schema.optional(Schema.NonEmptyString),
+  publishTarget: Schema.optional(Schema.Boolean),
+  /** Replaces the members, in this order. */
+  channelIds: Schema.optional(Schema.Array(Schema.String)),
+  position: Schema.optional(Schema.Finite),
+  /** The revision edited; a stale one answers 409. */
+  expectedRevision: Schema.optional(Schema.Int),
+})
+
 // ---------------------------------------------------------------- middleware
 
 /** Resolves the caller from the session cookie or an `Authorization: Bearer jp_...` key. */
@@ -563,10 +598,34 @@ export class Publications extends HttpApiGroup.make("publications")
   )
   .middleware(Authenticated) {}
 
+export class Groups extends HttpApiGroup.make("groups")
+  .add(
+    HttpApiEndpoint.get("list", "/groups", { success: Schema.Array(Group) })
+      .annotateMerge(doc("List groups", "The workspace's channel groups in position order, each with its channel ids. A group marked publishTarget is offered as one choice when composing.")),
+  )
+  .add(
+    HttpApiEndpoint.post("create", "/groups", { payload: CreateGroupInput, success: Group, error: Invalid }).annotateMerge(doc(
+      "Create a group",
+      "A named set of this workspace's channels. `channelIds` must be connected channels of the workspace (otherwise 422, with the ids under `problems`); `position` defaults to after the last group.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.patch("update", "/groups/:id", { params: Id, payload: UpdateGroupInput, success: Group, error: [NotFound, Invalid, Conflict] }).annotateMerge(doc(
+      "Edit a group",
+      "Changes what is sent: `name`, `publishTarget`, `position`, or `channelIds` (which replaces the members in that order). With `expectedRevision`, a group edited since answers 409.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.delete("delete", "/groups/:id", { params: Id, success: Schema.Void, error: NotFound })
+      .annotateMerge(doc("Delete a group", "Removes the group and its memberships. The channels stay connected.")),
+  )
+  .middleware(Authenticated) {}
+
 export class Api extends HttpApi.make("j-post")
   .add(System)
   .add(Account)
   .add(Channels)
+  .add(Groups)
   .add(MediaGroup)
   .add(Posts)
   .add(Publications)

@@ -18,7 +18,7 @@
           {
             "patterns": [
               {
-                "group": ["./posts.ts", "./publications.ts", "./channels.ts", "./media.ts", "./db.ts", "./accounts.ts", "./publisher/*"],
+                "group": ["./posts.ts", "./publications.ts", "./channels.ts", "./groups.ts", "./media.ts", "./db.ts", "./accounts.ts", "./publisher/*"],
                 "message": "An MCP tool calls the API through @j-post/client (see docs/one-api-many-clients.md), not a service or the database."
               }
             ]

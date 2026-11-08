@@ -27,6 +27,7 @@ import { decrypt, encrypt, randomToken, sha256Hex } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce, armBefore } from "./events.ts"
+import { createGroup, deleteGroup, listGroups, updateGroup } from "./groups.ts"
 import { mailEnabled } from "./mail.ts"
 import { pkce, saveState, takeState } from "./oauth.ts"
 import { objectResponse } from "./stored-file.ts"
@@ -318,6 +319,7 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
         yield* batch([
           stmt("UPDATE channel SET status = 'disconnected', credentials_ct = x'', updated_at = ?2 WHERE id = ?1", params.id, now),
           stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE channel_id = ?1 AND state = 'scheduled'", params.id, now),
+          stmt("DELETE FROM channel_group_member WHERE channel_id = ?1", params.id),
           // Parked work with nothing public yet stops too; a later reconnect must not publish it.
           stmt(
             `UPDATE publication SET state = 'failed', error_code = 'channel_disconnected', error_message = 'The channel was disconnected.',
@@ -327,6 +329,16 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
         ])
       }),
     ),
+)
+
+// ---------------------------------------------------------------- groups
+
+const GroupsLive = HttpApiBuilder.group(Api, "groups", (h) =>
+  h
+    .handle("list", () => inWorkspace(listGroups))
+    .handle("create", ({ payload }) => inWorkspace((workspaceId) => createGroup(workspaceId, payload)))
+    .handle("update", ({ params, payload }) => inWorkspace((workspaceId) => updateGroup(workspaceId, params.id, payload)))
+    .handle("delete", ({ params }) => inWorkspace((workspaceId) => deleteGroup(workspaceId, params.id))),
 )
 
 // ---------------------------------------------------------------- media
@@ -444,7 +456,7 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
 )
 
 const ApiLive = HttpApiBuilder.layer(Api, { openapiPath: "/v1/openapi.json" }).pipe(
-  Layer.provide([SystemLive, AccountLive, ChannelsLive, MediaLive, PostsLive, PublicationsLive]),
+  Layer.provide([SystemLive, AccountLive, ChannelsLive, GroupsLive, MediaLive, PostsLive, PublicationsLive]),
   Layer.provide(AuthenticatedLive),
   Layer.provide(HttpServer.layerServices),
 )

@@ -1,5 +1,5 @@
 import { CallerAuthorization, type Client, makeClient, toProblem } from "@j-post/client"
-import { Api, type Conflict, type ConnectFailed, CreatePostInput, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, type Invalid, MAX_BULK, type NotFound, ScheduleInput, type TooLarge, type Unauthorized, UpdatePostInput } from "@j-post/domain/api"
+import { Api, type Conflict, type ConnectFailed, CreateGroupInput, CreatePostInput, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, type Invalid, MAX_BULK, type NotFound, ScheduleInput, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput } from "@j-post/domain/api"
 import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Context, Effect, Schema } from "effect"
@@ -114,6 +114,12 @@ const TOOLS: ReadonlyArray<Tool> = [
   tool({ name: "list_channels", group: "channels", endpoint: "list", request: () => ({}) }),
   tool({ name: "check_channel", group: "channels", endpoint: "check", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }) }),
   tool({ name: "get_tiktok_options", group: "channels", endpoint: "tiktok", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }) }),
+  tool({ name: "list_groups", group: "groups", endpoint: "list", request: () => ({}) }),
+  tool({ name: "create_group", group: "groups", endpoint: "create", schema: CreateGroupInput, request: (a) => ({ payload: a }) }),
+  tool({
+    name: "update_group", group: "groups", endpoint: "update", schema: Schema.Struct({ id: Schema.String, ...UpdateGroupInput.fields }),
+    request: ({ id, ...payload }) => ({ params: { id }, payload }),
+  }),
   tool({ name: "get_media", group: "media", endpoint: "get", schema: Id, request: byId }),
   tool({
     name: "list_posts", group: "posts", endpoint: "list", schema: Schema.Struct({ limit: Schema.optional(Schema.Finite), offset: Schema.optional(Schema.Finite) }),
