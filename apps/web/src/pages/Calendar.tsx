@@ -192,7 +192,8 @@ export const Calendar = () => {
   const [rowHeight, setRowHeight] = createSignal(Infinity)
   const fits = () => Math.max(0, Math.floor((rowHeight() - MONTH_CELL_CHROME) / MONTH_EVENT))
   const observeRows = (el: HTMLElement) => {
-    const observer = new ResizeObserver(() => setRowHeight(el.clientHeight / (cells().length / 7)))
+    // One row's own height: once rows reach their minimum the grid scrolls, and its visible height no longer divides into them.
+    const observer = new ResizeObserver(() => setRowHeight((el.firstElementChild as HTMLElement | null)?.offsetHeight ?? Infinity))
     observer.observe(el)
     onCleanup(() => observer.disconnect())
   }
@@ -202,8 +203,9 @@ export const Calendar = () => {
       <div class="grid grid-cols-7 border-b border-border">
         <For each={cells().slice(0, 7)}>{(d) => <div class="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">{formatWeekday(d)}</div>}</For>
       </div>
-      {/* Equal rows whatever each day holds, so a refetch never moves the other weeks; a day with more posts than fit links to its week. */}
-      <div class="grid min-h-0 auto-rows-fr" ref={observeRows}>
+      {/* Equal rows whatever each day holds, so a refetch never moves the other weeks; a day with more posts than fit links to its week.
+          Rows never shrink below one post (MONTH_CELL_CHROME + MONTH_EVENT); a short window scrolls the grid instead of hiding every post behind "+N more". */}
+      <div class="grid min-h-0 overflow-y-auto" style={{ "grid-auto-rows": `minmax(${MONTH_CELL_CHROME + MONTH_EVENT}px, 1fr)` }} ref={observeRows}>
         <For each={Array.from({ length: cells().length / 7 }, (_, w) => cells().slice(w * 7, w * 7 + 7))}>
           {(week) => (
             <div class="grid min-h-0 grid-cols-7 border-b border-rule last:border-b-0">
