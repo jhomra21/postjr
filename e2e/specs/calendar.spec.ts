@@ -8,6 +8,7 @@
  * - the fake network does not publish at the new time, or publishes at the old one
  * - a refused move (409 or 422) leaves the post drawn where it was dropped, or hides the API's reason
  * - a drop on a day already past publishes the post at once
+ * - a Month cell with more posts than fit cuts them off without a word, or scrolls inside the cell
  */
 import { expect, type Locator, test, type Page } from "../support.ts"
 import { connectFake, createPost, fake, fakePosts, publication, schedule, tick, unique, untilState } from "../support.ts"
@@ -56,6 +57,7 @@ test("a scheduled post sits on its day in Month and Week, and the week starts on
   await schedule(request, post.id, [channel.id], due)
 
   await page.goto("/calendar")
+  await page.getByRole("button", { name: handle }).click()
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(new Date()))
   const monthDays = page.locator("[data-testid=calendar-month] [data-testid=calendar-day]")
   expect(new Date((await monthDays.first().getAttribute("data-date"))!).getUTCDay()).toBe(1)
@@ -83,6 +85,39 @@ test("a scheduled post sits on its day in Month and Week, and the week starts on
   await page.getByRole("button", { name: "All accounts" }).click()
 })
 
+test("a Month cell shows the posts that fit, counts the rest, and the count opens that day's week", async ({ page, request }) => {
+  const handle = unique("many")
+  const channel = await connectFake(request, handle)
+  // Far from the days the other tests here use, which share this worker's calendar.
+  const due = dayStart(10)
+  const total = 7
+  const posts = await Promise.all(Array.from({ length: total }, (_, i) => createPost(request, `Busy day ${i} ${handle}`)))
+  await Promise.all(posts.map((post, i) => schedule(request, post.id, [channel.id], due + (8 + i) * 3_600_000)))
+
+  // A row holds one or two posts here, never all seven.
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/calendar")
+  await expect(page.getByTestId("calendar-month")).toBeVisible()
+  if ((await day(page, due).count()) === 0) await page.getByRole("button", { name: "Next" }).click()
+  const cell = day(page, due)
+  const shown = cell.getByTestId("calendar-post")
+  const more = cell.getByTestId("calendar-more")
+  await expect(more).toBeVisible()
+  const visible = await shown.count()
+  expect(visible).toBeGreaterThan(0)
+  expect(visible).toBeLessThan(total)
+  await expect(more).toHaveText(`+${total - visible} more`)
+  // Nothing is cut off or scrolls: every post drawn fits its cell.
+  expect(await cell.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+  await page.screenshot({ path: test.info().outputPath("calendar-more.png") })
+
+  await more.click()
+  await expect(page).toHaveURL(/\/calendar\/week$/)
+  const column = page.locator(`[data-testid=calendar-column][data-date="${dateKey(due)}"]`)
+  await expect(column.getByTestId("calendar-post")).toHaveCount(total)
+  await page.screenshot({ path: test.info().outputPath("calendar-more-week.png") })
+})
+
 test("dragging a post to another day reschedules it through the API, and the fake network publishes at the new time", async ({ page, request }) => {
   const handle = unique("drag")
   const channel = await connectFake(request, handle)
@@ -93,6 +128,8 @@ test("dragging a post to another day reschedules it through the API, and the fak
   const expected = target + 9 * 3_600_000
 
   await page.goto("/calendar")
+  // Only this account's posts: other specs share the calendar, and a day with more posts than fit hides some behind "+N more".
+  await page.getByRole("button", { name: handle }).click()
   await expect(block(page, post.id)).toBeVisible()
   if ((await day(page, target).count()) === 0) await page.getByRole("button", { name: "Next" }).click()
   const rescheduled = page.waitForResponse((r) => new URL(r.url()).pathname === `/v1/posts/${post.id}/schedule` && r.request().method() === "POST")
@@ -126,6 +163,7 @@ test("a refused move snaps back and shows the API's reason; a day already past i
   const target = dayStart(2)
 
   await page.goto("/calendar")
+  await page.getByRole("button", { name: handle }).click()
   await expect(block(page, post.id)).toBeVisible()
   if ((await day(page, target).count()) === 0) await page.getByRole("button", { name: "Next" }).click()
   const alert = page.getByRole("alert")

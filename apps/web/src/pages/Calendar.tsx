@@ -1,6 +1,6 @@
 import type { Publication } from "@j-post/domain/api"
 import { useParams } from "@solidjs/router"
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, ApiError, getChannels, getPublicationsBetween } from "../api.ts"
 import { Icon } from "../components/Icons.tsx"
 import { AccountMark, CopyMark, NetworkDot } from "../components/Marks.tsx"
@@ -55,6 +55,9 @@ const HOUR_LAST = 22
 /** Pixels per hour in the week view. */
 const ROW = 50
 const SNAP_MS = 15 * 60_000
+/** Month cells, in pixels: what a cell spends on its padding and day-number row, and what each post takes with its gap. */
+const MONTH_CELL_CHROME = 34
+const MONTH_EVENT = 42
 
 /** The event's data when the block being dragged is one of ours. */
 const DRAG_TYPE = "application/x-jpost-block"
@@ -184,13 +187,22 @@ export const Calendar = () => {
     </div>
   )
 
+  // Posts a month cell shows before "+N more", from the row height the grid has now; the observer fires on resize, never on a timer.
+  const [rowHeight, setRowHeight] = createSignal(Infinity)
+  const fits = () => Math.max(0, Math.floor((rowHeight() - MONTH_CELL_CHROME) / MONTH_EVENT))
+  const observeRows = (el: HTMLElement) => {
+    const observer = new ResizeObserver(() => setRowHeight(el.clientHeight / (cells().length / 7)))
+    observer.observe(el)
+    onCleanup(() => observer.disconnect())
+  }
+
   const MonthGrid = () => (
     <div class="grid min-h-0 flex-1 grid-rows-[auto_1fr] overflow-hidden rounded-card border border-line bg-cream" data-testid="calendar-month">
       <div class="grid grid-cols-7 border-b border-line">
         <For each={cells().slice(0, 7)}>{(d) => <div class="px-2.5 py-1.5 text-xs font-medium text-muted">{formatWeekday(d)}</div>}</For>
       </div>
-      {/* Equal rows whatever each day holds, so a refetch never moves the other weeks; a full day scrolls inside its cell. */}
-      <div class="grid min-h-0 auto-rows-fr">
+      {/* Equal rows whatever each day holds, so a refetch never moves the other weeks; a day with more posts than fit links to its week. */}
+      <div class="grid min-h-0 auto-rows-fr" ref={observeRows}>
         <For each={Array.from({ length: cells().length / 7 }, (_, w) => cells().slice(w * 7, w * 7 + 7))}>
           {(week) => (
             <div class="grid min-h-0 grid-cols-7 border-b border-rule last:border-b-0">
@@ -198,7 +210,7 @@ export const Calendar = () => {
                 {(day) => (
                   <div
                     class={[
-                      "flex min-h-[96px] min-w-0 flex-col gap-0.5 overflow-y-auto border-r border-rule p-1.5 pb-1 last:border-r-0",
+                      "flex min-w-0 flex-col gap-0.5 overflow-y-auto border-r border-rule p-1.5 pb-1 last:border-r-0",
                       { "bg-weekend": isWeekend(day), "bg-sea-soft/40": dragging() !== null && day.getTime() >= startOfDay(now().getTime()).getTime() },
                     ]}
                     data-testid="calendar-day"
@@ -211,12 +223,19 @@ export const Calendar = () => {
                       if (block) dropped(e, day.getTime() + (block.dueAt - startOfDay(block.dueAt).getTime()))
                     }}
                   >
-                    <span
-                      class={`mb-0.5 inline-flex h-[22px] min-w-[22px] items-center justify-center self-start rounded-full px-1 font-display text-sm font-semibold ${sameDay(day, now()) ? "bg-sea text-white" : day.getMonth() !== anchor().getMonth() ? "text-faint" : ""}`}
-                    >
-                      {day.getDate()}
-                    </span>
-                    <For each={on(day)} keyed={byKey}>{(b) => <Event block={b()} compact />}</For>
+                    <div class="mb-0.5 flex items-center justify-between">
+                      <span
+                        class={`inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-1 font-display text-sm font-semibold ${sameDay(day, now()) ? "bg-sea text-white" : day.getMonth() !== anchor().getMonth() ? "text-faint" : ""}`}
+                      >
+                        {day.getDate()}
+                      </span>
+                      <Show when={on(day).length > fits()}>
+                        <a class="rounded px-1 text-xs font-medium text-sea hover:underline" href="/calendar/week" onClick={() => setAnchor(day)} data-testid="calendar-more">
+                          +{on(day).length - fits()} more
+                        </a>
+                      </Show>
+                    </div>
+                    <For each={on(day).slice(0, fits())} keyed={byKey}>{(b) => <Event block={b()} compact />}</For>
                   </div>
                 )}
               </For>
