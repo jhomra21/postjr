@@ -338,9 +338,9 @@ export const Calendar = () => {
   return (
     <div class={["flex flex-col", { "h-screen": !narrow() }]}>
       <PageHeader title={title()} finding={facts()}>
-        <Button variant="secondary" class="w-[34px] px-0 text-base" type="button" aria-label="Previous" onClick={() => step(-1)}>‹</Button>
+        <Button variant="secondary" size="icon" class="text-base" type="button" aria-label="Previous" onClick={() => step(-1)}>‹</Button>
         <Button variant="secondary" type="button" onClick={() => setAnchor(startOfDay(Date.now()))}>Today</Button>
-        <Button variant="secondary" class="w-[34px] px-0 text-base" type="button" aria-label="Next" onClick={() => step(1)}>›</Button>
+        <Button variant="secondary" size="icon" class="text-base" type="button" aria-label="Next" onClick={() => step(1)}>›</Button>
         <nav class="seg" aria-label="View">
           <a class="seg-item" href="/calendar">Month</a>
           <a class="seg-item" href="/calendar/week">Week</a>
