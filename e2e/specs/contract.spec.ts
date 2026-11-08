@@ -9,7 +9,7 @@
  *   Date.parse alone reads "tomorrow 9" as a time in 2001, rolls 30 February over, and reads a time without an offset on the local clock
  * - a retried create that writes the same time as `at` instead of `dueAt` is taken for a different save (409)
  * - an endpoint reaches the OpenAPI document without a summary or description, so clients and the MCP tools have no text for it
- * - a post's canvas is not read back as sent, a stale revision still writes it, an asset of another workspace or a 25th item is accepted,
+ * - a post's canvas is not read back as sent (items reordered), a stale revision still writes it, an asset of another workspace or a 25th item is accepted,
  *   or omitting it on an edit keeps the old one (it must clear, like media)
  */
 import { readFileSync } from "node:fs"
@@ -110,7 +110,8 @@ const upload = async (request: APIRequestContext, bytes: Buffer, type: string) =
 }
 
 test("a post's canvas round-trips, moves with the revision fence, and refuses foreign assets and more than 24 items", async ({ request }) => {
-  const [first, second] = await Promise.all([upload(request, PNG, "image/png"), upload(request, JPG, "image/jpeg")])
+  // The later id first, so a canvas stored in id order instead of the order sent would come back changed.
+  const [first, second] = (await Promise.all([upload(request, PNG, "image/png"), upload(request, JPG, "image/jpeg")])).sort().reverse()
   const items = [
     { assetId: first, x: 10, y: 20, w: 320, h: 160, z: 0 },
     { assetId: second, x: 400, y: 20, w: 200, h: 200, z: 1 },

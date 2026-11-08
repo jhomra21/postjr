@@ -132,10 +132,8 @@ const checkVariants = (workspaceId: string, variants: PostContent["variants"]) =
     if (rows.length !== ids.size) return yield* new Invalid({ message: "Unknown variant channel." })
   })
 
-/** The canvas as saved: items in a fixed order, so the same set replays whatever order the client sent. */
-const canvasOf = (content: PostContent) =>
-  (content.canvas ?? []).map(({ assetId, x, y, w, h, z }) => ({ assetId, x, y, w, h, z }))
-    .sort((a, b) => a.assetId.localeCompare(b.assetId) || a.z - b.z || a.x - b.x || a.y - b.y)
+/** The canvas as saved: the fields of the contract, in the order sent. */
+const canvasOf = (content: PostContent) => (content.canvas ?? []).map(({ assetId, x, y, w, h, z }) => ({ assetId, x, y, w, h, z }))
 
 // Persist the caller's intent, not resolved alt text or a clamped due time:
 // replaying "publish now" must still match after publication finishes.
@@ -143,8 +141,8 @@ const mutationKey = (content: PostContent, expectedRevision?: number) =>
   Effect.promise(() => sha256Hex(JSON.stringify({
     body: content.body,
     media: (content.media ?? []).map(({ assetId, alt }) => ({ assetId, alt })),
-    // A moved item is an edit, so positions are part of the key.
-    canvas: canvasOf(content),
+    // A moved item is an edit, so positions are part of the key; the order is not, so the same set replays however it was sent.
+    canvas: canvasOf(content).sort((a, b) => a.assetId.localeCompare(b.assetId) || a.z - b.z || a.x - b.x || a.y - b.y),
     variants: kept(content.variants).map(({ channelId, body, tiktok }) => ({ channelId, body, tiktok }))
       .sort((a, b) => a.channelId.localeCompare(b.channelId)),
     schedule: content.schedule && { channelIds: [...new Set(content.schedule.channelIds)].sort(), dueAt: content.schedule.dueAt ?? null },
