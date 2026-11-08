@@ -14,6 +14,24 @@ interface DialogState {
 
 const DialogContext = createContext<DialogState>()
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/** Tab past the last control goes to the first, and back: the browser would otherwise hand focus to its own UI. */
+const cycleFocus = (dialog: HTMLDialogElement, event: KeyboardEvent) => {
+  if (event.key !== "Tab") return
+  const items = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((node) => node.checkVisibility())
+  const first = items[0]
+  const last = items.at(-1)
+  if (!first || !last) return
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
+
 export interface DialogProps {
   readonly open?: boolean
   readonly onOpenChange?: (open: boolean) => void
@@ -54,7 +72,7 @@ export interface DialogPanelProps extends JSX.DialogHtmlAttributes<HTMLDialogEle
   readonly role?: "dialog" | "alertdialog"
 }
 
-/** The <dialog> behind DialogContent and SheetContent; its own close and click handlers are not overridable. */
+/** The <dialog> behind DialogContent and SheetContent; its own close, click and keydown handlers are not overridable. */
 export const DialogPanel = (props: DialogPanelProps) => {
   const dialog = useContext(DialogContext)
   let el!: HTMLDialogElement
@@ -73,7 +91,8 @@ export const DialogPanel = (props: DialogPanelProps) => {
       ref={(node) => (el = node)}
       aria-labelledby={dialog.titleId}
       aria-describedby={dialog.descriptionId}
-      {...omit(props, "onClose", "onClick")}
+      {...omit(props, "onClose", "onClick", "onKeyDown")}
+      onKeyDown={(e) => cycleFocus(el, e)}
       onClose={() => {
         // Escape and close() both end here; focus goes back to whatever opened the dialog.
         if (dialog.open()) dialog.setOpen(false)

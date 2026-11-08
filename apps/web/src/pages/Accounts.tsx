@@ -290,7 +290,7 @@ export const Accounts = () => {
         <Show when={outcome()}>{(m) => <p class="rounded-field bg-moss-soft p-3 text-sm text-moss" role="status">{m()}</p>}</Show>
         <Show when={channels().length > 0} fallback={<p class="text-sm text-muted-foreground">No accounts yet. Connect one below.</p>}>
           <ul class="space-y-3">
-            <For each={channels()}>{(c) => <Row channel={c} />}</For>
+            <For each={channels()} keyed={(c) => c.id}>{(c) => <Row channel={c()} />}</For>
           </ul>
         </Show>
         <Groups channels={channels()} />

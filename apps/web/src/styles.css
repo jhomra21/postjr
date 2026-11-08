@@ -298,7 +298,7 @@ nav a[data-active] svg {
     [data-slot="toast"][data-state="closing"] {
       animation: fade-out 200ms ease both;
     }
-    [data-slot="toast"] :is([data-slot="toast-ferry"], [data-slot="toast-wave"], [data-slot="toast-mark"]) {
+    [data-slot="toast"][data-departure="published"] :is([data-slot="toast-ferry"], [data-slot="toast-wave"], [data-slot="toast-mark"]) {
       animation: none;
     }
   }
