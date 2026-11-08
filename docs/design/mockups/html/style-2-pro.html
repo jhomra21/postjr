@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=1440">
+<title>Ferrydeck · November 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font:var(--fs-body)/1.45 var(--font);color:var(--text);background:var(--ground);-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
+a{color:inherit;text-decoration:none}
+.app{display:grid;grid-template-columns:var(--side-w) 1fr;height:100vh}
+.side{display:flex;flex-direction:column;padding:var(--side-pad);background:var(--side-bg);border-right:var(--side-rule);min-width:0}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 8px;position:relative}
+.brand svg{flex:none}
+.wordmark{font:var(--wordmark);letter-spacing:var(--wordmark-tracking,0)}
+.workspace{padding:0 8px 12px;color:var(--muted);font-size:var(--fs-small)}
+.compose{display:flex;align-items:center;justify-content:center;gap:8px;height:var(--control-h);margin:4px 4px 14px;border-radius:var(--r-control);background:var(--primary);color:var(--primary-ink);font-weight:500;position:relative}
+.compose svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+nav{display:flex;flex-direction:column;gap:1px;position:relative}
+nav a{display:flex;align-items:center;gap:10px;height:var(--nav-row);padding:0 10px;border-radius:var(--r-control);color:var(--nav-ink)}
+nav a svg,.acct svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;color:var(--muted);flex:none}
+nav a.active{background:var(--active);color:var(--text)}
+nav a.active svg{color:var(--text)}
+.group{margin-top:22px}
+.group-title{padding:0 10px 6px;font-size:var(--fs-small);color:var(--muted);position:relative}
+.acct{display:flex;align-items:center;gap:10px;height:var(--nav-row);padding:0 10px;color:var(--text);border-radius:var(--r-control)}
+.acct .h{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;flex:1;min-width:0}
+.acct.off{color:var(--muted)}
+.acct .meta{font-size:var(--fs-small);color:var(--muted)}
+.warn-dot{width:7px;height:7px;border-radius:999px;background:var(--warning);flex:none}
+.mark{display:inline-flex;align-items:center;justify-content:center;width:var(--size,20px);height:var(--size,20px);border-radius:999px;font-size:calc(var(--size,20px) * .5);font-weight:600;flex:none;letter-spacing:0;
+  background:color-mix(in srgb,var(--c) var(--tint-mix),var(--surface));color:color-mix(in srgb,var(--c) var(--ink-mix),var(--text))}
+.mark.off{background:transparent;border:1px dashed var(--control);color:var(--muted)}
+.dot{display:inline-block;width:6px;height:6px;border-radius:999px;background:var(--c);flex:none}
+.next{margin-top:auto;display:flex;gap:10px;align-items:flex-start;padding:10px 10px 0;font-size:var(--fs-small);line-height:1.45;color:var(--text)}
+.next .meta{color:var(--muted)}
+.next-glyph{display:none}
+.notice{margin-top:12px;padding:10px 12px;border-radius:var(--r-card);background:var(--notice-bg);border:1px solid var(--notice-border);color:var(--notice-ink);font-size:var(--fs-small);line-height:1.45;position:relative}
+.notice a{font-weight:600;text-decoration:underline}
+.user{display:flex;align-items:center;gap:10px;margin-top:12px;padding:6px 8px;color:var(--muted);font-size:var(--fs-small)}
+.avatar{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:999px;background:var(--active);color:var(--text);font-size:11px;font-weight:600}
+.main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--main-bg);position:relative}
+.titlebar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:var(--title-pad);border-bottom:var(--title-rule);flex:none}
+h1{font:var(--h1);letter-spacing:var(--h1-tracking,0)}
+.finding{color:var(--muted);margin-top:2px;font-size:var(--fs-body)}
+.finding b{color:var(--text);font-weight:500}
+.finding .neg{color:var(--negative);font-weight:500}
+.controls{display:flex;align-items:center;gap:8px;position:relative}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:var(--control-h);padding:0 12px;border-radius:var(--r-control);border:1px solid var(--control);background:var(--surface);color:var(--text);font-weight:500;font-size:var(--fs-body);white-space:nowrap}
+.btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.btn.primary{background:var(--primary);color:var(--primary-ink);border-color:transparent}
+.btn.icon{width:var(--control-h);padding:0;font-size:16px}
+.seg{display:inline-flex;border:1px solid var(--control);border-radius:var(--r-control);overflow:hidden;height:var(--control-h);background:var(--surface)}
+.seg a{display:flex;align-items:center;padding:0 12px;color:var(--muted);font-weight:500;font-size:var(--fs-body)}
+.seg a:first-child{border-radius:var(--r-control) 0 0 var(--r-control)}
+.seg a:last-child{border-radius:0 var(--r-control) var(--r-control) 0}
+.seg a.on{background:var(--active);color:var(--text)}
+.wave{display:none}
+.content{flex:1;min-height:0;padding:var(--content-pad);display:flex;flex-direction:column;gap:12px}
+.filters{display:flex;gap:6px;align-items:center;flex:none}
+.filters .meta{font-size:var(--fs-small);color:var(--muted);margin-right:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px 0 5px;border-radius:var(--r-chip);border:1px solid var(--control);background:var(--surface);font-size:12px;font-weight:500;white-space:nowrap}
+.chip.on{background:var(--active);border-color:var(--active)}
+.chip.plain{padding:0 10px}
+.month{flex:1;display:grid;grid-template-rows:auto repeat(5,1fr);border:1px solid var(--border);border-radius:var(--r-card);background:var(--surface);overflow:hidden;min-height:0}
+.wd{display:grid;grid-template-columns:repeat(7,1fr);border-bottom:1px solid var(--border)}
+.wd div{padding:6px 10px;font-size:var(--fs-small);color:var(--muted)}
+.week{display:grid;grid-template-columns:repeat(7,1fr);border-bottom:1px solid var(--rule);min-height:0}
+.week:last-child{border-bottom:0}
+.day{padding:6px 6px 4px;border-right:1px solid var(--rule);min-width:0;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.day:last-child{border-right:0}
+.day.wk{background:var(--weekend)}
+.day.other .dn{color:var(--faint)}
+.dn{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 5px;border-radius:999px;font:var(--day-num);align-self:flex-start;margin:0 0 2px 2px}
+.day.today .dn{background:var(--accent);color:var(--accent-ink)}
+.ev{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:6px;row-gap:1px;padding:3px 6px 4px 7px;border-radius:var(--r-chip);font-size:12px;min-width:0;border-left:2px solid var(--ev-edge);background:var(--ev-bg);color:var(--text);line-height:1.3}
+.ev .et{color:var(--muted);font-family:var(--font-num);font-size:var(--fs-num)}
+.ev .es{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.ev .ed{grid-column:2;grid-row:1;display:flex;gap:3px;align-items:center;justify-self:end}
+.ev .flag{flex:none;font-size:11px;font-weight:600}
+.ev.st-scheduled{--ev-edge:var(--accent)}
+.ev.st-published{--ev-edge:var(--positive);color:var(--muted)}
+.ev.st-processing{--ev-edge:var(--warning)}
+.ev.st-failed{--ev-edge:var(--negative);background:var(--pill-negative-bg);color:var(--pill-negative-ink)}
+.ev.st-failed .et{color:inherit}
+.co{position:absolute;top:-8px;right:-6px;width:20px;height:20px;border-radius:999px;background:var(--text);color:var(--ground);font:600 11px/20px var(--font);text-align:center;z-index:5}
+
+:root{
+  --font:"IBM Plex Sans",system-ui,sans-serif;--font-num:"IBM Plex Mono",ui-monospace,Consolas,monospace;--fs-body:13px;--fs-small:12px;--fs-num:11.5px;
+  --ground:#0f0f10;--surface:#161618;--main-bg:#131315;--side-bg:#0f0f10;--side-rule:1px solid #232327;--side-w:220px;--side-pad:12px 8px;
+  --border:#27272b;--rule:#1f1f23;--control:#3a3a41;--active:#232327;--weekend:#161618;
+  --text:#ececef;--muted:#a0a0a9;--faint:#7a7a84;
+  --primary:#ececef;--primary-ink:#111113;--accent:#4f9cf9;--accent-ink:#071224;
+  --positive:#3fc07a;--negative:#ef6a7a;--warning:#e0a63a;
+  --pill-negative-bg:#2c1a20;--pill-negative-ink:#f3a1ac;
+  --notice-bg:#26200f;--notice-border:#4a3d18;--notice-ink:#f0c66b;
+  --tint-mix:28%;--ink-mix:50%;
+  --r-card:0;--r-control:4px;--r-chip:3px;--control-h:28px;--nav-row:28px;--nav-ink:#b8b8c0;
+  --wordmark:600 13px/1 var(--font);--wordmark-tracking:.01em;--h1:600 15px/1.2 var(--font);--day-num:500 12px/1 var(--font-num);
+  --title-pad:0 16px;--title-rule:1px solid #232327;--content-pad:0;--ev-bg:transparent;
+}
+.titlebar{height:44px}
+.title{display:flex;align-items:baseline;gap:12px}
+.finding{margin:0;font-size:12px}
+.content{gap:0}
+.filters{height:36px;padding:0 12px;border-bottom:1px solid var(--border)}
+.month{border:0;border-radius:0}
+.wd div{padding:4px 8px}
+.ev{padding:2px 6px 3px 7px}
+.ev .et{color:var(--faint)}
+.ev .es{font-weight:400}
+.ev.st-scheduled{background:#1b1b1f}
+.dn{height:20px;min-width:20px}
+.compose{margin:4px 4px 10px}
+.mark{font-weight:500}
+</style></head>
+<body><div class="app">
+<aside class="side">
+  <div class="brand"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="4" fill="#4f9cf9"/><path d="M6 9.5h12M7.5 13h9M9 16.5h6" stroke="#071224" stroke-width="1.9" stroke-linecap="round"/></svg><span class="wordmark">Ferrydeck</span></div>
+  <div class="workspace">jhomra21 <span>· personal workspace</span></div>
+  <a class="compose" href="#"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 3.5 12.5 6.5 6 13H3v-3z"/><path d="M2.5 14.5h11"/></svg><span>New post</span></a>
+  <nav><a href="#" class="active"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 7h11M5.5 2v3M10.5 2v3"/></svg><span>Calendar</span></a><a href="#" class=""><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h7"/><circle cx="1.8" cy="4" r=".6"/><circle cx="1.8" cy="8" r=".6"/><circle cx="1.8" cy="12" r=".6"/></svg><span>Agenda</span></a><a href="#" class=""><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="4" r="1.8"/><circle cx="12" cy="4" r="1.8"/><circle cx="8" cy="12" r="1.8"/><path d="M5.3 5.2 6.9 10.4M10.7 5.2 9.1 10.4"/></svg><span>Canvas</span></a><a href="#" class=""><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 3.5 12.5 6.5 6 13H3v-3z"/><path d="M2.5 14.5h11"/></svg><span>Compose</span></a><a href="#" class=""><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2.2 1.3"/></svg><span>History</span></a><a href="#" class=""><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5h11M2.5 11h11"/><circle cx="6" cy="5" r="1.6" fill="var(--side-bg)"/><circle cx="10" cy="11" r="1.6" fill="var(--side-bg)"/></svg><span>Settings</span></a></nav>
+  <div class="group">
+    <div class="group-title">Accounts</div>
+    <a href="#" class="acct"><span class="mark" style="--c:#1185fe;--size:20px" title="Bluesky">B</span><span class="h">jhomra21.bsky.social</span></a><a href="#" class="acct"><span class="mark" style="--c:#6364ff;--size:20px" title="Mastodon">M</span><span class="h">@jhomra21@mastodon.social</span></a><a href="#" class="acct"><span class="mark" style="--c:#2a2a2a;--size:20px" title="TikTok">T</span><span class="h">@jhonra121</span></a><a href="#" class="acct"><span class="mark" style="--c:#2a2a2a;--size:20px" title="TikTok">T</span><span class="h">@jess.icaa18</span><i class="warn-dot" title="Needs reconnecting"></i></a><a href="#" class="acct off"><span class="mark off" style="--c:#6b6b6b;--size:20px" title="Threads">Th</span><span class="h">@ferrydeck</span><span class="meta">Connect</span></a><a href="#" class="acct off"><span class="mark off" style="--c:#8a8a8a;--size:20px" title="X">X</span><span class="h">@ferrydeck</span><span class="meta">Connect</span></a>
+  </div>
+  <div class="next"><div><span class="meta">Next departure</span><br>18:00 tomorrow · Weekend reel</div></div>
+  <div class="notice"><strong>@jess.icaa18</strong> needs reconnecting. TikTok asks every 6 months; 2 scheduled copies will fail without it. <a href="#">Reconnect</a></div>
+  <div class="user"><span class="avatar">J</span><span>jhomra21 · Sign out</span></div>
+</aside>
+<main class="main">
+  <header class="titlebar"><div class="title"><h1>November 2026</h1><p class="finding"><b>15 posts</b>, 30 copies to 4 accounts · 10 out · <span class="neg">1 failed</span> · 1 waiting on TikTok</p></div><div class="controls">
+  <span class="btn icon" aria-label="Previous">‹</span><span class="btn">Today</span><span class="btn icon" aria-label="Next">›</span>
+  <span class="seg" style="position:relative;overflow:visible"><a href="#" class="on">Month</a><a href="#" class="">Week</a><a href="#" class="">Agenda</a></span>
+  <span class="btn primary"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 3.5 12.5 6.5 6 13H3v-3z"/><path d="M2.5 14.5h11"/></svg>New post</span></div></header>
+  <div class="wave" aria-hidden="true"></div>
+  <div class="content"><div class="filters"><span class="meta">Show</span><span class="chip plain on">All accounts</span><span class="chip"><span class="mark" style="--c:#1185fe;--size:16px" title="Bluesky">B</span>jhomra21.bsky.social</span><span class="chip"><span class="mark" style="--c:#6364ff;--size:16px" title="Mastodon">M</span>@jhomra21@mastodon.social</span><span class="chip"><span class="mark" style="--c:#2a2a2a;--size:16px" title="TikTok">T</span>@jhonra121</span><span class="chip"><span class="mark" style="--c:#2a2a2a;--size:16px" title="TikTok">T</span>@jess.icaa18</span></div><div class="month">
+  <div class="wd"><div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div></div>
+  <div class="week"><div class="day wk"><span class="dn">1</span></div><div class="day"><span class="dn">2</span><div class="ev st-published" title="Monday plan: three videos this week, one launch note"><span class="et">08:30</span><span class="es">Monday plan</span><span class="ed"><i class="dot" style="--c:#6364ff"></i><span class="flag">✓</span></span></div></div><div class="day"><span class="dn">3</span><div class="ev st-published" title="Bluesky app passwords, and why Ferrydeck never asks for your main one"><span class="et">09:00</span><span class="es">App passwords, explained</span><span class="ed"><i class="dot" style="--c:#1185fe"></i><i class="dot" style="--c:#6364ff"></i><span class="flag">✓</span></span></div></div><div class="day"><span class="dn">4</span><div class="ev st-published" title="Poll: which network needs better alt text tools?"><span class="et">13:00</span><span class="es">Poll: alt text</span><span class="ed"><i class="dot" style="--c:#1185fe"></i><i class="dot" style="--c:#6364ff"></i><span class="flag">✓</span></span></div></div><div class="day"><span class="dn">5</span><div class="ev st-published" title="Clip: compose a post in 20 seconds"><span class="et">10:00</span><span class="es">Clip: compose in 20 s</span><span class="ed"><i class="dot" style="--c:#2a2a2a"></i><i class="dot" style="--c:#2a2a2a"></i><span class="flag">✓</span></span></div></div><div class="day"><span class="dn">6</span><div class="ev st-published" title="Shipped this week, no. 3"><span class="et">16:00</span><span class="es">Shipped this week, no. 3</span><span class="ed"><i class="dot" style="--c:#1185fe"></i><i class="dot" style="--c:#6364ff"></i><span class="flag">✓</span></span></div></div><div class="day wk today"><span class="dn">7</span><div class="ev st-failed" title="Timelapse: the 7:10 ferry leaving Southworth"><span class="et">11:00</span><span class="es">Timelapse: the 7:10 ferry</span><span class="ed"><i class="dot" style="--c:#6364ff"></i><i class="dot" style="--c:#1185fe"></i><i class="dot" style="--c:#2a2a2a"></i><i class="dot" style="--c:#2a2a2a"></i><span class="flag">!</span></span></div></div></div><div class="week"><div class="day wk"><span class="dn">8</span><div class="ev st-scheduled" title="Weekend reel: three ferries, one frame"><span class="et">18:00</span><span class="es">Weekend reel</span><span class="ed"><i class="dot" style="--c:#2a2a2a"></i><i class="dot" style="--c:#2a2a2a"></i></span></div></div><div class="day"><span class="dn">9</span><div class="ev st-scheduled" title="Ferrydeck 0.4 is out: one post, every account, per-account edits"><span class="et">09:30</span><span class="es">Ferrydeck 0.4 is out</span><span class="ed"><i class="dot" style="--c:#1185fe"></i><i class="dot" style="--c:#6364ff"></i></span></div></div><div class="day"><span class="dn">10</span></div><div class="day"><span class="dn">11</span><div class="ev st-scheduled" title="Walkthrough: editing the text per account"><span class="et">12:00</span><span class="es">Walkthrough: per-account text</span><span class="ed"><i class="dot" style="--c:#1185fe"></i><i class="dot" style="--c:#6364ff"></i></span></div></div><div class="day"><span class="dn">12</span></div><div class="day"><span class="dn">13</span><div class="ev st-scheduled" title="Shipped this week, no. 4"><span class="et">16:00</span><span class="es">Shipped this week, no. 4</span><span class="ed"><i class="dot" style="--c:#1185fe"></i><i class="dot" style="--c:#6364ff"></i></span></div></div><div class="day wk"><span class="dn">14</span></div></div><div class="week"><div class="day wk"><span class="dn">15</span></div><div class="day"><span class="dn">16</span></div><div class="day"><span class="dn">17</span><div class="ev st-scheduled" title="Office hours Thursday at 18:00, bring your scheduling questions"><span class="et">09:00</span><span class="es">Office hours Thursday</span><span class="ed"><i class="dot" style="--c:#6364ff"></i><i class="dot" style="--c:#1185fe"></i></span></div></div><div class="day"><span class="dn">18</span><div class="ev st-scheduled" title="Clip: drag a post to reschedule it"><span class="et">19:00</span><span class="es">Clip: drag to reschedule</span><span class="ed"><i class="dot" style="--c:#2a2a2a"></i><i class="dot" style="--c:#2a2a2a"></i></span></div></div><div class="day"><span class="dn">19</span></div><div class="day"><span class="dn">20</span><div class="ev st-scheduled" title="Shipped this week, no. 5"><span class="et">16:00</span><span class="es">Shipped this week, no. 5</span><span class="ed"><i class="dot" style="--c:#1185fe"></i><i class="dot" style="--c:#6364ff"></i></span></div></div><div class="day wk"><span class="dn">21</span></div></div><div class="week"><div class="day wk"><span class="dn">22</span></div><div class="day"><span class="dn">23</span></div><div class="day"><span class="dn">24</span><div class="ev st-scheduled" title="Threads and X land when Meta and X approve the app"><span class="et">09:00</span><span class="es">Threads and X status</span><span class="ed"><i class="dot" style="--c:#1185fe"></i></span></div></div><div class="day"><span class="dn">25</span></div><div class="day"><span class="dn">26</span></div><div class="day"><span class="dn">27</span><div class="ev st-scheduled" title="Shipped this week, no. 6"><span class="et">16:00</span><span class="es">Shipped this week, no. 6</span><span class="ed"><i class="dot" style="--c:#1185fe"></i><i class="dot" style="--c:#6364ff"></i></span></div></div><div class="day wk"><span class="dn">28</span></div></div><div class="week"><div class="day wk"><span class="dn">29</span></div><div class="day"><span class="dn">30</span></div><div class="day other"><span class="dn">1</span><div class="ev st-scheduled" title="December roadmap"><span class="et">09:30</span><span class="es">December roadmap</span><span class="ed"><i class="dot" style="--c:#1185fe"></i><i class="dot" style="--c:#6364ff"></i></span></div></div><div class="day other"><span class="dn">2</span></div><div class="day other"><span class="dn">3</span></div><div class="day other"><span class="dn">4</span></div><div class="day wk other"><span class="dn">5</span></div></div>
+</div></div>
+</main></div></body></html>
