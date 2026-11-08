@@ -3,6 +3,7 @@ import { accountHint } from "@j-post/domain/networks"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getGroups, getHealth } from "../api.ts"
+import { AccountsBoard } from "../components/AccountsBoard.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { channelName, formatDateTime, NETWORK_LABELS } from "../format.ts"
@@ -275,7 +276,8 @@ const Groups = (props: { channels: ReadonlyArray<Channel> }) => {
 export const Accounts = () => {
   const channels = createMemo(() => getChannels())
   const health = createMemo(() => getHealth())
-  const [search] = useSearchParams<{ error?: string; connected?: string; reconnected?: string }>()
+  const [search] = useSearchParams<{ error?: string; connected?: string; reconnected?: string; view?: string }>()
+  const board = () => search.view === "board"
   // Names the account that came back, so a sign-in as the wrong account is seen at once.
   const outcome = () => {
     const id = search.reconnected ?? search.connected
@@ -284,43 +286,50 @@ export const Accounts = () => {
   }
   return (
     <>
-      <PageHeader title="Accounts" finding={`${channels().length} connected`} />
+      <PageHeader title="Accounts" finding={`${channels().length} connected`}>
+        <nav class="seg" aria-label="View">
+          <a class="seg-item" href="/accounts" aria-current={board() ? undefined : "page"}>List</a>
+          <a class="seg-item" href="/accounts?view=board" aria-current={board() ? "page" : undefined}>Board</a>
+        </nav>
+      </PageHeader>
       <PageBody class="space-y-8">
         <Show when={search.error}>{(m) => <p class="rounded-field bg-rust-soft p-3 text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
         <Show when={outcome()}>{(m) => <p class="rounded-field bg-moss-soft p-3 text-sm text-moss" role="status">{m()}</p>}</Show>
-        <Show when={channels().length > 0} fallback={<p class="text-sm text-muted-foreground">No accounts yet. Connect one below.</p>}>
-          <ul class="space-y-3">
-            <For each={channels()} keyed={(c) => c.id}>{(c) => <Row channel={c()} />}</For>
-          </ul>
+        <Show when={!board()} fallback={<AccountsBoard />}>
+          <Show when={channels().length > 0} fallback={<p class="text-sm text-muted-foreground">No accounts yet. Connect one below.</p>}>
+            <ul class="space-y-3">
+              <For each={channels()} keyed={(c) => c.id}>{(c) => <Row channel={c()} />}</For>
+            </ul>
+          </Show>
+          <Groups channels={channels()} />
+          <div class="grid gap-4 md:grid-cols-2">
+            <BlueskyForm />
+            <MastodonForm />
+            <Show when={health().networks.threads}>
+              <OAuthConnect network="threads" label="Threads" note="You will sign in on Threads and come back here." />
+            </Show>
+            <Show when={health().networks.instagram}>
+              <OAuthConnect network="instagram" label="Instagram" note="You will sign in with Facebook, choose your Instagram account and its Page, and come back here." />
+            </Show>
+            <Show when={health().networks.tiktok}>
+              <OAuthConnect
+                network="tiktok"
+                label="TikTok"
+                note="You will sign in on TikTok and come back here. J-Post posts videos. Until TikTok approves J-Post, every post is private (Only me) and your TikTok account must be set to private. TikTok asks you to connect again every 6 months."
+              />
+            </Show>
+            <Show when={health().networks.x}>
+              <OAuthConnect
+                network="x"
+                label="X"
+                note="You will sign in on X and come back here. Each post spends this J-Post's X API credits: about 1.5¢, or 20¢ with a link."
+              />
+            </Show>
+            <Show when={health().testNetwork}>
+              <FakeForm />
+            </Show>
+          </div>
         </Show>
-        <Groups channels={channels()} />
-        <div class="grid gap-4 md:grid-cols-2">
-          <BlueskyForm />
-          <MastodonForm />
-          <Show when={health().networks.threads}>
-            <OAuthConnect network="threads" label="Threads" note="You will sign in on Threads and come back here." />
-          </Show>
-          <Show when={health().networks.instagram}>
-            <OAuthConnect network="instagram" label="Instagram" note="You will sign in with Facebook, choose your Instagram account and its Page, and come back here." />
-          </Show>
-          <Show when={health().networks.tiktok}>
-            <OAuthConnect
-              network="tiktok"
-              label="TikTok"
-              note="You will sign in on TikTok and come back here. J-Post posts videos. Until TikTok approves J-Post, every post is private (Only me) and your TikTok account must be set to private. TikTok asks you to connect again every 6 months."
-            />
-          </Show>
-          <Show when={health().networks.x}>
-            <OAuthConnect
-              network="x"
-              label="X"
-              note="You will sign in on X and come back here. Each post spends this J-Post's X API credits: about 1.5¢, or 20¢ with a link."
-            />
-          </Show>
-          <Show when={health().testNetwork}>
-            <FakeForm />
-          </Show>
-        </div>
       </PageBody>
     </>
   )

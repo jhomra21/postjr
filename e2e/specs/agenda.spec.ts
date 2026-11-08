@@ -1,6 +1,6 @@
 /**
  * The shell and the agenda: the sidebar's accounts and warnings, the agenda's
- * "Needs attention", the canvas placeholder, groups on the Accounts page and
+ * "Needs attention", groups on the Accounts page and
  * in the composer, and the phone layout.
  *
  * Failure modes guarded against:
@@ -52,13 +52,11 @@ test("a failed copy needs attention, and an account that needs reconnecting gets
   await page.screenshot({ path: test.info().outputPath("agenda-reconnect.png"), fullPage: true })
 })
 
-test("the canvas is a placeholder, groups are made on the Accounts page, and a group is one choice in the composer", async ({ page, request }) => {
+test("groups are made on the Accounts page, and a group is one choice in the composer", async ({ page, request }) => {
   const handles = [unique("grp-a"), unique("grp-b")]
   const [a, b] = (await Promise.all(handles.map(async (handle) => ({ handle, id: (await connectFake(request, handle)).id })))) as [{ handle: string; id: string }, { handle: string; id: string }]
   const name = unique("Personal")
-  await page.goto("/canvas")
-  await expect(page.getByRole("heading", { name: "Canvas" })).toBeVisible()
-  await page.getByRole("main").getByRole("link", { name: "Accounts" }).click()
+  await page.goto("/accounts")
   await expect(page.getByRole("heading", { name: "Accounts" })).toBeVisible()
   // The sidebar shows the networks this instance offers but has no account on yet.
   await expect(page.getByRole("link", { name: /Bluesky\s+Connect/ })).toHaveAttribute("href", "/accounts")

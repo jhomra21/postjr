@@ -17,7 +17,6 @@ import { Tooltip, TooltipContent, TooltipLink, TooltipTrigger } from "../ui/tool
 const NAV: ReadonlyArray<readonly [href: string, label: string, icon: IconName]> = [
   ["/calendar", "Calendar", "calendar"],
   ["/agenda", "Agenda", "agenda"],
-  ["/canvas", "Canvas", "canvas"],
   ["/history", "History", "history"],
   ["/settings", "Settings", "settings"],
 ]

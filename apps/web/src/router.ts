@@ -2,7 +2,6 @@ import { createRouter, useLocation, useNavigate } from "@solidjs/router"
 import { Accounts } from "./pages/Accounts.tsx"
 import { Agenda } from "./pages/Agenda.tsx"
 import { Calendar } from "./pages/Calendar.tsx"
-import { Canvas } from "./pages/Canvas.tsx"
 import { ComposePage } from "./pages/Compose.tsx"
 import { History } from "./pages/History.tsx"
 import { Settings } from "./pages/Settings.tsx"
@@ -25,7 +24,7 @@ export const Router = createRouter({
     { path: "/", component: redirect("/agenda") },
     { path: "/calendar/:view?", component: Calendar },
     { path: "/agenda", component: Agenda },
-    { path: "/canvas", component: Canvas },
+    { path: "/canvas", component: redirect("/accounts?view=board") },
     // One route: a new draft's first save moves it to /posts/:id without remounting the composer.
     { path: ["/compose", "/posts/:id"], component: ComposePage },
     { path: "/history", component: History },
