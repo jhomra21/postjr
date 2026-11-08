@@ -1,0 +1,104 @@
+import type { JSX } from "@solidjs/web"
+import { createEffect, createSignal, onCleanup } from "solid-js"
+import { boundsOf, type Camera, fit, toWorld, ZOOM, zoomAt } from "../../canvas/camera.ts"
+import { attachCanvasGestures } from "../../canvas/gestures.ts"
+import { Button } from "../../ui/button.tsx"
+
+/** Dots every this many world pixels. */
+const GRID = 24
+
+/**
+ * The pannable, zoomable surface: a clipping viewport, one world layer
+ * carrying every item under a single transform, and a zoom control. Items
+ * are ordinary DOM under the world layer, so the browser does their hit
+ * testing, focus and text. The camera is UI state: it fits to the content on
+ * open and is never saved.
+ */
+export const Stage = (props: {
+  readonly items: ReadonlyArray<{ readonly x: number; readonly y: number; readonly w: number; readonly h: number }>
+  /** Files dropped or pasted onto the stage, with the world point to put them at. */
+  readonly onFiles: (files: ReadonlyArray<File>, at: { x: number; y: number }) => void
+  /** The height the docked composer covers at the bottom, left out when fitting. */
+  readonly covered?: () => number
+  /** The items, drawn in world space with the camera they can read the scale from. */
+  readonly children: (camera: () => Camera) => JSX.Element
+}) => {
+  let viewport!: HTMLDivElement
+  let world!: HTMLDivElement
+  const [camera, setCamera] = createSignal<Camera>({ x: 0, y: 0, z: 1 })
+  const [dragging, setDragging] = createSignal(false)
+
+  const visible = () => {
+    const r = viewport.getBoundingClientRect()
+    return { width: r.width, height: Math.max(0, r.height - (props.covered?.() ?? 0)) }
+  }
+  const fitAll = () => {
+    const area = visible()
+    if (area.width > 0 && area.height > 0) setCamera(fit(area, boundsOf(props.items)))
+  }
+  const zoomBy = (factor: number) => {
+    const area = visible()
+    setCamera(zoomAt(camera(), area.width / 2, area.height / 2, factor))
+  }
+  const isBackground = (target: EventTarget | null) => target === viewport || target === world
+  const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true
+  const worldAt = (clientX: number, clientY: number) => {
+    const r = viewport.getBoundingClientRect()
+    return toWorld(camera(), clientX - r.left, clientY - r.top)
+  }
+
+  // Runs once the viewport is in the document and has a size.
+  createEffect(() => undefined, () => {
+    fitAll()
+    onCleanup(attachCanvasGestures(viewport, { get: camera, set: setCamera, isBackground, onFit: fitAll }))
+    // Pasted files land mid-stage unless something editable (the composer's text boxes) has the paste.
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target instanceof Element ? e.target : null
+      if (target?.closest("input, textarea, [contenteditable], [data-composer]")) return
+      const files = [...(e.clipboardData?.files ?? [])]
+      const area = visible()
+      if (files.length === 0 || area.width === 0) return
+      e.preventDefault()
+      props.onFiles(files, toWorld(camera(), area.width / 2, area.height / 2))
+    }
+    document.addEventListener("paste", onPaste)
+    onCleanup(() => document.removeEventListener("paste", onPaste))
+  })
+
+  return (
+    <div
+      ref={(el) => (viewport = el)}
+      class={[
+        "absolute inset-0 touch-none overflow-hidden select-none [background-image:radial-gradient(circle,var(--color-control)_1px,transparent_1.2px)]",
+        dragging() ? "ring-2 ring-ring/40 ring-inset" : "",
+      ]}
+      style={{
+        "background-size": `${GRID * camera().z}px ${GRID * camera().z}px`,
+        "background-position": `${camera().x}px ${camera().y}px`,
+      }}
+      role="region"
+      aria-label="Canvas"
+      data-testid="stage"
+      data-zoom={camera().z}
+      onDragOver={(e) => hasFiles(e) && e.preventDefault()}
+      onDragEnter={(e) => hasFiles(e) && setDragging(true)}
+      onDragLeave={(e) => e.currentTarget.contains(e.relatedTarget as Node | null) || setDragging(false)}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return
+        e.preventDefault()
+        setDragging(false)
+        props.onFiles([...e.dataTransfer!.files], worldAt(e.clientX, e.clientY))
+      }}
+    >
+      <div ref={(el) => (world = el)} class="absolute top-0 left-0 origin-top-left" style={{ transform: `translate(${camera().x}px, ${camera().y}px) scale(${camera().z})` }} data-testid="world">
+        {props.children(camera)}
+      </div>
+      <div class="absolute top-3 right-3 flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-sm">
+        <Button variant="ghost" size="icon-sm" type="button" aria-label="Zoom out" disabled={camera().z <= ZOOM.min} onClick={() => zoomBy(1 / 1.25)}>−</Button>
+        <span class="min-w-11 text-center text-xs tabular-nums text-muted-foreground" aria-live="polite">{Math.round(camera().z * 100)}%</span>
+        <Button variant="ghost" size="icon-sm" type="button" aria-label="Zoom in" disabled={camera().z >= ZOOM.max} onClick={() => zoomBy(1.25)}>+</Button>
+        <Button variant="ghost" size="sm" type="button" onClick={fitAll}>Fit</Button>
+      </div>
+    </div>
+  )
+}

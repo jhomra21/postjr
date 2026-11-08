@@ -3,7 +3,7 @@ import { Accounts } from "./pages/Accounts.tsx"
 import { Agenda } from "./pages/Agenda.tsx"
 import { Calendar } from "./pages/Calendar.tsx"
 import { Canvas } from "./pages/Canvas.tsx"
-import { ComposeNew, EditPost } from "./pages/Compose.tsx"
+import { ComposePage } from "./pages/Compose.tsx"
 import { History } from "./pages/History.tsx"
 import { Settings } from "./pages/Settings.tsx"
 
@@ -26,8 +26,8 @@ export const Router = createRouter({
     { path: "/calendar/:view?", component: Calendar },
     { path: "/agenda", component: Agenda },
     { path: "/canvas", component: Canvas },
-    { path: "/compose", component: ComposeNew },
-    { path: "/posts/:id", component: EditPost },
+    // One route: a new draft's first save moves it to /posts/:id without remounting the composer.
+    { path: ["/compose", "/posts/:id"], component: ComposePage },
     { path: "/history", component: History },
     { path: "/accounts", component: Accounts },
     { path: "/channels", component: redirect("/accounts") },

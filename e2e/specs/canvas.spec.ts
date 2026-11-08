@@ -1,0 +1,173 @@
+/**
+ * The compose canvas: a pannable, zoomable stage behind the docked composer,
+ * where dropped media is kept with the draft.
+ *
+ * Failure modes guarded against:
+ * - a file dropped on the stage is ignored, lands in the post's media instead, or is not uploaded
+ * - a file pasted outside the composer is ignored, or one pasted into the composer's text box goes to the canvas
+ * - the first drop on a new draft creates no post row, or creating it remounts the composer and loses the selected accounts
+ * - after that first save, "New post" (the same route with no id) keeps showing the draft instead of a fresh composer
+ * - a reload shows the item elsewhere, or not at all (the position was not saved, or the camera does not fit the content)
+ * - the same image attached to the post is not marked on the canvas, or removing an item leaves it in the saved canvas
+ * - Ctrl+wheel zooms around the viewport centre (or the browser zooms the page) instead of the point under the pointer
+ * - dragging the background does not pan, or pans by another distance than the pointer moved
+ * - dragging an item moves the view instead, or moves it without saving the new position
+ * - the arrow keys do nothing for a focused item, so a drag has no keyboard equivalent
+ * - double-clicking the background does not fit the content back into view
+ * - the composer's own buttons leave the screen on a desktop viewport once it is docked
+ */
+import { readFileSync } from "node:fs"
+import { addAccounts, connectFake, expect, test, unique, type APIRequestContext, type Locator, type Page } from "../support.ts"
+
+const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
+
+const upload = async (request: APIRequestContext) => {
+  const response = await request.post("/v1/media", { data: JPG, headers: { "content-type": "image/jpeg" } })
+  expect(response.ok(), await response.text()).toBe(true)
+  return (await response.json()) as { id: string }
+}
+
+const box = async (locator: Locator) => (await locator.boundingBox())!
+
+/** Drops `bytes` as a file on the stage at a point of the viewport. */
+const dropOnStage = async (page: Page, at: { x: number; y: number }) => {
+  const data = await page.evaluateHandle((bytes) => {
+    const transfer = new DataTransfer()
+    transfer.items.add(new File([new Uint8Array(bytes)], "dropped.jpg", { type: "image/jpeg" }))
+    return transfer
+  }, [...JPG])
+  await page.getByTestId("stage").dispatchEvent("drop", { dataTransfer: data, clientX: at.x, clientY: at.y })
+}
+
+/** An item's saved world position, as the stage draws it. */
+const worldPosition = (item: Locator) => item.evaluate((el) => [el.style.left, el.style.top])
+
+test("a file dropped on the stage is kept with the draft, survives a reload, and shows a tick once attached", async ({ page, request }) => {
+  const handle = unique("canvas")
+  await connectFake(request, handle)
+  // A laptop-sized viewport, so the screenshots show the stage around the docked composer.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/compose")
+  await addAccounts(page, handle)
+  await page.getByLabel("Text", { exact: true }).fill("Three shots from the harbour walk")
+  const stage = await box(page.getByTestId("stage"))
+  const saved = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/posts")
+  await dropOnStage(page, { x: stage.x + stage.width / 2, y: stage.y + 160 })
+  const item = page.getByTestId("canvas-item")
+  await expect(item).toHaveCount(1)
+  // The drop goes to the canvas, not the post's media.
+  await expect(page.locator("li img")).toHaveCount(0)
+  expect((await saved).ok()).toBe(true)
+  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page).toHaveURL(/\/posts\/[0-9A-Z]{26}$/)
+  // The composer kept running through the first save: the account chosen before the drop is still chosen.
+  await expect(page.getByTestId("to-row").getByRole("button", { name: `Remove ${handle}` })).toBeVisible()
+  const postId = new URL(page.url()).pathname.split("/").pop()!
+  const position = await worldPosition(item)
+  const stored = (await (await request.get(`/v1/posts/${postId}`)).json()) as { canvas: Array<{ assetId: string; x: number; y: number }> }
+  expect(stored.canvas).toHaveLength(1)
+  expect(position).toEqual([`${stored.canvas[0]!.x}px`, `${stored.canvas[0]!.y}px`])
+  await page.screenshot({ path: test.info().outputPath("canvas-dropped.png") })
+
+  await page.reload()
+  await expect(item).toHaveCount(1)
+  expect(await worldPosition(item)).toEqual(position)
+  await expect(item).toBeInViewport()
+  await expect(item).toHaveAccessibleName("Image 1 on the canvas")
+
+  // A file pasted with nothing editable focused lands on the canvas too; the same bytes are the same asset, so the canvas holds it twice.
+  await page.evaluate((bytes) => {
+    const data = new DataTransfer()
+    data.items.add(new File([new Uint8Array(bytes)], "pasted.jpg", { type: "image/jpeg" }))
+    document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+  }, [...JPG])
+  await expect(item).toHaveCount(2)
+  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await page.getByRole("button", { name: "Remove image 2 from the canvas" }).click()
+  await expect(item).toHaveCount(1)
+
+  // Attaching the same picture to the post marks the canvas item as in the post.
+  await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: JPG })
+  await page.getByRole("button", { name: "Use image" }).click()
+  await expect(page.locator("li img")).toHaveCount(1)
+  await expect(item).toHaveAccessibleName("Image 1 on the canvas, in the post")
+  await page.screenshot({ path: test.info().outputPath("canvas-ticked.png") })
+
+  // New post from an autosaved draft opens a fresh composer on the same route; back returns to the draft.
+  await page.getByRole("link", { name: "New post" }).click()
+  await expect(page).toHaveURL(/\/compose$/)
+  await expect(item).toHaveCount(0)
+  await expect(page.locator("li img")).toHaveCount(0)
+  await page.goBack()
+  await expect(page).toHaveURL(new RegExp(`/posts/${postId}$`))
+  await expect(item).toHaveCount(1)
+
+  await item.hover()
+  await page.getByRole("button", { name: "Remove image 1 from the canvas" }).click()
+  await expect(item).toHaveCount(0)
+  await expect.poll(async () => ((await (await request.get(`/v1/posts/${postId}`)).json()) as { canvas: unknown }).canvas).toEqual([])
+})
+
+test("Ctrl+wheel zooms around the pointer, dragging the background pans, a double-click fits again, and dragging an item saves it", async ({ page, request }) => {
+  const media = await upload(request)
+  const created = await request.post("/v1/posts", { data: { body: "Stage", canvas: [{ assetId: media.id, x: 100, y: 100, w: 320, h: 320, z: 0 }] } })
+  expect(created.ok(), await created.text()).toBe(true)
+  const { id } = (await created.json()) as { id: string }
+  await page.goto(`/posts/${id}`)
+  const item = page.getByTestId("canvas-item")
+  await expect(item).toBeVisible()
+  const before = await box(item)
+  // A point inside the item, a quarter of the way in: what is under it must stay under it.
+  const pointer = { x: before.x + before.width / 4, y: before.y + before.height / 4 }
+  await page.mouse.move(pointer.x, pointer.y)
+  await page.keyboard.down("Control")
+  await page.mouse.wheel(0, -100)
+  await page.keyboard.up("Control")
+  await expect.poll(async () => (await box(item)).width).toBeGreaterThan(before.width * 1.5)
+  const zoomed = await box(item)
+  expect(Math.abs(zoomed.x + zoomed.width / 4 - pointer.x)).toBeLessThanOrEqual(1)
+  expect(Math.abs(zoomed.y + zoomed.height / 4 - pointer.y)).toBeLessThanOrEqual(1)
+  // The page itself did not zoom.
+  expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1)
+
+  const stage = await box(page.getByTestId("stage"))
+  const empty = { x: stage.x + 40, y: stage.y + 40 }
+  await page.mouse.move(empty.x, empty.y)
+  await page.mouse.down()
+  await page.mouse.move(empty.x + 60, empty.y + 40, { steps: 4 })
+  await page.mouse.move(empty.x + 120, empty.y + 80, { steps: 4 })
+  await page.mouse.up()
+  const panned = await box(item)
+  expect(Math.abs(panned.x - zoomed.x - 120)).toBeLessThanOrEqual(1)
+  expect(Math.abs(panned.y - zoomed.y - 80)).toBeLessThanOrEqual(1)
+  await page.screenshot({ path: test.info().outputPath("canvas-panned.png") })
+
+  await page.mouse.dblclick(empty.x, empty.y)
+  await expect.poll(async () => Math.abs((await box(item)).x - before.x)).toBeLessThanOrEqual(1)
+  expect(Math.abs((await box(item)).y - before.y)).toBeLessThanOrEqual(1)
+  // Moving the view never touched the saved position.
+  const canvasOf = async () => ((await (await request.get(`/v1/posts/${id}`)).json()) as { canvas: Array<{ x: number; y: number }> }).canvas[0]
+  expect(await canvasOf()).toMatchObject({ x: 100, y: 100 })
+
+  // Dragging the item itself moves it in world pixels (screen pixels over the fitted zoom) and saves once the pointer lifts.
+  const zoom = Number(await page.getByTestId("stage").getAttribute("data-zoom"))
+  expect(zoom).toBeGreaterThan(0)
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(before.x + before.width / 2 + 25, before.y + before.height / 2 + 15, { steps: 3 })
+  await page.mouse.move(before.x + before.width / 2 + 50, before.y + before.height / 2 + 30, { steps: 3 })
+  await page.mouse.up()
+  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  const dragged = { x: Math.round(100 + 50 / zoom), y: Math.round(100 + 30 / zoom) }
+  expect(await canvasOf()).toMatchObject(dragged)
+
+  // The keyboard moves the focused item by 8 world pixels, 64 with Shift, and saves once the keys pause.
+  await item.click()
+  await expect(item).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("Shift+ArrowDown")
+  await expect.poll(canvasOf).toMatchObject({ x: dragged.x + 8, y: dragged.y + 64 })
+
+  await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeInViewport()
+  await expect(page.getByRole("button", { name: "Save draft" })).toBeInViewport()
+})

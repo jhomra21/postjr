@@ -1,21 +1,24 @@
-import type { Channel, Media, Post } from "@j-post/domain/api"
+import { type CanvasItem, type Channel, MAX_CANVAS_ITEMS, type Media, type Post } from "@j-post/domain/api"
 import { rulesFor, validateVariant, type MediaFacts, type Network } from "@j-post/domain/networks"
 import { xCostCents } from "@j-post/domain/text"
 import { useNavigate, useParams } from "@solidjs/router"
-import { createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js"
 import { createStore } from "solid-js"
 import { ulid } from "ulid"
 import { api, ApiError, getChannels, getGroups, getMedia, getPost, NetworkError } from "../api.ts"
 import { AccountPicker } from "../components/AccountPicker.tsx"
+import { CanvasMedia } from "../components/canvas/CanvasMedia.tsx"
+import { Stage } from "../components/canvas/Stage.tsx"
 import { DeleteEverywhere, DeletePost, isDraft } from "../components/DeletePost.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { MediaEditor, pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
-import { PageBody } from "../components/PageHeader.tsx"
 import { PublishButton } from "../components/PublishButton.tsx"
 import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx"
 import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel, tiktokSettings } from "../components/TikTokSettings.tsx"
 import { channelName, excerpt, formatDeparture, NETWORK_LABELS, toLocalInput } from "../format.ts"
+import { prepareImage } from "../media/image.ts"
+import { prepareVideo } from "../media/video.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Textarea } from "../ui/textarea.tsx"
 import { toast } from "../ui/toast.tsx"
@@ -35,9 +38,15 @@ const toDraft = (media: Media, alt: string): DraftMedia => ({
   durationMs: media.durationMs,
 })
 
+/** What the stage needs to draw an asset. */
+type StageFile = Pick<Media, "kind" | "url">
+type DraftItem = { -readonly [K in keyof CanvasItem]: CanvasItem[K] }
+
 interface Draft {
   body: string
   media: Array<DraftMedia>
+  /** Media kept with the draft on the canvas; items also in `media` show a tick. */
+  canvas: Array<DraftItem>
   /** Channel id to override text. Absent means the shared text. */
   overrides: Record<string, string>
   /** TikTok channel id to its settings. */
@@ -54,6 +63,11 @@ const issuesOf = (channel: Channel, draft: Draft) => [
   ...validateVariant(rulesOf(channel), draft.overrides[channel.id] ?? draft.body, draft.media),
   ...(channel.network === "tiktok" ? tiktokIssues(draft.tiktok[channel.id]) : []),
 ]
+
+/** The long side of a freshly dropped canvas item, in world pixels. */
+const DROP_SIDE = 320
+/** A key-driven move pauses this long before the canvas autosaves. */
+const AUTOSAVE_IDLE_MS = 800
 
 const bodyClass = "block w-full min-h-[150px] resize-none bg-transparent px-4 pt-4 pb-3 text-base outline-none [field-sizing:content] placeholder:text-faint"
 
@@ -112,7 +126,14 @@ const ChannelCopy = (props: {
   )
 }
 
-const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => {
+const Composer = (props: {
+  post?: Post
+  media?: ReadonlyArray<DraftMedia>
+  /** The canvas items' assets, loaded with the post. */
+  assets?: ReadonlyArray<Media>
+  /** A new draft was saved for the first time (by the canvas autosave), so the page now has an id. */
+  onCreated?: (id: string) => void
+}) => {
   const id = props.post?.id ?? ulid()
   const controller = new AbortController()
   onCleanup(() => controller.abort())
@@ -129,15 +150,23 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
   const [draft, setDraft] = createStore<Draft>({
     body: props.post?.body ?? "",
     media: [...(props.media ?? [])],
+    canvas: [...(props.post?.canvas ?? [])],
     overrides: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.body === null ? [] : [[v.channelId, v.body]]))),
     tiktok: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.tiktok ? [[v.channelId, tiktokDraft(v.tiktok)]] : []))),
     selected: [...new Set(scheduled.map((p) => p.channelId))],
     when: scheduled[0] ? "later" : "now",
     at: toLocalInput(scheduled[0]?.dueAt ?? Date.now() + 60 * 60_000),
   })
+  /** How to draw each asset on the stage, by id: the post's media, the canvas assets, and whatever is attached or dropped later. */
+  const [files, setFiles] = createStore<Record<string, StageFile>>(
+    Object.fromEntries([...(props.media ?? []), ...(props.assets ?? [])].map((m) => ["assetId" in m ? m.assetId : m.id, { kind: m.kind, url: m.url }])),
+  )
   const [error, setError] = createSignal<string | null>(null)
   const [problems, setProblems] = createSignal<Record<string, ReadonlyArray<string>>>({})
   const [busy, setBusy] = createSignal(false)
+  /** The post row as last saved from here; null until a new draft's first save. The next save edits this revision. */
+  const [saved, setSaved] = createSignal(props.post ? { revision: props.post.revision } : null)
+  const [autosave, setAutosave] = createSignal<"idle" | "saving" | "saved" | "conflict">("idle")
   const [publishing, setPublishing] = createSignal(false)
   const [picked, setPicked] = createSignal<Picked | null>(null)
   /** The copy tab showing: a channel id, or "all" for the shared text. */
@@ -209,6 +238,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
     setDraft((d) => {
       if (!d.media.some((m) => m.assetId === media.id)) d.media.push({ ...toDraft(media, initialAlt), describing: !initialAlt && canDescribe })
     })
+    setFiles((f) => void (f[media.id] = { kind: media.kind, url: media.url }))
     setPicked(null)
     setAltOpen(media.id)
     if (!initialAlt && canDescribe) {
@@ -237,6 +267,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
   const input = () => ({
     body: draft.body,
     media: draft.media.map(({ assetId, alt }) => ({ assetId, alt })),
+    canvas: draft.canvas.map(({ assetId, x, y, w, h, z }) => ({ assetId, x, y, w, h, z })),
     variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
       const tiktok = tiktokSettings(draft.tiktok[channelId])
       return { channelId, body: draft.overrides[channelId] ?? null, ...(tiktok ? { tiktok } : {}) }
@@ -262,12 +293,16 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
       ...(schedule ? { schedule: { channelIds: [...draft.selected] as [string, ...string[]], dueAt } } : {}),
     }
     try {
+      // A canvas autosave still in flight carries the revision the next save edits.
+      await inFlight?.catch(() => {})
       for (let attempt = 0; ; attempt += 1) {
         try {
-          const post = props.post
-            ? await api.updatePost(id, { ...payload, expectedRevision: props.post.revision })
+          const revision = saved()
+          const post = revision
+            ? await api.updatePost(id, { ...payload, expectedRevision: revision.revision })
             : await api.createPost({ ...payload, id })
           if (controller.signal.aborted) break
+          setSaved({ revision: post.revision })
           if (schedule) {
             toast({
               key: `post:${post.id}`,
@@ -314,9 +349,98 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
       } else setError(String(e))
     } finally {
       setBusy(false)
+      if (again) {
+        again = false
+        saveNow()
+      }
     }
   }
 
+  /**
+   * Canvas edits save on their own: a dropped file needs a post row to belong
+   * to, and a moved item is an edit. One save at a time; the next carries the
+   * newest draft. Text, media and accounts still save through Save draft and
+   * Publish. A 409 means the post changed elsewhere: say so and stop.
+   */
+  let idle: ReturnType<typeof setTimeout> | undefined
+  let inFlight: Promise<void> | null = null
+  let again = false
+  onCleanup(() => clearTimeout(idle))
+  const saveNow = () => {
+    clearTimeout(idle)
+    if (controller.signal.aborted || autosave() === "conflict") return
+    if (inFlight || busy()) {
+      again = true
+      return
+    }
+    setAutosave("saving")
+    // A store write made just before this call is still queued; apply it so the payload carries it.
+    flush()
+    const payload = input()
+    const revision = saved()
+    inFlight = (revision ? api.updatePost(id, { ...payload, expectedRevision: revision.revision }) : api.createPost({ ...payload, id }))
+      .then((post) => {
+        if (controller.signal.aborted) return
+        setSaved({ revision: post.revision })
+        setAutosave("saved")
+        if (!revision) props.onCreated?.(post.id)
+      })
+      .catch((e: unknown) => {
+        if (controller.signal.aborted) return
+        setAutosave(e instanceof ApiError && e.status === 409 ? "conflict" : "idle")
+        setError(e instanceof ApiError && e.status === 409 ? "This post was edited elsewhere. Reload it to keep editing." : e instanceof Error ? e.message : String(e))
+      })
+      .finally(() => {
+        inFlight = null
+        if (again) {
+          again = false
+          saveNow()
+        }
+      })
+  }
+  /** Saves once the user pauses: a held arrow key is one save, not sixty. Cleared on cleanup. */
+  const saveSoon = () => {
+    clearTimeout(idle)
+    idle = setTimeout(saveNow, AUTOSAVE_IDLE_MS)
+  }
+
+  /** Puts dropped or pasted files on the canvas around `at`, each uploaded as the composer's attach does, without the editor. */
+  const addToCanvas = async (dropped: ReadonlyArray<File>, at: { x: number; y: number }) => {
+    setError(null)
+    const room = MAX_CANVAS_ITEMS - draft.canvas.length
+    if (dropped.length > room) setError(`The canvas holds ${MAX_CANVAS_ITEMS} items.`)
+    await Promise.all(dropped.slice(0, Math.max(0, room)).map(async (file, i) => {
+      try {
+        const media = await (file.type.startsWith("video/")
+          ? prepareVideo(file, {}, () => {}, controller.signal).then((v) => api.upload(v.blob, v))
+          : prepareImage(file, null).then((image) => api.upload(image.blob)))
+        if (controller.signal.aborted) return
+        const scale = Math.min(1, DROP_SIDE / Math.max(media.width, media.height))
+        const w = Math.round(media.width * scale)
+        const h = Math.round(media.height * scale)
+        setFiles((f) => void (f[media.id] = { kind: media.kind, url: media.url }))
+        setDraft((d) => {
+          d.canvas.push({ assetId: media.id, x: Math.round(at.x - w / 2 + i * 24), y: Math.round(at.y - h / 2 + i * 24), w, h, z: d.canvas.length })
+        })
+        saveNow()
+      } catch (e) {
+        if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e))
+      }
+    }))
+  }
+  const moveItem = (index: number, x: number, y: number) =>
+    setDraft((d) => {
+      const item = d.canvas[index]
+      if (item) {
+        item.x = Math.round(x)
+        item.y = Math.round(y)
+      }
+    })
+  const removeItem = (index: number) => {
+    setDraft((d) => void d.canvas.splice(index, 1))
+    saveNow()
+  }
+  const inPost = (assetId: string) => draft.media.some((m) => m.assetId === assetId)
   const setOverride = (channelId: string, text: string | null) =>
     setDraft((d) => {
       if (text === null) delete d.overrides[channelId]
@@ -329,8 +453,31 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
     selectedChannels().flatMap((c) => [...issuesOf(c, draft), ...(problems()[c.id] ?? [])].map((issue) => ({ handle: c.handle, issue })))
   const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true
 
+  let dock!: HTMLDivElement
   return (
-    <PageBody class="pt-5 md:pt-7">
+    // From md up the page is the stage with the composer docked over its bottom edge; on a phone the composer alone, in flow.
+    <div class="relative md:h-dvh md:overflow-hidden">
+      <div class="hidden md:block">
+        <Stage items={draft.canvas} onFiles={(dropped, at) => void addToCanvas(dropped, at)} covered={() => dock.offsetHeight}>
+          {(camera) => (
+            <For each={draft.canvas}>
+              {(item, index) => (
+                <CanvasMedia
+                  item={item}
+                  index={index()}
+                  file={files[item.assetId]!}
+                  inPost={inPost(item.assetId)}
+                  zoom={() => camera().z}
+                  onMove={(x, y) => moveItem(index(), x, y)}
+                  onMoved={(now) => (now ? saveNow() : saveSoon())}
+                  onRemove={() => removeItem(index())}
+                />
+              )}
+            </For>
+          )}
+        </Stage>
+      </div>
+      <div ref={(el) => (dock = el)} class="px-5 pt-5 pb-7 md:absolute md:inset-x-0 md:bottom-0 md:max-h-[78dvh] md:overflow-y-auto md:px-7 md:pb-5" data-composer>
       <div class="mx-auto max-w-[760px] space-y-3">
         <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} />
 
@@ -512,6 +659,9 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
               </For>
             </div>
             <div class="ml-auto flex items-center gap-2 sm:ml-0">
+              <Show when={autosave() !== "idle"}>
+                <span class="text-xs text-muted-foreground" data-testid="save-state">{autosave() === "saving" ? "Saving…" : autosave() === "saved" ? "Saved" : "Not saved"}</span>
+              </Show>
               <Button variant="ghost" type="button" disabled={busy()} onClick={() => void save(false)}>
                 Save draft
               </Button>
@@ -531,35 +681,33 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
         <Show when={busy()}><p class="text-sm text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
         <p class="px-1 text-xs text-muted-foreground">Ctrl or Cmd + Enter {draft.when === "now" ? "publishes" : "schedules"} · Save draft keeps it unpublished</p>
 
-        <Show when={props.post}>
-          {(post) => (
-            <div class="space-y-3 border-t border-rule pt-4">
-              {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
-              <For each={post().publications.filter(isMarkable)} keyed={byId}>{(p) => <MarkDeleted publication={p()} />}</For>
-              <Show when={isDraft(post())} fallback={<DeleteEverywhere postId={id} onDeleted={() => navigate("/agenda")} />}>
-                <DeletePost postId={id} onDeleted={() => navigate("/agenda")} />
-              </Show>
-            </div>
-          )}
+        {/* A post row exists once saved, from here or before; a new draft gets one from its first canvas autosave. */}
+        <Show when={saved()}>
+          <div class="space-y-3 border-t border-rule pt-4">
+            {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
+            <For each={props.post?.publications.filter(isMarkable) ?? []} keyed={byId}>{(p) => <MarkDeleted publication={p()} />}</For>
+            <Show when={!props.post || isDraft(props.post)} fallback={<DeleteEverywhere postId={id} onDeleted={() => navigate("/agenda")} />}>
+              <DeletePost postId={id} onDeleted={() => navigate("/agenda")} />
+            </Show>
+          </div>
         </Show>
       </div>
-    </PageBody>
+      </div>
+    </div>
   )
 }
-
-export const ComposeNew = () => <Composer />
 
 /**
  * Keyed on the post id, not the fetched object: live updates refetch the post,
  * and remounting the composer on each refetch would throw away unsaved edits.
- * Each attachment's facts load once, for the network rules.
+ * Each attachment's facts load once, for the network rules; the canvas items'
+ * assets load the same way.
  */
-export const EditPost = () => {
-  const params = useParams<{ id: string }>()
+const EditPost = (props: { id: string }) => {
   /** Null once the post is gone: deleted here, in another tab, or by an agent. A live refetch then 404s. */
   const post = createMemo(async () => {
     try {
-      return await getPost(params.id)
+      return await getPost(props.id)
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) return null
       throw e
@@ -574,9 +722,53 @@ export const EditPost = () => {
     >
       {(_id) => {
         const initial = untrack(post)!
-        const media = createMemo(() => Promise.all(initial.media.map(async (ref) => toDraft(await getMedia(ref.assetId), ref.alt ?? ""))))
-        return <Show when={media()}>{(list) => <Composer post={initial} media={untrack(list)} />}</Show>
+        const loaded = createMemo(() =>
+          Promise.all([
+            Promise.all(initial.media.map(async (ref) => toDraft(await getMedia(ref.assetId), ref.alt ?? ""))),
+            Promise.all([...new Set(initial.canvas.map((c) => c.assetId))].map((assetId) => getMedia(assetId))),
+          ]),
+        )
+        return <Show when={loaded()}>{(lists) => <Composer post={initial} media={untrack(lists)[0]} assets={untrack(lists)[1]} />}</Show>
       }}
+    </Show>
+  )
+}
+
+/**
+ * One page for /compose and /posts/:id, so a new draft can take its id in the
+ * URL after its first autosave without remounting: the route is the same, only
+ * the param changes. Any other change of the param opens that post, or a
+ * fresh composer when it is gone.
+ */
+export const ComposePage = () => {
+  const params = useParams<{ id?: string }>()
+  const navigate = useNavigate()
+  /** The new draft this page created; its id arriving in the URL is not a new post to open. */
+  let created: string | undefined
+  /** What the page shows: a post to edit, or a fresh composer. A new object on each change, so the keyed Show remounts. */
+  const [view, setView] = createSignal<{ readonly id?: string }>({ id: params.id })
+  createEffect(
+    () => params.id,
+    (id) => {
+      if (created !== undefined && id === created) return
+      if (created === undefined && id === view().id) return
+      created = undefined
+      setView({ id })
+    },
+  )
+  return (
+    <Show when={view()} keyed>
+      {(v) =>
+        v.id ? (
+          <EditPost id={v.id} />
+        ) : (
+          <Composer
+            onCreated={(id) => {
+              created = id
+              navigate(`/posts/${id}`, { replace: true })
+            }}
+          />
+        )}
     </Show>
   )
 }
