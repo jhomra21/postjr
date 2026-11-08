@@ -2,7 +2,7 @@ import * as Alchemy from "alchemy"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Config, Effect } from "effect"
 import path from "node:path"
-import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
+import { CLEANUP_CRON, MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 
 const root = path.resolve(import.meta.dirname, "../..")
 const optional = (name: string) => Config.String(name).pipe(Config.withDefault(""))
@@ -11,8 +11,9 @@ const optional = (name: string) => Config.String(name).pipe(Config.withDefault("
  * One Worker serves the SPA, auth, the API and MCP, and consumes the publish
  * queue. A Durable Object per workspace pushes publication changes to open
  * browser tabs and holds the workspace's publish alarm, which claims each post
- * at its time. Nothing polls: the one cron runs daily for maintenance and to
- * re-arm every workspace's alarm as a last resort.
+ * at its time. Nothing polls: one cron runs daily for maintenance and to
+ * re-arm every workspace's alarm as a last resort, and one weekly to remove
+ * media nothing names any more.
  * Values come from .env or the shell; see .env.example.
  */
 /**
@@ -37,7 +38,7 @@ export default Alchemy.Stack(
         notFoundHandling: "single-page-application",
         runWorkerFirst: ["/api/*", "/v1/*", "/mcp"],
       },
-      crons: [MAINTENANCE_CRON],
+      crons: [MAINTENANCE_CRON, CLEANUP_CRON],
       // The e2e suite runs its own instance on another port.
       dev: { port: Number(process.env.DEV_PORT ?? 1337), strictPort: true },
       env: {

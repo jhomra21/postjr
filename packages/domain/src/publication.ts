@@ -38,3 +38,5 @@ export const backoffMs = (attempt: number, random: number): number => {
  * workspace alarms, never on this.
  */
 export const MAINTENANCE_CRON = "17 4 * * *"
+/** The weekly Cron Trigger: removes media that no post or publication has named for a week (Sunday, after maintenance). */
+export const CLEANUP_CRON = "43 5 * * 0"
