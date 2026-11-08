@@ -72,7 +72,7 @@ export interface DialogPanelProps extends JSX.DialogHtmlAttributes<HTMLDialogEle
   readonly role?: "dialog" | "alertdialog"
 }
 
-/** The <dialog> behind DialogContent and SheetContent; its own close, click and keydown handlers are not overridable. */
+/** The <dialog> behind DialogContent and SheetContent; its own cancel, close, click and keydown handlers are not overridable. */
 export const DialogPanel = (props: DialogPanelProps) => {
   const dialog = useContext(DialogContext)
   let el!: HTMLDialogElement
@@ -91,9 +91,13 @@ export const DialogPanel = (props: DialogPanelProps) => {
       ref={(node) => (el = node)}
       aria-labelledby={dialog.titleId}
       aria-describedby={dialog.descriptionId}
-      {...omit(props, "onClose", "onClick", "onKeyDown")}
+      {...omit(props, "onCancel", "onClose", "onClick", "onKeyDown")}
       onKeyDown={(e) => cycleFocus(el, e)}
+      // Escape: the open state follows at once, not when the queued close event arrives, so a key pressed right after sees it closed.
+      onCancel={() => dialog.setOpen(false)}
       onClose={() => {
+        // The event is queued, so one from an earlier close can arrive after the dialog was shown again; it must not close that one.
+        if (el.open) return
         // Escape and close() both end here; focus goes back to whatever opened the dialog.
         if (dialog.open()) dialog.setOpen(false)
         if (opener instanceof HTMLElement) opener.focus()
