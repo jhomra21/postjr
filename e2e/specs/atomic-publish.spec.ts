@@ -11,7 +11,7 @@
  * - keepalive is omitted or the retry changes the captured payload
  */
 import type { Post } from "../../packages/domain/src/api.ts"
-import { expect, test, type APIRequestContext, type Page } from "../support.ts"
+import { addAccounts, expect, test, type APIRequestContext, type Page } from "../support.ts"
 import { attachReceipts, clientId, connectFake, fakePosts, later, OWNER, passwordAccount, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
 const postId = clientId
@@ -25,7 +25,7 @@ const save = async (request: APIRequestContext, data: unknown, id?: string): Pro
 const prepare = async (page: Page, handle: string) => {
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Atomic publish")
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await addAccounts(page, handle)
 }
 const visibility = (page: Page, state: string) => page.evaluate((state) => {
   Object.defineProperty(document, "visibilityState", { configurable: true, value: state })
@@ -183,7 +183,7 @@ test("composer publishes an existing draft with one revision-checked update", as
   const draft = await save(request, { body: "Draft" })
   await page.goto(`/posts/${draft.id}`)
   await page.getByLabel("Text", { exact: true }).fill("Published edit")
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await addAccounts(page, handle)
   const writes: { url: string; method: string; data: Record<string, unknown> }[] = []
   page.on("request", (r) => {
     if (["PATCH", "POST"].includes(r.method()) && r.url().includes("/v1/posts")) {

@@ -15,7 +15,7 @@
  * - a rate limit is retried before X's reset, spent credits are retried or unexplained, a revoked token does not ask to reconnect
  * - deleting leaves the post on X, or a post already gone fails to count as deleted
  */
-import { expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
+import { addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 // twitter-text is CommonJS, so Node offers it only as a default export.
@@ -186,29 +186,28 @@ test("the composer counts as X does and shows each post's cost; the rules refuse
   const exact = at280(handle)
   const draft = await createPost(request, exact)
   await page.goto(`/posts/${draft.id}`)
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
-  const card = page.getByTestId(`variant-${channelId}`)
-  await expect(card.getByTestId("counter")).toHaveText("280/280")
-  await expect(card.getByTestId("x-cost")).toHaveText("about 20¢")
+  await addAccounts(page, handle)
+  await expect(page.getByTestId("counter")).toHaveText("0 left")
+  await expect(page.getByTestId("x-cost")).toHaveText("about 20¢")
   const body = page.getByLabel("Text", { exact: true })
   await body.fill(`${exact}x`)
-  await expect(card.getByTestId("counter")).toHaveText("281/280")
-  await expect(card.getByText("X allows 280 characters; this has 281.")).toBeVisible()
+  await expect(page.getByTestId("counter")).toHaveText("1 over")
+  await expect(page.getByText("X allows 280 characters; this has 281.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled()
   await page.screenshot({ path: test.info().outputPath("x-counter-over.png"), fullPage: true })
   const plain = "Kana かな and an emoji 🎉, no link"
   await body.fill(plain)
-  await expect(card.getByTestId("counter")).toHaveText(`${twitterText.parseTweet(plain).weightedLength}/280`)
-  await expect(card.getByTestId("x-cost")).toHaveText("about 1.5¢")
+  await expect(page.getByTestId("counter")).toHaveText(`${280 - twitterText.parseTweet(plain).weightedLength} left`)
+  await expect(page.getByTestId("x-cost")).toHaveText("about 1.5¢")
   await body.fill("$AAPL beats $GOOG")
-  await expect(card.getByText("X allows one $cashtag in a post made through its API.")).toBeVisible()
+  await expect(page.getByText("X allows one $cashtag in a post made through its API.")).toBeVisible()
 
   // Alt text is set through media metadata, half a cent each.
   const image = await uploadMedia(request, fixture("square.jpg"), "image/jpeg")
   const withImage = await createPost(request, `Priced ${handle}`, [{ assetId: image, alt: "A square" }])
   await page.goto(`/posts/${withImage.id}`)
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
-  await expect(card.getByTestId("x-cost")).toHaveText("about 2¢")
+  await addAccounts(page, handle)
+  await expect(page.getByTestId("x-cost")).toHaveText("about 2¢")
   await page.screenshot({ path: test.info().outputPath("x-cost.png"), fullPage: true })
 
   // X's own count (twitter-text in the fake) accepts the 280-character text J-Post let through.

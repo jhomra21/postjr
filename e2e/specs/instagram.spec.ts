@@ -21,7 +21,7 @@
  * - deleting does not delete, or a missing delete permission looks like anything but a reason to reconnect
  * - posts Instagram refuses (text only, over 2200 characters, 31 hashtags, 21 mentions, PNG, outside 4:5 to 1.91:1, 5 images, a video under 3 s) are accepted
  */
-import { expect, test, type APIRequestContext, receiptsFile, FAKE } from "../support.ts"
+import { addAccounts, expect, test, type APIRequestContext, receiptsFile, FAKE } from "../support.ts"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
@@ -309,7 +309,7 @@ test("a photo cropped to Portrait (4:5) in the composer stays within Instagram's
   const handle = unique("ig-portrait")
   await connectInstagram(request, handle)
   await page.goto("/compose")
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await addAccounts(page, handle)
   // A phone-sized photo: rounding its 4:5 crop and its scaling to 2048 px used to land at 1638×2048, just under 4:5.
   const photo = await page.evaluate(async () => {
     const canvas = new OffscreenCanvas(4032, 3024)

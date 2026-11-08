@@ -1,0 +1,92 @@
+/**
+ * The composer's layout: one centered column with no page heading, the same for a new post and an edit.
+ *
+ * Failure modes guarded against:
+ * - a page heading or revision line comes back above the "To" row, or the sidebar offers Compose twice
+ * - removing a chip, or adding an account from the menu, leaves the selection and the chips out of step
+ * - a customized copy shows no marker on its tab, or "Use shared text" leaves the marker behind
+ * - the split button says Publish while a time is set, or shows no time
+ * - a file dropped or pasted on the card is ignored, or an attachment has no way to open its alt text
+ * - on a phone the primary action falls outside the screen, or the page scrolls sideways
+ */
+import { readFileSync } from "node:fs"
+import { addAccounts, connectFake, createPost, expect, ownerState, scheduleAt, test, unique } from "../support.ts"
+
+const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
+// A different picture: the same bytes upload as the same asset, which the composer attaches once.
+const TALL = readFileSync(new URL("../fixtures/tall.jpg", import.meta.url))
+
+test("a new post and an edit share one composer with no page heading", async ({ page, request }) => {
+  const handle = unique("layout")
+  const other = unique("layout-b")
+  await connectFake(request, handle)
+  await connectFake(request, other)
+  await page.goto("/compose")
+  await expect(page.getByRole("main").getByRole("heading")).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Compose" })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "New post" })).toBeVisible()
+
+  const to = page.getByTestId("to-row")
+  await addAccounts(page, handle, other)
+  await expect(to.getByRole("button", { name: `Remove ${other}` })).toBeVisible()
+  await to.getByRole("button", { name: `Remove ${other}` }).click()
+  await expect(to.getByRole("button", { name: `Remove ${other}` })).toHaveCount(0)
+  await expect(page.getByRole("tab")).toHaveCount(2)
+
+  await page.getByLabel("Text", { exact: true }).fill("One text for the layout check")
+  const tab = page.getByRole("tab", { name: new RegExp(handle) })
+  await tab.click()
+  await page.getByRole("button", { name: "Customize" }).click()
+  await expect(tab).toContainText("own copy")
+  await page.getByRole("button", { name: "Use shared text" }).click()
+  await expect(tab).not.toContainText("own copy")
+  await page.getByRole("tab", { name: "All accounts" }).click()
+
+  const publish = page.getByRole("button", { name: "Publish", exact: true })
+  await expect(publish).toHaveText("Publish")
+  await scheduleAt(page, "2030-06-01T09:30")
+  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toHaveText(/Sat\s*09:30/)
+
+  const dropped = await page.evaluateHandle((bytes) => {
+    const data = new DataTransfer()
+    data.items.add(new File([new Uint8Array(bytes)], "dropped.jpg", { type: "image/jpeg" }))
+    return data
+  }, [...JPG])
+  await page.getByRole("tabpanel").dispatchEvent("drop", { dataTransfer: dropped })
+  await page.getByRole("button", { name: "Use image" }).click()
+  await expect(page.getByRole("button", { name: "Describe image 1" })).toBeVisible()
+  await expect(page.getByLabel("Alt text")).toHaveValue("A fake description of the image.")
+  await page.getByLabel("Text", { exact: true }).evaluate((el, bytes) => {
+    const data = new DataTransfer()
+    data.items.add(new File([new Uint8Array(bytes)], "pasted.jpg", { type: "image/jpeg" }))
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+  }, [...TALL])
+  await page.getByRole("button", { name: "Use image" }).click()
+  await expect(page.getByRole("button", { name: "Describe image 2" })).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath("compose-desktop.png"), fullPage: true })
+
+  const draft = await createPost(request, `Edit layout ${handle}`)
+  await page.goto(`/posts/${draft.id}`)
+  await expect(page.getByRole("main").getByRole("heading")).toHaveCount(0)
+  await expect(page.getByText("Edit post")).toHaveCount(0)
+  await expect(page.getByText(/Revision \d/)).toHaveCount(0)
+  await expect(page.getByLabel("Text", { exact: true })).toHaveValue(`Edit layout ${handle}`)
+  await expect(page.getByRole("button", { name: "Account or group" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Delete post" })).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath("compose-edit-desktop.png"), fullPage: true })
+})
+
+test("on a phone the composer takes the full width and the primary action stays on screen", async ({ browser, baseURL, request }) => {
+  const handle = unique("layout-phone")
+  await connectFake(request, handle)
+  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 } })
+  const page = await context.newPage()
+  await page.goto("/compose")
+  await page.getByLabel("Text", { exact: true }).fill("Written on a phone")
+  await addAccounts(page, handle)
+  await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeInViewport()
+  await expect(page.getByRole("button", { name: "Save draft" })).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  await page.screenshot({ path: test.info().outputPath("compose-phone.png"), fullPage: true })
+  await context.close()
+})

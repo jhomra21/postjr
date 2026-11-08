@@ -76,6 +76,7 @@ test("the canvas is a placeholder, groups are made on the Accounts page, and a g
   await page.screenshot({ path: test.info().outputPath("accounts-groups.png"), fullPage: true })
 
   await page.goto("/compose")
+  await page.getByRole("button", { name: "Account or group" }).click()
   const choice = page.getByRole("checkbox", { name: `Group: ${name}` })
   await choice.check()
   for (const c of [a, b]) await expect(page.getByRole("checkbox", { name: new RegExp(c.handle) })).toBeChecked()

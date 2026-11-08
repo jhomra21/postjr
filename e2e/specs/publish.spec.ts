@@ -1,4 +1,4 @@
-import { expect, test, ownerState } from "../support.ts"
+import { addAccounts, scheduleAt, expect, test, ownerState } from "../support.ts"
 import { attachReceipts, connectFake, fakePosts, tick, unique, untilState } from "../support.ts"
 
 test("a post scheduled in the browser publishes after the tab is closed", async ({ browser, request, baseURL }) => {
@@ -8,10 +8,9 @@ test("a post scheduled in the browser publishes after the tab is closed", async 
   const page = await context.newPage()
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Scheduled from the browser https://example.com #jpost")
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
-  await expect(page.getByTestId("counter")).toHaveText("53/500")
-  await page.getByRole("radio", { name: "Schedule" }).check()
-  await page.getByLabel("Publish at").fill("2030-06-01T09:30")
+  await addAccounts(page, handle)
+  await expect(page.getByTestId("counter")).toHaveText("447 left")
+  await scheduleAt(page, "2030-06-01T09:30")
   await page.screenshot({ path: test.info().outputPath("compose.png"), fullPage: true })
   await page.getByRole("button", { name: "Schedule" }).click()
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
@@ -42,9 +41,8 @@ test("schedule times follow the browser's zone across daylight saving changes", 
   ] as const) {
     await page.goto("/compose")
     await page.getByLabel("Text", { exact: true }).fill(`DST check ${local}`)
-    await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
-    await page.getByRole("radio", { name: "Schedule" }).check()
-    await page.getByLabel("Publish at").fill(local)
+    await addAccounts(page, handle)
+    await scheduleAt(page, local)
     await page.getByRole("button", { name: "Schedule" }).click()
     await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
     const list = (await (await request.get("/v1/publications?state=scheduled")).json()) as Array<{ handle: string; text: string; dueAt: number }>
@@ -60,8 +58,8 @@ test("customizing one channel's text leaves the others on the shared text", asyn
   const custom = await connectFake(request, b)
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Shared text")
-  await page.getByRole("checkbox", { name: new RegExp(a) }).check()
-  await page.getByRole("checkbox", { name: new RegExp(b) }).check()
+  await addAccounts(page, a, b)
+  await page.getByRole("tab", { name: new RegExp(b) }).click()
   const card = page.getByTestId(`variant-${custom.id}`)
   await card.getByRole("button", { name: "Customize" }).click()
   await card.getByLabel(`Text for ${b}`).fill("Only for the second channel")

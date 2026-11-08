@@ -9,16 +9,15 @@
  * - the ferry sails under prefers-reduced-motion, or the toast is missing there altogether
  * - the toast is not announced (no role="status"), or cannot be dismissed
  */
-import { connectFake, createPost, expect, later, ownerState, schedule, test, tick, unique } from "../support.ts"
+import { addAccounts, scheduleAt, connectFake, createPost, expect, later, ownerState, schedule, test, tick, unique } from "../support.ts"
 
 test("scheduling from Compose raises a departure toast with the ferry and the account", async ({ page, request }) => {
   const handle = unique("toast")
   await connectFake(request, handle)
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Sails at half past nine")
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
-  await page.getByRole("radio", { name: "Schedule" }).check()
-  await page.getByLabel("Publish at").fill("2030-06-01T09:30")
+  await addAccounts(page, handle)
+  await scheduleAt(page, "2030-06-01T09:30")
   await page.getByRole("button", { name: "Schedule", exact: true }).click()
   const toast = page.locator("[data-slot=toast]")
   await expect(toast).toHaveAttribute("data-departure", "scheduled")

@@ -1,0 +1,84 @@
+import type { Channel, Group } from "@j-post/domain/api"
+import { For, Show } from "solid-js"
+import { NETWORK_LABELS } from "../format.ts"
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
+import { Icon } from "./Icons.tsx"
+import { AccountMark } from "./Marks.tsx"
+
+const option = "flex cursor-pointer items-center gap-2 rounded-field px-2.5 py-1.5 text-sm hover:bg-accent/60"
+
+/**
+ * The composer's "To" row: a chip for each account the post goes to, and a menu
+ * to add accounts or groups. A group is one choice over its members: on adds
+ * them all, off removes them all.
+ */
+export const AccountPicker = (props: {
+  /** Accounts that can publish now. */
+  active: ReadonlyArray<Channel>
+  selected: ReadonlyArray<Channel>
+  groups: ReadonlyArray<{ group: Group; members: ReadonlyArray<string> }>
+  onToggle: (id: string) => void
+  onToggleGroup: (members: ReadonlyArray<string>) => void
+}) => {
+  const chosen = (id: string) => props.selected.some((c) => c.id === id)
+  return (
+    <div class="flex flex-wrap items-center gap-2" data-testid="to-row">
+      <span class="text-sm text-muted-foreground">To</span>
+      <For each={props.selected}>
+        {(channel) => (
+          <span class="inline-flex h-8 items-center gap-1.5 rounded-full border border-control bg-card pr-1 pl-1.5 text-[13px]">
+            <AccountMark network={channel.network} size={18} />
+            <span class="font-medium">{channel.handle}</span>
+            <button
+              class="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+              type="button"
+              aria-label={`Remove ${channel.handle}`}
+              onClick={() => props.onToggle(channel.id)}
+            >
+              <Icon name="close" class="size-3" />
+            </button>
+          </span>
+        )}
+      </For>
+      <Show when={props.active.length > 0} fallback={<span class="text-sm text-muted-foreground">No connected accounts. <a class="link" href="/accounts">Connect one</a>.</span>}>
+        <Popover>
+          <PopoverTrigger class="inline-flex h-8 items-center gap-1 rounded-full border border-dashed border-input px-3 text-[13px] text-muted-foreground hover:bg-accent/60 hover:text-foreground">
+            <Icon name="plus" class="size-3" />
+            Account or group
+          </PopoverTrigger>
+          <PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] min-w-64" aria-label="Accounts and groups">
+            <Show when={props.groups.length > 0}>
+              <ul class="mb-1.5 border-b border-rule pb-1.5">
+                <For each={props.groups}>
+                  {({ group, members }) => (
+                    <li>
+                      <label class={option}>
+                        <input class="accent-primary" type="checkbox" checked={members.every(chosen)} aria-label={`Group: ${group.name}`} onChange={() => props.onToggleGroup(members)} />
+                        <span class="font-medium">{group.name}</span>
+                        <span class="text-muted-foreground">{members.length} {members.length === 1 ? "account" : "accounts"}</span>
+                      </label>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
+            <ul>
+              <For each={props.active}>
+                {(channel) => (
+                  <li>
+                    <label class={option}>
+                      <input class="accent-primary" type="checkbox" checked={chosen(channel.id)} onChange={() => props.onToggle(channel.id)} />
+                      <AccountMark network={channel.network} size={18} />
+                      <span class="font-medium">{channel.handle}</span>
+                      <span class="text-muted-foreground">{NETWORK_LABELS[channel.network]}</span>
+                    </label>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </PopoverContent>
+        </Popover>
+      </Show>
+    </div>
+  )
+}

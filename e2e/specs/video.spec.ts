@@ -26,7 +26,7 @@
  * The 22 s clip is made in the page with Mediabunny's CanvasSource and AudioBufferSource (H.264 and Opus
  * in MP4), because Chromium is the only encoder available to the suite and Node has no WebCodecs.
  */
-import { expect, test, type APIRequestContext, type Page, FAKE } from "../support.ts"
+import { addAccounts, expect, test, type APIRequestContext, type Page, FAKE } from "../support.ts"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } from "mediabunny"
@@ -131,7 +131,7 @@ test("the composer trims and crops a video in the browser before it uploads", as
   await connectFake(request, handle)
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Edited clip")
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await addAccounts(page, handle)
   await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
   const editor = page.getByTestId("media-editor")
   await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
@@ -157,7 +157,7 @@ test("a square transcode from a large source is limited to 1080 pixels", async (
   const handle = unique("video-square-size")
   await connectFake(request, handle)
   await page.goto("/compose")
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await addAccounts(page, handle)
   // A 2160 x 2160 VP8 clip of 12 solid frames, 1.66 s, recorded once on an idle
   // machine with MediaRecorder from a canvas (captureStream(0), a frame every
   // 150 ms, then one more after 800 ms): recording it during the run made a clip
@@ -209,7 +209,7 @@ test("frame-rate choices produce 30 fps or preserve 60 fps", async ({ page, requ
   const sourceRate = await outputRate(source)
   const attachAndRead = async (choice: "Original" | "30 fps (faster)") => {
     await page.goto("/compose")
-    await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+    await addAccounts(page, handle)
     await page.locator('input[type="file"]').setInputFiles({ name: "source-60fps.mp4", mimeType: "video/mp4", buffer: Buffer.from(source) })
     const editor = page.getByTestId("media-editor")
     await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
@@ -238,7 +238,7 @@ test("a failed transcode hidden in the background restarts after the page is vis
   const handle = unique("video-background")
   await connectFake(request, handle)
   await page.goto("/compose")
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await addAccounts(page, handle)
   await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
   await page.evaluate(() => {
     let state = "hidden"
@@ -278,7 +278,7 @@ test("a visible-page transcode failure remains an error", async ({ page, request
   const handle = unique("video-visible-failure")
   await connectFake(request, handle)
   await page.goto("/compose")
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await addAccounts(page, handle)
   await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
   await page.evaluate(() => {
     // oxlint-disable-next-line typescript/unbound-method -- saved to monkeypatch, then called with apply(this, args)
@@ -442,7 +442,7 @@ const processLong = async (
   const handle = unique("video-long")
   await connectFake(request, handle)
   await page.goto("/compose")
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await addAccounts(page, handle)
   const clip = await generateClip(page, options.fps)
   await page.locator('input[type="file"]').setInputFiles({ name: "long.mp4", mimeType: "video/mp4", buffer: clip })
   if (options.hidden) await fakeVisibility(page, "hidden")
@@ -547,7 +547,7 @@ test("three failures in a row without a finished segment show the error", async 
   const handle = unique("video-stalled")
   await connectFake(request, handle)
   await page.goto("/compose")
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await addAccounts(page, handle)
   await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
   await fakeVisibility(page, "hidden")
   await failEncoder(page, "always")

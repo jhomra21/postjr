@@ -1,4 +1,4 @@
-import { type APIRequestContext, expect, test as playwrightTest } from "@playwright/test"
+import { type APIRequestContext, expect, type Page, test as playwrightTest } from "@playwright/test"
 import { spawn, type ChildProcess } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { mkdir, rm } from "node:fs/promises"
@@ -211,6 +211,21 @@ export const startsLogged = (stateDir: string) => {
 }
 
 export const unique = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 8)}`
+
+/** Adds accounts to the composer through its "Account or group" menu, then closes the menu. */
+export const addAccounts = async (page: Page, ...handles: Array<string>) => {
+  await page.getByRole("button", { name: "Account or group" }).click()
+  for (const handle of handles) await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await page.keyboard.press("Escape")
+}
+
+/** Schedules the composer for a local date and time ("2030-06-01T09:30"; "" clears the field) through the split button's menu. */
+export const scheduleAt = async (page: Page, at: string) => {
+  await page.getByRole("button", { name: "Choose when to post" }).click()
+  await page.getByRole("radio", { name: "Schedule…" }).check()
+  await page.getByLabel("Publish at").fill(at)
+  await page.keyboard.press("Escape")
+}
 
 /** A post id chosen by the client, as J-Post's create endpoints accept: 26 ULID characters. */
 export const clientId = () => `01${crypto.randomUUID().replaceAll("-", "").slice(0, 24).toUpperCase()}`

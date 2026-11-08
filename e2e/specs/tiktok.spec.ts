@@ -21,7 +21,7 @@
  * - J-Post claims to delete a TikTok post, deletes its J-Post post while the copy is live, or offers "Delete from TikTok"
  * - posts TikTok refuses (text only, images, no settings, branded and private, over 2200 characters, under 360 px) are accepted
  */
-import { expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
+import { addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
@@ -171,7 +171,8 @@ test("the composer shows TikTok's settings with nothing chosen and publishes onl
   const video = await uploadVideo(request)
   const draft = await createPost(request, `Composed for ${handle}`, [{ assetId: video, alt: "A test pattern" }])
   await page.goto(`/posts/${draft.id}`)
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await addAccounts(page, handle)
+  await page.getByRole("tab", { name: new RegExp(handle) }).click()
   const panel = page.getByTestId("tiktok-settings")
   await expect(panel.getByText(`Posting to Fake ${handle} on TikTok.`)).toBeVisible()
   const privacy = panel.getByRole("combobox", { name: "Who can see this video" })

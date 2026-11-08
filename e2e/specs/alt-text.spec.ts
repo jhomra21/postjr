@@ -8,7 +8,7 @@
  * - REST, MCP or another workspace can bypass the shared description path.
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
-import { expect, test, FAKE } from "../support.ts"
+import { addAccounts, expect, test, FAKE } from "../support.ts"
 import { readImageCaption, hasLocation } from "../../packages/image/src/metadata.ts"
 import { readFileSync } from "node:fs"
 import { connectFake, createPost, schedule, unique } from "../support.ts"
@@ -113,7 +113,7 @@ test("composer keeps a source caption and generates alt before publishing an emp
   await connectFake(request, handle)
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Photo with an embedded caption")
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await addAccounts(page, handle)
   await page.locator('input[type="file"]').setInputFiles({ name: "caption.jpg", mimeType: "image/jpeg", buffer: withXmpCaption(JPEG) })
   await page.getByRole("button", { name: "Use image" }).click()
   await expect(page.getByLabel("Alt text")).toHaveValue(CAPTION)
@@ -124,7 +124,7 @@ test("composer keeps a source caption and generates alt before publishing an emp
   await connectFake(request, generatedHandle)
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Photo without a caption")
-  await page.getByRole("checkbox", { name: new RegExp(generatedHandle) }).check()
+  await addAccounts(page, generatedHandle)
   await page.locator('input[type="file"]').setInputFiles({ name: "landscape.png", mimeType: "image/png", buffer: PNG })
   await page.getByRole("button", { name: "Use image" }).click()
   await expect(page.getByLabel("Alt text")).toHaveValue("A fake description of the image.")
@@ -156,7 +156,7 @@ test("video composer sends a JPEG frame; API video without a frame returns 422",
   const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Video with an automatic description")
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await addAccounts(page, handle)
   await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
   await page.getByRole("button", { name: "Use video" }).click()
   await expect(page.getByLabel("Alt text")).toHaveValue("A fake description of the image.", { timeout: 60_000 })

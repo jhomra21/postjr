@@ -1,4 +1,4 @@
-import { expect, test } from "../support.ts"
+import { addAccounts, expect, test } from "../support.ts"
 import { readFileSync } from "node:fs"
 import { connectFake, createPost, fakePosts, schedule, unique, untilState } from "../support.ts"
 
@@ -40,7 +40,7 @@ test("the composer resizes an image and fills an empty alt field automatically",
   await connectFake(request, handle)
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Picture post")
-  await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await addAccounts(page, handle)
   await page.locator('input[type="file"]').setInputFiles({ name: "landscape.png", mimeType: "image/png", buffer: PNG })
   await page.getByRole("button", { name: "Use image" }).click()
   await expect(page.locator("li img")).toHaveCount(1)
@@ -54,7 +54,7 @@ test("the composer resizes an image and fills an empty alt field automatically",
   const croppedHandle = unique("imgcrop")
   await connectFake(request, croppedHandle)
   await page.goto("/compose")
-  await page.getByRole("checkbox", { name: new RegExp(croppedHandle) }).check()
+  await addAccounts(page, croppedHandle)
   const transparent = await page.evaluate(async () => {
     const canvas = new OffscreenCanvas(40, 20)
     const context = canvas.getContext("2d")!
