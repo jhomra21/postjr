@@ -20,7 +20,7 @@ test("the queue shows a publication's result without reloading", async ({ page, 
   const post = await createPost(request, "Watch this land")
   const due = later()
   await schedule(request, post.id, [channel.id], due)
-  await page.goto("/")
+  await page.goto("/agenda")
   const item = page.locator(`[data-testid=publication][data-handle="${handle}"]`)
   await expect(item).toHaveAttribute("data-state", "scheduled")
   let navigations = 0

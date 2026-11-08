@@ -6,7 +6,7 @@ import { stopProcessTree } from "./process-tree.ts"
 import { derivePasswordKey } from "../packages/domain/src/password.ts"
 
 export { expect } from "@playwright/test"
-export type { APIRequestContext, APIResponse, Browser, Page } from "@playwright/test"
+export type { APIRequestContext, APIResponse, Browser, Locator, Page } from "@playwright/test"
 
 const parallelIndex = () => playwrightTest.info().parallelIndex
 const workerPaths = (index: number) => ({

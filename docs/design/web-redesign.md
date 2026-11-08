@@ -68,10 +68,20 @@ Moving one copy to its own time (ScheduleInput takes one time for all channels).
 3. Groups live on the server, so the API, CLI and MCP see them. A publish target still schedules to channel ids; a group is a saved set of them.
 4. Weeks start on Monday.
 5. Open: whether Retry on a failed copy reuses `POST /v1/publications/:id/resolve`. Decide during the build, from the contract.
-## Open questions
+## Open questions (answered above, except 5)
 
 1. Canvas A, B or C? B alone covers the organising job; C costs about a week more.
 2. Style 1, 2 or 3? Re-skinning the views takes a day.
 3. Does a publish-target group expand client-side into channel ids, or should the API learn groups?
 4. Week start Sunday (as drawn) or Monday?
 5. Should "Retry" on a failed copy reuse `POST /v1/publications/:id/resolve`, which today serves unconfirmed copies only?
+
+## Phase 1 build (2026-11-07)
+
+Built from the owner decisions above: the groups API, the Ferry shell and style, the calendar and the agenda. The canvas is phase 2 and shows a placeholder.
+
+- Routes: `/` sends the browser to `/agenda`, since the agenda is what the old queue was at `/`: what needs attention first, then what is due. `/calendar` is the month, `/calendar/week` the week; the Month | Week | Agenda control sits on all three. `/channels` sends to `/accounts`, which the connect callbacks now target.
+- Fonts: the latin subsets of Fraunces and Work Sans (SIL OFL) are served from `apps/web/public/fonts`, so the app and the e2e suite need no network for type.
+- Groups: `apps/worker/migrations/0013_channel_group.sql`, the `groups` group in the contract, `apps/worker/src/groups.ts`, the MCP tools `list_groups`, `create_group`, `update_group`, and `j-post groups list|create|update|delete`. The Accounts page edits them; a group marked as a publish target is one checkbox in the composer, which checks its accounts. Scheduling still sends channel ids.
+- Drag to reschedule: a drop sends `POST /v1/posts/:id/schedule` with the block's still-scheduled channel ids and the new `dueAt`, which replaces those copies (the contract's documented behavior, and what `expectedRevision` on `PATCH` would also do, without a revision the calendar does not hold). The block shows at the drop until the refetch lands; a 409 or 422 puts it back and shows the API's message. Only blocks whose copies are all scheduled can be dragged. A drop on a day keeps the time of day; in the week, the drop's height sets the time to the nearest 15 minutes.
+- Retry on a failed copy (open question 5): not built. The agenda's "Needs attention" links to the post and, for an account that needs reconnecting, to Accounts; an unconfirmed copy gets the same resolve choices as before.

@@ -14,7 +14,7 @@ test("a post scheduled in the browser publishes after the tab is closed", async 
   await page.getByLabel("Publish at").fill("2030-06-01T09:30")
   await page.screenshot({ path: test.info().outputPath("compose.png"), fullPage: true })
   await page.getByRole("button", { name: "Schedule" }).click()
-  await expect(page.getByRole("heading", { name: "Queue" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   const item = page.getByTestId("publication").filter({ hasText: handle })
   await expect(item).toHaveAttribute("data-state", "scheduled")
   await page.screenshot({ path: test.info().outputPath("queue.png"), fullPage: true })
@@ -46,7 +46,7 @@ test("schedule times follow the browser's zone across daylight saving changes", 
     await page.getByRole("radio", { name: "Schedule" }).check()
     await page.getByLabel("Publish at").fill(local)
     await page.getByRole("button", { name: "Schedule" }).click()
-    await expect(page.getByRole("heading", { name: "Queue" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
     const list = (await (await request.get("/v1/publications?state=scheduled")).json()) as Array<{ handle: string; text: string; dueAt: number }>
     expect(list.find((p) => p.handle === handle && p.text === `DST check ${local}`)?.dueAt).toBe(utc)
   }
@@ -67,7 +67,7 @@ test("customizing one channel's text leaves the others on the shared text", asyn
   await card.getByLabel(`Text for ${b}`).fill("Only for the second channel")
   await page.screenshot({ path: test.info().outputPath("customized.png"), fullPage: true })
   await page.getByRole("button", { name: "Publish" }).click()
-  await expect(page.getByRole("heading", { name: "Queue" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   await expect.poll(async () => (await fakePosts(request, b)).map((p) => p.text)).toEqual(["Only for the second channel"])
   await expect.poll(async () => (await fakePosts(request, a)).map((p) => p.text)).toEqual(["Shared text"])
 })

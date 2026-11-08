@@ -24,7 +24,7 @@ test("a passkey can be added, used to sign in, and deleted", async ({ browser, p
     await page.getByLabel("Email").fill(OWNER.email)
     await page.getByLabel("Password").fill(OWNER.password)
     await page.getByRole("button", { name: "Sign in", exact: true }).click()
-    await expect(page.getByRole("heading", { name: "Queue" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
     await page.getByRole("link", { name: "Settings" }).click()
     const section = page.getByRole("region", { name: "Passkeys", exact: true })
     await expect(section.getByText("No passkeys yet.")).toBeVisible()
@@ -59,7 +59,7 @@ test("a passkey can be added, used to sign in, and deleted", async ({ browser, p
       page.getByRole("button", { name: "Sign out" }).click(),
     ])
     await page.getByRole("button", { name: "Sign in with a passkey" }).click()
-    await expect(page.getByRole("heading", { name: "Queue" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
     await page.screenshot({ path: test.info().outputPath("passkey-queue.png") })
     await page.getByRole("link", { name: "Settings" }).click()
     await section.getByRole("button", { name: "Delete passkey E2E laptop" }).click()

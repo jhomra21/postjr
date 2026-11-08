@@ -61,7 +61,7 @@ const signInPage = async (browser: Browser, baseURL: string, account: Account, i
   await page.getByLabel("Email").fill(account.email)
   await page.getByLabel("Password").fill(account.password)
   await page.getByRole("button", { name: "Sign in", exact: true }).click()
-  await expect(page.getByRole("heading", { name: "Queue" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   return { context, page }
 }
 

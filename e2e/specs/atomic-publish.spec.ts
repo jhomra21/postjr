@@ -51,7 +51,7 @@ test("composer publishes in one keepalive request without a schedule call", asyn
   const writes: string[] = []
   page.on("request", (r) => { if (["POST", "PATCH"].includes(r.method()) && r.url().includes("/v1/posts")) writes.push(r.url()) })
   await page.getByRole("button", { name: "Publish", exact: true }).click()
-  await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Agenda", exact: true })).toBeVisible()
   await expect.poll(() => fakePosts(request, handle)).toHaveLength(1)
   expect(writes).toHaveLength(1)
   expect(writes[0]).toMatch(/\/v1\/posts$/)
@@ -106,11 +106,12 @@ test("a dropped committed response retries the identical request after becoming 
   })
   await page.getByRole("button", { name: "Publish", exact: true }).click()
   await expect.poll(() => committed?.id).toBeTruthy()
-  await expect(page.getByRole("status")).toHaveText("Publishing…")
+  // The composer's own status; the sidebar can carry a reconnect notice (role status) from an earlier test's channel.
+  await expect(page.getByRole("main").getByRole("status")).toHaveText("Publishing…")
   expect(bodies).toHaveLength(1)
   await page.screenshot({ path: test.info().outputPath("retry-hidden.png") })
   await visibility(page, "visible")
-  await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Agenda", exact: true })).toBeVisible()
   expect(bodies).toHaveLength(2)
   expect(bodies[1]).toBe(bodies[0])
   await untilState(request, committed!.publications[0]!.id, ["published"])
@@ -190,7 +191,7 @@ test("composer publishes an existing draft with one revision-checked update", as
     }
   })
   await page.getByRole("button", { name: "Publish", exact: true }).click()
-  await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Agenda", exact: true })).toBeVisible()
   expect(writes).toHaveLength(1)
   expect(writes[0]!.method).toBe("PATCH")
   expect(writes[0]!.url).toMatch(new RegExp(`/v1/posts/${draft.id}$`))

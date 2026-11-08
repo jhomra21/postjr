@@ -61,8 +61,8 @@ test("a forgotten password is reset from an emailed link, once, and signs out ev
   await expect(page.getByText(`For ${account.email}`)).toBeVisible()
   await page.getByLabel("New password").fill("the password after the reset")
   await page.getByRole("button", { name: "Save and sign in" }).click()
-  await expect(page.getByRole("heading", { name: "Queue" })).toBeVisible()
-  await expect(page).toHaveURL(`${baseURL}/`)
+  await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
+  await expect(page).toHaveURL(`${baseURL}/agenda`)
   await page.screenshot({ path: test.info().outputPath("after-reset.png"), fullPage: true })
 
   // The session that was signed in before the reset is gone, and so is the old password.

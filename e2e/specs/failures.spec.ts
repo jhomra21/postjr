@@ -61,8 +61,8 @@ test("a 401 fails the publication and marks the channel for reconnecting", async
   const channels = (await (await request.get("/v1/channels")).json()) as Array<{ id: string; status: string }>
   expect(channels.find((c) => c.id === channel.id)?.status).toBe("needs_reconnect")
   await page.goto("/")
-  await expect(page.getByRole("status")).toContainText(`${handle}`)
-  await page.screenshot({ path: test.info().outputPath("reconnect-banner.png") })
+  await expect(page.getByRole("complementary").getByRole("status")).toContainText(`${handle}`)
+  await page.screenshot({ path: test.info().outputPath("reconnect-card.png") })
   // Reconnecting the same account restores it in place.
   await fake(request, "ok")
   const again = await connectFake(request, handle)

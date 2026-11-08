@@ -38,7 +38,7 @@ test("a password change needs the current password, signs out other devices, and
   expect((await raw.json()).code).toBe("PASSWORD_KEY_REQUIRED")
 
   const main = await signIn(OLD)
-  await expect(main.page.getByRole("heading", { name: "Queue" })).toBeVisible()
+  await expect(main.page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   await main.page.getByRole("link", { name: "Settings" }).click()
   const section = main.page.getByRole("region", { name: "Password", exact: true })
 
@@ -66,7 +66,7 @@ test("a password change needs the current password, signs out other devices, and
   const old = await signIn(OLD)
   await expect(old.page.getByRole("alert")).toHaveText("Invalid email or password")
   const fresh = await signIn(NEW)
-  await expect(fresh.page.getByRole("heading", { name: "Queue" })).toBeVisible()
+  await expect(fresh.page.getByRole("heading", { name: "Agenda" })).toBeVisible()
 
   for (const c of [main.context, old.context, fresh.context]) await c.close()
   await signup.dispose()

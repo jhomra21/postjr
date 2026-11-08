@@ -12,7 +12,7 @@ test("an account signs up through the UI with its own workspace", async ({ brows
   await page.getByLabel("Password").fill(account.password)
   await page.screenshot({ path: test.info().outputPath("sign-up.png") })
   await page.getByRole("button", { name: "Create an account", exact: true }).click()
-  await expect(page.getByRole("heading", { name: "Queue" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   await context.storageState({ path: uiOwnerState() })
   await context.close()
 })

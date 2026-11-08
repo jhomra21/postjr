@@ -182,7 +182,7 @@ test("the web app selects several drafts or publications and acts on them togeth
   await page.goto(`/posts/${everywhere.postId}`)
   await page.getByRole("button", { name: "Delete everywhere" }).click()
   await page.getByRole("button", { name: "Delete", exact: true }).click()
-  await expect(page.getByRole("heading", { name: "Queue" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   await expect.poll(async () => (await request.get(`/v1/posts/${everywhere.postId}`)).status(), { timeout: 20_000 }).toBe(404)
   expect(await fakePosts(request, handle)).toHaveLength(0)
 })

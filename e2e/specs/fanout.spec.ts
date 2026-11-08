@@ -30,7 +30,7 @@ test("ten channels finish independently in the browser", async ({ page, request 
   const imagePost = await createPost(request, "Fan-out with an image", [{ assetId: media.id, alt: "A colour gradient" }])
   const textPost = await createPost(request, "Fan-out text")
 
-  await page.goto("/")
+  await page.goto("/agenda")
   // Record every state each publication shows, with the time it appeared.
   await page.evaluate(() => {
     const log: Array<{ handle: string; state: string; t: number }> = []
