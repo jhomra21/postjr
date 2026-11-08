@@ -19,13 +19,27 @@ const GAP = 6
 /** Chromium and Safari 26 place the tip from the trigger's anchor name; elsewhere `place` measures. */
 const ANCHORED = typeof CSS !== "undefined" && CSS.supports("anchor-name: --x")
 
-const place = (anchor: HTMLElement | undefined, tip: HTMLElement) => {
+type Side = "top" | "right"
+
+/** CSS anchor placement per side: the tip sits above its trigger, or to its right (the icon rail). */
+const ANCHOR_PLACEMENT: Record<Side, string> = {
+  top: `position-area: top; position-try-fallbacks: flip-block; inset: auto; margin: 0 0 ${GAP}px`,
+  right: `position-area: right; position-try-fallbacks: flip-inline; inset: auto; margin: 0 0 0 ${GAP}px`,
+}
+
+const place = (anchor: HTMLElement | undefined, tip: HTMLElement, side: Side) => {
   if (!anchor) return
   const a = anchor.getBoundingClientRect()
   const t = tip.getBoundingClientRect()
-  const above = a.top - t.height - GAP
   tip.style.inset = "auto"
   tip.style.margin = "0"
+  if (side === "right") {
+    const right = a.right + GAP
+    tip.style.left = `${right + t.width <= window.innerWidth ? right : Math.max(8, a.left - t.width - GAP)}px`
+    tip.style.top = `${Math.min(Math.max(8, a.top + a.height / 2 - t.height / 2), window.innerHeight - t.height - 8)}px`
+    return
+  }
+  const above = a.top - t.height - GAP
   tip.style.top = `${above >= 0 ? above : a.bottom + GAP}px`
   tip.style.left = `${Math.min(Math.max(8, a.left + a.width / 2 - t.width / 2), window.innerWidth - t.width - 8)}px`
 }
@@ -37,37 +51,42 @@ export const Tooltip = (props: { readonly children: JSX.Element }) => {
   return <TooltipContext value={{ id, open, show: () => setOpen(true), hide: () => setOpen(false), anchor, setAnchor }}>{props.children}</TooltipContext>
 }
 
-/** The button the tip describes. A click hides the tip; focus shows it only when it is keyboard focus. */
+/** What a trigger does for its tip, whether it is a button or a link: a click hides the tip; focus shows it only when it is keyboard focus. */
+const triggerHandlers = (tip: TooltipState) => ({
+  ref: (el: HTMLElement) => {
+    el.style.setProperty("anchor-name", `--${tip.id}`)
+    tip.setAnchor(el)
+  },
+  onPointerEnter: tip.show,
+  onPointerLeave: tip.hide,
+  onPointerDown: tip.hide,
+  onFocus: (e: FocusEvent & { currentTarget: HTMLElement }) => e.currentTarget.matches(":focus-visible") && tip.show(),
+  onBlur: tip.hide,
+  onKeyDown: (e: KeyboardEvent) => e.key === "Escape" && tip.hide(),
+})
+
+/** The button the tip describes. */
 export const TooltipTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => {
   const tip = useContext(TooltipContext)
-  return (
-    <button
-      data-slot="tooltip-trigger"
-      ref={(el) => {
-        el.style.setProperty("anchor-name", `--${tip.id}`)
-        tip.setAnchor(el)
-      }}
-      aria-describedby={tip.open() ? tip.id : undefined}
-      onPointerEnter={tip.show}
-      onPointerLeave={tip.hide}
-      onPointerDown={tip.hide}
-      onFocus={(e) => e.currentTarget.matches(":focus-visible") && tip.show()}
-      onBlur={tip.hide}
-      onKeyDown={(e) => e.key === "Escape" && tip.hide()}
-      {...props}
-    />
-  )
+  return <button data-slot="tooltip-trigger" aria-describedby={tip.open() ? tip.id : undefined} {...triggerHandlers(tip)} {...props} />
 }
 
-export const TooltipContent = (props: JSX.HTMLAttributes<HTMLDivElement>) => {
+/** The link the tip describes: a navigation item in the icon rail. */
+export const TooltipLink = (props: JSX.AnchorHTMLAttributes<HTMLAnchorElement>) => {
   const tip = useContext(TooltipContext)
+  return <a data-slot="tooltip-trigger" aria-describedby={tip.open() ? tip.id : undefined} {...triggerHandlers(tip)} {...props} />
+}
+
+export const TooltipContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { readonly side?: Side }) => {
+  const tip = useContext(TooltipContext)
+  const side = () => props.side ?? "top"
   let el!: HTMLDivElement
   createEffect(
     () => tip.open(),
     (open) => {
       if (open && !el.matches(":popover-open")) {
         el.showPopover()
-        if (!ANCHORED) place(tip.anchor(), el)
+        if (!ANCHORED) place(tip.anchor(), el, side())
       } else if (!open && el.matches(":popover-open")) el.hidePopover()
     },
   )
@@ -79,9 +98,9 @@ export const TooltipContent = (props: JSX.HTMLAttributes<HTMLDivElement>) => {
       data-slot="tooltip-content"
       ref={(node) => {
         el = node
-        if (ANCHORED) node.style.cssText = `position-anchor: --${tip.id}; position-area: top; position-try-fallbacks: flip-block; inset: auto; margin: 0 0 ${GAP}px`
+        if (ANCHORED) node.style.cssText = `position-anchor: --${tip.id}; ${ANCHOR_PLACEMENT[side()]}`
       }}
-      {...omit(props, "class")}
+      {...omit(props, "class", "side")}
       class={["fixed m-0 w-max max-w-xs overflow-visible rounded-lg border-0 bg-foreground px-2.5 py-1.5 text-xs text-white shadow-[0_4px_14px_rgba(31,42,55,.18)]", props.class]}
     />
   )
