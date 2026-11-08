@@ -25,7 +25,6 @@ interface Block {
 const toBlocks = (publications: ReadonlyArray<Publication>) => {
   const groups = new Map<string, Array<Publication>>()
   for (const p of publications) {
-    if (p.state === "cancelled") continue
     const key = `${p.postId}:${p.dueAt}`
     groups.set(key, [...(groups.get(key) ?? []), p])
   }

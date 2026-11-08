@@ -66,11 +66,21 @@ export const getPublications = query(
   (states: string): Promise<ReadonlyArray<Publication>> => run((c) => c.publications.list({ query: { state: states, limit: 200 } })),
   "publications",
 )
-/** Every copy due in [from, to), for a calendar range; the same key as the other publication queries, so live events refetch it too. */
-export const getPublicationsBetween = query(
-  (from: number, to: number): Promise<ReadonlyArray<Publication>> => run((c) => c.publications.list({ query: { from, to, limit: 500 } })),
-  "publications",
-)
+const CALENDAR_STATES = "scheduled,claimed,publishing,processing,published,failed,unconfirmed"
+const PAGE = 500
+/**
+ * Every copy due in [from, to) that a calendar draws, paged past the API's 500
+ * cap. Cancelled copies are left out: each move cancels the old ones. The same
+ * key as the other publication queries, so live events refetch it too.
+ */
+export const getPublicationsBetween = query(async (from: number, to: number): Promise<ReadonlyArray<Publication>> => {
+  const all: Array<Publication> = []
+  for (;;) {
+    const page = await run((c) => c.publications.list({ query: { from, to, state: CALENDAR_STATES, limit: PAGE, offset: all.length } }))
+    all.push(...page)
+    if (page.length < PAGE) return all
+  }
+}, "publications")
 export const getGroups = query((): Promise<ReadonlyArray<Group>> => run((c) => c.groups.list()), "groups")
 /** A TikTok channel's posting options, read from TikTok each time the composer shows them, as TikTok requires. */
 export const getTikTokCreator = query((channelId: string) => run((c) => c.channels.tiktok({ params: { id: channelId } })), "tiktok-creator")

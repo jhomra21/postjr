@@ -36,13 +36,14 @@ test("scheduling from Compose raises a departure toast with the ferry and the ac
 test("a copy that publishes while the agenda is open says Departed, the ferry sailing once", async ({ page, request }) => {
   const handle = unique("departed")
   const channel = await connectFake(request, handle)
-  const post = await createPost(request, "Watch the ferry leave")
+  const post = await createPost(request, `Watch the ferry leave ${handle}`)
   const due = later()
   await schedule(request, post.id, [channel.id], due)
   await page.goto("/agenda")
   await expect(page.locator(`[data-testid=publication][data-handle="${handle}"]`)).toHaveAttribute("data-state", "scheduled")
   await tick(request, due)
-  const toast = page.locator("[data-slot=toast][data-departure=published]")
+  // Other tests share this workspace and may publish at the same moment; only this post's toast counts.
+  const toast = page.locator("[data-slot=toast][data-departure=published]").filter({ hasText: handle })
   await expect(toast.locator("[data-slot=toast-title]")).toHaveText(/^Departed \d\d:\d\d$/)
   await expect(toast.locator("[data-slot=toast-description]")).toContainText("Watch the ferry leave")
   await expect(toast.locator("[data-slot=toast-mark]")).toHaveCount(1)
@@ -56,7 +57,7 @@ test("a copy that publishes while the agenda is open says Departed, the ferry sa
 test("under reduced motion the Departed toast appears, the ferry still", async ({ browser, baseURL, request }) => {
   const handle = unique("still")
   const channel = await connectFake(request, handle)
-  const post = await createPost(request, "No waves today")
+  const post = await createPost(request, `No waves today ${handle}`)
   const due = later()
   await schedule(request, post.id, [channel.id], due)
   const context = await browser.newContext({ baseURL, storageState: ownerState(), reducedMotion: "reduce" })
@@ -64,7 +65,7 @@ test("under reduced motion the Departed toast appears, the ferry still", async (
   await page.goto("/agenda")
   await expect(page.locator(`[data-testid=publication][data-handle="${handle}"]`)).toHaveAttribute("data-state", "scheduled")
   await tick(request, due)
-  const toast = page.locator("[data-slot=toast][data-departure=published]")
+  const toast = page.locator("[data-slot=toast][data-departure=published]").filter({ hasText: handle })
   await expect(toast.locator("[data-slot=toast-title]")).toHaveText(/^Departed /)
   const animations = await toast.evaluate((el) => ({
     toast: getComputedStyle(el).animationName,
