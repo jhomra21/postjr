@@ -1,5 +1,6 @@
 import { createRouter, useLocation, useNavigate } from "@solidjs/router"
 import { Accounts } from "./pages/Accounts.tsx"
+import { Calendar } from "./pages/Calendar.tsx"
 import { Canvas } from "./pages/Canvas.tsx"
 import { ComposeNew, EditPost } from "./pages/Compose.tsx"
 import { History } from "./pages/History.tsx"
@@ -17,6 +18,7 @@ const redirect = (to: string) => () => {
 export const Router = createRouter({
   routes: [
     { path: "/", component: Queue },
+    { path: "/calendar/:view?", component: Calendar },
     { path: "/canvas", component: Canvas },
     { path: "/compose", component: ComposeNew },
     { path: "/posts/:id", component: EditPost },
