@@ -9,6 +9,8 @@
  * - replacing the members loses their order, or an edit without channelIds drops them
  * - a disconnected channel stays in its groups
  * - deleting a group leaves memberships behind, or deletes twice
+ * - two edits that read the same revision both replace the members: the loser's members must never land, even though it answers 409
+ * - a create leaves a group with only some of its members
  */
 import { expect, test, type APIRequestContext } from "../support.ts"
 import { connectFake, OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
@@ -74,6 +76,32 @@ test("a group is created, renamed, re-membered and deleted within its own worksp
   expect((await groups(request)).some((g) => g.id === group.id)).toBe(false)
   expect((await request.delete(`/v1/groups/${group.id}`)).status()).toBe(404)
   expect((await request.patch(`/v1/groups/${group.id}`, { data: { name: "Gone" } })).status()).toBe(404)
+})
+
+test("two edits that read the same revision: one wins, and only its members are stored", async ({ request }) => {
+  // Twenty members per write give each batch some work. Local D1 answers so fast that the two reads rarely both land before either write; with real D1 latency between read and write they do.
+  const ids = (await Promise.all(Array.from({ length: 40 }, (_, i) => connectFake(request, unique(`race-${i}`))))).map((c) => c.id)
+  const created = await request.post("/v1/groups", { data: { name: unique("Race"), channelIds: ids } })
+  expect(created.ok(), await created.text()).toBe(true)
+  const group = (await created.json()) as GroupView
+  const rounds: Array<unknown> = []
+  let revision = group.revision
+  for (let round = 0; round < 20; round++) {
+    const [first, second] = await Promise.all([
+      request.patch(`/v1/groups/${group.id}`, { data: { channelIds: ids.slice(0, 20), expectedRevision: revision } }),
+      request.patch(`/v1/groups/${group.id}`, { data: { channelIds: ids.slice(20).reverse(), expectedRevision: revision } }),
+    ])
+    const statuses = [first.status(), second.status()].sort((a, b) => a - b)
+    expect(statuses, `round ${round}`).toEqual([200, 409])
+    const won = (await (first.status() === 200 ? first : second).json()) as GroupView
+    const stored = (await groups(request)).find((g) => g.id === group.id)
+    expect(stored?.channelIds, `round ${round}`).toEqual(won.channelIds)
+    expect(stored?.revision, `round ${round}`).toBe(revision + 1)
+    rounds.push({ round, statuses: [first.status(), second.status()], won: won.channelIds, stored: stored?.channelIds })
+    revision = won.revision
+  }
+  await test.info().attach("group-race.json", { body: JSON.stringify(rounds, null, 2), contentType: "application/json" })
+  expect((await request.delete(`/v1/groups/${group.id}`)).ok()).toBe(true)
 })
 
 test("groups keep their order, and a new one lands after the last", async ({ request }) => {

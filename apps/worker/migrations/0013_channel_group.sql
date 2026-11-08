@@ -8,6 +8,7 @@ CREATE TABLE channel_group (
   publish_target INTEGER NOT NULL DEFAULT 0,
   position INTEGER NOT NULL,
   revision INTEGER NOT NULL DEFAULT 1,
+  write_token TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );

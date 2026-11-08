@@ -71,13 +71,13 @@ const checkMembers = (workspaceId: string, channelIds: ReadonlyArray<string>) =>
     return ids
   })
 
-/** Replaces the members, fenced on the group's revision so a stale edit that lost the race changes nothing. */
-const memberStatements = (groupId: string, revision: number, channelIds: ReadonlyArray<string>) => [
-  stmt("DELETE FROM channel_group_member WHERE group_id = ?1 AND EXISTS (SELECT 1 FROM channel_group WHERE id = ?1 AND revision = ?2)", groupId, revision),
+/** Replaces the members, fenced on the write token that only the winning write stored, so an edit that lost the race changes nothing. */
+const memberStatements = (groupId: string, token: string, channelIds: ReadonlyArray<string>) => [
+  stmt("DELETE FROM channel_group_member WHERE group_id = ?1 AND EXISTS (SELECT 1 FROM channel_group WHERE id = ?1 AND write_token = ?2)", groupId, token),
   ...channelIds.map((channelId, position) =>
     stmt(
-      "INSERT INTO channel_group_member (group_id, channel_id, position) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM channel_group WHERE id = ?1 AND revision = ?4)",
-      groupId, channelId, position, revision,
+      "INSERT INTO channel_group_member (group_id, channel_id, position) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM channel_group WHERE id = ?1 AND write_token = ?4)",
+      groupId, channelId, position, token,
     ),
   ),
 ]
@@ -88,12 +88,13 @@ export const createGroup = (workspaceId: string, input: typeof CreateGroupInput.
     const position = input.position ?? (yield* first<{ n: number }>("SELECT COALESCE(MAX(position), -1) + 1 AS n FROM channel_group WHERE workspace_id = ?1", workspaceId))!.n
     const id = ulid()
     const now = Date.now()
+    const token = ulid()
     yield* batch([
       stmt(
-        "INSERT INTO channel_group (id, workspace_id, name, publish_target, position, revision, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, ?6)",
-        id, workspaceId, input.name, input.publishTarget ? 1 : 0, position, now,
+        "INSERT INTO channel_group (id, workspace_id, name, publish_target, position, revision, write_token, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, 1, ?7, ?6, ?6)",
+        id, workspaceId, input.name, input.publishTarget ? 1 : 0, position, now, token,
       ),
-      ...memberStatements(id, 1, channelIds),
+      ...memberStatements(id, token, channelIds),
     ])
     return toGroup({ id, workspace_id: workspaceId, name: input.name, publish_target: input.publishTarget ? 1 : 0, position, revision: 1, created_at: now, updated_at: now }, channelIds)
   })
@@ -104,14 +105,14 @@ export const updateGroup = (workspaceId: string, id: string, input: typeof Updat
     const stale = new Conflict({ message: "The group was edited since you read it. Reload it and try again." })
     if (input.expectedRevision !== undefined && input.expectedRevision !== row.revision) return yield* stale
     const channelIds = input.channelIds === undefined ? undefined : yield* checkMembers(workspaceId, input.channelIds)
-    const next = row.revision + 1
+    const token = ulid()
     const [changed] = yield* batch([
       stmt(
         `UPDATE channel_group SET name = COALESCE(?3, name), publish_target = COALESCE(?4, publish_target), position = COALESCE(?5, position),
-           revision = ?6, updated_at = ?7 WHERE id = ?1 AND workspace_id = ?2 AND revision = ?8`,
-        id, workspaceId, input.name ?? null, input.publishTarget === undefined ? null : input.publishTarget ? 1 : 0, input.position ?? null, next, Date.now(), row.revision,
+           revision = ?6, write_token = ?9, updated_at = ?7 WHERE id = ?1 AND workspace_id = ?2 AND revision = ?8`,
+        id, workspaceId, input.name ?? null, input.publishTarget === undefined ? null : input.publishTarget ? 1 : 0, input.position ?? null, row.revision + 1, Date.now(), row.revision, token,
       ),
-      ...(channelIds ? memberStatements(id, next, channelIds) : []),
+      ...(channelIds ? memberStatements(id, token, channelIds) : []),
     ])
     if (changed === 0) return yield* stale
     return yield* getGroup(workspaceId, id)
