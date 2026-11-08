@@ -11,7 +11,8 @@
  * - the CLI reports a failure on stdout or exits 0, so a script cannot tell
  * - `j-post login` keeps a key the server refused, or leaves its config readable by others, even one that was before
  * - JPOST_URL sends the saved key to another instance
- * - `j-post posts update` drops the post's media or variants, which the API replaces with what it is sent
+ * - `j-post posts update` drops the post's media, canvas or variants, which the API replaces with what it is sent
+ * - a surface drops or reshapes the canvas a post is created with
  * - a file goes up or comes down changed, or a failed download leaves a file behind
  * - schedule time parsing differs between surfaces (`at`)
  * - list filters differ between surfaces
@@ -19,7 +20,7 @@
  * - an endpoint is added to the contract with no decision about MCP, or a tool calls an endpoint it should not
  */
 import { makeClient, toProblem } from "@j-post/client"
-import { Api } from "@j-post/domain/api"
+import { Api, type CanvasItem } from "@j-post/domain/api"
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Effect } from "effect"
 import { HttpApi } from "effect/http-api"
@@ -30,7 +31,7 @@ import { clientId, connectFake, expect, fakePosts, test, unique, untilState, typ
 
 /** The same operations on each surface; failures come back as `{ error: tag }`. */
 interface Surface {
-  readonly createPost: (input: { id: string; body: string }) => Promise<any>
+  readonly createPost: (input: { id: string; body: string; canvas: Array<CanvasItem> }) => Promise<any>
   readonly schedule: (postId: string, channelIds: Array<string>, at: string) => Promise<any>
   readonly listPublications: (query: { state: string; channelId: string }) => Promise<any>
   readonly getPublication: (id: string) => Promise<any>
@@ -85,6 +86,7 @@ const mcp = async (baseURL: string, key: string): Promise<Surface> => {
 }
 
 const CLI = fileURLToPath(new URL("../../apps/cli/src/main.ts", import.meta.url))
+const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
 
 /** Runs `j-post` as a script would; failures come back as `{ error: tag }` from the JSON on stderr, with a non-zero exit. */
 const runCli = (args: ReadonlyArray<string>, env: Record<string, string>, input?: string) =>
@@ -96,6 +98,7 @@ const runCli = (args: ReadonlyArray<string>, env: Record<string, string>, input?
   })
 
 const cli = async (baseURL: string, key: string, configDir: string): Promise<Surface> => {
+  mkdirSync(configDir, { recursive: true })
   const env = { JPOST_URL: baseURL, JPOST_API_KEY: key, JPOST_CONFIG: `${configDir}/absent.json` }
   const run = async (...args: Array<string>) => {
     const { code, stdout, stderr } = await runCli(args, env)
@@ -105,8 +108,17 @@ const cli = async (baseURL: string, key: string, configDir: string): Promise<Sur
     const problem = JSON.parse(stderr) as { kind: string; tag?: string }
     return { error: problem.kind === "api" ? problem.tag : problem.kind }
   }
+  /** `posts create` takes text and media; the whole input, canvas included, goes through `create-many` as a JSON file, one post at a time. */
+  const createOne = async (input: unknown) => {
+    const file = `${configDir}/post-${unique("input")}.json`
+    writeFileSync(file, JSON.stringify([input]))
+    const result = await run("posts", "create-many", file)
+    if (result.error) return result
+    const [first] = result.results as Array<{ post?: unknown; error?: { code: string } }>
+    return first!.post ?? { error: first!.error!.code }
+  }
   return {
-    createPost: ({ id, body }) => run("posts", "create", body, "--id", id),
+    createPost: createOne,
     schedule: (postId, channelIds, at) => run("posts", "schedule", postId, ...channelIds.flatMap((c) => ["--channel", c]), "--at", at),
     listPublications: ({ state, channelId }) => run("publications", "list", "--state", state, "--channel", channelId),
     getPublication: (id) => run("publications", "get", id),
@@ -124,9 +136,12 @@ const flow = async (request: APIRequestContext, surface: Surface, keyId: string,
   const channel = await connectFake(request, handle)
   const id = clientId()
   const seen: Array<unknown> = []
-  const post = await surface.createPost({ id, body: `Parity ${label}` })
-  const replay = await surface.createPost({ id, body: `Parity ${label}` })
-  seen.push({ created: post.revision, replayed: replay.id === post.id && replay.revision })
+  // Uploaded once here: the surfaces differ in how media goes up (MCP has no upload), not in what a post holds.
+  const media = (await (await request.post("/v1/media", { data: JPG, headers: { "content-type": "image/jpeg" } })).json()) as { id: string }
+  const canvas = [{ assetId: media.id, x: 12, y: 34, w: 200, h: 200, z: 0 }]
+  const post = await surface.createPost({ id, body: `Parity ${label}`, canvas })
+  const replay = await surface.createPost({ id, body: `Parity ${label}`, canvas })
+  seen.push({ created: post.revision, replayed: replay.id === post.id && replay.revision, canvas: post.canvas.map((c: CanvasItem) => c.assetId === media.id && [c.x, c.y, c.w, c.h, c.z]) })
   // A time already past publishes now, on every surface the same way.
   const scheduled = await surface.schedule(post.id, [channel.id], new Date(Date.now() - 60_000).toISOString())
   const publicationId = scheduled.publications[0].id as string
@@ -165,7 +180,7 @@ test("the same flow through REST, MCP and the CLI gives the same results", async
   expect(transcripts.mcp).toEqual(transcripts.rest)
   expect(transcripts.cli).toEqual(transcripts.rest)
   expect(transcripts.rest).toEqual([
-    { created: 1, replayed: 1 },
+    { created: 1, replayed: 1, canvas: [[12, 34, 200, 200, 0]] },
     { scheduled: [true] },
     { listed: [[true, "published"]] },
     { detail: { state: "published", attempts: ["published"], live: true } },
@@ -278,7 +293,7 @@ test("j-post login keeps only a key the server accepts, in a file only its owner
   }
 })
 
-test("the CLI moves files unchanged, and posts update keeps the media and variants it does not change", async ({ request, baseURL }) => {
+test("the CLI moves files unchanged, and posts update keeps the media, canvas and variants it does not change", async ({ request, baseURL }) => {
   const dir = test.info().outputDir
   mkdirSync(dir, { recursive: true })
   const key = (await (await request.post("/v1/api-keys", { data: { name: unique("cli files") } })).json()) as { id: string; key: string }
@@ -301,9 +316,10 @@ test("the CLI moves files unchanged, and posts update keeps the media and varian
     const channel = await connectFake(request, unique("parity-update"))
     const post = await ok("posts", "create", "First text", "--media", media.id)
     const variants = [{ channelId: channel.id, body: "Its own text" }]
-    const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "First text", media: post.media, variants, expectedRevision: post.revision } })
+    const canvas = [{ assetId: media.id, x: 1, y: 2, w: 30, h: 30, z: 0 }]
+    const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "First text", media: post.media, canvas, variants, expectedRevision: post.revision } })
     expect(edited.ok(), await edited.text()).toBe(true)
-    expect(await ok("posts", "update", post.id, "Second text")).toMatchObject({ body: "Second text", media: [{ assetId: media.id }], variants })
+    expect(await ok("posts", "update", post.id, "Second text")).toMatchObject({ body: "Second text", media: [{ assetId: media.id }], canvas, variants })
   } finally {
     await request.delete(`/v1/api-keys/${key.id}`)
   }

@@ -260,17 +260,17 @@ const posts = Command.make("posts").pipe(
       { id, body: Argument.String("body"), expectedRevision: Flag.Int("expected-revision").pipe(Flag.optional), channel: channels, at },
       ({ id, body, expectedRevision, channel, at }) =>
         scheduleOf(channel, at).pipe(
-          // The API replaces media and variants with what it is sent, so they are read first and sent back as they are.
+          // The API replaces media, canvas and variants with what it is sent, so they are read first and sent back as they are.
           Effect.flatMap((schedule) =>
             out((c) =>
               Effect.flatMap(c.posts.get({ params: { id } }), (post) =>
-                c.posts.update({ params: { id }, payload: { body, media: post.media, variants: post.variants, expectedRevision: opt(expectedRevision) ?? post.revision, schedule } }),
+                c.posts.update({ params: { id }, payload: { body, media: post.media, canvas: post.canvas, variants: post.variants, expectedRevision: opt(expectedRevision) ?? post.revision, schedule } }),
               ),
             ),
           ),
           Effect.catch(failed),
         ),
-    ).pipe(Command.withDescription("Change a post's text, keeping its media and variants; a post edited since --expected-revision (by default, the one just read) is refused")),
+    ).pipe(Command.withDescription("Change a post's text, keeping its media, canvas and variants; a post edited since --expected-revision (by default, the one just read) is refused")),
     Command.make("schedule", { id, channel: Flag.String("channel").pipe(Flag.atLeast(1)), at }, ({ id, channel, at }) =>
       out((c) => c.posts.schedule({ params: { id }, payload: { channelIds: nonEmpty(channel), at: opt(at) } })),
     ),

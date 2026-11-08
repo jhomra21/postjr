@@ -149,10 +149,17 @@ export type Publication = typeof Publication.Type
 
 export const PublicationDetail = Schema.Struct({ ...Publication.fields, attempts: Schema.Array(Attempt) })
 
+/** A piece of media on the compose canvas, kept with the draft and not published. World pixels; z orders overlaps. */
+export const CanvasItem = Schema.Struct({ assetId: Schema.String, x: Schema.Finite, y: Schema.Finite, w: Schema.Finite, h: Schema.Finite, z: Schema.Int })
+export type CanvasItem = typeof CanvasItem.Type
+/** Items one canvas holds. The server refuses more (422); the web app says so. */
+export const MAX_CANVAS_ITEMS = 24
+
 export const Post = Schema.Struct({
   id: Schema.String,
   body: Schema.String,
   media: Schema.Array(MediaRef),
+  canvas: Schema.Array(CanvasItem),
   revision: Schema.Finite,
   variants: Schema.Array(Variant),
   publications: Schema.Array(Publication),
@@ -195,6 +202,7 @@ export const dueAtOf = (schedule: { readonly dueAt?: number | undefined; readonl
 export const PostInput = Schema.Struct({
   body: Schema.String,
   media: Schema.optional(Schema.Array(MediaRef)),
+  canvas: Schema.optional(Schema.Array(CanvasItem)),
   variants: Schema.optional(Schema.Array(Variant)),
   schedule: Schema.optional(ScheduleInput),
 })
@@ -486,6 +494,8 @@ export class MediaGroup extends HttpApiGroup.make("media")
 
 /** What a schedule's time accepts, for every endpoint that takes one. */
 const WHEN = "`dueAt` (UTC milliseconds) or `at` (ISO 8601 with an offset or Z), at most one; neither publishes now."
+/** What `canvas` holds, for the endpoints that save a post. */
+const CANVAS = `\`canvas\` lists media kept with the draft but not posted, with where each sits on the compose canvas (up to ${MAX_CANVAS_ITEMS}); omitted means none.`
 
 export class Posts extends HttpApiGroup.make("posts")
   .add(
@@ -497,7 +507,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.post("create", "/posts", { payload: CreatePostInput, success: Post, error: [Invalid, Conflict] }).annotateMerge(doc(
       "Create a post",
-      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). J-Post uses the photo caption or generates missing image alt text. Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.`,
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). J-Post uses the photo caption or generates missing image alt text. ${CANVAS} Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.`,
     )),
   )
   .add(
@@ -519,7 +529,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict] }).annotateMerge(doc(
       "Edit a post",
-      `Replaces its body, media and variants. With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409.`,
+      `Replaces its body, media, canvas and variants. ${CANVAS} With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409.`,
     )),
   )
   .add(

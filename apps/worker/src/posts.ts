@@ -1,4 +1,4 @@
-import { Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, type MediaRef, NotFound, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@j-post/domain/api"
+import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, type MediaRef, NotFound, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@j-post/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage, type Network, type PostSettings, rulesFor, tiktokProblems, validateVariant } from "@j-post/domain/networks"
 import { LiveStates } from "@j-post/domain/publication"
 import { Effect } from "effect"
@@ -17,6 +17,7 @@ interface PostRow {
   readonly workspace_id: string
   readonly body: string
   readonly media_json: string
+  readonly canvas_json: string
   readonly revision: number
   readonly created_at: number
   readonly updated_at: number
@@ -45,6 +46,7 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
         id: r.id,
         body: r.body,
         media: JSON.parse(r.media_json) as Array<MediaRef>,
+        canvas: JSON.parse(r.canvas_json) as Array<CanvasItem>,
         revision: r.revision,
         variants: (v.get(r.id) ?? []).map((x) => ({ channelId: x.channel_id, body: x.body, ...(JSON.parse(x.settings_json) as PostSettings) })),
         publications: (p.get(r.id) ?? []).map(toPublication),
@@ -75,22 +77,35 @@ export const listPosts = (workspaceId: string, limit = 50, offset = 0) =>
     Effect.flatMap(hydrate),
   )
 
-const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>) =>
+/**
+ * Checks the post's media and its canvas against the workspace's assets in
+ * one query. Media gets its alt text resolved (what is published needs it);
+ * canvas items only need to exist, and may repeat media: the canvas is the
+ * draft's scratch space, the post is the selection.
+ */
+const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas: ReadonlyArray<CanvasItem> = []) =>
   Effect.gen(function* () {
-    const assets = yield* findAssets(workspaceId, media.map((m) => m.assetId))
-    const problems: Array<string> = []
+    const assets = yield* findAssets(workspaceId, [...new Set([...media, ...canvas].map((m) => m.assetId))])
+    const problems: Record<string, Array<string>> = {}
+    const problem = (field: "media" | "canvas", message: string) => {
+      const list = (problems[field] ??= [])
+      if (!list.includes(message)) list.push(message)
+    }
     const resolved: Array<MediaRef> = []
     for (const m of media) {
       const asset = assets.get(m.assetId)
       if (!asset) {
-        problems.push(`Unknown media ${m.assetId}.`)
+        problem("media", `Unknown media ${m.assetId}.`)
         continue
       }
       const alt = m.alt?.trim() || asset.description?.trim() || (yield* describeAsset(asset).pipe(Effect.orElseSucceed(() => "")))
-      if (!alt) problems.push("Every image and video needs alt text.")
+      if (!alt) problem("media", "Every image and video needs alt text.")
       else resolved.push({ assetId: m.assetId, alt })
     }
-    if (problems.length > 0) return yield* new Invalid({ message: [...new Set(problems)].join(" "), problems: { media: [...new Set(problems)] } })
+    if (canvas.length > MAX_CANVAS_ITEMS) problem("canvas", `The canvas holds ${MAX_CANVAS_ITEMS} items.`)
+    for (const item of canvas) if (!assets.has(item.assetId)) problem("canvas", `Unknown media ${item.assetId}.`)
+    const messages = Object.values(problems).flat()
+    if (messages.length > 0) return yield* new Invalid({ message: [...new Set(messages)].join(" "), problems })
     return { resolved, assets }
   })
 
@@ -117,12 +132,19 @@ const checkVariants = (workspaceId: string, variants: PostContent["variants"]) =
     if (rows.length !== ids.size) return yield* new Invalid({ message: "Unknown variant channel." })
   })
 
+/** The canvas as saved: items in a fixed order, so the same set replays whatever order the client sent. */
+const canvasOf = (content: PostContent) =>
+  (content.canvas ?? []).map(({ assetId, x, y, w, h, z }) => ({ assetId, x, y, w, h, z }))
+    .sort((a, b) => a.assetId.localeCompare(b.assetId) || a.z - b.z || a.x - b.x || a.y - b.y)
+
 // Persist the caller's intent, not resolved alt text or a clamped due time:
 // replaying "publish now" must still match after publication finishes.
 const mutationKey = (content: PostContent, expectedRevision?: number) =>
   Effect.promise(() => sha256Hex(JSON.stringify({
     body: content.body,
     media: (content.media ?? []).map(({ assetId, alt }) => ({ assetId, alt })),
+    // A moved item is an edit, so positions are part of the key.
+    canvas: canvasOf(content),
     variants: kept(content.variants).map(({ channelId, body, tiktok }) => ({ channelId, body, tiktok }))
       .sort((a, b) => a.channelId.localeCompare(b.channelId)),
     schedule: content.schedule && { channelIds: [...new Set(content.schedule.channelIds)].sort(), dueAt: content.schedule.dueAt ?? null },
@@ -156,7 +178,7 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
       if (existing.workspace_id !== workspaceId || existing.mutation_key !== key) return yield* conflict()
       return yield* getPost(workspaceId, id)
     }
-    const media = yield* checkMedia(workspaceId, content.media ?? [])
+    const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas)
     yield* checkVariants(workspaceId, content.variants)
     const now = Date.now()
     const token = ulid()
@@ -167,9 +189,9 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
       : { ids: [], statements: [] }
     if (content.schedule) yield* armBefore(workspaceId, dueAt)
     yield* batch([
-      stmt(`INSERT INTO post (id, workspace_id, body, media_json, revision, created_at, updated_at, mutation_key, mutation_token)
-            VALUES (?1, ?2, ?3, ?4, 1, ?5, ?5, ?6, ?7) ON CONFLICT (id) DO NOTHING`,
-        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token),
+      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, revision, created_at, updated_at, mutation_key, mutation_token)
+            VALUES (?1, ?2, ?3, ?4, ?8, 1, ?5, ?5, ?6, ?7) ON CONFLICT (id) DO NOTHING`,
+        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content))),
       ...variantStatements(id, content.variants, token),
       ...plan.statements,
     ])
@@ -288,7 +310,7 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     const post = (yield* hydrate([row]))[0]!
     const inFlight = busy(post.publications)
     if (inFlight) return yield* new Invalid({ message: `Wait for ${inFlight.handle} to finish publishing, or resolve it, before editing.` })
-    const media = yield* checkMedia(workspaceId, content.media ?? [])
+    const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas)
     yield* checkVariants(workspaceId, content.variants)
     const scheduled = post.publications.filter((p) => p.state === "scheduled")
     const revision = post.revision + 1
@@ -304,10 +326,10 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     )
     if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))
     yield* batch([
-      stmt(`UPDATE post SET body = ?1, media_json = ?2, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL
+      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL
             WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9
             AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND state IN ('claimed', 'publishing', 'processing', 'unconfirmed'))`,
-        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision),
+        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content))),
       ...variantStatements(postId, content.variants, token),
       // Replacing a schedule also cancels targets removed by the edit.
       ...(content.schedule ? [stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'

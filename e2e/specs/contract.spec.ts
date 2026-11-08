@@ -9,7 +9,10 @@
  *   Date.parse alone reads "tomorrow 9" as a time in 2001, rolls 30 February over, and reads a time without an offset on the local clock
  * - a retried create that writes the same time as `at` instead of `dueAt` is taken for a different save (409)
  * - an endpoint reaches the OpenAPI document without a summary or description, so clients and the MCP tools have no text for it
+ * - a post's canvas is not read back as sent, a stale revision still writes it, an asset of another workspace or a 25th item is accepted,
+ *   or omitting it on an edit keeps the old one (it must clear, like media)
  */
+import { readFileSync } from "node:fs"
 import { expect, test, type APIRequestContext } from "../support.ts"
 import { clientId, connectFake, createPost, unique } from "../support.ts"
 
@@ -93,4 +96,50 @@ test("every endpoint in the OpenAPI document has a summary", async ({ request })
   expect(operations.length).toBeGreaterThanOrEqual(35)
   expect(operations.filter((op) => !op.summary || !op.description).map((op) => op.at)).toEqual([])
   expect(spec.paths["/v1/publications"]!.get!.description).toContain("separated by commas")
+  expect(spec.paths["/v1/posts"]!.post!.description).toContain("`canvas`")
+  expect(spec.paths["/v1/posts/{id}"]!.patch!.description).toContain("`canvas`")
+})
+
+const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
+const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
+
+const upload = async (request: APIRequestContext, bytes: Buffer, type: string) => {
+  const response = await request.post("/v1/media", { data: bytes, headers: { "content-type": type } })
+  expect(response.ok(), await response.text()).toBe(true)
+  return ((await response.json()) as { id: string }).id
+}
+
+test("a post's canvas round-trips, moves with the revision fence, and refuses foreign assets and more than 24 items", async ({ request }) => {
+  const [first, second] = await Promise.all([upload(request, PNG, "image/png"), upload(request, JPG, "image/jpeg")])
+  const items = [
+    { assetId: first, x: 10, y: 20, w: 320, h: 160, z: 0 },
+    { assetId: second, x: 400, y: 20, w: 200, h: 200, z: 1 },
+  ]
+  // The same image may sit on the canvas and in the post: the canvas is scratch space, the post is the selection.
+  const created = await request.post("/v1/posts", { data: { body: "With a canvas", media: [{ assetId: first, alt: "A gradient" }], canvas: items } })
+  expect(created.ok(), await created.text()).toBe(true)
+  const post = (await created.json()) as { id: string; revision: number; canvas: Array<unknown> }
+  expect(post.canvas).toEqual(items)
+  expect(((await (await request.get(`/v1/posts/${post.id}`)).json()) as { canvas: unknown }).canvas).toEqual(items)
+
+  const moved = [{ ...items[0]!, x: 50, y: 60 }, items[1]!]
+  const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "With a canvas", media: [{ assetId: first, alt: "A gradient" }], canvas: moved, expectedRevision: post.revision } })
+  expect(edited.ok(), await edited.text()).toBe(true)
+  expect(((await edited.json()) as { revision: number; canvas: unknown })).toMatchObject({ revision: post.revision + 1, canvas: moved })
+  // A stale revision loses, and the canvas it carried is not written.
+  expect((await request.patch(`/v1/posts/${post.id}`, { data: { body: "With a canvas", canvas: [], expectedRevision: post.revision } })).status()).toBe(409)
+  expect(((await (await request.get(`/v1/posts/${post.id}`)).json()) as { canvas: unknown }).canvas).toEqual(moved)
+  // Omitting the canvas clears it, like media.
+  const cleared = await request.patch(`/v1/posts/${post.id}`, { data: { body: "With a canvas", expectedRevision: post.revision + 1 } })
+  expect(cleared.ok(), await cleared.text()).toBe(true)
+  expect(((await cleared.json()) as { canvas: unknown }).canvas).toEqual([])
+
+  const foreign = await request.post("/v1/posts", { data: { body: "Foreign", canvas: [{ assetId: "01ARZ3NDEKTSV4RRFFQ69G5FAV", x: 0, y: 0, w: 1, h: 1, z: 0 }] } })
+  expect(foreign.status()).toBe(422)
+  expect((await foreign.json()) as unknown).toMatchObject({ _tag: "Invalid", problems: { canvas: ["Unknown media 01ARZ3NDEKTSV4RRFFQ69G5FAV."] } })
+  const crowded = await request.post("/v1/posts", { data: { body: "Crowded", canvas: Array.from({ length: 25 }, (_, i) => ({ assetId: first, x: i, y: 0, w: 1, h: 1, z: i })) } })
+  expect(crowded.status()).toBe(422)
+  expect((await crowded.json()) as unknown).toMatchObject({ _tag: "Invalid", problems: { canvas: ["The canvas holds 24 items."] } })
+  // Shape errors are the contract's: a missing size is refused before the handler runs.
+  expect((await request.post("/v1/posts", { data: { body: "Short", canvas: [{ assetId: first, x: 0, y: 0 }] } })).status()).toBe(400)
 })
