@@ -5,9 +5,11 @@ import { useNavigate, useParams } from "@solidjs/router"
 import { createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js"
 import { createStore } from "solid-js"
 import { ulid } from "ulid"
-import { api, ApiError, getChannels, getMedia, getPost, NetworkError } from "../api.ts"
+import { api, ApiError, getChannels, getGroups, getMedia, getPost, NetworkError } from "../api.ts"
 import { DeleteEverywhere, DeletePost, isDraft } from "../components/DeletePost.tsx"
+import { AccountMark } from "../components/Marks.tsx"
 import { MediaEditor, pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
+import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx"
 import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel, tiktokSettings } from "../components/TikTokSettings.tsx"
 import { channelName, NETWORK_LABELS, toLocalInput } from "../format.ts"
@@ -61,13 +63,14 @@ const ChannelCard = (props: {
   return (
     <div class="card p-4" data-testid={`variant-${props.channel.id}`}>
       <div class="mb-2 flex items-center gap-2 text-sm">
+        <AccountMark network={props.channel.network} size={18} />
         <span class="font-medium">{props.channel.handle}</span>
-        <span class="text-stone-500">{NETWORK_LABELS[props.channel.network]}</span>
-        <span class={`ml-auto tabular-nums ${length() > rules().maxChars ? "font-semibold text-red-700" : "text-stone-500"}`} data-testid="counter">
+        <span class="text-muted">{NETWORK_LABELS[props.channel.network]}</span>
+        <span class={`ml-auto tabular-nums ${length() > rules().maxChars ? "font-semibold text-rust" : "text-muted"}`} data-testid="counter">
           {length()}/{rules().maxChars}
         </span>
         <Show when={props.channel.network === "x"}>
-          <span class="tabular-nums text-stone-500" data-testid="x-cost" title="X API credits this post spends">
+          <span class="tabular-nums text-muted" data-testid="x-cost" title="X API credits this post spends">
             about {xCostCents(text(), props.draft.media.filter((m) => m.alt.trim()).length)}¢
           </span>
         </Show>
@@ -76,7 +79,7 @@ const ChannelCard = (props: {
         when={override() !== undefined}
         fallback={
           <div class="flex items-start justify-between gap-3">
-            <p class="whitespace-pre-wrap text-sm text-stone-700">{text() || <span class="text-stone-400">Nothing yet</span>}</p>
+            <p class="whitespace-pre-wrap text-sm text-ink">{text() || <span class="text-faint">Nothing yet</span>}</p>
             <button class="btn-secondary shrink-0" type="button" onClick={() => props.onOverride(props.draft.body)}>
               Customize
             </button>
@@ -89,7 +92,7 @@ const ChannelCard = (props: {
           value={override()}
           onInput={(e) => props.onOverride(e.currentTarget.value)}
         />
-        <button class="mt-2 text-sm text-stone-600 underline" type="button" onClick={() => props.onOverride(null)}>
+        <button class="mt-2 text-sm text-muted underline" type="button" onClick={() => props.onOverride(null)}>
           Use shared text
         </button>
       </Show>
@@ -102,7 +105,7 @@ const ChannelCard = (props: {
         />
       </Show>
       <Show when={issues().length > 0}>
-        <ul class="mt-2 space-y-1 text-sm text-red-700">
+        <ul class="mt-2 space-y-1 text-sm text-rust">
           <For each={issues()}>{(issue) => <li>{issue}</li>}</For>
         </ul>
       </Show>
@@ -117,6 +120,12 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
   const navigate = useNavigate()
   const channels = createMemo(() => getChannels())
   const active = () => channels().filter((c) => c.status === "active")
+  const groups = createMemo(() => getGroups())
+  /** Groups offered as one choice, with members that can publish now; a group whose members are all chosen reads as chosen. */
+  const targets = () => groups().flatMap((g) => {
+    const members = g.channelIds.filter((id) => active().some((c) => c.id === id))
+    return g.publishTarget && members.length > 0 ? [{ group: g, members }] : []
+  })
   const scheduled = props.post?.publications.filter((p) => p.state === "scheduled") ?? []
   const [draft, setDraft] = createStore<Draft>({
     body: props.post?.body ?? "",
@@ -141,6 +150,12 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
   const toggle = (id: string) =>
     setDraft((d) => {
       d.selected = d.selected.includes(id) ? d.selected.filter((x) => x !== id) : [...d.selected, id]
+    })
+  /** A group is one checkbox over its members: on adds them all, off removes them all. */
+  const toggleGroup = (members: ReadonlyArray<string>) =>
+    setDraft((d) => {
+      const all = members.every((id) => d.selected.includes(id))
+      d.selected = all ? d.selected.filter((id) => !members.includes(id)) : [...new Set([...d.selected, ...members])]
     })
 
   const pick = async (input: HTMLInputElement) => {
@@ -225,7 +240,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
           const post = props.post
             ? await api.updatePost(id, { ...payload, expectedRevision: props.post.revision })
             : await api.createPost({ ...payload, id })
-          if (!controller.signal.aborted) navigate(schedule ? "/" : `/posts/${post.id}`)
+          if (!controller.signal.aborted) navigate(schedule ? "/agenda" : `/posts/${post.id}`)
           break
         } catch (e) {
           if (!schedule || !(e instanceof NetworkError) || attempt >= 3 || controller.signal.aborted) throw e
@@ -265,9 +280,10 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
   }
 
   return (
-    <div class="grid gap-6 lg:grid-cols-[1fr_22rem]">
+    <>
+      <PageHeader title={props.post ? "Edit post" : "New post"} finding={props.post ? `Revision ${props.post.revision}` : "One text, every account; customize a copy where it needs it."} />
+      <PageBody class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <section class="space-y-4">
-        <h1 class="text-xl font-semibold">{props.post ? "Edit post" : "New post"}</h1>
         <div>
           <label class="label" for="body">Text</label>
           <textarea
@@ -304,7 +320,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
               {(item, index) => (
                 <li class="card flex gap-3 p-2">
                   <Show when={item.kind === "video"} fallback={<img src={item.url} alt="" class="h-20 w-20 rounded object-cover" />}>
-                    <video src={item.url} controls preload="metadata" class="h-20 w-32 rounded bg-stone-900" />
+                    <video src={item.url} controls preload="metadata" class="h-20 w-32 rounded-lg bg-ink" />
                   </Show>
                   <div class="flex-1">
                     <label class="sr-only" for={`alt-${item.assetId}`}>Alt text</label>
@@ -352,15 +368,31 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
       <aside class="space-y-4">
         <div class="card p-4">
           <h2 class="mb-3 text-sm font-semibold">Publish to</h2>
-          <Show when={active().length > 0} fallback={<p class="text-sm text-stone-600">No connected channels. <a class="underline" href="/channels">Connect one</a>.</p>}>
+          <Show when={active().length > 0} fallback={<p class="text-sm text-muted">No connected accounts. <a class="link" href="/accounts">Connect one</a>.</p>}>
+            <Show when={targets().length > 0}>
+              <ul class="mb-3 space-y-2 border-b border-rule pb-3">
+                <For each={targets()}>
+                  {({ group, members }) => (
+                    <li>
+                      <label class="flex items-center gap-2 text-sm">
+                        <input type="checkbox" checked={members.every((id) => draft.selected.includes(id))} aria-label={`Group: ${group.name}`} onChange={() => toggleGroup(members)} />
+                        <span class="font-medium">{group.name}</span>
+                        <span class="text-muted">{members.length} {members.length === 1 ? "account" : "accounts"}</span>
+                      </label>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
             <ul class="space-y-2">
               <For each={active()}>
                 {(channel) => (
                   <li>
                     <label class="flex items-center gap-2 text-sm">
                       <input type="checkbox" checked={draft.selected.includes(channel.id)} onChange={() => toggle(channel.id)} />
+                      <AccountMark network={channel.network} size={18} />
                       <span class="font-medium">{channel.handle}</span>
-                      <span class="text-stone-500">{NETWORK_LABELS[channel.network]}</span>
+                      <span class="text-muted">{NETWORK_LABELS[channel.network]}</span>
                     </label>
                   </li>
                 )}
@@ -390,15 +422,15 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
           </Show>
         </div>
 
-        <Show when={error()}>{(message) => <p class="text-sm text-red-700" role="alert">{message()}</p>}</Show>
-        <Show when={busy()}><p class="text-sm text-stone-600" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
+        <Show when={error()}>{(message) => <p class="text-sm text-rust" role="alert">{message()}</p>}</Show>
+        <Show when={busy()}><p class="text-sm text-muted" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
         <Show when={props.post}>
           {(post) => (
             <>
               {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
               <For each={post().publications.filter(isMarkable)} keyed={byId}>{(p) => <MarkDeleted publication={p()} />}</For>
-              <Show when={isDraft(post())} fallback={<DeleteEverywhere postId={id} onDeleted={() => navigate("/")} />}>
-                <DeletePost postId={id} onDeleted={() => navigate("/")} />
+              <Show when={isDraft(post())} fallback={<DeleteEverywhere postId={id} onDeleted={() => navigate("/agenda")} />}>
+                <DeletePost postId={id} onDeleted={() => navigate("/agenda")} />
               </Show>
             </>
           )}
@@ -417,9 +449,10 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
             {draft.when === "now" ? "Publish" : "Schedule"}
           </button>
         </div>
-        <p class="text-xs text-stone-500">Cmd or Ctrl + Enter publishes from the text box.</p>
+        <p class="text-xs text-muted">Cmd or Ctrl + Enter publishes from the text box.</p>
       </aside>
-    </div>
+      </PageBody>
+    </>
   )
 }
 
@@ -446,7 +479,7 @@ export const EditPost = () => {
     <Show
       when={id()}
       keyed
-      fallback={<p class="text-sm text-stone-600">This post was deleted. <a class="underline" href="/">Back to the queue</a></p>}
+      fallback={<p class="p-7 text-sm text-muted">This post was deleted. <a class="link" href="/agenda">Back to the agenda</a></p>}
     >
       {(_id) => {
         const initial = untrack(post)!

@@ -2,7 +2,8 @@ import type { Publication } from "@j-post/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage } from "@j-post/domain/networks"
 import { createSignal, Show } from "solid-js"
 import { api } from "../api.ts"
-import { channelName, formatDateTime, NETWORK_LABELS, STATE_LABELS, STATE_STYLES } from "../format.ts"
+import { channelName, excerpt, formatDateTime, NETWORK_LABELS, STATE_LABELS, STATE_STYLES } from "../format.ts"
+import { AccountMark } from "./Marks.tsx"
 
 /**
  * List key for publications. Refetches return new objects, and keying on them
@@ -31,16 +32,51 @@ export const MarkDeleted = (props: { publication: Publication }) => {
   }
   return (
     <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
-      <span class="text-stone-600">{channelName(props.publication)}: {cannotDeleteMessage(props.publication.network)}</span>
-      <button class="text-red-700 underline" type="button" disabled={busy()} onClick={mark}>Mark as deleted</button>
-      <Show when={error()}>{(message) => <span class="text-red-700" role="alert">{message()}</span>}</Show>
+      <span class="text-muted">{channelName(props.publication)}: {cannotDeleteMessage(props.publication.network)}</span>
+      <button class="text-rust underline" type="button" disabled={busy()} onClick={mark}>Mark as deleted</button>
+      <Show when={error()}>{(message) => <span class="text-rust" role="alert">{message()}</span>}</Show>
+    </div>
+  )
+}
+
+/** The choices for a copy J-Post could not confirm: its live link, publish again, or cancel. */
+export const ResolveUnconfirmed = (props: { publication: Publication }) => {
+  const p = () => props.publication
+  const [url, setUrl] = createSignal("")
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal<string | null>(null)
+  const run = (resolution: { url: string } | { retry: true } | { cancel: true }) => {
+    if (busy()) return
+    setBusy(true)
+    setError(null)
+    api.resolve(p().id, resolution)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <div class="mt-3 space-y-2 rounded-field bg-notice p-3 text-sm text-notice-ink">
+      <p>J-Post could not confirm whether this was published. Check {channelName(p())}, then choose:</p>
+      <form
+        class="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          run({ url: url() })
+        }}
+      >
+        <input class="input" type="url" placeholder="Paste the live post URL" value={url()} onInput={(e) => setUrl(e.currentTarget.value)} required />
+        <button class="btn-secondary shrink-0" type="submit" disabled={busy()}>It was published</button>
+      </form>
+      <div class="flex gap-2">
+        <button class="btn-secondary" type="button" disabled={busy()} onClick={() => run({ retry: true })}>Publish again</button>
+        <button class="btn-danger" type="button" disabled={busy()} onClick={() => run({ cancel: true })}>Cancel</button>
+      </div>
+      <Show when={error()}>{(message) => <p class="text-rust" role="alert">{message()}</p>}</Show>
     </div>
   )
 }
 
 export const PublicationItem = (props: { publication: Publication; selection?: { readonly selected: boolean; readonly toggle: () => void } }) => {
   const p = () => props.publication
-  const [url, setUrl] = createSignal("")
   const [error, setError] = createSignal<string | null>(null)
   const [busy, setBusy] = createSignal(false)
   const [confirming, setConfirming] = createSignal(false)
@@ -59,60 +95,43 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
     <li class="card p-4" data-testid="publication" data-state={p().state} data-handle={p().handle}>
       <div class="flex flex-wrap items-center gap-2 text-sm">
         <Show when={props.selection && isLive(p())}>
-          <input type="checkbox" aria-label={`Select publication: ${p().text.trim().replace(/\s+/g, " ").slice(0, 80)} (${channelName(p())})`}
+          <input type="checkbox" aria-label={`Select publication: ${excerpt(p().text)} (${channelName(p())})`}
             checked={props.selection!.selected} onChange={() => props.selection!.toggle()} />
         </Show>
         <span class={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${STATE_STYLES[p().state]}`}>{STATE_LABELS[p().state]}</span>
+        <AccountMark network={p().network} size={18} />
         <span class="font-medium">{p().handle}</span>
-        <span class="text-stone-500">{NETWORK_LABELS[p().network]}</span>
-        <span class="ml-auto text-stone-500">{formatDateTime(p().dueAt)}</span>
+        <span class="text-muted">{NETWORK_LABELS[p().network]}</span>
+        <span class="ml-auto text-muted">{formatDateTime(p().dueAt)}</span>
       </div>
-      <p class="mt-2 line-clamp-3 whitespace-pre-wrap text-sm text-stone-800">{p().text}</p>
+      <p class="mt-2 line-clamp-3 whitespace-pre-wrap text-sm">{p().text}</p>
       <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
         <Show when={p().deletion !== "deleted" && p().externalUrl}>
-          {(href) => <a class="text-sky-700 underline" href={href()} target="_blank" rel="noreferrer">View post</a>}
+          {(href) => <a class="link" href={href()} target="_blank" rel="noreferrer">View post</a>}
         </Show>
-        <a class="text-stone-600 underline" href={`/posts/${p().postId}`}>Open</a>
+        <a class="text-muted underline" href={`/posts/${p().postId}`}>Open</a>
         <Show when={p().state === "scheduled"}>
-          <button class="text-stone-600 underline" type="button" onClick={() => run(() => api.cancel(p().postId))}>Cancel</button>
+          <button class="text-muted underline" type="button" onClick={() => run(() => api.cancel(p().postId))}>Cancel</button>
         </Show>
-        <Show when={p().deletion === "pending"}><span class="text-stone-500">Deleting from {network()}…</span></Show>
+        <Show when={p().deletion === "pending"}><span class="text-muted">Deleting from {network()}…</span></Show>
         <Show when={p().deletion === "deleted"}>
-          <span class="text-stone-500">{CANNOT_DELETE.has(p().network) ? "Marked deleted" : `Deleted from ${network()}`}</span>
+          <span class="text-muted">{CANNOT_DELETE.has(p().network) ? "Marked deleted" : `Deleted from ${network()}`}</span>
         </Show>
         <Show when={deletable() && !confirming()}>
-          <button class="text-red-700 underline" type="button" onClick={() => setConfirming(true)}>Delete from {network()}</button>
+          <button class="text-rust underline" type="button" onClick={() => setConfirming(true)}>Delete from {network()}</button>
         </Show>
       </div>
       <Show when={isMarkable(p())}><MarkDeleted publication={p()} /></Show>
       <Show when={deletable() && confirming()}>
-        <div class="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-red-50 p-3 text-sm">
+        <div class="mt-3 flex flex-wrap items-center gap-2 rounded-field bg-rust-soft p-3 text-sm text-rust-ink">
           <span>Delete this post from {channelName(p())}? This cannot be undone.</span>
           <button class="btn-danger" type="button" onClick={() => (setConfirming(false), run(() => api.deletePublication(p().id)))}>Delete</button>
           <button class="btn-secondary" type="button" onClick={() => setConfirming(false)}>Keep</button>
         </div>
       </Show>
-      <Show when={p().errorMessage}>{(message) => <p class="mt-2 text-sm text-red-700">{message()}</p>}</Show>
-      <Show when={p().state === "unconfirmed"}>
-        <div class="mt-3 space-y-2 rounded-md bg-orange-50 p-3 text-sm">
-          <p>J-Post could not confirm whether this was published. Check {channelName(p())}, then choose:</p>
-          <form
-            class="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              run(() => api.resolve(p().id, { url: url() }))
-            }}
-          >
-            <input class="input" type="url" placeholder="Paste the live post URL" value={url()} onInput={(e) => setUrl(e.currentTarget.value)} required />
-            <button class="btn-secondary shrink-0" type="submit">It was published</button>
-          </form>
-          <div class="flex gap-2">
-            <button class="btn-secondary" type="button" onClick={() => run(() => api.resolve(p().id, { retry: true }))}>Publish again</button>
-            <button class="btn-danger" type="button" onClick={() => run(() => api.resolve(p().id, { cancel: true }))}>Cancel</button>
-          </div>
-        </div>
-      </Show>
-      <Show when={error()}>{(message) => <p class="mt-2 text-sm text-red-700" role="alert">{message()}</p>}</Show>
+      <Show when={p().errorMessage}>{(message) => <p class="mt-2 text-sm text-rust">{message()}</p>}</Show>
+      <Show when={p().state === "unconfirmed"}><ResolveUnconfirmed publication={p()} /></Show>
+      <Show when={error()}>{(message) => <p class="mt-2 text-sm text-rust" role="alert">{message()}</p>}</Show>
     </li>
   )
 }

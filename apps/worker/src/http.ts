@@ -243,7 +243,7 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
     .handle("finishMastodon", ({ query }) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
-        const back = (params: Record<string, string>) => HttpServerResponse.redirect(`/channels?${new URLSearchParams(params)}`)
+        const back = (params: Record<string, string>) => HttpServerResponse.redirect(`/accounts?${new URLSearchParams(params)}`)
         const saved = yield* takeState(workspaceId, "mastodon", query.state)
         if (!saved?.instanceDomain) return back({ error: "The sign-in link expired. Try connecting again." })
         const domain = saved.instanceDomain
@@ -283,7 +283,7 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
         const label = rulesFor(params.network).label
-        const back = (outcome: Record<string, string>) => HttpServerResponse.redirect(`/channels?${new URLSearchParams(outcome)}`)
+        const back = (outcome: Record<string, string>) => HttpServerResponse.redirect(`/accounts?${new URLSearchParams(outcome)}`)
         const saved = yield* takeState(workspaceId, params.network, query.state)
         if (!saved) return back({ error: "The sign-in link expired. Try connecting again." })
         if (query.error || !query.code) return back({ error: `${label} did not grant access.` })

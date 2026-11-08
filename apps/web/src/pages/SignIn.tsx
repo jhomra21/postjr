@@ -1,6 +1,7 @@
 import { createMemo, createSignal, Show } from "solid-js"
 import { derivePasswordKey } from "@j-post/domain/password"
 import { getHealth } from "../api.ts"
+import { FerryMark } from "../components/Marks.tsx"
 import { authClient, takeLinkError } from "../session.ts"
 import { field } from "../form.ts"
 
@@ -91,9 +92,12 @@ export const SignIn = () => {
   const social = (provider: "github" | "google") => authClient.signIn.social({ provider, callbackURL: "/" })
 
   return (
-    <main class="mx-auto mt-24 max-w-sm px-4">
-      <h1 class="mb-1 text-2xl font-semibold">J-Post</h1>
-      <p class="mb-6 text-sm text-stone-600">{INTROS[mode()]}</p>
+    <main class="mx-auto mt-16 max-w-sm px-4 md:mt-24">
+      <div class="mb-1 flex items-center gap-2.5">
+        <FerryMark size={30} />
+        <h1 class="title">J-Post</h1>
+      </div>
+      <p class="mb-6 text-sm text-muted">{INTROS[mode()]}</p>
       <form class="card space-y-4 p-5" onSubmit={submit}>
         <Show when={mode() === "sign-up"}>
           <div>
@@ -125,13 +129,13 @@ export const SignIn = () => {
             />
           </div>
         </Show>
-        <Show when={error()}>{(message) => <p class="text-sm text-red-700" role="alert">{message()}</p>}</Show>
-        <Show when={notice()}>{(message) => <p class="text-sm text-stone-700" role="status">{message()}</p>}</Show>
+        <Show when={error()}>{(message) => <p class="text-sm text-rust" role="alert">{message()}</p>}</Show>
+        <Show when={notice()}>{(message) => <p class="text-sm text-ink" role="status">{message()}</p>}</Show>
         <button class="btn-primary w-full" type="submit" disabled={busy()}>
           {busy() ? "Please wait…" : SUBMITS[mode()]}
         </button>
         <Show when={mode() === "sign-in" && health().mail}>
-          <button class="text-sm text-stone-600 underline" type="button" disabled={busy()} onClick={() => switchTo("forgot")}>Forgot your password?</button>
+          <button class="text-sm text-muted underline" type="button" disabled={busy()} onClick={() => switchTo("forgot")}>Forgot your password?</button>
         </Show>
         <Show when={mode() === "sign-in"}>
           <button class="btn-secondary w-full" type="button" disabled={busy()} onClick={signInPasskey}>Sign in with a passkey</button>
@@ -147,10 +151,10 @@ export const SignIn = () => {
           </div>
         </Show>
       </form>
-      <button class="mt-4 text-sm text-stone-600 underline" type="button" disabled={busy()} onClick={() => switchTo(mode() === "sign-in" ? "sign-up" : "sign-in")}>
+      <button class="mt-4 text-sm text-muted underline" type="button" disabled={busy()} onClick={() => switchTo(mode() === "sign-in" ? "sign-up" : "sign-in")}>
         {mode() === "sign-in" ? "No account yet? Create one" : mode() === "sign-up" ? "Already have an account? Sign in" : "Back to sign in"}
       </button>
-      <p class="mt-8 text-xs text-stone-500">
+      <p class="mt-8 text-xs text-muted">
         <a class="underline" href="/privacy">Privacy</a> · <a class="underline" href="/terms">Terms</a> · <a class="underline" href="/data-deletion">Deleting your data</a>
       </p>
     </main>

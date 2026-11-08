@@ -1,5 +1,5 @@
 import { type Client, makeClient, toProblem } from "@j-post/client"
-import type { ApiKey, Channel, CreatePostInput, DeleteFromNetworksInput, Health as HealthSchema, Me, Media, OAuthNetwork, Post, Publication, UpdatePostInput } from "@j-post/domain/api"
+import type { ApiKey, Channel, CreateGroupInput, CreatePostInput, DeleteFromNetworksInput, Group, Health as HealthSchema, Me, Media, OAuthNetwork, Post, Publication, UpdateGroupInput, UpdatePostInput } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
 import { Effect } from "effect"
 import { FetchHttpClient } from "effect/http"
@@ -66,6 +66,12 @@ export const getPublications = query(
   (states: string): Promise<ReadonlyArray<Publication>> => run((c) => c.publications.list({ query: { state: states, limit: 200 } })),
   "publications",
 )
+/** Every copy due in [from, to), for a calendar range; the same key as the other publication queries, so live events refetch it too. */
+export const getPublicationsBetween = query(
+  (from: number, to: number): Promise<ReadonlyArray<Publication>> => run((c) => c.publications.list({ query: { from, to, limit: 500 } })),
+  "publications",
+)
+export const getGroups = query((): Promise<ReadonlyArray<Group>> => run((c) => c.groups.list()), "groups")
 /** A TikTok channel's posting options, read from TikTok each time the composer shows them, as TikTok requires. */
 export const getTikTokCreator = query((channelId: string) => run((c) => c.channels.tiktok({ params: { id: channelId } })), "tiktok-creator")
 export const getApiKeys = query((): Promise<ReadonlyArray<ApiKey>> => run((c) => c.account.listKeys()), "api-keys")
@@ -121,7 +127,10 @@ export const api = {
   /** Where to send the browser to sign the channel's account in again. */
   reconnect: (id: string) => run((c) => c.channels.reconnect({ params: { id } })),
   checkChannel: (id: string) => mutate(["channels"], () => run((c) => c.channels.check({ params: { id } }))),
-  disconnect: (id: string) => mutate(["channels", ...CONTENT], () => run((c) => c.channels.disconnect({ params: { id } }))),
+  disconnect: (id: string) => mutate(["channels", "groups", ...CONTENT], () => run((c) => c.channels.disconnect({ params: { id } }))),
+  createGroup: (input: typeof CreateGroupInput.Type) => mutate(["groups"], () => run((c) => c.groups.create({ payload: input }))),
+  updateGroup: (id: string, input: typeof UpdateGroupInput.Type) => mutate(["groups"], () => run((c) => c.groups.update({ params: { id }, payload: input }))),
+  deleteGroup: (id: string) => mutate(["groups"], () => run((c) => c.groups.delete({ params: { id } }))),
   createKey: (name: string) => mutate(["api-keys"], () => run((c) => c.account.createKey({ payload: { name } }))),
   revokeKey: (id: string) => mutate(["api-keys"], () => run((c) => c.account.revokeKey({ params: { id } }))),
 }

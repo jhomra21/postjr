@@ -1,64 +1,43 @@
 import type { JSX } from "@solidjs/web"
-import { createMemo, For, Loading, Show } from "solid-js"
-import { getChannels } from "./api.ts"
-import { channelName } from "./format.ts"
+import { useLocation } from "@solidjs/router"
+import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js"
+import { Icon } from "./components/Icons.tsx"
+import { FerryMark } from "./components/Marks.tsx"
+import { Sidebar } from "./components/Sidebar.tsx"
 import { useLiveEvents } from "./events.ts"
 import { legalPage } from "./pages/Legal.tsx"
 import { resetLink, SignIn } from "./pages/SignIn.tsx"
-import { authClient, useSession } from "./session.ts"
-
-const NAV = [
-  ["/", "Queue"],
-  ["/compose", "Compose"],
-  ["/history", "History"],
-  ["/channels", "Channels"],
-  ["/settings", "Settings"],
-] as const
-
-const ReconnectBanner = () => {
-  const channels = createMemo(() => getChannels())
-  const broken = () => channels().filter((c) => c.status === "needs_reconnect")
-  return (
-    <Show when={broken().length > 0}>
-      <div class="border-b border-orange-200 bg-orange-50 px-4 py-2 text-sm text-orange-900" role="status">
-        {broken().map(channelName).join(", ")} {broken().length === 1 ? "needs" : "need"} reconnecting.{" "}
-        <a class="font-medium underline" href="/channels">Open channels</a>
-      </div>
-    </Show>
-  )
-}
+import { useSession } from "./session.ts"
 
 /**
- * Reloads after signing out. A session request still in flight from sign-in
- * can otherwise land after sign-out and restore the old session in the
- * client; the reload also closes the events socket and drops cached data.
+ * Mounted only while signed in, so the events socket opens with a session.
+ * The sidebar is a column from 768px up; below that it folds into a top bar
+ * with a menu button, and the menu closes on every navigation.
  */
-const signOut = async () => {
-  await authClient.signOut()
-  window.location.assign("/")
-}
-
-/** Mounted only while signed in, so the events socket opens with a session. */
 const SignedIn = (props: { children?: JSX.Element }) => {
   useLiveEvents()
+  const [open, setOpen] = createSignal(false)
+  const location = useLocation()
+  createEffect(
+    () => location.pathname,
+    () => {
+      setOpen(false)
+    },
+  )
   return (
-    <div class="min-h-screen">
-      <header class="border-b border-stone-200 bg-white">
-        <div class="mx-auto flex max-w-5xl items-center gap-6 px-4 py-3">
-          <a href="/" class="font-semibold">J-Post</a>
-          <nav class="flex gap-1 text-sm">
-            <For each={NAV}>{([href, label]) => <a class="rounded-md px-3 py-1.5 text-stone-600 hover:bg-stone-100" href={href}>{label}</a>}</For>
-          </nav>
-          <button class="ml-auto text-sm text-stone-500 hover:text-stone-900" type="button" onClick={signOut}>
-            Sign out
-          </button>
-        </div>
+    <div class="min-h-screen md:grid md:grid-cols-[240px_minmax(0,1fr)]">
+      <header class="flex items-center gap-3 px-4 py-3 md:hidden">
+        <FerryMark />
+        <span class="font-display text-[17px] font-semibold">J-Post</span>
+        <button class="btn-secondary ml-auto h-8 w-8 px-0" type="button" aria-label="Menu" aria-expanded={open() ? "true" : "false"} onClick={() => setOpen((o) => !o)}>
+          <Icon name={open() ? "close" : "menu"} />
+        </button>
       </header>
-      <Loading>
-        <ReconnectBanner />
-      </Loading>
-      <main class="mx-auto max-w-5xl px-4 py-8">
-        <Loading fallback={<p class="text-sm text-stone-500">Loading…</p>}>{props.children}</Loading>
+      <div class={`${open() ? "fixed inset-0 z-20 overflow-y-auto bg-sand pt-14" : "hidden"} md:sticky md:top-0 md:block md:h-screen md:self-start md:overflow-y-auto`}>
+        <Sidebar onNavigate={() => setOpen(false)} />
+      </div>
+      <main class="flex min-w-0 flex-col">
+        <Loading fallback={<p class="p-7 text-sm text-muted">Loading…</p>}>{props.children}</Loading>
       </main>
     </div>
   )
@@ -73,7 +52,7 @@ export const App = (props: { children?: JSX.Element }) => {
   // errors mounted after the initial load instead of resetting them on refetch.
   const ready = createMemo((loaded = false) => loaded || !session().isPending)
   return (
-    <Show when={ready()} fallback={<p class="p-8 text-sm text-stone-500">Loading…</p>}>
+    <Show when={ready()} fallback={<p class="p-8 text-sm text-muted">Loading…</p>}>
       {/* A reset link works even in a browser signed in to some account; the reset signs every session out. */}
       <Show when={session().data && !resetLink()} fallback={<Loading><SignIn /></Loading>}>
         <SignedIn>{props.children}</SignedIn>

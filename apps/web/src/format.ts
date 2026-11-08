@@ -2,16 +2,45 @@ import type { Publication } from "@j-post/domain/api"
 import type { Network } from "@j-post/domain/networks"
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" })
-const day = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" })
+const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" })
+const monthYear = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" })
+const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" })
 
 export const formatDateTime = (ms: number) => dateTime.format(ms)
-export const formatDay = (ms: number) => day.format(ms)
+/** "09:30", always 24-hour, for calendar cells where the width is tight. */
+export const formatTime = (ms: number) => time.format(ms)
+export const formatWeekday = (date: Date) => weekday.format(date)
+export const formatMonth = (date: Date) => monthYear.format(date)
+/** "7 Nov". */
+export const formatDayMonth = (date: Date) => dayMonth.format(date)
 
 /** Local calendar day, for grouping the queue. */
 export const dayKey = (ms: number) => {
   const d = new Date(ms)
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 }
+
+export const startOfDay = (ms: number) => {
+  const d = new Date(ms)
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate())
+}
+export const addDays = (date: Date, days: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
+export const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
+/** Weeks start on Monday (the owner's call). */
+export const startOfWeek = (date: Date) => addDays(date, -((date.getDay() + 6) % 7))
+export const isWeekend = (date: Date) => date.getDay() === 0 || date.getDay() === 6
+/** The days of a Monday-first grid covering the month, in whole weeks. */
+export const monthCells = (month: Date) => {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1)
+  const last = new Date(month.getFullYear(), month.getMonth() + 1, 0)
+  const start = startOfWeek(first)
+  const days = Math.round((addDays(startOfWeek(last), 7).getTime() - start.getTime()) / 86_400_000)
+  return Array.from({ length: days }, (_, i) => addDays(start, i))
+}
+/** "Today", "Tomorrow", or "Sat 7 Nov". */
+export const dayLabel = (date: Date, now: Date) =>
+  sameDay(date, now) ? "Today" : sameDay(date, addDays(now, 1)) ? "Tomorrow" : `${formatWeekday(date)} ${formatDayMonth(date)}`
 
 /** `<input type="datetime-local">` value for a UTC time, in the browser's zone. */
 export const toLocalInput = (ms: number) => {
@@ -29,6 +58,19 @@ export const NETWORK_LABELS: Record<Network, string> = {
   x: "X",
 }
 
+/** Identity colour per network for marks and dots; dark greys for the black-logo networks so they still read apart from a status. */
+export const NETWORK_COLORS: Record<Network, string> = {
+  fake: "#3a8f8a",
+  bluesky: "#1185fe",
+  mastodon: "#6364ff",
+  threads: "#6b6b6b",
+  instagram: "#e1306c",
+  tiktok: "#2a2a2a",
+  x: "#8a8a8a",
+}
+
+export const NETWORK_GLYPHS: Record<Network, string> = { fake: "F", bluesky: "B", mastodon: "M", threads: "Th", instagram: "Ig", tiktok: "T", x: "X" }
+
 /** One account, named so two accounts on a network, or one handle on two networks, stay apart. */
 export const channelName = (c: { readonly handle: string; readonly network: Network }) => `${c.handle} on ${NETWORK_LABELS[c.network]}`
 
@@ -44,12 +86,20 @@ export const STATE_LABELS: Record<Publication["state"], string> = {
 }
 
 export const STATE_STYLES: Record<Publication["state"], string> = {
-  scheduled: "bg-sky-50 text-sky-800 ring-sky-200",
-  claimed: "bg-amber-50 text-amber-800 ring-amber-200",
-  publishing: "bg-amber-50 text-amber-800 ring-amber-200",
-  processing: "bg-violet-50 text-violet-800 ring-violet-200",
-  published: "bg-emerald-50 text-emerald-800 ring-emerald-200",
-  failed: "bg-red-50 text-red-800 ring-red-200",
-  unconfirmed: "bg-orange-50 text-orange-800 ring-orange-200",
-  cancelled: "bg-stone-100 text-stone-600 ring-stone-200",
+  scheduled: "bg-sea-soft text-sea ring-sea/30",
+  claimed: "bg-ochre-soft text-ochre ring-ochre/30",
+  publishing: "bg-ochre-soft text-ochre ring-ochre/30",
+  processing: "bg-ochre-soft text-ochre ring-ochre/30",
+  published: "bg-moss-soft text-moss ring-moss/30",
+  failed: "bg-rust-soft text-rust-ink ring-rust-line",
+  unconfirmed: "bg-rust-soft text-rust-ink ring-rust-line",
+  cancelled: "bg-active text-muted ring-control",
 }
+
+/** The state a post reads as from a distance: a failure first, then work in flight, then what is still to come. */
+const STATE_RANK: Record<Publication["state"], number> = { failed: 0, unconfirmed: 0, claimed: 1, publishing: 1, processing: 1, scheduled: 2, published: 3, cancelled: 4 }
+export const worstState = (copies: ReadonlyArray<Publication>) =>
+  copies.reduce<Publication["state"]>((worst, p) => (STATE_RANK[p.state] < STATE_RANK[worst] ? p.state : worst), "cancelled")
+
+/** First words of a text, for a calendar cell or a chip. */
+export const excerpt = (text: string, length = 80) => text.trim().replace(/\s+/g, " ").slice(0, length) || "Untitled post"

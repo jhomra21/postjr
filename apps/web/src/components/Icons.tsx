@@ -1,0 +1,21 @@
+import type { JSX } from "@solidjs/web"
+
+const PATHS = {
+  calendar: () => <><rect x="2.5" y="3.5" width="11" height="10" rx="1.5" /><path d="M2.5 7h11M5.5 2v3M10.5 2v3" /></>,
+  agenda: () => <><path d="M3 4h10M3 8h10M3 12h7" /><circle cx="1.8" cy="4" r=".6" /><circle cx="1.8" cy="8" r=".6" /><circle cx="1.8" cy="12" r=".6" /></>,
+  canvas: () => <><circle cx="4" cy="4" r="1.8" /><circle cx="12" cy="4" r="1.8" /><circle cx="8" cy="12" r="1.8" /><path d="M5.3 5.2 6.9 10.4M10.7 5.2 9.1 10.4" /></>,
+  compose: () => <><path d="M9.5 3.5 12.5 6.5 6 13H3v-3z" /><path d="M2.5 14.5h11" /></>,
+  history: () => <><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3.2l2.2 1.3" /></>,
+  settings: () => <><path d="M2.5 5h11M2.5 11h11" /><circle cx="6" cy="5" r="1.6" fill="var(--color-sand)" /><circle cx="10" cy="11" r="1.6" fill="var(--color-sand)" /></>,
+  menu: () => <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />,
+  close: () => <path d="M4 4l8 8M12 4l-8 8" />,
+} satisfies Record<string, () => JSX.Element>
+
+export type IconName = keyof typeof PATHS
+
+/** A 16px line icon from the mockups, drawn in the current colour. Each use gets its own nodes: a DOM node can sit in one place only. */
+export const Icon = (props: { name: IconName; class?: string }) => (
+  <svg viewBox="0 0 16 16" aria-hidden="true" class={`h-4 w-4 shrink-0 fill-none stroke-current stroke-[1.5] [stroke-linecap:round] [stroke-linejoin:round] ${props.class ?? ""}`}>
+    {PATHS[props.name]()}
+  </svg>
+)

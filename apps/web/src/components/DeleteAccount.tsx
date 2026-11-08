@@ -55,15 +55,15 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
     })
 
   return (
-    <section class="card space-y-4 border-red-200 p-4" aria-labelledby="delete-account-heading">
+    <section class="card space-y-4 border-rust-line p-4" aria-labelledby="delete-account-heading">
       <div>
-        <h2 class="font-semibold text-red-800" id="delete-account-heading">Delete account</h2>
-        <p class="text-sm text-stone-600">
+        <h2 class="font-semibold text-rust-ink" id="delete-account-heading">Delete account</h2>
+        <p class="text-sm text-muted">
           Deletes your J-Post account with its channels, posts, media and API keys. This cannot be undone.
         </p>
       </div>
       <Show when={live().length > 0}>
-        <div class="space-y-2 rounded-md bg-amber-50 p-3 text-sm">
+        <div class="space-y-2 rounded-field bg-notice p-3 text-sm">
           <p>
             {live().length === 1 ? "1 post you published is" : `${live().length} posts you published are`} still on the networks. Deleting your
             account does not remove them, and afterwards J-Post cannot.
@@ -72,13 +72,13 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
         </div>
       </Show>
       <Show when={stranded().length > 0}>
-        <p class="rounded-md bg-amber-50 p-3 text-sm">
+        <p class="rounded-field bg-notice p-3 text-sm">
           {stranded().length === 1 ? "1 post stays" : `${stranded().length} posts stay`} on {[...new Set(stranded().map((p) => NETWORK_LABELS[p.network]))].join(" and ")} after
           you delete your account: those networks do not let apps delete posts. Delete {stranded().length === 1 ? "it" : "them"} there first.
         </p>
       </Show>
       <Show when={deleting() > 0}>
-        <p class="text-sm text-stone-600" role="status">
+        <p class="text-sm text-muted" role="status">
           Deleting {deleting() === 1 ? "1 post" : `${deleting()} posts`} from the networks. You can delete your account once they are gone.
         </p>
       </Show>
@@ -99,8 +99,8 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
             <input class="input" name="password" type="password" autocomplete="current-password" required disabled={busy() !== null} />
           </label>
         </Show>
-        <Show when={busy()}>{(label) => <p class="text-sm text-stone-600" role="status">{label()}</p>}</Show>
-        <Show when={error()}>{(message) => <p class="text-sm text-red-700" role="alert">{message()}</p>}</Show>
+        <Show when={busy()}>{(label) => <p class="text-sm text-muted" role="status">{label()}</p>}</Show>
+        <Show when={error()}>{(message) => <p class="text-sm text-rust" role="alert">{message()}</p>}</Show>
         <Show when={needsSignIn() && confirm() === "DELETE"}>
           <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={() => remove(null)} />
         </Show>

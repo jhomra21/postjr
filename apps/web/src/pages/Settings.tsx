@@ -2,6 +2,7 @@ import { derivePasswordKey } from "@j-post/domain/password"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, getApiKeys, getHealth, getMe } from "../api.ts"
 import { DeleteAccount } from "../components/DeleteAccount.tsx"
+import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { SignInAgain } from "../components/SignInAgain.tsx"
 import { formatDateTime } from "../format.ts"
 import { authClient, takeLinkError } from "../session.ts"
@@ -45,7 +46,7 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
     <section class="card space-y-4 p-4" aria-labelledby="passkeys-heading">
       <div>
         <h2 class="font-semibold" id="passkeys-heading">Passkeys</h2>
-        <p class="text-sm text-stone-600">Sign in with your device's fingerprint, face recognition, or security key.</p>
+        <p class="text-sm text-muted">Sign in with your device's fingerprint, face recognition, or security key.</p>
       </div>
       <form class="flex flex-wrap gap-2" onSubmit={async (event) => {
         event.preventDefault()
@@ -59,15 +60,15 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
         {(name) => <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={async () => void (await add(name()))} />}
       </Show>
       <Show when={error() || list().error?.message}>
-        {(message) => <p class="text-sm text-red-700" role="alert">{message()}</p>}
+        {(message) => <p class="text-sm text-rust" role="alert">{message()}</p>}
       </Show>
-      <Show when={!list().isPending} fallback={<p class="text-sm text-stone-600" role="status">Loading passkeys…</p>}>
-        <ul class="divide-y divide-stone-200 text-sm">
-          <For each={list().data ?? []} fallback={!list().error && <li class="text-stone-600">No passkeys yet.</li>}>
+      <Show when={!list().isPending} fallback={<p class="text-sm text-muted" role="status">Loading passkeys…</p>}>
+        <ul class="divide-y divide-rule text-sm">
+          <For each={list().data ?? []} fallback={!list().error && <li class="text-muted">No passkeys yet.</li>}>
             {(key) => (
               <li class="flex flex-wrap items-center gap-3 py-2">
                 <span class="min-w-0 break-words font-medium">{key.name || "Passkey"}</span>
-                <Show when={key.createdAt}><span class="text-stone-500">Created {formatDateTime(new Date(key.createdAt!).getTime())}</span></Show>
+                <Show when={key.createdAt}><span class="text-muted">Created {formatDateTime(new Date(key.createdAt!).getTime())}</span></Show>
                 <button class="btn-danger ml-auto" type="button" disabled={busy()} aria-label={`Delete passkey ${key.name || "Passkey"}`}
                   onClick={() => change(() => authClient.passkey.deletePasskey({ id: key.id }))}>Delete</button>
               </li>
@@ -94,13 +95,13 @@ const VerifyEmail = (props: { email: string }) => {
   }
   return (
     <div class="flex flex-wrap items-center gap-2">
-      <span class="text-stone-600">This address is not verified.</span>
+      <span class="text-muted">This address is not verified.</span>
       <Show when={state() === "sent"} fallback={
         <button class="btn-secondary" type="button" disabled={state() === "sending"} onClick={send}>Send a verification link</button>
       }>
         <span role="status">Sent. Open the link in this browser within the hour.</span>
       </Show>
-      <Show when={error()}>{(m) => <span class="text-red-700" role="alert">{m()}</span>}</Show>
+      <Show when={error()}>{(m) => <span class="text-rust" role="alert">{m()}</span>}</Show>
     </div>
   )
 }
@@ -150,7 +151,7 @@ const PasswordChange = (props: { email: string }) => {
           <input class="input" name="repeat-password" type="password" minlength="8" autocomplete="new-password" required disabled={busy()} />
         </label>
         <Show when={result()}>
-          {(r) => <p class={`text-sm ${r().ok ? "text-emerald-700" : "text-red-700"}`} role={r().ok ? "status" : "alert"}>{r().message}</p>}
+          {(r) => <p class={`text-sm ${r().ok ? "text-moss" : "text-rust"}`} role={r().ok ? "status" : "alert"}>{r().message}</p>}
         </Show>
         <button class="btn-primary justify-self-start" type="submit" disabled={busy()}>{busy() ? "Please wait…" : "Change password"}</button>
       </form>
@@ -170,15 +171,16 @@ export const Settings = () => {
   const [error, setError] = createSignal<string | null>(null)
 
   return (
-    <div class="space-y-8">
-      <h1 class="text-xl font-semibold">Settings</h1>
+    <>
+      <PageHeader title="Settings" finding={me().email} />
+      <PageBody class="max-w-3xl space-y-6">
       <section class="card space-y-2 p-4 text-sm">
         <h2 class="font-semibold">Account</h2>
         <p>{me().name} · {me().email}</p>
         <Show when={!me().emailVerified && health().mail}>
           <VerifyEmail email={me().email} />
         </Show>
-        <Show when={linkError}>{(message) => <p class="text-red-700" role="alert">{message()}</p>}</Show>
+        <Show when={linkError}>{(message) => <p class="text-rust" role="alert">{message()}</p>}</Show>
       </section>
 
       <Show when={providers().has("credential")}>
@@ -190,7 +192,7 @@ export const Settings = () => {
       <section class="card space-y-4 p-4">
         <div>
           <h2 class="font-semibold">API keys</h2>
-          <p class="text-sm text-stone-600">
+          <p class="text-sm text-muted">
             Send a key as <code>Authorization: Bearer &lt;key&gt;</code> to <code>/v1</code> or to the MCP server at <code>/mcp</code>.
           </p>
         </div>
@@ -214,20 +216,20 @@ export const Settings = () => {
         </form>
         <Show when={created()}>
           {(key) => (
-            <div class="rounded-md bg-emerald-50 p-3 text-sm">
+            <div class="rounded-field bg-moss-soft p-3 text-sm">
               <p class="mb-1 font-medium">Copy this key now. It is not shown again.</p>
               <code class="break-all" data-testid="new-api-key">{key()}</code>
             </div>
           )}
         </Show>
-        <Show when={error()}>{(m) => <p class="text-sm text-red-700" role="alert">{m()}</p>}</Show>
-        <ul class="divide-y divide-stone-200 text-sm">
+        <Show when={error()}>{(m) => <p class="text-sm text-rust" role="alert">{m()}</p>}</Show>
+        <ul class="divide-y divide-rule text-sm">
           <For each={keys()}>
             {(k) => (
               <li class="flex items-center gap-3 py-2">
                 <span class="font-medium">{k.name}</span>
-                <code class="text-stone-500">{k.prefix}…</code>
-                <span class="text-stone-500">{k.lastUsedAt ? `used ${formatDateTime(k.lastUsedAt)}` : "never used"}</span>
+                <code class="text-muted">{k.prefix}…</code>
+                <span class="text-muted">{k.lastUsedAt ? `used ${formatDateTime(k.lastUsedAt)}` : "never used"}</span>
                 <button class="btn-danger ml-auto" type="button" onClick={() => void api.revokeKey(k.id)}>Revoke</button>
               </li>
             )}
@@ -236,6 +238,7 @@ export const Settings = () => {
       </section>
 
       <DeleteAccount email={me().email} providers={providers()} />
-    </div>
+      </PageBody>
+    </>
   )
 }

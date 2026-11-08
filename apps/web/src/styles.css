@@ -1,27 +1,119 @@
 @import "tailwindcss";
 
+/* Fraunces and Work Sans (SIL Open Font License), latin subsets from Google Fonts, served from /public so the app needs no network for type. */
+@font-face {
+  font-family: "Fraunces";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/fraunces-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Work Sans";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/work-sans-latin.woff2") format("woff2");
+}
+
+/* The Ferry tokens (docs/design/mockups/src/styles.ts): sand ground, cream panels, one sea blue, red only for failures. */
+@theme {
+  --font-sans: "Work Sans", system-ui, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+
+  --color-sand: #f4ecdd;
+  --color-cream: #fffbf2;
+  --color-line: #e2d6bf;
+  --color-rule: #ece3d1;
+  --color-control: #d2c4a8;
+  --color-active: #e8dec8;
+  --color-weekend: #faf5ea;
+  --color-ink: #1f2a37;
+  --color-muted: #5a6473;
+  --color-faint: #8a92a0;
+  --color-sea: #2b6c9c;
+  --color-sea-soft: #e3eef6;
+  --color-rust: #c7482c;
+  --color-rust-ink: #8a2c17;
+  --color-rust-soft: #fbe5dd;
+  --color-rust-line: #f0c4bd;
+  --color-rust-bg: #fdf4f2;
+  --color-moss: #2e7d4f;
+  --color-moss-soft: #e4f1e8;
+  --color-ochre: #b7791f;
+  --color-ochre-soft: #fbf0d9;
+  --color-notice: #fff3d6;
+  --color-notice-line: #ecd59a;
+  --color-notice-ink: #6b4a0a;
+
+  --radius-card: 14px;
+  --radius-field: 10px;
+}
+
+@layer base {
+  html {
+    font-feature-settings: "tnum" 1;
+  }
+  body {
+    @apply bg-sand text-ink antialiased;
+  }
+}
+
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-stone-900 text-white hover:bg-stone-700;
+  @apply btn border-transparent bg-sea text-white hover:bg-[#245c85];
 }
 @utility btn-secondary {
-  @apply btn border border-stone-300 bg-white text-stone-800 hover:bg-stone-100;
+  @apply btn border-control bg-cream text-ink hover:bg-active;
 }
 @utility btn-danger {
-  @apply btn border border-red-200 bg-white text-red-700 hover:bg-red-50;
+  @apply btn border-rust-line bg-cream text-rust hover:bg-rust-bg;
 }
 @utility input {
-  @apply w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm outline-none focus:border-stone-500 focus:ring-2 focus:ring-stone-200;
+  @apply w-full rounded-field border border-line bg-cream px-3 py-2 text-sm outline-none placeholder:text-faint focus:border-sea focus:ring-2 focus:ring-sea/20;
 }
 @utility label {
-  @apply mb-1 block text-sm font-medium text-stone-700;
+  @apply mb-1 block text-sm font-medium text-ink;
 }
 @utility card {
-  @apply rounded-lg border border-stone-200 bg-white;
+  @apply rounded-card border border-line bg-cream;
+}
+@utility link {
+  @apply text-sea underline underline-offset-2;
+}
+/* The page title, in Fraunces, with the wave rule the Ferry style draws under it. */
+@utility title {
+  @apply font-display text-[28px] leading-[1.1] font-semibold tracking-[-0.01em];
+}
+@utility wave {
+  height: 10px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='10' viewBox='0 0 28 10'%3E%3Cpath d='M0 5c3.5 0 3.5-3 7-3s3.5 3 7 3 3.5-3 7-3 3.5 3 7 3' fill='none' stroke='%232b6c9c' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x;
+  opacity: 0.45;
+}
+/* A segmented control (Month | Week | Agenda): links in a pill, the active one in ink. */
+@utility seg {
+  @apply inline-flex h-[34px] overflow-hidden rounded-full border border-control bg-cream;
+}
+@utility seg-item {
+  @apply flex items-center px-3 text-sm font-medium text-muted;
+}
+/* A filter chip; `chip-on` is the chosen one. */
+@utility chip {
+  @apply inline-flex h-[26px] items-center gap-1.5 rounded-full border border-control bg-cream px-2.5 text-xs font-medium whitespace-nowrap;
+}
+@utility chip-on {
+  @apply border-ink bg-ink text-white;
 }
 
 nav a[data-active] {
-  @apply bg-stone-200 text-stone-900;
+  @apply bg-active text-ink;
+}
+nav a[data-active] svg {
+  @apply text-ink;
+}
+/* The router marks an exact match with aria-current, so Month is not lit while Week is open. */
+.seg a[aria-current="page"] {
+  @apply bg-ink text-white;
 }

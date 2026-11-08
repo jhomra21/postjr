@@ -6,9 +6,6 @@ import { api } from "../api.ts"
 export const isDraft = (post: Post) =>
   post.publications.every((p) => p.state === "failed" || p.state === "cancelled" || (p.state === "published" && p.deletion === "deleted"))
 
-/** First words of a post, to name it in a checkbox or a message. */
-export const excerpt = (text: string) => (text.trim().replace(/\s+/g, " ").slice(0, 80) || "Untitled post")
-
 /**
  * Ids toggled by checkboxes, read against the list on screen: an item that
  * leaves the list (deleted, scheduled, or no longer eligible) leaves the
@@ -45,14 +42,14 @@ export const BatchAction = (props: { label: string; question: string; run: () =>
   return (
     <div class="text-sm">
       <Show when={confirming()} fallback={<button class="btn-secondary" type="button" disabled={busy()} onClick={() => setConfirming(true)}>{props.label}</button>}>
-        <span class="inline-flex flex-wrap items-center gap-2 rounded-md bg-red-50 p-2">
+        <span class="inline-flex flex-wrap items-center gap-2 rounded-field bg-rust-soft p-2">
           <span>{props.question}</span>
           <button class="btn-danger" type="button" disabled={busy()} onClick={go}>Delete</button>
           <button class="btn-secondary" type="button" disabled={busy()} onClick={() => setConfirming(false)}>Keep</button>
         </span>
       </Show>
       <Show when={problems().length > 0}>
-        <ul class="mt-1 list-disc pl-5 text-red-700" role="alert">{problems().map((m) => <li>{m}</li>)}</ul>
+        <ul class="mt-1 list-disc pl-5 text-rust" role="alert">{problems().map((m) => <li>{m}</li>)}</ul>
       </Show>
     </div>
   )
@@ -82,7 +79,7 @@ export const DeletePost = (props: { postId: string; onDeleted?: () => void }) =>
     <div class="text-sm">
       <Show
         when={confirming()}
-        fallback={<button class="text-red-700 underline" type="button" onClick={() => setConfirming(true)}>Delete post</button>}
+        fallback={<button class="text-rust underline" type="button" onClick={() => setConfirming(true)}>Delete post</button>}
       >
         <span class="inline-flex flex-wrap items-center gap-2">
           <span>Delete this post? It cannot be undone.</span>
@@ -90,7 +87,7 @@ export const DeletePost = (props: { postId: string; onDeleted?: () => void }) =>
           <button class="btn-secondary" type="button" disabled={busy()} onClick={() => setConfirming(false)}>Keep</button>
         </span>
       </Show>
-      <Show when={error()}>{(message) => <p class="mt-1 text-red-700" role="alert">{message()}</p>}</Show>
+      <Show when={error()}>{(message) => <p class="mt-1 text-rust" role="alert">{message()}</p>}</Show>
     </div>
   )
 }

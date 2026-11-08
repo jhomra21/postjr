@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getPublications } from "../api.ts"
 import { BatchAction, createSelection } from "../components/DeletePost.tsx"
+import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId, isLive, PublicationItem } from "../components/PublicationItem.tsx"
 
 const FILTERS = [
@@ -19,13 +20,13 @@ export const History = () => {
     return results.flatMap((r) => (r.status === "skipped" ? [r.message ?? "Skipped."] : []))
   }
   return (
-    <div class="space-y-6">
-      <div class="flex items-center justify-between">
-        <h1 class="text-xl font-semibold">History</h1>
-        <select class="input w-auto" aria-label="Filter" value={filter()} onChange={(e) => setFilter(e.currentTarget.value)}>
+    <>
+      <PageHeader title="History" finding={`${items().length} ${items().length === 1 ? "copy" : "copies"}`}>
+        <select class="input w-auto rounded-full" aria-label="Filter" value={filter()} onChange={(e) => setFilter(e.currentTarget.value)}>
           <For each={FILTERS}>{([value, label]) => <option value={value}>{label}</option>}</For>
         </select>
-      </div>
+      </PageHeader>
+      <PageBody class="max-w-4xl space-y-4">
       <Show when={selection.ids().size > 0}>
         <BatchAction
           label={`Delete selected from networks (${selection.ids().size})`}
@@ -33,13 +34,14 @@ export const History = () => {
           run={removeSelected}
         />
       </Show>
-      <Show when={items().length > 0} fallback={<p class="text-sm text-stone-600">Nothing here yet.</p>}>
+      <Show when={items().length > 0} fallback={<p class="text-sm text-muted">Nothing here yet.</p>}>
         <ul class="space-y-3">
           <For each={items()} keyed={byId}>
             {(p) => <PublicationItem publication={p()} selection={{ selected: selection.has(p().id), toggle: () => selection.toggle(p().id) }} />}
           </For>
         </ul>
       </Show>
-    </div>
+      </PageBody>
+    </>
   )
 }

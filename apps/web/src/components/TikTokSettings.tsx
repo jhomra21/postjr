@@ -51,7 +51,7 @@ const MUSIC = "https://www.tiktok.com/legal/page/global/music-usage-confirmation
 const BRANDED = "https://www.tiktok.com/legal/page/global/bc-policy/en"
 
 const Toggle = (props: { label: string; checked: boolean; disabled?: boolean; note?: string; onChange: (checked: boolean) => void }) => (
-  <label class={`flex items-center gap-2 ${props.disabled ? "text-stone-400" : ""}`}>
+  <label class={`flex items-center gap-2 ${props.disabled ? "text-faint" : ""}`}>
     <input type="checkbox" checked={props.checked && !props.disabled} disabled={props.disabled} onChange={(e) => props.onChange(e.currentTarget.checked)} />
     {props.label}
     <Show when={props.disabled && props.note}><span class="text-xs">({props.note})</span></Show>
@@ -69,11 +69,11 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
   const d = () => props.draft
   const branded = () => d().disclose && d().brandedContent
   return (
-    <div class="mt-3 space-y-3 border-t border-stone-200 pt-3 text-sm" data-testid="tiktok-settings">
-      <Loading fallback={<p class="text-stone-500">Reading your TikTok settings…</p>}>
+    <div class="mt-3 space-y-3 border-t border-line pt-3 text-sm" data-testid="tiktok-settings">
+      <Loading fallback={<p class="text-muted">Reading your TikTok settings…</p>}>
         <Show when={creator()} keyed>
           {(r) => {
-            if (!r.ok) return <p class="text-red-700" role="alert">TikTok did not answer: {r.error}</p>
+            if (!r.ok) return <p class="text-rust" role="alert">TikTok did not answer: {r.error}</p>
             const c = r.creator
             return (
               <>
@@ -91,7 +91,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                     </For>
                   </select>
                 </label>
-                <p class="text-stone-600">Until TikTok approves J-Post, every post is Only me, and your TikTok account must be private.</p>
+                <p class="text-muted">Until TikTok approves J-Post, every post is Only me, and your TikTok account must be private.</p>
                 <fieldset class="flex flex-wrap gap-4">
                   <legend class="sr-only">Let viewers</legend>
                   <Toggle label="Allow comments" checked={d().allowComment} disabled={c.commentDisabled} note="off in TikTok" onChange={(v) => props.onChange({ allowComment: v })} />
@@ -100,28 +100,28 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                 </fieldset>
                 <Toggle label="Disclose video content" checked={d().disclose} onChange={(v) => props.onChange({ disclose: v })} />
                 <Show when={d().disclose}>
-                  <div class="space-y-2 rounded-md bg-stone-50 p-3">
-                    <p class="text-stone-600">Say whether this video promotes goods or services in exchange for something of value.</p>
+                  <div class="space-y-2 rounded-field bg-sand p-3">
+                    <p class="text-muted">Say whether this video promotes goods or services in exchange for something of value.</p>
                     <Toggle label="Your brand: you are promoting yourself or your own business" checked={d().yourBrand} onChange={(v) => props.onChange({ yourBrand: v })} />
                     <Toggle label="Branded content: you are promoting another brand or a third party" checked={d().brandedContent} onChange={(v) => props.onChange({ brandedContent: v })} />
                     <Show when={d().yourBrand || d().brandedContent}>
                       <p>Your video will be labeled "{d().brandedContent ? "Paid partnership" : "Promotional content"}".</p>
                     </Show>
                     <Show when={d().brandedContent}>
-                      <p class="text-stone-600">Branded content cannot be private, so it can be posted only once TikTok approves J-Post.</p>
+                      <p class="text-muted">Branded content cannot be private, so it can be posted only once TikTok approves J-Post.</p>
                     </Show>
                   </div>
                 </Show>
                 <Toggle label="AI-generated content" checked={d().aiGenerated} onChange={(v) => props.onChange({ aiGenerated: v })} />
-                <p class={props.videoMs !== null && props.videoMs > c.maxDurationSec * 1000 ? "text-red-700" : "text-stone-600"}>
+                <p class={props.videoMs !== null && props.videoMs > c.maxDurationSec * 1000 ? "text-rust" : "text-muted"}>
                   This account can post videos up to {Math.floor(c.maxDurationSec / 60)} minutes{c.maxDurationSec % 60 ? ` ${c.maxDurationSec % 60} seconds` : ""}.
                 </p>
-                <p class="text-stone-600">
+                <p class="text-muted">
                   By posting, you agree to TikTok's{" "}
                   <Show when={branded()}><a class="underline" href={BRANDED} target="_blank" rel="noreferrer">Branded Content Policy</a> and </Show>
                   <a class="underline" href={MUSIC} target="_blank" rel="noreferrer">Music Usage Confirmation</a>.
                 </p>
-                <p class="text-stone-500">After you publish, TikTok may take a few minutes to process the video. Its status shows in the queue.</p>
+                <p class="text-muted">After you publish, TikTok may take a few minutes to process the video. Its status shows in the queue.</p>
               </>
             )
           }}

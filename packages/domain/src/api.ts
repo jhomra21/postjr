@@ -364,7 +364,7 @@ export class Account extends HttpApiGroup.make("account")
   .middleware(Authenticated) {}
 
 /** Where a consent page sends the browser back. */
-const CALLBACK = "Redirects to /channels with `connected` (a new channel), `reconnected` (the same channel again) or `error`."
+const CALLBACK = "Redirects to /accounts with `connected` (a new channel), `reconnected` (the same channel again) or `error`."
 
 export class Channels extends HttpApiGroup.make("channels")
   .add(
