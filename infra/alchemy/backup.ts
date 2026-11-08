@@ -26,6 +26,10 @@ const capture = (args: ReadonlyArray<string>) => {
   return run.stdout.toString()
 }
 
+// `wrangler d1 list` fails with "Authentication error" once the OAuth access token
+// expires, while `whoami` refreshes it first; run it before the D1 calls.
+capture(["whoami"])
+
 const prefix = `JPost-Db-${stage}-`
 const databases = (JSON.parse(capture(["d1", "list", "--json"])) as Array<{ name: string }>).filter((d) => d.name.startsWith(prefix))
 if (databases.length !== 1) throw new Error(`Expected one D1 database named ${prefix}…, found ${databases.length}.`)
