@@ -106,17 +106,27 @@ export const attachCanvasGestures = (
   }
 }
 
+/** The drop target under a pointer: an element marked `data-drop`, by its value. */
+export const dropTargetAt = (e: { readonly clientX: number; readonly clientY: number }) =>
+  document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-drop]")?.dataset.drop ?? null
+
 /**
  * Moves one element by pointer: `onStart` at the press, `onMove` with the
- * screen offset from the press (absolute, not incremental), `onEnd` with
- * whether it was a drag or a click. The element captures the pointer, so the
- * gesture survives leaving it.
+ * screen offset from the press (absolute, not incremental) and the event, so
+ * a drop target can be read under the pointer, `onEnd` with whether it was a
+ * drag or a click. The element captures the pointer, so the gesture survives
+ * leaving it. A drag that ends on the element is not also a click of it.
  */
-export const attachItemDrag = (el: HTMLElement, o: { readonly onStart: () => void; readonly onMove: (dx: number, dy: number) => void; readonly onEnd: (dragged: boolean) => void }) => {
+export const attachItemDrag = (
+  el: HTMLElement,
+  o: { readonly onStart: () => void; readonly onMove: (dx: number, dy: number, e: PointerEvent) => void; readonly onEnd: (dragged: boolean, e: PointerEvent) => void },
+) => {
   let press: { id: number; x: number; y: number; dragged: boolean } | null = null
+  let swallowClick = false
   const onPointerDown = (e: PointerEvent) => {
-    // A button on the item (remove) is a click, not a drag: capturing the pointer here would take the click from it.
-    if (e.button !== 0 || (e.target instanceof Element && e.target.closest("button"))) return
+    // A button inside the item (remove) is a click, not a drag: capturing the pointer here would take the click from it.
+    const button = e.target instanceof Element ? e.target.closest("button") : null
+    if (e.button !== 0 || (button && button !== el)) return
     // The stage would start a pan.
     e.stopPropagation()
     press = { id: e.pointerId, x: e.clientX, y: e.clientY, dragged: false }
@@ -129,22 +139,31 @@ export const attachItemDrag = (el: HTMLElement, o: { readonly onStart: () => voi
     const dy = e.clientY - press.y
     if (!press.dragged && Math.hypot(dx, dy) < CLICK_SLOP) return
     press.dragged = true
-    o.onMove(dx, dy)
+    o.onMove(dx, dy, e)
   }
   const onPointerUp = (e: PointerEvent) => {
     if (!press || e.pointerId !== press.id) return
     const { dragged } = press
     press = null
-    o.onEnd(dragged)
+    swallowClick = dragged
+    o.onEnd(dragged, e)
+  }
+  const onClick = (e: MouseEvent) => {
+    if (!swallowClick) return
+    swallowClick = false
+    e.stopPropagation()
+    e.preventDefault()
   }
   el.addEventListener("pointerdown", onPointerDown)
   el.addEventListener("pointermove", onPointerMove)
   el.addEventListener("pointerup", onPointerUp)
   el.addEventListener("pointercancel", onPointerUp)
+  el.addEventListener("click", onClick, true)
   return () => {
     el.removeEventListener("pointerdown", onPointerDown)
     el.removeEventListener("pointermove", onPointerMove)
     el.removeEventListener("pointerup", onPointerUp)
     el.removeEventListener("pointercancel", onPointerUp)
+    el.removeEventListener("click", onClick, true)
   }
 }

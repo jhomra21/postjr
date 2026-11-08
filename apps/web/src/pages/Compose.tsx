@@ -1,21 +1,23 @@
-import { type CanvasItem, type Channel, MAX_CANVAS_ITEMS, type Media, type Post } from "@j-post/domain/api"
-import { rulesFor, validateVariant, type MediaFacts, type Network } from "@j-post/domain/networks"
+import { type Channel, MAX_CANVAS_ITEMS, type Media, type Post } from "@j-post/domain/api"
+import type { Network } from "@j-post/domain/networks"
 import { xCostCents } from "@j-post/domain/text"
 import { useNavigate, useParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js"
 import { createStore } from "solid-js"
 import { ulid } from "ulid"
 import { api, ApiError, getChannels, getGroups, getMedia, getPost, NetworkError } from "../api.ts"
+import { attachItemDrag, dropTargetAt } from "../canvas/gestures.ts"
 import { AccountPicker } from "../components/AccountPicker.tsx"
 import { CanvasMedia } from "../components/canvas/CanvasMedia.tsx"
-import { Stage } from "../components/canvas/Stage.tsx"
+import { Stage, type StageHandle } from "../components/canvas/Stage.tsx"
 import { DeleteEverywhere, DeletePost, isDraft } from "../components/DeletePost.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { MediaEditor, pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
 import { PublishButton } from "../components/PublishButton.tsx"
 import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx"
-import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel, tiktokSettings } from "../components/TikTokSettings.tsx"
+import { tiktokDraft, type TikTokDraft, TikTokPanel, tiktokSettings } from "../components/TikTokSettings.tsx"
+import { copyOf, type Draft, type DraftMedia, issuesOf, rulesOf, toDraft, toMedia } from "../compose/draft.ts"
 import { channelName, excerpt, formatDeparture, NETWORK_LABELS, toLocalInput } from "../format.ts"
 import { prepareImage } from "../media/image.ts"
 import { prepareVideo } from "../media/video.ts"
@@ -23,46 +25,6 @@ import { Button, buttonVariants } from "../ui/button.tsx"
 import { Textarea } from "../ui/textarea.tsx"
 import { toast } from "../ui/toast.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip.tsx"
-
-type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean }
-
-const toDraft = (media: Media, alt: string): DraftMedia => ({
-  assetId: media.id,
-  alt,
-  url: media.url,
-  kind: media.kind,
-  mime: media.mime,
-  bytes: media.bytes,
-  width: media.width,
-  height: media.height,
-  durationMs: media.durationMs,
-})
-
-/** What the stage needs to draw an asset. */
-type StageFile = Pick<Media, "kind" | "url">
-type DraftItem = { -readonly [K in keyof CanvasItem]: CanvasItem[K] }
-
-interface Draft {
-  body: string
-  media: Array<DraftMedia>
-  /** Media kept with the draft on the canvas; items also in `media` show a tick. */
-  canvas: Array<DraftItem>
-  /** Channel id to override text. Absent means the shared text. */
-  overrides: Record<string, string>
-  /** TikTok channel id to its settings. */
-  tiktok: Record<string, TikTokDraft>
-  selected: Array<string>
-  when: "now" | "later"
-  at: string
-}
-
-const rulesOf = (channel: Channel) => rulesFor(channel.network, channel.limits)
-
-/** What keeps a channel's version from being sent. */
-const issuesOf = (channel: Channel, draft: Draft) => [
-  ...validateVariant(rulesOf(channel), draft.overrides[channel.id] ?? draft.body, draft.media),
-  ...(channel.network === "tiktok" ? tiktokIssues(draft.tiktok[channel.id]) : []),
-]
 
 /** The long side of a freshly dropped canvas item, in world pixels. */
 const DROP_SIDE = 320
@@ -73,6 +35,46 @@ const bodyClass = "block w-full min-h-[150px] resize-none bg-transparent px-4 pt
 
 const tabClass = (on: boolean) =>
   `inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
+
+/** An attachment in the media row: a click opens its alt text, a drag carries it to the canvas. */
+const Thumbnail = (props: {
+  item: DraftMedia
+  index: number
+  open: boolean
+  onToggle: () => void
+  /** Where the pointer is while the thumbnail is dragged; null once it lifts. */
+  onDragAt: (e: PointerEvent | null) => void
+  onDrop: (e: PointerEvent) => void
+}) => {
+  let el!: HTMLButtonElement
+  createEffect(() => undefined, () => {
+    onCleanup(attachItemDrag(el, {
+      onStart: () => {},
+      onMove: (_dx, _dy, e) => props.onDragAt(e),
+      onEnd: (dragged, e) => {
+        props.onDragAt(null)
+        if (dragged) props.onDrop(e)
+      },
+    }))
+  })
+  return (
+    <li>
+      <button
+        ref={(node) => (el = node)}
+        class="relative block size-16 touch-none overflow-hidden rounded-field border border-border bg-background"
+        type="button"
+        aria-pressed={props.open ? "true" : "false"}
+        aria-label={`Describe ${props.item.kind} ${props.index + 1}`}
+        onClick={() => props.onToggle()}
+      >
+        <Show when={props.item.kind === "video"} fallback={<img src={props.item.url} alt="" draggable="false" class="size-full object-cover" />}>
+          <video src={props.item.url} preload="metadata" muted class="size-full object-cover" />
+        </Show>
+        <span class={`absolute bottom-1 left-1 rounded px-1 text-[10px] leading-4 font-semibold ${props.item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`}>ALT</span>
+      </button>
+    </li>
+  )
+}
 
 /** One account's tab: its own text once customized (the shared text until then), and the settings that belong to its network. */
 const ChannelCopy = (props: {
@@ -157,10 +159,8 @@ const Composer = (props: {
     when: scheduled[0] ? "later" : "now",
     at: toLocalInput(scheduled[0]?.dueAt ?? Date.now() + 60 * 60_000),
   })
-  /** How to draw each asset on the stage, by id: the post's media, the canvas assets, and whatever is attached or dropped later. */
-  const [files, setFiles] = createStore<Record<string, StageFile>>(
-    Object.fromEntries([...(props.media ?? []), ...(props.assets ?? [])].map((m) => ["assetId" in m ? m.assetId : m.id, { kind: m.kind, url: m.url }])),
-  )
+  /** Every asset the draft can draw or attach, by id: the post's media, the canvas assets, and whatever is attached or dropped later. */
+  const [files, setFiles] = createStore<Record<string, Media>>(Object.fromEntries([...(props.media ?? []).map(toMedia), ...(props.assets ?? [])].map((m) => [m.id, m])))
   const [error, setError] = createSignal<string | null>(null)
   const [problems, setProblems] = createSignal<Record<string, ReadonlyArray<string>>>({})
   const [busy, setBusy] = createSignal(false)
@@ -174,7 +174,12 @@ const Composer = (props: {
   /** The attachment whose alt text is open for editing. */
   const [altOpen, setAltOpen] = createSignal<string | null>(null)
   const [dragging, setDragging] = createSignal(false)
+  /** The surface a drag from the other one is over: the media row for a canvas item, the stage for a thumbnail. */
+  const [dropping, setDropping] = createSignal<"post" | "canvas" | null>(null)
+  /** The thumbnail being dragged towards the stage, drawn under the pointer. */
+  const [ghost, setGhost] = createSignal<{ media: Media; x: number; y: number } | null>(null)
   let fileInput!: HTMLInputElement
+  let stage: StageHandle | undefined
 
   const selectedChannels = () => active().filter((c) => draft.selected.includes(c.id))
   /** The tab's account; a tab whose account was removed falls back to All accounts. */
@@ -187,7 +192,7 @@ const Composer = (props: {
     Math.min(
       ...selectedChannels().filter((c) => c.network === network).map((c) => {
         const rules = rulesOf(c)
-        return rules.maxChars - rules.length(draft.overrides[c.id] ?? draft.body)
+        return rules.maxChars - rules.length(copyOf(draft, c.id))
       }),
     )
   // Every network takes one video, so one attachment is always possible, even where images are not (TikTok).
@@ -205,16 +210,19 @@ const Composer = (props: {
       d.selected = all ? d.selected.filter((id) => !members.includes(id)) : [...new Set([...d.selected, ...members])]
     })
 
+  /** Why one more attachment cannot join the post now, or null. */
+  const refusal = (video: boolean) => {
+    if (full()) return picked() ? "Finish the attachment you are editing first." : `This post takes at most ${maxMedia()} attachments.`
+    if (video ? draft.media.length > 0 : draft.media.some((m) => m.kind === "video")) return "Every supported network takes one video on its own. Remove the attached media to add this file."
+    return null
+  }
+
   const pickFile = async (file: File | undefined) => {
     if (!file) return
     setError(null)
-    if (full()) {
-      setError(picked() ? "Finish the attachment you are editing first." : `This post takes at most ${maxMedia()} attachments.`)
-      return
-    }
-    const video = file.type.startsWith("video/")
-    if (video ? draft.media.length > 0 : draft.media.some((m) => m.kind === "video")) {
-      setError("Every supported network takes one video on its own. Remove the attached media to add this file.")
+    const refused = refusal(file.type.startsWith("video/"))
+    if (refused) {
+      setError(refused)
       return
     }
     try {
@@ -231,6 +239,22 @@ const Composer = (props: {
     return pickFile(file)
   }
 
+  /** Asks for alt text and fills it in unless the owner wrote some first. */
+  const describe = async (assetId: string, frame: Blob | undefined) => {
+    let alt: string | null = null
+    try {
+      alt = (await api.describe(assetId, frame, navigator.language)).alt
+    } catch {
+      alt = null
+    }
+    setDraft((d) => {
+      const item = d.media.find((m) => m.assetId === assetId)
+      if (!item) return
+      if (alt !== null && !item.alt.trim()) item.alt = alt
+      item.describing = false
+    })
+  }
+
   const attach = async (prepared: Prepared) => {
     const media = await api.upload(prepared.blob, prepared.video ?? undefined)
     const initialAlt = prepared.caption ?? ""
@@ -238,24 +262,31 @@ const Composer = (props: {
     setDraft((d) => {
       if (!d.media.some((m) => m.assetId === media.id)) d.media.push({ ...toDraft(media, initialAlt), describing: !initialAlt && canDescribe })
     })
-    setFiles((f) => void (f[media.id] = { kind: media.kind, url: media.url }))
+    setFiles((f) => void (f[media.id] = media))
     setPicked(null)
     setAltOpen(media.id)
-    if (!initialAlt && canDescribe) {
-      try {
-        const result = await api.describe(media.id, prepared.frame ?? undefined, navigator.language)
-        setDraft((d) => {
-          const item = d.media.find((m) => m.assetId === media.id)
-          if (item && !item.alt.trim()) item.alt = result.alt
-          if (item) item.describing = false
-        })
-      } catch {
-        setDraft((d) => {
-          const item = d.media.find((m) => m.assetId === media.id)
-          if (item) item.describing = false
-        })
-      }
+    if (!initialAlt && canDescribe) await describe(media.id, prepared.frame ?? undefined)
+  }
+
+  /**
+   * Puts a canvas item's asset in the post under the same limits as attaching
+   * a file. The item stays on the canvas with a tick; the alt text is asked
+   * for as an attachment's is, and the draft saves once it arrives.
+   */
+  const addToPost = async (assetId: string) => {
+    const media = files[assetId]
+    if (!media || inPost(assetId)) return
+    setError(null)
+    const refused = refusal(media.kind === "video")
+    if (refused) {
+      setError(refused)
+      return
     }
+    const canDescribe = media.kind === "image"
+    setDraft((d) => void d.media.push({ ...toDraft(media, ""), describing: canDescribe }))
+    setAltOpen(assetId)
+    if (canDescribe) await describe(assetId, undefined)
+    saveNow()
   }
 
   const move = (index: number, by: number) =>
@@ -404,6 +435,28 @@ const Composer = (props: {
     idle = setTimeout(saveNow, AUTOSAVE_IDLE_MS)
   }
 
+  /** A new canvas item for `media`, centred on `at` and stepped down by `i` places when several land together. */
+  const placeItem = (media: Media, at: { x: number; y: number }, i = 0) => {
+    const scale = Math.min(1, DROP_SIDE / Math.max(media.width, media.height))
+    const w = Math.round(media.width * scale)
+    const h = Math.round(media.height * scale)
+    setFiles((f) => void (f[media.id] = media))
+    setDraft((d) => {
+      d.canvas.push({ assetId: media.id, x: Math.round(at.x - w / 2 + i * 24), y: Math.round(at.y - h / 2 + i * 24), w, h, z: d.canvas.length })
+    })
+    saveNow()
+  }
+
+  /** A thumbnail dropped on the stage: the asset becomes a canvas item, unless it is one already. */
+  const placeOnCanvas = (media: Media, at: { x: number; y: number }) => {
+    if (draft.canvas.some((c) => c.assetId === media.id)) return
+    if (draft.canvas.length >= MAX_CANVAS_ITEMS) {
+      setError(`The canvas holds ${MAX_CANVAS_ITEMS} items.`)
+      return
+    }
+    placeItem(media, at)
+  }
+
   /** Puts dropped or pasted files on the canvas around `at`, each uploaded as the composer's attach does, without the editor. */
   const addToCanvas = async (dropped: ReadonlyArray<File>, at: { x: number; y: number }) => {
     setError(null)
@@ -414,15 +467,7 @@ const Composer = (props: {
         const media = await (file.type.startsWith("video/")
           ? prepareVideo(file, {}, () => {}, controller.signal).then((v) => api.upload(v.blob, v))
           : prepareImage(file, null).then((image) => api.upload(image.blob)))
-        if (controller.signal.aborted) return
-        const scale = Math.min(1, DROP_SIDE / Math.max(media.width, media.height))
-        const w = Math.round(media.width * scale)
-        const h = Math.round(media.height * scale)
-        setFiles((f) => void (f[media.id] = { kind: media.kind, url: media.url }))
-        setDraft((d) => {
-          d.canvas.push({ assetId: media.id, x: Math.round(at.x - w / 2 + i * 24), y: Math.round(at.y - h / 2 + i * 24), w, h, z: d.canvas.length })
-        })
-        saveNow()
+        if (!controller.signal.aborted) placeItem(media, at, i)
       } catch (e) {
         if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e))
       }
@@ -458,7 +503,13 @@ const Composer = (props: {
     // From md up the page is the stage with the composer docked over its bottom edge; on a phone the composer alone, in flow.
     <div class="relative md:h-dvh md:overflow-hidden">
       <div class="hidden md:block">
-        <Stage items={draft.canvas} onFiles={(dropped, at) => void addToCanvas(dropped, at)} covered={() => dock.offsetHeight}>
+        <Stage
+          ref={(s) => (stage = s)}
+          items={draft.canvas}
+          over={dropping() === "canvas"}
+          onFiles={(dropped, at) => void addToCanvas(dropped, at)}
+          covered={() => dock.offsetHeight}
+        >
           {(camera) => (
             <For each={draft.canvas}>
               {(item, index) => (
@@ -470,6 +521,13 @@ const Composer = (props: {
                   zoom={() => camera().z}
                   onMove={(x, y) => moveItem(index(), x, y)}
                   onMoved={(now) => (now ? saveNow() : saveSoon())}
+                  onDragAt={(e) => setDropping(e && dropTargetAt(e) === "post" ? "post" : null)}
+                  onDrop={(e) => {
+                    if (dropTargetAt(e) !== "post") return false
+                    void addToPost(item.assetId)
+                    return true
+                  }}
+                  onAdd={() => void addToPost(item.assetId)}
                   onRemove={() => removeItem(index())}
                 />
               )}
@@ -477,8 +535,18 @@ const Composer = (props: {
           )}
         </Stage>
       </div>
-      <div ref={(el) => (dock = el)} class="px-5 pt-5 pb-7 md:absolute md:inset-x-0 md:bottom-0 md:max-h-[78dvh] md:overflow-y-auto md:px-7 md:pb-5" data-composer>
-      <div class="mx-auto max-w-[760px] space-y-3">
+      <Show when={ghost()}>
+        {(g) => (
+          <div class="pointer-events-none fixed z-50 size-16 -translate-1/2 overflow-hidden rounded-field border border-border bg-card opacity-90 shadow-lg" style={{ left: `${g().x}px`, top: `${g().y}px` }} data-testid="drag-ghost" aria-hidden="true">
+            <Show when={g().media.kind === "video"} fallback={<img src={g().media.url} alt="" class="size-full object-cover" />}>
+              <video src={g().media.url} preload="metadata" muted class="size-full object-cover" />
+            </Show>
+          </div>
+        )}
+      </Show>
+      {/* The dock spans the width for its scroll; beside the column the stage still takes the pointer. */}
+      <div ref={(el) => (dock = el)} class="px-5 pt-5 pb-7 md:pointer-events-none md:absolute md:inset-x-0 md:bottom-0 md:max-h-[78dvh] md:overflow-y-auto md:px-7 md:pb-5" data-composer>
+      <div class="mx-auto max-w-[760px] space-y-3 md:pointer-events-auto">
         <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} />
 
         <div
@@ -570,23 +638,27 @@ const Composer = (props: {
             disabled={full()}
             onChange={(e) => void pickInput(e.currentTarget)}
           />
-          <ul class="flex flex-wrap items-center gap-2 px-4 pb-3">
+          <ul
+            class={`mx-2 flex flex-wrap items-center gap-2 rounded-lg px-2 pb-3 pt-1 ${dropping() === "post" ? "bg-sea-soft ring-2 ring-ring/40" : ""}`}
+            data-drop="post"
+            data-over={dropping() === "post" ? "true" : "false"}
+            aria-label="Media in the post"
+          >
             <For each={draft.media}>
               {(item, index) => (
-                <li>
-                  <button
-                    class="relative block size-16 overflow-hidden rounded-field border border-border bg-background"
-                    type="button"
-                    aria-pressed={altOpen() === item.assetId ? "true" : "false"}
-                    aria-label={`Describe ${item.kind} ${index() + 1}`}
-                    onClick={() => setAltOpen(altOpen() === item.assetId ? null : item.assetId)}
-                  >
-                    <Show when={item.kind === "video"} fallback={<img src={item.url} alt="" class="size-full object-cover" />}>
-                      <video src={item.url} preload="metadata" muted class="size-full object-cover" />
-                    </Show>
-                    <span class={`absolute bottom-1 left-1 rounded px-1 text-[10px] leading-4 font-semibold ${item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`}>ALT</span>
-                  </button>
-                </li>
+                <Thumbnail
+                  item={item}
+                  index={index()}
+                  open={altOpen() === item.assetId}
+                  onToggle={() => setAltOpen(altOpen() === item.assetId ? null : item.assetId)}
+                  onDragAt={(e) => {
+                    setGhost(e ? { media: files[item.assetId]!, x: e.clientX, y: e.clientY } : null)
+                    setDropping(e && dropTargetAt(e) === "canvas" ? "canvas" : null)
+                  }}
+                  onDrop={(e) => {
+                    if (stage && dropTargetAt(e) === "canvas") placeOnCanvas(files[item.assetId]!, stage.worldAt(e.clientX, e.clientY))
+                  }}
+                />
               )}
             </For>
             <li>
@@ -653,7 +725,7 @@ const Composer = (props: {
               <For each={selectedChannels().filter((c) => c.network === "x")}>
                 {(c) => (
                   <span class="tabular-nums text-muted-foreground" data-testid="x-cost" title="X API credits this post spends">
-                    about {xCostCents(draft.overrides[c.id] ?? draft.body, draft.media.filter((m) => m.alt.trim()).length)}¢
+                    about {xCostCents(copyOf(draft, c.id), draft.media.filter((m) => m.alt.trim()).length)}¢
                   </span>
                 )}
               </For>

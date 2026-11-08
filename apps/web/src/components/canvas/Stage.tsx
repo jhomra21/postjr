@@ -7,6 +7,12 @@ import { Button } from "../../ui/button.tsx"
 /** Dots every this many world pixels. */
 const GRID = 24
 
+/** What the page can ask of a mounted stage. */
+export interface StageHandle {
+  /** The world point under a client position. */
+  readonly worldAt: (clientX: number, clientY: number) => { x: number; y: number }
+}
+
 /**
  * The pannable, zoomable surface: a clipping viewport, one world layer
  * carrying every item under a single transform, and a zoom control. Items
@@ -20,6 +26,9 @@ export const Stage = (props: {
   readonly onFiles: (files: ReadonlyArray<File>, at: { x: number; y: number }) => void
   /** The height the docked composer covers at the bottom, left out when fitting. */
   readonly covered?: () => number
+  /** Something dragged from the composer is over the stage, which highlights like a file drag. */
+  readonly over?: boolean
+  readonly ref?: (stage: StageHandle) => void
   /** The items, drawn in world space with the camera they can read the scale from. */
   readonly children: (camera: () => Camera) => JSX.Element
 }) => {
@@ -27,6 +36,7 @@ export const Stage = (props: {
   let world!: HTMLDivElement
   const [camera, setCamera] = createSignal<Camera>({ x: 0, y: 0, z: 1 })
   const [dragging, setDragging] = createSignal(false)
+  const highlighted = () => dragging() || props.over === true
 
   const visible = () => {
     const r = viewport.getBoundingClientRect()
@@ -50,6 +60,7 @@ export const Stage = (props: {
   // Runs once the viewport is in the document and has a size.
   createEffect(() => undefined, () => {
     fitAll()
+    props.ref?.({ worldAt })
     onCleanup(attachCanvasGestures(viewport, { get: camera, set: setCamera, isBackground, onFit: fitAll }))
     // Pasted files land mid-stage unless something editable (the composer's text boxes) has the paste.
     const onPaste = (e: ClipboardEvent) => {
@@ -70,7 +81,7 @@ export const Stage = (props: {
       ref={(el) => (viewport = el)}
       class={[
         "absolute inset-0 touch-none overflow-hidden select-none [background-image:radial-gradient(circle,var(--color-control)_1px,transparent_1.2px)]",
-        dragging() ? "ring-2 ring-ring/40 ring-inset" : "",
+        highlighted() ? "ring-2 ring-ring/40 ring-inset" : "",
       ]}
       style={{
         "background-size": `${GRID * camera().z}px ${GRID * camera().z}px`,
@@ -79,6 +90,7 @@ export const Stage = (props: {
       role="region"
       aria-label="Canvas"
       data-testid="stage"
+      data-drop="canvas"
       data-zoom={camera().z}
       onDragOver={(e) => hasFiles(e) && e.preventDefault()}
       onDragEnter={(e) => hasFiles(e) && setDragging(true)}
