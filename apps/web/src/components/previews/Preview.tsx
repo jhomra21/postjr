@@ -70,7 +70,7 @@ export const Preview = (props: {
   )
   const body = (
     <textarea
-      class="block w-full max-h-20 resize-none bg-transparent px-3 py-2 text-sm leading-snug outline-none [field-sizing:content] placeholder:text-faint"
+      class="block w-full resize-none bg-transparent px-3 py-2 text-sm leading-snug outline-none [field-sizing:content] placeholder:text-faint"
       aria-label={`Text for ${channelName(props.channel)}`}
       placeholder="Nothing yet"
       value={text()}

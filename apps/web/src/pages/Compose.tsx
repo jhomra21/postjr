@@ -621,7 +621,8 @@ const Composer = (props: {
           }}
         >
           <Show when={selectedChannels().length > 0}>
-            <div role="tablist" aria-label="Copy" class="flex flex-wrap gap-1.5 px-3 pt-3">
+            {/* Tabs pad 10px inside, so 6px here puts their labels on the text's 16px inset. */}
+            <div role="tablist" aria-label="Copy" class="flex flex-wrap gap-1.5 px-1.5 pt-3">
               <button class={tabClass(copyId() === undefined)} type="button" role="tab" aria-selected={copyId() === undefined ? "true" : "false"} onClick={() => setTab("all")}>
                 All accounts
               </button>
@@ -740,7 +741,8 @@ const Composer = (props: {
             )}
           </Show>
 
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-rule px-3 py-2.5">
+          {/* 7px left puts the icon button's glyph (9px in) on the text's 16px inset. */}
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-rule py-2.5 pr-3 pl-[7px]">
             <Tooltip>
               <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} type="button" aria-label="Attach media" disabled={full()} onClick={() => fileInput.click()}>
                 <Icon name="paperclip" />
