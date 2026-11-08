@@ -13,3 +13,31 @@ export const useNarrow = () => {
   onCleanup(() => query.removeEventListener("change", onChange))
   return narrow
 }
+
+/**
+ * Pixels the on-screen keyboard covers at the bottom of the page: what the
+ * layout viewport has beyond the visual one. 0 with no keyboard or no
+ * `visualViewport`. Driven by the visual viewport's own events.
+ */
+export const useKeyboardInset = () => {
+  const viewport = window.visualViewport
+  const [inset, setInset] = createSignal(0)
+  if (!viewport) return inset
+  const update = () => setInset(Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)))
+  viewport.addEventListener("resize", update)
+  viewport.addEventListener("scroll", update)
+  onCleanup(() => {
+    viewport.removeEventListener("resize", update)
+    viewport.removeEventListener("scroll", update)
+  })
+  return inset
+}
+
+/** Scrolls the focused text field above the keyboard when it sits behind it. */
+export const revealFocusedField = () => {
+  const viewport = window.visualViewport
+  const field = document.activeElement
+  if (!viewport || !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return
+  const hidden = field.getBoundingClientRect().bottom - (viewport.offsetTop + viewport.height)
+  if (hidden > 0) window.scrollBy(0, hidden + 12)
+}

@@ -2,6 +2,7 @@ import type { Channel } from "@j-post/domain/api"
 import { createSignal, For, Show } from "solid-js"
 import { copyOf, type Draft, issuesOf, rulesOf } from "../../compose/draft.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
+import { Icon } from "../Icons.tsx"
 import { AccountMark } from "../Marks.tsx"
 import { Carousel, InstagramFrame, MediaGrid, TikTokFrame } from "./PreviewMedia.tsx"
 
@@ -24,11 +25,13 @@ const Avatar = (props: { readonly channel: Channel }) => {
  * network's counter and problems from the same rules the composer uses. The
  * text is editable in place: the first keystroke makes the copy the
  * account's own, "Reset" returns it to the shared text. Plain text only, no
- * link cards.
+ * link cards. On a phone it folds to one line, the handle and the counter,
+ * and opens to the whole post on a tap.
  */
 export const Preview = (props: {
   readonly channel: Channel
   readonly draft: Draft
+  readonly collapsible?: boolean
   /** The account's own text, or null to post the shared text again. */
   readonly onText: (text: string | null) => void
   readonly onKeyDown: (e: KeyboardEvent) => void
@@ -46,6 +49,25 @@ export const Preview = (props: {
     return props.channel.network === "mastodon" && props.channel.instanceDomain ? `${at}@${props.channel.instanceDomain}` : at
   }
   const network = () => props.channel.network
+  const [open, setOpen] = createSignal(false)
+  const folded = () => props.collapsible === true && !open()
+  const named = () => NAMED.has(network()) && !props.collapsible
+  const counter = (
+    <span class={`tabular-nums ${left() < 0 ? "font-semibold text-destructive" : ""}`} data-testid="preview-counter" data-network={network()}>
+      {left() < 0 ? `${-left()} over` : `${left()} left`}
+    </span>
+  )
+  const identity = (
+    <>
+      <Avatar channel={props.channel} />
+      <div class="min-w-0 flex-1 leading-tight">
+        <Show when={named()}>
+          <div class="truncate text-[13px] font-semibold">{props.channel.displayName ?? props.channel.handle}</div>
+        </Show>
+        <div class={`truncate ${named() ? "text-xs text-muted-foreground" : "text-[13px] font-semibold"}`}>{handle()}</div>
+      </div>
+    </>
+  )
   const body = (
     <textarea
       class="block w-full max-h-20 resize-none bg-transparent px-3 py-2 text-sm leading-snug outline-none [field-sizing:content] placeholder:text-faint"
@@ -58,20 +80,24 @@ export const Preview = (props: {
   )
   return (
     <article
-      class="flex w-64 shrink-0 flex-col max-h-full overflow-y-auto rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring"
+      class={`flex shrink-0 flex-col rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring ${props.collapsible ? "w-full" : "w-64 max-h-full overflow-y-auto"}`}
       aria-label={`Preview for ${channelName(props.channel)}`}
       data-testid={`preview-${props.channel.id}`}
       data-edited={edited() ? "true" : "false"}
     >
-      <header class="flex items-center gap-2.5 px-3 pt-3">
-        <Avatar channel={props.channel} />
-        <div class="min-w-0 flex-1 leading-tight">
-          <Show when={NAMED.has(network())}>
-            <div class="truncate text-[13px] font-semibold">{props.channel.displayName ?? props.channel.handle}</div>
+      <header class={`flex items-center gap-2.5 px-3 ${folded() ? "py-2.5" : "pt-3"}`}>
+        <Show when={props.collapsible} fallback={identity}>
+          <button class="flex min-w-0 flex-1 items-center gap-2.5 text-left" type="button" aria-expanded={open() ? "true" : "false"} aria-label={`Preview for ${channelName(props.channel)}`} onClick={() => setOpen(!open())}>
+            {identity}
+            <Icon name="chevron" class={open() ? "rotate-180" : ""} />
+          </button>
+          <Show when={folded() && issues().length > 0}>
+            <span class="size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
+            <span class="sr-only">has problems</span>
           </Show>
-          <div class={`truncate ${NAMED.has(network()) ? "text-xs text-muted-foreground" : "text-[13px] font-semibold"}`}>{handle()}</div>
-        </div>
-        <Show when={edited()}>
+          <span class="text-[11px] text-muted-foreground">{counter}</span>
+        </Show>
+        <Show when={edited() && !folded()}>
           <span class="inline-flex items-center gap-1.5 text-[11px] text-ochre-ink">
             Edited
             <button class="rounded-full bg-ochre-soft px-2 py-0.5 font-medium hover:bg-ochre/20" type="button" aria-label={`Reset ${props.channel.handle} to the shared text`} onClick={() => props.onText(null)}>
@@ -80,26 +106,26 @@ export const Preview = (props: {
           </span>
         </Show>
       </header>
-      <Show when={network() === "instagram"}>
-        <div class="mt-2"><InstagramFrame media={media()} /></div>
-        <div class="px-3 pt-2 text-[13px] font-semibold">{props.channel.handle}</div>
+      <Show when={!folded()}>
+        <Show when={network() === "instagram"}>
+          <div class="mt-2"><InstagramFrame media={media()} /></div>
+          <div class="px-3 pt-2 text-[13px] font-semibold">{props.channel.handle}</div>
+        </Show>
+        <Show when={network() === "tiktok"}><TikTokFrame media={media()} /></Show>
+        {body}
+        <Show when={network() === "threads"}><Carousel media={media()} /></Show>
+        <Show when={!["instagram", "tiktok", "threads"].includes(network())}><MediaGrid media={media()} /></Show>
+        <Show when={issues().length > 0}>
+          <div class="space-y-0.5 px-3 pb-2 text-xs text-destructive">
+            <For each={issues()}>{(issue) => <p>{issue}</p>}</For>
+          </div>
+        </Show>
+        <footer class="mt-auto flex items-center gap-1.5 border-t border-rule px-3 py-1.5 text-[11px] text-muted-foreground">
+          <AccountMark network={network()} size={14} />
+          {NETWORK_LABELS[network()]}
+          <Show when={!props.collapsible}><span class="ml-auto">{counter}</span></Show>
+        </footer>
       </Show>
-      <Show when={network() === "tiktok"}><TikTokFrame media={media()} /></Show>
-      {body}
-      <Show when={network() === "threads"}><Carousel media={media()} /></Show>
-      <Show when={!["instagram", "tiktok", "threads"].includes(network())}><MediaGrid media={media()} /></Show>
-      <Show when={issues().length > 0}>
-        <div class="space-y-0.5 px-3 pb-2 text-xs text-destructive">
-          <For each={issues()}>{(issue) => <p>{issue}</p>}</For>
-        </div>
-      </Show>
-      <footer class="mt-auto flex items-center gap-1.5 border-t border-rule px-3 py-1.5 text-[11px] text-muted-foreground">
-        <AccountMark network={network()} size={14} />
-        {NETWORK_LABELS[network()]}
-        <span class={`ml-auto tabular-nums ${left() < 0 ? "font-semibold text-destructive" : ""}`} data-testid="preview-counter" data-network={network()}>
-          {left() < 0 ? `${-left()} over` : `${left()} left`}
-        </span>
-      </footer>
     </article>
   )
 }

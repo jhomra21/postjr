@@ -8,7 +8,9 @@ import { ulid } from "ulid"
 import { api, ApiError, getChannels, getGroups, getMedia, getPost, NetworkError } from "../api.ts"
 import { attachItemDrag, dropTargetAt } from "../canvas/gestures.ts"
 import { AccountPicker } from "../components/AccountPicker.tsx"
+import { boundsOf } from "../canvas/camera.ts"
 import { CanvasMedia } from "../components/canvas/CanvasMedia.tsx"
+import { MediaStrip } from "../components/canvas/MediaStrip.tsx"
 import { Stage, type StageHandle } from "../components/canvas/Stage.tsx"
 import { DeleteEverywhere, DeletePost, isDraft } from "../components/DeletePost.tsx"
 import { Icon } from "../components/Icons.tsx"
@@ -26,6 +28,7 @@ import { Button, buttonVariants } from "../ui/button.tsx"
 import { Textarea } from "../ui/textarea.tsx"
 import { toast } from "../ui/toast.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip.tsx"
+import { revealFocusedField, useKeyboardInset, useNarrow } from "../viewport.ts"
 
 /** The long side of a freshly dropped canvas item, in world pixels. */
 const DROP_SIDE = 320
@@ -184,6 +187,12 @@ const Composer = (props: {
   let fileInput!: HTMLInputElement
   let stage: StageHandle | undefined
   let previewsRow: HTMLDivElement | undefined
+  /** Below md the stage and its previews give way to the strip and the folded previews; the composer is the page. */
+  const narrow = useNarrow()
+  const keyboard = useKeyboardInset()
+  createEffect(keyboard, (covered) => {
+    if (covered > 0) revealFocusedField()
+  })
 
   const selectedChannels = () => active().filter((c) => draft.selected.includes(c.id))
   /** The tab's account; a tab whose account was removed falls back to All accounts. */
@@ -489,7 +498,16 @@ const Composer = (props: {
     setDraft((d) => void d.canvas.splice(index, 1))
     saveNow()
   }
+  /** The strip's new files land to the right of everything already on the canvas. */
+  const addToStrip = (dropped: ReadonlyArray<File>) => {
+    const bounds = boundsOf(draft.canvas)
+    void addToCanvas(dropped, { x: (bounds ? bounds.x + bounds.width + 24 : 0) + DROP_SIDE / 2, y: (bounds?.y ?? 0) + DROP_SIDE / 2 })
+  }
   const inPost = (assetId: string) => draft.media.some((m) => m.assetId === assetId)
+  const togglePost = (assetId: string) => {
+    if (!inPost(assetId)) return void addToPost(assetId)
+    setDraft((d) => void d.media.splice(d.media.findIndex((m) => m.assetId === assetId), 1))
+  }
   const setOverride = (channelId: string, text: string | null) =>
     setDraft((d) => {
       if (text === null) delete d.overrides[channelId]
@@ -511,7 +529,7 @@ const Composer = (props: {
   return (
     // From md up the page is the stage with the composer docked over its bottom edge and the previews above it; on a phone the composer alone, in flow.
     <div class="relative md:h-dvh md:overflow-hidden">
-      <div class="hidden md:block">
+      <Show when={!narrow()}>
         <Stage
           ref={(s) => (stage = s)}
           items={draft.canvas}
@@ -543,9 +561,9 @@ const Composer = (props: {
             </For>
           )}
         </Stage>
-      </div>
-      <Show when={selectedChannels().length > 0}>
-        <div class="pointer-events-none absolute inset-x-0 top-0 hidden flex-col items-center justify-end overflow-hidden md:flex" style={{ bottom: `${dockHeight()}px` }}>
+      </Show>
+      <Show when={selectedChannels().length > 0 && !narrow()}>
+        <div class="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center justify-end overflow-hidden" style={{ bottom: `${dockHeight()}px` }}>
           <div ref={(el) => (previewsRow = el)} class="pointer-events-auto flex min-h-0 max-h-[40dvh] max-w-full items-end gap-3 overflow-x-auto px-7 pt-3 pb-2" data-testid="previews">
             <For each={selectedChannels()}>{(c) => <Preview channel={c} draft={draft} onText={(text) => setOverride(c.id, text)} onKeyDown={shortcut} />}</For>
           </div>
@@ -561,9 +579,23 @@ const Composer = (props: {
         )}
       </Show>
       {/* The dock spans the width for its scroll; beside the column the stage still takes the pointer. */}
-      <div ref={(el) => (dock = el)} class="px-5 pt-5 pb-7 md:pointer-events-none md:absolute md:inset-x-0 md:bottom-0 md:max-h-[78dvh] md:overflow-y-auto md:px-7 md:pb-5" data-composer>
+      <div
+        ref={(el) => (dock = el)}
+        class="px-5 pt-5 pb-7 md:pointer-events-none md:absolute md:inset-x-0 md:bottom-0 md:max-h-[78dvh] md:overflow-y-auto md:px-7 md:pb-5"
+        style={{ "padding-bottom": narrow() && keyboard() > 0 ? `calc(1.75rem + ${keyboard()}px)` : undefined }}
+        data-composer
+      >
       <div class="mx-auto max-w-[760px] space-y-3 md:pointer-events-auto">
         <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} />
+
+        <Show when={narrow()}>
+          <Show when={selectedChannels().length > 0}>
+            <div class="space-y-2" data-testid="previews">
+              <For each={selectedChannels()}>{(c) => <Preview collapsible channel={c} draft={draft} onText={(text) => setOverride(c.id, text)} onKeyDown={shortcut} />}</For>
+            </div>
+          </Show>
+          <MediaStrip items={draft.canvas} files={files} inPost={inPost} onToggle={togglePost} onRemove={removeItem} onFiles={addToStrip} />
+        </Show>
 
         <div
           class={[

@@ -13,10 +13,10 @@
  * - an edited preview shows no mark, or Reset leaves the account's own text behind
  * - the composer's account tab and the preview disagree on the text the account posts
  * - the saved post carries variants for accounts on the shared text, or lacks the edited one
- * - previews show on a phone, where the plain composer is kept
+ * (A phone shows them as folded cards; canvas-phone.spec.ts covers that.)
  */
 import { readFileSync } from "node:fs"
-import { addAccounts, connectFake, expect, ownerState, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { addAccounts, connectFake, expect, test, unique, type APIRequestContext, type Page } from "../support.ts"
 
 const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
 
@@ -151,16 +151,4 @@ test("each network frames the post its own way, from the same rules", async ({ p
   await expect(picture("instagram")).toHaveCount(1)
   await expect(picture("threads")).toHaveCount(1)
   await page.screenshot({ path: test.info().outputPath("previews-networks.png") })
-})
-
-test("a phone keeps the plain composer, without previews", async ({ browser, baseURL, request }) => {
-  const handle = unique("prev-phone")
-  await connectFake(request, handle)
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 } })
-  const page = await context.newPage()
-  await page.goto("/compose")
-  await addAccounts(page, handle)
-  await expect(page.getByRole("tab")).toHaveCount(2)
-  await expect(previews(page)).toHaveCount(0)
-  await context.close()
 })

@@ -1,0 +1,209 @@
+/**
+ * The compose page on a phone (390x844): no stage, a snap-scrolling strip of
+ * the draft's canvas media above the composer, the previews as folded cards,
+ * and a composer that stays reachable with the on-screen keyboard open.
+ *
+ * Failure modes guarded against:
+ * - the stage or the desktop previews row still render under 768px, or the strip and folded cards render from 768px up
+ * - the strip does not snap, lists items in the order they were saved instead of left to right by position, or scrolls the page sideways
+ * - a tap on a strip item does not add it to the post, or a second tap does not take it out, or the tick does not follow
+ * - "Add" puts nothing on the canvas, saves nothing, or puts the new item on top of the others
+ * - a preview card opens by default, shows its text while folded, or loses its counter or its problems marker
+ * - editing an open card changes the shared text or another account's copy, or does not save as that account's variant
+ * - with the keyboard open the focused text box or the Publish button sits behind it
+ * - changing the window width across 768px loses what was typed
+ */
+import { readFileSync } from "node:fs"
+import { addAccounts, connectFake, expect, ownerState, test, unique, type APIRequestContext, type Browser } from "../support.ts"
+
+const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url))
+const JPG = fixture("square.jpg")
+const TALL = fixture("tall.jpg")
+const PNG = fixture("landscape.png")
+
+const upload = async (request: APIRequestContext, data: Buffer, mime: string) => {
+  const response = await request.post("/v1/media", { data, headers: { "content-type": mime } })
+  expect(response.ok(), await response.text()).toBe(true)
+  return ((await response.json()) as { id: string }).id
+}
+
+const stored = async (request: APIRequestContext, id: string) =>
+  (await (await request.get(`/v1/posts/${id}`)).json()) as { media: Array<{ assetId: string }>; canvas: Array<{ assetId: string; x: number }>; variants: Array<{ channelId: string; body: string | null }> }
+
+/** A phone with touch, and a stand-in for the visual viewport the keyboard shrinks (headless Chromium has no keyboard). */
+const phone = async (browser: Browser, baseURL: string | undefined) => {
+  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 844 }, hasTouch: true })
+  await context.addInitScript(() => {
+    const viewport = Object.assign(new EventTarget(), { width: innerWidth, height: innerHeight, offsetTop: 0, offsetLeft: 0, scale: 1 })
+    Object.defineProperty(window, "visualViewport", { value: viewport, configurable: true })
+  })
+  return { context, page: await context.newPage() }
+}
+
+/** The post with three canvas items saved right to left, so the strip has to reorder them. */
+const seeded = async (request: APIRequestContext) => {
+  const [a, b, c] = [await upload(request, JPG, "image/jpeg"), await upload(request, TALL, "image/jpeg"), await upload(request, PNG, "image/png")] as [string, string, string]
+  const created = await request.post("/v1/posts", {
+    data: {
+      body: "Seen from the phone",
+      canvas: [
+        { assetId: a, x: 700, y: 0, w: 320, h: 320, z: 0 },
+        { assetId: b, x: 0, y: 0, w: 240, h: 320, z: 1 },
+        { assetId: c, x: 350, y: 0, w: 320, h: 200, z: 2 },
+      ],
+    },
+  })
+  expect(created.ok(), await created.text()).toBe(true)
+  return { id: ((await created.json()) as { id: string }).id, a, b, c }
+}
+
+test("the strip lists the canvas left to right and snaps; a tap puts an item in the post and a second tap takes it out; Add uploads to the canvas", async ({ browser, baseURL, request }) => {
+  const handle = unique("strip")
+  await connectFake(request, handle)
+  const { id, a, b, c } = await seeded(request)
+  const { context, page } = await phone(browser, baseURL)
+  await page.goto(`/posts/${id}`)
+  await addAccounts(page, handle)
+
+  await expect(page.getByTestId("stage")).toHaveCount(0)
+  const strip = page.getByTestId("media-strip")
+  const items = strip.getByTestId("strip-item")
+  await expect(items).toHaveCount(3)
+  await expect(items.evaluateAll((els) => els.map((el) => el.getAttribute("data-asset")))).resolves.toEqual([b, c, a])
+  await expect(strip.getByRole("list", { name: "Canvas media" })).toHaveCSS("scroll-snap-type", "x mandatory")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+
+  // Tap: the first item joins the post and shows the tick, as on the stage.
+  const first = strip.getByRole("button", { name: "Image 1 on the canvas", exact: true })
+  await first.tap()
+  await expect(strip.getByRole("button", { name: "Image 1 on the canvas, in the post" })).toBeVisible()
+  await expect(page.getByRole("list", { name: "Media in the post" }).locator("img")).toHaveCount(1)
+  await expect(items.first().getByTitle("In the post")).toHaveCount(1)
+  await page.screenshot({ path: test.info().outputPath("phone-strip.png"), fullPage: true })
+  // Tap again: out of the post, tick gone, still on the canvas.
+  await strip.getByRole("button", { name: "Image 1 on the canvas, in the post" }).tap()
+  await expect(page.getByRole("list", { name: "Media in the post" }).locator("img")).toHaveCount(0)
+  await expect(first).toBeVisible()
+  await expect(items).toHaveCount(3)
+
+  // Add: the file lands on the canvas to the right of the others and the draft saves it.
+  await page.getByTestId("strip-upload").setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: JPG })
+  await expect(items).toHaveCount(4)
+  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  const post = await stored(request, id)
+  expect(post.canvas).toHaveLength(4)
+  expect(Math.max(...post.canvas.map((i) => i.x))).toBeGreaterThan(700)
+  await context.close()
+})
+
+test("previews are folded cards; one opens to edit that account's own copy", async ({ browser, baseURL, request }) => {
+  const [a, b] = [unique("fold-a"), unique("fold-b")]
+  const first = await connectFake(request, a)
+  const second = await connectFake(request, b)
+  const { context, page } = await phone(browser, baseURL)
+  await page.goto("/compose")
+  await addAccounts(page, a, b)
+  await page.getByLabel("Text", { exact: true }).fill("Shared on the phone")
+  const cards = page.getByRole("article", { name: /^Preview for / })
+  await expect(cards).toHaveCount(2)
+  const card = (id: string) => page.getByTestId(`preview-${id}`)
+
+  // Folded: one line with the handle and the counter, no text box.
+  for (const id of [first.id, second.id]) {
+    await expect(card(id).getByRole("button", { name: /^Preview for / })).toHaveAttribute("aria-expanded", "false")
+    await expect(card(id).getByTestId("preview-counter")).toHaveText("481 left")
+    await expect(card(id).getByRole("textbox")).toHaveCount(0)
+  }
+  expect((await card(first.id).boundingBox())!.height).toBeLessThan(64)
+  await expect(card(first.id)).toContainText(`@${a}`)
+
+  // Open: the same copy binding as the desktop previews.
+  await card(second.id).getByRole("button", { name: /^Preview for / }).tap()
+  const text = card(second.id).getByLabel(`Text for ${b} on Test network`)
+  await expect(text).toHaveValue("Shared on the phone")
+  await text.fill("Only for the second account")
+  await expect(card(second.id)).toHaveAttribute("data-edited", "true")
+  await expect(card(first.id)).toHaveAttribute("data-edited", "false")
+  await expect(page.getByLabel("Text", { exact: true })).toHaveValue("Shared on the phone")
+  await expect(card(second.id).getByTestId("preview-counter")).toHaveText("473 left")
+  await page.screenshot({ path: test.info().outputPath("phone-previews-open.png"), fullPage: true })
+
+  // Over the limit: the folded card keeps a marker for the problem it hides.
+  await page.getByLabel("Text", { exact: true }).fill("x".repeat(501))
+  await expect(card(first.id).getByTestId("preview-counter")).toHaveText("1 over")
+  await expect(card(first.id).getByText("has problems")).toBeAttached()
+  await page.getByLabel("Text", { exact: true }).fill("Shared on the phone")
+
+  const saved = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/posts")
+  await page.getByRole("button", { name: "Save draft" }).click()
+  const post = (await (await saved).json()) as { variants: Array<{ channelId: string; body: string | null }> }
+  expect(post.variants).toEqual([{ channelId: second.id, body: "Only for the second account" }])
+  await context.close()
+})
+
+test("with the keyboard open the focused text box and the Publish button stay above it", async ({ browser, baseURL, request }) => {
+  const handle = unique("keys")
+  await connectFake(request, handle)
+  const { context, page } = await phone(browser, baseURL)
+  await page.goto("/compose")
+  await addAccounts(page, handle)
+  const text = page.getByLabel("Text", { exact: true })
+  await text.tap()
+  // Tall enough that the text box starts out behind it.
+  const keyboard = 520
+  /** Pixels between an element's bottom edge and the top of the keyboard; negative when it is behind it. */
+  const fieldRoom = () => page.evaluate(() => {
+    const viewport = window.visualViewport!
+    return viewport.offsetTop + viewport.height - document.querySelector("textarea[aria-label='Text']")!.getBoundingClientRect().bottom
+  })
+  const publishRoom = () => page.evaluate(() => {
+    const viewport = window.visualViewport!
+    const button = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Publish")!
+    return viewport.offsetTop + viewport.height - button.getBoundingClientRect().bottom
+  })
+
+  await page.evaluate((covered) => {
+    const viewport = window.visualViewport as unknown as EventTarget & { height: number }
+    viewport.height = innerHeight - covered
+    viewport.dispatchEvent(new Event("resize"))
+  }, keyboard)
+  // The focused text box scrolled up above the keyboard.
+  await expect.poll(fieldRoom).toBeGreaterThanOrEqual(0)
+  // The page scrolls far enough that the buttons below it land above the keyboard too.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect.poll(publishRoom).toBeGreaterThanOrEqual(0)
+  await page.screenshot({ path: test.info().outputPath("phone-keyboard.png") })
+
+  // Keyboard closed: the extra room goes away.
+  await page.evaluate(() => {
+    const viewport = window.visualViewport as unknown as EventTarget & { height: number }
+    viewport.height = innerHeight
+    viewport.dispatchEvent(new Event("resize"))
+  })
+  await expect(page.locator("[data-composer]")).toHaveCSS("padding-bottom", "28px")
+  await context.close()
+})
+
+test("a desktop window has the stage and unfolded previews; crossing 768px swaps the layout and keeps what was typed", async ({ page, request }) => {
+  const handle = unique("swap")
+  await connectFake(request, handle)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/compose")
+  await addAccounts(page, handle)
+  await page.getByLabel("Text", { exact: true }).fill("Typed on the desktop")
+  await expect(page.getByTestId("stage")).toBeVisible()
+  await expect(page.getByTestId("media-strip")).toHaveCount(0)
+  await expect(page.getByRole("article", { name: /^Preview for / }).getByRole("button", { name: /^Preview for / })).toHaveCount(0)
+  await expect(page.getByRole("article", { name: /^Preview for / }).getByRole("textbox")).toHaveCount(1)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByTestId("stage")).toHaveCount(0)
+  await expect(page.getByTestId("media-strip")).toBeVisible()
+  await expect(page.getByRole("article", { name: /^Preview for / }).getByRole("button", { name: /^Preview for / })).toHaveAttribute("aria-expanded", "false")
+  await expect(page.getByLabel("Text", { exact: true })).toHaveValue("Typed on the desktop")
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.getByTestId("stage")).toBeVisible()
+  await expect(page.getByTestId("media-strip")).toHaveCount(0)
+  await expect(page.getByLabel("Text", { exact: true })).toHaveValue("Typed on the desktop")
+})
