@@ -1,5 +1,6 @@
 import type { Publication } from "@j-post/domain/api"
 import type { Network } from "@j-post/domain/networks"
+import type { BadgeVariant } from "./ui/badge.tsx"
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" })
 const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
@@ -85,15 +86,16 @@ export const STATE_LABELS: Record<Publication["state"], string> = {
   cancelled: "Cancelled",
 }
 
-export const STATE_STYLES: Record<Publication["state"], string> = {
-  scheduled: "bg-sea-soft text-primary ring-primary/30",
-  claimed: "bg-ochre-soft text-ochre-ink ring-ochre/30",
-  publishing: "bg-ochre-soft text-ochre-ink ring-ochre/30",
-  processing: "bg-ochre-soft text-ochre-ink ring-ochre/30",
-  published: "bg-moss-soft text-moss ring-moss/30",
-  failed: "bg-rust-soft text-rust-ink ring-rust-line",
-  unconfirmed: "bg-rust-soft text-rust-ink ring-rust-line",
-  cancelled: "bg-accent text-muted-foreground ring-control",
+/** The Badge tint for a copy's state: sea for what is still to come, ochre for work in flight, moss for done, rust for a failure. */
+export const STATE_BADGES: Record<Publication["state"], BadgeVariant> = {
+  scheduled: "sea",
+  claimed: "ochre",
+  publishing: "ochre",
+  processing: "ochre",
+  published: "moss",
+  failed: "destructive",
+  unconfirmed: "destructive",
+  cancelled: "outline",
 }
 
 /** The state a post reads as from a distance: a failure first, then work in flight, then what is still to come. */

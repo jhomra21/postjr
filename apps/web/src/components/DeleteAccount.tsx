@@ -6,6 +6,9 @@ import { isLive, isMarkable } from "./PublicationItem.tsx"
 import { SignInAgain } from "./SignInAgain.tsx"
 import { authClient } from "../session.ts"
 import { field } from "../form.ts"
+import { Button } from "../ui/button.tsx"
+import { cardClass } from "../ui/card.tsx"
+import { Input } from "../ui/input.tsx"
 
 /**
  * Deletes the account and everything in it. Posts already on the networks stay
@@ -55,7 +58,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
     })
 
   return (
-    <section class="card space-y-4 border-rust-line p-4" aria-labelledby="delete-account-heading">
+    <section class={[cardClass, "space-y-4 border-rust-line p-4"]} aria-labelledby="delete-account-heading">
       <div>
         <h2 class="font-semibold text-rust-ink" id="delete-account-heading">Delete account</h2>
         <p class="text-sm text-muted-foreground">
@@ -68,7 +71,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
             {live().length === 1 ? "1 post you published is" : `${live().length} posts you published are`} still on the networks. Deleting your
             account does not remove them, and afterwards J-Post cannot.
           </p>
-          <button class="btn-secondary" type="button" disabled={busy() !== null} onClick={removeLive}>Delete them from the networks first</button>
+          <Button variant="secondary" type="button" disabled={busy() !== null} onClick={removeLive}>Delete them from the networks first</Button>
         </div>
       </Show>
       <Show when={stranded().length > 0}>
@@ -91,12 +94,12 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
       >
         <label class="text-sm">
           <span class="label">Type DELETE to confirm</span>
-          <input class="input" name="confirm" autocomplete="off" value={confirm()} onInput={(e) => setConfirm(e.currentTarget.value)} disabled={busy() !== null} />
+          <Input name="confirm" autocomplete="off" value={confirm()} onInput={(e) => setConfirm(e.currentTarget.value)} disabled={busy() !== null} />
         </label>
         <Show when={hasPassword()}>
           <label class="text-sm">
             <span class="label">Password</span>
-            <input class="input" name="password" type="password" autocomplete="current-password" required disabled={busy() !== null} />
+            <Input name="password" type="password" autocomplete="current-password" required disabled={busy() !== null} />
           </label>
         </Show>
         <Show when={busy()}>{(label) => <p class="text-sm text-muted-foreground" role="status">{label()}</p>}</Show>
@@ -104,7 +107,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
         <Show when={needsSignIn() && confirm() === "DELETE"}>
           <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={() => remove(null)} />
         </Show>
-        <button class="btn-danger justify-self-start" type="submit" disabled={busy() !== null || deleting() > 0 || confirm() !== "DELETE"}>Delete account</button>
+        <Button variant="destructive" class="justify-self-start" type="submit" disabled={busy() !== null || deleting() > 0 || confirm() !== "DELETE"}>Delete account</Button>
       </form>
     </section>
   )

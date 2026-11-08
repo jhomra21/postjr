@@ -6,6 +6,8 @@ import { dayLabel, excerpt, formatTime, NETWORK_LABELS, startOfDay } from "../fo
 import { authClient } from "../session.ts"
 import { Icon, type IconName } from "./Icons.tsx"
 import { AccountMark, FerryMark } from "./Marks.tsx"
+import { buttonVariants } from "../ui/button.tsx"
+import { Skeleton } from "../ui/skeleton.tsx"
 
 const NAV: ReadonlyArray<readonly [href: string, label: string, icon: IconName]> = [
   ["/calendar", "Calendar", "calendar"],
@@ -139,10 +141,10 @@ export const Sidebar = (props: { onNavigate?: () => void }) => (
       <FerryMark />
       <span class="font-display text-[17px] font-semibold">J-Post</span>
     </div>
-    <Loading fallback={<div class="px-2 pb-3 text-xs text-muted-foreground">&nbsp;</div>}>
+    <Loading fallback={<div class="px-2 pb-3"><Skeleton class="h-3 w-36" /></div>}>
       <Workspace />
     </Loading>
-    <a class="btn-primary mx-1 mb-3.5" href="/compose">
+    <a class={buttonVariants({ class: "mx-1 mb-3.5" })} href="/compose">
       <Icon name="compose" />
       New post
     </a>

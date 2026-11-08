@@ -7,6 +7,9 @@ import { AccountMark, CopyMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId, ResolveUnconfirmed } from "../components/PublicationItem.tsx"
 import { addDays, channelName, dayKey, dayLabel, excerpt, formatDateTime, formatDayMonth, formatTime, formatWeekday, startOfDay } from "../format.ts"
+import { Button, buttonVariants } from "../ui/button.tsx"
+import { Card, cardClass } from "../ui/card.tsx"
+import { Input } from "../ui/input.tsx"
 
 /** A post's copies that go out together: one row of the agenda. */
 interface Row {
@@ -56,7 +59,7 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; onDone: () =>
   }
   return (
     <div class="text-sm">
-      <Show when={open()} fallback={<button class="btn-secondary" type="button" onClick={() => setOpen(true)}>Schedule selected ({props.postIds.length})</button>}>
+      <Show when={open()} fallback={<Button variant="secondary" type="button" onClick={() => setOpen(true)}>Schedule selected ({props.postIds.length})</Button>}>
         <div class="space-y-3 rounded-field border border-border bg-background p-3">
           <fieldset class="space-y-1">
             <legend class="font-medium">Publish to</legend>
@@ -72,11 +75,11 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; onDone: () =>
           </fieldset>
           <label class="block">
             <span class="label">When (leave empty to publish now)</span>
-            <input class="input" type="datetime-local" aria-label="Schedule selected at" value={when()} onInput={(e) => setWhen(e.currentTarget.value)} />
+            <Input type="datetime-local" aria-label="Schedule selected at" value={when()} onInput={(e) => setWhen(e.currentTarget.value)} />
           </label>
           <div class="flex gap-2">
-            <button class="btn-primary" type="button" disabled={busy() || targets().size === 0} onClick={schedule}>{when() ? "Schedule" : "Publish"} {props.postIds.length}</button>
-            <button class="btn-secondary" type="button" disabled={busy()} onClick={() => setOpen(false)}>Close</button>
+            <Button type="button" disabled={busy() || targets().size === 0} onClick={schedule}>{when() ? "Schedule" : "Publish"} {props.postIds.length}</Button>
+            <Button variant="secondary" type="button" disabled={busy()} onClick={() => setOpen(false)}>Close</Button>
           </div>
         </div>
       </Show>
@@ -191,7 +194,7 @@ const Drafts = (props: { drafts: ReadonlyArray<Post> }) => {
     return results.flatMap((r) => (r.status === "refused" ? [r.message ?? "Refused."] : []))
   }
   return (
-    <section class="card p-4" aria-labelledby="drafts-heading">
+    <section class={[cardClass, "p-4"]} aria-labelledby="drafts-heading">
       <h3 class="mb-2 flex items-baseline gap-2 text-sm font-semibold" id="drafts-heading">Drafts <span class="text-xs font-normal text-muted-foreground">{props.drafts.length}</span></h3>
       <Show when={selection.ids().size > 0}>
         <div class="mb-2 flex flex-wrap items-start gap-2">
@@ -265,7 +268,7 @@ export const Agenda = () => {
           <a class="seg-item" href="/calendar/week">Week</a>
           <a class="seg-item" href="/agenda">Agenda</a>
         </nav>
-        <a class="btn-primary" href="/compose"><Icon name="compose" />New post</a>
+        <a class={buttonVariants()} href="/compose"><Icon name="compose" />New post</a>
       </PageHeader>
       <PageBody>
         <Show when={!empty()} fallback={<p class="text-sm text-muted-foreground">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>
@@ -281,7 +284,7 @@ export const Agenda = () => {
                 {(group) => {
                   const day = () => startOfDay(group[0]!.dueAt)
                   return (
-                    <section class="card px-3.5 pt-3" aria-label={dayLabel(day(), now())}>
+                    <section class={[cardClass, "px-3.5 pt-3"]} aria-label={dayLabel(day(), now())}>
                       <h2 class="flex items-baseline gap-2 pb-2 text-[13px] font-semibold">
                         {dayLabel(day(), now())}
                         <Show when={dayLabel(day(), now()) !== `${formatWeekday(day())} ${formatDayMonth(day())}`}>
@@ -295,16 +298,16 @@ export const Agenda = () => {
               </For>
             </div>
             <aside class="space-y-4">
-              <div class="card p-4">
+              <Card class="p-4">
                 <h3 class="mb-2.5 text-sm font-semibold">Next 14 days</h3>
                 <div class="grid grid-cols-3">
                   <div class="flex flex-col"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().length}</span><span class="text-xs text-muted-foreground">posts</span></div>
                   <div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().flatMap((r) => r.copies).length}</span><span class="text-xs text-muted-foreground">copies</span></div>
                   <div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em] text-destructive">{attention().length}</span><span class="text-xs text-muted-foreground">failed</span></div>
                 </div>
-              </div>
+              </Card>
               <Show when={perAccount().length > 0}>
-                <div class="card p-4">
+                <Card class="p-4">
                   <h3 class="mb-2.5 text-sm font-semibold">Copies per account</h3>
                   <For each={perAccount()}>
                     {({ channel, n }, i) => (
@@ -320,7 +323,7 @@ export const Agenda = () => {
                       </div>
                     )}
                   </For>
-                </div>
+                </Card>
               </Show>
               <Drafts drafts={drafts()} />
             </aside>

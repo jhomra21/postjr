@@ -7,6 +7,8 @@ import { AccountMark, CopyMark, NetworkDot } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { addDays, dayLabel, excerpt, formatDayMonth, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
 import { useNarrow } from "../viewport.ts"
+import { Button, buttonVariants } from "../ui/button.tsx"
+import { cardClass } from "../ui/card.tsx"
 
 /** A post's copies that go out together: one block on the calendar. */
 interface Block {
@@ -322,7 +324,7 @@ export const Calendar = () => {
     <div class="space-y-3" data-testid="calendar-list">
       <For each={cells().filter((d) => on(d).length > 0)} fallback={<p class="text-sm text-muted-foreground">Nothing on these days.</p>}>
         {(day) => (
-          <section class="card p-3">
+          <section class={[cardClass, "p-3"]}>
             <h2 class="mb-2 text-sm font-semibold">{dayLabel(day, now())}</h2>
             <div class="space-y-1">
               <For each={on(day)} keyed={byKey}>{(b) => <Event block={b()} />}</For>
@@ -336,15 +338,15 @@ export const Calendar = () => {
   return (
     <div class={["flex flex-col", { "h-screen": !narrow() }]}>
       <PageHeader title={title()} finding={facts()}>
-        <button class="btn-secondary w-[34px] px-0 text-base" type="button" aria-label="Previous" onClick={() => step(-1)}>‹</button>
-        <button class="btn-secondary" type="button" onClick={() => setAnchor(startOfDay(Date.now()))}>Today</button>
-        <button class="btn-secondary w-[34px] px-0 text-base" type="button" aria-label="Next" onClick={() => step(1)}>›</button>
+        <Button variant="secondary" class="w-[34px] px-0 text-base" type="button" aria-label="Previous" onClick={() => step(-1)}>‹</Button>
+        <Button variant="secondary" type="button" onClick={() => setAnchor(startOfDay(Date.now()))}>Today</Button>
+        <Button variant="secondary" class="w-[34px] px-0 text-base" type="button" aria-label="Next" onClick={() => step(1)}>›</Button>
         <nav class="seg" aria-label="View">
           <a class="seg-item" href="/calendar">Month</a>
           <a class="seg-item" href="/calendar/week">Week</a>
           <a class="seg-item" href="/agenda">Agenda</a>
         </nav>
-        <a class="btn-primary" href="/compose"><Icon name="compose" />New post</a>
+        <a class={buttonVariants()} href="/compose"><Icon name="compose" />New post</a>
       </PageHeader>
       <PageBody class="flex min-h-0 flex-1 flex-col gap-3">
         <div class="flex flex-wrap items-center gap-1.5">

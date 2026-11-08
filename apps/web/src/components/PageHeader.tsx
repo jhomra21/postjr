@@ -14,7 +14,7 @@ export const PageHeader = (props: { title: string; finding?: JSX.Element; childr
       </div>
       {props.children && <div class="flex flex-wrap items-center gap-2">{props.children}</div>}
     </header>
-    <div class="wave mx-5 mb-2.5 md:mx-7" aria-hidden="true" />
+    <div class="wave mx-5 mb-2.5 opacity-45 md:mx-7" aria-hidden="true" />
   </>
 )
 

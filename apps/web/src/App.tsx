@@ -8,6 +8,7 @@ import { useLiveEvents } from "./events.ts"
 import { legalPage } from "./pages/Legal.tsx"
 import { resetLink, SignIn } from "./pages/SignIn.tsx"
 import { useSession } from "./session.ts"
+import { Button } from "./ui/button.tsx"
 
 /**
  * Mounted only while signed in, so the events socket opens with a session.
@@ -29,9 +30,9 @@ const SignedIn = (props: { children?: JSX.Element }) => {
       <header class="flex items-center gap-3 px-4 py-3 md:hidden">
         <FerryMark />
         <span class="font-display text-[17px] font-semibold">J-Post</span>
-        <button class="btn-secondary ml-auto h-8 w-8 px-0" type="button" aria-label="Menu" aria-expanded={open() ? "true" : "false"} onClick={() => setOpen((o) => !o)}>
+        <Button variant="secondary" size="icon" class="ml-auto" type="button" aria-label="Menu" aria-expanded={open() ? "true" : "false"} onClick={() => setOpen((o) => !o)}>
           <Icon name={open() ? "close" : "menu"} />
-        </button>
+        </Button>
       </header>
       <div class={`${open() ? "fixed inset-0 z-20 overflow-y-auto bg-background pt-14" : "hidden"} md:sticky md:top-0 md:block md:h-screen md:self-start md:overflow-y-auto`}>
         <Sidebar onNavigate={() => setOpen(false)} />

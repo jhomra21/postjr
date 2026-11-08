@@ -3,6 +3,7 @@ import { api, getPublications } from "../api.ts"
 import { BatchAction, createSelection } from "../components/DeletePost.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId, isLive, PublicationItem } from "../components/PublicationItem.tsx"
+import { inputClass } from "../ui/input.tsx"
 
 const FILTERS = [
   ["published,failed,cancelled", "All"],
@@ -22,7 +23,7 @@ export const History = () => {
   return (
     <>
       <PageHeader title="History" finding={`${items().length} ${items().length === 1 ? "copy" : "copies"}`}>
-        <select class="input w-auto rounded-full" aria-label="Filter" value={filter()} onChange={(e) => setFilter(e.currentTarget.value)}>
+        <select class={[inputClass, "w-auto rounded-full"]} aria-label="Filter" value={filter()} onChange={(e) => setFilter(e.currentTarget.value)}>
           <For each={FILTERS}>{([value, label]) => <option value={value}>{label}</option>}</For>
         </select>
       </PageHeader>

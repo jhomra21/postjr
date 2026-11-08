@@ -1,0 +1,41 @@
+// Button from shadcn/ui (MIT, https://ui.shadcn.com/docs/components/button), ported to Solid 2 with the Ferry sizes: a 34px pill.
+import type { JSX } from "@solidjs/web"
+import { omit } from "solid-js"
+
+const BASE =
+  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-transparent text-sm font-medium whitespace-nowrap transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+
+const VARIANTS = {
+  default: "bg-primary text-primary-foreground hover:bg-primary-hover",
+  secondary: "border-control bg-secondary text-secondary-foreground hover:bg-accent",
+  outline: "border-control bg-transparent hover:bg-accent hover:text-accent-foreground",
+  destructive: "border-rust-line bg-card text-destructive hover:bg-rust-bg",
+  ghost: "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+  link: "text-primary underline underline-offset-2 hover:text-primary-hover",
+}
+
+const SIZES = {
+  default: "h-[34px] px-3.5",
+  sm: "h-7 px-2.5 text-[13px]",
+  lg: "h-10 px-5",
+  icon: "size-[34px]",
+  "icon-sm": "size-7",
+}
+
+export type ButtonVariant = keyof typeof VARIANTS
+export type ButtonSize = keyof typeof SIZES
+
+export interface ButtonStyle {
+  readonly variant?: ButtonVariant
+  readonly size?: ButtonSize
+  readonly class?: JSX.ClassValue
+}
+
+/** The classes of a button, for links and labels that should look like one. */
+export const buttonVariants = (style: ButtonStyle = {}): JSX.ClassValue => [BASE, VARIANTS[style.variant ?? "default"], SIZES[style.size ?? "default"], style.class]
+
+export type ButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> & Omit<ButtonStyle, "class">
+
+export const Button = (props: ButtonProps) => (
+  <button data-slot="button" data-variant={props.variant ?? "default"} data-size={props.size ?? "default"} {...omit(props, "variant", "size", "class")} class={buttonVariants(props)} />
+)

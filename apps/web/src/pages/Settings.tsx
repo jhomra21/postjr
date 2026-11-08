@@ -7,6 +7,9 @@ import { SignInAgain } from "../components/SignInAgain.tsx"
 import { formatDateTime } from "../format.ts"
 import { authClient, takeLinkError } from "../session.ts"
 import { field } from "../form.ts"
+import { Button } from "../ui/button.tsx"
+import { cardClass } from "../ui/card.tsx"
+import { Input } from "../ui/input.tsx"
 
 /** Adding a passkey needs a sign-in from the last 10 minutes; an older session is asked to sign in again first. */
 const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
@@ -43,7 +46,7 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
   }
 
   return (
-    <section class="card space-y-4 p-4" aria-labelledby="passkeys-heading">
+    <section class={[cardClass, "space-y-4 p-4"]} aria-labelledby="passkeys-heading">
       <div>
         <h2 class="font-semibold" id="passkeys-heading">Passkeys</h2>
         <p class="text-sm text-muted-foreground">Sign in with your device's fingerprint, face recognition, or security key.</p>
@@ -53,8 +56,8 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
         const form = event.currentTarget
         if (await add(field(form, "name").trim())) form.reset()
       }}>
-        <input class="input min-w-0 flex-1" name="name" aria-label="Passkey name" placeholder="Passkey name, e.g. laptop" required disabled={busy()} />
-        <button class="btn-primary" type="submit" disabled={busy() || list().isPending}>{busy() ? "Please wait…" : "Add a passkey"}</button>
+        <Input class="min-w-0 flex-1" name="name" aria-label="Passkey name" placeholder="Passkey name, e.g. laptop" required disabled={busy()} />
+        <Button type="submit" disabled={busy() || list().isPending}>{busy() ? "Please wait…" : "Add a passkey"}</Button>
       </form>
       <Show when={pending()}>
         {(name) => <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={async () => void (await add(name()))} />}
@@ -69,8 +72,8 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
               <li class="flex flex-wrap items-center gap-3 py-2">
                 <span class="min-w-0 break-words font-medium">{key.name || "Passkey"}</span>
                 <Show when={key.createdAt}><span class="text-muted-foreground">Created {formatDateTime(new Date(key.createdAt!).getTime())}</span></Show>
-                <button class="btn-danger ml-auto" type="button" disabled={busy()} aria-label={`Delete passkey ${key.name || "Passkey"}`}
-                  onClick={() => change(() => authClient.passkey.deletePasskey({ id: key.id }))}>Delete</button>
+                <Button variant="destructive" class="ml-auto" type="button" disabled={busy()} aria-label={`Delete passkey ${key.name || "Passkey"}`}
+                  onClick={() => change(() => authClient.passkey.deletePasskey({ id: key.id }))}>Delete</Button>
               </li>
             )}
           </For>
@@ -97,7 +100,7 @@ const VerifyEmail = (props: { email: string }) => {
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-muted-foreground">This address is not verified.</span>
       <Show when={state() === "sent"} fallback={
-        <button class="btn-secondary" type="button" disabled={state() === "sending"} onClick={send}>Send a verification link</button>
+        <Button variant="secondary" type="button" disabled={state() === "sending"} onClick={send}>Send a verification link</Button>
       }>
         <span role="status">Sent. Open the link in this browser within the hour.</span>
       </Show>
@@ -135,25 +138,25 @@ const PasswordChange = (props: { email: string }) => {
   }
 
   return (
-    <section class="card space-y-4 p-4" aria-labelledby="password-heading">
+    <section class={[cardClass, "space-y-4 p-4"]} aria-labelledby="password-heading">
       <h2 class="font-semibold" id="password-heading">Password</h2>
       <form class="grid gap-3 sm:max-w-sm" onSubmit={submit}>
         <label class="text-sm">
           <span class="label">Current password</span>
-          <input class="input" name="current-password" type="password" autocomplete="current-password" required disabled={busy()} />
+          <Input name="current-password" type="password" autocomplete="current-password" required disabled={busy()} />
         </label>
         <label class="text-sm">
           <span class="label">New password</span>
-          <input class="input" name="new-password" type="password" minlength="8" autocomplete="new-password" required disabled={busy()} />
+          <Input name="new-password" type="password" minlength="8" autocomplete="new-password" required disabled={busy()} />
         </label>
         <label class="text-sm">
           <span class="label">Repeat new password</span>
-          <input class="input" name="repeat-password" type="password" minlength="8" autocomplete="new-password" required disabled={busy()} />
+          <Input name="repeat-password" type="password" minlength="8" autocomplete="new-password" required disabled={busy()} />
         </label>
         <Show when={result()}>
           {(r) => <p class={`text-sm ${r().ok ? "text-moss" : "text-destructive"}`} role={r().ok ? "status" : "alert"}>{r().message}</p>}
         </Show>
-        <button class="btn-primary justify-self-start" type="submit" disabled={busy()}>{busy() ? "Please wait…" : "Change password"}</button>
+        <Button class="justify-self-start" type="submit" disabled={busy()}>{busy() ? "Please wait…" : "Change password"}</Button>
       </form>
     </section>
   )
@@ -174,7 +177,7 @@ export const Settings = () => {
     <>
       <PageHeader title="Settings" finding={me().email} />
       <PageBody class="max-w-3xl space-y-6">
-      <section class="card space-y-2 p-4 text-sm">
+      <section class={[cardClass, "space-y-2 p-4 text-sm"]}>
         <h2 class="font-semibold">Account</h2>
         <p>{me().name} · {me().email}</p>
         <Show when={!me().emailVerified && health().mail}>
@@ -189,7 +192,7 @@ export const Settings = () => {
 
       <Passkeys email={me().email} providers={providers()} />
 
-      <section class="card space-y-4 p-4">
+      <section class={[cardClass, "space-y-4 p-4"]}>
         <div>
           <h2 class="font-semibold">API keys</h2>
           <p class="text-sm text-muted-foreground">
@@ -211,8 +214,8 @@ export const Settings = () => {
             }
           }}
         >
-          <input class="input" name="name" placeholder="Key name, e.g. laptop agent" aria-label="Key name" required />
-          <button class="btn-primary shrink-0" type="submit">Create key</button>
+          <Input name="name" placeholder="Key name, e.g. laptop agent" aria-label="Key name" required />
+          <Button class="shrink-0" type="submit">Create key</Button>
         </form>
         <Show when={created()}>
           {(key) => (
@@ -230,7 +233,7 @@ export const Settings = () => {
                 <span class="font-medium">{k.name}</span>
                 <code class="text-muted-foreground">{k.prefix}…</code>
                 <span class="text-muted-foreground">{k.lastUsedAt ? `used ${formatDateTime(k.lastUsedAt)}` : "never used"}</span>
-                <button class="btn-danger ml-auto" type="button" onClick={() => void api.revokeKey(k.id)}>Revoke</button>
+                <Button variant="destructive" class="ml-auto" type="button" onClick={() => void api.revokeKey(k.id)}>Revoke</Button>
               </li>
             )}
           </For>

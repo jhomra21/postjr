@@ -2,8 +2,12 @@ import type { Publication } from "@j-post/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage } from "@j-post/domain/networks"
 import { createSignal, Show } from "solid-js"
 import { api } from "../api.ts"
-import { channelName, excerpt, formatDateTime, NETWORK_LABELS, STATE_LABELS, STATE_STYLES } from "../format.ts"
+import { channelName, excerpt, formatDateTime, NETWORK_LABELS, STATE_BADGES, STATE_LABELS } from "../format.ts"
 import { AccountMark } from "./Marks.tsx"
+import { Badge } from "../ui/badge.tsx"
+import { Button } from "../ui/button.tsx"
+import { cardClass } from "../ui/card.tsx"
+import { Input } from "../ui/input.tsx"
 
 /**
  * List key for publications. Refetches return new objects, and keying on them
@@ -63,12 +67,12 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
           run({ url: url() })
         }}
       >
-        <input class="input" type="url" placeholder="Paste the live post URL" value={url()} onInput={(e) => setUrl(e.currentTarget.value)} required />
-        <button class="btn-secondary shrink-0" type="submit" disabled={busy()}>It was published</button>
+        <Input type="url" placeholder="Paste the live post URL" value={url()} onInput={(e) => setUrl(e.currentTarget.value)} required />
+        <Button variant="secondary" class="shrink-0" type="submit" disabled={busy()}>It was published</Button>
       </form>
       <div class="flex gap-2">
-        <button class="btn-secondary" type="button" disabled={busy()} onClick={() => run({ retry: true })}>Publish again</button>
-        <button class="btn-danger" type="button" disabled={busy()} onClick={() => run({ cancel: true })}>Cancel</button>
+        <Button variant="secondary" type="button" disabled={busy()} onClick={() => run({ retry: true })}>Publish again</Button>
+        <Button variant="destructive" type="button" disabled={busy()} onClick={() => run({ cancel: true })}>Cancel</Button>
       </div>
       <Show when={error()}>{(message) => <p class="text-destructive" role="alert">{message()}</p>}</Show>
     </div>
@@ -92,13 +96,13 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
   }
 
   return (
-    <li class="card p-4" data-testid="publication" data-state={p().state} data-handle={p().handle}>
+    <li class={[cardClass, "p-4"]} data-testid="publication" data-state={p().state} data-handle={p().handle}>
       <div class="flex flex-wrap items-center gap-2 text-sm">
         <Show when={props.selection && isLive(p())}>
           <input type="checkbox" aria-label={`Select publication: ${excerpt(p().text)} (${channelName(p())})`}
             checked={props.selection!.selected} onChange={() => props.selection!.toggle()} />
         </Show>
-        <span class={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${STATE_STYLES[p().state]}`}>{STATE_LABELS[p().state]}</span>
+        <Badge variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>
         <AccountMark network={p().network} size={18} />
         <span class="font-medium">{p().handle}</span>
         <span class="text-muted-foreground">{NETWORK_LABELS[p().network]}</span>
@@ -125,8 +129,8 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
       <Show when={deletable() && confirming()}>
         <div class="mt-3 flex flex-wrap items-center gap-2 rounded-field bg-rust-soft p-3 text-sm text-rust-ink">
           <span>Delete this post from {channelName(p())}? This cannot be undone.</span>
-          <button class="btn-danger" type="button" onClick={() => (setConfirming(false), run(() => api.deletePublication(p().id)))}>Delete</button>
-          <button class="btn-secondary" type="button" onClick={() => setConfirming(false)}>Keep</button>
+          <Button variant="destructive" type="button" onClick={() => (setConfirming(false), run(() => api.deletePublication(p().id)))}>Delete</Button>
+          <Button variant="secondary" type="button" onClick={() => setConfirming(false)}>Keep</Button>
         </div>
       </Show>
       <Show when={p().errorMessage}>{(message) => <p class="mt-2 text-sm text-destructive">{message()}</p>}</Show>

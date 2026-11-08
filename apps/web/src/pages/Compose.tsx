@@ -13,6 +13,11 @@ import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx"
 import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel, tiktokSettings } from "../components/TikTokSettings.tsx"
 import { channelName, NETWORK_LABELS, toLocalInput } from "../format.ts"
+import { Button, buttonVariants } from "../ui/button.tsx"
+import { Card, cardClass } from "../ui/card.tsx"
+import { Input } from "../ui/input.tsx"
+import { Textarea } from "../ui/textarea.tsx"
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip.tsx"
 
 type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean }
 
@@ -61,7 +66,7 @@ const ChannelCard = (props: {
   const length = () => rules().length(text())
   const issues = () => [...issuesOf(props.channel, props.draft), ...props.problems]
   return (
-    <div class="card p-4" data-testid={`variant-${props.channel.id}`}>
+    <Card class="p-4" data-testid={`variant-${props.channel.id}`}>
       <div class="mb-2 flex items-center gap-2 text-sm">
         <AccountMark network={props.channel.network} size={18} />
         <span class="font-medium">{props.channel.handle}</span>
@@ -80,14 +85,14 @@ const ChannelCard = (props: {
         fallback={
           <div class="flex items-start justify-between gap-3">
             <p class="whitespace-pre-wrap text-sm text-foreground">{text() || <span class="text-faint">Nothing yet</span>}</p>
-            <button class="btn-secondary shrink-0" type="button" onClick={() => props.onOverride(props.draft.body)}>
+            <Button variant="secondary" class="shrink-0" type="button" onClick={() => props.onOverride(props.draft.body)}>
               Customize
-            </button>
+            </Button>
           </div>
         }
       >
-        <textarea
-          class="input min-h-24"
+        <Textarea
+          class="min-h-24"
           aria-label={`Text for ${channelName(props.channel)}`}
           value={override()}
           onInput={(e) => props.onOverride(e.currentTarget.value)}
@@ -109,7 +114,7 @@ const ChannelCard = (props: {
           <For each={issues()}>{(issue) => <li>{issue}</li>}</For>
         </ul>
       </Show>
-    </div>
+    </Card>
   )
 }
 
@@ -286,9 +291,9 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
       <section class="space-y-4">
         <div>
           <label class="label" for="body">Text</label>
-          <textarea
+          <Textarea
             id="body"
-            class="input min-h-40 text-base"
+            class="min-h-40 text-base"
             placeholder="What do you want to share?"
             value={draft.body}
             onInput={(e) => setDraft((d) => void (d.body = e.currentTarget.value))}
@@ -301,7 +306,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
         <div>
           <div class="mb-2 flex items-center justify-between">
             <span class="label mb-0">Media</span>
-            <label class={`btn-secondary cursor-pointer ${picked() || draft.media.length >= maxMedia() ? "pointer-events-none opacity-50" : ""}`}>
+            <label class={buttonVariants({ variant: "secondary", class: ["cursor-pointer", { "pointer-events-none opacity-50": picked() !== null || draft.media.length >= maxMedia() }] })}>
               Add media
               <input
                 class="sr-only"
@@ -318,24 +323,33 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
           <ul class="space-y-2">
             <For each={draft.media}>
               {(item, index) => (
-                <li class="card flex gap-3 p-2">
+                <li class={[cardClass, "flex gap-3 p-2"]}>
                   <Show when={item.kind === "video"} fallback={<img src={item.url} alt="" class="h-20 w-20 rounded object-cover" />}>
                     <video src={item.url} controls preload="metadata" class="h-20 w-32 rounded-lg bg-foreground" />
                   </Show>
                   <div class="flex-1">
                     <label class="sr-only" for={`alt-${item.assetId}`}>Alt text</label>
-                    <textarea
+                    <Textarea
                       id={`alt-${item.assetId}`}
-                      class="input min-h-16"
+                      class="min-h-16"
                       placeholder={item.describing ? "Writing a description…" : `Describe the ${item.kind} for people who cannot see it`}
                       value={item.alt}
                       onInput={(e) => setDraft((d) => void (d.media[index()]!.alt = e.currentTarget.value))}
                     />
                   </div>
                   <div class="flex flex-col gap-1">
-                    <button class="btn-secondary px-2" type="button" aria-label="Move earlier" disabled={index() === 0} onClick={() => move(index(), -1)}>↑</button>
-                    <button class="btn-secondary px-2" type="button" aria-label="Move later" disabled={index() === draft.media.length - 1} onClick={() => move(index(), 1)}>↓</button>
-                    <button class="btn-danger px-2" type="button" aria-label={`Remove ${item.kind}`} onClick={() => setDraft((d) => void d.media.splice(index(), 1))}>✕</button>
+                    <Tooltip>
+                      <TooltipTrigger class={buttonVariants({ variant: "secondary", size: "icon" })} type="button" aria-label="Move earlier" disabled={index() === 0} onClick={() => move(index(), -1)}>↑</TooltipTrigger>
+                      <TooltipContent>Move earlier</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger class={buttonVariants({ variant: "secondary", size: "icon" })} type="button" aria-label="Move later" disabled={index() === draft.media.length - 1} onClick={() => move(index(), 1)}>↓</TooltipTrigger>
+                      <TooltipContent>Move later</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger class={buttonVariants({ variant: "destructive", size: "icon" })} type="button" aria-label={`Remove ${item.kind}`} onClick={() => setDraft((d) => void d.media.splice(index(), 1))}>✕</TooltipTrigger>
+                      <TooltipContent>Remove {item.kind}</TooltipContent>
+                    </Tooltip>
                   </div>
                 </li>
               )}
@@ -366,7 +380,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
       </section>
 
       <aside class="space-y-4">
-        <div class="card p-4">
+        <Card class="p-4">
           <h2 class="mb-3 text-sm font-semibold">Publish to</h2>
           <Show when={active().length > 0} fallback={<p class="text-sm text-muted-foreground">No connected accounts. <a class="link" href="/accounts">Connect one</a>.</p>}>
             <Show when={targets().length > 0}>
@@ -399,9 +413,9 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
               </For>
             </ul>
           </Show>
-        </div>
+        </Card>
 
-        <div class="card space-y-3 p-4">
+        <Card class="space-y-3 p-4">
           <h2 class="text-sm font-semibold">When</h2>
           <label class="flex items-center gap-2 text-sm">
             <input type="radio" name="when" checked={draft.when === "now"} onChange={() => setDraft((d) => void (d.when = "now"))} />
@@ -412,15 +426,14 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
             Schedule
           </label>
           <Show when={draft.when === "later"}>
-            <input
-              class="input"
+            <Input
               type="datetime-local"
               aria-label="Publish at"
               value={draft.at}
               onInput={(e) => setDraft((d) => void (d.at = e.currentTarget.value))}
             />
           </Show>
-        </div>
+        </Card>
 
         <Show when={error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
         <Show when={busy()}><p class="text-sm text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
@@ -437,17 +450,12 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
         </Show>
 
         <div class="flex gap-2">
-          <button class="btn-secondary flex-1" type="button" disabled={busy()} onClick={() => void save(false)}>
+          <Button variant="secondary" class="flex-1" type="button" disabled={busy()} onClick={() => void save(false)}>
             Save draft
-          </button>
-          <button
-            class="btn-primary flex-1"
-            type="button"
-            disabled={busy() || blocked() || draft.selected.length === 0}
-            onClick={() => void save(true)}
-          >
+          </Button>
+          <Button class="flex-1" type="button" disabled={busy() || blocked() || draft.selected.length === 0} onClick={() => void save(true)}>
             {draft.when === "now" ? "Publish" : "Schedule"}
-          </button>
+          </Button>
         </div>
         <p class="text-xs text-muted-foreground">Cmd or Ctrl + Enter publishes from the text box.</p>
       </aside>

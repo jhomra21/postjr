@@ -2,6 +2,8 @@ import { derivePasswordKey } from "@j-post/domain/password"
 import { createSignal, For, Show } from "solid-js"
 import { field } from "../form.ts"
 import { authClient } from "../session.ts"
+import { Button } from "../ui/button.tsx"
+import { Input } from "../ui/input.tsx"
 
 type Provider = "github" | "google"
 const PROVIDER_LABELS: Record<Provider, string> = { github: "GitHub", google: "Google" }
@@ -42,18 +44,18 @@ export const SignInAgain = (props: { email: string; providers: ReadonlySet<strin
         }}>
           <label class="min-w-0 flex-1">
             <span class="label">Your password</span>
-            <input class="input" name="password" type="password" autocomplete="current-password" required disabled={busy()} />
+            <Input name="password" type="password" autocomplete="current-password" required disabled={busy()} />
           </label>
-          <button class="btn-primary" type="submit" disabled={busy()}>Confirm</button>
+          <Button type="submit" disabled={busy()}>Confirm</Button>
         </form>
       </Show>
       <div class="flex flex-wrap gap-2">
-        <button class="btn-secondary" type="button" disabled={busy()} onClick={() => confirm(() => authClient.signIn.passkey())}>Confirm with a passkey</button>
+        <Button variant="secondary" type="button" disabled={busy()} onClick={() => confirm(() => authClient.signIn.passkey())}>Confirm with a passkey</Button>
         <For each={social()}>
           {(provider) => (
-            <button class="btn-secondary" type="button" disabled={busy()} onClick={() => authClient.signIn.social({ provider, callbackURL: props.returnTo })}>
+            <Button variant="secondary" type="button" disabled={busy()} onClick={() => authClient.signIn.social({ provider, callbackURL: props.returnTo })}>
               Sign in again with {PROVIDER_LABELS[provider]}
-            </button>
+            </Button>
           )}
         </For>
       </div>

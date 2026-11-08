@@ -1,6 +1,7 @@
 import type { Post } from "@j-post/domain/api"
 import { createMemo, createSignal, Show } from "solid-js"
 import { api } from "../api.ts"
+import { Button } from "../ui/button.tsx"
 
 /** Nothing of the post is on a network or headed there: what DELETE /v1/posts/:id accepts. */
 export const isDraft = (post: Post) =>
@@ -41,11 +42,11 @@ export const BatchAction = (props: { label: string; question: string; run: () =>
   }
   return (
     <div class="text-sm">
-      <Show when={confirming()} fallback={<button class="btn-secondary" type="button" disabled={busy()} onClick={() => setConfirming(true)}>{props.label}</button>}>
+      <Show when={confirming()} fallback={<Button variant="secondary" type="button" disabled={busy()} onClick={() => setConfirming(true)}>{props.label}</Button>}>
         <span class="inline-flex flex-wrap items-center gap-2 rounded-field bg-rust-soft p-2">
           <span>{props.question}</span>
-          <button class="btn-danger" type="button" disabled={busy()} onClick={go}>Delete</button>
-          <button class="btn-secondary" type="button" disabled={busy()} onClick={() => setConfirming(false)}>Keep</button>
+          <Button variant="destructive" type="button" disabled={busy()} onClick={go}>Delete</Button>
+          <Button variant="secondary" type="button" disabled={busy()} onClick={() => setConfirming(false)}>Keep</Button>
         </span>
       </Show>
       <Show when={problems().length > 0}>
@@ -83,8 +84,8 @@ export const DeletePost = (props: { postId: string; onDeleted?: () => void }) =>
       >
         <span class="inline-flex flex-wrap items-center gap-2">
           <span>Delete this post? It cannot be undone.</span>
-          <button class="btn-danger" type="button" disabled={busy()} onClick={remove}>Delete</button>
-          <button class="btn-secondary" type="button" disabled={busy()} onClick={() => setConfirming(false)}>Keep</button>
+          <Button variant="destructive" type="button" disabled={busy()} onClick={remove}>Delete</Button>
+          <Button variant="secondary" type="button" disabled={busy()} onClick={() => setConfirming(false)}>Keep</Button>
         </span>
       </Show>
       <Show when={error()}>{(message) => <p class="mt-1 text-destructive" role="alert">{message()}</p>}</Show>

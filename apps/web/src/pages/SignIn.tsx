@@ -4,6 +4,9 @@ import { getHealth } from "../api.ts"
 import { FerryMark } from "../components/Marks.tsx"
 import { authClient, takeLinkError } from "../session.ts"
 import { field } from "../form.ts"
+import { Button } from "../ui/button.tsx"
+import { cardClass } from "../ui/card.tsx"
+import { Input } from "../ui/input.tsx"
 
 
 /**
@@ -98,17 +101,17 @@ export const SignIn = () => {
         <h1 class="title">J-Post</h1>
       </div>
       <p class="mb-6 text-sm text-muted-foreground">{INTROS[mode()]}</p>
-      <form class="card space-y-4 p-5" onSubmit={submit}>
+      <form class={[cardClass, "space-y-4 p-5"]} onSubmit={submit}>
         <Show when={mode() === "sign-up"}>
           <div>
             <label class="label" for="name">Name</label>
-            <input class="input" id="name" name="name" autocomplete="name" />
+            <Input id="name" name="name" autocomplete="name" />
           </div>
         </Show>
         <Show when={mode() === "reset"} fallback={
           <div>
             <label class="label" for="email">Email</label>
-            <input class="input" id="email" name="email" type="email" autocomplete="email" required />
+            <Input id="email" name="email" type="email" autocomplete="email" required />
           </div>
         }>
           <p class="text-sm">For <span class="font-medium">{reset?.email}</span></p>
@@ -118,8 +121,7 @@ export const SignIn = () => {
         <Show when={mode() !== "forgot"}>
           <div>
             <label class="label" for="password">{mode() === "reset" ? "New password" : "Password"}</label>
-            <input
-              class="input"
+            <Input
               id="password"
               name="password"
               type="password"
@@ -131,22 +133,22 @@ export const SignIn = () => {
         </Show>
         <Show when={error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
         <Show when={notice()}>{(message) => <p class="text-sm text-foreground" role="status">{message()}</p>}</Show>
-        <button class="btn-primary w-full" type="submit" disabled={busy()}>
+        <Button class="w-full" type="submit" disabled={busy()}>
           {busy() ? "Please wait…" : SUBMITS[mode()]}
-        </button>
+        </Button>
         <Show when={mode() === "sign-in" && health().mail}>
           <button class="text-sm text-muted-foreground underline" type="button" disabled={busy()} onClick={() => switchTo("forgot")}>Forgot your password?</button>
         </Show>
         <Show when={mode() === "sign-in"}>
-          <button class="btn-secondary w-full" type="button" disabled={busy()} onClick={signInPasskey}>Sign in with a passkey</button>
+          <Button variant="secondary" class="w-full" type="button" disabled={busy()} onClick={signInPasskey}>Sign in with a passkey</Button>
         </Show>
         <Show when={(mode() === "sign-in" || mode() === "sign-up") && (health().signIn.github || health().signIn.google)}>
           <div class="flex gap-2">
             <Show when={health().signIn.github}>
-              <button class="btn-secondary flex-1" type="button" onClick={() => social("github")}>GitHub</button>
+              <Button variant="secondary" class="flex-1" type="button" onClick={() => social("github")}>GitHub</Button>
             </Show>
             <Show when={health().signIn.google}>
-              <button class="btn-secondary flex-1" type="button" onClick={() => social("google")}>Google</button>
+              <Button variant="secondary" class="flex-1" type="button" onClick={() => social("google")}>Google</Button>
             </Show>
           </div>
         </Show>

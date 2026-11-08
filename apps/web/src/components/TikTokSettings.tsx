@@ -2,6 +2,8 @@ import type { Channel } from "@j-post/domain/api"
 import { TIKTOK_PRIVACY_LABELS, type TikTokPrivacy, tiktokProblems, type TikTokSettings } from "@j-post/domain/networks"
 import { createMemo, For, Loading, Show } from "solid-js"
 import { getTikTokCreator } from "../api.ts"
+import { inputClass } from "../ui/input.tsx"
+import { Separator } from "../ui/separator.tsx"
 
 /**
  * What TikTok's Content Sharing Guidelines ask of the page that posts: the
@@ -69,7 +71,8 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
   const d = () => props.draft
   const branded = () => d().disclose && d().brandedContent
   return (
-    <div class="mt-3 space-y-3 border-t border-border pt-3 text-sm" data-testid="tiktok-settings">
+    <div class="mt-3 space-y-3 text-sm" data-testid="tiktok-settings">
+      <Separator />
       <Loading fallback={<p class="text-muted-foreground">Reading your TikTok settings…</p>}>
         <Show when={creator()} keyed>
           {(r) => {
@@ -80,7 +83,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                 <p>Posting to <span class="font-medium">{c.nickname || c.username}</span> on TikTok.</p>
                 <label class="block">
                   <span class="label">Who can see this video</span>
-                  <select class="input" aria-label="Who can see this video" value={d().privacy} onChange={(e) => props.onChange({ privacy: e.currentTarget.value as TikTokPrivacy })}>
+                  <select class={inputClass} aria-label="Who can see this video" value={d().privacy} onChange={(e) => props.onChange({ privacy: e.currentTarget.value as TikTokPrivacy })}>
                     <option value="" disabled>Choose…</option>
                     <For each={c.privacyOptions}>
                       {(option) => (

@@ -5,6 +5,9 @@ import type { VideoFacts } from "../api.ts"
 import { CROP_PRESETS, cropFor, type CropPreset } from "../media/crop.ts"
 import { prepareImage, probeImage } from "../media/image.ts"
 import { newCheckpoint, prepareVideo, probeVideo, videoFrame, type VideoProbe } from "../media/video.ts"
+import { Button } from "../ui/button.tsx"
+import { Card } from "../ui/card.tsx"
+import { Input, inputClass } from "../ui/input.tsx"
 
 /** A file picked in the composer, with what the editor needs to know about its source. */
 export type Picked =
@@ -146,7 +149,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
   }
 
   return (
-    <div class="card space-y-3 p-3" data-testid="media-editor">
+    <Card class="space-y-3 p-3" data-testid="media-editor">
       <div class="relative mx-auto w-fit max-w-full overflow-hidden rounded bg-foreground">
         <Show
           when={video()}
@@ -178,7 +181,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
           <label class="label" for="media-crop">Crop</label>
           <select
             id="media-crop"
-            class="input"
+            class={inputClass}
             value={preset()}
             disabled={status() !== null || !editable()}
             onChange={(e) => setPreset(e.currentTarget.value as CropPreset)}
@@ -191,7 +194,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
             <label class="label" for="media-frame-rate">Frame rate</label>
             <select
               id="media-frame-rate"
-              class="input"
+              class={inputClass}
               value={frameRate()}
               disabled={status() !== null || !editable()}
               onChange={(e) => setFrameRate(e.currentTarget.value as "original" | "30")}
@@ -202,9 +205,8 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
           </div>
           <div>
             <label class="label" for="media-trim-start">Trim start (seconds)</label>
-            <input
+            <Input
               id="media-trim-start"
-              class="input"
               type="number"
               min="0"
               max={seconds()}
@@ -216,9 +218,8 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
           </div>
           <div>
             <label class="label" for="media-trim-end">Trim end (seconds)</label>
-            <input
+            <Input
               id="media-trim-end"
-              class="input"
               type="number"
               min="0"
               max={seconds()}
@@ -234,25 +235,25 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
       <Show when={trimError() ?? error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
 
       <div class="flex items-center gap-2">
-        <button class="btn-primary" type="button" disabled={status() !== null || trimError() !== null} onClick={() => void use()}>
+        <Button type="button" disabled={status() !== null || trimError() !== null} onClick={() => void use()}>
           {props.picked.kind === "video" ? "Use video" : "Use image"}
-        </button>
+        </Button>
         <Show
           when={processing()}
           fallback={
-            <button class="btn-secondary" type="button" disabled={status() !== null} onClick={() => props.onDiscard()}>
+            <Button variant="secondary" type="button" disabled={status() !== null} onClick={() => props.onDiscard()}>
               Discard
-            </button>
+            </Button>
           }
         >
           {(controller) => (
-            <button class="btn-secondary" type="button" onClick={() => controller().abort()}>
+            <Button variant="secondary" type="button" onClick={() => controller().abort()}>
               Cancel
-            </button>
+            </Button>
           )}
         </Show>
         <Show when={status()}>{(text) => <p class="text-sm text-muted-foreground" role="status">{text()}</p>}</Show>
       </div>
-    </div>
+    </Card>
   )
 }
