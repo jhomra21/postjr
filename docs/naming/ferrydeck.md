@@ -136,3 +136,32 @@ Dropped after checking:
 - **PostSkiff:** the YouTube handle is taken.
 - **SloopCast:** Bluesky and YouTube are taken.
 - **SkiffRun:** the X handle appears taken. ([tmsearch](https://tmsearch.uspto.gov/))
+
+## 8. Names for the action, not the boat (round 3)
+
+The owner wanted names that say "one post sent across many accounts", without boats.
+- **How the list was made:** two rounds of generated candidates, 257 names in all.
+- **Domains:** 206 had their .com already registered (Verisign RDAP).
+- **Remaining checks:** the rest went through the same checks as section 7: USPTO search backend, Bluesky, mastodon.social, npm, X and YouTube.
+- **Ranking:** three independent judges ranked the 32 survivors (clarity of the action, sound and spelling, brand feel).
+- **Final checks:** the top 8 were searched on the web for existing products and for awkward meanings in English, Spanish, Portuguese, French and German.
+
+Clean on every automated check (unregistered .com, no USPTO record, free handles):
+
+| Name | Says | Catch |
+| --- | --- | --- |
+| UnisonPost | every account says the same thing at the same moment | "Unison" alone is a crowded brand: the UK union UNISON, the Unison programming language and cloud, the Unison file-sync tool, Unison.io messaging. No awkward reading in five languages. ([Wikipedia](https://en.wikipedia.org/wiki/Unison_(trade_union)), [unison-lang.org](https://unison-lang.org/), [Priberam](https://dicionario.priberam.org/uníssono)) |
+| ChorusPost | many voices, one message; French "faire chorus" means "say the same thing together" | SocialChorus (now Firstup) and Chorus.ai are software brands. Searches collide with the music term "post-chorus". ([Larousse](https://www.larousse.fr/dictionnaires/francais/chorus/15710), [Firstup](https://en.wikipedia.org/wiki/Firstup), [post-chorus](https://en.wikipedia.org/wiki/Post-chorus)) |
+| SalvoPost | many shots fired at once | Military, attack-flavoured tone. In Portuguese "post salvo" means "saved post", Instagram's term for bookmarks. Salvo is also a Rust web framework. ([Merriam-Webster](https://www.merriam-webster.com/dictionary/salvo), [Canaltech](https://canaltech.com.br/redes-sociais/como-ver-posts-salvos-e-colecoes-do-instagram-pelo-computador/), [salvo.rs](https://salvo.rs/)) |
+| StampWide | one stamp, many copies | No conflicts found. Reads like a phrase rather than a name. ([Urban Dictionary: no entry](https://www.urbandictionary.com/define.php?term=stampwide)) |
+| SplayPost | spread outward | "Splay" also means awkward or ungainly. Splay One is a creator and influencer network. ([Merriam-Webster](https://www.merriam-webster.com/dictionary/splay), [Wikipedia](https://en.wikipedia.org/wiki/Splay)) |
+
+Short names whose .com is taken but whose .app and/or .social is free. The registry RDAP returned 404, with controls mastodon.social and google.app returning 200 ([.social RDAP](https://rdap.identitydigital.services/rdap/domain/oncepost.social), [.app RDAP](https://pubapi.registry.google/rdap/domain/oncepost.app)). Handles and trademarks for these were not checked:
+
+- OncePost: .app and .social free
+- ManyCast: .app and .social free
+- SpokeCast: .app and .social free
+- CastWide: .app and .social free
+- EchoPost, FanLine, AllCast, SendWide, PostWide, FanWise, EveryCast, RipplePost: .social free
+
+Found along the way: Refract (refract.social) is another live competitor, "Publish once. Native everywhere.", with the same networks, an MCP server and a CLI. Avoid refraction or prism names. ([refract.social](https://refract.social))
