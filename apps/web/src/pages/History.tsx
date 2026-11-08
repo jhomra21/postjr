@@ -34,7 +34,7 @@ export const History = () => {
           run={removeSelected}
         />
       </Show>
-      <Show when={items().length > 0} fallback={<p class="text-sm text-muted">Nothing here yet.</p>}>
+      <Show when={items().length > 0} fallback={<p class="text-sm text-muted-foreground">Nothing here yet.</p>}>
         <ul class="space-y-3">
           <For each={items()} keyed={byId}>
             {(p) => <PublicationItem publication={p()} selection={{ selected: selection.has(p().id), toggle: () => selection.toggle(p().id) }} />}

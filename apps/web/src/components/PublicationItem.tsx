@@ -32,9 +32,9 @@ export const MarkDeleted = (props: { publication: Publication }) => {
   }
   return (
     <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
-      <span class="text-muted">{channelName(props.publication)}: {cannotDeleteMessage(props.publication.network)}</span>
-      <button class="text-rust underline" type="button" disabled={busy()} onClick={mark}>Mark as deleted</button>
-      <Show when={error()}>{(message) => <span class="text-rust" role="alert">{message()}</span>}</Show>
+      <span class="text-muted-foreground">{channelName(props.publication)}: {cannotDeleteMessage(props.publication.network)}</span>
+      <button class="text-destructive underline" type="button" disabled={busy()} onClick={mark}>Mark as deleted</button>
+      <Show when={error()}>{(message) => <span class="text-destructive" role="alert">{message()}</span>}</Show>
     </div>
   )
 }
@@ -70,7 +70,7 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
         <button class="btn-secondary" type="button" disabled={busy()} onClick={() => run({ retry: true })}>Publish again</button>
         <button class="btn-danger" type="button" disabled={busy()} onClick={() => run({ cancel: true })}>Cancel</button>
       </div>
-      <Show when={error()}>{(message) => <p class="text-rust" role="alert">{message()}</p>}</Show>
+      <Show when={error()}>{(message) => <p class="text-destructive" role="alert">{message()}</p>}</Show>
     </div>
   )
 }
@@ -101,24 +101,24 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
         <span class={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${STATE_STYLES[p().state]}`}>{STATE_LABELS[p().state]}</span>
         <AccountMark network={p().network} size={18} />
         <span class="font-medium">{p().handle}</span>
-        <span class="text-muted">{NETWORK_LABELS[p().network]}</span>
-        <span class="ml-auto text-muted">{formatDateTime(p().dueAt)}</span>
+        <span class="text-muted-foreground">{NETWORK_LABELS[p().network]}</span>
+        <span class="ml-auto text-muted-foreground">{formatDateTime(p().dueAt)}</span>
       </div>
       <p class="mt-2 line-clamp-3 whitespace-pre-wrap text-sm">{p().text}</p>
       <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
         <Show when={p().deletion !== "deleted" && p().externalUrl}>
           {(href) => <a class="link" href={href()} target="_blank" rel="noreferrer">View post</a>}
         </Show>
-        <a class="text-muted underline" href={`/posts/${p().postId}`}>Open</a>
+        <a class="text-muted-foreground underline" href={`/posts/${p().postId}`}>Open</a>
         <Show when={p().state === "scheduled"}>
-          <button class="text-muted underline" type="button" onClick={() => run(() => api.cancel(p().postId))}>Cancel</button>
+          <button class="text-muted-foreground underline" type="button" onClick={() => run(() => api.cancel(p().postId))}>Cancel</button>
         </Show>
-        <Show when={p().deletion === "pending"}><span class="text-muted">Deleting from {network()}…</span></Show>
+        <Show when={p().deletion === "pending"}><span class="text-muted-foreground">Deleting from {network()}…</span></Show>
         <Show when={p().deletion === "deleted"}>
-          <span class="text-muted">{CANNOT_DELETE.has(p().network) ? "Marked deleted" : `Deleted from ${network()}`}</span>
+          <span class="text-muted-foreground">{CANNOT_DELETE.has(p().network) ? "Marked deleted" : `Deleted from ${network()}`}</span>
         </Show>
         <Show when={deletable() && !confirming()}>
-          <button class="text-rust underline" type="button" onClick={() => setConfirming(true)}>Delete from {network()}</button>
+          <button class="text-destructive underline" type="button" onClick={() => setConfirming(true)}>Delete from {network()}</button>
         </Show>
       </div>
       <Show when={isMarkable(p())}><MarkDeleted publication={p()} /></Show>
@@ -129,9 +129,9 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
           <button class="btn-secondary" type="button" onClick={() => setConfirming(false)}>Keep</button>
         </div>
       </Show>
-      <Show when={p().errorMessage}>{(message) => <p class="mt-2 text-sm text-rust">{message()}</p>}</Show>
+      <Show when={p().errorMessage}>{(message) => <p class="mt-2 text-sm text-destructive">{message()}</p>}</Show>
       <Show when={p().state === "unconfirmed"}><ResolveUnconfirmed publication={p()} /></Show>
-      <Show when={error()}>{(message) => <p class="mt-2 text-sm text-rust" role="alert">{message()}</p>}</Show>
+      <Show when={error()}>{(message) => <p class="mt-2 text-sm text-destructive" role="alert">{message()}</p>}</Show>
     </li>
   )
 }

@@ -147,7 +147,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
 
   return (
     <div class="card space-y-3 p-3" data-testid="media-editor">
-      <div class="relative mx-auto w-fit max-w-full overflow-hidden rounded bg-ink">
+      <div class="relative mx-auto w-fit max-w-full overflow-hidden rounded bg-foreground">
         <Show
           when={video()}
           fallback={<img src={url()} alt="" class="block max-h-80 max-w-full" />}
@@ -170,7 +170,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
       </div>
 
       <Show when={!editable()}>
-        <p class="text-sm text-muted">This browser cannot decode this video's format, so it cannot crop or trim it. You can still post it unedited.</p>
+        <p class="text-sm text-muted-foreground">This browser cannot decode this video's format, so it cannot crop or trim it. You can still post it unedited.</p>
       </Show>
 
       <div class="grid gap-3 sm:grid-cols-4">
@@ -231,7 +231,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
         </Show>
       </div>
 
-      <Show when={trimError() ?? error()}>{(message) => <p class="text-sm text-rust" role="alert">{message()}</p>}</Show>
+      <Show when={trimError() ?? error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
 
       <div class="flex items-center gap-2">
         <button class="btn-primary" type="button" disabled={status() !== null || trimError() !== null} onClick={() => void use()}>
@@ -251,7 +251,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
             </button>
           )}
         </Show>
-        <Show when={status()}>{(text) => <p class="text-sm text-muted" role="status">{text()}</p>}</Show>
+        <Show when={status()}>{(text) => <p class="text-sm text-muted-foreground" role="status">{text()}</p>}</Show>
       </div>
     </div>
   )

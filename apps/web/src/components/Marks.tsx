@@ -5,10 +5,10 @@ import { NETWORK_COLORS, NETWORK_GLYPHS, NETWORK_LABELS, STATE_LABELS } from "..
 /** A ferry seen from the side, on one wave: the product mark. */
 export const FerryMark = (props: { size?: number }) => (
   <svg viewBox="0 0 28 28" width={props.size ?? 26} height={props.size ?? 26} aria-hidden="true" class="shrink-0">
-    <rect x="15" y="6" width="3.2" height="5" rx=".6" fill="#c7482c" />
-    <rect x="7.5" y="10" width="13" height="5" rx="1" fill="#2b6c9c" />
-    <path d="M4 16h20l-2.6 4.5H6.6z" fill="#1f2a37" />
-    <path d="M1.5 24c2.1 0 2.1-2 4.2-2s2.1 2 4.2 2 2.1-2 4.2-2 2.1 2 4.2 2 2.1-2 4.2-2 2.1 2 4.2 2" fill="none" stroke="#2b6c9c" stroke-width="1.5" stroke-linecap="round" />
+    <rect x="15" y="6" width="3.2" height="5" rx=".6" fill="var(--color-destructive)" />
+    <rect x="7.5" y="10" width="13" height="5" rx="1" fill="var(--color-primary)" />
+    <path d="M4 16h20l-2.6 4.5H6.6z" fill="var(--color-foreground)" />
+    <path d="M1.5 24c2.1 0 2.1-2 4.2-2s2.1 2 4.2 2 2.1-2 4.2-2 2.1 2 4.2 2 2.1-2 4.2-2 2.1 2 4.2 2" fill="none" stroke="var(--color-primary)" stroke-width="1.5" stroke-linecap="round" />
   </svg>
 )
 
@@ -18,12 +18,12 @@ export const AccountMark = (props: { network: Network; size?: number; off?: bool
   const colour = () => NETWORK_COLORS[props.network]
   return (
     <span
-      class={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${props.off ? "border border-dashed border-control text-muted" : ""}`}
+      class={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${props.off ? "border border-dashed border-control text-muted-foreground" : ""}`}
       style={{
         width: `${size()}px`,
         height: `${size()}px`,
         "font-size": `${size() * 0.5}px`,
-        ...(props.off ? {} : { background: `color-mix(in srgb, ${colour()} 16%, var(--color-cream))`, color: `color-mix(in srgb, ${colour()} 70%, var(--color-ink))` }),
+        ...(props.off ? {} : { background: `color-mix(in srgb, ${colour()} 16%, var(--color-card))`, color: `color-mix(in srgb, ${colour()} 70%, var(--color-foreground))` }),
       }}
       title={NETWORK_LABELS[props.network]}
     >
@@ -39,8 +39,8 @@ export const NetworkDot = (props: { network: Network }) => (
 
 const RING: Partial<Record<Publication["state"], string>> = {
   published: "ring-2 ring-moss",
-  failed: "ring-2 ring-rust",
-  unconfirmed: "ring-2 ring-rust",
+  failed: "ring-2 ring-destructive",
+  unconfirmed: "ring-2 ring-destructive",
   claimed: "ring-2 ring-ochre",
   publishing: "ring-2 ring-ochre",
   processing: "ring-2 ring-ochre",

@@ -57,7 +57,7 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; onDone: () =>
   return (
     <div class="text-sm">
       <Show when={open()} fallback={<button class="btn-secondary" type="button" onClick={() => setOpen(true)}>Schedule selected ({props.postIds.length})</button>}>
-        <div class="space-y-3 rounded-field border border-line bg-sand p-3">
+        <div class="space-y-3 rounded-field border border-border bg-background p-3">
           <fieldset class="space-y-1">
             <legend class="font-medium">Publish to</legend>
             <For each={channels()}>
@@ -80,7 +80,7 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; onDone: () =>
           </div>
         </div>
       </Show>
-      <Show when={problems().length > 0}><ul class="mt-1 list-disc pl-5 text-rust" role="alert">{problems().map((m) => <li>{m}</li>)}</ul></Show>
+      <Show when={problems().length > 0}><ul class="mt-1 list-disc pl-5 text-destructive" role="alert">{problems().map((m) => <li>{m}</li>)}</ul></Show>
     </div>
   )
 }
@@ -91,18 +91,18 @@ const Chip = (props: { publication: Publication; channel?: Channel }) => {
   const note = () => {
     switch (p().state) {
       case "failed":
-        return <em class="font-medium text-rust not-italic">failed{p().errorMessage ? ` · ${p().errorMessage}` : ""}</em>
+        return <em class="font-medium text-destructive not-italic">failed{p().errorMessage ? ` · ${p().errorMessage}` : ""}</em>
       case "unconfirmed":
-        return <em class="font-medium text-rust not-italic">needs review</em>
+        return <em class="font-medium text-destructive not-italic">needs review</em>
       case "claimed":
       case "publishing":
-        return <em class="font-medium text-ochre not-italic">publishing</em>
+        return <em class="font-medium text-ochre-ink not-italic">publishing</em>
       case "processing":
-        return <em class="font-medium text-ochre not-italic">waiting on the network</em>
+        return <em class="font-medium text-ochre-ink not-italic">waiting on the network</em>
       case "published":
         return <em class="font-semibold text-moss not-italic">✓</em>
       case "scheduled":
-        return props.channel?.status === "needs_reconnect" ? <em class="font-medium text-ochre not-italic">needs reconnect</em> : null
+        return props.channel?.status === "needs_reconnect" ? <em class="font-medium text-ochre-ink not-italic">needs reconnect</em> : null
       default:
         return null
     }
@@ -110,8 +110,8 @@ const Chip = (props: { publication: Publication; channel?: Channel }) => {
   return (
     <span
       class={[
-        "inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border border-line bg-sand py-0 pr-2 pl-1 text-xs",
-        { "border-rust-line bg-rust-bg": p().state === "failed" || p().state === "unconfirmed", "bg-cream": p().state === "published" },
+        "inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border border-border bg-background py-0 pr-2 pl-1 text-xs",
+        { "border-rust-line bg-rust-bg": p().state === "failed" || p().state === "unconfirmed", "bg-card": p().state === "published" },
       ]}
       data-testid="publication"
       data-state={p().state}
@@ -137,15 +137,15 @@ const AgendaRow = (props: { row: Row; channels: ReadonlyArray<Channel> }) => {
   }
   return (
     <div class="grid grid-cols-[52px_1fr] gap-x-3 gap-y-1 border-t border-rule py-2.5 pb-3 sm:grid-cols-[52px_1fr_auto]" data-testid="agenda-row" data-post={props.row.postId}>
-      <div class="pt-px text-muted">{formatTime(props.row.dueAt)}</div>
+      <div class="pt-px text-muted-foreground">{formatTime(props.row.dueAt)}</div>
       <div class="min-w-0">
         <a class="font-medium" href={`/posts/${props.row.postId}`}>{excerpt(props.row.text)}</a>
         <div class="mt-1.5 flex flex-wrap gap-1.5">
           <For each={props.row.copies} keyed={byId}>{(p) => <Chip publication={p()} channel={props.channels.find((c) => c.id === p().channelId)} />}</For>
         </div>
-        <Show when={error()}>{(m) => <p class="mt-1 text-xs text-rust" role="alert">{m()}</p>}</Show>
+        <Show when={error()}>{(m) => <p class="mt-1 text-xs text-destructive" role="alert">{m()}</p>}</Show>
       </div>
-      <div class="col-start-2 flex items-start gap-3 text-xs text-muted sm:col-start-3">
+      <div class="col-start-2 flex items-start gap-3 text-xs text-muted-foreground sm:col-start-3">
         <Show when={props.row.copies.find((c) => c.state === "published" && c.deletion !== "deleted" && c.externalUrl)}>
           {(p) => <a class="underline" href={p().externalUrl!} target="_blank" rel="noreferrer">View post</a>}
         </Show>
@@ -167,7 +167,7 @@ const Attention = (props: { publication: Publication; channels: ReadonlyArray<Ch
         <CopyMark publication={p()} size={18} />
         <div class="min-w-0">
           <div class="font-medium">{p().handle} · {excerpt(p().text, 60)}</div>
-          <div class="text-xs text-muted">
+          <div class="text-xs text-muted-foreground">
             {p().state === "failed" ? `Failed ${formatDateTime(p().updatedAt)}` : `Needs review since ${formatDateTime(p().updatedAt)}`}
             {p().errorMessage ? ` · ${p().errorMessage}` : ""}
           </div>
@@ -192,7 +192,7 @@ const Drafts = (props: { drafts: ReadonlyArray<Post> }) => {
   }
   return (
     <section class="card p-4" aria-labelledby="drafts-heading">
-      <h3 class="mb-2 flex items-baseline gap-2 text-sm font-semibold" id="drafts-heading">Drafts <span class="text-xs font-normal text-muted">{props.drafts.length}</span></h3>
+      <h3 class="mb-2 flex items-baseline gap-2 text-sm font-semibold" id="drafts-heading">Drafts <span class="text-xs font-normal text-muted-foreground">{props.drafts.length}</span></h3>
       <Show when={selection.ids().size > 0}>
         <div class="mb-2 flex flex-wrap items-start gap-2">
           <BatchAction label={`Delete selected (${selection.ids().size})`} question={`Delete ${selection.ids().size} drafts? This cannot be undone.`} run={deleteSelected} />
@@ -200,13 +200,13 @@ const Drafts = (props: { drafts: ReadonlyArray<Post> }) => {
         </div>
       </Show>
       <ul>
-        <For each={props.drafts} keyed={(post) => post.id} fallback={<li class="text-sm text-muted">No drafts.</li>}>
+        <For each={props.drafts} keyed={(post) => post.id} fallback={<li class="text-sm text-muted-foreground">No drafts.</li>}>
           {(post) => (
             <li class="flex gap-2 border-t border-rule py-2 first:border-t-0" data-testid="draft">
               <input type="checkbox" class="mt-1" aria-label={`Select draft: ${excerpt(post().body)}`} checked={selection.has(post().id)} onChange={() => selection.toggle(post().id)} />
               <div class="min-w-0 flex-1">
                 <p class="line-clamp-2 text-sm font-medium whitespace-pre-wrap">{post().body || <span class="text-faint">No text</span>}</p>
-                <div class="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-muted">
+                <div class="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                   <span>Saved {formatDateTime(post().updatedAt)}</span>
                   <a class="underline" href={`/posts/${post().id}`}>Open</a>
                   <DeletePost postId={post().id} />
@@ -251,8 +251,8 @@ export const Agenda = () => {
     const copies = soon().flatMap((r) => r.copies)
     return (
       <>
-        Next 14 days · <b class="font-medium text-ink">{soon().length} {soon().length === 1 ? "post" : "posts"}</b>, {copies.length} {copies.length === 1 ? "copy" : "copies"}
-        {attention().length > 0 && <> · <span class="font-medium text-rust">{attention().length} need{attention().length === 1 ? "s" : ""} attention</span></>}
+        Next 14 days · <b class="font-medium text-foreground">{soon().length} {soon().length === 1 ? "post" : "posts"}</b>, {copies.length} {copies.length === 1 ? "copy" : "copies"}
+        {attention().length > 0 && <> · <span class="font-medium text-destructive">{attention().length} need{attention().length === 1 ? "s" : ""} attention</span></>}
       </>
     )
   }
@@ -268,12 +268,12 @@ export const Agenda = () => {
         <a class="btn-primary" href="/compose"><Icon name="compose" />New post</a>
       </PageHeader>
       <PageBody>
-        <Show when={!empty()} fallback={<p class="text-sm text-muted">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>
+        <Show when={!empty()} fallback={<p class="text-sm text-muted-foreground">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>
           <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
             <div class="min-w-0 space-y-5 text-sm">
               <Show when={attention().length > 0}>
                 <section class="rounded-card border border-rust-line bg-rust-bg px-3.5 pt-3 pb-1" aria-labelledby="attention-heading">
-                  <h2 class="mb-1 flex items-baseline gap-2 text-[13px] font-semibold text-rust" id="attention-heading">Needs attention <span class="text-xs font-normal">{attention().length}</span></h2>
+                  <h2 class="mb-1 flex items-baseline gap-2 text-[13px] font-semibold text-destructive" id="attention-heading">Needs attention <span class="text-xs font-normal">{attention().length}</span></h2>
                   <For each={attention()} keyed={byId}>{(p) => <Attention publication={p()} channels={channels()} />}</For>
                 </section>
               </Show>
@@ -285,7 +285,7 @@ export const Agenda = () => {
                       <h2 class="flex items-baseline gap-2 pb-2 text-[13px] font-semibold">
                         {dayLabel(day(), now())}
                         <Show when={dayLabel(day(), now()) !== `${formatWeekday(day())} ${formatDayMonth(day())}`}>
-                          <span class="text-xs font-normal text-muted">{formatWeekday(day())} {formatDayMonth(day())}</span>
+                          <span class="text-xs font-normal text-muted-foreground">{formatWeekday(day())} {formatDayMonth(day())}</span>
                         </Show>
                       </h2>
                       <For each={group} keyed={(r) => r.key}>{(row) => <AgendaRow row={row()} channels={channels()} />}</For>
@@ -298,9 +298,9 @@ export const Agenda = () => {
               <div class="card p-4">
                 <h3 class="mb-2.5 text-sm font-semibold">Next 14 days</h3>
                 <div class="grid grid-cols-3">
-                  <div class="flex flex-col"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().length}</span><span class="text-xs text-muted">posts</span></div>
-                  <div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().flatMap((r) => r.copies).length}</span><span class="text-xs text-muted">copies</span></div>
-                  <div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em] text-rust">{attention().length}</span><span class="text-xs text-muted">failed</span></div>
+                  <div class="flex flex-col"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().length}</span><span class="text-xs text-muted-foreground">posts</span></div>
+                  <div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().flatMap((r) => r.copies).length}</span><span class="text-xs text-muted-foreground">copies</span></div>
+                  <div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em] text-destructive">{attention().length}</span><span class="text-xs text-muted-foreground">failed</span></div>
                 </div>
               </div>
               <Show when={perAccount().length > 0}>
@@ -312,10 +312,10 @@ export const Agenda = () => {
                         <div class="flex items-center gap-2 text-[13px]">
                           <AccountMark network={channel.network} size={16} />
                           <span class="min-w-0 flex-1 truncate">{channel.handle}</span>
-                          <span class="text-muted">{n}</span>
+                          <span class="text-muted-foreground">{n}</span>
                         </div>
                         <div class="mt-1 h-0.5 rounded bg-rule">
-                          <i class={`block h-full rounded ${i() === 0 ? "bg-ink" : "bg-control"}`} style={{ width: `${(n / Math.max(1, perAccount()[0]!.n)) * 100}%` }} />
+                          <i class={`block h-full rounded ${i() === 0 ? "bg-foreground" : "bg-control"}`} style={{ width: `${(n / Math.max(1, perAccount()[0]!.n)) * 100}%` }} />
                         </div>
                       </div>
                     )}

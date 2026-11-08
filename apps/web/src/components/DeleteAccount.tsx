@@ -58,7 +58,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
     <section class="card space-y-4 border-rust-line p-4" aria-labelledby="delete-account-heading">
       <div>
         <h2 class="font-semibold text-rust-ink" id="delete-account-heading">Delete account</h2>
-        <p class="text-sm text-muted">
+        <p class="text-sm text-muted-foreground">
           Deletes your J-Post account with its channels, posts, media and API keys. This cannot be undone.
         </p>
       </div>
@@ -78,7 +78,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
         </p>
       </Show>
       <Show when={deleting() > 0}>
-        <p class="text-sm text-muted" role="status">
+        <p class="text-sm text-muted-foreground" role="status">
           Deleting {deleting() === 1 ? "1 post" : `${deleting()} posts`} from the networks. You can delete your account once they are gone.
         </p>
       </Show>
@@ -99,8 +99,8 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
             <input class="input" name="password" type="password" autocomplete="current-password" required disabled={busy() !== null} />
           </label>
         </Show>
-        <Show when={busy()}>{(label) => <p class="text-sm text-muted" role="status">{label()}</p>}</Show>
-        <Show when={error()}>{(message) => <p class="text-sm text-rust" role="alert">{message()}</p>}</Show>
+        <Show when={busy()}>{(label) => <p class="text-sm text-muted-foreground" role="status">{label()}</p>}</Show>
+        <Show when={error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
         <Show when={needsSignIn() && confirm() === "DELETE"}>
           <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={() => remove(null)} />
         </Show>

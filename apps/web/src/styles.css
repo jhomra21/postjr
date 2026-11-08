@@ -16,31 +16,64 @@
   src: url("/fonts/work-sans-latin.woff2") format("woff2");
 }
 
-/* The Ferry tokens (docs/design/mockups/src/styles.ts): sand ground, cream panels, one sea blue, red only for failures. */
+/*
+ * The Ferry tokens (docs/design/mockups/src/styles.ts) under shadcn's variable
+ * names, so class strings from shadcn components work as written
+ * (docs/design/round-2/components.md, "Token mapping"):
+ * sand = background, cream = card, popover, secondary; ink = foreground;
+ * sea = primary, ring; active = muted, accent; muted = muted-foreground;
+ * line = border; rust = destructive. Ferry tokens with no shadcn name keep
+ * theirs. `faint`, `ochre-ink` and `input` are the AA fixes from plan.md.
+ */
 @theme {
   --font-sans: "Work Sans", system-ui, sans-serif;
   --font-display: "Fraunces", Georgia, serif;
 
-  --color-sand: #f4ecdd;
-  --color-cream: #fffbf2;
-  --color-line: #e2d6bf;
+  --color-background: #f4ecdd;
+  --color-foreground: #1f2a37;
+  --color-card: #fffbf2;
+  --color-card-foreground: #1f2a37;
+  --color-popover: #fffbf2;
+  --color-popover-foreground: #1f2a37;
+  --color-primary: #2b6c9c;
+  --color-primary-foreground: #ffffff;
+  --color-primary-hover: #245c85;
+  --color-secondary: #fffbf2;
+  --color-secondary-foreground: #1f2a37;
+  --color-muted: #e8dec8;
+  --color-muted-foreground: #5a6473;
+  --color-accent: #e8dec8;
+  --color-accent-foreground: #1f2a37;
+  --color-destructive: #c7482c;
+  --color-destructive-foreground: #ffffff;
+  --color-border: #e2d6bf;
+  /* Control edges: 3.2:1 on cream, the 3:1 floor; `border` at 1.4:1 is for decorative rules only. */
+  --color-input: #9c8c69;
+  --color-ring: #2b6c9c;
+  --color-sidebar: #f4ecdd;
+  --color-sidebar-foreground: #1f2a37;
+  --color-sidebar-primary: #2b6c9c;
+  --color-sidebar-primary-foreground: #ffffff;
+  --color-sidebar-accent: #e8dec8;
+  --color-sidebar-accent-foreground: #1f2a37;
+  --color-sidebar-border: #e2d6bf;
+  --color-sidebar-ring: #2b6c9c;
+
   --color-rule: #ece3d1;
   --color-control: #d2c4a8;
-  --color-active: #e8dec8;
   --color-weekend: #faf5ea;
-  --color-ink: #1f2a37;
-  --color-muted: #5a6473;
-  --color-faint: #8a92a0;
-  --color-sea: #2b6c9c;
+  /* Text only; 4.6:1 on cream. */
+  --color-faint: #616b7e;
   --color-sea-soft: #e3eef6;
-  --color-rust: #c7482c;
   --color-rust-ink: #8a2c17;
   --color-rust-soft: #fbe5dd;
   --color-rust-line: #f0c4bd;
   --color-rust-bg: #fdf4f2;
   --color-moss: #2e7d4f;
   --color-moss-soft: #e4f1e8;
+  /* Dots and rings; text in ochre uses `ochre-ink` (5.0:1). */
   --color-ochre: #b7791f;
+  --color-ochre-ink: #8a5a14;
   --color-ochre-soft: #fbf0d9;
   --color-notice: #fff3d6;
   --color-notice-line: #ecd59a;
@@ -48,6 +81,10 @@
 
   --radius-card: 14px;
   --radius-field: 10px;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer base {
@@ -55,7 +92,12 @@
     font-feature-settings: "tnum" 1;
   }
   body {
-    @apply bg-sand text-ink antialiased;
+    @apply bg-background text-foreground antialiased;
+  }
+  /* One focus ring for keyboard focus; fields draw their own on the border. */
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
   }
 }
 
@@ -63,25 +105,25 @@
   @apply inline-flex h-[34px] items-center justify-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn border-transparent bg-sea text-white hover:bg-[#245c85];
+  @apply btn border-transparent bg-primary text-primary-foreground hover:bg-primary-hover;
 }
 @utility btn-secondary {
-  @apply btn border-control bg-cream text-ink hover:bg-active;
+  @apply btn border-control bg-secondary text-secondary-foreground hover:bg-accent;
 }
 @utility btn-danger {
-  @apply btn border-rust-line bg-cream text-rust hover:bg-rust-bg;
+  @apply btn border-rust-line bg-card text-destructive hover:bg-rust-bg;
 }
 @utility input {
-  @apply w-full rounded-field border border-line bg-cream px-3 py-2 text-sm outline-none placeholder:text-faint focus:border-sea focus:ring-2 focus:ring-sea/20;
+  @apply w-full rounded-field border border-input bg-card px-3 py-2 text-sm outline-none placeholder:text-faint focus:border-ring focus:ring-2 focus:ring-ring/20;
 }
 @utility label {
-  @apply mb-1 block text-sm font-medium text-ink;
+  @apply mb-1 block text-sm font-medium text-foreground;
 }
 @utility card {
-  @apply rounded-card border border-line bg-cream;
+  @apply rounded-card border border-border bg-card;
 }
 @utility link {
-  @apply text-sea underline underline-offset-2;
+  @apply text-primary underline underline-offset-2;
 }
 /* The page title, in Fraunces, with the wave rule the Ferry style draws under it. */
 @utility title {
@@ -94,26 +136,26 @@
 }
 /* A segmented control (Month | Week | Agenda): links in a pill, the active one in ink. */
 @utility seg {
-  @apply inline-flex h-[34px] overflow-hidden rounded-full border border-control bg-cream;
+  @apply inline-flex h-[34px] overflow-hidden rounded-full border border-control bg-card;
 }
 @utility seg-item {
-  @apply flex items-center px-3 text-sm font-medium text-muted;
+  @apply flex items-center px-3 text-sm font-medium text-muted-foreground;
 }
 /* A filter chip; `chip-on` is the chosen one. */
 @utility chip {
-  @apply inline-flex h-[26px] items-center gap-1.5 rounded-full border border-control bg-cream px-2.5 text-xs font-medium whitespace-nowrap;
+  @apply inline-flex h-[26px] items-center gap-1.5 rounded-full border border-control bg-card px-2.5 text-xs font-medium whitespace-nowrap;
 }
 @utility chip-on {
-  @apply border-ink bg-ink text-white;
+  @apply border-foreground bg-foreground text-white;
 }
 
 nav a[data-active] {
-  @apply bg-active text-ink;
+  @apply bg-accent text-foreground;
 }
 nav a[data-active] svg {
-  @apply text-ink;
+  @apply text-foreground;
 }
 /* The router marks an exact match with aria-current, so Month is not lit while Week is open. */
 .seg a[aria-current="page"] {
-  @apply bg-ink text-white;
+  @apply bg-foreground text-white;
 }

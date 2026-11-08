@@ -49,7 +49,7 @@ export const BatchAction = (props: { label: string; question: string; run: () =>
         </span>
       </Show>
       <Show when={problems().length > 0}>
-        <ul class="mt-1 list-disc pl-5 text-rust" role="alert">{problems().map((m) => <li>{m}</li>)}</ul>
+        <ul class="mt-1 list-disc pl-5 text-destructive" role="alert">{problems().map((m) => <li>{m}</li>)}</ul>
       </Show>
     </div>
   )
@@ -79,7 +79,7 @@ export const DeletePost = (props: { postId: string; onDeleted?: () => void }) =>
     <div class="text-sm">
       <Show
         when={confirming()}
-        fallback={<button class="text-rust underline" type="button" onClick={() => setConfirming(true)}>Delete post</button>}
+        fallback={<button class="text-destructive underline" type="button" onClick={() => setConfirming(true)}>Delete post</button>}
       >
         <span class="inline-flex flex-wrap items-center gap-2">
           <span>Delete this post? It cannot be undone.</span>
@@ -87,7 +87,7 @@ export const DeletePost = (props: { postId: string; onDeleted?: () => void }) =>
           <button class="btn-secondary" type="button" disabled={busy()} onClick={() => setConfirming(false)}>Keep</button>
         </span>
       </Show>
-      <Show when={error()}>{(message) => <p class="mt-1 text-rust" role="alert">{message()}</p>}</Show>
+      <Show when={error()}>{(message) => <p class="mt-1 text-destructive" role="alert">{message()}</p>}</Show>
     </div>
   )
 }

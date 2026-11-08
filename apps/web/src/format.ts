@@ -86,14 +86,14 @@ export const STATE_LABELS: Record<Publication["state"], string> = {
 }
 
 export const STATE_STYLES: Record<Publication["state"], string> = {
-  scheduled: "bg-sea-soft text-sea ring-sea/30",
-  claimed: "bg-ochre-soft text-ochre ring-ochre/30",
-  publishing: "bg-ochre-soft text-ochre ring-ochre/30",
-  processing: "bg-ochre-soft text-ochre ring-ochre/30",
+  scheduled: "bg-sea-soft text-primary ring-primary/30",
+  claimed: "bg-ochre-soft text-ochre-ink ring-ochre/30",
+  publishing: "bg-ochre-soft text-ochre-ink ring-ochre/30",
+  processing: "bg-ochre-soft text-ochre-ink ring-ochre/30",
   published: "bg-moss-soft text-moss ring-moss/30",
   failed: "bg-rust-soft text-rust-ink ring-rust-line",
   unconfirmed: "bg-rust-soft text-rust-ink ring-rust-line",
-  cancelled: "bg-active text-muted ring-control",
+  cancelled: "bg-accent text-muted-foreground ring-control",
 }
 
 /** The state a post reads as from a distance: a failure first, then work in flight, then what is still to come. */

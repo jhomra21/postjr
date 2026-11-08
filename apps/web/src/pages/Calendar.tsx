@@ -40,14 +40,14 @@ const toBlocks = (publications: ReadonlyArray<Publication>) => {
 
 const FLAG: Partial<Record<Publication["state"], string>> = { failed: "!", unconfirmed: "!", processing: "…", claimed: "…", publishing: "…", published: "✓" }
 const EDGE: Record<Publication["state"], string> = {
-  scheduled: "border-l-sea bg-white",
+  scheduled: "border-l-primary bg-white",
   claimed: "border-l-ochre bg-ochre-soft",
   publishing: "border-l-ochre bg-ochre-soft",
   processing: "border-l-ochre bg-ochre-soft",
-  published: "border-l-moss text-muted",
-  failed: "border-l-rust bg-rust-soft text-rust-ink",
-  unconfirmed: "border-l-rust bg-rust-soft text-rust-ink",
-  cancelled: "border-l-control text-muted",
+  published: "border-l-moss text-muted-foreground",
+  failed: "border-l-destructive bg-rust-soft text-rust-ink",
+  unconfirmed: "border-l-destructive bg-rust-soft text-rust-ink",
+  cancelled: "border-l-control text-muted-foreground",
 }
 
 const HOUR_FIRST = 6
@@ -115,8 +115,8 @@ export const Calendar = () => {
     const flight = count(["claimed", "publishing", "processing"])
     return (
       <>
-        <b class="font-medium text-ink">{blocks().length} {blocks().length === 1 ? "post" : "posts"}</b>, {copies.length} {copies.length === 1 ? "copy" : "copies"} · {count(["published"])} out
-        {failed > 0 && <> · <span class="font-medium text-rust">{failed} failed</span></>}
+        <b class="font-medium text-foreground">{blocks().length} {blocks().length === 1 ? "post" : "posts"}</b>, {copies.length} {copies.length === 1 ? "copy" : "copies"} · {count(["published"])} out
+        {failed > 0 && <> · <span class="font-medium text-destructive">{failed} failed</span></>}
         {flight > 0 && <> · {flight} in flight</>}
       </>
     )
@@ -178,7 +178,7 @@ export const Calendar = () => {
       data-state={props.block.state}
       data-pending={pending()?.key === props.block.key || undefined}
     >
-      <span class={props.block.state === "failed" || props.block.state === "unconfirmed" ? "" : "text-muted"}>{formatTime(props.block.dueAt)}</span>
+      <span class={props.block.state === "failed" || props.block.state === "unconfirmed" ? "" : "text-muted-foreground"}>{formatTime(props.block.dueAt)}</span>
       <span class="flex items-center justify-self-end gap-[3px]">
         <For each={props.block.copies} keyed={byId}>{(c) => <NetworkDot network={c().network} />}</For>
         {FLAG[props.block.state] && <span class="ml-0.5 font-semibold">{FLAG[props.block.state]}</span>}
@@ -197,9 +197,9 @@ export const Calendar = () => {
   }
 
   const MonthGrid = () => (
-    <div class="grid min-h-0 flex-1 grid-rows-[auto_1fr] overflow-hidden rounded-card border border-line bg-cream" data-testid="calendar-month">
-      <div class="grid grid-cols-7 border-b border-line">
-        <For each={cells().slice(0, 7)}>{(d) => <div class="px-2.5 py-1.5 text-xs font-medium text-muted">{formatWeekday(d)}</div>}</For>
+    <div class="grid min-h-0 flex-1 grid-rows-[auto_1fr] overflow-hidden rounded-card border border-border bg-card" data-testid="calendar-month">
+      <div class="grid grid-cols-7 border-b border-border">
+        <For each={cells().slice(0, 7)}>{(d) => <div class="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">{formatWeekday(d)}</div>}</For>
       </div>
       {/* Equal rows whatever each day holds, so a refetch never moves the other weeks; a day with more posts than fit links to its week. */}
       <div class="grid min-h-0 auto-rows-fr" ref={observeRows}>
@@ -225,12 +225,12 @@ export const Calendar = () => {
                   >
                     <div class="mb-0.5 flex items-center justify-between">
                       <span
-                        class={`inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-1 font-display text-sm font-semibold ${sameDay(day, now()) ? "bg-sea text-white" : day.getMonth() !== anchor().getMonth() ? "text-faint" : ""}`}
+                        class={`inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-1 font-display text-sm font-semibold ${sameDay(day, now()) ? "bg-primary text-white" : day.getMonth() !== anchor().getMonth() ? "text-faint" : ""}`}
                       >
                         {day.getDate()}
                       </span>
                       <Show when={on(day).length > fits()}>
-                        <a class="rounded px-1 text-xs font-medium text-sea hover:underline" href="/calendar/week" onClick={() => setAnchor(day)} data-testid="calendar-more">
+                        <a class="rounded px-1 text-xs font-medium text-primary hover:underline" href="/calendar/week" onClick={() => setAnchor(day)} data-testid="calendar-more">
                           +{on(day).length - fits()} more
                         </a>
                       </Show>
@@ -258,15 +258,15 @@ export const Calendar = () => {
       return Math.round(ms / SNAP_MS) * SNAP_MS
     }
     return (
-      <div class="flex flex-1 flex-col overflow-hidden rounded-card border border-line bg-cream" data-testid="calendar-week">
-        <div class="grid grid-cols-[56px_repeat(7,1fr)] border-b border-line">
+      <div class="flex flex-1 flex-col overflow-hidden rounded-card border border-border bg-card" data-testid="calendar-week">
+        <div class="grid grid-cols-[56px_repeat(7,1fr)] border-b border-border">
           <div />
           <For each={cells()}>
             {(d) => (
               <div class="flex items-baseline gap-2 border-l border-rule px-3 pt-2.5 pb-2">
-                <span class="text-xs text-muted">{formatWeekday(d)}</span>
-                <span class={`font-display text-lg font-semibold ${sameDay(d, now()) ? "text-sea" : ""}`}>{d.getDate()}</span>
-                <Show when={on(d).reduce((n, b) => n + b.copies.length, 0)}>{(n) => <span class="ml-auto text-xs text-muted">{n()} {n() === 1 ? "copy" : "copies"}</span>}</Show>
+                <span class="text-xs text-muted-foreground">{formatWeekday(d)}</span>
+                <span class={`font-display text-lg font-semibold ${sameDay(d, now()) ? "text-primary" : ""}`}>{d.getDate()}</span>
+                <Show when={on(d).reduce((n, b) => n + b.copies.length, 0)}>{(n) => <span class="ml-auto text-xs text-muted-foreground">{n()} {n() === 1 ? "copy" : "copies"}</span>}</Show>
               </div>
             )}
           </For>
@@ -275,9 +275,9 @@ export const Calendar = () => {
         <div class="overflow-y-auto pt-2.5">
           <div class="relative grid grid-cols-[56px_repeat(7,1fr)]" style={{ height: `${hours().length * ROW}px` }}>
             <div class="relative">
-              <For each={hours()}>{(h) => <span class="absolute right-2 -translate-y-[7px] text-[11px] text-muted" style={{ top: `${(h - hours()[0]!) * ROW}px` }}>{String(h).padStart(2, "0")}:00</span>}</For>
+              <For each={hours()}>{(h) => <span class="absolute right-2 -translate-y-[7px] text-[11px] text-muted-foreground" style={{ top: `${(h - hours()[0]!) * ROW}px` }}>{String(h).padStart(2, "0")}:00</span>}</For>
               <Show when={cells().some((d) => sameDay(d, now()))}>
-                <span class="absolute right-2 -translate-y-[7px] bg-cream px-0.5 text-[11px] font-semibold text-sea" style={{ top: `${y(now())}px` }}>{formatTime(now().getTime())}</span>
+                <span class="absolute right-2 -translate-y-[7px] bg-card px-0.5 text-[11px] font-semibold text-primary" style={{ top: `${y(now())}px` }}>{formatTime(now().getTime())}</span>
               </Show>
             </div>
             <For each={cells()}>
@@ -293,12 +293,12 @@ export const Calendar = () => {
                   <For each={on(day)} keyed={byKey}>
                     {(b) => (
                       <div class="absolute right-1.5 left-1 z-[2]" style={{ top: `${y(new Date(b().dueAt))}px` }}>
-                        <div class="rounded-lg shadow-[0_0_0_1px_var(--color-line)]">
+                        <div class="rounded-lg shadow-[0_0_0_1px_var(--color-border)]">
                           <Event block={b()} />
                           <div class="flex flex-wrap items-center gap-1 px-1.5 pb-1.5">
                             <For each={b().copies} keyed={byId}>{(c) => <CopyMark publication={c()} />}</For>
                             <Show when={b().copies.filter((c) => c.state === "failed").length}>
-                              {(n) => <span class="ml-0.5 text-[11px] font-medium text-rust">{n()} of {b().copies.length} failed · <a class="underline" href={`/posts/${b().postId}`}>Open</a></span>}
+                              {(n) => <span class="ml-0.5 text-[11px] font-medium text-destructive">{n()} of {b().copies.length} failed · <a class="underline" href={`/posts/${b().postId}`}>Open</a></span>}
                             </Show>
                           </div>
                         </div>
@@ -306,7 +306,7 @@ export const Calendar = () => {
                     )}
                   </For>
                   <Show when={sameDay(day, now())}>
-                    <div class="absolute right-0 left-0 z-[1] h-px bg-sea before:absolute before:-top-[3.5px] before:-left-1 before:h-2 before:w-2 before:rounded-full before:bg-sea" style={{ top: `${y(now())}px` }} data-testid="now-line" />
+                    <div class="absolute right-0 left-0 z-[1] h-px bg-primary before:absolute before:-top-[3.5px] before:-left-1 before:h-2 before:w-2 before:rounded-full before:bg-primary" style={{ top: `${y(now())}px` }} data-testid="now-line" />
                   </Show>
                 </div>
               )}
@@ -320,7 +320,7 @@ export const Calendar = () => {
   /** On a phone the grid gives way to the days that have posts, in order. */
   const DayList = () => (
     <div class="space-y-3" data-testid="calendar-list">
-      <For each={cells().filter((d) => on(d).length > 0)} fallback={<p class="text-sm text-muted">Nothing on these days.</p>}>
+      <For each={cells().filter((d) => on(d).length > 0)} fallback={<p class="text-sm text-muted-foreground">Nothing on these days.</p>}>
         {(day) => (
           <section class="card p-3">
             <h2 class="mb-2 text-sm font-semibold">{dayLabel(day, now())}</h2>
@@ -348,7 +348,7 @@ export const Calendar = () => {
       </PageHeader>
       <PageBody class="flex min-h-0 flex-1 flex-col gap-3">
         <div class="flex flex-wrap items-center gap-1.5">
-          <span class="mr-1.5 text-xs text-muted">Show</span>
+          <span class="mr-1.5 text-xs text-muted-foreground">Show</span>
           <button class={["chip", { "chip-on": filter() === null }]} type="button" onClick={() => setFilter(null)}>All accounts</button>
           <For each={channels()}>
             {(c) => (
@@ -359,7 +359,7 @@ export const Calendar = () => {
             )}
           </For>
         </div>
-        <Show when={error()}>{(m) => <p class="text-sm text-rust" role="alert">{m()}</p>}</Show>
+        <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
         <Show when={narrow()} fallback={<Show when={view() === "month"} fallback={<WeekGrid />}><MonthGrid /></Show>}>
           <DayList />
         </Show>

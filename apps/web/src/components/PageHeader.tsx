@@ -10,7 +10,7 @@ export const PageHeader = (props: { title: string; finding?: JSX.Element; childr
     <header class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-5 pt-5 pb-2 md:px-7 md:pt-[22px]">
       <div class="min-w-0">
         <h1 class="title">{props.title}</h1>
-        {props.finding && <p class="mt-0.5 text-sm text-muted">{props.finding}</p>}
+        {props.finding && <p class="mt-0.5 text-sm text-muted-foreground">{props.finding}</p>}
       </div>
       {props.children && <div class="flex flex-wrap items-center gap-2">{props.children}</div>}
     </header>

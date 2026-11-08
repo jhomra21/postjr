@@ -34,7 +34,7 @@ const offered = (health: { networks: Record<"threads" | "instagram" | "tiktok" |
   ...(health.testNetwork ? (["fake"] as const) : []),
 ]
 
-const row = "flex h-[34px] items-center gap-2.5 rounded-full px-2.5 text-[13px] text-ink hover:bg-active/60"
+const row = "flex h-[34px] items-center gap-2.5 rounded-full px-2.5 text-[13px] text-foreground hover:bg-accent/60"
 
 const Accounts = () => {
   const channels = createMemo(() => getChannels())
@@ -43,7 +43,7 @@ const Accounts = () => {
   const missing = () => offered(health()).filter((n) => !connected().has(n))
   return (
     <div class="mt-5">
-      <div class="px-2.5 pb-1.5 text-xs text-muted">Accounts</div>
+      <div class="px-2.5 pb-1.5 text-xs text-muted-foreground">Accounts</div>
       <For each={channels()}>
         {(c) => (
           <a class={row} href="/accounts" data-testid="sidebar-account" data-status={c.status}>
@@ -57,7 +57,7 @@ const Accounts = () => {
       </For>
       <For each={missing()}>
         {(network) => (
-          <a class={`${row} text-muted`} href="/accounts">
+          <a class={`${row} text-muted-foreground`} href="/accounts">
             <AccountMark network={network} off />
             <span class="min-w-0 flex-1 truncate">{NETWORK_LABELS[network]}</span>
             <span class="text-xs">Connect</span>
@@ -84,10 +84,10 @@ const Departures = () => {
   }
   return (
     <>
-      <div class="mt-auto flex items-center gap-2.5 rounded-card bg-cream p-3 text-xs leading-[1.45]" data-testid="next-departure">
+      <div class="mt-auto flex items-center gap-2.5 rounded-card bg-card p-3 text-xs leading-[1.45]" data-testid="next-departure">
         <FerryMark size={30} />
         <div class="min-w-0">
-          <span class="text-muted">Next departure</span>
+          <span class="text-muted-foreground">Next departure</span>
           <br />
           <Show when={next()} fallback={<span>Nothing scheduled</span>}>
             {(p) => <span class="block truncate">{when(p().dueAt)} · {excerpt(p().text, 40)}</span>}
@@ -117,17 +117,17 @@ const Departures = () => {
 
 const Workspace = () => {
   const me = createMemo(() => getMe())
-  return <div class="truncate px-2 pb-3 text-xs text-muted">{me().name} · personal workspace</div>
+  return <div class="truncate px-2 pb-3 text-xs text-muted-foreground">{me().name} · personal workspace</div>
 }
 
 const User = () => {
   const me = createMemo(() => getMe())
   return (
-    <div class="mt-3 flex items-center gap-2.5 px-2 py-1.5 text-xs text-muted">
-      <span class="inline-flex h-[22px] w-[22px] items-center justify-center rounded-full bg-active text-[11px] font-semibold text-ink">{me().name.slice(0, 1).toUpperCase()}</span>
+    <div class="mt-3 flex items-center gap-2.5 px-2 py-1.5 text-xs text-muted-foreground">
+      <span class="inline-flex h-[22px] w-[22px] items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-foreground">{me().name.slice(0, 1).toUpperCase()}</span>
       <span class="min-w-0 truncate">{me().name}</span>
       <span>·</span>
-      <button class="hover:text-ink" type="button" onClick={signOut}>Sign out</button>
+      <button class="hover:text-foreground" type="button" onClick={signOut}>Sign out</button>
     </div>
   )
 }
@@ -139,7 +139,7 @@ export const Sidebar = (props: { onNavigate?: () => void }) => (
       <FerryMark />
       <span class="font-display text-[17px] font-semibold">J-Post</span>
     </div>
-    <Loading fallback={<div class="px-2 pb-3 text-xs text-muted">&nbsp;</div>}>
+    <Loading fallback={<div class="px-2 pb-3 text-xs text-muted-foreground">&nbsp;</div>}>
       <Workspace />
     </Loading>
     <a class="btn-primary mx-1 mb-3.5" href="/compose">
@@ -149,8 +149,8 @@ export const Sidebar = (props: { onNavigate?: () => void }) => (
     <nav class="flex flex-col gap-px">
       <For each={NAV}>
         {([href, label, icon]) => (
-          <a class="flex h-[34px] items-center gap-2.5 rounded-full px-2.5 text-sm text-[#3d4756] hover:bg-active/60" href={href}>
-            <Icon name={icon} class="text-muted" />
+          <a class="flex h-[34px] items-center gap-2.5 rounded-full px-2.5 text-sm text-[#3d4756] hover:bg-accent/60" href={href}>
+            <Icon name={icon} class="text-muted-foreground" />
             <span>{label}</span>
           </a>
         )}

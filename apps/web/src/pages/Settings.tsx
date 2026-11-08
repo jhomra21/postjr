@@ -46,7 +46,7 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
     <section class="card space-y-4 p-4" aria-labelledby="passkeys-heading">
       <div>
         <h2 class="font-semibold" id="passkeys-heading">Passkeys</h2>
-        <p class="text-sm text-muted">Sign in with your device's fingerprint, face recognition, or security key.</p>
+        <p class="text-sm text-muted-foreground">Sign in with your device's fingerprint, face recognition, or security key.</p>
       </div>
       <form class="flex flex-wrap gap-2" onSubmit={async (event) => {
         event.preventDefault()
@@ -60,15 +60,15 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
         {(name) => <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={async () => void (await add(name()))} />}
       </Show>
       <Show when={error() || list().error?.message}>
-        {(message) => <p class="text-sm text-rust" role="alert">{message()}</p>}
+        {(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}
       </Show>
-      <Show when={!list().isPending} fallback={<p class="text-sm text-muted" role="status">Loading passkeys…</p>}>
+      <Show when={!list().isPending} fallback={<p class="text-sm text-muted-foreground" role="status">Loading passkeys…</p>}>
         <ul class="divide-y divide-rule text-sm">
-          <For each={list().data ?? []} fallback={!list().error && <li class="text-muted">No passkeys yet.</li>}>
+          <For each={list().data ?? []} fallback={!list().error && <li class="text-muted-foreground">No passkeys yet.</li>}>
             {(key) => (
               <li class="flex flex-wrap items-center gap-3 py-2">
                 <span class="min-w-0 break-words font-medium">{key.name || "Passkey"}</span>
-                <Show when={key.createdAt}><span class="text-muted">Created {formatDateTime(new Date(key.createdAt!).getTime())}</span></Show>
+                <Show when={key.createdAt}><span class="text-muted-foreground">Created {formatDateTime(new Date(key.createdAt!).getTime())}</span></Show>
                 <button class="btn-danger ml-auto" type="button" disabled={busy()} aria-label={`Delete passkey ${key.name || "Passkey"}`}
                   onClick={() => change(() => authClient.passkey.deletePasskey({ id: key.id }))}>Delete</button>
               </li>
@@ -95,13 +95,13 @@ const VerifyEmail = (props: { email: string }) => {
   }
   return (
     <div class="flex flex-wrap items-center gap-2">
-      <span class="text-muted">This address is not verified.</span>
+      <span class="text-muted-foreground">This address is not verified.</span>
       <Show when={state() === "sent"} fallback={
         <button class="btn-secondary" type="button" disabled={state() === "sending"} onClick={send}>Send a verification link</button>
       }>
         <span role="status">Sent. Open the link in this browser within the hour.</span>
       </Show>
-      <Show when={error()}>{(m) => <span class="text-rust" role="alert">{m()}</span>}</Show>
+      <Show when={error()}>{(m) => <span class="text-destructive" role="alert">{m()}</span>}</Show>
     </div>
   )
 }
@@ -151,7 +151,7 @@ const PasswordChange = (props: { email: string }) => {
           <input class="input" name="repeat-password" type="password" minlength="8" autocomplete="new-password" required disabled={busy()} />
         </label>
         <Show when={result()}>
-          {(r) => <p class={`text-sm ${r().ok ? "text-moss" : "text-rust"}`} role={r().ok ? "status" : "alert"}>{r().message}</p>}
+          {(r) => <p class={`text-sm ${r().ok ? "text-moss" : "text-destructive"}`} role={r().ok ? "status" : "alert"}>{r().message}</p>}
         </Show>
         <button class="btn-primary justify-self-start" type="submit" disabled={busy()}>{busy() ? "Please wait…" : "Change password"}</button>
       </form>
@@ -180,7 +180,7 @@ export const Settings = () => {
         <Show when={!me().emailVerified && health().mail}>
           <VerifyEmail email={me().email} />
         </Show>
-        <Show when={linkError}>{(message) => <p class="text-rust" role="alert">{message()}</p>}</Show>
+        <Show when={linkError}>{(message) => <p class="text-destructive" role="alert">{message()}</p>}</Show>
       </section>
 
       <Show when={providers().has("credential")}>
@@ -192,7 +192,7 @@ export const Settings = () => {
       <section class="card space-y-4 p-4">
         <div>
           <h2 class="font-semibold">API keys</h2>
-          <p class="text-sm text-muted">
+          <p class="text-sm text-muted-foreground">
             Send a key as <code>Authorization: Bearer &lt;key&gt;</code> to <code>/v1</code> or to the MCP server at <code>/mcp</code>.
           </p>
         </div>
@@ -222,14 +222,14 @@ export const Settings = () => {
             </div>
           )}
         </Show>
-        <Show when={error()}>{(m) => <p class="text-sm text-rust" role="alert">{m()}</p>}</Show>
+        <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
         <ul class="divide-y divide-rule text-sm">
           <For each={keys()}>
             {(k) => (
               <li class="flex items-center gap-3 py-2">
                 <span class="font-medium">{k.name}</span>
-                <code class="text-muted">{k.prefix}…</code>
-                <span class="text-muted">{k.lastUsedAt ? `used ${formatDateTime(k.lastUsedAt)}` : "never used"}</span>
+                <code class="text-muted-foreground">{k.prefix}…</code>
+                <span class="text-muted-foreground">{k.lastUsedAt ? `used ${formatDateTime(k.lastUsedAt)}` : "never used"}</span>
                 <button class="btn-danger ml-auto" type="button" onClick={() => void api.revokeKey(k.id)}>Revoke</button>
               </li>
             )}

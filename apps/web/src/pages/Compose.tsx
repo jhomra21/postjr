@@ -65,12 +65,12 @@ const ChannelCard = (props: {
       <div class="mb-2 flex items-center gap-2 text-sm">
         <AccountMark network={props.channel.network} size={18} />
         <span class="font-medium">{props.channel.handle}</span>
-        <span class="text-muted">{NETWORK_LABELS[props.channel.network]}</span>
-        <span class={`ml-auto tabular-nums ${length() > rules().maxChars ? "font-semibold text-rust" : "text-muted"}`} data-testid="counter">
+        <span class="text-muted-foreground">{NETWORK_LABELS[props.channel.network]}</span>
+        <span class={`ml-auto tabular-nums ${length() > rules().maxChars ? "font-semibold text-destructive" : "text-muted-foreground"}`} data-testid="counter">
           {length()}/{rules().maxChars}
         </span>
         <Show when={props.channel.network === "x"}>
-          <span class="tabular-nums text-muted" data-testid="x-cost" title="X API credits this post spends">
+          <span class="tabular-nums text-muted-foreground" data-testid="x-cost" title="X API credits this post spends">
             about {xCostCents(text(), props.draft.media.filter((m) => m.alt.trim()).length)}¢
           </span>
         </Show>
@@ -79,7 +79,7 @@ const ChannelCard = (props: {
         when={override() !== undefined}
         fallback={
           <div class="flex items-start justify-between gap-3">
-            <p class="whitespace-pre-wrap text-sm text-ink">{text() || <span class="text-faint">Nothing yet</span>}</p>
+            <p class="whitespace-pre-wrap text-sm text-foreground">{text() || <span class="text-faint">Nothing yet</span>}</p>
             <button class="btn-secondary shrink-0" type="button" onClick={() => props.onOverride(props.draft.body)}>
               Customize
             </button>
@@ -92,7 +92,7 @@ const ChannelCard = (props: {
           value={override()}
           onInput={(e) => props.onOverride(e.currentTarget.value)}
         />
-        <button class="mt-2 text-sm text-muted underline" type="button" onClick={() => props.onOverride(null)}>
+        <button class="mt-2 text-sm text-muted-foreground underline" type="button" onClick={() => props.onOverride(null)}>
           Use shared text
         </button>
       </Show>
@@ -105,7 +105,7 @@ const ChannelCard = (props: {
         />
       </Show>
       <Show when={issues().length > 0}>
-        <ul class="mt-2 space-y-1 text-sm text-rust">
+        <ul class="mt-2 space-y-1 text-sm text-destructive">
           <For each={issues()}>{(issue) => <li>{issue}</li>}</For>
         </ul>
       </Show>
@@ -320,7 +320,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
               {(item, index) => (
                 <li class="card flex gap-3 p-2">
                   <Show when={item.kind === "video"} fallback={<img src={item.url} alt="" class="h-20 w-20 rounded object-cover" />}>
-                    <video src={item.url} controls preload="metadata" class="h-20 w-32 rounded-lg bg-ink" />
+                    <video src={item.url} controls preload="metadata" class="h-20 w-32 rounded-lg bg-foreground" />
                   </Show>
                   <div class="flex-1">
                     <label class="sr-only" for={`alt-${item.assetId}`}>Alt text</label>
@@ -368,7 +368,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
       <aside class="space-y-4">
         <div class="card p-4">
           <h2 class="mb-3 text-sm font-semibold">Publish to</h2>
-          <Show when={active().length > 0} fallback={<p class="text-sm text-muted">No connected accounts. <a class="link" href="/accounts">Connect one</a>.</p>}>
+          <Show when={active().length > 0} fallback={<p class="text-sm text-muted-foreground">No connected accounts. <a class="link" href="/accounts">Connect one</a>.</p>}>
             <Show when={targets().length > 0}>
               <ul class="mb-3 space-y-2 border-b border-rule pb-3">
                 <For each={targets()}>
@@ -377,7 +377,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
                       <label class="flex items-center gap-2 text-sm">
                         <input type="checkbox" checked={members.every((id) => draft.selected.includes(id))} aria-label={`Group: ${group.name}`} onChange={() => toggleGroup(members)} />
                         <span class="font-medium">{group.name}</span>
-                        <span class="text-muted">{members.length} {members.length === 1 ? "account" : "accounts"}</span>
+                        <span class="text-muted-foreground">{members.length} {members.length === 1 ? "account" : "accounts"}</span>
                       </label>
                     </li>
                   )}
@@ -392,7 +392,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
                       <input type="checkbox" checked={draft.selected.includes(channel.id)} onChange={() => toggle(channel.id)} />
                       <AccountMark network={channel.network} size={18} />
                       <span class="font-medium">{channel.handle}</span>
-                      <span class="text-muted">{NETWORK_LABELS[channel.network]}</span>
+                      <span class="text-muted-foreground">{NETWORK_LABELS[channel.network]}</span>
                     </label>
                   </li>
                 )}
@@ -422,8 +422,8 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
           </Show>
         </div>
 
-        <Show when={error()}>{(message) => <p class="text-sm text-rust" role="alert">{message()}</p>}</Show>
-        <Show when={busy()}><p class="text-sm text-muted" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
+        <Show when={error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+        <Show when={busy()}><p class="text-sm text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
         <Show when={props.post}>
           {(post) => (
             <>
@@ -449,7 +449,7 @@ const Composer = (props: { post?: Post; media?: ReadonlyArray<DraftMedia> }) => 
             {draft.when === "now" ? "Publish" : "Schedule"}
           </button>
         </div>
-        <p class="text-xs text-muted">Cmd or Ctrl + Enter publishes from the text box.</p>
+        <p class="text-xs text-muted-foreground">Cmd or Ctrl + Enter publishes from the text box.</p>
       </aside>
       </PageBody>
     </>
@@ -479,7 +479,7 @@ export const EditPost = () => {
     <Show
       when={id()}
       keyed
-      fallback={<p class="p-7 text-sm text-muted">This post was deleted. <a class="link" href="/agenda">Back to the agenda</a></p>}
+      fallback={<p class="p-7 text-sm text-muted-foreground">This post was deleted. <a class="link" href="/agenda">Back to the agenda</a></p>}
     >
       {(_id) => {
         const initial = untrack(post)!

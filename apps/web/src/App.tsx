@@ -33,11 +33,11 @@ const SignedIn = (props: { children?: JSX.Element }) => {
           <Icon name={open() ? "close" : "menu"} />
         </button>
       </header>
-      <div class={`${open() ? "fixed inset-0 z-20 overflow-y-auto bg-sand pt-14" : "hidden"} md:sticky md:top-0 md:block md:h-screen md:self-start md:overflow-y-auto`}>
+      <div class={`${open() ? "fixed inset-0 z-20 overflow-y-auto bg-background pt-14" : "hidden"} md:sticky md:top-0 md:block md:h-screen md:self-start md:overflow-y-auto`}>
         <Sidebar onNavigate={() => setOpen(false)} />
       </div>
       <main class="flex min-w-0 flex-col">
-        <Loading fallback={<p class="p-7 text-sm text-muted">Loading…</p>}>{props.children}</Loading>
+        <Loading fallback={<p class="p-7 text-sm text-muted-foreground">Loading…</p>}>{props.children}</Loading>
       </main>
     </div>
   )
@@ -52,7 +52,7 @@ export const App = (props: { children?: JSX.Element }) => {
   // errors mounted after the initial load instead of resetting them on refetch.
   const ready = createMemo((loaded = false) => loaded || !session().isPending)
   return (
-    <Show when={ready()} fallback={<p class="p-8 text-sm text-muted">Loading…</p>}>
+    <Show when={ready()} fallback={<p class="p-8 text-sm text-muted-foreground">Loading…</p>}>
       {/* A reset link works even in a browser signed in to some account; the reset signs every session out. */}
       <Show when={session().data && !resetLink()} fallback={<Loading><SignIn /></Loading>}>
         <SignedIn>{props.children}</SignedIn>

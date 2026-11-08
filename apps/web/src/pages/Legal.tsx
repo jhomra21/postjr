@@ -6,11 +6,11 @@ import type { JSX } from "@solidjs/web"
  * J-Post instance; its operator can edit the text. Shown without signing in.
  */
 const Page = (props: { title: string; children: JSX.Element }) => (
-  <main class="mx-auto max-w-2xl space-y-4 px-4 py-12 text-sm leading-6 text-ink">
-    <a class="text-muted underline" href="/">J-Post</a>
+  <main class="mx-auto max-w-2xl space-y-4 px-4 py-12 text-sm leading-6 text-foreground">
+    <a class="text-muted-foreground underline" href="/">J-Post</a>
     <h1 class="title">{props.title}</h1>
     {props.children}
-    <p class="pt-6 text-muted">
+    <p class="pt-6 text-muted-foreground">
       <a class="underline" href="/privacy">Privacy</a> · <a class="underline" href="/terms">Terms</a> · <a class="underline" href="/data-deletion">Deleting your data</a>
     </p>
   </main>

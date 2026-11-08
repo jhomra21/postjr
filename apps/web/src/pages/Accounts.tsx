@@ -41,7 +41,7 @@ const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
     >
       <input class="input max-w-xs" name="password" type="password" placeholder="New app password" aria-label={`New app password for ${props.channel.handle}`} required />
       <button class="btn-primary" type="submit" disabled={busy()}>Reconnect</button>
-      <Show when={error()}>{(m) => <p class="w-full text-sm text-rust" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="w-full text-sm text-destructive" role="alert">{m()}</p>}</Show>
     </form>
   )
 }
@@ -61,14 +61,14 @@ const Row = (props: { channel: Channel }) => {
       <Show when={c().avatarUrl} fallback={<AccountMark network={c().network} size={36} />}>{(src) => <img src={src()} alt="" class="h-9 w-9 rounded-full" />}</Show>
       <div class="min-w-0">
         <p class="font-medium">{c().displayName ?? c().handle}</p>
-        <p class="text-sm text-muted">
+        <p class="text-sm text-muted-foreground">
           {c().handle} · {NETWORK_LABELS[c().network]}
           <Show when={c().lastCheckedAt}>{(at) => <> · checked {formatDateTime(at())}</>}</Show>
         </p>
         <Show when={c().status === "needs_reconnect"}>
-          <p class="mt-1 text-sm text-ochre">Needs reconnecting{c().lastError ? `: ${c().lastError}` : "."}</p>
+          <p class="mt-1 text-sm text-ochre-ink">Needs reconnecting{c().lastError ? `: ${c().lastError}` : "."}</p>
         </Show>
-        <Show when={error()}>{(m) => <p class="mt-1 text-sm text-rust">{m()}</p>}</Show>
+        <Show when={error()}>{(m) => <p class="mt-1 text-sm text-destructive">{m()}</p>}</Show>
       </div>
       <div class="ml-auto flex flex-wrap gap-2">
         <Show when={c().network !== "fake"}>
@@ -107,16 +107,16 @@ const BlueskyForm = () => {
       }}
     >
       <h2 class="font-semibold">Bluesky</h2>
-      <p class="text-sm text-muted">
+      <p class="text-sm text-muted-foreground">
         Create an app password in Bluesky under Settings, Privacy and security, App passwords. J-Post never sees your main password.
       </p>
       <input class="input" name="identifier" placeholder="you.bsky.social" aria-label="Bluesky handle" required />
       <input class="input" name="password" type="password" placeholder="xxxx-xxxx-xxxx-xxxx" aria-label="App password" required />
       <details class="text-sm">
-        <summary class="cursor-pointer text-muted">Self-hosted PDS</summary>
+        <summary class="cursor-pointer text-muted-foreground">Self-hosted PDS</summary>
         <input class="input mt-2" name="service" placeholder="https://bsky.social" aria-label="PDS URL" />
       </details>
-      <Show when={error()}>{(m) => <p class="text-sm text-rust" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
       <button class="btn-primary" type="submit" disabled={busy()}>Connect Bluesky</button>
     </form>
   )
@@ -136,9 +136,9 @@ const MastodonForm = () => {
       }}
     >
       <h2 class="font-semibold">Mastodon</h2>
-      <p class="text-sm text-muted">You will sign in on your server and come back here. {accountHint("mastodon")}</p>
+      <p class="text-sm text-muted-foreground">You will sign in on your server and come back here. {accountHint("mastodon")}</p>
       <input class="input" name="instance" placeholder="mastodon.social" aria-label="Mastodon server" required />
-      <Show when={error()}>{(m) => <p class="text-sm text-rust" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
       <button class="btn-primary" type="submit" disabled={busy()}>Continue to Mastodon</button>
     </form>
   )
@@ -150,8 +150,8 @@ const OAuthConnect = (props: { network: typeof OAuthNetwork.Type; label: string;
   return (
     <div class="card space-y-3 p-4">
       <h2 class="font-semibold">{props.label}</h2>
-      <p class="text-sm text-muted">{props.note} {accountHint(props.network)}</p>
-      <Show when={error()}>{(m) => <p class="text-sm text-rust" role="alert">{m()}</p>}</Show>
+      <p class="text-sm text-muted-foreground">{props.note} {accountHint(props.network)}</p>
+      <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
       <button class="btn-primary" type="button" disabled={busy()} onClick={() => run(async () => {
         window.location.href = (await api.startOAuth(props.network)).url
       })}>Continue to {props.label}</button>
@@ -171,9 +171,9 @@ const FakeForm = () => {
       }}
     >
       <h2 class="font-semibold">Test network</h2>
-      <p class="text-sm text-muted">Local end-to-end runs only.</p>
+      <p class="text-sm text-muted-foreground">Local end-to-end runs only.</p>
       <input class="input" name="handle" placeholder="handle" aria-label="Test handle" required />
-      <Show when={error()}>{(m) => <p class="text-sm text-rust" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
       <button class="btn-primary" type="submit" disabled={busy()}>Connect test channel</button>
     </form>
   )
@@ -232,7 +232,7 @@ const GroupRow = (props: { group: Group; channels: ReadonlyArray<Channel> }) => 
           )}
         </For>
       </div>
-      <Show when={error()}>{(m) => <p class="text-sm text-rust" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
     </li>
   )
 }
@@ -244,7 +244,7 @@ const Groups = (props: { channels: ReadonlyArray<Channel> }) => {
     <section class="space-y-3" aria-labelledby="groups-heading">
       <div>
         <h2 class="font-semibold" id="groups-heading">Groups</h2>
-        <p class="text-sm text-muted">A named set of accounts. One offered when composing is one choice that posts to all of them.</p>
+        <p class="text-sm text-muted-foreground">A named set of accounts. One offered when composing is one choice that posts to all of them.</p>
       </div>
       <ul class="space-y-3">
         <For each={groups()} keyed={(g) => g.id}>{(g) => <GroupRow group={g()} channels={props.channels} />}</For>
@@ -259,7 +259,7 @@ const Groups = (props: { channels: ReadonlyArray<Channel> }) => {
       >
         <input class="input max-w-xs" name="name" placeholder="Group name, e.g. Personal" aria-label="New group name" required />
         <button class="btn-secondary" type="submit" disabled={busy()}>Create group</button>
-        <Show when={error()}>{(m) => <p class="w-full text-sm text-rust" role="alert">{m()}</p>}</Show>
+        <Show when={error()}>{(m) => <p class="w-full text-sm text-destructive" role="alert">{m()}</p>}</Show>
       </form>
     </section>
   )
@@ -281,7 +281,7 @@ export const Accounts = () => {
       <PageBody class="space-y-8">
         <Show when={search.error}>{(m) => <p class="rounded-field bg-rust-soft p-3 text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
         <Show when={outcome()}>{(m) => <p class="rounded-field bg-moss-soft p-3 text-sm text-moss" role="status">{m()}</p>}</Show>
-        <Show when={channels().length > 0} fallback={<p class="text-sm text-muted">No accounts yet. Connect one below.</p>}>
+        <Show when={channels().length > 0} fallback={<p class="text-sm text-muted-foreground">No accounts yet. Connect one below.</p>}>
           <ul class="space-y-3">
             <For each={channels()}>{(c) => <Row channel={c} />}</For>
           </ul>

@@ -97,7 +97,7 @@ export const SignIn = () => {
         <FerryMark size={30} />
         <h1 class="title">J-Post</h1>
       </div>
-      <p class="mb-6 text-sm text-muted">{INTROS[mode()]}</p>
+      <p class="mb-6 text-sm text-muted-foreground">{INTROS[mode()]}</p>
       <form class="card space-y-4 p-5" onSubmit={submit}>
         <Show when={mode() === "sign-up"}>
           <div>
@@ -129,13 +129,13 @@ export const SignIn = () => {
             />
           </div>
         </Show>
-        <Show when={error()}>{(message) => <p class="text-sm text-rust" role="alert">{message()}</p>}</Show>
-        <Show when={notice()}>{(message) => <p class="text-sm text-ink" role="status">{message()}</p>}</Show>
+        <Show when={error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+        <Show when={notice()}>{(message) => <p class="text-sm text-foreground" role="status">{message()}</p>}</Show>
         <button class="btn-primary w-full" type="submit" disabled={busy()}>
           {busy() ? "Please wait…" : SUBMITS[mode()]}
         </button>
         <Show when={mode() === "sign-in" && health().mail}>
-          <button class="text-sm text-muted underline" type="button" disabled={busy()} onClick={() => switchTo("forgot")}>Forgot your password?</button>
+          <button class="text-sm text-muted-foreground underline" type="button" disabled={busy()} onClick={() => switchTo("forgot")}>Forgot your password?</button>
         </Show>
         <Show when={mode() === "sign-in"}>
           <button class="btn-secondary w-full" type="button" disabled={busy()} onClick={signInPasskey}>Sign in with a passkey</button>
@@ -151,10 +151,10 @@ export const SignIn = () => {
           </div>
         </Show>
       </form>
-      <button class="mt-4 text-sm text-muted underline" type="button" disabled={busy()} onClick={() => switchTo(mode() === "sign-in" ? "sign-up" : "sign-in")}>
+      <button class="mt-4 text-sm text-muted-foreground underline" type="button" disabled={busy()} onClick={() => switchTo(mode() === "sign-in" ? "sign-up" : "sign-in")}>
         {mode() === "sign-in" ? "No account yet? Create one" : mode() === "sign-up" ? "Already have an account? Sign in" : "Back to sign in"}
       </button>
-      <p class="mt-8 text-xs text-muted">
+      <p class="mt-8 text-xs text-muted-foreground">
         <a class="underline" href="/privacy">Privacy</a> · <a class="underline" href="/terms">Terms</a> · <a class="underline" href="/data-deletion">Deleting your data</a>
       </p>
     </main>
