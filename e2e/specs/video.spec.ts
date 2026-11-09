@@ -556,6 +556,8 @@ for (const { fps, rate, outFps } of [
           element.removeEventListener("timeupdate", advanced)
           resolve()
         })
+        // A video that never advances returns here and fails the currentTime assertion, instead of waiting out the test timeout.
+        setTimeout(resolve, 10_000)
       })
 
       return { videoWidth: element.videoWidth, currentTime: element.currentTime, duration: element.duration }
