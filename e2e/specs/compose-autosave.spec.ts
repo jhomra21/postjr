@@ -18,12 +18,14 @@
  * - opening a draft from the rail while a save is in flight and another edit waits does nothing, because the wait ends at the first save
  * - an autosave refetches the open post, the publications and the posts list, three or four requests per pause, where only the drafts list changed
  * - a draft autosaved, left and reopened within moments shows the text from before the save
+ * - Save draft clicked while an autosave is in flight and another waits, then a further edit: the explicit save carries the text from the click and lands last, so the server keeps an older draft while the indicator says Saved
+ * - the same for Schedule: it must send the text the user saw, and the later edit must still be saved after it
  */
 import type { Request } from "@playwright/test"
 import { Schema } from "effect"
 import { readFileSync } from "node:fs"
 import { Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, connectFake, createPost, expect, json, ownerState, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { addAccounts, connectFake, createPost, expect, json, ownerState, scheduleAt, test, unique, type APIRequestContext, type Page } from "../support.ts"
 
 const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
 
@@ -294,4 +296,55 @@ test("a draft autosaved, left and reopened at once shows what was saved, and kee
   await expect(state(page)).toHaveText("Saved")
   await expect(page.getByText("edited elsewhere")).toHaveCount(0)
   await expect.poll(async () => (await saved(request, mine.id)).body).toBe(`${marker} mine, saved again`)
+})
+
+/** Holds a first autosave, queues a second, clicks `button`, then edits once more while both wait; answers once every request has settled. */
+const raceExplicitSave = async (page: Page, id: string, button: string) => {
+  const text = page.getByLabel("Text", { exact: true })
+  const hold = await holdFirst(page, `**/v1/posts/${id}`, "PATCH")
+  const bodies: Array<string> = []
+  page.on("request", (r) => {
+    if (r.method() === "PATCH" && new URL(r.url()).pathname === `/v1/posts/${id}`) bodies.push(r.postDataJSON().body)
+  })
+  await text.fill("Words A")
+  await hold.started
+  await text.fill("Words B")
+  // The debounce for B expires while A is held, so an autosave is queued behind it.
+  await page.waitForTimeout(1_100)
+  await page.getByRole("button", { name: button, exact: true }).click()
+  await text.fill("Words C")
+  await page.waitForTimeout(1_100)
+  hold.release()
+  await page.unrouteAll({ behavior: "wait" })
+
+  return bodies
+}
+
+test("Save draft pressed with an autosave in flight and another queued never overwrites a later edit", async ({ page, request }) => {
+  const draft = await createPost(request, unique("Explicit race"))
+  await page.goto(`/posts/${draft.id}`)
+  await expect(page.getByLabel("Text", { exact: true })).toHaveValue(draft.body)
+
+  await raceExplicitSave(page, draft.id, "Save draft")
+
+  // Wait for the explicit save to finish first: polling alone could read C between the autosave and the save that follows it.
+  await expect(page.getByText("Draft saved")).toBeVisible()
+  await expect(state(page)).toHaveText("Saved")
+  expect((await saved(request, draft.id)).body).toBe("Words C")
+  await expect(page.getByText("edited elsewhere")).toHaveCount(0)
+})
+
+test("Schedule with an autosave in flight sends the text from the click, and a later edit saves after it", async ({ page, request }) => {
+  const handle = unique("explicit-publish")
+  await connectFake(request, handle)
+  const draft = await createPost(request, unique("Publish race"))
+  await page.goto(`/posts/${draft.id}`)
+  await addAccounts(page, handle)
+  await scheduleAt(page, "2027-12-01T09:00")
+  await expect(state(page)).toHaveText("Saved")
+
+  const bodies = await raceExplicitSave(page, draft.id, "Schedule")
+
+  await expect.poll(() => bodies).toContain("Words B")
+  await expect.poll(async () => (await saved(request, draft.id)).body).toBe("Words C")
 })

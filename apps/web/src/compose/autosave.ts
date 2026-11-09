@@ -67,6 +67,8 @@ export const pendingSave = (id: string) => sessions.get(id)?.settle()
  * decides when to ask).
  */
 export const openSession = (id: string, options: Options): Session => {
+  /** The signal feeds the UI; a signal write can stay pending while a route change settles, so the next save reads this. */
+  let current = options.revision
   const [revision, setRevision] = createSignal(options.revision)
   const [state, setState] = createSignal<Autosave>("idle")
   const [problem, setProblem] = createSignal<string | null>(null)
@@ -75,13 +77,17 @@ export const openSession = (id: string, options: Options): Session => {
   let timer: ReturnType<typeof setTimeout> | undefined
   let tail: Promise<void> = Promise.resolve()
   let jobs = 0
-  /** An autosave is waiting its turn; it reads the draft when it starts, so asking again changes nothing. */
-  let queued = false
+  /**
+   * The autosave waiting its turn, if any; it reads the draft when it starts, so asking again changes
+   * nothing. An explicit save ends this one's claim on later edits: they need a save of their own after it.
+   */
+  let queued: object | null = null
 
-  const owed = () => timer !== undefined || queued
+  const owed = () => timer !== undefined || queued !== null
 
   const landed = (next: number) => {
     written.set(id, next)
+    current = next
     setRevision(next)
     setState(owed() ? "saving" : "saved")
   }
@@ -114,13 +120,13 @@ export const openSession = (id: string, options: Options): Session => {
     timer = undefined
   }
 
-  const send = async () => {
-    queued = false
+  const send = async (ticket: object) => {
+    if (queued === ticket) queued = null
 
     if (state() === "conflict") return
 
     try {
-      const base = revision()
+      const base = current
       const content = options.read()
       const post = base === null ? await api.createPost({ ...content, id }, POST_LIST) : await api.updatePost(id, { ...content, expectedRevision: base }, POST_LIST)
       landed(post.revision)
@@ -136,14 +142,15 @@ export const openSession = (id: string, options: Options): Session => {
   const now = () => {
     clearTimer()
 
-    if (state() === "conflict" || queued) return
-    queued = true
+    if (state() === "conflict" || queued !== null) return
+    const ticket = {}
+    queued = ticket
     setState("saving")
-    void enqueue(send)
+    void enqueue(() => send(ticket))
   }
 
   const session: Session = {
-    revision,
+    revision: () => (revision(), current),
     state,
     problem,
     soon: () => {
@@ -161,10 +168,13 @@ export const openSession = (id: string, options: Options): Session => {
       return state() !== "failed" && state() !== "conflict"
     },
     lock: () => {
-      // The explicit save carries the newest draft, so nothing waiting to autosave is owed.
+      // The explicit save carries the draft as it stands now; an edit after this point is owed a save after it.
       clearTimer()
 
-      return new Promise((unlock) => void enqueue(() => new Promise<void>((done) => unlock(done))))
+      return new Promise((unlock) => {
+        void enqueue(() => new Promise<void>((done) => unlock(done)))
+        queued = null
+      })
     },
     adopt: landed,
     release: () => {
