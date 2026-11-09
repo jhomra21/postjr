@@ -68,6 +68,7 @@ Contrast (WCAG 2, from the hex values in `styles.css`): ink on sand 12.4:1, ink 
 3. Phones keep the slide-out sidebar (a Sheet), not a bottom tab bar.
 4. No `@floating-ui/dom`. Popovers and menus use the platform: the `popover` attribute, `<dialog>` and CSS anchor positioning, with a simple fallback placement where anchor positioning is missing.
 5. Still open: the Agenda badge count, whether "Departed" is used beyond the toast, and the week view on phones. The builder picks the simpler option and notes it.
+6. The sidebar's "New post" (`/compose`) always opens a fresh composer. The drafts rail offers "Continue last draft" instead of reopening it on its own.
 ## Phased build order
 
 Each phase ships on its own and extends the e2e suite in `e2e/specs`.
