@@ -5,6 +5,7 @@ import { Effect, Predicate, Result } from "effect"
 import { ulid } from "ulid"
 import { channelsByIds, type ChannelRow, limitsOf } from "./channels.ts"
 import { sha256Hex } from "./crypto.ts"
+import { decodeCursor, pageOf } from "./cursor.ts"
 import { all, batch, first, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce, announceRemoved, armBefore } from "./events.ts"
@@ -83,11 +84,26 @@ export const getPost = (workspaceId: string, id: string) =>
 const changedPost = (workspaceId: string, id: string) =>
   getPost(workspaceId, id).pipe(Effect.tap((post) => announce(post.publications.map((p) => p.id))))
 
-export const listPosts = (workspaceId: string, limit = 50, offset = 0) =>
-  // SQLite reads a negative LIMIT as no limit.
-  all<PostRow>("SELECT * FROM post WHERE workspace_id = ?1 ORDER BY updated_at DESC LIMIT ?2 OFFSET ?3", workspaceId, Math.max(1, Math.min(limit, 200)), Math.max(0, offset)).pipe(
-    Effect.flatMap(hydrate),
-  )
+/** One page of a workspace's posts, most recently edited first; `q` keeps posts whose body holds it, ignoring case. */
+export const listPosts = (workspaceId: string, q: { readonly limit?: number | undefined; readonly offset?: number | undefined; readonly cursor?: string | undefined; readonly q?: string | undefined }) =>
+  Effect.gen(function* () {
+    const after = yield* decodeCursor(q.cursor)
+    // SQLite reads a negative LIMIT as no limit.
+    const limit = Math.max(1, Math.min(q.limit ?? 50, 200))
+
+    // One row more than the page shows whether another follows.
+    const rows = yield* all<PostRow>(
+      `SELECT * FROM post WHERE workspace_id = ?1 AND (?4 IS NULL OR instr(lower(body), ?4) > 0)
+         ${after ? "AND (updated_at, id) < (?5, ?6)" : ""}
+       ORDER BY updated_at DESC, id DESC LIMIT ?2 OFFSET ?3`,
+      workspaceId, limit + 1, Math.max(0, q.offset ?? 0), q.q?.toLowerCase() || null, ...(after ? [after.time, after.id] : []),
+    )
+
+    const { page, announce } = pageOf(rows, limit, (row) => row.updated_at)
+    yield* announce
+
+    return yield* hydrate(page)
+  })
 
 /**
  * Checks the post's media and its canvas against the workspace's assets in

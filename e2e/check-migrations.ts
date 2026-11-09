@@ -64,8 +64,10 @@ const planOf = (sql: string) => db.query<{ detail: string }, []>(`EXPLAIN QUERY 
 
 // The lists the API serves read a workspace's rows in order, from an index, instead of sorting every row of every workspace.
 const lists = {
-  "posts by last edit": "SELECT * FROM post WHERE workspace_id = 'w1' ORDER BY updated_at DESC LIMIT 50 OFFSET 0",
-  "publications by due time, any state": "SELECT * FROM publication WHERE workspace_id = 'w1' ORDER BY due_at DESC LIMIT 100 OFFSET 0",
+  "posts by last edit": "SELECT * FROM post WHERE workspace_id = 'w1' ORDER BY updated_at DESC, id DESC LIMIT 51 OFFSET 0",
+  "posts after a cursor": "SELECT * FROM post WHERE workspace_id = 'w1' AND (updated_at, id) < (5, 'p1') ORDER BY updated_at DESC, id DESC LIMIT 51",
+  "publications by due time, any state": "SELECT * FROM publication WHERE workspace_id = 'w1' ORDER BY due_at DESC, id DESC LIMIT 101 OFFSET 0",
+  "publications after a cursor": "SELECT * FROM publication WHERE workspace_id = 'w1' AND (due_at, id) < (5, 'pub1') ORDER BY due_at DESC, id DESC LIMIT 101",
 }
 
 const unindexed = Object.entries(lists).filter(([, sql]) => planOf(sql).some((step) => step.includes("TEMP B-TREE") || step.startsWith("SCAN")))

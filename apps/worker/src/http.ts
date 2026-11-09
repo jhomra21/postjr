@@ -468,7 +468,7 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
 
 const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
   h
-    .handle("list", ({ query }) => inWorkspace((workspaceId) => listPosts(workspaceId, query.limit, query.offset)))
+    .handle("list", ({ query }) => inWorkspace((workspaceId) => listPosts(workspaceId, query)))
     .handle("create", ({ payload }) => inWorkspace((workspaceId) => createPost(workspaceId, payload)))
     .handle("get", ({ params }) => inWorkspace((workspaceId) => getPost(workspaceId, params.id)))
     .handle("update", ({ params, payload }) => inWorkspace((workspaceId) => updatePost(workspaceId, params.id, payload)))

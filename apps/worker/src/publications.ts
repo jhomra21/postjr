@@ -2,6 +2,7 @@ import { Conflict, Invalid, NotFound, type Publication, PUBLICATIONS_PAGE } from
 import { CANNOT_DELETE, cannotDeleteMessage, type Network, type PostSettings } from "@j-post/domain/networks"
 import type { DeletionState } from "@j-post/domain/publication"
 import { Array as Arr, Effect } from "effect"
+import { decodeCursor, pageOf } from "./cursor.ts"
 import { all, first, run } from "./db.ts"
 import { env } from "./env.ts"
 import { announce, armBefore } from "./events.ts"
@@ -70,22 +71,31 @@ export const toPublication = (r: PublicationRow): Publication => ({
 /** One page of a workspace's publications, newest due time first. `state` is one state or several separated by commas. */
 export const listPublications = (
   workspaceId: string,
-  q: { readonly state?: string | undefined; readonly channelId?: string | undefined; readonly from?: number | undefined; readonly to?: number | undefined; readonly limit?: number | undefined; readonly offset?: number | undefined },
+  q: { readonly state?: string | undefined; readonly channelId?: string | undefined; readonly from?: number | undefined; readonly to?: number | undefined; readonly limit?: number | undefined; readonly offset?: number | undefined; readonly cursor?: string | undefined },
 ) =>
-  Effect.map(
-    all<PublicationRow>(
+  Effect.gen(function* () {
+    const after = yield* decodeCursor(q.cursor)
+    // SQLite reads a negative LIMIT as no limit.
+    const limit = Math.max(1, Math.min(q.limit ?? PUBLICATIONS_PAGE.default, PUBLICATIONS_PAGE.max))
+
+    // One row more than the page shows whether another follows.
+    const rows = yield* all<PublicationRow>(
       `${PUBLICATION_SELECT} WHERE p.workspace_id = ?1
          AND (?2 IS NULL OR p.state IN (SELECT value FROM json_each(?2)))
          AND (?3 IS NULL OR p.channel_id = ?3)
          AND (?4 IS NULL OR p.due_at >= ?4)
          AND (?5 IS NULL OR p.due_at < ?5)
-       ORDER BY p.due_at DESC LIMIT ?6 OFFSET ?7`,
+         ${after ? "AND (p.due_at, p.id) < (?8, ?9)" : ""}
+       ORDER BY p.due_at DESC, p.id DESC LIMIT ?6 OFFSET ?7`,
       workspaceId, q.state ? JSON.stringify(q.state.split(",")) : null, q.channelId ?? null, q.from ?? null, q.to ?? null,
-      // SQLite reads a negative LIMIT as no limit.
-      Math.max(1, Math.min(q.limit ?? PUBLICATIONS_PAGE.default, PUBLICATIONS_PAGE.max)), Math.max(0, q.offset ?? 0),
-    ),
-    (rows) => rows.map(toPublication),
-  )
+      limit + 1, Math.max(0, q.offset ?? 0), ...(after ? [after.time, after.id] : []),
+    )
+
+    const { page, announce } = pageOf(rows, limit, (row) => row.due_at)
+    yield* announce
+
+    return page.map(toPublication)
+  })
 
 const getPublication = (workspaceId: string, id: string) =>
   first<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.workspace_id = ?1 AND p.id = ?2`, workspaceId, id).pipe(
