@@ -22,11 +22,12 @@ test("Disconnect asks in a dialog that traps focus, closes on Escape and gives f
   const { publications } = await schedule(request, post.id, [channel.id], later())
   await page.goto("/accounts")
   const row = page.getByTestId("channel").filter({ hasText: handle })
+  await row.getByRole("button", { name: `More actions for ${handle}` }).click()
   const trigger = row.getByRole("button", { name: "Disconnect" })
   await trigger.click()
   const dialog = page.getByRole("alertdialog", { name: `Disconnect ${handle} on Test network?` })
   await expect(dialog).toBeVisible()
-  await expect(dialog).toHaveAccessibleDescription("Its scheduled posts will be cancelled.")
+  await expect(dialog).toHaveAccessibleDescription("1 scheduled copy will be cancelled. J-Post forgets its sign-in.")
 
   // Focus starts on Keep and cycles through the two buttons: the page behind is inert.
   const focused = () => dialog.evaluate((el) => (el.contains(document.activeElement) ? document.activeElement?.textContent : `outside: ${document.activeElement?.tagName}`))

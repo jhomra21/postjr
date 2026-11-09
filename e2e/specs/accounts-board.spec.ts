@@ -75,7 +75,7 @@ test("the board shows each group as a column, and accounts in no group under Ung
   await page.getByRole("link", { name: "List" }).click()
   await expect(page).toHaveURL(/\/accounts$/)
   await expect(page.getByRole("region", { name: "Groups" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Create group" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "New group" })).toBeVisible()
   await expect(board).toHaveCount(0)
 
   // A group offered when composing is still one choice there.

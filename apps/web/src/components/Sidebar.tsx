@@ -1,9 +1,8 @@
 import type { Channel, Publication } from "@j-post/domain/api"
-import type { Network } from "@j-post/domain/networks"
 import type { JSX } from "@solidjs/web"
 import { type Accessor, createContext, createMemo, For, Loading, omit, Show, useContext } from "solid-js"
 import { getChannels, getHealth, getMe, getPublications, useAttentionCount } from "../api.ts"
-import { excerpt, formatDeparture, NETWORK_LABELS } from "../format.ts"
+import { excerpt, formatDeparture, NETWORK_LABELS, offeredNetworks } from "../format.ts"
 import { signOut } from "../session.ts"
 import { MOD } from "../shell.ts"
 import { Icon, type IconName } from "./Icons.tsx"
@@ -19,14 +18,6 @@ const NAV: ReadonlyArray<readonly [href: string, label: string, icon: IconName]>
   ["/agenda", "Agenda", "agenda"],
   ["/history", "History", "history"],
   ["/settings", "Settings", "settings"],
-]
-
-/** Networks this instance can connect, in the order the Accounts page offers them. */
-const offered = (health: { networks: Record<"threads" | "instagram" | "tiktok" | "x", boolean>; testNetwork: boolean }): ReadonlyArray<Network> => [
-  "bluesky",
-  "mastodon",
-  ...(["threads", "instagram", "tiktok", "x"] as const).filter((n) => health.networks[n]),
-  ...(health.testNetwork ? (["fake"] as const) : []),
 ]
 
 /** Whether the sidebar is drawn as the icon rail. The rail hides text with `group-data-[state=collapsed]/sidebar`, but keeps it for screen readers where a name is needed. */
@@ -67,7 +58,7 @@ const Accounts = () => {
   const channels = createMemo(() => getChannels())
   const health = createMemo(() => getHealth())
   const connected = () => new Set(channels().map((c) => c.network))
-  const missing = () => offered(health()).filter((n) => !connected().has(n))
+  const missing = () => offeredNetworks(health()).filter((n) => !connected().has(n))
   return (
     <div class="mt-5 group-data-[state=collapsed]/sidebar:mt-3">
       <div class={`px-2.5 pb-1.5 text-xs text-muted-foreground ${railOnly}`}>Accounts</div>

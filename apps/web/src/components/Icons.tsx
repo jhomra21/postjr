@@ -9,6 +9,8 @@ const PATHS = {
   menu: () => <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />,
   close: () => <path d="M4 4l8 8M12 4l-8 8" />,
   plus: () => <path d="M8 3v10M3 8h10" />,
+  check: () => <path d="M3 8.5l3 3 7-7" />,
+  more: () => <><circle cx="3.5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12.5" cy="8" r="1" /></>,
   clock: () => <><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3.2l2.2 1.3" /></>,
   paperclip: () => <path d="M13 7.5 8 12.5a3 3 0 0 1-4.2-4.2l5.2-5.2a2 2 0 0 1 2.8 2.8L6.7 11a1 1 0 0 1-1.4-1.4L10 5" />,
   chevron: () => <path d="M4 6.5l4 4 4-4" />,

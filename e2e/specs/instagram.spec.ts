@@ -25,7 +25,7 @@ import { addAccounts, expect, test, type APIRequestContext, receiptsFile, FAKE }
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
-import { createPost, fakeFor, fakePosts, publication, schedule, tick, unique, untilState } from "../support.ts"
+import { chooseNetwork, createPost, fakeFor, fakePosts, publication, schedule, tick, unique, untilState } from "../support.ts"
 
 const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url))
 const CLIP = fixture("clip.mp4")
@@ -116,6 +116,7 @@ test("an Instagram account connects through Facebook's dialog, and only one shar
 
   const handle = unique("ig-ui")
   await page.goto("/channels")
+  await chooseNetwork(page, "Instagram")
   await page.getByRole("button", { name: "Continue to Instagram" }).click()
   await page.getByLabel("Instagram handle").fill(handle)
   await page.getByRole("button", { name: "Approve" }).click()
@@ -126,6 +127,7 @@ test("an Instagram account connects through Facebook's dialog, and only one shar
   expect(channels).toContainEqual(expect.objectContaining({ network: "instagram", handle: `@${handle}` }))
   expect(JSON.stringify(await page.context().storageState())).not.toContain("tok-")
 
+  await chooseNetwork(page, "Instagram")
   await page.getByRole("button", { name: "Continue to Instagram" }).click()
   await page.getByLabel("Instagram handle").fill(unique("ig-denied"))
   await page.getByRole("button", { name: "Deny" }).click()

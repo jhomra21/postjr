@@ -25,7 +25,7 @@ import { addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile }
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
-import { connectFake, createPost, fakeFor, publication, schedule, tick, unique, untilState } from "../support.ts"
+import { chooseNetwork, connectFake, createPost, fakeFor, publication, schedule, tick, unique, untilState } from "../support.ts"
 
 const MESSAGE = "TikTok doesn't let apps delete posts. Delete it in TikTok, then mark it deleted here."
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
@@ -135,6 +135,7 @@ test("a TikTok account connects through its consent page; a denied, replayed or 
 
   const handle = unique("tt-ui")
   await page.goto("/channels")
+  await chooseNetwork(page, "TikTok")
   await expect(page.getByText("every post is private (Only me) and your TikTok account must be set to private")).toBeVisible()
   await page.getByRole("button", { name: "Continue to TikTok" }).click()
   await page.getByLabel("TikTok handle").fill(handle)
@@ -147,6 +148,7 @@ test("a TikTok account connects through its consent page; a denied, replayed or 
   expect(state).not.toContain("act.")
   expect(state).not.toContain("rft.")
 
+  await chooseNetwork(page, "TikTok")
   await page.getByRole("button", { name: "Continue to TikTok" }).click()
   await page.getByLabel("TikTok handle").fill(unique("tt-denied"))
   await page.getByRole("button", { name: "Deny" }).click()

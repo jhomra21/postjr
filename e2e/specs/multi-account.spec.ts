@@ -13,7 +13,7 @@
  * - TikTok's consent screen, where Switch account is, is skipped for a returning owner
  */
 import { expect, test, type APIRequestContext } from "../support.ts"
-import { connectFake, createPost, fakePosts, schedule, tick, unique, untilState } from "../support.ts"
+import { chooseNetwork, connectFake, createPost, fakePosts, schedule, tick, unique, untilState } from "../support.ts"
 
 interface ChannelView {
   readonly id: string
@@ -104,16 +104,23 @@ test("the Channels page tells two accounts apart and says which account came bac
   await page.goto("/channels")
   const row = (handle: string) => page.getByTestId("channel").filter({ hasText: `@${handle}` })
   await expect(page.getByTestId("channel").filter({ hasText: /@xpage/ })).toHaveCount(2)
+  await chooseNetwork(page, "X")
   await expect(page.getByText("X connects the account signed in on x.com in this browser.")).toBeVisible()
+  await page.keyboard.press("Escape")
+  // A healthy account reconnects from its More menu; only a broken one gets the button on the card.
+  const reconnect = async (handle: string) => {
+    await row(handle).getByRole("button", { name: `More actions for @${handle}` }).click()
+    await row(handle).getByRole("button", { name: "Reconnect" }).click()
+  }
 
   // Reconnecting the first while the "browser" is signed in as the second.
-  await row(first).getByRole("button", { name: "Reconnect" }).click()
+  await reconnect(first)
   await page.getByLabel("X handle").fill(second)
   await page.getByRole("button", { name: "Approve" }).click()
   await expect(page.getByRole("alert")).toContainText(`You signed in to X as @${second}, not @${first}. Nothing changed.`)
   await expect(page.getByTestId("channel").filter({ hasText: `@${second}` })).toHaveCount(1)
 
-  await row(first).getByRole("button", { name: "Reconnect" }).click()
+  await reconnect(first)
   await page.getByLabel("X handle").fill(first)
   await page.getByRole("button", { name: "Approve" }).click()
   await expect(page.getByRole("status").filter({ hasText: "Reconnected" })).toHaveText(`Reconnected @${first} on X.`)

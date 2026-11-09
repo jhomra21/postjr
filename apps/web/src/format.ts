@@ -1,4 +1,4 @@
-import type { Publication } from "@j-post/domain/api"
+import type { Health, Publication } from "@j-post/domain/api"
 import type { Network } from "@j-post/domain/networks"
 import type { BadgeVariant } from "./ui/badge.tsx"
 
@@ -76,6 +76,14 @@ export const NETWORK_COLORS: Record<Network, string> = {
 }
 
 export const NETWORK_GLYPHS: Record<Network, string> = { fake: "F", bluesky: "B", mastodon: "M", threads: "Th", instagram: "Ig", tiktok: "T", x: "X" }
+
+/** Networks this instance can connect, most used first. */
+export const offeredNetworks = (health: Pick<typeof Health.Type, "networks" | "testNetwork">): ReadonlyArray<Network> => [
+  "bluesky",
+  "mastodon",
+  ...(["threads", "instagram", "tiktok", "x"] as const).filter((n) => health.networks[n]),
+  ...(health.testNetwork ? (["fake"] as const) : []),
+]
 
 /** One account, named so two accounts on a network, or one handle on two networks, stay apart. */
 export const channelName = (c: { readonly handle: string; readonly network: Network }) => `${c.handle} on ${NETWORK_LABELS[c.network]}`

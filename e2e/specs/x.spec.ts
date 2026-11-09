@@ -22,7 +22,7 @@ import { readFileSync } from "node:fs"
 import twitterText from "twitter-text"
 import { stripImageLocation } from "../../packages/image/src/metadata.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
-import { attachReceipts, createPost, fakeFor, publication, schedule, tick, unique, untilState } from "../support.ts"
+import { attachReceipts, chooseNetwork, createPost, fakeFor, publication, schedule, tick, unique, untilState } from "../support.ts"
 
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
 const SCOPES = "tweet.read tweet.write users.read offline.access media.write"
@@ -140,6 +140,7 @@ test("an X account connects with PKCE; a denied, replayed or permission-less con
 
   const handle = unique("x-ui")
   await page.goto("/channels")
+  await chooseNetwork(page, "X")
   await expect(page.getByText("about 1.5¢, or 20¢ with a link")).toBeVisible()
   await page.getByRole("button", { name: "Continue to X" }).click()
   await page.getByLabel("X handle").fill(handle)
@@ -154,6 +155,7 @@ test("an X account connects with PKCE; a denied, replayed or permission-less con
   // J-Post's code exchange carried Basic auth, the exact redirect URI and the verifier of its challenge, or the fake would have refused it.
   expect(receipts(handle).filter((r) => r.grant === "authorization_code").map((r) => r.status)).toEqual([200])
 
+  await chooseNetwork(page, "X")
   await page.getByRole("button", { name: "Continue to X" }).click()
   await page.getByLabel("X handle").fill(unique("x-denied"))
   await page.getByRole("button", { name: "Deny" }).click()

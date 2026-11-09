@@ -15,7 +15,7 @@ import { expect, test, type APIRequestContext, receiptsFile, FAKE } from "../sup
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
-import { createPost, fakeFor, fakePosts, publication, schedule, tick, unique, untilState } from "../support.ts"
+import { chooseNetwork, createPost, fakeFor, fakePosts, publication, schedule, tick, unique, untilState } from "../support.ts"
 
 const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 
@@ -50,6 +50,7 @@ const maintain = async (request: APIRequestContext, time: number) =>
 test("a Threads account connects through its consent page, and a denied or replayed consent does not", async ({ page, request }) => {
   const handle = unique("th-ui")
   await page.goto("/channels")
+  await chooseNetwork(page, "Threads")
   await page.getByRole("button", { name: "Continue to Threads" }).click()
   await page.getByLabel("Threads handle").fill(handle)
   await page.getByRole("button", { name: "Approve" }).click()
@@ -60,6 +61,7 @@ test("a Threads account connects through its consent page, and a denied or repla
   expect(channels).toContainEqual(expect.objectContaining({ network: "threads", handle: `@${handle}` }))
   expect(JSON.stringify(await page.context().storageState())).not.toContain("tok-")
 
+  await chooseNetwork(page, "Threads")
   await page.getByRole("button", { name: "Continue to Threads" }).click()
   await page.getByLabel("Threads handle").fill(unique("th-denied"))
   await page.getByRole("button", { name: "Deny" }).click()
