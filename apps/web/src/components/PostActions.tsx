@@ -75,8 +75,8 @@ export const PostActions = (props: {
   const failed = () => props.copies.filter((c) => c.state === "failed")
   const duplicate = async () => {
     try {
-      const { body, media, canvas, variants } = await api.post(first().postId)
-      navigate(`/posts/${(await api.createPost({ body, media, canvas, variants })).id}`)
+      const { body, media, canvas, variants, channelIds } = await api.post(first().postId)
+      navigate(`/posts/${(await api.createPost({ body, media, canvas, variants, channelIds })).id}`)
     } catch (e) {
       failedToast("Could not duplicate")(e)
     }

@@ -134,6 +134,12 @@ nav a[data-active] svg {
   @apply bg-foreground text-white;
 }
 
+/* A focused row (J/K) draws its ring inside itself, so it never overhangs the card or the row's own text edge. */
+[data-row]:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--radius-field);
+}
+
 /* A row's actions wait until the row is hovered or holds focus, or one of them is open. Without hover (touch) they stay shown. */
 @media (hover: hover) {
   [data-row]:not(:hover, :focus-within) [data-slot="row-actions"]:not(:has([aria-expanded="true"])) {
