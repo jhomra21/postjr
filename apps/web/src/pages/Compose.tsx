@@ -101,6 +101,7 @@ const Composer = (props: {
   const [tab, setTab] = createSignal("all")
   /** The attachment whose alt text is open for editing. */
   const [altOpen, setAltOpen] = createSignal<string | null>(null)
+  const [noteOpen, setNoteOpen] = createSignal<string | null>(null)
   const [dragging, setDragging] = createSignal(false)
   /** The surface a drag from the other one is over: the media row for a canvas item, the stage for a thumbnail. */
   const [dropping, setDropping] = createSignal<"post" | "canvas" | null>(null)
@@ -741,6 +742,14 @@ const Composer = (props: {
             media={draft.media}
             notes={draft.notes}
             attachedNotes={draft.attachedNotes}
+            noteOpen={noteOpen}
+            onNoteToggle={(id) => setNoteOpen(noteOpen() === id ? null : id)}
+            onNoteEdit={(id, text) => setDraft((d) => {
+              const index = d.notes.findIndex((note) => note.id === id)
+              const note = d.notes[index]
+
+              if (note) d.notes.splice(index, 1, { ...note, text })
+            })}
             onNoteRemove={(id) => setDraft((d) => void (d.attachedNotes = d.attachedNotes.filter((noteId) => noteId !== id)))}
             onNoteMove={(id, by) => setDraft((d) => {
               const index = d.attachedNotes.indexOf(id)
@@ -759,14 +768,34 @@ const Composer = (props: {
               setDropping(e && dropTargetAt(e) === "canvas" ? "canvas" : null)
             }}
             onDrop={(item, e) => {
-              if (stage && dropTargetAt(e) === "canvas") placeOnCanvas(files[item.assetId]!, stage.worldAt(e.clientX, e.clientY))
+              const target = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-attachment-index]")
+
+              if (dropTargetAt(e) === "media-row") {
+                const from = draft.media.findIndex((media) => media.assetId === item.assetId)
+                const to = Number(target?.dataset.attachmentIndex ?? draft.media.length - 1)
+                setDraft((d) => {
+                  const [moved] = d.media.splice(from, 1)
+
+                  if (moved) d.media.splice(Math.max(0, Math.min(d.media.length, to)), 0, moved)
+                })
+              } else if (stage && dropTargetAt(e) === "canvas") placeOnCanvas(files[item.assetId]!, stage.worldAt(e.clientX, e.clientY))
             }}
             onNoteDragAt={(note, e) => {
               void note
               setDropping(e && dropTargetAt(e) === "canvas" ? "canvas" : null)
             }}
             onNoteDrop={(note, e) => {
-              if (stage && dropTargetAt(e) === "canvas") placeNoteOnCanvas(note, stage.worldAt(e.clientX, e.clientY))
+              const target = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-attachment-index]")
+
+              if (dropTargetAt(e) === "notes-row") {
+                setDraft((d) => {
+                  const from = d.attachedNotes.indexOf(note.id)
+                  const [moved] = d.attachedNotes.splice(from, 1)
+                  const to = Number(target?.dataset.attachmentIndex ?? d.attachedNotes.length)
+
+                  if (moved) d.attachedNotes.splice(Math.max(0, Math.min(d.attachedNotes.length, to)), 0, moved)
+                })
+              } else if (stage && dropTargetAt(e) === "canvas") placeNoteOnCanvas(note, stage.worldAtVisible(e.clientX, e.clientY, 220))
             }}
           />
 

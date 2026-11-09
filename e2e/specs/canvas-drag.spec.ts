@@ -53,7 +53,7 @@ test("a canvas item dragged onto the media row joins the post and keeps its plac
   await page.getByRole("button", { name: "Fit" }).click()
   const item = page.getByTestId("canvas-item")
   const row = page.locator('[data-drop="post"]')
-  const attached = page.locator("li img")
+  const attached = page.locator('[aria-label="Media in the post"] li img')
   await expect(item).toHaveAccessibleName("Image 1 on the canvas")
 
   await dragTo(page, await centre(item), await centre(row))
@@ -79,7 +79,8 @@ test("a canvas item dragged onto the media row joins the post and keeps its plac
   expect(await item.evaluate((el) => [el.style.left, el.style.top])).toEqual(["100px", "100px"])
 
   // Removing the attachment clears the tick.
-  await page.getByRole("button", { name: "Remove image", exact: true }).click()
+  await page.locator('[aria-label="Media in the post"] li').hover()
+  await page.locator('[aria-label="Media in the post"] li').getByRole("button", { name: "Remove image 1" }).click()
   await expect(attached).toHaveCount(0)
   await expect(item).toHaveAccessibleName("Image 1 on the canvas")
 
@@ -89,7 +90,8 @@ test("a canvas item dragged onto the media row joins the post and keeps its plac
   await page.keyboard.press("Enter")
   await expect(attached).toHaveCount(1)
   await expect(item).toHaveAccessibleName("Image 1 on the canvas, in the post")
-  await page.getByRole("button", { name: "Remove image", exact: true }).click()
+  await page.locator('[aria-label="Media in the post"] li').hover()
+  await page.locator('[aria-label="Media in the post"] li').getByRole("button", { name: "Remove image 1" }).click()
   await expect(attached).toHaveCount(0)
 
   // So is the item's own button.
@@ -139,10 +141,13 @@ test("a thumbnail dragged onto the stage becomes one canvas item under the point
   await page.getByLabel("Text", { exact: true }).fill("Out to the canvas")
   await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
   await page.getByRole("button", { name: "Use image" }).click()
-  const thumb = page.getByRole("button", { name: "Describe image 1" })
-  await expect(thumb).toHaveAttribute("aria-pressed", "true")
+  const badge = page.getByRole("button", { name: "Alt text for image 1" })
+  const thumb = page.locator('[aria-label="Media in the post"] li').first()
+  await expect(badge).toHaveAttribute("aria-pressed", "false")
+  await badge.click()
+  await expect(badge).toHaveAttribute("aria-pressed", "true")
   // The text and the attachment autosave on their own; the drop is the save under test.
-  await expect(page.getByLabel("Alt text")).toHaveValue("A fake description of the image.")
+  await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.")
   await expect(page.getByTestId("save-state")).toHaveText("Saved")
   // With the drafts rail folded, the stage shows beside the composer's column whatever the composer's height.
   await page.getByRole("button", { name: "Hide drafts" }).click()
@@ -163,8 +168,8 @@ test("a thumbnail dragged onto the stage becomes one canvas item under the point
   expect(Math.abs(placed.x - target.x)).toBeLessThanOrEqual(2)
   expect(Math.abs(placed.y - target.y)).toBeLessThanOrEqual(2)
   // The alt text stayed open: the pointer lifting did not count as a click on the thumbnail.
-  await expect(thumb).toHaveAttribute("aria-pressed", "true")
-  await expect(page.getByLabel("Alt text")).toBeVisible()
+  await expect(badge).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("textbox", { name: "Alt text" })).toBeVisible()
   expect((await saved).ok()).toBe(true)
   await expect(page).toHaveURL(/\/posts\/[0-9A-Z]{26}$/)
   const id = new URL(page.url()).pathname.split("/").pop()!

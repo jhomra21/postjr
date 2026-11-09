@@ -1,65 +1,62 @@
-import { createEffect, For, onCleanup, Show } from "solid-js"
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
 import type { Note } from "@j-post/domain/api"
 import { attachItemDrag } from "../../canvas/gestures.ts"
 import type { DraftMedia } from "../../compose/draft.ts"
-import { buttonVariants } from "../../ui/button.tsx"
 import { Textarea } from "../../ui/textarea.tsx"
-import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip.tsx"
 
-/** An attachment in the media row: a click opens its alt text, a drag carries it to the canvas. */
 const Thumbnail = (props: {
   item: DraftMedia
   index: number
+  insert: boolean
+  insertEnd: boolean
   open: boolean
   onToggle: () => void
-  /** Where the pointer is while the thumbnail is dragged; null once it lifts. */
   onDragAt: (e: PointerEvent | null) => void
   onDrop: (e: PointerEvent) => void
+  onRemove: () => void
+  onMove: (by: number) => void
+  onInsertChange: (index: number | null) => void
 }) => {
-  let el!: HTMLButtonElement
-  createEffect(() => undefined, () => {
-    onCleanup(attachItemDrag(el, {
-      onStart: () => {},
-      onMove: (_dx, _dy, e) => props.onDragAt(e),
-      onEnd: (dragged, e) => {
-        props.onDragAt(null)
+  let el!: HTMLLIElement
+  createEffect(() => undefined, () => onCleanup(attachItemDrag(el, {
+    onStart: () => {},
+    onMove: (_dx, _dy, e) => {
+      props.onDragAt(e)
+      const tile = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-attachment-index]")
+      const tileIndex = Number(tile?.dataset.attachmentIndex)
+      props.onInsertChange(tile ? tileIndex + Number(e.clientX > tile.getBoundingClientRect().left + tile.getBoundingClientRect().width / 2) : null)
+    },
+    onEnd: (dragged, e) => {
+      props.onDragAt(null)
+      props.onInsertChange(null)
 
-        if (dragged) props.onDrop(e)
-      },
-    }))
-  })
+      if (dragged) props.onDrop(e)
+    },
+  })))
 
-  return (
-    <li>
-      <button
-        ref={(node) => (el = node)}
-        class="relative block size-16 touch-none overflow-hidden rounded-field border border-border bg-background"
-        type="button"
-        aria-pressed={props.open ? "true" : "false"}
-        aria-label={`Describe ${props.item.kind} ${props.index + 1}`}
-        onClick={() => props.onToggle()}
-      >
-        <Show when={props.item.kind === "video"} fallback={<img src={props.item.url} alt="" draggable="false" class="size-full object-cover" />}>
-          <video src={props.item.url} preload="metadata" muted class="size-full object-cover" />
-        </Show>
-        <span class={`absolute bottom-1 left-1 rounded px-1 text-[10px] leading-4 font-semibold ${props.item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`}>ALT</span>
-      </button>
-    </li>
-  )
+  return <li ref={(node) => (el = node)} class={`group relative size-16 touch-none ${props.insert ? "border-l-2 border-primary" : ""} ${props.insertEnd ? "border-r-2 border-primary" : ""}`} data-attachment-index={props.index} data-asset-id={props.item.assetId}>
+    <Show when={props.item.kind === "video"} fallback={<img src={props.item.url} alt="" draggable="false" class="size-full rounded-field border border-border object-cover" />}>
+      <video src={props.item.url} preload="metadata" muted class="size-full rounded-field border border-border object-cover" />
+    </Show>
+    <button class={`absolute bottom-1 left-1 rounded px-1 text-[10px] font-semibold ${props.item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`} type="button" aria-label={`Alt text for ${props.item.kind} ${props.index + 1}`} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
+      if (!event.altKey || !["ArrowLeft", "ArrowRight"].includes(event.key)) return
+      event.preventDefault()
+      props.onMove(event.key === "ArrowLeft" ? -1 : 1)
+    }}>{props.item.describing ? "…" : "ALT"}</button>
+    <button class="absolute right-0 top-0 hidden size-5 rounded-full bg-card text-xs group-hover:block group-focus-within:block [@media(hover:none)]:block" type="button" aria-label={`Remove ${props.item.kind} ${props.index + 1}`} onClick={props.onRemove}>×</button>
+  </li>
 }
 
-/** The post's attachments as thumbnails, and the alt-text editor of the one that is open. */
 export const MediaRow = (props: {
   media: ReadonlyArray<DraftMedia>
   notes?: ReadonlyArray<typeof Note.Type>
   attachedNotes?: ReadonlyArray<string>
   onNoteRemove?: (id: string) => void
   onNoteMove?: (id: string, by: number) => void
-  onNoteDragAt?: (note: typeof Note.Type, e: PointerEvent | null) => void
-  onNoteDrop?: (note: typeof Note.Type, e: PointerEvent) => void
-  /** The attachment whose alt text is open for editing. */
+  onNoteEdit?: (id: string, text: string) => void
+  noteOpen: () => string | null
+  onNoteToggle: (id: string) => void
   altOpen: () => string | null
-  /** Where the open attachment sits in `media`; -1 when none is open. */
   altIndex: () => number
   onToggleAlt: (assetId: string) => void
   onAlt: (index: number, text: string) => void
@@ -67,79 +64,118 @@ export const MediaRow = (props: {
   onRemove: (index: number) => void
   onDragAt: (item: DraftMedia, e: PointerEvent | null) => void
   onDrop: (item: DraftMedia, e: PointerEvent) => void
-}) => (
-  <>
-    <Show when={props.media.length > 0}>
-      <ul class="mx-2 flex flex-wrap items-center gap-2 px-2 pb-3 pt-1" aria-label="Media in the post">
-        <For each={props.media}>
-          {(item, index) => (
-            <Thumbnail
-              item={item}
-              index={index()}
-              open={props.altOpen() === item.assetId}
-              onToggle={() => props.onToggleAlt(item.assetId)}
-              onDragAt={(e) => props.onDragAt(item, e)}
-              onDrop={(e) => props.onDrop(item, e)}
-            />
-          )}
-        </For>
-      </ul>
-    </Show>
-    <Show when={(props.notes?.length ?? 0) > 0}>
-      <ul class="mx-2 flex flex-wrap items-center gap-2 px-2 pb-3 pt-1" aria-label="Notes in the post">
-        <For each={(props.attachedNotes ?? []).map((id) => props.notes?.find((note) => note.id === id)).filter((note) => note !== undefined)}>
-          {(note, index) => <NoteTile note={note} index={index()} onDragAt={(e) => props.onNoteDragAt?.(note, e)} onDrop={(e) => props.onNoteDrop?.(note, e)}
-            onRemove={() => props.onNoteRemove?.(note.id)} onEarlier={() => props.onNoteMove?.(note.id, -1)} onLater={() => props.onNoteMove?.(note.id, 1)} isFirst={index() === 0} isLast={index() === (props.attachedNotes?.length ?? 1) - 1} />}
-        </For>
-      </ul>
-    </Show>
-    <Show when={props.media[props.altIndex()]}>
-      {(item) => (
-        <div class="mx-4 mb-3 flex gap-2 rounded-field bg-background p-2">
-          <div class="flex-1">
-            <label class="sr-only" for={`alt-${item().assetId}`}>Alt text</label>
-            <Textarea
-              id={`alt-${item().assetId}`}
-              class="min-h-16"
-              placeholder={item().describing ? "Writing a description…" : `Describe the ${item().kind} for people who cannot see it`}
-              value={item().alt}
-              onInput={(e) => props.onAlt(props.altIndex(), e.currentTarget.value)}
-            />
-          </div>
-          <div class="flex flex-col gap-1">
-            <Tooltip>
-              <TooltipTrigger class={buttonVariants({ variant: "secondary", size: "icon-sm" })} type="button" aria-label="Move earlier" disabled={props.altIndex() === 0} onClick={() => props.onMove(props.altIndex(), -1)}>↑</TooltipTrigger>
-              <TooltipContent>Move earlier</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger class={buttonVariants({ variant: "secondary", size: "icon-sm" })} type="button" aria-label="Move later" disabled={props.altIndex() === props.media.length - 1} onClick={() => props.onMove(props.altIndex(), 1)}>↓</TooltipTrigger>
-              <TooltipContent>Move later</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger class={buttonVariants({ variant: "destructive", size: "icon-sm" })} type="button" aria-label={`Remove ${item().kind}`} onClick={() => props.onRemove(props.altIndex())}>✕</TooltipTrigger>
-              <TooltipContent>Remove {item().kind}</TooltipContent>
-            </Tooltip>
-          </div>
-        </div>
-      )}
-    </Show>
-  </>
-)
+  onNoteDragAt?: (note: typeof Note.Type, e: PointerEvent | null) => void
+  onNoteDrop?: (note: typeof Note.Type, e: PointerEvent) => void
+}) => {
+  const [mediaInsert, setMediaInsert] = createSignal<number | null>(null)
+  const [noteInsert, setNoteInsert] = createSignal<number | null>(null)
+  const [announcement, setAnnouncement] = createSignal("")
+  const notes = () => (props.attachedNotes ?? []).flatMap((id) => props.notes?.filter((note) => note.id === id) ?? [])
+  const altItem = () => props.media[props.altIndex()]
 
-const NoteTile = (props: { note: typeof Note.Type; index: number; isFirst: boolean; isLast: boolean; onDragAt: (e: PointerEvent | null) => void; onDrop: (e: PointerEvent) => void; onRemove: () => void; onEarlier: () => void; onLater: () => void }) => {
-  let el!: HTMLDivElement
+  const closeOnEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return
+    const item = altItem()
+    const badge = item ? `Alt text for ${item.kind} ${props.altIndex() + 1}` : null
+    props.onToggleAlt(props.altOpen()!)
+
+    if (badge) queueMicrotask(() => [...document.querySelectorAll<HTMLButtonElement>("[aria-label]")].find((button) => button.getAttribute("aria-label") === badge)?.focus())
+  }
+
+  return <>
+    <Show when={props.media.length}>
+      <ul class="mx-2 flex flex-wrap items-center gap-2 px-2 pb-3 pt-1" aria-label="Media in the post" data-drop="media-row">
+        <For each={props.media}>{(item, index) => <Thumbnail item={item} index={index()} insert={mediaInsert() === index()} insertEnd={mediaInsert() === props.media.length && index() === props.media.length - 1} open={props.altOpen() === item.assetId}
+          onToggle={() => {
+            const closing = props.altOpen() === item.assetId
+            props.onToggleAlt(item.assetId)
+
+            if (closing) {
+              queueMicrotask(() => [...document.querySelectorAll<HTMLButtonElement>("[aria-label]")].find((button) => button.getAttribute("aria-label") === `Alt text for ${item.kind} ${index() + 1}`)?.focus())
+            } else {
+              queueMicrotask(() => document.getElementById(`alt-${item.assetId}`)?.focus())
+            }
+          }} onMove={(by) => {
+            props.onMove(index(), by)
+            setAnnouncement(`${item.kind === "image" ? "Image" : "Video"} ${Math.max(1, Math.min(props.media.length, index() + by + 1))} of ${props.media.length}`)
+            queueMicrotask(() => document.querySelector<HTMLButtonElement>(`[data-asset-id="${item.assetId}"] button[aria-label^="Alt text for"]`)?.focus())
+          }} onRemove={() => props.onRemove(index())}
+          onInsertChange={setMediaInsert} onDragAt={(event) => props.onDragAt(item, event)} onDrop={(event) => props.onDrop(item, event)} />}</For>
+      </ul>
+    </Show>
+    <Show when={notes().length}>
+      <ul class="mx-2 flex flex-wrap items-center gap-2 px-2 pb-3 pt-1" aria-label="Notes in the post" data-drop="notes-row">
+        <For each={notes()}>{(note, index) => <NoteTile note={note} index={index()} insert={noteInsert() === index()} insertEnd={noteInsert() === notes().length && index() === notes().length - 1} open={props.noteOpen() === note.id}
+          onToggle={() => {
+            props.onNoteToggle(note.id)
+            queueMicrotask(() => document.getElementById(`note-${note.id}`)?.focus())
+          }} onEdit={(text) => props.onNoteEdit?.(note.id, text)}
+          onRemove={() => props.onNoteRemove?.(note.id)} onMove={(by) => {
+            props.onNoteMove?.(note.id, by)
+            setAnnouncement(`Note ${Math.max(1, Math.min(notes().length, index() + by + 1))} of ${notes().length}`)
+          }}
+          onInsertChange={setNoteInsert} onDragAt={(event) => props.onNoteDragAt?.(note, event)} onDrop={(event) => props.onNoteDrop?.(note, event)} />}</For>
+      </ul>
+    </Show>
+    <Show when={altItem()}>{(item) => <div class="mx-4 mb-3 rounded-field bg-background p-2">
+      <label class="sr-only" for={`alt-${item().assetId}`}>Alt text</label>
+      <Textarea ref={(element) => element.focus()} id={`alt-${item().assetId}`} class="min-h-16" placeholder={item().describing ? "Writing a description…" : `Describe the ${item().kind} for people who cannot see it`} value={item().alt} onInput={(e) => props.onAlt(props.altIndex(), e.currentTarget.value)} onKeyDown={closeOnEscape} />
+    </div>}</Show>
+    <Show when={props.noteOpen()} keyed>{(id) => {
+      const note = () => props.notes?.find((item) => item.id === id)
+
+      return <Show when={note()}>{(item) => <div class="mx-4 mb-3 rounded-field bg-background p-2">
+        <label class="sr-only" for={`note-${id}`}>Text of {item().name}</label>
+        <Textarea ref={(element) => element.focus()} id={`note-${id}`} aria-label={`Text of ${item().name}`} class="min-h-16" value={item().text} onInput={(event) => props.onNoteEdit?.(id, event.currentTarget.value)} />
+      </div>}</Show>
+    }}</Show>
+    <span class="sr-only" aria-live="polite">{announcement()}</span>
+  </>
+}
+
+const NoteTile = (props: {
+  note: typeof Note.Type
+  index: number
+  insert: boolean
+  insertEnd: boolean
+  open: boolean
+  onToggle: () => void
+  onEdit: (text: string) => void
+  onRemove: () => void
+  onMove: (by: number) => void
+  onInsertChange: (index: number | null) => void
+  onDragAt: (event: PointerEvent | null) => void
+  onDrop: (event: PointerEvent) => void
+}) => {
+  let el!: HTMLLIElement
   createEffect(() => undefined, () => onCleanup(attachItemDrag(el, {
     onStart: () => {},
-    onMove: (_x, _y, e) => props.onDragAt(e),
-    onEnd: (dragged, e) => { props.onDragAt(null);
+    onMove: (_x, _y, event) => {
+      props.onDragAt(event)
+      const tile = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-attachment-index]")
+      const tileIndex = Number(tile?.dataset.attachmentIndex)
+      props.onInsertChange(tile ? tileIndex + Number(event.clientX > tile.getBoundingClientRect().left + tile.getBoundingClientRect().width / 2) : null)
+    },
+    onEnd: (dragged, event) => {
+      props.onDragAt(null)
+      props.onInsertChange(null)
 
- if (dragged) props.onDrop(e) },
+      if (dragged) props.onDrop(event)
+    },
   })))
 
-  return <li><div ref={(node) => (el = node)} class="relative flex size-16 touch-none flex-col items-center justify-center overflow-hidden rounded-field border border-border bg-background p-1" title={props.note.name} data-testid="note-tile">
-    <span class="text-xl" aria-hidden="true">▤</span><span class="text-[9px] font-bold">{/\.md$/i.test(props.note.name) ? "MD" : "TXT"}</span><span class="max-w-full truncate text-[9px]">{props.note.name}</span>
-    <button class="absolute right-0 top-0 size-5 rounded-full bg-card text-xs" type="button" aria-label={`Remove ${props.note.name}`} onClick={props.onRemove}>×</button>
-    <button class="absolute left-0 top-0 size-5 text-xs" type="button" aria-label={`Move ${props.note.name} earlier`} disabled={props.isFirst} onClick={props.onEarlier}>↑</button>
-    <button class="absolute bottom-0 right-0 size-5 text-xs" type="button" aria-label={`Move ${props.note.name} later`} disabled={props.isLast} onClick={props.onLater}>↓</button>
-  </div></li>
+  return <li ref={(node) => (el = node)} class={`group relative size-16 touch-none ${props.insert ? "border-l-2 border-primary" : ""} ${props.insertEnd ? "border-r-2 border-primary" : ""}`} data-testid="note-tile" data-attachment-index={props.index}>
+    <button type="button" class="flex size-full flex-col items-center justify-center overflow-hidden rounded-field border border-border bg-background p-1" aria-label={props.note.name} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault()
+        props.onToggle()
+      }
+
+      if (event.altKey && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+        event.preventDefault()
+        props.onMove(event.key === "ArrowLeft" ? -1 : 1)
+      }
+    }}><span class="text-xl" aria-hidden="true">▤</span><span class="text-[9px] font-bold">{/\.md$/i.test(props.note.name) ? "MD" : "TXT"}</span><span class="max-w-full truncate text-[9px]">{props.note.name}</span></button>
+    <button class="absolute right-0 top-0 hidden size-5 rounded-full bg-card text-xs group-hover:block group-focus-within:block [@media(hover:none)]:block" type="button" aria-label={`Remove ${props.note.name}`} onClick={props.onRemove}>×</button>
+  </li>
 }
