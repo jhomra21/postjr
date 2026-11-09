@@ -11,10 +11,12 @@
  * - an endpoint reaches the OpenAPI document without a summary or description, so clients and the MCP tools have no text for it
  * - a post's canvas is not read back as sent (items reordered), a stale revision still writes it, an asset of another workspace or a 25th item is accepted,
  *   or omitting it on an edit keeps the old one (it must clear, like media)
+ * - the channels a draft is addressed to are not read back as sent, a stale revision still writes them, another workspace's channel is accepted,
+ *   an account that needs reconnecting cannot stay chosen on a draft, or one can be scheduled to
  */
 import { readFileSync } from "node:fs"
 import { expect, test, type APIRequestContext } from "../support.ts"
-import { clientId, connectFake, createPost, unique } from "../support.ts"
+import { clientId, connectFake, createPost, fake, unique, untilState } from "../support.ts"
 
 const HOUR = 60 * 60_000
 
@@ -98,6 +100,8 @@ test("every endpoint in the OpenAPI document has a summary", async ({ request })
   expect(spec.paths["/v1/publications"]!.get!.description).toContain("separated by commas")
   expect(spec.paths["/v1/posts"]!.post!.description).toContain("`canvas`")
   expect(spec.paths["/v1/posts/{id}"]!.patch!.description).toContain("`canvas`")
+  expect(spec.paths["/v1/posts"]!.post!.description).toContain("`channelIds` lists")
+  expect(spec.paths["/v1/posts/{id}"]!.patch!.description).toContain("`channelIds` lists")
 })
 
 const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
@@ -143,4 +147,45 @@ test("a post's canvas round-trips, moves with the revision fence, and refuses fo
   expect((await crowded.json()) as unknown).toMatchObject({ _tag: "Invalid", problems: { canvas: ["The canvas holds 24 items."] } })
   // Shape errors are the contract's: a missing size is refused before the handler runs.
   expect((await request.post("/v1/posts", { data: { body: "Short", canvas: [{ assetId: first, x: 0, y: 0 }] } })).status()).toBe(400)
+})
+test("a post keeps the channels it is addressed to, refuses another workspace's, and keeps one that needs reconnecting without scheduling it", async ({ request }) => {
+  const first = await connectFake(request, unique("addr-a"))
+  const second = await connectFake(request, unique("addr-b"))
+  // The later id first, so a selection stored in id order would come back changed.
+  const chosen = [second.id, first.id].sort().reverse()
+  const created = await request.post("/v1/posts", { data: { body: "Addressed", channelIds: chosen } })
+  expect(created.ok(), await created.text()).toBe(true)
+  const post = (await created.json()) as { id: string; revision: number; channelIds: Array<string> }
+  expect(post.channelIds).toEqual(chosen)
+  expect(((await (await request.get(`/v1/posts/${post.id}`)).json()) as { channelIds: unknown }).channelIds).toEqual(chosen)
+  expect(((await (await request.get("/v1/posts")).json()) as Array<{ id: string; channelIds: unknown }>).find((p) => p.id === post.id)!.channelIds).toEqual(chosen)
+
+  // The revision fence: a stale save does not write its selection, and a repeated id is stored once.
+  const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "Addressed", channelIds: [first.id, first.id], expectedRevision: post.revision } })
+  expect(edited.ok(), await edited.text()).toBe(true)
+  expect(((await edited.json()) as { revision: number; channelIds: unknown })).toMatchObject({ revision: post.revision + 1, channelIds: [first.id] })
+  expect((await request.patch(`/v1/posts/${post.id}`, { data: { body: "Addressed", channelIds: chosen, expectedRevision: post.revision } })).status()).toBe(409)
+  expect(((await (await request.get(`/v1/posts/${post.id}`)).json()) as { channelIds: unknown }).channelIds).toEqual([first.id])
+  // Omitting the selection clears it, like media and the canvas.
+  const cleared = await request.patch(`/v1/posts/${post.id}`, { data: { body: "Addressed", expectedRevision: post.revision + 1 } })
+  expect(cleared.ok(), await cleared.text()).toBe(true)
+  expect(((await cleared.json()) as { channelIds: unknown }).channelIds).toEqual([])
+
+  const foreign = await request.post("/v1/posts", { data: { body: "Foreign", channelIds: [first.id, "01ARZ3NDEKTSV4RRFFQ69G5FAV"] } })
+  expect(foreign.status()).toBe(422)
+  expect((await foreign.json()) as unknown).toMatchObject({ _tag: "Invalid", problems: { channelIds: ["Unknown channel 01ARZ3NDEKTSV4RRFFQ69G5FAV."] } })
+
+  // A 401 from the network marks the account; a draft may still be addressed to it, but it cannot be scheduled until it is reconnected.
+  const breaking = await createPost(request, "Breaks the account")
+  await fake(request, "unauthorized")
+  const broken = (await (await request.post(`/v1/posts/${breaking.id}/schedule`, { data: { channelIds: [second.id] } })).json()) as { publications: Array<{ id: string }> }
+  await untilState(request, broken.publications[0]!.id, ["failed"])
+  await fake(request, "ok")
+  const kept = await request.post("/v1/posts", { data: { body: "Kept while reconnecting", channelIds: [second.id] } })
+  expect(kept.ok(), await kept.text()).toBe(true)
+  const keptPost = (await kept.json()) as { id: string; revision: number; channelIds: Array<string> }
+  expect(keptPost.channelIds).toEqual([second.id])
+  const scheduled = await request.patch(`/v1/posts/${keptPost.id}`, { data: { body: "Kept while reconnecting", channelIds: [second.id], expectedRevision: keptPost.revision, schedule: { channelIds: [second.id], dueAt: Date.now() + 2 * HOUR } } })
+  expect(scheduled.status()).toBe(422)
+  expect((await scheduled.json()) as unknown).toMatchObject({ _tag: "Invalid", problems: { [second.id]: [expect.stringContaining("needs reconnecting")] } })
 })

@@ -18,6 +18,7 @@ interface PostRow {
   readonly body: string
   readonly media_json: string
   readonly canvas_json: string
+  readonly channel_ids_json: string
   readonly revision: number
   readonly created_at: number
   readonly updated_at: number
@@ -47,6 +48,7 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
         body: r.body,
         media: JSON.parse(r.media_json) as Array<MediaRef>,
         canvas: JSON.parse(r.canvas_json) as Array<CanvasItem>,
+        channelIds: JSON.parse(r.channel_ids_json) as Array<string>,
         revision: r.revision,
         variants: (v.get(r.id) ?? []).map((x) => ({ channelId: x.channel_id, body: x.body, ...(JSON.parse(x.settings_json) as PostSettings) })),
         publications: (p.get(r.id) ?? []).map(toPublication),
@@ -121,19 +123,35 @@ const variantStatements = (postId: string, variants: PostContent["variants"], to
     )),
 ]
 
-const checkVariants = (workspaceId: string, variants: PostContent["variants"]) =>
+/** The ids among `ids` that are not channels of the workspace, whatever their status. */
+const unknownChannels = (workspaceId: string, ids: ReadonlyArray<string>) =>
+  ids.length === 0
+    ? Effect.succeed([])
+    : all<{ id: string }>("SELECT id FROM channel WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))", workspaceId, JSON.stringify(ids)).pipe(
+        Effect.map((rows) => {
+          const known = new Set(rows.map((r) => r.id))
+          return ids.filter((id) => !known.has(id))
+        }),
+      )
+
+/**
+ * Variants and the chosen channels must name the workspace's channels. A
+ * channel that needs reconnecting may stay chosen on a draft, so the choice
+ * survives the reconnect; loadTargets refuses it when the post is scheduled.
+ */
+const checkChannels = (workspaceId: string, content: PostContent) =>
   Effect.gen(function* () {
-    const ids = new Set((variants ?? []).map((v) => v.channelId))
-    if (ids.size === 0) return
-    const rows = yield* all<{ id: string }>(
-      "SELECT id FROM channel WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))",
-      workspaceId, JSON.stringify([...ids]),
-    )
-    if (rows.length !== ids.size) return yield* new Invalid({ message: "Unknown variant channel." })
+    if ((yield* unknownChannels(workspaceId, [...new Set((content.variants ?? []).map((v) => v.channelId))])).length > 0) {
+      return yield* new Invalid({ message: "Unknown variant channel." })
+    }
+    const unknown = yield* unknownChannels(workspaceId, channelIdsOf(content))
+    if (unknown.length > 0) return yield* new Invalid({ message: "Unknown channel.", problems: { channelIds: unknown.map((id) => `Unknown channel ${id}.`) } })
   })
 
 /** The canvas as saved: the fields of the contract, in the order sent. */
 const canvasOf = (content: PostContent) => (content.canvas ?? []).map(({ assetId, x, y, w, h, z }) => ({ assetId, x, y, w, h, z }))
+/** The chosen channels as saved: each once, in the order sent. */
+const channelIdsOf = (content: PostContent) => [...new Set(content.channelIds ?? [])]
 
 // Persist the caller's intent, not resolved alt text or a clamped due time:
 // replaying "publish now" must still match after publication finishes.
@@ -145,6 +163,7 @@ const mutationKey = (content: PostContent, expectedRevision?: number) =>
     canvas: canvasOf(content).sort((a, b) => a.assetId.localeCompare(b.assetId) || a.z - b.z || a.x - b.x || a.y - b.y),
     variants: kept(content.variants).map(({ channelId, body, tiktok }) => ({ channelId, body, tiktok }))
       .sort((a, b) => a.channelId.localeCompare(b.channelId)),
+    channelIds: channelIdsOf(content).sort(),
     schedule: content.schedule && { channelIds: [...new Set(content.schedule.channelIds)].sort(), dueAt: content.schedule.dueAt ?? null },
     expectedRevision,
   })))
@@ -177,7 +196,7 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
       return yield* getPost(workspaceId, id)
     }
     const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas)
-    yield* checkVariants(workspaceId, content.variants)
+    yield* checkChannels(workspaceId, content)
     const now = Date.now()
     const token = ulid()
     const dueAt = Math.max(content.schedule?.dueAt ?? now, now)
@@ -187,9 +206,9 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
       : { ids: [], statements: [] }
     if (content.schedule) yield* armBefore(workspaceId, dueAt)
     yield* batch([
-      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, revision, created_at, updated_at, mutation_key, mutation_token)
-            VALUES (?1, ?2, ?3, ?4, ?8, 1, ?5, ?5, ?6, ?7) ON CONFLICT (id) DO NOTHING`,
-        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content))),
+      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token)
+            VALUES (?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7) ON CONFLICT (id) DO NOTHING`,
+        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content))),
       ...variantStatements(id, content.variants, token),
       ...plan.statements,
     ])
@@ -309,7 +328,7 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     const inFlight = busy(post.publications)
     if (inFlight) return yield* new Invalid({ message: `Wait for ${inFlight.handle} to finish publishing, or resolve it, before editing.` })
     const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas)
-    yield* checkVariants(workspaceId, content.variants)
+    yield* checkChannels(workspaceId, content)
     const scheduled = post.publications.filter((p) => p.state === "scheduled")
     const revision = post.revision + 1
     const now = Date.now()
@@ -324,10 +343,10 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     )
     if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))
     yield* batch([
-      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL
+      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL
             WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9
             AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND state IN ('claimed', 'publishing', 'processing', 'unconfirmed'))`,
-        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content))),
+        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content))),
       ...variantStatements(postId, content.variants, token),
       // Replacing a schedule also cancels targets removed by the edit.
       ...(content.schedule ? [stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'
