@@ -1,4 +1,4 @@
-import { Effect } from "effect"
+import { Effect, Predicate } from "effect"
 import { env } from "./env.ts"
 
 /**
@@ -58,7 +58,7 @@ export const encrypt = (plaintext: string, scope: ReadonlyArray<string>) =>
 
 export const decrypt = (blob: ArrayBuffer | Uint8Array | ReadonlyArray<number>, scope: ReadonlyArray<string>) =>
   Effect.promise(async () => {
-    const bytes = blob instanceof Uint8Array ? blob : new Uint8Array(blob as ArrayBuffer | ArrayLike<number>)
+    const bytes = blob instanceof Uint8Array ? blob : new Uint8Array(blob)
 
     if (bytes[0] !== VERSION) throw new Error(`Unknown credential format ${bytes[0]}`)
     const id = new DataView(bytes.buffer, bytes.byteOffset).getUint32(1)
@@ -90,7 +90,7 @@ export const keyStatus = Effect.tryPromise(async () => {
 })
 
 export const sha256Hex = async (data: string | Uint8Array<ArrayBuffer>) => {
-  const digest = await crypto.subtle.digest("SHA-256", typeof data === "string" ? new TextEncoder().encode(data) : data)
+  const digest = await crypto.subtle.digest("SHA-256", Predicate.isString(data) ? new TextEncoder().encode(data) : data)
 
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")
 }

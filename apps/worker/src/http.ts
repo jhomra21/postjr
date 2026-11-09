@@ -17,7 +17,7 @@ import type { Profile } from "@j-post/providers/adapter"
 import { connectBluesky } from "@j-post/providers/bluesky"
 import { fakeCredentials } from "@j-post/providers/fake"
 import { authorizeUrl, exchangeCode, fetchInstanceLimits, normalizeInstance, registerApp } from "@j-post/providers/mastodon"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Predicate, Result, Schema } from "effect"
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { ulid } from "ulid"
@@ -31,7 +31,7 @@ import { createGroup, deleteGroup, listGroups, updateGroup } from "./groups.ts"
 import { mailEnabled } from "./mail.ts"
 import { pkce, saveState, takeState } from "./oauth.ts"
 import { objectResponse } from "./stored-file.ts"
-import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow, type UploadProblem } from "./media.ts"
+import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow } from "./media.ts"
 import { cancelPost, createPost, createPosts, deletePost, deletePosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
 import { withChannelLease } from "./publisher/lease.ts"
@@ -40,6 +40,7 @@ import { deleteFromNetworks, getPublicationDetail, listPublications, markDeleted
 const webRequest = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest
 
+  // SAFETY: this server is served by the Worker's fetch handler, whose requests are the platform's Request objects.
   return request.source as Request
 })
 
@@ -182,7 +183,7 @@ const startMastodonAt = (workspaceId: string, domain: string, channelId?: string
 
     const state = randomToken(24)
     const { verifier, challenge } = yield* pkce
-    yield* saveState({ state, workspaceId, network: "mastodon", instanceDomain: domain, ...(channelId ? { channelId } : {}), verifier })
+    yield* saveState({ state, workspaceId, network: "mastodon", instanceDomain: domain, channelId: channelId || undefined, verifier })
 
     return { url: authorizeUrl({ domain, clientId: clientId!, redirectUri, state, codeChallenge: challenge, promptLogin: others!.n > 0 }) }
   })
@@ -196,7 +197,7 @@ const startOAuthFor = (workspaceId: string, network: typeof OAuthNetwork.Type, c
     const state = randomToken(24)
     // Every connect gets a PKCE pair; networks without PKCE leave the challenge out of their consent URL.
     const { verifier, challenge } = yield* pkce
-    yield* saveState({ state, workspaceId, network, ...(channelId ? { channelId } : {}), verifier })
+    yield* saveState({ state, workspaceId, network, channelId: channelId || undefined, verifier })
 
     return { url: oauth.authorizeUrl({ state, redirectUri: oauthRedirect(network), codeChallenge: challenge }) }
   })
@@ -251,7 +252,8 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
 
         if (channelId && target?.network !== "bluesky") return yield* notFound("Channel")
         // A disconnected channel keeps no credentials, so its server is unknown.
-        const service = login.service || (target && target.status !== "disconnected" ? ((yield* credentialsOf(target)) as { readonly pds?: string }).pds : undefined)
+        const kept = target && target.status !== "disconnected" ? (yield* credentialsOf(target)).pds : undefined
+        const service = login.service || (Predicate.isString(kept) ? kept : undefined)
         const { stored, profile } = yield* connectBluesky({ ...login, service }).pipe(Effect.mapError(connectFailed))
         const wrong = yield* wrongAccount(workspaceId, channelId, "bluesky", profile)
 
@@ -297,7 +299,7 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
           }),
         )
 
-        if (result._tag === "Failure") return back({ error: `Mastodon refused the connection: ${result.failure.message}` })
+        if (Result.isFailure(result)) return back({ error: `Mastodon refused the connection: ${result.failure.message}` })
         const wrong = yield* wrongAccount(workspaceId, saved.channelId, "mastodon", result.success.profile)
 
         if (wrong) return back({ error: wrong })
@@ -334,7 +336,7 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
         if (!oauth) return back({ error: `This J-Post is not set up for ${label}.` })
         const result = yield* Effect.result(oauth.exchange({ code: query.code, redirectUri: oauthRedirect(params.network), verifier: saved.verifier }))
 
-        if (result._tag === "Failure") return back({ error: `${label} refused the connection: ${result.failure.message}` })
+        if (Result.isFailure(result)) return back({ error: `${label} refused the connection: ${result.failure.message}` })
         const wrong = yield* wrongAccount(workspaceId, saved.channelId, params.network, result.success.profile)
 
         if (wrong) return back({ error: wrong })
@@ -395,8 +397,6 @@ const mediaView = (a: AssetRow) => ({
   id: a.id, kind: a.kind, mime: a.mime, bytes: a.bytes, width: a.width, height: a.height, durationMs: a.duration_ms, url: `/v1/media/${a.id}/file`,
 })
 
-const uploadError = (p: UploadProblem) => (p._tag === "TooLarge" ? new TooLarge({ message: p.message }) : new Invalid({ message: p.message }))
-
 const asset = (id: string) =>
   Effect.gen(function* () {
     const { workspaceId } = yield* CurrentWorkspace
@@ -411,12 +411,12 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
         const { workspaceId } = yield* CurrentWorkspace
         const request = yield* webRequest
 
-        if (request.headers.get("content-type")?.startsWith("video/")) return mediaView(yield* Effect.mapError(storeVideo(workspaceId, request), uploadError))
+        if (request.headers.get("content-type")?.startsWith("video/")) return mediaView(yield* storeVideo(workspaceId, request))
 
         if (Number(request.headers.get("content-length")) > MAX_IMAGE_BYTES) return yield* new TooLarge({ message: "Images must be 20 MB or smaller." })
         const bytes = new Uint8Array(yield* Effect.promise(() => request.arrayBuffer()))
 
-        return mediaView(yield* Effect.mapError(storeImage(workspaceId, bytes), uploadError))
+        return mediaView(yield* storeImage(workspaceId, bytes))
       }),
     )
     .handle("get", ({ params }) => Effect.map(asset(params.id), mediaView))

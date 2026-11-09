@@ -1,8 +1,8 @@
-import type { MediaRef } from "@j-post/domain/api"
+import { Invalid, type MediaRef, TooLarge } from "@j-post/domain/api"
 import { IMAGE_MIME_TYPES, VIDEO_MIME_TYPES, VIDEO_TARGET, type MediaFacts } from "@j-post/domain/networks"
 import type { Image, Video } from "@j-post/providers/adapter"
 import { MAX_VIDEO_METADATA_BYTES, VIDEO_METADATA_BOXES, hasLocation, readImageCaption, stripImageLocation, stripVideoLocation } from "@j-post/image/metadata"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { ulid } from "ulid"
 import { sha256Hex } from "./crypto.ts"
 import { first, run, stmt } from "./db.ts"
@@ -57,9 +57,12 @@ const streamOf = (bytes: Uint8Array<ArrayBuffer>) =>
     },
   })
 
-export type UploadProblem = { readonly _tag: "TooLarge" | "Invalid"; readonly message: string }
+/** What an upload or a description can fail with: the contract's own errors, answered as they are. */
+export type UploadProblem = TooLarge | Invalid
 
-const problem = (_tag: UploadProblem["_tag"], message: string) => Effect.fail<UploadProblem>({ _tag, message })
+const problem = (kind: "TooLarge" | "Invalid", message: string) => Effect.fail(kind === "TooLarge" ? new TooLarge({ message }) : new Invalid({ message }))
+
+const noAltText = () => new Invalid({ message: "Every image and video needs alt text." })
 
 const insert = (row: AssetRow, sha256: string | null) =>
   run(
@@ -77,7 +80,7 @@ export const storeImage = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>) 
 
     const info = yield* Effect.tryPromise({
       try: () => env.IMAGES.info(streamOf(bytes)),
-      catch: (): UploadProblem => ({ _tag: "Invalid", message: "The file is not an image J-Post can read." }),
+      catch: () => new Invalid({ message: "The file is not an image J-Post can read." }),
     })
 
     if (!("width" in info) || !IMAGE_MIME_TYPES.has(info.format)) return yield* problem("Invalid", "Use a JPEG, PNG, WebP or GIF image.")
@@ -124,7 +127,7 @@ export const describeAsset = (row: AssetRow, frame?: Uint8Array<ArrayBuffer>, la
 
     const jpegInfo = yield* Effect.tryPromise({
       try: async () => env.IMAGES.info(frame ? streamOf(frame) : (await fetchObject(row.r2_key)).body),
-      catch: () => ({ _tag: "Invalid" as const, message: "Every image and video needs alt text." }),
+      catch: noAltText,
     })
 
     if (!("width" in jpegInfo)) return yield* problem("Invalid", "Every image and video needs alt text.")
@@ -139,7 +142,7 @@ export const describeAsset = (row: AssetRow, frame?: Uint8Array<ArrayBuffer>, la
 
         return new Uint8Array(await output.response().arrayBuffer())
       },
-      catch: () => ({ _tag: "Invalid" as const, message: "Every image and video needs alt text." }),
+      catch: noAltText,
     })
 
     const dimensions = { width, height }
@@ -156,9 +159,9 @@ export const describeAsset = (row: AssetRow, frame?: Uint8Array<ArrayBuffer>, la
 
           if (!response.ok) throw new Error("Description failed")
 
-          return ((await response.json()) as { alt: string }).alt
+          return (await Schema.decodeUnknownPromise(Schema.Struct({ alt: Schema.String }))(await response.json())).alt
         },
-        catch: () => ({ _tag: "Invalid" as const, message: "Every image and video needs alt text." }),
+        catch: noAltText,
       })
     } else {
       alt = yield* Effect.tryPromise({
@@ -175,15 +178,18 @@ export const describeAsset = (row: AssetRow, frame?: Uint8Array<ArrayBuffer>, la
             chat_template_kwargs: { enable_thinking: false, clear_thinking: true },
             temperature: 0.2,
             store: false,
-          }) as { choices?: Array<{ message?: { content?: string | null } }> }
+          })
 
-          const answer = result.choices?.[0]?.message?.content?.trim().replace(/^["']|["']$/g, "").slice(0, 150)
+          // SAFETY: the model answers in the OpenAI chat shape (Workers AI docs); workers-types gives the call no answer type.
+          const choices = (result as { choices?: Array<{ message?: { content?: string | null } }> }).choices
+
+          const answer = choices?.[0]?.message?.content?.trim().replace(/^["']|["']$/g, "").slice(0, 150)
 
           if (!answer) throw new Error("No description")
 
           return answer
         },
-        catch: () => ({ _tag: "Invalid" as const, message: "Every image and video needs alt text." }),
+        catch: noAltText,
       })
     }
 
@@ -202,12 +208,21 @@ const wholeNumber = (value: string | null, max: number) => {
 }
 
 /** MP4 and modern QuickTime files open with an `ftyp` box; older QuickTime files may open with another top-level atom. */
-const CONTAINER_START: Record<string, ReadonlySet<string>> = {
-  "video/mp4": new Set(["ftyp"]),
-  "video/quicktime": new Set(["ftyp", "moov", "wide", "free", "skip", "mdat"]),
-}
+const CONTAINER_START = new Map<string, ReadonlySet<string>>([
+  ["video/mp4", new Set(["ftyp"])],
+  ["video/quicktime", new Set(["ftyp", "moov", "wide", "free", "skip", "mdat"])],
+])
 
 const MAX_TOP_LEVEL_BOXES = 64
+
+/** A box's length from its size field: 1 means a 64-bit size follows the type, 0 means it runs to the end of the file. */
+const boxLength = (view: DataView, short: number, remaining: number) => {
+  if (short === 1) return Number(view.getBigUint64(8))
+
+  if (short === 0) return remaining
+
+  return short
+}
 
 const rangeOf = async (key: string, offset: number, length: number) =>
   new Uint8Array(await (await env.MEDIA.get(key, { range: { offset, length } }))!.arrayBuffer())
@@ -226,7 +241,7 @@ const storedVideoHasLocation = async (key: string, size: number) => {
     const short = view.getUint32(0)
 
     if (short === 1 && head.length < 16) return false
-    const length = short === 1 ? Number(view.getBigUint64(8)) : short === 0 ? size - p : short
+    const length = boxLength(view, short, size - p)
 
     if (!Number.isSafeInteger(length) || length < 8 || p + length > size) return false
     const type = new TextDecoder("latin1").decode(head.subarray(4, 8))
@@ -285,7 +300,7 @@ export const storeVideo = (workspaceId: string, request: Request) =>
     yield* Effect.promise(() => env.MEDIA.put(uploaded, request.body, { httpMetadata: { contentType: mime } }))
     const box = yield* Effect.promise(() => env.MEDIA.get(uploaded, { range: { offset: 4, length: 4 } }).then((o) => o?.text() ?? ""))
 
-    if (!CONTAINER_START[mime]!.has(box)) {
+    if (!CONTAINER_START.get(mime)!.has(box)) {
       yield* Effect.promise(() => env.MEDIA.delete(uploaded))
 
       return yield* problem("Invalid", "The file is not an MP4 or QuickTime video.")
@@ -320,7 +335,7 @@ export const snapshotMedia = (assets: ReadonlyMap<string, AssetRow>, media: Read
     else images.push(base)
   }
 
-  return { images, ...(video ? { video } : {}) }
+  return { images, video }
 }
 
 export const hasObject = (key: string) => Effect.promise(async () => (await env.MEDIA.head(key)) !== null)

@@ -66,7 +66,7 @@ const removePrefix = async (prefix: string) => {
   let cursor: string | undefined
 
   do {
-    const page = await env.MEDIA.list({ prefix, ...(cursor ? { cursor } : {}) })
+    const page = await env.MEDIA.list({ prefix, cursor })
 
     if (page.objects.length > 0) await env.MEDIA.delete(page.objects.map((o) => o.key))
     cursor = page.truncated ? page.cursor : undefined

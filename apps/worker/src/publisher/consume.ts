@@ -1,6 +1,6 @@
 import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS } from "@j-post/domain/publication"
-import { type Adapter, Ambiguous, type Credentials, type PublishError, type Step, type Wait } from "@j-post/providers/adapter"
-import { Effect, Result } from "effect"
+import { type Adapter, Ambiguous, type Credentials, type PublishError, Reconciled, Rejected, Step, Unauthorized, type Wait } from "@j-post/providers/adapter"
+import { Effect, Match, Result } from "effect"
 import { ulid } from "ulid"
 import { adapterFor, channelById, type ChannelRow, checkWithFreshCredentials, freshCredentials, markChannel } from "../channels.ts"
 import { batch, first, run, stmt } from "../db.ts"
@@ -8,7 +8,7 @@ import { env } from "../env.ts"
 import { announce, armBefore } from "../events.ts"
 import { hasObject, imagesOf, videoOf } from "../media.ts"
 import { finishRequestedDelete } from "../posts.ts"
-import { PUBLICATION_SELECT, type PublicationRow, type Snapshot } from "../publications.ts"
+import { PUBLICATION_SELECT, type PublicationRow, snapshotOf } from "../publications.ts"
 import { withChannelLease } from "./lease.ts"
 import { delaySeconds, type Message } from "./messages.ts"
 
@@ -53,7 +53,7 @@ const withTokenRetry = <A>(adapter: Adapter, channelId: string, lease: string, c
   Effect.gen(function* () {
     const result = yield* Effect.result(call(credentials))
 
-    if (Result.isSuccess(result) || result.failure._tag !== "Unauthorized" || !adapter.refresh) return result
+    if (Result.isSuccess(result) || !(result.failure instanceof Unauthorized) || !adapter.refresh) return result
     const retried = yield* freshCredentials(adapter, (yield* channelById(channelId))!, lease, true)
 
     return Result.isSuccess(retried) ? yield* Effect.result(call(retried.success)) : result
@@ -126,7 +126,7 @@ const record = (row: PublicationRow, channel: ChannelRow, attemptId: string, res
     if (Result.isSuccess(result)) {
       const step = result.success
 
-      if (step._tag === "Wait") return yield* park(row, channel.id, attemptId, step)
+      if (Step.$is("Wait")(step)) return yield* park(row, channel.id, attemptId, step)
       yield* batch([
         finishAttempt(attemptId, "published"),
         stmt(
@@ -139,33 +139,24 @@ const record = (row: PublicationRow, channel: ChannelRow, attemptId: string, res
       return
     }
 
-    const e = result.failure
-
-    switch (e._tag) {
-      case "Rejected":
-        yield* batch([finishAttempt(attemptId, "rejected", { status: e.status, code: e.code, detail: e.message }), failPublication(row.id, "publishing", e.code, e.message)])
-
-        return
-      case "Unauthorized":
-        yield* batch([finishAttempt(attemptId, "rejected", { status: 401, code: "unauthorized", detail: e.message }), failPublication(row.id, "publishing", "unauthorized", e.message)])
-        yield* markChannel(channel.id, "needs_reconnect", e.message)
-
-        return
-      case "RateLimited":
-        yield* batch([finishAttempt(attemptId, "retryable", { status: 429, code: "rate_limited", detail: e.message }), retryOrFail(row, "publishing", e.retryAt, e.message)])
-
-        return
-      case "Ambiguous":
-        yield* batch([finishAttempt(attemptId, "ambiguous", { status: e.status, detail: e.message }), toUnconfirmed(row.id, "publishing", e.message)])
-
-        return
-    }
+    yield* Match.value(result.failure).pipe(
+      Match.tagsExhaustive({
+        Rejected: (e) => batch([finishAttempt(attemptId, "rejected", { status: e.status, code: e.code, detail: e.message }), failPublication(row.id, "publishing", e.code, e.message)]),
+        Unauthorized: (e) =>
+          Effect.andThen(
+            batch([finishAttempt(attemptId, "rejected", { status: 401, code: "unauthorized", detail: e.message }), failPublication(row.id, "publishing", "unauthorized", e.message)]),
+            markChannel(channel.id, "needs_reconnect", e.message),
+          ),
+        RateLimited: (e) => batch([finishAttempt(attemptId, "retryable", { status: 429, code: "rate_limited", detail: e.message }), retryOrFail(row, "publishing", e.retryAt, e.message)]),
+        Ambiguous: (e) => batch([finishAttempt(attemptId, "ambiguous", { status: e.status, detail: e.message }), toUnconfirmed(row.id, "publishing", e.message)]),
+      }),
+    )
   })
 
 /** Nothing reached the provider, so a failed refresh is never ambiguous. */
-const refreshFailed = (row: PublicationRow, attemptId: string, e: { readonly _tag: string; readonly message: string }) =>
+const refreshFailed = (row: PublicationRow, attemptId: string, e: Unauthorized | { readonly message: string }) =>
   batch(
-    e._tag === "Unauthorized"
+    e instanceof Unauthorized
       ? [finishAttempt(attemptId, "rejected", { code: "unauthorized", detail: e.message }), failPublication(row.id, "publishing", "unauthorized", e.message)]
       : [finishAttempt(attemptId, "retryable", { code: "refresh_failed", detail: e.message }), retryOrFail(row, "publishing", null, e.message)],
   )
@@ -209,7 +200,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
     }
 
     const adapter = adapterFor(channel.network)
-    const snapshot = JSON.parse(row.snapshot_json) as Snapshot
+    const snapshot = snapshotOf(row)
     const images = yield* imagesOf(snapshot.images)
 
     if (images === null || (snapshot.video && !(yield* hasObject(snapshot.video.key)))) {
@@ -238,7 +229,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
     const result = yield* withTokenRetry(adapter, row.channel_id, lease, credentials.success, attemptPublish)
     yield* record(current, channel, attemptId, result)
 
-    if (Result.isFailure(result) && result.failure._tag === "Ambiguous") yield* reconcile(row.id, lease)
+    if (Result.isFailure(result) && result.failure instanceof Ambiguous) yield* reconcile(row.id, lease)
   })
 
 /**
@@ -289,7 +280,7 @@ const check = (publicationId: string, checkCount: number, lease: string) =>
     }
 
     if (!adapter.resume || !attempt.provider_ref) return yield* Effect.die(new Error(`${channel.network} parked a publication it cannot resume`))
-    const snapshot = JSON.parse(row.snapshot_json) as Snapshot
+    const snapshot = snapshotOf(row)
 
     const result = yield* Effect.result(
       bounded(
@@ -305,7 +296,7 @@ const check = (publicationId: string, checkCount: number, lease: string) =>
 
     yield* record(current, channel, attempt.id, result)
 
-    if (Result.isFailure(result) && result.failure._tag === "Ambiguous") yield* reconcile(row.id, lease)
+    if (Result.isFailure(result) && result.failure instanceof Ambiguous) yield* reconcile(row.id, lease)
   })
 
 /**
@@ -333,7 +324,7 @@ const reconcile = (publicationId: string, lease: string) =>
     if (Result.isFailure(credentials)) return yield* waitForOwner(credentials.failure.message)
 
     if (!attempt) return
-    const snapshot = JSON.parse(row.snapshot_json) as Snapshot
+    const snapshot = snapshotOf(row)
 
     const outcome = yield* adapter.reconcile({
       text: snapshot.text,
@@ -345,32 +336,25 @@ const reconcile = (publicationId: string, lease: string) =>
       now: Date.now(),
     })
 
-    switch (outcome._tag) {
-      case "Found":
-        yield* batch([
+    yield* Reconciled.$match(outcome, {
+      Found: ({ published }) =>
+        batch([
           finishAttempt(attempt.id, "reconciled"),
           stmt(
             `UPDATE publication SET state = 'published', external_id = ?2, external_url = ?3, error_code = NULL, error_message = NULL, updated_at = ?4
              WHERE id = ?1 AND state = 'unconfirmed'`,
-            row.id, outcome.published.externalId, outcome.published.url, Date.now(),
+            row.id, published.externalId, published.url, Date.now(),
           ),
-        ])
-
-        return
-      case "Absent": {
-        // Nothing waits on an unconfirmed row, so arm the retry before committing it.
-        const retryAt = Date.now() + backoffMs(row.attempt_count, Math.random())
-        yield* armBefore(row.workspace_id, retryAt)
-        yield* batch([retryOrFail(row, "unconfirmed", retryAt, "The provider has no record of the post; trying again.")])
-
-        return
-      }
-
-      case "Unknown":
-        yield* waitForOwner(outcome.reason)
-
-        return
-    }
+        ]),
+      Absent: () =>
+        Effect.gen(function* () {
+          // Nothing waits on an unconfirmed row, so arm the retry before committing it.
+          const retryAt = Date.now() + backoffMs(row.attempt_count, Math.random())
+          yield* armBefore(row.workspace_id, retryAt)
+          yield* batch([retryOrFail(row, "unconfirmed", retryAt, "The provider has no record of the post; trying again.")])
+        }),
+      Unknown: ({ reason }) => waitForOwner(reason),
+    })
   })
 
 /**
@@ -409,8 +393,8 @@ const deletePost = (publicationId: string, lease: string) =>
     const e = result.failure
 
     // As with publishing: a token the network refuses even after a refresh needs the owner to reconnect.
-    if (e._tag === "Unauthorized") yield* markChannel(channel.id, "needs_reconnect", e.message)
-    yield* finish(e._tag === "Rejected" ? e.code : FAILURE_CODES[e._tag], e.message)
+    if (e instanceof Unauthorized) yield* markChannel(channel.id, "needs_reconnect", e.message)
+    yield* finish(e instanceof Rejected ? e.code : FAILURE_CODES[e._tag], e.message)
   })
 
 const FAILURE_CODES = { RateLimited: "rate_limited", Unauthorized: "unauthorized", Ambiguous: "ambiguous" } as const

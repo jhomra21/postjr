@@ -1,7 +1,7 @@
 import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, type MediaRef, NotFound, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@j-post/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage, type Network, type PostSettings, rulesFor, tiktokProblems, validateVariant } from "@j-post/domain/networks"
 import { LiveStates } from "@j-post/domain/publication"
-import { Effect } from "effect"
+import { Effect, Predicate, Result } from "effect"
 import { ulid } from "ulid"
 import { channelsByIds, type ChannelRow, limitsOf } from "./channels.ts"
 import { sha256Hex } from "./crypto.ts"
@@ -28,6 +28,13 @@ interface PostRow {
 
 type PostContent = typeof PostInput.Type
 
+// SAFETY: the three JSON columns hold what the post's saves wrote with JSON.stringify of the schema-checked media, canvas and channelIds.
+const storedJson = (r: PostRow) => ({
+  media: JSON.parse(r.media_json) as Array<MediaRef>,
+  canvas: JSON.parse(r.canvas_json) as Array<CanvasItem>,
+  channelIds: JSON.parse(r.channel_ids_json) as Array<string>,
+})
+
 const hydrate = (rows: ReadonlyArray<PostRow>) =>
   Effect.gen(function* () {
     const ids = JSON.stringify(rows.map((r) => r.id))
@@ -50,10 +57,9 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
       (r): Post => ({
         id: r.id,
         body: r.body,
-        media: JSON.parse(r.media_json) as Array<MediaRef>,
-        canvas: JSON.parse(r.canvas_json) as Array<CanvasItem>,
-        channelIds: JSON.parse(r.channel_ids_json) as Array<string>,
+        ...storedJson(r),
         revision: r.revision,
+        // SAFETY: settings_json holds what savePost wrote with JSON.stringify of a variant's schema-checked PostSettings.
         variants: (v.get(r.id) ?? []).map((x) => ({ channelId: x.channel_id, body: x.body, ...(JSON.parse(x.settings_json) as PostSettings) })),
         publications: (p.get(r.id) ?? []).map(toPublication),
         createdAt: r.created_at,
@@ -191,7 +197,7 @@ const mutationKey = (content: PostContent, expectedRevision?: number) =>
 const scheduleDueAt = (schedule: typeof ScheduleInput.Type) => {
   const due = dueAtOf(schedule)
 
-  return typeof due === "object" ? Effect.fail(new Invalid({ message: due.problem })) : Effect.succeed(due)
+  return Predicate.hasProperty(due, "problem") ? Effect.fail(new Invalid({ message: due.problem })) : Effect.succeed(due)
 }
 
 /** The content with its schedule's time read into `dueAt`, so replay compares the time and not how it was written. */
@@ -306,7 +312,7 @@ const planPublications = (o: {
 
     for (const target of o.targets) {
       // The snapshot of a TikTok post is also the record of the owner's consent to TikTok's terms, given by scheduling it.
-      const snapshot: Snapshot = { text: textOf(target.id), ...files, ...(target.network === "tiktok" ? { settings: { tiktok: tiktokOf(target.id) } } : {}) }
+      const snapshot: Snapshot = { text: textOf(target.id), ...files, settings: target.network === "tiktok" ? { tiktok: tiktokOf(target.id) } : undefined }
       const id = ulid()
       ids.push(id)
       statements.push(
@@ -564,7 +570,7 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
       const together = yield* Effect.result(removePosts(workspaceId, removable))
 
       for (const id of removable) {
-        if (together._tag === "Success" || (yield* Effect.result(removePosts(workspaceId, [id])))._tag === "Success") deleted.add(id)
+        if (Result.isSuccess(together) || Result.isSuccess(yield* Effect.result(removePosts(workspaceId, [id])))) deleted.add(id)
         else refused.set(id, publishing().message)
       }
     }
@@ -602,9 +608,10 @@ export const createPosts = (workspaceId: string, items: ReadonlyArray<typeof Cre
     const results = yield* Effect.forEach(items, (item, index) =>
       Effect.result(createPost(workspaceId, item)).pipe(
         Effect.map((r) =>
-          r._tag === "Success"
+          Result.isSuccess(r)
             ? { index, post: r.success }
-            : { index, error: { code: r.failure._tag, message: r.failure.message, ...("problems" in r.failure && r.failure.problems ? { problems: r.failure.problems } : {}) } },
+            // The JSON codec writes an explicit undefined as null, so a missing problems list is left out of the object.
+            : { index, error: { code: r.failure._tag, message: r.failure.message, ...("problems" in r.failure && r.failure.problems && { problems: r.failure.problems }) } },
         ),
       ),
     )

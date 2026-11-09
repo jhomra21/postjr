@@ -1,5 +1,5 @@
 import { CallerAuthorization, type Client, makeClient, toProblem } from "@j-post/client"
-import { Api, type Conflict, type ConnectFailed, CreateGroupInput, CreatePostInput, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, type Invalid, MAX_BULK, type NotFound, ScheduleInput, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput } from "@j-post/domain/api"
+import { Api, type Conflict, type ConnectFailed, CreateGroupInput, CreatePostInput, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, type NotFound, ScheduleInput, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput } from "@j-post/domain/api"
 import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Context, Effect, Schema } from "effect"
@@ -30,7 +30,7 @@ import { apiHandler } from "./http.ts"
  */
 const input = <S extends Schema.Codec<any, any, never, never>>(schema: S) => {
   const standard = Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(schema))["~standard"]
-  const converted = new Map<string, Record<string, unknown>>()
+  const converted = new Map<string, ReturnType<typeof standard.jsonSchema.input>>()
 
   const once = (io: "input" | "output") => (options: Parameters<typeof standard.jsonSchema.input>[0]) => {
     const key = `${io} ${options.target}`
@@ -97,7 +97,8 @@ const tool = <S extends Schema.Codec<any, any, never, never>, G extends Group, K
   /** A problem with the arguments the contract cannot express, answered as Invalid without calling. */
   readonly refuse?: (args: S["Type"]) => string | undefined
 }): Tool => {
-  const call = (client[o.group] as unknown as Record<PropertyKey, (request: unknown) => Call>)[o.endpoint as PropertyKey]!
+  // SAFETY: Endpoint<G> names only the group's one-argument calls, and RequestOf<G, K> is that call's request without the response mode set here.
+  const call = client[o.group][o.endpoint] as (request: RequestOf<G, K> & { readonly responseMode: "response-only" }) => Call
   const schema = o.schema && input(o.schema)
   // The SDK checks arguments with this decoder, which Effect builds on first use: build it now. The result is discarded.
   void schema?.["~standard"].validate({})
@@ -105,8 +106,8 @@ const tool = <S extends Schema.Codec<any, any, never, never>, G extends Group, K
   return {
     name: o.name,
     endpoint: `${o.group}.${String(o.endpoint)}`,
-    ...(schema ? { input: schema } : {}),
-    ...(o.note ? { note: o.note } : {}),
+    input: schema,
+    note: o.note,
     run: (args) => {
       const refused = o.refuse?.(args)
 
@@ -186,12 +187,10 @@ const TOOLS: ReadonlyArray<Tool> = [
 /** Runs one tool call as the caller and answers the API's body; a status of 400 or more is an error result. */
 const answer = (authorization: string, call: Call | { readonly refused: string }) =>
   "refused" in call
-    ? Promise.resolve({ content: [{ type: "text" as const, text: JSON.stringify({ _tag: "Invalid", message: call.refused }) }], isError: true })
+    ? Promise.resolve({ content: [{ type: "text" as const, text: JSON.stringify(new Invalid({ message: call.refused })) }], isError: true })
     : Effect.runPromise(
     call.pipe(
-      Effect.flatMap((response) =>
-        Effect.map(response.text, (text) => ({ content: [{ type: "text" as const, text }], ...(response.status >= 400 ? { isError: true } : {}) })),
-      ),
+      Effect.flatMap((response) => Effect.map(response.text, (text) => ({ content: [{ type: "text" as const, text }], isError: response.status >= 400 }))),
       // Arguments the contract refuses before sending, or no answer from the handler.
       Effect.catch((error) => Effect.map(toProblem(error), (problem) => ({ content: [{ type: "text" as const, text: JSON.stringify({ error: problem.message, ...problem }) }], isError: true }))),
       Effect.provideService(CallerAuthorization, authorization),
@@ -209,11 +208,9 @@ const createServer = ({ authInfo }: McpRequestContext) => {
 
   for (const t of TOOLS) {
     const description = [descriptions.get(t.endpoint), t.note].filter(Boolean).join(" ")
-    server.registerTool(
-      t.name,
-      { description, ...(t.input ? { inputSchema: t.input } : {}), _meta: { "j-post/endpoint": t.endpoint } },
-      (args: unknown) => answer(authorization, t.run(args ?? {})),
-    )
+    // The SDK reads every key it is given, so a tool without arguments gets no inputSchema key at all.
+    const config = { description, _meta: { "j-post/endpoint": t.endpoint }, ...(t.input && { inputSchema: t.input }) }
+    server.registerTool(t.name, config, (args) => answer(authorization, t.run(args ?? {})))
   }
 
   return server
@@ -254,7 +251,7 @@ const warmUp = async () => {
   const server = createServer({ era: "legacy" })
   await server.connect(theirs)
 
-  const ask = (id: number, method: string, params: Record<string, unknown>) =>
+  const ask = (id: number, method: string, params: Readonly<Record<string, string | Readonly<Record<string, string>>>>) =>
     new Promise<void>((resolve) => {
       waiting.set(id, resolve)
       void ours.send({ jsonrpc: "2.0", id, method, params })
@@ -267,7 +264,7 @@ const warmUp = async () => {
   await server.close()
 }
 
-await warmUp().catch((error: unknown) => console.error("MCP warm-up failed; the first tools/call will be slower.", error))
+await warmUp().catch((cause: unknown) => console.error("MCP warm-up failed; the first tools/call will be slower.", cause))
 
 const host = new URL(env.APP_URL).hostname
 

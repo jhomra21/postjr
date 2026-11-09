@@ -1,5 +1,5 @@
 import { stripImageLocation } from "@j-post/image/metadata"
-import { Effect, Schema } from "effect"
+import { Effect, Exit, Option, Schema } from "effect"
 import { decrypt, encrypt } from "./crypto.ts"
 import { env } from "./env.ts"
 import { objectResponse } from "./stored-file.ts"
@@ -46,9 +46,9 @@ export const servePublicMedia = (request: Request) =>
     if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } })
     const token = new URL(request.url).pathname.slice(PUBLIC_MEDIA_PATH.length)
     const opened = yield* Effect.exit(Effect.suspend(() => decrypt(fromBase64Url(token), SCOPE)))
-    const item = opened._tag === "Success" ? decodeItem(opened.value) : undefined
+    const item = Exit.isSuccess(opened) ? decodeItem(opened.value) : undefined
 
-    if (!item || item._tag === "None" || item.value.e < Date.now()) return notFound()
+    if (!item || Option.isNone(item) || item.value.e < Date.now()) return notFound()
     const { k: key, m: mime, t: kind, b: bytes } = item.value
 
     if (kind === "image") {

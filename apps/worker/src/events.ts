@@ -2,7 +2,7 @@ import type { Publication } from "@j-post/domain/api"
 import { DurableObject } from "cloudflare:workers"
 import { Effect } from "effect"
 import { all } from "./db.ts"
-import { env } from "./env.ts"
+import { env, type Env } from "./env.ts"
 import { catchUp, type ChangedRow, deadlineOf, type DeadlineRow, MIN_GAP_MS } from "./publisher/due.ts"
 
 /** What the browser hears: one publication changed, or a post was deleted. It refetches; D1 stays the source of truth. */
@@ -43,9 +43,9 @@ const toEvent = (r: ChangedRow): WorkspaceEvent => ({ type: "publication", publi
  * change that creates a deadline is announced here with it, so the alarm
  * fires at that moment instead of the publisher polling every minute.
  */
-export class WorkspaceEvents extends DurableObject {
-  constructor(ctx: DurableObjectState, env: unknown) {
-    super(ctx, env as never)
+export class WorkspaceEvents extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"))
   }
 
@@ -120,6 +120,7 @@ export class WorkspaceEvents extends DurableObject {
 
     for (const socket of this.ctx.getWebSockets()) {
       try {
+        // SAFETY: the attachment is what fetch() above serialized when the socket was accepted.
         const { openedAt } = (socket.deserializeAttachment() ?? { openedAt: 0 }) as { openedAt: number }
 
         if (now - openedAt > MAX_SOCKET_AGE_MS) socket.close(4001, "Reauthenticate")

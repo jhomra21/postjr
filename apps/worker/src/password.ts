@@ -8,7 +8,7 @@ export const invalidPasswordKey = () => new APIError("BAD_REQUEST", {
 
 export const passwordHasher = (secret: string) => {
   const utf8 = new TextEncoder()
-  // makeAuth runs once per isolate. Import lazily so schema generation needs no crypto work,
+  // betterAuthFor runs once per isolate. Import lazily so schema generation needs no crypto work,
   // then reuse this non-extractable pepper key for every request in that isolate.
   let pepper: Promise<CryptoKey> | undefined
 
@@ -28,6 +28,7 @@ export const passwordHasher = (secret: string) => {
     if (!stored.startsWith("jp1$") || !isPasswordKey(stored.slice(4)) || !isPasswordKey(password)) return false
     const expected = await hash(password)
     // Workerd's native constant-time comparison needs no nodejs_compat flag.
+    // SAFETY: workerd's SubtleCrypto has timingSafeEqual, as workers-types declares; the DOM lib's SubtleCrypto, which names `crypto.subtle` here, does not.
     const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean }
 
     return subtle.timingSafeEqual(utf8.encode(expected), utf8.encode(stored))

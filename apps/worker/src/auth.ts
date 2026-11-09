@@ -3,7 +3,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { passkey } from "@better-auth/passkey"
 import { isPasswordKey } from "@j-post/domain/password"
 import { waitUntil } from "cloudflare:workers"
-import { Effect } from "effect"
+import { Effect, Predicate, Result } from "effect"
 import { ulid } from "ulid"
 import { adoptAccount, deleteAccount } from "./accounts.ts"
 import type { Env } from "./env.ts"
@@ -13,10 +13,16 @@ import { invalidPasswordKey, passwordHasher } from "./password.ts"
 type Secrets = Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET" | "GITHUB_CLIENT_ID" | "GITHUB_CLIENT_SECRET" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET">
 
 /** Configured social providers allow sign-up as well as sign-in. */
-const socialProviders = (env: Secrets): BetterAuthOptions["socialProviders"] => ({
-  ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET ? { github: { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET } } : {}),
-  ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } } : {}),
-})
+const socialProviders = (env: Secrets) => {
+  // Better Auth reads every key it finds, so a provider without credentials is left out, not set to undefined.
+  const providers: NonNullable<BetterAuthOptions["socialProviders"]> = {}
+
+  if (env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET) providers.github = { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET }
+
+  if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) providers.google = { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+
+  return providers
+}
 
 /**
  * Deleting an account without the password, and adding a passkey, need a
@@ -38,13 +44,13 @@ const requireRecentSignIn = async (ctx: Parameters<typeof getSessionFromCtx>[0],
 }
 
 /** The address a verification token is for, read without checking it; Better Auth checks it next. */
-const tokenEmail = (token: unknown) => {
-  if (typeof token !== "string") return null
+const tokenEmail = (token: string | undefined) => {
+  if (token === undefined) return null
 
   try {
-    const payload = JSON.parse(atob(token.split(".")[1]!.replaceAll("-", "+").replaceAll("_", "/"))) as { email?: unknown }
+    const payload: unknown = JSON.parse(atob(token.split(".")[1]!.replaceAll("-", "+").replaceAll("_", "/")))
 
-    return typeof payload.email === "string" ? payload.email.toLowerCase() : null
+    return Predicate.hasProperty(payload, "email") && Predicate.isString(payload.email) ? payload.email.toLowerCase() : null
   } catch {
     return null
   }
@@ -76,7 +82,7 @@ export const authOptions = (env: Secrets) =>
         }
 
         if (ctx.path === "/delete-user") {
-          if (typeof ctx.body?.password === "string") {
+          if (Predicate.isString(ctx.body?.password)) {
             if (!isPasswordKey(ctx.body.password)) throw invalidPasswordKey()
 
             return
@@ -89,7 +95,7 @@ export const authOptions = (env: Secrets) =>
 
         if (ctx.path !== "/sign-up/email" && ctx.path !== "/sign-in/email") return
 
-        if (typeof ctx.body?.password === "string" && isPasswordKey(ctx.body.password)) return
+        if (Predicate.isString(ctx.body?.password) && isPasswordKey(ctx.body.password)) return
 
         // Missing accounts take the hash path too. Reject malformed sign-ins before
         // that branch so the response never reveals whether an account exists.
@@ -139,7 +145,7 @@ const mailOptions = (options: ReturnType<typeof authOptions>) =>
     : {}
 
 /** Every new account gets a private workspace and its owner membership. */
-export const makeAuth = (env: Env) => {
+export const betterAuthFor = (env: Env) => {
   const options = authOptions(env)
 
   return betterAuth({
@@ -155,7 +161,7 @@ export const makeAuth = (env: Env) => {
         beforeDelete: async (user) => {
           const result = await Effect.runPromise(Effect.result(deleteAccount(user.id)))
 
-          if (result._tag === "Failure") throw new APIError("CONFLICT", { code: "DELETIONS_PENDING", message: result.failure.message })
+          if (Result.isFailure(result)) throw new APIError("CONFLICT", { code: "DELETIONS_PENDING", message: result.failure.message })
         },
       },
     },
@@ -175,4 +181,4 @@ export const makeAuth = (env: Env) => {
   })
 }
 
-export type Auth = ReturnType<typeof makeAuth>
+export type Auth = ReturnType<typeof betterAuthFor>

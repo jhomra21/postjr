@@ -50,7 +50,13 @@ const SELECT = "SELECT c.*, m.config_json FROM channel c LEFT JOIN mastodon_inst
 
 export const limitsOf = (row: Pick<ChannelRow, "network" | "config_json">): MastodonInstanceLimits => {
   // Instances stored before a limit existed lack it, so defaults fill the gaps.
-  if (row.network === "mastodon") return { ...MASTODON_DEFAULTS, ...(row.config_json ? (JSON.parse(row.config_json) as Partial<MastodonInstanceLimits>) : {}) }
+  if (row.network === "mastodon") {
+    // SAFETY: config_json is what the Mastodon connect wrote with JSON.stringify of the instance's limits, which may predate some fields.
+    const stored = row.config_json ? (JSON.parse(row.config_json) as Partial<MastodonInstanceLimits>) : undefined
+
+    return { ...MASTODON_DEFAULTS, ...stored }
+  }
+
   const r = rulesFor(row.network)
 
   return {
@@ -89,8 +95,8 @@ export const credentialsScope = (row: Pick<ChannelRow, "workspace_id" | "id">) =
 /** What the client secret J-Post registered with a Mastodon server is sealed to. */
 export const mastodonSecretScope = (domain: string) => ["mastodon", domain]
 
-export const credentialsOf = (row: ChannelRow) =>
-  Effect.map(decrypt(row.credentials_ct, credentialsScope(row)), (json) => JSON.parse(json) as Credentials)
+// SAFETY: credentials_ct seals what the adapter's connect or refresh wrote with JSON.stringify of its Credentials.
+export const credentialsOf = (row: ChannelRow) => Effect.map(decrypt(row.credentials_ct, credentialsScope(row)), (json) => JSON.parse(json) as Credentials)
 
 /**
  * Stores refreshed credentials, fenced on the channel lease: a holder whose
@@ -192,7 +198,7 @@ export const freshCredentials = (adapter: Adapter, channel: ChannelRow, lease: s
       return Result.isSuccess(saved) ? Result.succeed(refreshed.success.data) : Result.fail(saved.failure)
     }
 
-    if (refreshed.failure._tag === "Unauthorized") yield* markChannel(channel.id, "needs_reconnect", refreshed.failure.message)
+    if (refreshed.failure instanceof Unauthorized) yield* markChannel(channel.id, "needs_reconnect", refreshed.failure.message)
 
     return Result.fail(refreshed.failure)
   })

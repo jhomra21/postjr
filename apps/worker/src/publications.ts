@@ -42,6 +42,9 @@ export interface Snapshot {
   readonly settings?: PostSettings
 }
 
+// SAFETY: snapshot_json is written only by the scheduler (posts.ts) with JSON.stringify of a Snapshot.
+export const snapshotOf = (row: Pick<PublicationRow, "snapshot_json">) => JSON.parse(row.snapshot_json) as Snapshot
+
 export const PUBLICATION_SELECT =
   "SELECT p.*, c.network, c.handle FROM publication p JOIN channel c ON c.id = p.channel_id"
 
@@ -52,7 +55,7 @@ export const toPublication = (r: PublicationRow): Publication => ({
   network: r.network,
   handle: r.handle,
   revision: r.revision,
-  text: (JSON.parse(r.snapshot_json) as Snapshot).text,
+  text: snapshotOf(r).text,
   dueAt: r.due_at,
   state: r.state,
   deletion: r.deletion,

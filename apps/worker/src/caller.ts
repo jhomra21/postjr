@@ -1,10 +1,10 @@
 import { Effect } from "effect"
-import { makeAuth } from "./auth.ts"
+import { betterAuthFor } from "./auth.ts"
 import { sha256Hex } from "./crypto.ts"
 import { first, run } from "./db.ts"
 import { env } from "./env.ts"
 
-export const auth = makeAuth(env)
+export const auth = betterAuthFor(env)
 
 /**
  * Better Auth builds its context on first use, which charged 10-30 ms to the

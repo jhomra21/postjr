@@ -173,7 +173,7 @@ export const catchUp = (now: number, workspaceId?: string) =>
     const at = workspaceId ? (results[5]?.results[0]?.at ?? null) : null
 
     return {
-      changed: [...released!, ...stuck!, ...stalled!, ...claimed!] as ReadonlyArray<ChangedRow>,
+      changed: [...released!, ...stuck!, ...stalled!, ...claimed!],
       next: claimed!.length === CLAIM_LIMIT ? now : at,
     }
   })
