@@ -102,7 +102,8 @@ test("Reconnect is the card's button only for an account that needs it; a health
   const { healthy, aging } = await scenario(request)
   await page.goto("/accounts")
   await expect(page.getByTestId("channel")).toHaveCount(3)
-  await expect(page.getByText("1 needs reconnecting")).toBeVisible()
+  // Exact: the sidebar notice reads "@<handle> needs reconnecting", and a random handle can end in 1.
+  await expect(page.getByText("1 needs reconnecting", { exact: true })).toBeVisible()
 
   const broken = row(page, aging)
   await expect(broken.getByRole("button", { name: "Reconnect" })).toBeVisible()

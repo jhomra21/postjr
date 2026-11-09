@@ -137,7 +137,7 @@ const Composer = (props: {
   media?: ReadonlyArray<DraftMedia>
   /** The canvas items' assets, loaded with the post. */
   assets?: ReadonlyArray<Media>
-  /** A new draft was saved for the first time (by the canvas autosave), so the page now has an id. */
+  /** A new draft was saved for the first time (Save draft or the canvas autosave), so the page now has an id. */
   onCreated?: (id: string) => void
 }) => {
   const id = props.post?.id ?? ulid()
@@ -195,6 +195,7 @@ const Composer = (props: {
   })
 
   const selectedChannels = () => active().filter((c) => draft.selected.includes(c.id))
+  const byChannel = (c: Channel) => c.id
   /** The tab's account; a tab whose account was removed falls back to All accounts. */
   const copyId = createMemo(() => selectedChannels().find((c) => c.id === tab())?.id)
   const full = () => picked() !== null || draft.media.length >= maxMedia()
@@ -357,7 +358,10 @@ const Composer = (props: {
               href: `/posts/${post.id}`,
             })
           } else toast({ title: "Draft saved", description: excerpt(draft.body, 60) })
-          navigate(schedule ? "/agenda" : `/posts/${post.id}`)
+          if (schedule) navigate("/agenda")
+          // A first save takes its id in the URL without remounting, as the canvas autosave does, so the chosen accounts stay.
+          else if (!revision && props.onCreated) props.onCreated(post.id)
+          else if (!revision) navigate(`/posts/${post.id}`)
           break
         } catch (e) {
           if (!schedule || !(e instanceof NetworkError) || attempt >= 3 || controller.signal.aborted) throw e
@@ -565,7 +569,8 @@ const Composer = (props: {
       <Show when={selectedChannels().length > 0 && !narrow()}>
         <div class="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center justify-end overflow-hidden" style={{ bottom: `${dockHeight()}px` }}>
           <div ref={(el) => (previewsRow = el)} class="pointer-events-auto flex min-h-0 max-h-[40dvh] max-w-full items-end gap-3 overflow-x-auto px-7 pt-3 pb-2" data-testid="previews">
-            <For each={selectedChannels()}>{(c) => <Preview channel={c} draft={draft} onText={(text) => setOverride(c.id, text)} onKeyDown={shortcut} />}</For>
+            {/* Keyed by id: a channels refetch returns new objects, and remounting a card would drop its focus and open state. */}
+              <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onKeyDown={shortcut} />}</For>
           </div>
         </div>
       </Show>
@@ -591,7 +596,7 @@ const Composer = (props: {
         <Show when={narrow()}>
           <Show when={selectedChannels().length > 0}>
             <div class="space-y-2" data-testid="previews">
-              <For each={selectedChannels()}>{(c) => <Preview collapsible channel={c} draft={draft} onText={(text) => setOverride(c.id, text)} onKeyDown={shortcut} />}</For>
+              <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview collapsible channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onKeyDown={shortcut} />}</For>
             </div>
           </Show>
           <MediaStrip items={draft.canvas} files={files} inPost={inPost} onToggle={togglePost} onRemove={removeItem} onFiles={addToStrip} />

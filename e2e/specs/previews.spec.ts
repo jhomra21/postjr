@@ -113,9 +113,10 @@ test("editing a preview makes that account's own copy; the composer keeps updati
   expect(post.body).toBe("Shared text, revised")
   expect(post.variants).toEqual([{ channelId: second.id, body: "Only for the second account" }])
 
-  // The saved post opens with its copies; Reset returns the edited one to the shared text.
+  // The draft takes its id in the URL and keeps the chosen accounts; Reset returns the edited copy to the shared text.
   await expect(page).toHaveURL(/\/posts\/[0-9A-Z]{26}$/)
-  await addAccounts(page, a, b)
+  await expect(page.getByRole("button", { name: `Remove ${a}` })).toBeVisible()
+  await expect(page.getByRole("button", { name: `Remove ${b}` })).toBeVisible()
   await expect(textB).toHaveValue("Only for the second account")
   await expect(previewFor(page, second.id)).toHaveAttribute("data-edited", "true")
   await page.getByRole("button", { name: `Reset ${b} to the shared text` }).click()

@@ -223,10 +223,7 @@ const Groups = (props: { channels: ReadonlyArray<Channel> }) => {
   return (
     <section class="space-y-3" aria-labelledby="groups-heading">
       <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 class="font-semibold" id="groups-heading">Groups</h2>
-          <p class="text-sm text-muted-foreground">A named set of accounts. One offered when composing is one choice that posts to all of them.</p>
-        </div>
+        <h2 class="font-semibold" id="groups-heading">Groups</h2>
         <Popover>
           <PopoverTrigger class={buttonVariants({ variant: "secondary" })}>
             <Icon name="plus" />

@@ -230,8 +230,12 @@ export const freshUser = async (browser: Browser, baseURL: string, viewport = { 
 
 /** Adds accounts to the composer through its "Account or group" menu, then closes the menu. */
 export const addAccounts = async (page: Page, ...handles: Array<string>) => {
-  await page.getByRole("button", { name: "Account or group" }).click()
-  for (const handle of handles) await page.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  const menu = page.getByRole("dialog", { name: "Accounts and groups" })
+  for (const handle of handles) {
+    // Other tests share the workspace; a live channels refetch can close the menu between two picks.
+    if (!(await menu.isVisible())) await page.getByRole("button", { name: "Account or group" }).click()
+    await menu.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  }
   await page.keyboard.press("Escape")
 }
 
