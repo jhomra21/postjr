@@ -10,6 +10,7 @@
  * - the consent URL loses its redirect URI, scope, state or PKCE challenge, or asks a first account to sign in again
  * - a second account on a server is not asked to sign in again, so the browser's account is connected a second time
  * - a denied consent, a code-less callback or a refused exchange connects an account
+ * - a callback that carries both a code and error=access_denied exchanges the code before it reads the error
  * - an unknown or already used state connects, or is answered as a denial or a refusal (the state is read first)
  * - a refused exchange or a wrong account is reported as success, or changes the channel it was meant to reconnect
  * - a reconnect adds a second channel, or a different account overwrites the channel
@@ -167,15 +168,15 @@ test("a denied consent, a callback without a code and an unknown or used state e
   expect(JSON.stringify(await page.context().storageState())).not.toMatch(SECRETS)
   expect(await mastodonChannels(request, domain)).toEqual([])
 
-  // The state is spent by the denial, and a replay is an expired link, not a second denial.
+  // An approved code that comes with error=access_denied is a denial: the error is read before the code is exchanged.
   const denied = await approve(request, await startAt(request, domain), unique("replay"))
-  const code = denied.searchParams.get("code")!
   const replayState = denied.searchParams.get("state")!
-  const withError = new URL(denied)
-  withError.searchParams.delete("code")
-  withError.searchParams.set("error", "access_denied")
-  expect(await follow(request, withError)).toEqual({ error: DENIED })
-  denied.searchParams.set("code", code)
+  expect(denied.searchParams.get("code")).toEqual(expect.any(String))
+  denied.searchParams.set("error", "access_denied")
+  expect(await follow(request, denied)).toEqual({ error: DENIED })
+  expect(await mastodonChannels(request, domain)).toEqual([])
+
+  // The denial spends the state, so the same callback again is an expired link, not a second denial.
   expect(await follow(request, denied)).toEqual({ error: EXPIRED })
 
   // No code and no error is a denial too.
