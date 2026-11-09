@@ -71,7 +71,29 @@ export const Channel = Schema.Struct({
 
 export type Channel = typeof Channel.Type
 
-export const MediaRef = Schema.Struct({ assetId: Schema.String, alt: Schema.optional(Schema.String) })
+/**
+ * What one request may carry. The networks' own rules judge each copy; these
+ * only keep a request from being unbounded, so each is generous for every
+ * network. A request over one fails to decode (400), and the OpenAPI document
+ * and the MCP tools state it as maxLength.
+ */
+export const LIMITS = {
+  /** Mastodon servers set their own cap, some well past X Premium's 25,000. */
+  textChars: 100_000,
+  /** Bluesky takes 2,000, X and Instagram 1,000, and Mastodon servers set their own. */
+  altChars: 5_000,
+  /** Networks take 4 images or 1 video; a Mastodon server may allow more. */
+  media: 32,
+  /** Channels one post, variant list, schedule or group names: a workspace has a few. */
+  channels: 100,
+  nameChars: 200,
+} as const
+
+const Text = Schema.String.check(Schema.isMaxLength(LIMITS.textChars))
+const Name = Schema.NonEmptyString.check(Schema.isMaxLength(LIMITS.nameChars))
+const ChannelIds = Schema.Array(Schema.String).check(Schema.isMaxLength(LIMITS.channels))
+
+export const MediaRef = Schema.Struct({ assetId: Schema.String, alt: Schema.optional(Schema.String.check(Schema.isMaxLength(LIMITS.altChars))) })
 
 export type MediaRef = typeof MediaRef.Type
 
@@ -120,7 +142,7 @@ export const TikTokCreator = Schema.Struct({
 export const Variant = Schema.Struct({
   channelId: Schema.String,
   /** null means the post's shared text. */
-  body: Nullable(Schema.String),
+  body: Nullable(Text),
   tiktok: Schema.optional(TikTokSettings),
 })
 
@@ -185,7 +207,7 @@ export const Post = Schema.Struct({
 export type Post = typeof Post.Type
 
 export const ScheduleInput = Schema.Struct({
-  channelIds: Schema.NonEmptyArray(Schema.String),
+  channelIds: Schema.NonEmptyArray(Schema.String).check(Schema.isMaxLength(LIMITS.channels)),
   /** UTC milliseconds. Send this or `at`, or neither to publish now. */
   dueAt: Schema.optional(Millis),
   /** ISO 8601 time with an offset or Z, such as 2026-11-07T09:30:00Z. Send this or `dueAt`, or neither to publish now. */
@@ -216,12 +238,12 @@ export const dueAtOf = (schedule: { readonly dueAt?: number | undefined; readonl
 }
 
 export const PostInput = Schema.Struct({
-  body: Schema.String,
-  media: Schema.optional(Schema.Array(MediaRef)),
+  body: Text,
+  media: Schema.optional(Schema.Array(MediaRef).check(Schema.isMaxLength(LIMITS.media))),
   canvas: Schema.optional(Schema.Array(CanvasItem)),
   /** Channels of this workspace; one that needs reconnecting may be kept here but not scheduled. */
-  channelIds: Schema.optional(Schema.Array(Schema.String)),
-  variants: Schema.optional(Schema.Array(Variant)),
+  channelIds: Schema.optional(ChannelIds),
+  variants: Schema.optional(Schema.Array(Variant).check(Schema.isMaxLength(LIMITS.channels))),
   schedule: Schema.optional(ScheduleInput),
 })
 
@@ -311,19 +333,19 @@ export const Group = Schema.Struct({
 export type Group = typeof Group.Type
 
 export const CreateGroupInput = Schema.Struct({
-  name: Schema.NonEmptyString,
+  name: Name,
   publishTarget: Schema.optional(Schema.Boolean),
   /** Channels of this workspace; any other is refused (422). */
-  channelIds: Schema.optional(Schema.Array(Schema.String)),
+  channelIds: Schema.optional(ChannelIds),
   /** Defaults to after the last group. */
   position: Schema.optional(Schema.Finite),
 })
 
 export const UpdateGroupInput = Schema.Struct({
-  name: Schema.optional(Schema.NonEmptyString),
+  name: Schema.optional(Name),
   publishTarget: Schema.optional(Schema.Boolean),
   /** Replaces the members, in this order. */
-  channelIds: Schema.optional(Schema.Array(Schema.String)),
+  channelIds: Schema.optional(ChannelIds),
   position: Schema.optional(Schema.Finite),
   /** The revision edited; a stale one answers 409. */
   expectedRevision: Schema.optional(Schema.Int),
@@ -383,7 +405,7 @@ export class Account extends HttpApiGroup.make("account")
   )
   .add(
     HttpApiEndpoint.post("createKey", "/api-keys", {
-      payload: Schema.Struct({ name: Schema.NonEmptyString }),
+      payload: Schema.Struct({ name: Name }),
       success: Schema.Struct({ ...ApiKey.fields, key: Schema.String }),
       error: Forbidden,
     }).annotateMerge(doc("Create an API key", `Answers the secret once, in \`key\`. Send it as a bearer token to /v1 and /mcp. ${SESSION_ONLY}`)),
