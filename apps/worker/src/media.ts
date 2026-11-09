@@ -145,6 +145,28 @@ const base64 = (bytes: Uint8Array) => {
   return btoa(binary)
 }
 
+export const MAX_FRAME_BYTES = 2 * 1024 * 1024
+
+/**
+ * The JPEG frame a describe request carries, or undefined when its body is not
+ * declared image/jpeg (such a body is ignored, not refused). Checked in this
+ * order, as the handler always has: declared length, actual length, JPEG magic.
+ */
+export const readFrame = (request: Request) =>
+  Effect.gen(function* () {
+    if (Number(request.headers.get("content-length")) > MAX_FRAME_BYTES) return yield* new Invalid({ message: "Description frames must be 2 MB or smaller." })
+
+    const input = request.headers.get("content-type")?.split(";")[0] === "image/jpeg"
+      ? new Uint8Array(yield* Effect.promise(() => request.arrayBuffer()))
+      : undefined
+
+    if (input && input.length > MAX_FRAME_BYTES) return yield* new Invalid({ message: "Description frames must be 2 MB or smaller." })
+
+    if (input && (input.length < 4 || input[0] !== 0xff || input[1] !== 0xd8)) return yield* new Invalid({ message: "Send a JPEG frame." })
+
+    return input
+  })
+
 export const describeAsset = (row: AssetRow, frame?: Uint8Array<ArrayBuffer>, language = "en") =>
   Effect.gen(function* () {
     if (row.description?.trim()) return row.description
