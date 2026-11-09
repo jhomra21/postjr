@@ -84,6 +84,8 @@ const Sent = Schema.Struct({
   segment: Schema.optional(Schema.Finite),
   bytes: Schema.optional(Schema.Finite),
   detail: Schema.optional(Schema.String),
+  createdAt: Schema.optional(Schema.Finite),
+  startTime: Schema.optional(Schema.Finite),
 })
 
 const receipts = (handle: string) => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Sent)).filter((r) => r.handle === handle)
@@ -441,15 +443,22 @@ test("a lost photo-only post is never mistaken for an earlier photo-only post", 
 })
 
 test("text X refuses as a duplicate of an older post waits for review with X's reason, without retries", async ({ request }) => {
-  test.setTimeout(180_000)
   const handle = unique("x-repeat")
   const channelId = await connectX(request, handle)
   const text = `Weekly reminder ${handle}`
+  // Stamped more than a minute old, so it is not one of the repeat's own attempts.
+  await fakeFor(request, handle, { backdateMs: 61_000 })
   await untilState(request, await publishNow(request, channelId, text), ["published"])
-  // Posted more than a minute before the repeat's first attempt, so it is not one of the repeat's own attempts.
-  await new Promise((resolve) => setTimeout(resolve, 61_000))
+  await fakeFor(request, handle, {})
   const repeat = await untilState(request, await publishNow(request, channelId, text), ["unconfirmed"], 60_000)
   await expect.poll(async () => (await publication(request, repeat.id)).errorMessage ?? "").toContain("duplicate")
   expect((await publication(request, repeat.id)).attemptCount).toBe(1)
   expect(await xPosts(request, handle)).toHaveLength(1)
+
+  // The repeat's reconciliation must have looked past the first post, or the refusal above proves nothing.
+  const first = receipts(handle).find((r) => r.path === "/x/tweets" && r.status === 201)
+  const windows = receipts(handle).filter((r) => r.path === "/x/timeline").map((r) => r.startTime)
+  expect(windows.length).toBeGreaterThan(0)
+
+  for (const start of windows) expect(start).toBeGreaterThan(first!.createdAt!)
 })

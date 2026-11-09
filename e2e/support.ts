@@ -179,6 +179,7 @@ export interface FakeBehavior {
   readonly refreshTtlS?: number
   /** X: see e2e/fake/x.ts. */
   readonly lagMs?: number
+  readonly backdateMs?: number
   readonly xUpload?: "ok" | "lose-append-answer" | "lose-finalize-answer"
   readonly credits?: "ok" | "depleted"
 }
