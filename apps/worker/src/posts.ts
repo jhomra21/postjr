@@ -275,6 +275,21 @@ const loadTargets = (workspaceId: string, channelIds: ReadonlyArray<string>) =>
     return channelIds.map((id) => byId.get(id)!)
   })
 
+type CheckedMedia = Effect.Success<ReturnType<typeof checkMedia>>
+
+/** What each channel's copy publishes: its text after variants, the media as stored, and its network's settings. */
+const snapshotter = (content: PostContent, media: CheckedMedia) => {
+  const variants = new Map((content.variants ?? []).map((v) => [v.channelId, v]))
+  const files = snapshotMedia(media.assets, media.resolved)
+
+  return (target: Pick<ChannelRow, "id" | "network">): Snapshot => {
+    const variant = variants.get(target.id)
+
+    // The snapshot of a TikTok post is also the record of the owner's consent to TikTok's terms, given by scheduling it.
+    return { text: variant?.body ?? content.body, ...files, settings: target.network === "tiktok" ? { tiktok: variant?.tiktok } : undefined }
+  }
+}
+
 /**
  * Validates the content for each target and returns the statements that
  * replace the targets' scheduled publications with new ones. Media is checked
@@ -285,7 +300,7 @@ const planPublications = (o: {
   postId: string
   revision: number
   content: PostContent
-  media: Effect.Success<ReturnType<typeof checkMedia>>
+  media: CheckedMedia
   targets: ReadonlyArray<ChannelRow>
   dueAt: number
   token?: string
@@ -293,29 +308,27 @@ const planPublications = (o: {
   Effect.gen(function* () {
     const { resolved, assets } = o.media
     const facts = resolved.map((m) => factsOf(assets.get(m.assetId)!))
-    const variants = new Map((o.content.variants ?? []).map((v) => [v.channelId, v]))
-    const textOf = (channelId: string) => variants.get(channelId)?.body ?? o.content.body
-    const tiktokOf = (channelId: string) => variants.get(channelId)?.tiktok
+    const snapshotOf = snapshotter(o.content, o.media)
     const problems: Record<string, Array<string>> = {}
 
     for (const target of o.targets) {
+      const { text, settings } = snapshotOf(target)
+
       const found = [
-        ...validateVariant(rulesFor(target.network, limitsOf(target)), textOf(target.id), facts),
-        ...(target.network === "tiktok" ? tiktokProblems(tiktokOf(target.id)) : []),
+        ...validateVariant(rulesFor(target.network, limitsOf(target)), text, facts),
+        ...(target.network === "tiktok" ? tiktokProblems(settings?.tiktok) : []),
       ]
 
       if (found.length > 0) problems[target.id] = found
     }
 
     if (Object.keys(problems).length > 0) return yield* new Invalid({ message: "Fix the highlighted channels before scheduling.", problems })
-    const files = snapshotMedia(assets, resolved)
     const now = Date.now()
     const ids: Array<string> = []
     const statements: Array<D1PreparedStatement> = []
 
     for (const target of o.targets) {
-      // The snapshot of a TikTok post is also the record of the owner's consent to TikTok's terms, given by scheduling it.
-      const snapshot: Snapshot = { text: textOf(target.id), ...files, settings: target.network === "tiktok" ? { tiktok: tiktokOf(target.id) } : undefined }
+      const snapshot = snapshotOf(target)
       const id = ulid()
       ids.push(id)
       statements.push(
@@ -393,22 +406,29 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     const inFlight = busy(post.publications)
 
     if (inFlight) return yield* new Invalid({ message: `Wait for ${inFlight.handle} to finish publishing, or resolve it, before editing.` })
-    const scheduled = post.publications.filter((p) => p.state === "scheduled")
+    const scheduled = yield* all<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.post_id = ?1 AND p.state = 'scheduled'`, postId)
     // Scheduled copies are replanned from this save's media, so they need alt text like a schedule does.
     const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas ?? [], content.schedule !== undefined || scheduled.length > 0)
     yield* checkChannels(workspaceId, content)
     const revision = post.revision + 1
     const now = Date.now()
     const token = ulid()
+    const snapshotOf = snapshotter(content, media)
+
+    // A save without a schedule keeps each copy that would publish exactly what it already holds: a new
+    // copy would change its id and re-arm the alarm for nothing, and a channel that needs reconnecting
+    // could not take one. A kept copy only moves to the post's new revision, which getPost shows.
+    const unchanged = content.schedule ? [] : scheduled.filter((p) => JSON.stringify(snapshotOf({ id: p.channel_id, network: p.network })) === p.snapshot_json)
+    const keptIds = new Set(unchanged.map((p) => p.id))
 
     // Child statements must be no-ops if a concurrent save wins the revision
     // check. The unique token is written only by this batch's winning update.
     const byDue = content.schedule
-      ? new Map([[Math.max(content.schedule.dueAt ?? now, now), [...new Set(content.schedule.channelIds)].map((channelId) => ({ channelId }))]])
-      : Map.groupBy(scheduled, (p) => p.dueAt)
+      ? new Map([[Math.max(content.schedule.dueAt ?? now, now), [...new Set(content.schedule.channelIds)].map((channel_id) => ({ channel_id }))]])
+      : Map.groupBy(scheduled.filter((p) => !keptIds.has(p.id)), (p) => p.due_at)
 
     const plans = yield* Effect.forEach(byDue, ([dueAt, pubs]) =>
-      Effect.flatMap(loadTargets(workspaceId, pubs.map((p) => p.channelId)), (targets) => planPublications({ workspaceId, postId, revision, content, media, targets, dueAt, token })),
+      Effect.flatMap(loadTargets(workspaceId, pubs.map((p) => p.channel_id)), (targets) => planPublications({ workspaceId, postId, revision, content, media, targets, dueAt, token })),
     )
 
     if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))
@@ -422,6 +442,10 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
       ...(content.schedule ? [stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'
         AND EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?3)`, postId, now, token)] : []),
       ...plans.flatMap((p) => p.statements),
+      ...(unchanged.length > 0
+        ? [stmt(`UPDATE publication SET revision = ?2 WHERE state = 'scheduled' AND id IN (SELECT value FROM json_each(?1))
+            AND EXISTS (SELECT 1 FROM post WHERE id = ?3 AND mutation_token = ?4)`, JSON.stringify([...keptIds]), revision, postId, token)]
+        : []),
     ])
     const saved = yield* postRow(workspaceId, postId)
 
