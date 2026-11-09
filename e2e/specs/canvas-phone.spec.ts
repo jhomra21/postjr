@@ -13,16 +13,11 @@
  * - with the keyboard open the focused text box or the Publish button sits behind it
  * - changing the window width across 768px loses what was typed
  */
-import { Media, Post } from "../../packages/domain/src/api.ts"
+import { Post } from "../../packages/domain/src/api.ts"
 import { addAccounts, connectFake, expect, json, ownerState, test, unique, type APIRequestContext, type Browser } from "../support.ts"
-import { LANDSCAPE_PNG as PNG, SQUARE_JPG as JPG, TALL_JPG as TALL } from "../fixtures.ts"
+import { LANDSCAPE_PNG as PNG, SQUARE_JPG as JPG, TALL_JPG as TALL, uploadImage } from "../fixtures.ts"
 
-const upload = async (request: APIRequestContext, data: Buffer, mime: string) => {
-  const response = await request.post("/v1/media", { data, headers: { "content-type": mime } })
-  expect(response.ok(), await response.text()).toBe(true)
-
-  return (await json(response, Media)).id
-}
+const upload = async (request: APIRequestContext, data: Buffer, mime: string) => (await uploadImage(request, data, mime)).id
 
 const stored = (request: APIRequestContext, id: string) => request.get(`/v1/posts/${id}`).then((r) => json(r, Post))
 

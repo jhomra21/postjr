@@ -10,7 +10,7 @@
  */
 import { Media } from "@j-post/domain/api"
 import { CreatedKey, expect, json, test, unique } from "../support.ts"
-import { LANDSCAPE_PNG } from "../fixtures.ts"
+import { LANDSCAPE_PNG, uploadRaw } from "../fixtures.ts"
 
 const MB = 1024 * 1024
 
@@ -47,6 +47,6 @@ test("an image streamed without a Content-Length is stopped at the limit, and on
   expect((await json(fits.response!, Media)).bytes).toBe(LANDSCAPE_PNG.length)
 
   // With a length, the header refuses it before any byte is read.
-  const declared = await request.post("/v1/media", { data: Buffer.alloc(21 * MB), headers: { "content-type": "image/png" } })
+  const declared = await uploadRaw(request, Buffer.alloc(21 * MB), { "content-type": "image/png" })
   expect(declared.status()).toBe(413)
 })

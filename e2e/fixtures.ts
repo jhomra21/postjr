@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs"
+import { Media } from "../packages/domain/src/api.ts"
+import { expect, json, type APIRequestContext, type APIResponse } from "./support.ts"
 
 /** Bytes of a file in e2e/fixtures, for the specs that pick a file by name. */
 export const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url))
@@ -12,3 +14,26 @@ export const SQUARE_JPG = fixture("square.jpg")
 export const TALL_JPG = fixture("tall.jpg")
 export const CLIP_MP4 = fixture("clip.mp4")
 export const LARGE_SQUARE_WEBM = fixture("large-square.webm")
+
+/** The raw response, for specs that assert a refusal or read headers. */
+export const uploadRaw = (request: APIRequestContext, data: Buffer, headers: Record<string, string>): Promise<APIResponse> =>
+  request.post("/v1/media", { data, headers })
+
+const upload = async (request: APIRequestContext, data: Buffer, headers: Record<string, string>) => {
+  const response = await uploadRaw(request, data, headers)
+  expect(response.ok(), await response.text()).toBe(true)
+
+  return json(response, Media)
+}
+
+/** Uploads an image and decodes the Media it answers; fails the test on any other status. */
+export const uploadImage = (request: APIRequestContext, data: Buffer, mime: string) => upload(request, data, { "content-type": mime })
+
+/** Uploads a video with the three x-media-* headers spelled out by the caller; no defaults, so a spec that omits one is sending a malformed request on purpose through uploadRaw instead. */
+export const uploadVideo = (request: APIRequestContext, data: Buffer, facts: { width: number; height: number; durationMs: number }, mime = "video/mp4") =>
+  upload(request, data, {
+    "content-type": mime,
+    "x-media-width": String(facts.width),
+    "x-media-height": String(facts.height),
+    "x-media-duration-ms": String(facts.durationMs),
+  })

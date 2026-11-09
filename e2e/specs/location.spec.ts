@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process"
 import { Media } from "../../packages/domain/src/api.ts"
 import { hasLocation } from "../../packages/image/src/metadata.ts"
 import { connectFake, CreatedKey, createPost, json, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
-import { CLIP_MP4 } from "../fixtures.ts"
+import { CLIP_MP4, uploadImage, uploadVideo } from "../fixtures.ts"
 import { locationVideo } from "../location-video-fixtures.ts"
 
 /** The window of a page whose init script below captures the upload's body. */
@@ -25,7 +25,7 @@ const fixtures = [
   ["gif", "image/gif"], ["mp4", "video/mp4"], ["mov", "video/quicktime"],
 ] as const
 
-const META = { "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" }
+const FACTS = { width: 640, height: 360, durationMs: 3000 }
 const output = new URL("../results/location/", import.meta.url)
 const source = (extension: string) => readFileSync(new URL(`../fixtures/location.${extension}`, import.meta.url))
 
@@ -51,9 +51,7 @@ for (const variant of ["tail", "large", "©xyz", "loci"] as const) {
   test(`${variant} video location boxes are removed through the API`, async ({ request, page }) => {
     const bytes = locationVideo(variant)
     expect(hasLocation(bytes, "video/mp4")).toBe(true)
-    const response = await request.post("/v1/media", { data: bytes, headers: { "content-type": "video/mp4", ...META } })
-    expect(response.ok(), await response.text()).toBe(true)
-    const asset = await json(response, Media)
+    const asset = await uploadVideo(request, bytes, FACTS)
     const clean = await (await request.get(asset.url)).body()
     expect(clean.length).toBe(bytes.length)
     expect(hasLocation(clean, "video/mp4")).toBe(false)
@@ -87,9 +85,7 @@ test("malformed and oversized metadata keep uploads usable and preserve their by
 
   for (const metadata of [oversized, oversizedEof, broken, Buffer.from([0, 0, 0, 1, 109, 111, 111])]) {
     const input = Buffer.concat([CLIP_MP4, metadata])
-    const response = await request.post("/v1/media", { data: input, headers: { "content-type": "video/mp4", ...META } })
-    expect(response.ok(), await response.text()).toBe(true)
-    const asset = await json(response, Media)
+    const asset = await uploadVideo(request, input, FACTS)
     const received = await (await request.get(asset.url)).body()
     expect(received.length).toBe(input.length)
     expect(Buffer.compare(received, input)).toBe(0)
@@ -107,10 +103,7 @@ for (const [extension, mime] of fixtures) {
     try {
       const handle = unique(`location-${extension}`)
       const channel = await connectFake(client, handle)
-      const headers = mime.startsWith("video/") ? { "content-type": mime, ...META } : { "content-type": mime }
-      const response = await client.post("/v1/media", { data: bytes, headers })
-      expect(response.ok(), await response.text()).toBe(true)
-      const asset = await json(response, Media)
+      const asset = mime.startsWith("video/") ? await uploadVideo(client, bytes, FACTS, mime) : await uploadImage(client, bytes, mime)
       const fetched = await client.get(asset.url)
       expect(fetched.ok()).toBe(true)
       const clean = await fetched.body()

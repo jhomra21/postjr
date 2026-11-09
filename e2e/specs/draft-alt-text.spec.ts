@@ -9,30 +9,23 @@
  * - a draft save writes made-up alt text the owner never saw
  * - scheduling stops requiring alt text: a post goes out with no description, or a model error is swallowed
  */
-import { Media, Post } from "../../packages/domain/src/api.ts"
+import { Post } from "../../packages/domain/src/api.ts"
 import { Schema } from "effect"
 import { connectFake, expect, FAKE, fakePosts, freshUser, json, schedule, test, unique, type APIRequestContext } from "../support.ts"
-import { CLIP_MP4, LOCATION_PNG } from "../fixtures.ts"
+import { CLIP_MP4, LOCATION_PNG, uploadImage, uploadVideo } from "../fixtures.ts"
 
-const VIDEO = { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" }
+const FACTS = { width: 640, height: 360, durationMs: 3000 }
 const DESCRIBED = "A fake description of the image."
 
 const modelCalls = async (request: APIRequestContext) =>
   (await json(await request.get(`${FAKE()}/__descriptions`), Schema.Struct({ descriptions: Schema.Array(Schema.Unknown) }))).descriptions.length
-
-const upload = async (request: APIRequestContext, data: Buffer, headers: Record<string, string>) => {
-  const response = await request.post("/v1/media", { data, headers })
-  expect(response.ok(), await response.text()).toBe(true)
-
-  return json(response, Media)
-}
 
 // A new user has a workspace of its own, so the image has no stored description from another test.
 test("a draft with an image and no alt text saves and autosaves without the model", async ({ browser, baseURL }) => {
   const { context, request } = await freshUser(browser, baseURL!)
 
   try {
-    const image = await upload(request, LOCATION_PNG, { "content-type": "image/png" })
+    const image = await uploadImage(request, LOCATION_PNG, "image/png")
     const before = await modelCalls(request)
     const created = await request.post("/v1/posts", { data: { body: "Draft", media: [{ assetId: image.id, alt: "" }] } })
     expect(created.status(), await created.text()).toBe(200)
@@ -53,8 +46,8 @@ test("a failing model does not refuse a draft, and a video draft saves without a
   await request.post(`${FAKE()}/__mode`, { data: { describe: "error" } })
 
   try {
-    const image = await upload(request, LOCATION_PNG, { "content-type": "image/png" })
-    const video = await upload(request, CLIP_MP4, VIDEO)
+    const image = await uploadImage(request, LOCATION_PNG, "image/png")
+    const video = await uploadVideo(request, CLIP_MP4, FACTS)
     const response = await request.post("/v1/posts", { data: { body: "Draft", media: [{ assetId: image.id }] } })
     expect(response.status(), await response.text()).toBe(200)
     const withVideo = await request.post("/v1/posts", { data: { body: "Video draft", media: [{ assetId: video.id }] } })
@@ -72,7 +65,7 @@ test("scheduling still describes missing alt text, and still refuses when the mo
 
   try {
     const channel = await connectFake(request, handle)
-    const image = await upload(request, LOCATION_PNG, { "content-type": "image/png" })
+    const image = await uploadImage(request, LOCATION_PNG, "image/png")
     const draft = await json(await request.post("/v1/posts", { data: { body: "Needs a description", media: [{ assetId: image.id }] } }), Post)
     await request.post(`${FAKE()}/__mode`, { data: { describe: "error" } })
 

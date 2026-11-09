@@ -9,37 +9,16 @@
  * - A valid frame on a video asset is refused or the model never sees it.
  */
 import type { APIRequestContext } from "@playwright/test"
-import { readFileSync } from "node:fs"
 import http from "node:http"
-import { Media } from "../../packages/domain/src/api.ts"
 import { CreatedKey, expect, FAKE, json, test, unique } from "../support.ts"
+import { CLIP_MP4, LANDSCAPE_PNG, LOCATION_JPG as JPEG, uploadImage, uploadVideo } from "../fixtures.ts"
 
-const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
-const JPEG = readFileSync(new URL("../fixtures/location.jpg", import.meta.url))
-const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
+const FACTS = { width: 640, height: 360, durationMs: 3000 }
 const MAX_FRAME = 2 * 1024 * 1024
 const TOO_LARGE = "Description frames must be 2 MB or smaller."
 const ALT = "A fake description of the image."
 
 type Client = APIRequestContext
-
-const uploadImage = async (request: Client) => {
-  const response = await request.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } })
-  expect(response.ok(), await response.text()).toBe(true)
-
-  return json(response, Media)
-}
-
-const uploadVideo = async (request: Client) => {
-  const response = await request.post("/v1/media", {
-    data: CLIP,
-    headers: { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" },
-  })
-
-  expect(response.ok(), await response.text()).toBe(true)
-
-  return json(response, Media)
-}
 
 const describe = (request: Client, id: string, data: Buffer, headers: Record<string, string>) =>
   request.post(`/v1/media/${id}/describe`, { data, headers })
@@ -47,7 +26,7 @@ const describe = (request: Client, id: string, data: Buffer, headers: Record<str
 const apiKey = async (request: Client) => (await json(await request.post("/v1/api-keys", { data: { name: unique("describe-frame") } }), CreatedKey)).key
 
 test("a non-JPEG body is ignored and the stored image is described", async ({ request }) => {
-  const image = await uploadImage(request)
+  const image = await uploadImage(request, LANDSCAPE_PNG, "image/png")
   const response = await describe(request, image.id, Buffer.from("not a frame"), { "content-type": "text/plain" })
   expect(response.status(), await response.text()).toBe(200)
   expect(await response.json()).toEqual({ alt: ALT })
@@ -56,21 +35,21 @@ test("a non-JPEG body is ignored and the stored image is described", async ({ re
 })
 
 test("a video with no JPEG frame is refused", async ({ request }) => {
-  const video = await uploadVideo(request)
+  const video = await uploadVideo(request, CLIP_MP4, FACTS)
   const response = await describe(request, video.id, Buffer.from("not a frame"), { "content-type": "text/plain" })
   expect(response.status()).toBe(422)
   expect(await response.json()).toMatchObject({ message: "Every image and video needs alt text." })
 })
 
 test("an image/jpeg body that is not a JPEG is refused", async ({ request }) => {
-  const image = await uploadImage(request)
+  const image = await uploadImage(request, LANDSCAPE_PNG, "image/png")
   const response = await describe(request, image.id, Buffer.from("definitely not a jpeg"), { "content-type": "image/jpeg" })
   expect(response.status()).toBe(422)
   expect(await response.json()).toMatchObject({ message: "Send a JPEG frame." })
 })
 
 test("a declared length over 2 MiB is refused before the body is read", async ({ request, baseURL }) => {
-  const image = await uploadImage(request)
+  const image = await uploadImage(request, LANDSCAPE_PNG, "image/png")
   const key = await apiKey(request)
   const url = new URL(`/v1/media/${image.id}/describe`, baseURL)
 
@@ -97,7 +76,7 @@ test("a declared length over 2 MiB is refused before the body is read", async ({
 })
 
 test("a JPEG frame over 2 MiB sent without a length is refused after it is read", async ({ request, baseURL }) => {
-  const image = await uploadImage(request)
+  const image = await uploadImage(request, LANDSCAPE_PNG, "image/png")
   const key = await apiKey(request)
   // A matching content-length is answered by the declared-length check, which replies while the client
   // is still writing and so resets the connection about half the time. Chunked needs the actual-length check.
@@ -126,7 +105,7 @@ test("an unknown asset id answers 404 before the frame is validated", async ({ r
 })
 
 test("a valid JPEG frame describes a video", async ({ request }) => {
-  const video = await uploadVideo(request)
+  const video = await uploadVideo(request, CLIP_MP4, FACTS)
   const response = await describe(request, video.id, JPEG, { "content-type": "image/jpeg" })
   expect(response.status(), await response.text()).toBe(200)
   expect(await response.json()).toEqual({ alt: ALT })

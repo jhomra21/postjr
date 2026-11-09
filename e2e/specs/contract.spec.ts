@@ -15,10 +15,10 @@
  *   an account that needs reconnecting cannot stay chosen on a draft, or one can be scheduled to
  */
 import { Schema } from "effect"
-import { BulkCreateResult, Invalid, Media, Post } from "@j-post/domain/api"
+import { BulkCreateResult, Invalid, Post } from "@j-post/domain/api"
 import { expect, test, type APIRequestContext } from "../support.ts"
 import { clientId, connectFake, createPost, fake, json, unique, untilState } from "../support.ts"
-import { LANDSCAPE_PNG as PNG, SQUARE_JPG as JPG } from "../fixtures.ts"
+import { LANDSCAPE_PNG as PNG, SQUARE_JPG as JPG, uploadImage } from "../fixtures.ts"
 
 const HOUR = 60 * 60_000
 
@@ -121,12 +121,7 @@ test("every endpoint in the OpenAPI document has a summary", async ({ request })
   expect(spec.paths["/v1/posts/{id}"]!.patch!.description).toContain("`channelIds` lists")
 })
 
-const upload = async (request: APIRequestContext, bytes: Buffer, type: string) => {
-  const response = await request.post("/v1/media", { data: bytes, headers: { "content-type": type } })
-  expect(response.ok(), await response.text()).toBe(true)
-
-  return (await json(response, Media)).id
-}
+const upload = async (request: APIRequestContext, bytes: Buffer, type: string) => (await uploadImage(request, bytes, type)).id
 
 test("a post's canvas round-trips, moves with the revision fence, and refuses foreign assets and more than 24 items", async ({ request }) => {
   // The later id first, so a canvas stored in id order instead of the order sent would come back changed.

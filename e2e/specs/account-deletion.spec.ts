@@ -12,7 +12,7 @@ import { expect, test, type APIRequestContext, type Browser, type Playwright, st
 import { execFileSync } from "node:child_process"
 import { Me, Media } from "../../packages/domain/src/api.ts"
 import { connectFake, CreatedKey, createPost, fakeFor, fakePosts, json, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
-import { CLIP_MP4, LANDSCAPE_PNG } from "../fixtures.ts"
+import { CLIP_MP4, LANDSCAPE_PNG, uploadVideo } from "../fixtures.ts"
 
 const localState = (...args: Array<string>) =>
   JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", ...args], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } }))
@@ -42,12 +42,7 @@ const fill = async (account: Account) => {
   const channel = await connectFake(account.api, handle)
   const image = await json(await account.api.post("/v1/media", { data: LANDSCAPE_PNG, headers: { "content-type": "image/png" } }), Media)
 
-  const video = await account.api.post("/v1/media", {
-    data: CLIP_MP4,
-    headers: { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" },
-  })
-
-  expect(video.ok(), await video.text()).toBe(true)
+  await uploadVideo(account.api, CLIP_MP4, { width: 640, height: 360, durationMs: 3000 })
   const post = await createPost(account.api, "Published, then the account goes", [{ assetId: image.id, alt: "A colour gradient" }])
   const { publications } = await schedule(account.api, post.id, [channel.id])
   await untilState(account.api, publications[0]!.id, ["published"])

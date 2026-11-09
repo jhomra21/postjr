@@ -1,14 +1,8 @@
 import { addAccounts, expect, test } from "../support.ts"
-import { Media } from "../../packages/domain/src/api.ts"
-import { connectFake, createPost, fakePosts, json, schedule, unique, untilState } from "../support.ts"
-import { LANDSCAPE_PNG } from "../fixtures.ts"
+import { connectFake, createPost, fakePosts, schedule, unique, untilState } from "../support.ts"
+import { LANDSCAPE_PNG, uploadImage, uploadRaw } from "../fixtures.ts"
 
-const upload = async (request: Parameters<typeof connectFake>[0]) => {
-  const response = await request.post("/v1/media", { data: LANDSCAPE_PNG, headers: { "content-type": "image/png" } })
-  expect(response.ok(), await response.text()).toBe(true)
-
-  return json(response, Media)
-}
+const upload = (request: Parameters<typeof connectFake>[0]) => uploadImage(request, LANDSCAPE_PNG, "image/png")
 
 // J-Post does not resize: an API upload reaches the network as sent. The composer resizes in the browser (last test).
 test("an uploaded image reaches the network unchanged with its alt text", async ({ request }) => {
@@ -32,7 +26,7 @@ test("an image without alt text gets a server description when the post is sched
 })
 
 test("a file that is not an image is refused", async ({ request }) => {
-  const response = await request.post("/v1/media", { data: Buffer.from("not an image"), headers: { "content-type": "image/png" } })
+  const response = await uploadRaw(request, Buffer.from("not an image"), { "content-type": "image/png" })
   expect(response.status()).toBe(422)
 })
 
