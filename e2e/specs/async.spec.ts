@@ -66,6 +66,7 @@ test("disconnecting a channel stops its parked work, and reconnecting does not p
   const failed = await untilState(request, id, ["failed"])
   expect(failed.errorCode).toBe("channel_disconnected")
   await connectFake(request, handle)
+  // Negative: the parked publish takes 5 s to finish (processMs); 7 s outlasts that, so a stale publish would have landed.
   await new Promise((r) => setTimeout(r, 7000))
   expect((await publication(request, id)).state).toBe("failed")
   expect(await fakePosts(request, handle)).toHaveLength(0)

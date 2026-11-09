@@ -74,6 +74,7 @@ test("typing, copies, media and accounts autosave; the first save gives the draf
   await addAccounts(page, a, b)
   // Accounts alone are not a draft: nothing is written while the composer is empty.
   await expect(state(page)).toHaveCount(0)
+  // Negative: nothing is written in the 1.2 s after that, which outlasts the 800 ms autosave debounce (IDLE_MS).
   await page.waitForTimeout(1200)
   expect(sent).toEqual([])
   await expect(page).toHaveURL(/\/compose$/)
@@ -142,6 +143,7 @@ test("a post edited elsewhere stops the autosave with a message, and typing afte
   await expect(page.getByRole("alert")).toHaveText("This post was edited elsewhere. Reload it to keep editing.")
   await expect(state(page)).toHaveText("Not saved")
   await page.getByLabel("Text", { exact: true }).fill("Mine, revised again")
+  // Negative: no PATCH fires in the 1.2 s after the edit, which outlasts the 800 ms autosave debounce (IDLE_MS).
   await page.waitForTimeout(1200)
   expect(sent).toEqual([`PATCH /v1/posts/${post.id}`])
   expect((await saved(request, post.id)).body).toBe("Theirs")
@@ -276,6 +278,7 @@ test("an autosave refetches the drafts list, and no other list or the open post"
   await text.fill("Quiet save, revised")
   await expect(state(page)).toHaveText("Saved")
   await expect.poll(() => reads.filter((p) => p === "/v1/posts")).toHaveLength(1)
+  // Negative: nothing else is read in the 500 ms after the save.
   await page.waitForTimeout(500)
   expect(reads).toEqual(["/v1/posts"])
 })
@@ -312,10 +315,11 @@ const raceExplicitSave = async (page: Page, id: string, button: string) => {
   await text.fill("Words A")
   await hold.started
   await text.fill("Words B")
-  // The debounce for B expires while A is held, so an autosave is queued behind it.
+  // The debounce for B expires while A is held, so an autosave is queued behind it. The 1.1 s wait outlasts IDLE_MS (800 ms).
   await page.waitForTimeout(1_100)
   await page.getByRole("button", { name: button, exact: true }).click()
   await text.fill("Words C")
+  // C's debounce fires while B waits behind A; the 1.1 s wait outlasts IDLE_MS (800 ms).
   await page.waitForTimeout(1_100)
   hold.release()
   await page.unrouteAll({ behavior: "wait" })

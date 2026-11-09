@@ -253,6 +253,16 @@ export const untilState = async (request: APIRequestContext, id: string, states:
 /** Far enough ahead that the workspace alarm, which runs on the real clock, never claims it during a test. */
 export const later = (minutes = 120) => Date.now() + minutes * MINUTE
 
+/**
+ * A fixed wait. Negative assertions use it to say nothing happens within `ms`;
+ * the race specs use it to let an in-flight request reach the fake before the
+ * test acts. A wait for an observable state polls it instead (expect.poll, untilState).
+ */
+export const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Resolves once no dialog or popover is open: keys.ts drops a key pressed while one is (selector from apps/web/src/keys.ts:16). */
+export const keysFree = (page: Page) => expect(page.locator("[popover=auto]:popover-open, dialog[open]")).toHaveCount(0)
+
 /** Attaches the handle's receipts whole, every field the fake wrote, and returns them typed. */
 export const attachReceipts = async (handle: string) => {
   const lines = readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean)

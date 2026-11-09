@@ -550,7 +550,13 @@ for (const { fps, rate, outFps } of [
     const played = await page.locator("li video").evaluate(async (element: HTMLVideoElement) => {
       element.muted = true
       await element.play()
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      await new Promise<void>((resolve) => {
+        element.addEventListener("timeupdate", function advanced() {
+          if (element.currentTime <= 0.5) return
+          element.removeEventListener("timeupdate", advanced)
+          resolve()
+        })
+      })
 
       return { videoWidth: element.videoWidth, currentTime: element.currentTime, duration: element.duration }
     })

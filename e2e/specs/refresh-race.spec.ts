@@ -10,9 +10,7 @@
 import { Channel } from "../../packages/domain/src/api.ts"
 import { Schema } from "effect"
 import { readFileSync } from "node:fs"
-import { expect, FAKE, fakeFor, json, jsonLine, Receipt, receiptsFile, test, unique, type APIRequestContext } from "../support.ts"
-
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+import { expect, FAKE, fakeFor, json, jsonLine, pause, Receipt, receiptsFile, test, unique, type APIRequestContext } from "../support.ts"
 
 const Sent = Schema.Struct({ ...Receipt.fields, grant: Schema.optional(Schema.String), refreshToken: Schema.optional(Schema.String) })
 

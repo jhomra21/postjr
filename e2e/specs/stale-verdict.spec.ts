@@ -11,9 +11,7 @@
  */
 import { Channel } from "../../packages/domain/src/api.ts"
 import { Schema } from "effect"
-import { connectFake, createPost, expect, fakeFor, json, publication, schedule, test, unique, untilState, type APIRequestContext } from "../support.ts"
-
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+import { connectFake, createPost, expect, fakeFor, json, pause, publication, schedule, test, unique, untilState, type APIRequestContext } from "../support.ts"
 
 const statusOf = async (request: APIRequestContext, id: string) =>
   (await json(await request.get("/v1/channels"), Schema.Array(Channel))).find((c) => c.id === id)?.status
