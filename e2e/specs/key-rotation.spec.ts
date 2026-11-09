@@ -6,6 +6,7 @@
  * - the master key does not matter (a new key still opens the old credentials), so the test proves nothing
  * - with the new key and the old one as J_POST_MASTER_KEY_PREVIOUS, a channel sealed with the old key cannot publish
  * - the daily run does not re-seal, so dropping the old key afterwards breaks the channel
+ * - a value sealed with the old key after a run reported 0 left is not re-sealed by the next run, so dropping the old key breaks it
  * - a re-seal writes something the current key cannot open, so the channel breaks after the daily run
  */
 import { FAKE, type APIRequestContext, expect, test } from "../support.ts"
@@ -68,11 +69,24 @@ test("rotating the master key keeps every channel, and the old key can go after 
     expect((await json(during, Channel)).status).toBe("active")
     await publishes(api, channel.id, `During the rotation ${handle}`)
     expect((await api.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(MAINTENANCE_CRON)}&time=${Date.now()}`)).ok()).toBe(true)
-    await expect.poll(() => existsSync(`${dir}/dev.log`) && readFileSync(`${dir}/dev.log`, "utf8").includes("Master key rotation: re-sealed 1, 0 left.")).toBe(true)
+    const resealed = () => (existsSync(`${dir}/dev.log`) ? readFileSync(`${dir}/dev.log`, "utf8").split("Master key rotation: re-sealed 1, 0 left.").length - 1 : 0)
+    await expect.poll(resealed).toBe(1)
+
+    // A Worker still on the old key (a deploy rolling out) seals a value after that run reported 0 left; the next run catches it.
+    // Starting with the keys swapped leaves the same row: one channel sealed with the old key.
+    await inst.stop(worker)
+    worker = await start(oldKey, newKey)
+    const late = await connectFake(api, unique("late"))
+    await inst.stop(worker)
+    worker = await start(newKey, oldKey)
+    expect((await api.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(MAINTENANCE_CRON)}&time=${Date.now()}`)).ok()).toBe(true)
+    await expect.poll(resealed).toBe(2)
 
     // After the daily run, the old key can go.
     await inst.stop(worker)
     worker = await start(newKey)
+    const lateChecked = await check(api, late.id)
+    expect(lateChecked.ok(), await lateChecked.text()).toBe(true)
     const after = await check(api, channel.id)
     expect(after.ok(), await after.text()).toBe(true)
     expect((await json(after, Channel)).status).toBe("active")
