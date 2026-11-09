@@ -99,8 +99,10 @@ export const storeImage = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>) 
     }
 
     // A row whose file is gone (a reset local bucket) gets the file back, so attaching the image again repairs it.
+    // The SHA only finds duplicates: a key of its own per object keeps the sweep, which deletes the row and then the
+    // file, from deleting the file of a row an upload of the same bytes created in between.
     const row: AssetRow = existing ?? {
-      id: ulid(), workspace_id: workspaceId, kind: "image", r2_key: `originals/${workspaceId}/${sha}`,
+      id: ulid(), workspace_id: workspaceId, kind: "image", r2_key: `originals/${workspaceId}/${sha}-${ulid()}`,
       mime: info.format, bytes: clean.length, width: info.width, height: info.height, duration_ms: null, description,
     }
 

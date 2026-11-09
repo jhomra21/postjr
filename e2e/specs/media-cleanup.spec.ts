@@ -8,13 +8,17 @@
  * - an asset younger than a week is deleted
  * - an orphan is kept: its row still answers, or its file is still served
  * - the sweep claims publications as well, like the daily run would at a time a week ahead
+ * - an image uploaded again after the sweep deleted its row is stored under the key the sweep is about to delete the file of
+ *   (the sweep deletes the row, then the file; a re-upload in between would be left with a row and no file)
  */
 import { CLEANUP_CRON } from "@j-post/domain/publication"
+import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { Media, Post } from "../../packages/domain/src/api.ts"
-import { connectFake, expect, json, schedule, stateDir, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { connectFake, expect, freshUser, json, schedule, stateDir, test, unique, untilState, type APIRequestContext } from "../support.ts"
 
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
+const PNG = readFileSync(new URL("../fixtures/location.png", import.meta.url))
 const META = { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" }
 const DAY = 24 * 60 * 60_000
 
@@ -68,4 +72,28 @@ test("the weekly sweep deletes week-old media nothing names and keeps the rest",
     body: JSON.stringify({ orphan: orphan.id, kept: [inMedia.id, onCanvas.id, inSnapshot.id], statements: "1 DELETE … RETURNING, 1 R2 delete", runs }, null, 2),
     contentType: "application/json",
   })
+})
+
+const keyOf = (id: string): string | null =>
+  JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", "asset-key", id], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } })).key
+
+test("an image uploaded again after the sweep removed it is stored under a new key", async ({ browser, baseURL, request }) => {
+  // A new user's workspace has no earlier upload of these bytes to deduplicate against.
+  const { context, request: user } = await freshUser(browser, baseURL!)
+
+  try {
+    const upload = async () => json(await user.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } }), Media)
+    const first = await upload()
+    const firstKey = keyOf(first.id)
+    expect(firstKey).not.toBeNull()
+    await sweep(request, Date.now() + 8 * DAY)
+    expect(await status(user, first)).toEqual({ row: 404, file: 404 })
+
+    const again = await upload()
+    expect(again.id).not.toBe(first.id)
+    expect(keyOf(again.id)).not.toBe(firstKey)
+    expect(await status(user, again)).toEqual({ row: 200, file: 200 })
+  } finally {
+    await context.close()
+  }
 })

@@ -3,6 +3,7 @@
  * no endpoint can make:
  *
  *   bun local-state.ts footprint <userId> <workspaceId>   prints every row and R2 object the account still has
+ *   bun local-state.ts asset-key <mediaId>                prints the R2 key an uploaded file is stored under
  *   bun local-state.ts age-sessions <email> <minutes>     backdates the account's sessions
  */
 import { Database } from "bun:sqlite"
@@ -71,11 +72,14 @@ if (command === "footprint" && a && b) {
     oauthState: count("SELECT count(*) n FROM oauth_state WHERE workspace_id = ?1", b),
     files: fileCount,
   }))
+} else if (command === "asset-key" && a) {
+  const row = open("d1", "media_asset").query<{ r2_key: string }, [string]>("SELECT r2_key FROM media_asset WHERE id = ?1").get(a)
+  console.log(JSON.stringify({ key: row?.r2_key ?? null }))
 } else if (command === "age-sessions" && a && b) {
   const d1 = open("d1", "session", false)
   const createdAt = new Date(Date.now() - Number(b) * 60_000).toISOString()
   const changed = d1.query(`UPDATE session SET createdAt = ?1 WHERE userId = (SELECT id FROM "user" WHERE email = ?2)`).run(createdAt, a).changes
   console.log(JSON.stringify({ changed }))
 } else {
-  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | age-sessions <email> <minutes>")
+  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes>")
 }
