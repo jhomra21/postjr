@@ -2,6 +2,7 @@ import type { Channel, Post, Publication } from "@j-post/domain/api"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getPosts, getPublications } from "../api.ts"
 import { BatchAction, createSelection, DeletePost, isDraft } from "../components/DeletePost.tsx"
+import { FirstRun } from "../components/FirstRun.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { AccountMark, CopyMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
@@ -271,6 +272,7 @@ export const Agenda = () => {
         <a class={buttonVariants()} href="/compose"><Icon name="compose" />New post</a>
       </PageHeader>
       <PageBody>
+        <FirstRun />
         <Show when={!empty()} fallback={<p class="text-sm text-muted-foreground">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>
           <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
             <div class="min-w-0 space-y-5 text-sm">
