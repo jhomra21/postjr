@@ -58,6 +58,8 @@ interface Behavior {
   readonly describeDelayMs: number
   /** Hold each GET /me (a health check) this long; its verdict is decided on arrival. */
   readonly healthDelayMs: number
+  /** X: hold each refresh-token answer this long. */
+  readonly refreshDelayMs: number
   /** Threads and Instagram: how long a new token lasts, and the 24-hour post quota. */
   readonly tokenTtlS: number
   readonly quotaTotal: number
@@ -137,7 +139,7 @@ const receiptsFile = process.env.RECEIPTS_FILE ?? "e2e/results/receipts.jsonl"
 mkdirSync(dirname(receiptsFile), { recursive: true })
 
 const DEFAULT: Behavior = {
-  publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0, healthDelayMs: 0,
+  publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0, healthDelayMs: 0, refreshDelayMs: 0,
   tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250, igAccounts: 1, canDelete: true,
   scopes: null, account: "private", audited: false, maxDurationSec: 600, creatorError: null, dailyCap: 15,
   upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60,

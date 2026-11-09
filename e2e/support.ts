@@ -143,6 +143,8 @@ export interface FakeBehavior {
   readonly delayMs?: number
   /** Hold each health check (GET /me) this long; the verdict is decided when it arrives. */
   readonly healthDelayMs?: number
+  /** X: hold each refresh-token answer this long. */
+  readonly refreshDelayMs?: number
   /** Answer 202 with a container that finishes after this long. */
   readonly processMs?: number
   readonly processResult?: "finished" | "error"

@@ -104,9 +104,12 @@ export const credentialsOf = (row: ChannelRow) => Effect.map(decrypt(row.credent
  * Stores refreshed credentials, fenced on the channel lease: a holder whose
  * lease ran out must not overwrite a newer single-use refresh token. A
  * channel the owner disconnected meanwhile stays disconnected, and the
- * refresh counts as unauthorized.
+ * refresh counts as unauthorized. Also fenced on the version the refresh
+ * started from: the owner may have reconnected while it ran, and the
+ * reconnect's credentials win. They are returned instead, since they are
+ * the ones to use.
  */
-const saveCredentials = (row: Pick<ChannelRow, "workspace_id" | "id">, stored: StoredCredentials, lease: string) =>
+const saveCredentials = (row: ChannelRow, stored: StoredCredentials, lease: string) =>
   Effect.gen(function* () {
     const ct = yield* encrypt(JSON.stringify(stored.data), credentialsScope(row))
 
@@ -114,14 +117,20 @@ const saveCredentials = (row: Pick<ChannelRow, "workspace_id" | "id">, stored: S
 
     const changed = yield* run(
       `UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = 'active', last_error = NULL, updated_at = ?3
-       WHERE id = ?4 AND lock_token = ?5 AND status != 'disconnected'`,
-      ct, stored.accessExpiresAt, version, row.id, lease,
+       WHERE id = ?4 AND lock_token = ?5 AND status != 'disconnected' AND updated_at = ?6`,
+      ct, stored.accessExpiresAt, version, row.id, lease, row.updated_at,
     )
 
     if (changed === 1) return { credentials: stored.data, version } satisfies Fresh
-    const now = yield* first<{ status: string }>("SELECT status FROM channel WHERE id = ?1", row.id)
+    const now = yield* channelById(row.id)
 
-    if (now?.status === "disconnected") return yield* new Unauthorized({ message: "The channel was disconnected." })
+    if (now === null || now.status === "disconnected") return yield* new Unauthorized({ message: "The channel was disconnected." })
+
+    if (now.updated_at !== row.updated_at) {
+      if (now.status !== "active") return yield* new Unauthorized({ message: `${now.handle} needs reconnecting.` })
+
+      return { credentials: yield* credentialsOf(now), version: now.updated_at } satisfies Fresh
+    }
 
     return yield* Effect.die(new Error(`Lost the lease on channel ${row.id} while saving refreshed credentials`))
   })

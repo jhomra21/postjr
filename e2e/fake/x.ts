@@ -44,6 +44,8 @@ export interface XBehavior {
   readonly processMs: number
   readonly processResult: "finished" | "error"
   readonly tokenTtlS: number
+  /** Hold each refresh-token answer this long; the old token is used up on arrival. */
+  readonly refreshDelayMs: number
   readonly scopes: string | null
   readonly xUpload: "ok" | "lose-append-answer" | "lose-finalize-answer"
   readonly credits: "ok" | "depleted"
@@ -176,6 +178,9 @@ export const xFake = (deps: Deps) => {
       if (!saved || saved.used) return oauthError(400, "invalid_request", "Value passed for the token was invalid.")
       // Each refresh token works once.
       saved.used = true
+      const delay = deps.behaviorOf(saved.handle).refreshDelayMs
+
+      if (delay) await Bun.sleep(delay)
 
       return issue(saved.handle, saved.scopes)
     }
