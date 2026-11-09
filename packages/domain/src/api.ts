@@ -377,6 +377,17 @@ const doc = (summary: string, description?: string) => OpenApi.annotations({ sum
 /** Publications one list call answers: by default, and at most. */
 export const PUBLICATIONS_PAGE = { default: 100, max: 500 } as const
 
+/** Longest `cursor` a list takes, and the longest `q` the posts list searches for. */
+const CURSOR_CHARS = 100
+export const SEARCH_CHARS = 100
+
+/** The response header that names where the next page of a list starts. */
+export const NEXT_CURSOR = "x-next-cursor"
+
+/** How the lists page: by cursor, or by `offset` for clients that already do. */
+const PAGING =
+  "When more rows follow, the response carries an `x-next-cursor` header; send its value as `cursor` to get the rows after the last one returned. A cursor holds its place when rows change in between, an `offset` does not."
+
 /** What this instance offers, for clients deciding what to show. */
 export const Health = Schema.Struct({
   ok: Schema.Boolean,
@@ -554,9 +565,18 @@ const CHANNELS = "`channelIds` lists the channels the draft is addressed to, in 
 export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.get("list", "/posts", {
-      query: { limit: Schema.optional(Schema.FiniteFromString), offset: Schema.optional(Schema.FiniteFromString) },
+      query: {
+        limit: Schema.optional(Schema.FiniteFromString),
+        offset: Schema.optional(Schema.FiniteFromString),
+        cursor: Schema.optional(Schema.String.check(Schema.isMaxLength(CURSOR_CHARS))),
+        q: Schema.optional(Schema.String.check(Schema.isMaxLength(SEARCH_CHARS))),
+      },
       success: Schema.Array(Post),
-    }).annotateMerge(doc("List posts", "Most recently edited first, 50 by default and at most 200 (`limit`, `offset`), with their variants and publications.")),
+      error: Invalid,
+    }).annotateMerge(doc(
+      "List posts",
+      `Most recently edited first (ties by id), 50 by default and at most 200 (\`limit\`), with their variants and publications. ${PAGING} \`q\` keeps posts whose text contains it, ignoring case (up to ${SEARCH_CHARS} characters).`,
+    )),
   )
   .add(
     HttpApiEndpoint.post("create", "/posts", { payload: CreatePostInput, success: Post, error: [Invalid, Conflict] }).annotateMerge(doc(
@@ -614,11 +634,13 @@ export class Publications extends HttpApiGroup.make("publications")
         to: Schema.optional(Schema.FiniteFromString),
         limit: Schema.optional(Schema.FiniteFromString),
         offset: Schema.optional(Schema.FiniteFromString),
+        cursor: Schema.optional(Schema.String.check(Schema.isMaxLength(CURSOR_CHARS))),
       },
       success: Schema.Array(Publication),
+      error: Invalid,
     }).annotateMerge(doc(
       "List publications",
-      `Newest due time first, ${PUBLICATIONS_PAGE.default} by default and at most ${PUBLICATIONS_PAGE.max} (\`limit\`, \`offset\`). \`state\` takes one or more states separated by commas: scheduled, claimed, publishing, processing (waiting on the network), published, failed, unconfirmed (needs review), cancelled. \`channelId\` keeps one channel; \`from\` (inclusive) and \`to\` (exclusive) bound the due time in UTC milliseconds.`,
+      `Newest due time first (ties by id), ${PUBLICATIONS_PAGE.default} by default and at most ${PUBLICATIONS_PAGE.max} (\`limit\`). ${PAGING} \`state\` takes one or more states separated by commas: scheduled, claimed, publishing, processing (waiting on the network), published, failed, unconfirmed (needs review), cancelled. \`channelId\` keeps one channel; \`from\` (inclusive) and \`to\` (exclusive) bound the due time in UTC milliseconds.`,
     )),
   )
   .add(

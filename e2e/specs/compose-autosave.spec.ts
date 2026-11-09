@@ -21,6 +21,8 @@
  * - Save draft clicked while an autosave is in flight and another waits, then a further edit: the explicit save carries the text from the click and lands last, so the server keeps an older draft while the indicator says Saved
  * - a session that ended leaves a cached copy of the post from before its saves, and reopening the draft shows that text, or the next save is refused as edited elsewhere
  * - the same for Schedule: it must send the text the user saw, and the later edit must still be saved after it
+ * - after that race the scheduled copy, the saved draft or the editor holds a different text from the others
+ * - an autosave lands while an explicit save of newer text is queued, the explicit save fails, and the indicator keeps saying Saved while the server holds the older text
  */
 import type { Request } from "@playwright/test"
 import { Schema } from "effect"
@@ -348,6 +350,49 @@ test("Schedule with an autosave in flight sends the text from the click, and a l
 
   await expect.poll(() => bodies).toContain("Words B")
   await expect.poll(async () => (await saved(request, draft.id)).body).toBe("Words C")
+
+  // Once everything has settled, what is scheduled, what is saved and what the editor shows are one text.
+  await expect.poll(async () => (await saved(request, draft.id)).publications.filter((p) => p.state === "scheduled").map((p) => p.text)).toEqual(["Words C"])
+  const final = await saved(request, draft.id)
+  expect(final.body).toBe("Words C")
+  await page.goto(`/posts/${draft.id}`)
+  await expect(page.getByLabel("Text", { exact: true })).toHaveValue("Words C")
+  expect(final.publications.every((p) => p.text === final.body)).toBe(true)
+})
+
+test("an explicit save that fails after an autosave landed does not leave the indicator on Saved", async ({ page, request }) => {
+  const draft = await createPost(request, unique("Explicit failure"))
+  await page.goto(`/posts/${draft.id}`)
+  const text = page.getByLabel("Text", { exact: true })
+  await expect(text).toHaveValue(draft.body)
+
+  const hold = await holdFirst(page, `**/v1/posts/${draft.id}`, "PATCH")
+  let failing = true
+
+  await page.route(`**/v1/posts/${draft.id}`, (route) => {
+    if (failing && route.request().method() === "PATCH" && route.request().postDataJSON().body === "Words B") {
+      return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "The server failed." }) })
+    }
+
+    return route.fallback()
+  })
+
+  await text.fill("Words A")
+  await hold.started
+  // Save draft before B's pause ends: the explicit save takes B and waits for A.
+  await text.fill("Words B")
+  await page.getByRole("button", { name: "Save draft", exact: true }).click()
+  hold.release()
+
+  await expect(state(page)).toHaveText("Not saved")
+  expect((await saved(request, draft.id)).body).toBe("Words A")
+  await page.screenshot({ path: test.info().outputPath("explicit-save-failed.png") })
+
+  // The edit stays owed: the next save carries it.
+  failing = false
+  await page.getByRole("button", { name: "Save draft", exact: true }).click()
+  await expect(state(page)).toHaveText("Saved")
+  expect((await saved(request, draft.id)).body).toBe("Words B")
 })
 
 test("a draft saved, left for another page and reopened later opens at the saved text and keeps saving", async ({ page, request }) => {

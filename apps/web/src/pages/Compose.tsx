@@ -473,6 +473,7 @@ const Composer = (props: {
       }
     } catch (e) {
       if (controller.signal.aborted) return
+      session.fail(e)
 
       if (e instanceof ApiError) {
         setError(e.message)

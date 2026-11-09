@@ -1,6 +1,6 @@
 import { derivePasswordKey } from "@j-post/domain/password"
 import { createMemo, createSignal, Show } from "solid-js"
-import { api, getPublications } from "../api.ts"
+import { api, getAllPublications } from "../api.ts"
 import { NETWORK_LABELS } from "../format.ts"
 import { isLive, isMarkable } from "./PublicationItem.tsx"
 import { SignInAgain } from "./SignInAgain.tsx"
@@ -17,7 +17,7 @@ import { Input } from "../ui/input.tsx"
  * minutes (a passkey, GitHub or Google).
  */
 export const DeleteAccount = (props: { email: string; providers: ReadonlySet<string> }) => {
-  const published = createMemo(() => getPublications("published", Infinity))
+  const published = createMemo(() => getAllPublications("published"))
   const live = () => published().filter(isLive)
   /** Copies on networks that cannot delete through an app (TikTok): only the owner can remove them, on the network. */
   const stranded = () => published().filter(isMarkable)
