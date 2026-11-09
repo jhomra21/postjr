@@ -18,7 +18,7 @@ export interface Pages<T> {
  * revalidation refreshes it; `next` reads the page after a cursor. "Load more"
  * reads one page and appends it. When the first page is refreshed, the loaded
  * pages are read again from its new end, so an edited row shows once, at its
- * new place, and a deleted one is gone. A "Load more" read still in flight when the first page is refreshed is dropped. Read `items` and `more` under a Loading boundary.
+ * new place, and a deleted one is gone. A "Load more" read still in flight when the first page is refreshed is dropped, unless the refresh returned the same rows and cursor. Read `items` and `more` under a Loading boundary.
  */
 export const usePages = <T extends { readonly id: string }>(first: () => Promise<Page<T>>, next: (cursor: string) => Promise<Page<T>>): Pages<T> => {
   // Called without the memo's previous value, which would become part of the cache key.
@@ -42,7 +42,16 @@ export const usePages = <T extends { readonly id: string }>(first: () => Promise
     return read
   }
 
+  let seen: Page<T> | undefined
+
+  // The same rows from the same cursor: a Load more read in flight still lines up with this head.
+  const unchanged = (page: Page<T>) => seen !== undefined && seen.next === page.next && seen.rows.length === page.rows.length && seen.rows.every((row, i) => row.id === page.rows[i]?.id)
+
   createEffect(head, (page) => {
+    const same = unchanged(page)
+    seen = page
+
+    if (same && loading) return
     const pages = untrack(tail).length
     const mine = ++generation
     // A Load more read in flight came from the list before this refresh: it is dropped, and the next click reads from the new end.
