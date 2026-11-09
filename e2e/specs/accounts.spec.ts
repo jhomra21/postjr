@@ -27,6 +27,7 @@ const connectTikTok = async (request: APIRequestContext, handle: string) => {
   const approved = await request.get(consent.toString(), { maxRedirects: 0 })
   const callback = new URL(approved.headers().location!)
   const done = await request.get(callback.pathname + callback.search, { maxRedirects: 0 })
+
   return new URL(done.headers().location!, "http://x").searchParams.get("connected")!
 }
 
@@ -34,15 +35,18 @@ const scheduleVideo = async (request: APIRequestContext, channelId: string, body
   const media = await request.post("/v1/media", { data: CLIP, headers: { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" } })
   expect(media.ok(), await media.text()).toBe(true)
   const assetId = ((await media.json()) as { id: string }).id
+
   const response = await request.post("/v1/posts", {
     data: { body, media: [{ assetId, alt: "A test pattern" }], variants: [{ channelId, body: null, tiktok: { privacy: "SELF_ONLY" } }], schedule: { channelIds: [channelId], dueAt: later() } },
   })
+
   expect(response.ok(), await response.text()).toBe(true)
 }
 
 const makeGroup = async (request: APIRequestContext, name: string, channelIds: Array<string>, publishTarget: boolean) => {
   const response = await request.post("/v1/groups", { data: { name, channelIds, publishTarget } })
   expect(response.ok(), await response.text()).toBe(true)
+
   return ((await response.json()) as { id: string }).id
 }
 
@@ -54,16 +58,20 @@ const scenario = async (request: APIRequestContext) => {
   // A refresh token that lapses within days is what TikTok's six-month limit looks like; a check marks the account.
   await fakeFor(request, aging, { refreshTtlS: 3 * 24 * 60 * 60 })
   const agingId = await connectTikTok(request, aging)
+
   for (const body of ["Waiting one", "Waiting two"]) await scheduleVideo(request, agingId, `${body} ${aging}`)
   expect(((await (await request.post(`/v1/channels/${agingId}/check`)).json()) as { status: string }).status).toBe("needs_reconnect")
   await makeGroup(request, "Personal", [testId], true)
   await makeGroup(request, "Video", [healthyId, agingId], false)
+
   return { fakeHandle, healthy: `@${healthy}`, aging: `@${aging}` }
 }
 
 const row = (page: Page, handle: string) => page.getByTestId("channel").filter({ hasText: handle })
+
 const menuOf = async (page: Page, handle: string) => {
   await row(page, handle).getByRole("button", { name: `More actions for ${handle}` }).click()
+
   return page.getByRole("dialog", { name: `Actions for ${handle}` })
 }
 
@@ -126,10 +134,12 @@ test("Disconnect names the copies it will cancel, and only this account's schedu
   const [a, b] = [(await connectFake(request, mine)).id, (await connectFake(request, other)).id]
   await connectFake(request, idle)
   const copies = []
+
   for (const body of ["Goes at noon", "Goes at night"]) {
     const post = await createPost(request, `${body} ${mine}`)
     copies.push((await schedule(request, post.id, [a], later())).publications[0]!.id)
   }
+
   const theirs = await createPost(request, `Belongs to the other ${other}`)
   const theirCopy = (await schedule(request, theirs.id, [b], later())).publications[0]!.id
   const cancelled = await createPost(request, `Already cancelled ${mine}`)
@@ -151,6 +161,7 @@ test("Disconnect names the copies it will cancel, and only this account's schedu
 
   await dialog.getByRole("button", { name: "Disconnect" }).click()
   await expect(row(page, mine)).toHaveCount(0)
+
   for (const id of copies) expect((await publication(request, id)).state).toBe("cancelled")
   expect((await publication(request, theirCopy)).state).toBe("scheduled")
 

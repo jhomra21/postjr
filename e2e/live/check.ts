@@ -21,9 +21,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 
 const network = process.argv[2]
+
 if (network !== "bluesky" && network !== "mastodon" && network !== "tiktok" && network !== "x") throw new Error("Usage: bun live/check.ts bluesky|mastodon|tiktok|x")
+
 const base = process.env.JPOST_URL ?? "http://localhost:1337"
 const key = process.env.JPOST_API_KEY
+
 if (!key) throw new Error("Set JPOST_API_KEY to a key from Settings.")
 
 const call = async <T>(method: string, path: string, body?: unknown, contentType = "application/json", extra: Record<string, string> = {}): Promise<T> => {
@@ -32,21 +35,27 @@ const call = async <T>(method: string, path: string, body?: unknown, contentType
     headers: { authorization: `Bearer ${key}`, ...(body === undefined ? {} : { "content-type": contentType }), ...extra },
     body: body === undefined ? undefined : contentType === "application/json" ? JSON.stringify(body) : (body as BodyInit),
   })
+
   const data = await response.json().catch(() => null)
+
   if (!response.ok) throw new Error(`${method} ${path} failed (${response.status}): ${JSON.stringify(data)}`)
+
   return data as T
 }
 
 interface Channel { id: string; network: string; handle: string; status: string }
+
 interface Publication { id: string; state: string; deletion: string | null; externalUrl: string | null; errorMessage: string | null; attemptCount: number }
 
 /** Polls one publication until `done` holds. Video processing can take minutes. */
 const until = async (id: string, done: (p: Publication) => boolean, minutes: number) => {
   for (let i = 0; i < minutes * 30; i++) {
     const p = await call<Publication>("GET", `/v1/publications/${id}`)
+
     if (done(p)) return p
     await Bun.sleep(2000)
   }
+
   throw new Error(`Publication ${id} did not settle within ${minutes} minutes.`)
 }
 
@@ -57,8 +66,11 @@ const channel = async (): Promise<Channel> => {
       appPassword: process.env.BLUESKY_APP_PASSWORD,
     })
   }
+
   const found = (await call<Array<Channel>>("GET", "/v1/channels")).find((c) => c.network === network && c.status === "active")
+
   if (!found) throw new Error(`No active ${network} channel. Connect one in the web app first.`)
+
   return found
 }
 
@@ -66,24 +78,29 @@ const publish = async (target: Channel, body: string, media: Array<{ assetId: st
   const tiktok = network === "tiktok" ? [{ channelId: target.id, body: null, tiktok: { privacy: process.env.TIKTOK_PRIVACY ?? "SELF_ONLY" } }] : []
   const post = await call<{ id: string }>("POST", "/v1/posts", { body, media, variants: tiktok })
   const scheduled = await call<{ publications: Array<{ id: string }> }>("POST", `/v1/posts/${post.id}/schedule`, { channelIds: [target.id] })
+
   return until(scheduled.publications[0]!.id, (p) => !["scheduled", "claimed", "publishing", "processing"].includes(p.state), 15)
 }
 
 const remove = async (p: Publication) => {
   if (p.state !== "published") return p
   await call("POST", `/v1/publications/${p.id}/delete`)
+
   return until(p.id, (q) => q.deletion !== "pending", 2)
 }
 
 const target = await channel()
 const stamp = new Date().toISOString()
 const image = await call<{ id: string }>("POST", "/v1/media", readFileSync(new URL("../fixtures/landscape.png", import.meta.url)), "image/png")
+
 const video = await call<{ id: string }>("POST", "/v1/media", readFileSync(new URL("../fixtures/clip.mp4", import.meta.url)), "video/mp4", {
   "x-media-width": "640",
   "x-media-height": "360",
   "x-media-duration-ms": "3000",
 })
+
 const videoPost = () => publish(target, `J-Post live check with a video ${stamp}`, [{ assetId: video.id, alt: "A test pattern with a tone, used by the J-Post live check" }])
+
 const published = network === "tiktok"
   ? { video: await videoPost() }
   : {
@@ -91,11 +108,17 @@ const published = network === "tiktok"
       image: await publish(target, `J-Post live check with an image ${stamp}`, [{ assetId: image.id, alt: "A colour gradient used by the J-Post live check" }]),
       video: await videoPost(),
     }
+
 const keep = process.env.KEEP_POSTS === "1" || network === "tiktok"
 const deleted = keep ? null : Object.fromEntries(await Promise.all(Object.entries(published).map(async ([k, p]) => [k, await remove(p)] as const)))
 const results = { network, handle: target.handle, at: stamp, published, deleted }
+
 mkdirSync(new URL("../results/live/", import.meta.url), { recursive: true })
+
 writeFileSync(new URL(`../results/live/${network}-${stamp.replace(/[:.]/g, "-")}.json`, import.meta.url), JSON.stringify(results, null, 2))
+
 console.log(JSON.stringify(results, null, 2))
+
 const ok = Object.values(published).every((p) => p.state === "published") && (keep || Object.values(deleted!).every((p) => p.deletion === "deleted"))
+
 if (!ok) process.exit(1)

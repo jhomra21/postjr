@@ -122,10 +122,13 @@ export interface ResumeInput {
 
 /** The provider refused the post; retrying the same request will not help. */
 export class Rejected extends Data.TaggedError("Rejected")<{ readonly code: string; readonly message: string; readonly status?: number }> {}
+
 /** The provider asked us to slow down. Nothing was published. */
 export class RateLimited extends Data.TaggedError("RateLimited")<{ readonly retryAt: number | null; readonly message: string }> {}
+
 /** The token is revoked or expired beyond refresh. The channel needs reconnecting. */
 export class Unauthorized extends Data.TaggedError("Unauthorized")<{ readonly message: string }> {}
+
 /** The request may have been applied: timeout, dropped connection, 5xx. Reconcile before retrying. */
 export class Ambiguous extends Data.TaggedError("Ambiguous")<{ readonly message: string; readonly status?: number }> {}
 

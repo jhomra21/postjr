@@ -14,24 +14,30 @@ import { connectFake, createPost, later, OWNER, passwordAccount, schedule, SIGNE
 
 test("each account has a private workspace across REST, MCP and live events", async ({ request, playwright, browser, baseURL }) => {
   const checks: Array<{ caller: string; endpoint: string; status?: number; isError?: boolean }> = []
+
   const checked = async (caller: string, endpoint: string, response: APIResponse, status: number) => {
     checks.push({ caller, endpoint, status: response.status() })
     expect(response.status(), `${caller}: ${endpoint}`).toBe(status)
+
     return response
   }
+
   const userB = await playwright.request.newContext({
     baseURL,
     storageState: SIGNED_OUT,
     extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.88" },
   })
+
   const client = new Client({ name: "tenant-e2e", version: "1" })
   const sockets = await browser.newContext({ baseURL, storageState: SIGNED_OUT })
   let keyed: APIRequestContext | undefined
+
   try {
     const signup = await checked("B", "POST /api/auth/sign-up/email", await userB.post("/api/auth/sign-up/email", {
       data: await passwordAccount({ email: `${unique("tenant")}@example.com`, password: OWNER.password, name: "Tenant B" }, baseURL!),
       headers: { origin: baseURL! },
     }), 200)
+
     expect((await signup.json()).user.emailVerified).toBe(false)
     const a = await (await request.get("/v1/me")).json()
     const b = await (await checked("B", "GET /v1/me", await userB.get("/v1/me"), 200)).json()
@@ -41,9 +47,11 @@ test("each account has a private workspace across REST, MCP and live events", as
 
     const channel = await connectFake(request, unique("tenant-a"))
     const png = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
+
     const media = await (await checked("A", "POST /v1/media", await request.post("/v1/media", {
       data: png, headers: { "content-type": "image/png" },
     }), 200)).json()
+
     const post = await createPost(request, "Private tenant A", [{ assetId: media.id, alt: "Private image" }])
     const { publications } = await schedule(request, post.id, [channel.id], later())
     const publicationId = publications[0]!.id
@@ -56,12 +64,15 @@ test("each account has a private workspace across REST, MCP and live events", as
           await checked(caller, `GET ${endpoint}`, await context.get(endpoint), 403)
           continue
         }
+
         const rows = await (await checked(caller, `GET ${endpoint}`, await context.get(endpoint), 200)).json()
         expect(rows.map((row: { id: string }) => row.id)).toEqual([])
       }
+
       for (const endpoint of [`/v1/posts/${post.id}`, `/v1/publications/${publicationId}`, `/v1/media/${media.id}`, `/v1/media/${media.id}/file`, `/v1/media/${media.id}/describe`]) {
         await checked(caller, `GET ${endpoint}`, await context.get(endpoint), 404)
       }
+
       await checked(caller, "POST /v1/media/:id/describe", await context.post(`/v1/media/${media.id}/describe`), 404)
       await checked(caller, "PATCH /v1/posts/:id", await context.patch(`/v1/posts/${post.id}`, { data: { body: "Stolen" } }), 404)
       await checked(caller, "POST /v1/posts/:id/schedule", await context.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channel.id] } }), 404)
@@ -71,6 +82,7 @@ test("each account has a private workspace across REST, MCP and live events", as
       await checked(caller, "DELETE /v1/channels/:id", await context.delete(`/v1/channels/${channel.id}`), 404)
       await checked(caller, "DELETE /v1/api-keys/:id", await context.delete(`/v1/api-keys/${keyA.id}`), byKey ? 403 : 404)
     }
+
     await hidden(userB, "B session")
     const activeKey = await (await userB.post("/v1/api-keys", { data: { name: "Tenant B active" } })).json()
     keyed = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { authorization: `Bearer ${activeKey.key}` } })
@@ -78,11 +90,14 @@ test("each account has a private workspace across REST, MCP and live events", as
     await hidden(keyed, "B key", true)
 
     await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${activeKey.key}` } } }))
+
     const call = async (name: string, args: Record<string, unknown>) => {
       const result = await client.callTool({ name, arguments: args }) as { isError?: boolean; content: Array<{ text: string }> }
       checks.push({ caller: "B key", endpoint: `MCP ${name}`, isError: Boolean(result.isError) })
+
       return { ...result, value: JSON.parse(result.content[0]!.text) }
     }
+
     expect((await call("list_channels", {})).value).toEqual([])
     expect((await call("list_publications", {})).value).toEqual([])
     const denied = await call("get_publication", { id: publicationId })
@@ -138,6 +153,7 @@ test("each account has a private workspace across REST, MCP and live events", as
     const duplicate = await userB.post("/api/auth/sign-up/email", {
       data: await passwordAccount({ ...OWNER, name: "Duplicate" }, baseURL!), headers: { origin: baseURL! },
     })
+
     await checked("B", "POST /api/auth/sign-up/email (existing email)", duplicate, 422)
     expect((await duplicate.json()).code).toBe("USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL")
     await request.delete(`/v1/api-keys/${keyA.id}`)

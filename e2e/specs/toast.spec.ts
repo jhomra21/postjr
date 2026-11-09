@@ -66,12 +66,14 @@ test("under reduced motion the Departed toast appears, the ferry still", async (
   await tick(request, due)
   const toast = page.locator("[data-slot=toast][data-departure=published]").filter({ hasText: handle })
   await expect(toast.locator("[data-slot=toast-title]")).toHaveText(/^Departed /)
+
   const animations = await toast.evaluate((el) => ({
     toast: getComputedStyle(el).animationName,
     ferry: getComputedStyle(el.querySelector("[data-slot=toast-ferry]")!).animationName,
     wave: getComputedStyle(el.querySelector("[data-slot=toast-wave]")!).animationName,
     mark: getComputedStyle(el.querySelector("[data-slot=toast-mark]")!).animationName,
   }))
+
   expect(animations).toEqual({ toast: "fade-in", ferry: "none", wave: "none", mark: "none" })
   await page.screenshot({ path: test.info().outputPath("toast-departed-reduced-motion.png") })
   await context.close()

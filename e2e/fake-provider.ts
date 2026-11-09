@@ -118,6 +118,7 @@ interface Container {
 
 const port = Number(process.env.FAKE_PROVIDER_PORT ?? 4310)
 const receiptsFile = process.env.RECEIPTS_FILE ?? "e2e/results/receipts.jsonl"
+
 mkdirSync(dirname(receiptsFile), { recursive: true })
 
 const DEFAULT: Behavior = {
@@ -127,11 +128,13 @@ const DEFAULT: Behavior = {
   upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60,
   lagMs: 0, xUpload: "ok", credits: "ok",
 }
+
 let fallback: Behavior = DEFAULT
 const perHandle = new Map<string, Behavior>()
 let posts: Array<FakePost> = []
 const descriptions: Array<{ imageBytes: number; mime: string; width: number; height: number; language: string; status: number }> = []
 const emails: Array<{ id: string; from: string; to: ReadonlyArray<string>; subject: string; text: string; receivedAt: number }> = []
+
 /** Ids never repeat, even after deletes. */
 let created = 0
 const containers = new Map<string, Container>()
@@ -139,6 +142,7 @@ const containers = new Map<string, Container>()
 const behaviorOf = (handle: string) => perHandle.get(handle) ?? fallback
 const receipt = (entry: Record<string, unknown>) => appendFileSync(receiptsFile, `${JSON.stringify({ receivedAt: Date.now(), ...entry })}\n`)
 const tokenOf = (req: Request) => req.headers.get("authorization")?.replace(/^Bearer /, "") ?? ""
+
 /** Holds the connection open until the client gives up. */
 const hang = (req: Request) => new Promise<Response>((resolve) => req.signal.addEventListener("abort", () => resolve(new Response(null, { status: 499 }))))
 
@@ -149,6 +153,7 @@ const createPost = (key: string | null, handle: string, content: Content) => {
   const id = `fp_${++created}`
   const post: FakePost = { id, url: `http://127.0.0.1:${port}/p/${id}`, key, handle, ...content, createdAt: Date.now() }
   posts.push(post)
+
   return post
 }
 
@@ -166,16 +171,20 @@ const server = Bun.serve({
     const route = `${req.method} ${url.pathname}`
 
     if (route === "GET /health") return new Response("ok")
+
     if (route === "POST /__mode") {
       const { handle, ...rest } = (await req.json()) as Partial<Behavior> & { handle?: string }
       const behavior = { ...DEFAULT, ...rest }
+
       if (handle) perHandle.set(handle, behavior)
       else {
         fallback = behavior
         perHandle.clear()
       }
+
       return Response.json({ handle: handle ?? null, ...behavior })
     }
+
     if (route === "POST /__reset") {
       fallback = DEFAULT
       perHandle.clear()
@@ -188,40 +197,59 @@ const server = Bun.serve({
       emails.length = 0
       containers.clear()
       media.clear()
+
       return Response.json({ ok: true })
     }
+
     if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts()] })
+
     if (route === "GET /__tiktok/refresh-token") return Response.json({ refreshToken: tiktok.refreshTokenOf(url.searchParams.get("handle") ?? "") })
+
     if (route === "GET /__x/refresh-token") return Response.json({ refreshToken: x.refreshTokenOf(url.searchParams.get("handle") ?? "") })
+
     if (url.pathname.startsWith("/threads/")) return threads.handle(req, url)
+
     if (url.pathname.startsWith("/instagram/")) return instagram.handle(req, url)
+
     if (url.pathname.startsWith("/tiktok/")) return tiktok.handle(req, url)
+
     if (url.pathname.startsWith("/x/")) return x.handle(req, url)
+
     if (route === "GET /__descriptions") return Response.json({ descriptions })
+
     if (route === "POST /emails") {
       if (!tokenOf(req)) return Response.json({ message: "Missing API key" }, { status: 401 })
       const input = (await req.json()) as { from: string; to: string | ReadonlyArray<string>; subject: string; text: string }
       const mail = { id: `mail_${emails.length + 1}`, from: input.from, to: typeof input.to === "string" ? [input.to] : input.to, subject: input.subject, text: input.text, receivedAt: Date.now() }
       emails.push(mail)
       receipt({ method: req.method, path: url.pathname, to: mail.to, subject: mail.subject, status: 200 })
+
       return Response.json({ id: mail.id })
     }
+
     if (route === "GET /__emails") return Response.json({ emails: emails.filter((m) => m.to.includes(url.searchParams.get("to") ?? "")) })
+
     if (route === "POST /describe") {
       const input = (await req.json()) as { image: string; language: string; width: number; height: number }
       const bytes = Buffer.from(input.image.replace(/^data:image\/jpeg;base64,/, ""), "base64")
+
       if (fallback.describeDelayMs) await Bun.sleep(fallback.describeDelayMs)
       const measured = { imageBytes: bytes.length, mime: bytes[0] === 0xff && bytes[1] === 0xd8 ? "image/jpeg" : "invalid", width: input.width, height: input.height, language: input.language, status: fallback.describe === "error" ? 503 : 200 }
       descriptions.push(measured)
       receipt({ method: req.method, path: url.pathname, ...measured })
+
       if (fallback.describe === "error") return Response.json({ error: "description_unavailable" }, { status: 503 })
+
       return Response.json({ alt: "A fake description of the image." })
     }
+
     if (route === "GET /__media") {
       return Response.json({ uploads: Array.from(media, ([id, value]) => ({ id, ...value })).filter((m) => m.handle === url.searchParams.get("handle")) })
     }
+
     if (req.method === "GET" && url.pathname.startsWith("/__media/")) {
       const stored = media.get(url.pathname.slice("/__media/".length))
+
       return stored ? new Response(Bun.file(stored.file), { headers: { "content-type": stored.mime } }) : new Response(null, { status: 404 })
     }
 
@@ -230,44 +258,57 @@ const server = Bun.serve({
 
     if (route === "GET /me") {
       if (b.publish === "unauthorized" || !handle) return new Response("unauthorized", { status: 401 })
+
       return Response.json({ externalId: `fake:${handle}`, handle, displayName: `Fake ${handle}`, avatarUrl: null })
     }
 
     if (route === "GET /posts") {
       if (b.readback === "down") return new Response("down", { status: 503 })
       const key = url.searchParams.get("key")
+
       return Response.json({ posts: posts.filter((p) => p.key === key && p.handle === handle) })
     }
 
     const container = url.pathname.match(/^\/containers\/([^/]+)(\/publish)?$/)
+
     if (container) {
       const c = containers.get(container[1]!)
+
       if (!c || c.handle !== handle) return Response.json({ error: "not_found" }, { status: 404 })
       const status = Date.now() < c.readyAt ? "IN_PROGRESS" : c.result === "error" ? "ERROR" : c.published ? "PUBLISHED" : "FINISHED"
+
       if (req.method === "GET") return Response.json({ id: c.id, status })
+
       if (status !== "FINISHED") return Response.json({ error: "not_ready", message: `Container is ${status}` }, { status: 400 })
+
       if (b.delayMs) await Bun.sleep(b.delayMs)
       c.published = true
       const post = createPost(req.headers.get("idempotency-key"), handle, c.content)
       receipt({ method: req.method, path: url.pathname, idempotencyKey: post.key, handle, mode: b.publish, status: 200, body: c.content })
+
       return Response.json({ id: post.id, url: post.url })
     }
 
     const deletion = req.method === "DELETE" && url.pathname.match(/^\/posts\/([^/]+)$/)
+
     if (deletion) {
       if (b.delayMs) await Bun.sleep(b.delayMs)
       const failed = { reject: 400, "rate-limit": 429, unauthorized: 401, error: 503 }[b.publish as string]
       const index = posts.findIndex((p) => p.id === deletion[1] && p.handle === handle)
       const status = failed ?? (index === -1 ? 404 : 200)
       receipt({ method: req.method, path: url.pathname, handle, mode: b.publish, status })
+
       if (status === 400) return Response.json({ error: "invalid_delete", message: "The fake network rejected this deletion." }, { status })
+
       if (status !== 200) return new Response(null, { status })
       posts.splice(index, 1)
+
       return Response.json({ id: deletion[1] })
     }
 
     if (route === "POST /media") {
       const length = req.headers.get("content-length")
+
       if (length === null) return Response.json({ error: "length_required", message: "Send Content-Length." }, { status: 411 })
       const hash = createHash("sha256")
       let bytes = 0
@@ -276,55 +317,72 @@ const server = Bun.serve({
       mkdirSync(dirname(file), { recursive: true })
       await Bun.write(file, new Uint8Array())
       const writer = Bun.file(file).writer()
+
       for await (const chunk of req.body!) {
         hash.update(chunk)
         bytes += chunk.length
         await writer.write(chunk)
       }
+
       await writer.end()
       const received = { bytes, sha256: hash.digest("hex"), contentLength: Number(length) }
       media.set(id, { handle, mime: req.headers.get("content-type") ?? "", file, received })
+
       if (req.headers.get("content-type")?.startsWith("video/")) receipt({ method: req.method, path: url.pathname, handle, status: 200, body: received })
+
       return Response.json({ id })
     }
 
     if (route === "POST /posts") {
       const sent = (await req.json()) as Omit<Content, "video"> & { video?: Omit<FakeVideo, "received"> }
       const stored = sent.video && media.get(sent.video.mediaId)
+
       if (sent.video && stored?.handle !== handle) return Response.json({ error: "unknown_media", message: "No such video." }, { status: 400 })
       const body: Content = { text: sent.text, images: sent.images.map(({ alt, mime, width, height, bytes }) => ({ alt, mime, width, height, bytes })), ...(sent.video && stored ? { video: { ...sent.video, received: stored.received } } : {}) }
       const key = req.headers.get("idempotency-key")
       const record = (status: number) => receipt({ method: req.method, path: url.pathname, idempotencyKey: key, handle, mode: b.publish, status, body })
+
       if (b.delayMs) await Bun.sleep(b.delayMs)
+
       switch (b.publish) {
         case "timeout-before":
           record(0)
+
           return hang(req)
         case "rate-limit":
           record(429)
+
           return new Response(JSON.stringify({ error: "rate_limited", message: "Slow down" }), {
             status: 429,
             headers: { "x-ratelimit-reset": String(Date.now() + b.retryInMs) },
           })
         case "reject":
           record(400)
+
           return Response.json({ error: "invalid_post", message: "The fake network rejected this post." }, { status: 400 })
         case "unauthorized":
           record(401)
+
           return new Response("unauthorized", { status: 401 })
         case "error":
           record(503)
+
           return new Response("unavailable", { status: 503 })
       }
+
       if (b.processMs > 0) {
         const id = `fc_${containers.size + 1}`
         containers.set(id, { id, handle, content: body, readyAt: Date.now() + b.processMs, result: b.processResult, published: false })
         record(202)
+
         return Response.json({ containerId: id }, { status: 202 })
       }
+
       const post = createPost(key, handle, body)
       record(200)
+
       if (b.publish === "timeout-after") return hang(req)
+
       return Response.json({ id: post.id, url: post.url })
     }
 

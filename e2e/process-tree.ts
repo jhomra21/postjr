@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process"
 const descendants = (pid: number): Array<number> => {
   try {
     const children = execFileSync("pgrep", ["-P", String(pid)], { encoding: "utf8" }).split("\n").filter(Boolean).map(Number)
+
     return [...children.flatMap(descendants), ...children]
   } catch {
     return []
@@ -23,6 +24,7 @@ const signalAll = (pids: ReadonlyArray<number>, signal: NodeJS.Signals) => {
 /** Kills `pid` and everything it started, like a crash. */
 export const killProcessTree = (pid: number) => {
   if (process.platform !== "win32") return signalAll([...descendants(pid), pid], "SIGKILL")
+
   try {
     execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" })
   } catch {

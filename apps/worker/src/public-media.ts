@@ -25,6 +25,7 @@ const Item = Schema.Struct({
   b: Schema.Finite,
   e: Schema.Finite,
 })
+
 const decodeItem = Schema.decodeUnknownOption(Schema.fromJsonString(Item))
 
 const toBase64Url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "")
@@ -46,21 +47,30 @@ export const servePublicMedia = (request: Request) =>
     const token = new URL(request.url).pathname.slice(PUBLIC_MEDIA_PATH.length)
     const opened = yield* Effect.exit(Effect.suspend(() => decrypt(fromBase64Url(token), SCOPE)))
     const item = opened._tag === "Success" ? decodeItem(opened.value) : undefined
+
     if (!item || item._tag === "None" || item.value.e < Date.now()) return notFound()
     const { k: key, m: mime, t: kind, b: bytes } = item.value
+
     if (kind === "image") {
       const object = yield* Effect.promise(() => env.MEDIA.get(key))
+
       if (!object) return notFound()
       const clean = stripImageLocation(new Uint8Array(yield* Effect.promise(() => object.arrayBuffer())), mime)
       const headers = { "content-type": mime, "content-length": String(clean.byteLength), "cache-control": "no-store" }
+
       return new Response(request.method === "HEAD" ? null : clean, { headers })
     }
+
     if (request.method === "HEAD") {
       const head = yield* Effect.promise(() => env.MEDIA.head(key))
+
       if (!head) return notFound()
+
       return new Response(null, { headers: { "content-type": mime, "content-length": String(bytes), "accept-ranges": "bytes", "cache-control": "no-store" } })
     }
+
     const ranged = request.headers.has("range")
     const object = yield* Effect.promise(() => env.MEDIA.get(key, ranged ? { range: request.headers } : {}))
+
     return object ? objectResponse(object, { mime, bytes }, ranged, "no-store") : notFound()
   })

@@ -21,6 +21,7 @@ const DAY = 24 * 60 * 60_000
 const uploadVideo = async (request: APIRequestContext) => {
   const response = await request.post("/v1/media", { data: CLIP, headers: META })
   expect(response.ok(), await response.text()).toBe(true)
+
   return (await response.json()) as { id: string; url: string }
 }
 
@@ -56,6 +57,7 @@ test("the weekly sweep deletes week-old media nothing names and keeps the rest",
 
   await sweep(request, Date.now() + 8 * DAY)
   expect(await status(request, orphan)).toEqual({ row: 404, file: 404 })
+
   for (const kept of [inMedia, onCanvas, inSnapshot]) expect(await status(request, kept)).toEqual({ row: 200, file: 200 })
   expect((await request.get(`/v1/publications/${pending.publications[0]!.id}`).then((r) => r.json())).state).toBe("scheduled")
 

@@ -6,11 +6,14 @@ import { stopProcessTree } from "./process-tree.ts"
 import { derivePasswordKey } from "../packages/domain/src/password.ts"
 
 export { expect } from "@playwright/test"
+
 export type { APIRequestContext, APIResponse, Browser, Locator, Page } from "@playwright/test"
 
 const parallelIndex = () => playwrightTest.info().parallelIndex
+
 /** Moves every port the suite listens on, so two checkouts can run it at once: `E2E_PORT_SHIFT=200 bun run e2e`. */
 const PORT_SHIFT = Number(process.env.E2E_PORT_SHIFT ?? 0)
+
 const workerPaths = (index: number) => ({
   fake: `http://127.0.0.1:${4320 + PORT_SHIFT + index}`,
   receipts: `${import.meta.dirname}/results/receipts-${index}.jsonl`,
@@ -19,6 +22,7 @@ const workerPaths = (index: number) => ({
   port: 8800 + PORT_SHIFT + index,
   providerPort: 4320 + PORT_SHIFT + index,
 })
+
 export const FAKE = () => workerPaths(parallelIndex()).fake
 export const receiptsFile = () => workerPaths(parallelIndex()).receipts
 export const ownerState = () => workerPaths(parallelIndex()).owner
@@ -31,18 +35,21 @@ export const test = playwrightTest.extend<{}, { workerStack: void; baseURL: stri
     const paths = workerPaths(index)
     await mkdir("results", { recursive: true })
     await rm(paths.receipts, { force: true })
+
     const fake = spawn("bun", ["fake-provider.ts"], {
       cwd: import.meta.dirname,
       env: { ...process.env, FAKE_PROVIDER_PORT: String(paths.providerPort), RECEIPTS_FILE: paths.receipts },
       windowsHide: true,
       stdio: "ignore",
     })
+
     const worker: ChildProcess = spawn("bun", ["start-worker.ts", paths.state, String(paths.port)], {
       cwd: import.meta.dirname,
       env: { ...process.env, STAGE: `e2e-${index}`, FAKE_PROVIDER_URL: paths.fake, RECEIPTS_FILE: paths.receipts, E2E_STATE_DIR: paths.state },
       windowsHide: true,
       stdio: "ignore",
     })
+
     try {
       await expect.poll(async () => {
         try {
@@ -54,16 +61,19 @@ export const test = playwrightTest.extend<{}, { workerStack: void; baseURL: stri
       await stackReady(paths.state, 1)
       const api = await playwright.request.newContext({ baseURL: `http://localhost:${paths.port}` })
       const origin = `http://localhost:${paths.port}`
+
       const response = await api.post("/api/auth/sign-up/email", {
         data: await passwordAccount(OWNER, origin),
         headers: { origin },
       })
+
       if (!response.ok()) throw new Error(`Worker ${index} owner signup failed: ${await response.text()}`)
       await api.storageState({ path: paths.owner })
       await api.dispose()
       await use()
     } finally {
       if (worker.pid) await stopProcessTree(worker.pid)
+
       if (fake.pid) await stopProcessTree(fake.pid)
     }
   }, { scope: "worker", auto: true }],
@@ -74,13 +84,16 @@ export const test = playwrightTest.extend<{}, { workerStack: void; baseURL: stri
     await use(workerPaths(workerInfo.parallelIndex).owner)
   },
 })
+
 /** Overrides the config's saved owner session for contexts that must be signed out. */
 export const SIGNED_OUT = { cookies: [], origins: [] }
 
 export const OWNER = { email: "owner@example.com", password: "correct horse battery staple", name: "Owner" }
+
 export const passwordAccount = async (account: typeof OWNER, origin: string) => ({
   ...account, password: await derivePasswordKey(account.password, account.email, origin),
 })
+
 export const MINUTE = 60_000
 
 type PublishMode = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
@@ -138,6 +151,7 @@ export interface Receipt {
 
 export const receiptsFor = (handles: ReadonlyArray<string>): Array<Receipt> => {
   const wanted = new Set(handles)
+
   return readFileSync(receiptsFile(), "utf8")
     .split("\n")
     .filter(Boolean)
@@ -153,18 +167,21 @@ export const tick = async (request: APIRequestContext, time: number) =>
 export const connectFake = async (request: APIRequestContext, handle: string) => {
   const response = await request.post("/v1/channels/fake", { data: { handle } })
   expect(response.ok(), await response.text()).toBe(true)
+
   return (await response.json()) as { id: string }
 }
 
 export const createPost = async (request: APIRequestContext, body: string, media: Array<{ assetId: string; alt: string }> = []) => {
   const response = await request.post("/v1/posts", { data: { body, media } })
   expect(response.ok(), await response.text()).toBe(true)
+
   return (await response.json()) as { id: string }
 }
 
 export const schedule = async (request: APIRequestContext, postId: string, channelIds: Array<string>, dueAt?: number) => {
   const response = await request.post(`/v1/posts/${postId}/schedule`, { data: { channelIds, dueAt } })
   expect(response.ok(), await response.text()).toBe(true)
+
   return (await response.json()) as { publications: Array<{ id: string; channelId: string; state: string; dueAt: number }> }
 }
 
@@ -186,6 +203,7 @@ export const publication = async (request: APIRequestContext, id: string) =>
 
 export const untilState = async (request: APIRequestContext, id: string, states: Array<string>, timeout = 20_000) => {
   await expect.poll(async () => (await publication(request, id)).state, { timeout }).toMatch(new RegExp(`^(${states.join("|")})$`))
+
   return publication(request, id)
 }
 
@@ -196,6 +214,7 @@ export const attachReceipts = async (handle: string) => {
   const lines = readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean)
   const mine = lines.map((l) => JSON.parse(l)).filter((r) => r.handle === handle)
   await test.info().attach(`receipts-${handle}.json`, { body: JSON.stringify(mine, null, 2), contentType: "application/json" })
+
   return mine as Array<{ status: number; idempotencyKey: string }>
 }
 
@@ -209,6 +228,7 @@ export const stackReady = (stateDir: string, times: number) =>
 
 export const startsLogged = (stateDir: string) => {
   const log = `${import.meta.dirname}/${stateDir}/dev.log`
+
   return existsSync(log) ? (readFileSync(log, "utf8").match(/Done:/g) ?? []).length : 0
 }
 
@@ -222,20 +242,24 @@ export const freshUser = async (browser: Browser, baseURL: string, viewport = { 
     viewport,
     extraHTTPHeaders: { "cf-connecting-ip": `192.0.2.${100 + Math.floor(Math.random() * 150)}` },
   })
+
   const account = { email: `${unique("fresh")}@example.com`, password: OWNER.password, name: "Ferry" }
   const response = await context.request.post("/api/auth/sign-up/email", { data: await passwordAccount(account, baseURL), headers: { origin: baseURL } })
   expect(response.ok(), await response.text()).toBe(true)
+
   return { context, request: context.request, page: await context.newPage() }
 }
 
 /** Adds accounts to the composer through its "Account or group" menu, then closes the menu. */
 export const addAccounts = async (page: Page, ...handles: Array<string>) => {
   const menu = page.getByRole("dialog", { name: "Accounts and groups" })
+
   for (const handle of handles) {
     // Other tests share the workspace; a live channels refetch can close the menu between two picks.
     if (!(await menu.isVisible())) await page.getByRole("button", { name: "Account or group" }).click()
     await menu.getByRole("checkbox", { name: new RegExp(handle) }).check()
   }
+
   await page.keyboard.press("Escape")
 }
 

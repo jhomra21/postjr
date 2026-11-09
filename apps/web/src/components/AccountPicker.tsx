@@ -21,6 +21,7 @@ export const AccountPicker = (props: {
   onToggleGroup: (members: ReadonlyArray<string>) => void
 }) => {
   const chosen = (id: string) => props.selected.some((c) => c.id === id)
+
   return (
     <div class="flex flex-wrap items-center gap-2" data-testid="to-row">
       <span class="text-sm text-muted-foreground">To</span>

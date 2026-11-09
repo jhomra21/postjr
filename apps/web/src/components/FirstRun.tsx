@@ -17,11 +17,14 @@ const createDismissed = () => {
       return false
     }
   }
+
   const [dismissed, setDismissed] = createSignal(stored())
+
   return [
     dismissed,
     () => {
       setDismissed(true)
+
       try {
         localStorage.setItem(DISMISSED_KEY, "1")
       } catch {
@@ -88,6 +91,7 @@ const Steps = (props: { onDismiss: () => void }) => {
   const done = () => [channels().length > 0, posts().length > 0, copies().length > 0] as const
   const current = () => done().indexOf(false)
   const latest = () => posts().reduce((best, post) => (post.updatedAt > best.updatedAt ? post : best), posts()[0]!)
+
   return (
     <Show when={current() !== -1}>
       <section class={[cardClass, "relative mb-5 grid overflow-hidden md:grid-cols-[1.1fr_1fr]"]} aria-labelledby="first-run-heading" data-testid="first-run">
@@ -137,6 +141,7 @@ const Steps = (props: { onDismiss: () => void }) => {
 /** The steps card, unless this browser dismissed it. */
 export const FirstRun = () => {
   const [dismissed, dismiss] = createDismissed()
+
   return (
     <Show when={!dismissed()}>
       <Steps onDismiss={dismiss} />

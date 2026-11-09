@@ -15,18 +15,24 @@ import { connectFake, createPost, fake, fakePosts, publication, schedule, tick, 
 
 const DAY = 86_400_000
 const pad = (n: number) => String(n).padStart(2, "0")
+
 const dateKey = (ms: number) => {
   const d = new Date(ms)
+
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
+
 /** Local midnight of the day `days` after today. */
 const dayStart = (days: number) => {
   const d = new Date()
+
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime()
 }
+
 /** The Monday of the week holding `ms`, local midnight. */
 const weekStart = (ms: number) => {
   const d = new Date(ms)
+
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime()
 }
 
@@ -71,6 +77,7 @@ test("a scheduled post sits on its day in Month and Week, and the week starts on
   const inMonth = day(page, due).filter({ has: block(page, post.id) })
   // The due day may fall in next month's first days, which the grid still shows unless the month ends on a Sunday.
   await expect(page.getByTestId("calendar-month")).toBeVisible()
+
   if ((await day(page, due).count()) === 0) await page.getByRole("button", { name: "Next" }).click()
   await expect(inMonth).toHaveCount(1)
   await expect(block(page, post.id)).toContainText("10:30")
@@ -82,6 +89,7 @@ test("a scheduled post sits on its day in Month and Week, and the week starts on
   await expect(columns).toHaveCount(7)
   expect(await columns.first().getAttribute("data-date")).toBe(dateKey(weekStart(Date.now())))
   await expect(page.getByTestId("now-line")).toBeVisible()
+
   if (due >= weekStart(Date.now()) + 7 * DAY) await page.getByRole("button", { name: "Next" }).click()
   await expect(page.locator(`[data-testid=calendar-column][data-date="${dateKey(due)}"]`).filter({ has: block(page, post.id) })).toHaveCount(1)
   await page.screenshot({ path: test.info().outputPath("calendar-week.png") })
@@ -108,6 +116,7 @@ test("a Month cell shows the posts that fit, counts the rest, and the count open
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto("/calendar")
   await expect(page.getByTestId("calendar-month")).toBeVisible()
+
   if ((await day(page, due).count()) === 0) await page.getByRole("button", { name: "Next" }).click()
   const cell = day(page, due)
   const shown = cell.getByTestId("calendar-post")
@@ -141,6 +150,7 @@ test("dragging a post to another day reschedules it through the API, and the fak
   // Only this account's posts: other specs share the calendar, and a day with more posts than fit hides some behind "+N more".
   await onlyAccount(page, handle)
   await expect(block(page, post.id)).toBeVisible()
+
   if ((await day(page, target).count()) === 0) await page.getByRole("button", { name: "Next" }).click()
   const rescheduled = page.waitForResponse((r) => new URL(r.url()).pathname === `/v1/posts/${post.id}/schedule` && r.request().method() === "POST")
   await drag(page, block(page, post.id), day(page, target))
@@ -175,6 +185,7 @@ test("a refused move snaps back and shows the API's reason; a day already past i
   await page.goto("/calendar")
   await onlyAccount(page, handle)
   await expect(block(page, post.id)).toBeVisible()
+
   if ((await day(page, target).count()) === 0) await page.getByRole("button", { name: "Next" }).click()
   const alert = page.getByRole("alert")
 
@@ -206,6 +217,7 @@ test("a refused move snaps back and shows the API's reason; a day already past i
   let requests = 0
   page.on("request", (r) => void (r.url().includes("/schedule") && requests++))
   await page.getByRole("button", { name: "Today" }).click()
+
   if ((await day(page, dayStart(-1)).count()) === 0) await page.getByRole("button", { name: "Previous" }).click()
   await drag(page, block(page, post.id), day(page, dayStart(-1)))
   await expect(alert).toContainText("already passed")

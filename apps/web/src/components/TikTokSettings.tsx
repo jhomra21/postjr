@@ -69,8 +69,10 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
       return { ok: false as const, error: e instanceof Error ? e.message : String(e) }
     }
   })
+
   const d = () => props.draft
   const branded = () => d().disclose && d().brandedContent
+
   return (
     <div class="mt-3 space-y-3 text-sm" data-testid="tiktok-settings">
       <Separator />
@@ -80,6 +82,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
             if (!r.ok) return <p class="text-destructive" role="alert">TikTok did not answer: {r.error}</p>
             const c = r.creator
             const chosen = () => d().privacy !== ""
+
             return (
               <>
                 <p>Posting to <span class="font-medium">{c.nickname || c.username}</span> on TikTok.</p>

@@ -32,6 +32,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
   const run = async (label: string, work: () => Promise<void>) => {
     setBusy(label)
     setError(null)
+
     try {
       await work()
     } catch (e) {
@@ -50,10 +51,12 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
   const remove = (password: string | null) =>
     run("Deleting your account…", async () => {
       const result = await authClient.deleteUser(password ? { password: await derivePasswordKey(password, props.email, location.origin) } : {})
+
       if (result.error) {
         if (result.error.code === "SIGN_IN_AGAIN") setNeedsSignIn(true)
         throw new Error(result.error.message ?? "The account was not deleted. Try again.")
       }
+
       location.assign("/")
     })
 

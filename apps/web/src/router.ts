@@ -11,6 +11,7 @@ const redirect = (to: string) => () => {
   const navigate = useNavigate()
   const location = useLocation()
   navigate(`${to}${location.search}`, { replace: true })
+
   return null
 }
 

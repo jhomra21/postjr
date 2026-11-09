@@ -55,6 +55,7 @@ export const describe =
         baseUrl,
         httpClient: HttpClient.mapRequest(http, (request) => {
           const withLanguage = HttpClientRequest.setHeader(request, "accept-language", options.language)
+
           return options.frame ? HttpClientRequest.setBody(withLanguage, HttpBody.raw(options.frame, { contentType: options.frame.type || "application/octet-stream" })) : withLanguage
         }),
       }),

@@ -40,18 +40,23 @@ export const graphError = (code: number, message: string, status = 400, subcode?
 export const tokenStore = (behaviorOf: (handle: string) => { readonly publish: string; readonly tokenTtlS: number }) => {
   const tokens = new Map<string, { handle: string; expiresAt: number }>()
   let counter = 0
+
   return {
     issue: (handle: string) => {
       const token = `tok-${handle}-${++counter}`
       const ttl = behaviorOf(handle).tokenTtlS
       tokens.set(token, { handle, expiresAt: Date.now() + ttl * 1000 })
+
       return Response.json({ access_token: token, token_type: "bearer", expires_in: ttl })
     },
     /** The handle a token belongs to, or a Graph 190 error. */
     who: (token: string | null): string | Response => {
       const saved = token ? tokens.get(token) : undefined
+
       if (!saved || saved.expiresAt < Date.now()) return graphError(190, "Error validating access token: Session has expired.")
+
       if (behaviorOf(saved.handle).publish === "unauthorized") return graphError(190, "Error validating access token: The user has not authorized application.")
+
       return saved.handle
     },
     clear: () => tokens.clear(),
@@ -75,22 +80,29 @@ export const consent = (o: {
 }) => {
   const codes = new Map<string, { readonly handle: string; readonly request: URLSearchParams; readonly issuedAt: number }>()
   let counter = 0
+
   const approve = (redirect: URL, handle: string, request: URLSearchParams) => {
     const code = `code-${++counter}`
     codes.set(code, { handle, request, issuedAt: Date.now() })
     redirect.searchParams.set("code", code)
+
     for (const [key, value] of Object.entries(o.granted?.(handle) ?? {})) redirect.searchParams.set(key, value)
+
     return Response.redirect(`${redirect}${o.fragment}`, 302)
   }
+
   return {
     authorize: (url: URL) => {
       const redirect = new URL(url.searchParams.get("redirect_uri")!)
       const state = url.searchParams.get("state") ?? ""
       const quick = url.searchParams.get("__handle")
+
       if (quick) {
         redirect.searchParams.set("state", state)
+
         return approve(redirect, quick, url.searchParams)
       }
+
       return new Response(
         `<!doctype html><title>${o.label} (fake)</title><form action="${o.decide}">` +
           `<input type="hidden" name="redirect_uri" value="${redirect}"><input type="hidden" name="state" value="${state}">` +
@@ -102,15 +114,20 @@ export const consent = (o: {
     decide: (url: URL) => {
       const redirect = new URL(url.searchParams.get("redirect_uri")!)
       redirect.searchParams.set("state", url.searchParams.get("state") ?? "")
+
       if (url.searchParams.get("decision") === "approve") return approve(redirect, url.searchParams.get("handle") ?? "", new URLSearchParams(url.searchParams.get("request") ?? ""))
       redirect.searchParams.set("error", "access_denied")
+
       for (const [key, value] of Object.entries(o.denied ?? {})) redirect.searchParams.set(key, value)
+
       return Response.redirect(redirect.toString(), 302)
     },
     /** Who a code was issued to, for which request and when. A code works once. */
     take: (code: string | null) => {
       const issued = code ? codes.get(code) : undefined
+
       if (issued) codes.delete(code!)
+
       return issued
     },
     clear: () => codes.clear(),
@@ -123,11 +140,14 @@ export const mediaFetcher = (receipt: (entry: Record<string, unknown>) => void, 
     const response = await fetch(url)
     const bytes = new Uint8Array(await response.arrayBuffer())
     const mime = response.headers.get("content-type") ?? ""
+
     const fetched = {
       kind, status: response.status, bytes: bytes.length, mime, alt,
       sha256: createHash("sha256").update(bytes).digest("hex"),
       hasLocation: response.ok && kind === "image" ? hasLocation(bytes, mime) : false,
     }
+
     receipt({ method: "GET", path, kind, status: response.status, bytes: bytes.length, sha256: fetched.sha256, hasLocation: fetched.hasLocation })
+
     return fetched
   }

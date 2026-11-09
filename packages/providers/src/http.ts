@@ -2,6 +2,7 @@ import { Effect } from "effect"
 import { Ambiguous, RateLimited, Rejected, Unauthorized } from "./adapter.ts"
 
 const DEFAULT_TIMEOUT_MS = 20_000
+
 /** A video upload may take most of the publisher's 60 s budget for one provider call. */
 export const UPLOAD_TIMEOUT_MS = 55_000
 
@@ -45,15 +46,20 @@ export const failure = (
 
 const classify = (response: Response, text: string, retryAt: (response: Response) => number | null): Rejected | RateLimited | Unauthorized | Ambiguous => {
   const status = response.status
+
   if (status === 429) return new RateLimited({ retryAt: retryAt(response), message: text || "Rate limited" })
+
   if (status === 401) return new Unauthorized({ message: text || "Unauthorized" })
+
   if (status >= 500) return new Ambiguous({ message: text || `Provider error ${status}`, status })
+
   return new Rejected({ code: errorCode(text) ?? String(status), message: errorMessage(text) ?? `Rejected (${status})`, status })
 }
 
 const parse = (text: string): Record<string, unknown> | null => {
   try {
     const value = JSON.parse(text)
+
     return value && typeof value === "object" ? value : null
   } catch {
     return null
@@ -62,12 +68,14 @@ const parse = (text: string): Record<string, unknown> | null => {
 
 const errorCode = (text: string) => {
   const v = parse(text)?.error
+
   return typeof v === "string" ? v : undefined
 }
 
 const errorMessage = (text: string) => {
   const body = parse(text)
   const v = body?.message ?? body?.error_description ?? body?.error
+
   return typeof v === "string" ? v : text || undefined
 }
 
@@ -79,6 +87,7 @@ export const sized = (stream: ReadableStream<Uint8Array>, length: number): Reada
   const fixed = new FixedLengthStream(length)
   // A failed pipe errors the readable side, which fails the fetch that reads it.
   stream.pipeTo(fixed.writable).catch(() => {})
+
   return fixed.readable
 }
 
@@ -93,12 +102,15 @@ export const multipartFile = (
   const boundary = `jpost-${crypto.randomUUID()}`
   const utf8 = new TextEncoder()
   const part = (headers: string) => `--${boundary}\r\n${headers}\r\n\r\n`
+
   const head = utf8.encode(
     Object.entries(fields).map(([name, value]) => `${part(`Content-Disposition: form-data; name="${name}"`)}${value}\r\n`).join("") +
       part(`Content-Disposition: form-data; name="${file.field}"; filename="${file.name}"\r\nContent-Type: ${file.mime}`),
   )
+
   const tail = utf8.encode(`\r\n--${boundary}--\r\n`)
   const body = new FixedLengthStream(head.length + file.bytes + tail.length)
+
   const pump = async () => {
     const start = body.writable.getWriter()
     await start.write(head)
@@ -108,6 +120,8 @@ export const multipartFile = (
     await end.write(tail)
     await end.close()
   }
+
   pump().catch((e) => body.writable.abort(e).catch(() => {}))
+
   return { body: body.readable, contentType: `multipart/form-data; boundary=${boundary}` }
 }

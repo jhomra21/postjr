@@ -36,11 +36,13 @@ export const Popover = (props: { readonly children: JSX.Element }) => {
   const id = `popover-${createUniqueId()}`
   const [open, setOpen] = createSignal(false)
   const [anchor, setAnchor] = createSignal<HTMLElement>()
+
   return <PopoverContext value={{ id, open, setOpen, anchor, setAnchor }}>{props.children}</PopoverContext>
 }
 
 export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => {
   const popover = useContext(PopoverContext)
+
   return (
     <button
       data-slot="popover-trigger"
@@ -60,6 +62,7 @@ export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement
 export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { readonly align?: Align }) => {
   const popover = useContext(PopoverContext)
   const align = () => props.align ?? "start"
+
   return (
     <div
       popover="auto"
@@ -72,6 +75,7 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
       onToggle={(e) => {
         const open = e.newState === "open"
         popover.setOpen(open)
+
         if (open && !ANCHORED) place(popover.anchor(), e.currentTarget, align())
       }}
       {...omit(props, "class", "align")}

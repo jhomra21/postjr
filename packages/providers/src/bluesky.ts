@@ -22,6 +22,7 @@ import { failure, json, send, sized, UPLOAD_TIMEOUT_MS } from "./http.ts"
 
 const APPVIEW = "https://public.api.bsky.app"
 const COLLECTION = "app.bsky.feed.post"
+
 /** Bluesky's video service transcodes uploads and writes the result to the user's PDS. */
 const VIDEO_SERVICE = "https://video.bsky.app"
 const VIDEO_CHECK_MS = 5000
@@ -48,12 +49,14 @@ const creds = (c: Credentials) => c as unknown as BskyCredentials
 /** Bluesky sends RateLimit-Reset in epoch seconds. */
 const retryAt = (r: Response) => {
   const reset = Number(r.headers.get("ratelimit-reset"))
+
   return reset ? reset * 1000 : null
 }
 
 const jwtExpiry = (jwt: string): number | null => {
   try {
     const payload = JSON.parse(atob(jwt.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/")))
+
     return typeof payload.exp === "number" ? payload.exp * 1000 : null
   } catch {
     return null
@@ -84,10 +87,12 @@ const tid = (nowMs: number): string => {
   const micros = BigInt(nowMs) * 1000n + BigInt(Math.floor(Math.random() * 1000))
   let value = (micros << 10n) | BigInt(Math.floor(Math.random() * 1024))
   let out = ""
+
   for (let i = 0; i < 13; i++) {
     out = S32[Number(value & 31n)]! + out
     value >>= 5n
   }
+
   return out
 }
 
@@ -101,13 +106,16 @@ const profile = (did: string, handle: string): Effect.Effect<Profile> =>
 export const connectBluesky = (input: { identifier: string; appPassword: string; service?: string | undefined }) =>
   Effect.gen(function* () {
     const service = input.service?.trim() || "https://bsky.social"
+
     const response = yield* xrpc(service, "com.atproto.server.createSession", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ identifier: input.identifier.trim().replace(/^@/, ""), password: input.appPassword.trim() }),
     })
+
     if (!response.ok) return yield* failure(response, retryAt)
     const session = yield* json<Session>(response)
+
     return { stored: stored(session, pdsOf(session, service)), profile: yield* profile(session.did, session.handle) }
   })
 
@@ -134,8 +142,10 @@ const facets = (text: string): Effect.Effect<ReadonlyArray<FacetRecord>> =>
     const all = bskyFacets(text)
     const handles = [...new Set(all.flatMap((f) => (f.feature.kind === "mention" ? [f.feature.handle] : [])))].slice(0, MAX_MENTION_LOOKUPS)
     const dids = new Map(yield* Effect.forEach(handles, (h) => Effect.map(resolveDid(h), (did) => [h, did] as const), { concurrency: "unbounded" }))
+
     return all.flatMap((f): Array<FacetRecord> => {
       const index = { byteStart: f.byteStart, byteEnd: f.byteEnd }
+
       switch (f.feature.kind) {
         case "link":
           return [{ index, features: [{ $type: "app.bsky.richtext.facet#link", uri: f.feature.uri }] }]
@@ -143,6 +153,7 @@ const facets = (text: string): Effect.Effect<ReadonlyArray<FacetRecord>> =>
           return [{ index, features: [{ $type: "app.bsky.richtext.facet#tag", tag: f.feature.tag }] }]
         case "mention": {
           const did = dids.get(f.feature.handle)
+
           return did ? [{ index, features: [{ $type: "app.bsky.richtext.facet#mention", did }] }] : []
         }
       }
@@ -157,8 +168,10 @@ const uploadImage = (c: BskyCredentials, image: Image) =>
       headers: { authorization: `Bearer ${c.accessJwt}`, "content-type": image.mime },
       body: yield* image.read,
     })
+
     if (!response.ok) return yield* failure(response, retryAt)
     const { blob } = yield* json<{ blob: unknown }>(response)
+
     return { alt: image.alt, image: blob, aspectRatio: { width: image.width, height: image.height } }
   })
 
@@ -175,12 +188,15 @@ const createPost = (c: BskyCredentials, text: string, rkey: string, embed: Recor
       facets: yield* facets(text),
       ...(embed ? { embed } : {}),
     }
+
     const response = yield* xrpc(c.pds, "com.atproto.repo.createRecord", {
       method: "POST",
       headers: { authorization: `Bearer ${c.accessJwt}`, "content-type": "application/json" },
       body: JSON.stringify({ repo: c.did, collection: COLLECTION, rkey, record }),
     })
+
     if (!response.ok) return yield* failure(response, retryAt)
+
     return done({ externalId: `at://${c.did}/${COLLECTION}/${rkey}`, url: postUrl(c, rkey) })
   })
 
@@ -192,6 +208,7 @@ interface VideoRef {
   readonly rkey: string
   readonly jobId?: string
 }
+
 const refOf = (providerRef: string): VideoRef => (providerRef.startsWith("{") ? (JSON.parse(providerRef) as VideoRef) : { rkey: providerRef })
 
 interface JobStatus {
@@ -216,10 +233,13 @@ const videoEmbed = (video: Video, blob: unknown) => ({
  */
 const afterJob = (c: BskyCredentials, text: string, video: Video, rkey: string, status: JobStatus) => {
   if (status.blob) return createPost(c, text, rkey, videoEmbed(video, status.blob))
+
   if (status.state === "JOB_STATE_FAILED") {
     return Effect.fail(new Rejected({ code: status.failureCode ?? "video_failed", message: status.error ?? "Bluesky could not process the video." }))
   }
+
   const ref = JSON.stringify({ rkey, jobId: status.jobId } satisfies VideoRef)
+
   return Effect.succeed(wait({ ref, phase: "media", checkAfterMs: VIDEO_CHECK_MS, giveUpAt: Date.now() + VIDEO_GIVE_UP_MS }))
 }
 
@@ -232,10 +252,13 @@ const videoRefusal = (response: Response) =>
   Effect.gen(function* () {
     const body = yield* Effect.promise(() => response.clone().json().then((b) => b as { jobStatus?: Partial<JobStatus> }, () => null))
     const code = body?.jobStatus?.error
+
     if (response.status !== 401 || !code) return yield* failure(response, retryAt)
+
     const message = code === "unconfirmed_email"
       ? "Bluesky only accepts videos from accounts with a confirmed email. Confirm the email in Bluesky's settings, then post again."
       : `Bluesky refused the video (${code}).`
+
     return yield* new Rejected({ code, message, status: response.status })
   })
 
@@ -248,21 +271,26 @@ const uploadVideo = (c: BskyCredentials, video: Video, rkey: string) =>
   Effect.gen(function* () {
     const pdsHost = new URL(c.pds).host
     const exp = Math.floor(Date.now() / 1000) + 30 * 60
+
     const auth = yield* xrpc(
       c.pds,
       `com.atproto.server.getServiceAuth?aud=${encodeURIComponent(`did:web:${pdsHost}`)}&lxm=com.atproto.repo.uploadBlob&exp=${exp}`,
       { headers: { authorization: `Bearer ${c.accessJwt}` } },
     )
+
     if (!auth.ok) return yield* failure(auth, retryAt)
     const { token } = yield* json<{ token: string }>(auth)
+
     const response = yield* xrpc(VIDEO_SERVICE, `app.bsky.video.uploadVideo?did=${encodeURIComponent(c.did)}&name=${rkey}.mp4`, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": video.mime },
       body: sized(yield* video.open, video.bytes),
     }, UPLOAD_TIMEOUT_MS)
+
     // 409 already_exists still carries the job, with the blob of the earlier upload.
     if (!response.ok && response.status !== 409) return yield* videoRefusal(response)
     const body = yield* json<{ jobStatus?: JobStatus } & Partial<JobStatus>>(response)
+
     return body.jobStatus ?? (body as JobStatus)
   })
 
@@ -279,12 +307,16 @@ export const blueskyAdapter: Adapter = {
       Effect.gen(function* () {
         const c = creds(input.credentials)
         const rkey = tid(Date.now())
+
         if (input.video) {
           yield* input.saveProviderRef(JSON.stringify({ rkey } satisfies VideoRef))
+
           return yield* afterJob(c, input.text, input.video, rkey, yield* uploadVideo(c, input.video, rkey))
         }
+
         const images = yield* Effect.forEach(input.images, (image) => uploadImage(c, image))
         yield* input.saveProviderRef(rkey)
+
         return yield* createPost(c, input.text, rkey, images.length > 0 ? { $type: "app.bsky.embed.images", images } : undefined)
       }),
     ),
@@ -299,14 +331,18 @@ export const blueskyAdapter: Adapter = {
       Effect.gen(function* () {
         const c = creds(input.credentials)
         const { rkey, jobId } = refOf(input.ref)
+
         if (!input.video || !jobId) return yield* Effect.die(new Error("A Bluesky publication waited without a video job"))
+
         const status = yield* xrpc(VIDEO_SERVICE, `app.bsky.video.getJobStatus?jobId=${encodeURIComponent(jobId)}`).pipe(
           Effect.flatMap((r) =>
             r.ok ? Effect.map(json<{ jobStatus: JobStatus }>(r), (b) => b.jobStatus) : r.status >= 500 ? Effect.succeed(null) : failure(r, retryAt),
           ),
           Effect.catchTag("Ambiguous", () => Effect.succeed(null)),
         )
+
         if (!status) return wait({ ref: input.ref, phase: "media", checkAfterMs: VIDEO_CHECK_MS, giveUpAt: Date.now() + VIDEO_GIVE_UP_MS })
+
         return yield* afterJob(c, input.text, input.video, rkey, status)
       }),
     ),
@@ -314,15 +350,20 @@ export const blueskyAdapter: Adapter = {
   reconcile: (input) =>
     Effect.gen(function* () {
       const c = creds(input.credentials)
+
       if (!input.providerRef) return ABSENT // createRecord is only called after the key is saved
       const { rkey } = refOf(input.providerRef)
+
       const response = yield* xrpc(
         c.pds,
         `com.atproto.repo.getRecord?repo=${encodeURIComponent(c.did)}&collection=${COLLECTION}&rkey=${rkey}`,
       )
+
       if (response.ok) return found({ externalId: `at://${c.did}/${COLLECTION}/${rkey}`, url: postUrl(c, rkey) })
       const body = yield* Effect.promise(() => response.text().catch(() => ""))
+
       if (response.status === 400 && body.includes("RecordNotFound")) return ABSENT
+
       return unknown(`getRecord returned ${response.status}`)
     }).pipe(Effect.catch((e) => Effect.succeed(unknown(e.message)))),
 
@@ -332,11 +373,13 @@ export const blueskyAdapter: Adapter = {
       Effect.gen(function* () {
         const c = creds(input.credentials)
         const [repo, collection, rkey] = input.externalId.replace(/^at:\/\//, "").split("/")
+
         const response = yield* xrpc(c.pds, "com.atproto.repo.deleteRecord", {
           method: "POST",
           headers: { authorization: `Bearer ${c.accessJwt}`, "content-type": "application/json" },
           body: JSON.stringify({ repo, collection, rkey }),
         })
+
         if (!response.ok) return yield* failure(response, retryAt)
       }),
     ),
@@ -344,12 +387,16 @@ export const blueskyAdapter: Adapter = {
   refresh: (credentials) =>
     Effect.gen(function* () {
       const c = creds(credentials)
+
       const response = yield* xrpc(c.pds, "com.atproto.server.refreshSession", {
         method: "POST",
         headers: { authorization: `Bearer ${c.refreshJwt}` },
       })
+
       if (response.status >= 500) return yield* new Ambiguous({ message: `refreshSession returned ${response.status}`, status: response.status })
+
       if (!response.ok) return yield* new Unauthorized({ message: `Bluesky session ended (${response.status}). Reconnect with a new app password.` })
+
       return stored(yield* json<Session>(response), c.pds)
     }),
 
@@ -357,8 +404,10 @@ export const blueskyAdapter: Adapter = {
     Effect.gen(function* () {
       const c = creds(credentials)
       const response = yield* xrpc(c.pds, "com.atproto.server.getSession", { headers: { authorization: `Bearer ${c.accessJwt}` } })
+
       if (!response.ok) return unhealthy(`getSession returned ${response.status}`)
       const session = yield* json<{ did: string; handle: string }>(response)
+
       return healthy(yield* profile(session.did, session.handle))
     }).pipe(Effect.catch((e) => Effect.succeed(unhealthy(e.message)))),
 }

@@ -24,6 +24,7 @@ const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
 const upload = async (request: APIRequestContext) => {
   const response = await request.post("/v1/media", { data: JPG, headers: { "content-type": "image/jpeg" } })
   expect(response.ok(), await response.text()).toBe(true)
+
   return (await response.json()) as { id: string }
 }
 
@@ -34,8 +35,10 @@ const dropOnStage = async (page: Page, at: { x: number; y: number }) => {
   const data = await page.evaluateHandle((bytes) => {
     const transfer = new DataTransfer()
     transfer.items.add(new File([new Uint8Array(bytes)], "dropped.jpg", { type: "image/jpeg" }))
+
     return transfer
   }, [...JPG])
+
   await page.getByTestId("stage").dispatchEvent("drop", { dataTransfer: data, clientX: at.x, clientY: at.y })
 }
 

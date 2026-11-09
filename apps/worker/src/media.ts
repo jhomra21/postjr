@@ -58,6 +58,7 @@ const streamOf = (bytes: Uint8Array<ArrayBuffer>) =>
   })
 
 export type UploadProblem = { readonly _tag: "TooLarge" | "Invalid"; readonly message: string }
+
 const problem = (_tag: UploadProblem["_tag"], message: string) => Effect.fail<UploadProblem>({ _tag, message })
 
 const insert = (row: AssetRow, sha256: string | null) =>
@@ -71,60 +72,79 @@ const insert = (row: AssetRow, sha256: string | null) =>
 export const storeImage = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>) =>
   Effect.gen(function* () {
     if (bytes.length === 0) return yield* problem("Invalid", "The upload is empty.")
+
     if (bytes.length > MAX_IMAGE_BYTES) return yield* problem("TooLarge", "Images must be 20 MB or smaller.")
+
     const info = yield* Effect.tryPromise({
       try: () => env.IMAGES.info(streamOf(bytes)),
       catch: (): UploadProblem => ({ _tag: "Invalid", message: "The file is not an image J-Post can read." }),
     })
+
     if (!("width" in info) || !IMAGE_MIME_TYPES.has(info.format)) return yield* problem("Invalid", "Use a JPEG, PNG, WebP or GIF image.")
+
     if (info.width > MAX_SIDE || info.height > MAX_SIDE) return yield* problem("Invalid", `Images must be at most ${MAX_SIDE} pixels on each side.`)
     const description = readImageCaption(bytes, info.format)
     const clean = stripImageLocation(bytes, info.format)
     const sha = yield* Effect.promise(() => sha256Hex(clean))
     const existing = yield* first<AssetRow>("SELECT * FROM media_asset WHERE workspace_id = ?1 AND sha256 = ?2", workspaceId, sha)
+
     if (existing && (yield* hasObject(existing.r2_key))) {
       if (description && !existing.description) yield* run("UPDATE media_asset SET description = ?1 WHERE id = ?2", description, existing.id)
+
       return { ...existing, description: existing.description ?? description }
     }
+
     // A row whose file is gone (a reset local bucket) gets the file back, so attaching the image again repairs it.
     const row: AssetRow = existing ?? {
       id: ulid(), workspace_id: workspaceId, kind: "image", r2_key: `originals/${workspaceId}/${sha}`,
       mime: info.format, bytes: clean.length, width: info.width, height: info.height, duration_ms: null, description,
     }
+
     yield* Effect.promise(() => env.MEDIA.put(row.r2_key, clean, { httpMetadata: { contentType: row.mime } }))
+
     if (!existing) yield* insert(row, sha)
     else if (description && !existing.description) yield* run("UPDATE media_asset SET description = ?1 WHERE id = ?2", description, existing.id)
+
     return row
   })
 
 const base64 = (bytes: Uint8Array) => {
   let binary = ""
+
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+
   return btoa(binary)
 }
 
 export const describeAsset = (row: AssetRow, frame?: Uint8Array<ArrayBuffer>, language = "en") =>
   Effect.gen(function* () {
     if (row.description?.trim()) return row.description
+
     if (row.kind === "video" && !frame) return yield* problem("Invalid", "Every image and video needs alt text.")
+
     const jpegInfo = yield* Effect.tryPromise({
       try: async () => env.IMAGES.info(frame ? streamOf(frame) : (await fetchObject(row.r2_key)).body),
       catch: () => ({ _tag: "Invalid" as const, message: "Every image and video needs alt text." }),
     })
+
     if (!("width" in jpegInfo)) return yield* problem("Invalid", "Every image and video needs alt text.")
     const scale = Math.min(1, 1024 / Math.max(jpegInfo.width, jpegInfo.height))
     const width = Math.max(1, Math.round(jpegInfo.width * scale))
     const height = Math.max(1, Math.round(jpegInfo.height * scale))
+
     const jpeg = yield* Effect.tryPromise({
       try: async () => {
         const input = env.IMAGES.input(frame ? streamOf(frame) : (await fetchObject(row.r2_key)).body)
         const output = await input.transform({ width, height, fit: "scale-down" }).output({ format: "image/jpeg" })
+
         return new Uint8Array(await output.response().arrayBuffer())
       },
       catch: () => ({ _tag: "Invalid" as const, message: "Every image and video needs alt text." }),
     })
+
     const dimensions = { width, height }
     let alt: string
+
     if (env.FAKE_PROVIDER_URL) {
       alt = yield* Effect.tryPromise({
         try: async () => {
@@ -133,7 +153,9 @@ export const describeAsset = (row: AssetRow, frame?: Uint8Array<ArrayBuffer>, la
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ image: `data:image/jpeg;base64,${base64(jpeg)}`, language, ...dimensions }),
           })
+
           if (!response.ok) throw new Error("Description failed")
+
           return ((await response.json()) as { alt: string }).alt
         },
         catch: () => ({ _tag: "Invalid" as const, message: "Every image and video needs alt text." }),
@@ -154,21 +176,28 @@ export const describeAsset = (row: AssetRow, frame?: Uint8Array<ArrayBuffer>, la
             temperature: 0.2,
             store: false,
           }) as { choices?: Array<{ message?: { content?: string | null } }> }
+
           const answer = result.choices?.[0]?.message?.content?.trim().replace(/^["']|["']$/g, "").slice(0, 150)
+
           if (!answer) throw new Error("No description")
+
           return answer
         },
         catch: () => ({ _tag: "Invalid" as const, message: "Every image and video needs alt text." }),
       })
     }
+
     alt = alt.trim().slice(0, 150)
+
     if (!alt) return yield* problem("Invalid", "Every image and video needs alt text.")
     yield* run("UPDATE media_asset SET description = ?1 WHERE workspace_id = ?2 AND id = ?3", alt, row.workspace_id, row.id)
+
     return alt
   })
 
 const wholeNumber = (value: string | null, max: number) => {
   const n = Number(value)
+
   return Number.isInteger(n) && n > 0 && n <= max ? n : null
 }
 
@@ -195,13 +224,17 @@ const storedVideoHasLocation = async (key: string, size: number) => {
     const head = await rangeOf(key, p, Math.min(16, size - p))
     const view = new DataView(head.buffer)
     const short = view.getUint32(0)
+
     if (short === 1 && head.length < 16) return false
     const length = short === 1 ? Number(view.getBigUint64(8)) : short === 0 ? size - p : short
+
     if (!Number.isSafeInteger(length) || length < 8 || p + length > size) return false
     const type = new TextDecoder("latin1").decode(head.subarray(4, 8))
+
     if (VIDEO_METADATA_BOXES.has(type) && length <= MAX_VIDEO_METADATA_BYTES && hasLocation(await rangeOf(key, p, length), "video/mp4")) return true
     p += length
   }
+
   return false
 }
 
@@ -213,10 +246,13 @@ const storedVideoHasLocation = async (key: string, size: number) => {
  */
 const stripStoredVideo = async (from: string, workspaceId: string, size: number, mime: string) => {
   const to = `originals/${workspaceId}/${ulid()}`
+
   const fixed = new FixedLengthStream(size)
+
   ;(await env.MEDIA.get(from))!.body.pipeThrough(stripVideoLocation()).pipeTo(fixed.writable).catch(() => {})
   await env.MEDIA.put(to, fixed.readable, { httpMetadata: { contentType: mime } })
   await env.MEDIA.delete(from)
+
   return to
 }
 
@@ -230,30 +266,41 @@ const stripStoredVideo = async (from: string, workspaceId: string, size: number,
 export const storeVideo = (workspaceId: string, request: Request) =>
   Effect.gen(function* () {
     const mime = (request.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase()
+
     if (!VIDEO_MIME_TYPES.has(mime)) return yield* problem("Invalid", "Use an MP4 or QuickTime video.")
     const bytes = wholeNumber(request.headers.get("content-length"), Number.MAX_SAFE_INTEGER)
+
     if (bytes === null || !request.body) return yield* problem("Invalid", "Send the video with a Content-Length header.")
+
     if (bytes > VIDEO_TARGET.maxBytes) return yield* problem("TooLarge", `Videos must be ${VIDEO_TARGET.maxBytes / 1_000_000} MB or smaller.`)
     const width = wholeNumber(request.headers.get("x-media-width"), MAX_SIDE)
     const height = wholeNumber(request.headers.get("x-media-height"), MAX_SIDE)
     const durationMs = wholeNumber(request.headers.get("x-media-duration-ms"), MAX_DURATION_MS)
+
     if (width === null || height === null || durationMs === null) {
       return yield* problem("Invalid", "Send x-media-width, x-media-height and x-media-duration-ms with a video.")
     }
+
     const uploaded = `originals/${workspaceId}/${ulid()}`
     yield* Effect.promise(() => env.MEDIA.put(uploaded, request.body, { httpMetadata: { contentType: mime } }))
     const box = yield* Effect.promise(() => env.MEDIA.get(uploaded, { range: { offset: 4, length: 4 } }).then((o) => o?.text() ?? ""))
+
     if (!CONTAINER_START[mime]!.has(box)) {
       yield* Effect.promise(() => env.MEDIA.delete(uploaded))
+
       return yield* problem("Invalid", "The file is not an MP4 or QuickTime video.")
     }
+
     const key = (yield* Effect.promise(() => storedVideoHasLocation(uploaded, bytes)))
       ? yield* Effect.promise(() => stripStoredVideo(uploaded, workspaceId, bytes, mime))
       : uploaded
+
     const row: AssetRow = { id: ulid(), workspace_id: workspaceId, kind: "video", r2_key: key, mime, bytes, width, height, duration_ms: durationMs, description: null }
     yield* insert(row, null)
+
     return row
   })
+
 export const findAssets = (workspaceId: string, ids: ReadonlyArray<string>) =>
   Effect.promise(() =>
     env.DB.prepare("SELECT * FROM media_asset WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))")
@@ -264,12 +311,15 @@ export const findAssets = (workspaceId: string, ids: ReadonlyArray<string>) =>
 export const snapshotMedia = (assets: ReadonlyMap<string, AssetRow>, media: ReadonlyArray<MediaRef>) => {
   const images: Array<SnapshotImage> = []
   let video: SnapshotVideo | undefined
+
   for (const ref of media) {
     const a = assets.get(ref.assetId)!
     const base = { key: a.r2_key, mime: a.mime, alt: ref.alt ?? "", width: a.width, height: a.height }
+
     if (a.kind === "video") video = { ...base, bytes: a.bytes, durationMs: a.duration_ms ?? 0 }
     else images.push(base)
   }
+
   return { images, ...(video ? { video } : {}) }
 }
 
@@ -277,6 +327,7 @@ export const hasObject = (key: string) => Effect.promise(async () => (await env.
 
 /** Assets this old with nothing naming them are orphans. A week covers a draft's scratch media between two sittings. */
 export const ORPHAN_AGE_MS = 7 * 24 * 60 * 60 * 1000
+
 /** Assets one sweep removes: one D1 statement and one R2 delete call, whatever the backlog. The next week takes the rest. */
 export const SWEEP_LIMIT = 100
 
@@ -302,14 +353,18 @@ export const sweepOrphanMedia = (now: number) =>
         now - ORPHAN_AGE_MS, SWEEP_LIMIT,
       ).all<{ r2_key: string }>(),
     )
+
     if (results.length > 0) yield* Effect.promise(() => env.MEDIA.delete(results.map((r) => r.r2_key)))
     console.log(`orphan media sweep removed ${results.length} assets`)
+
     return results.length
   })
 
 const fetchObject = async (key: string, range?: R2Range) => {
   const object = await env.MEDIA.get(key, range ? { range } : {})
+
   if (!object) throw new Error(`Missing media object ${key}`)
+
   return object
 }
 

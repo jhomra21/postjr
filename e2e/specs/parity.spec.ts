@@ -44,8 +44,10 @@ interface Surface {
 
 const rest = async (baseURL: string, key: string): Promise<Surface> => {
   const client = await Effect.runPromise(makeClient({ baseUrl: baseURL, apiKey: key }))
+
   const run = <A, E>(effect: Effect.Effect<A, E>) =>
     Effect.runPromise(Effect.matchEffect(effect, { onSuccess: (value) => Effect.succeed(value as any), onFailure: (e) => Effect.map(toProblem(e), (p) => ({ error: p.kind === "api" ? p.tag : p.kind })) }))
+
   return {
     createPost: (payload) => run(client.posts.create({ payload })),
     schedule: (id, channelIds, at) => run(client.posts.schedule({ params: { id }, payload: { channelIds: channelIds as [string, ...Array<string>], at } })),
@@ -62,16 +64,20 @@ const rest = async (baseURL: string, key: string): Promise<Surface> => {
 const mcp = async (baseURL: string, key: string): Promise<Surface> => {
   const client = new McpClient({ name: "parity", version: "1" })
   await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${key}` } } }))
+
   const call = async (name: string, args: Record<string, unknown>) => {
     // A refused key fails the HTTP request itself (the client throws an error with status 401); anything else must surface.
     const result = await client.callTool({ name, arguments: args }).catch((error: unknown) => {
       if ((error as { status?: number }).status === 401) return { isError: true, content: [{ text: JSON.stringify({ _tag: "Unauthorized" }) }] }
       throw error
     })
+
     const text = (result as { content: Array<{ text: string }> }).content[0]!.text
     const value = JSON.parse(text) as { _tag?: string }
+
     return (result as { isError?: boolean }).isError ? { error: value._tag ?? "unexpected" } : value
   }
+
   return {
     createPost: (input) => call("create_post", input),
     schedule: (postId, channelIds, at) => call("schedule_post", { postId, channelIds, at }),
@@ -94,29 +100,37 @@ const runCli = (args: ReadonlyArray<string>, env: Record<string, string>, input?
     const child = execFile("bun", [CLI, ...args], { env: { ...process.env, ...env } }, (error, stdout, stderr) =>
       resolve({ code: error ? ((error as { code?: number }).code ?? 1) : 0, stdout, stderr }),
     )
+
     child.stdin?.end(input ?? "")
   })
 
 const cli = async (baseURL: string, key: string, configDir: string): Promise<Surface> => {
   mkdirSync(configDir, { recursive: true })
   const env = { JPOST_URL: baseURL, JPOST_API_KEY: key, JPOST_CONFIG: `${configDir}/absent.json` }
+
   const run = async (...args: Array<string>) => {
     const { code, stdout, stderr } = await runCli(args, env)
+
     if (code === 0) return JSON.parse(stdout)
     expect(code).toBe(1)
     expect(stdout).toBe("")
     const problem = JSON.parse(stderr) as { kind: string; tag?: string }
+
     return { error: problem.kind === "api" ? problem.tag : problem.kind }
   }
+
   /** `posts create` takes text and media; the whole input, canvas included, goes through `create-many` as a JSON file, one post at a time. */
   const createOne = async (input: unknown) => {
     const file = `${configDir}/post-${unique("input")}.json`
     writeFileSync(file, JSON.stringify([input]))
     const result = await run("posts", "create-many", file)
+
     if (result.error) return result
     const [first] = result.results as Array<{ post?: unknown; error?: { code: string } }>
+
     return first!.post ?? { error: first!.error!.code }
   }
+
   return {
     createPost: createOne,
     schedule: (postId, channelIds, at) => run("posts", "schedule", postId, ...channelIds.flatMap((c) => ["--channel", c]), "--at", at),
@@ -164,6 +178,7 @@ const flow = async (request: APIRequestContext, surface: Surface, keyId: string,
   seen.push({ deleted: (await surface.deletePosts([post.id])).results.map((r: { status: string }) => r.status) })
   expect((await request.delete(`/v1/api-keys/${keyId}`)).ok()).toBe(true)
   seen.push({ revoked: await surface.listChannels() })
+
   return seen
 }
 
@@ -171,16 +186,20 @@ test("the same flow through REST, MCP and the CLI gives the same results", async
   test.setTimeout(120_000)
   const transcripts: Record<string, Array<unknown>> = {}
   const surfaces = [["rest", rest], ["mcp", mcp], ["cli", (url: string, key: string) => cli(url, key, test.info().outputDir)]] as const
+
   for (const [label, open] of surfaces) {
     const key = (await (await request.post("/v1/api-keys", { data: { name: unique(`parity ${label}`) } })).json()) as { id: string; key: string }
     const surface = await open(baseURL, key.key)
+
     try {
       transcripts[label] = await flow(request, surface, key.id, label)
     } finally {
       await surface.close().catch(() => {})
     }
+
     await test.info().attach(`parity-${label}.json`, { body: JSON.stringify(transcripts[label], null, 2), contentType: "application/json" })
   }
+
   expect(transcripts.mcp).toEqual(transcripts.rest)
   expect(transcripts.cli).toEqual(transcripts.rest)
   expect(transcripts.rest).toEqual([
@@ -251,11 +270,13 @@ test("every endpoint has a decision about each surface, and the MCP tools call e
   const key = (await (await request.post("/v1/api-keys", { data: { name: unique("parity tools") } })).json()) as { id: string; key: string }
   const client = new McpClient({ name: "parity", version: "1" })
   await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${key.key}` } } }))
+
   try {
     const { tools } = await client.listTools()
     const called = tools.map((t) => (t._meta as Record<string, string> | undefined)?.["j-post/endpoint"])
     expect(called.every((e) => typeof e === "string")).toBe(true)
     expect([...new Set(called as Array<string>)].sort(byName)).toEqual(Object.entries(SURFACES).filter(([, s]) => s.includes("mcp")).map(([e]) => e).sort(byName))
+
     // Each tool's description is its endpoint's, from the contract.
     for (const t of tools) expect(t.description?.length ?? 0).toBeGreaterThan(20)
   } finally {
@@ -277,11 +298,13 @@ test("j-post login keeps only a key the server accepts, in a file only its owner
   writeFileSync(config, "{}\n")
   chmodSync(config, 0o644)
   const key = (await (await request.post("/v1/api-keys", { data: { name: unique("cli login") } })).json()) as { id: string; key: string }
+
   try {
     const login = await runCli(["login", "--url", baseURL], env, `${key.key}\n`)
     expect(login.code, login.stderr).toBe(0)
     expect(JSON.parse(login.stdout)).toMatchObject({ workspaceId: expect.any(String) })
     expect(JSON.parse(readFileSync(config, "utf8"))).toEqual({ url: baseURL, apiKey: key.key })
+
     // Windows has no POSIX mode bits (Node reports 0o666); there the file is guarded by the per-user %APPDATA% ACL.
     if (process.platform !== "win32") expect(statSync(config).mode & 0o777).toBe(0o600)
     // Later commands read the file alone.
@@ -302,11 +325,14 @@ test("the CLI moves files unchanged, and posts update keeps the media, canvas, v
   mkdirSync(dir, { recursive: true })
   const key = (await (await request.post("/v1/api-keys", { data: { name: unique("cli files") } })).json()) as { id: string; key: string }
   const env = { JPOST_URL: baseURL, JPOST_API_KEY: key.key, JPOST_CONFIG: `${dir}/absent.json` }
+
   const ok = async (...args: Array<string>) => {
     const { code, stdout, stderr } = await runCli(args, env)
     expect(code, stderr).toBe(0)
+
     return JSON.parse(stdout)
   }
+
   try {
     const fixture = fileURLToPath(new URL("../fixtures/square.jpg", import.meta.url))
     const media = (await ok("media", "upload", fixture)) as { id: string }

@@ -12,6 +12,7 @@ const NAMED = new Set(["bluesky", "mastodon", "x", "fake"])
 /** The account's picture, or its network mark when there is none or it does not load. */
 const Avatar = (props: { readonly channel: Channel }) => {
   const [broken, setBroken] = createSignal(false)
+
   return (
     <Show when={!broken() && props.channel.avatarUrl} fallback={<AccountMark network={props.channel.network} size={32} />}>
       {(url) => <img src={url()} alt="" class="size-8 shrink-0 rounded-full object-cover" onError={() => setBroken(true)} />}
@@ -43,20 +44,25 @@ export const Preview = (props: {
   const issues = () => issuesOf(props.channel, props.draft)
   /** What the network takes: a video-only network shows no images. */
   const media = () => props.draft.media.filter((m) => m.kind === "video" || rules().maxImages > 0)
+
   /** Some networks store the handle with its @ already; Mastodon adds the server. */
   const handle = () => {
     const at = props.channel.handle.startsWith("@") ? props.channel.handle : `@${props.channel.handle}`
+
     return props.channel.network === "mastodon" && props.channel.instanceDomain ? `${at}@${props.channel.instanceDomain}` : at
   }
+
   const network = () => props.channel.network
   const [open, setOpen] = createSignal(false)
   const folded = () => props.collapsible === true && !open()
   const named = () => NAMED.has(network()) && !props.collapsible
+
   const counter = (
     <span class={`tabular-nums ${left() < 0 ? "font-semibold text-destructive" : ""}`} data-testid="preview-counter" data-network={network()}>
       {left() < 0 ? `${-left()} over` : `${left()} left`}
     </span>
   )
+
   const identity = (
     <>
       <Avatar channel={props.channel} />
@@ -68,6 +74,7 @@ export const Preview = (props: {
       </div>
     </>
   )
+
   const body = (
     <textarea
       class="block w-full resize-none bg-transparent px-3 py-2 text-sm leading-snug outline-none [field-sizing:content] placeholder:text-faint"
@@ -78,6 +85,7 @@ export const Preview = (props: {
       onKeyDown={props.onKeyDown}
     />
   )
+
   return (
     <article
       class={`flex shrink-0 flex-col rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring ${props.collapsible ? "w-full" : "w-64 max-h-full overflow-y-auto"}`}

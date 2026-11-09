@@ -23,6 +23,7 @@ const state = resolve(here, "../.state-profile")
 const persist = join(state, "persist")
 const snapshot = join(state, "persist-prepared")
 const wrangler = join(state, "tools/node_modules/.bin", process.platform === "win32" ? "wrangler.exe" : "wrangler")
+
 /**
  * PROFILE_SPLIT=1 runs WorkspaceEvents in a Worker of its own (events/), so the
  * Durable Object gets its own isolate as in production and the main Worker's
@@ -41,6 +42,7 @@ interface Plan {
   readonly A: Array<unknown>
   readonly C: Array<unknown>
 }
+
 const planFile = join(state, "plan.json")
 
 // ------------------------------------------------------------------ processes
@@ -53,13 +55,16 @@ const planFile = join(state, "plan.json")
 const writeDevVars = () => {
   mkdirSync(state, { recursive: true })
   const keyFile = join(state, ".master-key")
+
   if (!existsSync(keyFile)) writeFileSync(keyFile, randomBytes(32).toString("base64"))
   const vars = `J_POST_MASTER_KEY=${readFileSync(keyFile, "utf8").trim()}\n`
+
   for (const dir of [here, join(here, "startup"), join(here, "events")]) writeFileSync(join(dir, ".dev.vars"), vars)
 }
 
 const spawnLogged = (name: string, cmd: Array<string>, env: Record<string, string>, cwd = here) => {
   const log = Bun.file(join(state, `${name}.log`))
+
   return Bun.spawn({ cmd, cwd, env: { ...process.env, ...env, WRANGLER_SEND_METRICS: "false" }, stdout: log, stderr: log })
 }
 
@@ -67,9 +72,12 @@ const spawnLogged = (name: string, cmd: Array<string>, env: Record<string, strin
 const until = async <T>(what: string, probe: () => Promise<T | undefined | false> | T | undefined | false, timeoutMs = 60_000) => {
   const end = Date.now() + timeoutMs
   let last: unknown
+
   for (;;) {
     const value = await Promise.resolve(probe()).catch((e) => ((last = e), undefined))
+
     if (value) return value
+
     if (Date.now() > end) throw new Error(`Timed out waiting for ${what}`, { cause: last })
     await sleep(100)
   }
@@ -78,17 +86,21 @@ const until = async <T>(what: string, probe: () => Promise<T | undefined | false
 const startFake = async () => {
   const fake = spawnLogged("fake", ["bun", join(here, "../fake-provider.ts")], { FAKE_PROVIDER_PORT: "4411", RECEIPTS_FILE: join(state, "receipts.jsonl") })
   await until("fake network", async () => (await fetch(`${FAKE}/health`)).ok)
+
   return fake
 }
 
 const startWorker = async () => {
   writeDevVars()
+
   const proc = spawnLogged("wrangler", [
     wrangler, "dev", "-c", "producer/wrangler.jsonc", "-c", split ? "wrangler.split.jsonc" : "wrangler.jsonc", ...(split ? ["-c", "events/wrangler.jsonc"] : []),
     "--port", "8890", "--ip", "127.0.0.1", "--inspector-port", "9339", "--persist-to", persist,
   ], {})
+
   // The front door answers /__ping itself, so waiting does not invoke the main Worker.
   await until("wrangler", async () => (await fetch(`${ORIGIN}/__ping`)).ok)
+
   return proc
 }
 
@@ -97,21 +109,27 @@ const workerdPorts = () => {
   if (process.platform !== "win32") {
     // lsof exits 1 when nothing listens yet.
     const out = (() => { try { return execFileSync("lsof", ["-nP", "-a", "-c", "workerd", "-iTCP", "-sTCP:LISTEN", "-Fn"], { encoding: "utf8" }) } catch { return "" } })()
+
     return [...new Set(out.split("\n").filter((l) => l.startsWith("n")).map((l) => l.slice(l.lastIndexOf(":") + 1)))]
   }
+
   const script = `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'workerd.exe' -and $_.ExecutablePath -like '*.state-profile*' } | ForEach-Object { Get-NetTCPConnection -State Listen -OwningProcess $_.ProcessId -ErrorAction SilentlyContinue } | ForEach-Object { $_.LocalPort }`
+
   return execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).split(/\s+/).filter(Boolean)
 }
 
 const inspectorTarget = async () => {
   return until("workerd inspector", async () => {
     const ports = workerdPorts()
+
     for (const port of ports) {
       // Most listening ports are sockets of the Workers themselves, not the inspector.
       const targets = await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(2000) })
         .then((r) => r.json() as Promise<Array<{ id: string; webSocketDebuggerUrl: string }>>)
         .catch(() => [])
+
       const main = targets.find((t) => t.id === "core:user:j-post-profile")
+
       if (main) return main.webSocketDebuggerUrl
     }
   })
@@ -135,9 +153,11 @@ const open = async (url: string) => {
       ws.onerror = () => fail(new Error("inspector connection failed"))
     })
     await sleep(300)
+
     if (!closed) return ws
     await sleep(1000)
   }
+
   throw new Error("The inspector kept closing the connection")
 }
 
@@ -149,6 +169,7 @@ const connect = async (url: string): Promise<Cdp> => {
     const message = JSON.parse(String(event.data))
     pending.get(message.id)?.(message)
   }
+
   return {
     send: (method, params = {}) =>
       new Promise((ok, fail) => {
@@ -165,14 +186,18 @@ const connect = async (url: string): Promise<Cdp> => {
 const api = async (path: string, init: RequestInit & { cookie?: string } = {}) => {
   const { cookie, ...rest } = init
   const response = await fetch(`${ORIGIN}${path}`, { ...rest, headers: { origin: ORIGIN, ...(cookie ? { cookie } : {}), ...(rest.headers as object) } })
+
   if (!response.ok) throw new Error(`${path} ${response.status} ${await response.text()}`)
+
   return response
 }
 
 const d1File = () => {
   const dir = join(persist, "v3/d1/miniflare-D1DatabaseObject")
   const file = readdirSync(dir).find((f) => f.endsWith(".sqlite") && f !== "metadata.sqlite")
+
   if (!file) throw new Error("No D1 file")
+
   return join(dir, file)
 }
 
@@ -182,6 +207,7 @@ const prep = async (n: number) => {
   execFileSync(wrangler, ["d1", "migrations", "apply", "DB", "--local", "--persist-to", persist, "-c", "wrangler.jsonc"], { cwd: here, stdio: "ignore", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } })
   const fake = await startFake()
   const worker = await startWorker()
+
   try {
     const password = await derivePasswordKey(ACCOUNT.password, ACCOUNT.email, ORIGIN)
     const signUp = await api("/api/auth/sign-up/email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...ACCOUNT, password }) })
@@ -189,8 +215,10 @@ const prep = async (n: number) => {
     const channel = (await (await api("/v1/channels/fake", { method: "POST", cookie, headers: { "content-type": "application/json" }, body: JSON.stringify({ handle: "profile" }) })).json()) as { id: string }
     const png = readFileSync(join(here, "../fixtures/landscape.png"))
     const media = (await (await api("/v1/media", { method: "POST", cookie, headers: { "content-type": "image/png" }, body: png })).json()) as { id: string }
+
     const messages = async (kind: "A" | "C") => {
       const out: Array<unknown> = []
+
       for (let i = 0; i < n; i++) {
         const body = JSON.stringify({ body: `Profile post ${kind} ${i}`, media: kind === "C" ? [{ assetId: media.id, alt: "A landscape test image" }] : [] })
         const post = (await (await api("/v1/posts", { method: "POST", cookie, headers: { "content-type": "application/json" }, body })).json()) as { id: string }
@@ -198,8 +226,10 @@ const prep = async (n: number) => {
         const scheduled = (await (await api(`/v1/posts/${post.id}/schedule`, { method: "POST", cookie, headers: { "content-type": "application/json" }, body: JSON.stringify({ channelIds: [channel.id], dueAt }) })).json()) as { publications: Array<{ id: string }> }
         out.push({ kind: "publish", channelId: channel.id, publicationId: scheduled.publications[0]!.id, claimToken: `profile-${kind}-${i}` })
       }
+
       return out
     }
+
     const apiKey = ((await (await api("/v1/api-keys", { method: "POST", cookie, headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "profile" }) })).json()) as { key: string }).key
     const plan: Plan = { cookie, apiKey, A: await messages("A"), C: await messages("C") }
     writeFileSync(planFile, JSON.stringify(plan))
@@ -207,10 +237,12 @@ const prep = async (n: number) => {
     killProcessTree(worker.pid)
     killProcessTree(fake.pid)
   }
+
   // Claim what the cron would claim, so a queue message is the first thing the main Worker sees.
   const db = new Database(d1File())
   const claim = db.prepare("UPDATE publication SET state = 'claimed', claim_token = ?2, lease_until = ?3 WHERE id = ?1 AND state = 'scheduled'")
   const plan = JSON.parse(readFileSync(planFile, "utf8")) as Plan
+
   for (const m of [...plan.A, ...plan.C] as Array<{ publicationId: string; claimToken: string }>) claim.run(m.publicationId, m.claimToken, Date.now() + 6 * 60 * 60_000)
   db.close()
   rmSync(snapshot, { recursive: true, force: true })
@@ -223,10 +255,12 @@ const prep = async (n: number) => {
 const mainBundle = () => {
   const root = join(here, ".wrangler/tmp")
   const files = readdirSync(root, { recursive: true, withFileTypes: false }).map(String).filter((f) => /dev-[^\\/]+[\\/]index\.js$/.test(f)).map((f) => join(root, f))
+
   return files.sort((a, b) => statSync(b).size - statSync(a).size)[0]!
 }
 
 type Scenario = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H"
+
 /** Scenarios that are requests, not queue messages: B lists posts, D creates one over REST, E creates one over MCP, F does too after an initialize, G lists the MCP tools, H lists publications over MCP. */
 const REQUESTS = new Set(["B", "D", "E", "F", "G", "H"])
 
@@ -237,7 +271,9 @@ const mcp = async (apiKey: string, method: string, params: Record<string, unknow
     headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   })
+
   const text = await response.text()
+
   if (!text.includes('"result"') || text.includes('"isError":true')) throw new Error(`MCP ${method} failed: ${text}`)
 }
 
@@ -252,21 +288,29 @@ const run = async (label: string, scenario: Scenario, cold: number, warm: number
   const queue = REQUESTS.has(scenario) ? [] : (plan[scenario as "A" | "C"] as Array<{ publicationId: string }>)
   const fake = await startFake()
   let used = 0
+
   try {
     for (let c = 0; c < cold; c++) {
       const worker = await startWorker()
+
       try {
         const cdp = await connect(await inspectorTarget())
         await cdp.send("Profiler.enable")
         await cdp.send("Profiler.setSamplingInterval", { interval: 100 })
+
         if (c === 0) copyFileSync(mainBundle(), join(out, "bundle.js"))
+
         // Production's order after a deploy: the client initializes, then calls; only the call is profiled.
         if (scenario === "F") await mcp(plan.apiKey, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "profile", version: "1" } })
+
         for (let k = 0; k <= warm; k++) {
           const message = queue[used] as ({ publicationId: string } & object) | undefined
+
           if (!REQUESTS.has(scenario) && !message) throw new Error("Out of prepared messages; run prep with a larger n")
+
           if (!REQUESTS.has(scenario)) used++
           await cdp.send("Profiler.start")
+
           if (scenario === "B") {
             await api("/v1/posts?limit=20", { cookie: plan.cookie })
           } else if (scenario === "D") {
@@ -282,10 +326,12 @@ const run = async (label: string, scenario: Scenario, cold: number, warm: number
             const db = new Database(d1File(), { readonly: true })
             await until("publication", () => db.query<{ state: string }, [string]>("SELECT state FROM publication WHERE id = ?1").get(message!.publicationId)?.state === "published", 30_000).finally(() => db.close())
           }
+
           await sleep(400) // acks and the live-update announcement finish after the row changes
           const { profile } = await cdp.send("Profiler.stop")
           writeFileSync(join(out, `${scenario}-${k === 0 ? "cold" : "warm"}-r${c}-${k}.cpuprofile`), JSON.stringify(profile))
         }
+
         cdp.close()
       } finally {
         killProcessTree(worker.pid)
@@ -303,19 +349,24 @@ const run = async (label: string, scenario: Scenario, cold: number, warm: number
 const startup = async (n: number) => {
   const times: Array<number> = []
   writeDevVars()
+
   for (let i = 0; i < n; i++) {
     const worker = spawnLogged("wrangler", [wrangler, "dev", "-c", "startup/wrangler.jsonc", "--port", "8890", "--ip", "127.0.0.1", "--persist-to", join(state, "persist-startup")], {})
+
     try {
       const body = await until("harness", async () => {
         const response = await fetch(ORIGIN)
+
         return response.ok && ((await response.json()) as { evaluationMs: number })
       })
+
       times.push(body.evaluationMs)
     } finally {
       killProcessTree(worker.pid)
       await sleep(1500)
     }
   }
+
   console.log(`startup ms: ${times.map((t) => t.toFixed(0)).join(", ")}; median ${median(times).toFixed(0)}`)
 }
 
@@ -330,23 +381,32 @@ const regions = (bundle: string) => {
   const found: Array<[number, string]> = []
   readFileSync(bundle, "utf8").split("\n").forEach((line, i) => {
     const m = line.match(/^\/\/ (\S.*\.(?:[cm]?[jt]sx?|json))$/)
+
     if (m) found.push([i, m[1]!])
   })
+
   return (line: number) => {
     let lo = 0, hi = found.length - 1, best = ""
+
     while (lo <= hi) {
       const mid = (lo + hi) >> 1
+
       if (found[mid]![0] <= line) { best = found[mid]![1]; lo = mid + 1 } else hi = mid - 1
     }
+
     return best
   }
 }
 
 const sourceGroup = (file: string) => {
   if (/(^|\/)(apps|packages)\/(?!.*node_modules)/.test(file) || /^\.\.\/\.\.\/(apps|packages)\//.test(file)) return "our code"
+
   if (/effect\/dist\/(Schema|internal\/schema)/.test(file)) return "schema"
+
   if (/\/effect\/|@effect\//.test(file)) return "effect internals"
+
   if (/better-auth|better-call|@better-fetch|kysely|@noble|jose|nanostores|rou3/.test(file)) return "better-auth"
+
   return "other"
 }
 
@@ -361,11 +421,13 @@ const analyse = (profile: { nodes: Array<Node>; samples: Array<number>; timeDelt
   let total = 0
   profile.samples.forEach((id, i) => {
     const cf = nodes.get(id)!.callFrame
+
     if (cf.functionName === "(idle)" || cf.functionName === "(root)") return
     // The sampler stops while the isolate waits, so the sample after a wait carries the whole wait.
     // A sample counts for at most one tick: the sampler fires about every 0.55 ms on Windows.
     const ms = Math.min(profile.timeDeltas[i] ?? 0, TICK_US) / 1000
     let file = "", group: string
+
     if (cf.url === "" || cf.functionName === "(program)" || cf.functionName === "(garbage collector)") group = cf.functionName === "(program)" || cf.functionName === "(garbage collector)" ? "runtime (program, gc)" : "Web APIs and native"
     else if (/^(cloudflare-internal|cloudflare|workerd):/.test(cf.url)) group = "Web APIs and native"
     else if (cf.url.endsWith("index.js")) { file = whereIs(cf.lineNumber); group = sourceGroup(file) }
@@ -376,10 +438,16 @@ const analyse = (profile: { nodes: Array<Node>; samples: Array<number>; timeDelt
     byGroup.set(group, (byGroup.get(group) ?? 0) + ms)
     total += ms
   })
+
   return { total, byFn, byGroup }
 }
 
-const median = (xs: Array<number>) => { const s = [...xs].sort((a, b) => a - b); return s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2 }
+const median = (xs: Array<number>) => {
+  const s = [...xs].sort((a, b) => a - b)
+
+  return s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2
+}
+
 const f = (x: number) => x.toFixed(2)
 
 const report = (label: string) => {
@@ -387,27 +455,36 @@ const report = (label: string) => {
   const whereIs = regions(join(dir, "bundle.js"))
   const files = readdirSync(dir).filter((x) => x.endsWith(".cpuprofile"))
   const lines: Array<string> = []
+
   for (const scenario of ["A", "B", "C", "D", "E", "F", "G", "H"]) for (const phase of ["cold", "warm"]) {
     const samples = files.filter((x) => x.startsWith(`${scenario}-${phase}-`)).map((x) => analyse(JSON.parse(readFileSync(join(dir, x), "utf8")), whereIs))
+
     if (samples.length === 0) continue
     const totals = samples.map((s) => s.total)
     lines.push(`### ${scenario} ${phase}: n=${samples.length}, median ${f(median(totals))} ms, range ${f(Math.min(...totals))}-${f(Math.max(...totals))} ms`, "")
+
     const mean = (pick: (s: Sample) => Map<string, number>) => {
       const sum = new Map<string, number>()
+
       for (const s of samples) for (const [k, v] of pick(s)) sum.set(k, (sum.get(k) ?? 0) + v / samples.length)
+
       return [...sum].sort((a, b) => b[1] - a[1])
     }
+
     lines.push("| Source | mean ms |", "| --- | ---: |", ...mean((s) => s.byGroup).map(([k, v]) => `| ${k} | ${f(v)} |`), "")
     lines.push("| Top self time | mean ms |", "| --- | ---: |", ...mean((s) => s.byFn).slice(0, 15).map(([k, v]) => `| \`${k}\` | ${f(v)} |`), "")
   }
+
   writeFileSync(join(dir, "report.md"), lines.join("\n"))
   console.log(lines.join("\n"))
 }
 
 const [command, ...args] = process.argv.slice(2)
+
 if (command === "prep") await prep(Number(args[0] ?? 24))
 else if (command === "run") await run(args[0]!, args[1] as Scenario, Number(args[2] ?? 5), Number(args[3] ?? 3))
 else if (command === "startup") await startup(Number(args[0] ?? 5))
 else if (command === "report") report(args[0]!)
 else console.log("Usage: profile.ts prep [n] | run <label> <A-H> [cold] [warm] | startup [n] | report <label>")
+
 process.exit(0)

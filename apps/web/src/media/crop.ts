@@ -32,10 +32,13 @@ const evenTowardSquare = (cut: number, other: number, source: number) =>
 /** The largest centered crop of the preset's ratio, or null when it would keep the whole frame. */
 export const cropFor = (width: number, height: number, preset: CropPreset): CropRect | null => {
   const ratio = CROP_PRESETS.find((p) => p.id === preset)?.ratio ?? null
+
   if (ratio === null) return null
   const w = width > height * ratio ? evenTowardSquare(height * ratio, height, width) : even(width)
   const h = height > width / ratio ? evenTowardSquare(width / ratio, width, height) : even(height)
+
   // Rounding to even sides trims at most one pixel; that is not a crop.
   if (w >= width - 1 && h >= height - 1) return null
+
   return { left: Math.floor((width - w) / 2), top: Math.floor((height - h) / 2), width: w, height: h }
 }

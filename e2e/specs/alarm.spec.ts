@@ -23,6 +23,7 @@ const publishedAt = (handle: string) => receiptsFor([handle]).filter((r) => r.pa
 const setup = async (request: APIRequestContext, prefix: string) => {
   const handle = unique(prefix)
   const channel = await connectFake(request, handle)
+
   return { handle, channel }
 }
 

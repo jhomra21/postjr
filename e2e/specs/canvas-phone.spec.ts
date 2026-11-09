@@ -24,6 +24,7 @@ const PNG = fixture("landscape.png")
 const upload = async (request: APIRequestContext, data: Buffer, mime: string) => {
   const response = await request.post("/v1/media", { data, headers: { "content-type": mime } })
   expect(response.ok(), await response.text()).toBe(true)
+
   return ((await response.json()) as { id: string }).id
 }
 
@@ -37,12 +38,14 @@ const phone = async (browser: Browser, baseURL: string | undefined) => {
     const viewport = Object.assign(new EventTarget(), { width: innerWidth, height: innerHeight, offsetTop: 0, offsetLeft: 0, scale: 1 })
     Object.defineProperty(window, "visualViewport", { value: viewport, configurable: true })
   })
+
   return { context, page: await context.newPage() }
 }
 
 /** The post with three canvas items saved right to left, so the strip has to reorder them. */
 const seeded = async (request: APIRequestContext) => {
   const [a, b, c] = [await upload(request, JPG, "image/jpeg"), await upload(request, TALL, "image/jpeg"), await upload(request, PNG, "image/png")] as [string, string, string]
+
   const created = await request.post("/v1/posts", {
     data: {
       body: "Seen from the phone",
@@ -53,7 +56,9 @@ const seeded = async (request: APIRequestContext) => {
       ],
     },
   })
+
   expect(created.ok(), await created.text()).toBe(true)
+
   return { id: ((await created.json()) as { id: string }).id, a, b, c }
 }
 
@@ -114,6 +119,7 @@ test("previews are folded cards; one opens to edit that account's own copy", asy
     await expect(card(id).getByTestId("preview-counter")).toHaveText("481 left")
     await expect(card(id).getByRole("textbox")).toHaveCount(0)
   }
+
   expect((await card(first.id).boundingBox())!.height).toBeLessThan(64)
   await expect(card(first.id)).toContainText(`@${a}`)
 
@@ -150,14 +156,18 @@ test("with the keyboard open the focused text box and the Publish button stay ab
   await text.tap()
   // Tall enough that the text box starts out behind it.
   const keyboard = 520
+
   /** Pixels between an element's bottom edge and the top of the keyboard; negative when it is behind it. */
   const fieldRoom = () => page.evaluate(() => {
     const viewport = window.visualViewport!
+
     return viewport.offsetTop + viewport.height - document.querySelector("textarea[aria-label='Text']")!.getBoundingClientRect().bottom
   })
+
   const publishRoom = () => page.evaluate(() => {
     const viewport = window.visualViewport!
     const button = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Publish")!
+
     return viewport.offsetTop + viewport.height - button.getBoundingClientRect().bottom
   })
 

@@ -10,6 +10,7 @@ import { readdirSync, readFileSync } from "node:fs"
 const dir = `${import.meta.dirname}/../apps/worker/migrations`
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()
 const db = new Database(":memory:")
+
 db.exec("PRAGMA foreign_keys = ON")
 
 /** Seeds rows into the tables that exist after each migration, so later ones run against real data. */
@@ -37,6 +38,7 @@ const seed: Record<string, string> = {
 for (const file of files) {
   // D1 applies each migration file atomically.
   db.transaction(() => db.exec(readFileSync(`${dir}/${file}`, "utf8")))()
+
   if (seed[file]) db.exec(seed[file])
   console.log(`applied ${file}`)
 }
@@ -46,8 +48,10 @@ const attempts = db.query("SELECT count(*) AS n FROM publish_attempt").get() as 
 const publications = db.query("SELECT count(*) AS n FROM publication").get() as { n: number }
 const images = db.query("SELECT count(*) AS n FROM media_asset WHERE kind = 'image' AND sha256 = 'abc'").get() as { n: number }
 const channels = db.query("SELECT group_concat(network, ',') AS networks FROM (SELECT network FROM channel ORDER BY id)").get() as { networks: string }
+
 if (violations.length > 0 || attempts.n !== 1 || publications.n !== 1 || images.n !== 1 || channels.networks !== "fake,tiktok") {
   console.error("migration check failed", { violations, attempts, publications, images, channels })
   process.exit(1)
 }
+
 console.log("migrations keep existing data intact")

@@ -20,11 +20,14 @@ export const withChannelLease = <A, E, R>(channelId: string, use: (token: string
     Effect.gen(function* () {
       const token = ulid()
       const now = Date.now()
+
       const changed = yield* run(
         "UPDATE channel SET lock_token = ?2, lock_until = ?3 WHERE id = ?1 AND (lock_until IS NULL OR lock_until < ?4)",
         channelId, token, now + leaseMs(), now,
       )
+
       if (changed === 0) return yield* new ChannelBusy({ channelId })
+
       return token
     }),
     use,

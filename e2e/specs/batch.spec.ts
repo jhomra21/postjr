@@ -23,6 +23,7 @@ interface BulkResult {
 const bulk = async (request: APIRequestContext, posts: ReadonlyArray<Record<string, unknown>>) => {
   const response = await request.post("/v1/posts/bulk", { data: { posts } })
   expect(response.ok(), await response.text()).toBe(true)
+
   return ((await response.json()) as { results: ReadonlyArray<BulkResult> }).results
 }
 
@@ -30,19 +31,23 @@ const bulk = async (request: APIRequestContext, posts: ReadonlyArray<Record<stri
 const publishedTo = async (request: APIRequestContext, body: string, channelIds: ReadonlyArray<string>) => {
   const post = await createPost(request, body)
   const { publications } = await schedule(request, post.id, [...channelIds])
+
   for (const p of publications) await untilState(request, p.id, ["published"])
+
   return { postId: post.id, publicationIds: publications.map((p) => p.id) }
 }
 
 test("a bulk create keeps the good items when one is bad, and a retry with the same ids adds nothing", async ({ request }) => {
   const handle = unique("bulk")
   const channel = await connectFake(request, handle)
+
   const items = [
     { id: clientId(), body: "A draft from a batch" },
     { id: clientId(), body: "Scheduled from a batch", schedule: { channelIds: [channel.id], dueAt: later() } },
     { id: clientId(), body: "Published now from a batch", schedule: { channelIds: [channel.id] } },
     { id: clientId(), body: "x".repeat(501), schedule: { channelIds: [channel.id] } },
   ]
+
   const first = await bulk(request, items)
   expect(first.map((r) => r.index)).toEqual([0, 1, 2, 3])
   expect(first.slice(0, 3).map((r) => r.post?.id)).toEqual(items.slice(0, 3).map((i) => i.id))
@@ -67,6 +72,7 @@ test("deleting from the networks removes every copy of a post and keeps the post
   const { results } = (await response.json()) as { results: ReadonlyArray<{ publicationId: string; status: string }> }
   expect(results.map((r) => r.publicationId).sort()).toEqual([...live.publicationIds].sort())
   expect(results.every((r) => r.status === "pending")).toBe(true)
+
   for (const id of live.publicationIds) await expect.poll(async () => (await publication(request, id)).deletion, { timeout: 20_000 }).toBe("deleted")
   expect(await fakePosts(request, a)).toHaveLength(0)
   expect(await fakePosts(request, b)).toHaveLength(0)
@@ -128,14 +134,18 @@ test("deleting posts with more network copies than one queue batch deletes them 
   const channelIds = (await Promise.all(handles.map((h) => connectFake(request, h)))).map((c) => c.id)
   const items = Array.from({ length: 51 }, (_, n) => ({ id: clientId(), body: `Copy ${n}`, schedule: { channelIds } }))
   const created = []
+
   for (let i = 0; i < items.length; i += 20) created.push(...(await bulk(request, items.slice(i, i + 20))))
   const copies = created.flatMap((r) => r.post!.publications.map((p) => p.id))
   expect(copies).toHaveLength(102)
+
   for (const id of copies) await untilState(request, id, ["published"], 120_000)
 
   const response = await request.post("/v1/posts/delete", { data: { postIds: items.map((i) => i.id), fromNetworks: true } })
   expect(response.ok(), await response.text()).toBe(true)
+
   for (const h of handles) await expect.poll(async () => (await fakePosts(request, h)).length, { timeout: 120_000 }).toBe(0)
+
   for (const { id } of items) await expect.poll(async () => (await request.get(`/v1/posts/${id}`)).status(), { timeout: 30_000 }).toBe(404)
 })
 
@@ -150,11 +160,13 @@ test("the web app selects several drafts or publications and acts on them togeth
   const draftList = page.getByRole("region", { name: "Drafts" })
   const bar = page.getByRole("toolbar", { name: "Selected drafts" })
   await draftList.getByRole("button", { name: "Select" }).click()
+
   for (const n of [1, 2]) await draftList.getByRole("checkbox", { name: `Select draft: Selected draft ${n} ${marker}` }).check()
   await expect(bar).toContainText("2 selected")
   await bar.getByRole("button", { name: "Delete selected" }).click()
   await bar.getByRole("button", { name: "Delete", exact: true }).click()
   await expect(draftList.getByText(marker)).toHaveCount(0)
+
   for (const d of drafts) expect((await request.get(`/v1/posts/${d.id}`)).status()).toBe(404)
 
   // Posting several drafts at once: same channels, published now.
@@ -163,6 +175,7 @@ test("the web app selects several drafts or publications and acts on them togeth
   await Promise.all([1, 2].map((n) => createPost(request, `Batch publish ${n} ${marker}`)))
   await page.reload()
   await draftList.getByRole("button", { name: "Select" }).click()
+
   for (const n of [1, 2]) await draftList.getByRole("checkbox", { name: `Select draft: Batch publish ${n} ${marker}` }).check()
   await bar.getByRole("button", { name: "Schedule selected" }).click()
   const sheet = page.getByRole("dialog", { name: "Schedule 2 drafts" })
@@ -171,15 +184,19 @@ test("the web app selects several drafts or publications and acts on them togeth
   await expect.poll(async () => (await fakePosts(request, target)).length, { timeout: 20_000 }).toBe(2)
 
   await page.goto("/history")
+
   for (const n of [1, 2]) await page.getByRole("checkbox", { name: new RegExp(`Select publication: Selected live ${n} ${marker}`) }).check()
   await page.getByRole("button", { name: "Delete selected from networks (2)" }).click()
   await page.getByRole("button", { name: "Delete", exact: true }).click()
+
   for (const n of [1, 2]) {
     const item = page.getByTestId("publication").filter({ hasText: `Selected live ${n} ${marker}` })
     await expect(item.getByText("Deleted from Test network")).toBeVisible({ timeout: 20_000 })
   }
+
   await page.screenshot({ path: test.info().outputPath("bulk-history.png"), fullPage: true })
   expect(await fakePosts(request, handle)).toHaveLength(0)
+
   for (const l of live) expect((await request.get(`/v1/posts/${l.postId}`)).ok()).toBe(true)
 
   // "Delete everywhere" from the editor: off the network, then out of J-Post.

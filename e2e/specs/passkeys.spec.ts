@@ -16,9 +16,11 @@ test("a passkey can be added, used to sign in, and deleted", async ({ browser, p
   const page = await context.newPage()
   const cdp = await context.newCDPSession(page)
   await cdp.send("WebAuthn.enable")
+
   const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: {
     protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
   } })
+
   try {
     await page.goto("/")
     await page.getByLabel("Email").fill(OWNER.email)
@@ -42,18 +44,22 @@ test("a passkey can be added, used to sign in, and deleted", async ({ browser, p
     const credential = list.find((key: { name: string }) => key.name === "E2E laptop")
     expect(credential).toBeTruthy()
     const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+
     try {
       expect((await anonymous.get("/api/auth/passkey/list-user-passkeys")).status()).toBe(401)
       expect((await anonymous.post("/api/auth/passkey/delete-passkey", { data: { id: credential.id }, headers: { origin: baseURL! } })).status()).toBe(401)
+
       const signup = await anonymous.post("/api/auth/sign-up/email", {
         data: await passwordAccount({ ...OWNER, email: `${unique("passkey-tenant")}@example.com` }, baseURL!), headers: { origin: baseURL! },
       })
+
       expect(signup.status()).toBe(200)
       expect(await (await anonymous.get("/api/auth/passkey/list-user-passkeys")).json()).toEqual([])
       expect((await anonymous.post("/api/auth/passkey/delete-passkey", { data: { id: credential.id }, headers: { origin: baseURL! } })).status()).toBe(401)
     } finally {
       await anonymous.dispose()
     }
+
     await openAccountMenu(page)
     await Promise.all([
       page.waitForURL(`${baseURL}/`, { waitUntil: "load" }),
@@ -93,9 +99,11 @@ test("adding a passkey on an older session asks to sign in again first", async (
   const page = await context.newPage()
   const cdp = await context.newCDPSession(page)
   await cdp.send("WebAuthn.enable")
+
   const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: {
     protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
   } })
+
   try {
     const signUp = await context.request.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email, password }, baseURL!), headers: { origin: baseURL! } })
     expect(signUp.status()).toBe(200)

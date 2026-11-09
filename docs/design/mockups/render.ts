@@ -17,6 +17,7 @@ const { chromium } = require("@playwright/test") as typeof import("@playwright/t
 
 const here = new URL("./", import.meta.url)
 const htmlDir = new URL("html/", here)
+
 await mkdir(htmlDir, { recursive: true })
 
 const screens: Record<string, string> = {
@@ -34,6 +35,7 @@ const screens: Record<string, string> = {
 const only = new Set(process.argv.slice(2))
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
+
 for (const [name, html] of Object.entries(screens)) {
   if (only.size && !only.has(name)) continue
   const file = new URL(`${name}.html`, htmlDir)
@@ -45,4 +47,5 @@ for (const [name, html] of Object.entries(screens)) {
   await page.screenshot({ path: new URL(`${name}.png`, here).pathname.slice(1), fullPage: false })
   console.log(name, "fonts:", [...new Set(loaded)].join(", ") || "none", "scroll:", overflow.x, overflow.y)
 }
+
 await browser.close()

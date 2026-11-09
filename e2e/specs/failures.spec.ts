@@ -12,6 +12,7 @@ const setup = async (request: Parameters<typeof connectFake>[0], label: string) 
   const handle = unique(label)
   const channel = await connectFake(request, handle)
   const post = await createPost(request, `${label} test post`)
+
   return { handle, channel, post }
 }
 
@@ -74,12 +75,14 @@ test("five provider errors fail the publication after five attempts", async ({ r
   const { publications } = await schedule(request, post.id, [channel.id], later())
   await fake(request, "error")
   let time = later()
+
   for (let attempt = 1; attempt <= 5; attempt++) {
     await tick(request, time)
     await expect.poll(async () => (await publication(request, publications[0]!.id)).attemptCount).toBe(attempt)
     const p = await untilState(request, publications[0]!.id, attempt < 5 ? ["scheduled"] : ["failed"])
     time = Math.max(time, p.dueAt) + 60_000
   }
+
   const p = await publication(request, publications[0]!.id)
   expect(p.errorCode).toBe("attempts_exhausted")
   expect(await fakePosts(request, handle)).toHaveLength(0)
@@ -137,31 +140,41 @@ test("editing a scheduled post replaces every due-time group with the new conten
   const otherDue = due + 60_000
   const first = await schedule(request, post.id, [channel.id], due)
   const second = await schedule(request, post.id, [otherChannel.id], otherDue)
+
   const image = await request.post("/v1/media", {
     data: readFileSync(new URL("../fixtures/landscape.png", import.meta.url)),
     headers: { "content-type": "image/png" },
   })
+
   expect(image.ok(), await image.text()).toBe(true)
   const media = await image.json() as { id: string }
+
   const edited = await request.patch(`/v1/posts/${post.id}`, {
     data: { body: "edited text", media: [{ assetId: media.id, alt: "" }], variants: [{ channelId: otherChannel.id, body: "edited variant" }] },
   })
+
   expect(edited.ok(), await edited.text()).toBe(true)
+
   const body = (await edited.json()) as {
     revision: number
     media: Array<{ assetId: string; alt: string }>
     publications: Array<{ id: string; channelId: string; state: string; dueAt: number }>
   }
+
   expect(body.revision).toBe(2)
   expect(body.media).toEqual([{ assetId: media.id, alt: "A fake description of the image." }])
   expect(body.publications.map((p) => [p.channelId, p.dueAt])).toEqual([[channel.id, due], [otherChannel.id, otherDue]])
+
   for (const original of [...first.publications, ...second.publications]) {
     expect((await publication(request, original.id)).state).toBe("cancelled")
   }
+
   await tick(request, otherDue)
+
   for (const replacement of body.publications) await untilState(request, replacement.id, ["published"])
   expect((await fakePosts(request, handle)).map((p) => p.text)).toEqual(["edited text"])
   expect((await fakePosts(request, otherHandle)).map((p) => p.text)).toEqual(["edited variant"])
+
   for (const h of [handle, otherHandle]) {
     expect((await fakePosts(request, h))[0]?.images[0]?.alt).toBe(body.media[0]!.alt)
     await attachReceipts(h)

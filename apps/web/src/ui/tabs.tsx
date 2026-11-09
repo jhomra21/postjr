@@ -7,6 +7,7 @@ const moveTab = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
   const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')]
   const at = tabs.indexOf(document.activeElement as HTMLElement)
   const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? -1 : null
+
   if (at < 0 || to === null) return
   e.preventDefault()
   const next = tabs.at(to % tabs.length)

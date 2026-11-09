@@ -12,16 +12,20 @@ const isField = (target: EventTarget | null) => target instanceof HTMLElement &&
 export const usePageKeys = (bindings: Readonly<Record<string, () => unknown>>) => {
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.repeat || event.defaultPrevented) return
+
     if (isField(event.target) || document.querySelector("dialog[open], [popover=auto]:popover-open")) return
     const run = bindings[event.key.length === 1 ? event.key.toLowerCase() : event.key]
+
     if (!run || run() === false) return
     event.preventDefault()
   }
+
   document.addEventListener("keydown", onKeyDown)
   onCleanup(() => document.removeEventListener("keydown", onKeyDown))
 }
 
 const rows = () => [...document.querySelectorAll<HTMLElement>("main [data-row]")]
+
 /** The row that holds focus, or has it on something inside. */
 const focusedRow = () => document.activeElement?.closest<HTMLElement>("[data-row]") ?? null
 
@@ -33,6 +37,7 @@ const doTo = (el: HTMLElement | null | undefined, act: (el: HTMLElement) => void
 
 const moveRow = (by: 1 | -1) => () => {
   const all = rows()
+
   if (all.length === 0) return false
   const at = all.indexOf(focusedRow()!)
   all[Math.min(Math.max(at + by, 0), all.length - 1)]!.focus()
@@ -51,6 +56,7 @@ export const rowKeys = {
   x: () => doTo(focusedRow()?.querySelector<HTMLElement>('input[type="checkbox"]'), (box) => box.click()),
   Enter: () => {
     const row = document.activeElement
+
     return row?.hasAttribute("data-row") ? doTo(row.querySelector<HTMLElement>('a[href^="/posts/"]'), (link) => link.click()) : false
   },
   "/": () => doTo(document.querySelector<HTMLElement>("[data-search]"), (field) => field.focus()),

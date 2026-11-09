@@ -10,7 +10,9 @@ const BASE = `http://localhost:${PORT}`
 /** A second instance this test can kill and restart, keeping its D1 state. */
 const start = async (keep: boolean) => {
   const before = keep ? startsLogged(".state-restart") : 0
+
   if (!keep) rmSync(`${import.meta.dirname}/../.state-restart`, { recursive: true, force: true })
+
   const child = spawn("bun", ["start-worker.ts", ".state-restart", String(PORT), ...(keep ? ["keep"] : [])], {
     cwd: `${import.meta.dirname}/..`,
     // Its own stage, so its local queue is not shared with the main e2e instance.
@@ -21,9 +23,12 @@ const start = async (keep: boolean) => {
     windowsHide: true,
     stdio: "ignore",
   })
+
   await stackReady(".state-restart", before + 1)
+
   return child
 }
+
 /** Simulates a crash: SIGKILL for the instance and everything it started. */
 const kill = (child: ChildProcess) => {
   if (child.pid) killProcessTree(child.pid)
@@ -33,6 +38,7 @@ test("an attempt cut off by a restart is reconciled, then published once", async
   test.setTimeout(120_000)
   let worker = await start(false)
   const api: APIRequestContext = await playwright.request.newContext({ baseURL: BASE, storageState: SIGNED_OUT })
+
   try {
     expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, BASE), headers: { origin: BASE } })).ok()).toBe(true)
     const handle = unique("restart")

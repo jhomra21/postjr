@@ -30,6 +30,7 @@ export const pan = (c: Camera, dx: number, dy: number): Camera => ({ ...c, x: c.
 export const zoomAt = (c: Camera, sx: number, sy: number, factor: number): Camera => {
   const z = Math.round(Math.min(ZOOM.max, Math.max(ZOOM.min, c.z * factor)) * 100) / 100
   const s = z / c.z
+
   return { z, x: sx - (sx - c.x) * s, y: sy - (sy - c.y) * s }
 }
 
@@ -37,12 +38,14 @@ export const zoomAt = (c: Camera, sx: number, sy: number, factor: number): Camer
 export const boundsOf = (items: ReadonlyArray<{ readonly x: number; readonly y: number; readonly w: number; readonly h: number }>): Rect | null => {
   if (items.length === 0) return null
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
+
   for (const i of items) {
     left = Math.min(left, i.x)
     top = Math.min(top, i.y)
     right = Math.max(right, i.x + i.w)
     bottom = Math.max(bottom, i.y + i.h)
   }
+
   return { x: left, y: top, width: right - left, height: bottom - top }
 }
 
@@ -57,6 +60,7 @@ export const fit = (viewport: { readonly width: number; readonly height: number 
   if (!bounds || bounds.width <= 0 || bounds.height <= 0) return { x: viewport.width / 2, y: viewport.height / 2, z: 1 }
   const z = Math.max(ZOOM.min, Math.min(1, (viewport.width - 2 * padding) / bounds.width, (viewport.height - 2 * padding) / bounds.height))
   const fits = bounds.width * z <= viewport.width - 2 * padding && bounds.height * z <= viewport.height - 2 * padding
+
   return {
     z,
     x: (fits ? (viewport.width - bounds.width * z) / 2 : padding) - bounds.x * z,

@@ -18,13 +18,17 @@ import { addAccounts, expect, test, type APIRequestContext, type Page } from "..
 import { attachReceipts, clientId, connectFake, fakePosts, later, OWNER, passwordAccount, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
 const postId = clientId
+
 const receipt = (name: string, value: unknown) =>
   test.info().attach(`${name}.json`, { body: JSON.stringify(value, null, 2), contentType: "application/json" })
+
 const save = async (request: APIRequestContext, data: unknown, id?: string): Promise<Post> => {
   const response = id ? await request.patch(`/v1/posts/${id}`, { data }) : await request.post("/v1/posts", { data })
   expect(response.status(), await response.text()).toBe(200)
+
   return response.json()
 }
+
 /** A written draft, autosaved, with its publish still to come. */
 const prepare = async (page: Page, handle: string) => {
   await page.goto("/compose")
@@ -32,6 +36,7 @@ const prepare = async (page: Page, handle: string) => {
   await addAccounts(page, handle)
   await expect(page.getByTestId("save-state")).toHaveText("Saved")
 }
+
 const visibility = (page: Page, state: string) => page.evaluate((state) => {
   Object.defineProperty(document, "visibilityState", { configurable: true, value: state })
   document.dispatchEvent(new Event("visibilitychange"))
@@ -47,9 +52,11 @@ test("composer publishes in one keepalive request without a schedule call", asyn
     Object.defineProperty(window, "fetch", { value: (input: RequestInfo | URL, init?: RequestInit) => {
       // The client calls fetch with the whole URL.
       const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname
+
       if ((init?.method === "POST" || init?.method === "PATCH") && path.startsWith("/v1/posts")) {
         (window as unknown as { __postRequests: unknown[] }).__postRequests.push({ method: init.method, path, keepalive: init?.keepalive ?? false })
       }
+
       return original(input, init)
     } })
   })
@@ -79,13 +86,16 @@ test("identical create retries, including overlapping requests, publish once per
   expect(c.publications.map((p) => p.id)).toEqual(a.publications.map((p) => p.id))
   expect(a.publications).toHaveLength(2)
   expect(c.variants).toEqual(data.variants)
+
   for (const pub of c.publications) await untilState(request, pub.id, ["published"])
   const publishedReplay = await save(request, data)
   expect(publishedReplay.publications.map((p) => p.id)).toEqual(c.publications.map((p) => p.id))
+
   for (const handle of handles) {
     expect(await fakePosts(request, handle)).toHaveLength(1)
     await attachReceipts(handle)
   }
+
   const rows = await (await request.get("/v1/posts?limit=200")).json() as Post[]
   expect(rows.filter((p) => p.id === data.id)).toHaveLength(1)
   const pubs = await (await request.get("/v1/publications?limit=500")).json() as Post["publications"]
@@ -103,6 +113,7 @@ test("a dropped committed response retries the identical request after becoming 
   await page.route("**/v1/posts/*", async (route) => {
     if (route.request().method() !== "PATCH") return route.continue()
     bodies.push(route.request().postData()!)
+
     if (bodies.length > 1) return route.continue()
     const response = await route.fetch()
     expect(response.status()).toBe(200)
@@ -132,6 +143,7 @@ test("invalid create and update schedules write nothing", async ({ request }) =>
   const handle = unique("atomic-invalid")
   const channel = await connectFake(request, handle)
   const checks = []
+
   for (const input of [
     { body: "Missing channel", schedule: { channelIds: ["missing"] } },
     { body: "x".repeat(501), schedule: { channelIds: [channel.id] } },
@@ -146,6 +158,7 @@ test("invalid create and update schedules write nothing", async ({ request }) =>
     expect(pubs.filter((p) => p.postId === id)).toEqual([])
     checks.push({ id, status: response.status(), error: await response.json() })
   }
+
   const original = await save(request, { body: "Preserve me", schedule: { channelIds: [channel.id], dueAt: later() } })
   const response = await request.patch(`/v1/posts/${original.id}`, { data: { body: "Invalid edit", expectedRevision: original.revision, schedule: { channelIds: ["missing"] } } })
   expect(response.status()).toBe(422)
@@ -159,14 +172,17 @@ test("edit and reschedule retries keep one current revision and cancel removed t
   const handles = [unique("atomic-edit"), unique("atomic-removed")]
   const channels = await Promise.all(handles.map((h) => connectFake(request, h)))
   const original = await save(request, { body: "Original", schedule: { channelIds: channels.map((c) => c.id), dueAt: later() } })
+
   const data = { body: "Edited", expectedRevision: original.revision, variants: [{ channelId: channels[0]!.id, body: "Edited variant" }],
     schedule: { channelIds: [channels[0]!.id], dueAt: later(180) } }
+
   const [a, b] = await Promise.all([save(request, data, original.id), save(request, data, original.id)])
   const c = await save(request, data, original.id)
   expect(a.revision).toBe(2)
   expect(b).toEqual(a)
   expect(c).toEqual(a)
   expect(c.publications).toHaveLength(1)
+
   for (const pub of original.publications) expect((await (await request.get(`/v1/publications/${pub.id}`)).json()).state).toBe("cancelled")
   const all = await (await request.get("/v1/publications?limit=500")).json() as Post["publications"]
   expect(all.filter((p) => p.postId === original.id)).toHaveLength(3)
@@ -220,10 +236,12 @@ test("composer publishes an existing draft with one revision-checked update", as
 test("create refuses another workspace's id without exposing its post", async ({ request, playwright, baseURL }) => {
   const original = await save(request, { id: postId(), body: "Private content" })
   const other = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+
   try {
     const signup = await other.post("/api/auth/sign-up/email", { data: await passwordAccount({
       email: `${unique("atomic-tenant")}@example.com`, password: OWNER.password, name: "Other workspace",
     }, baseURL!), headers: { origin: baseURL! } })
+
     expect(signup.status()).toBe(200)
     const response = await other.post("/v1/posts", { data: { id: original.id, body: original.body } })
     expect(response.status()).toBe(409)
@@ -246,6 +264,7 @@ for (const status of [422, 503]) {
     let calls = 0
     await page.route("**/v1/posts/*", (route) => {
       calls++
+
       return route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ message: "Server refused" }) })
     })
     await page.getByRole("button", { name: "Publish", exact: true }).click()
@@ -262,6 +281,7 @@ test("composer stops after three network retries", async ({ page, request }) => 
   const bodies: string[] = []
   await page.route("**/v1/posts/*", (route) => {
     bodies.push(route.request().postData()!)
+
     return route.abort("failed")
   })
   await page.getByRole("button", { name: "Publish", exact: true }).click()

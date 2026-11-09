@@ -45,9 +45,11 @@ const PATHS: Record<string, string> = {
   warn: `<path d="M8 2.5l6 11H2z"/><path d="M8 7v3M8 11.5v.5"/>`,
   key: `<circle cx="5.5" cy="8" r="2.5"/><path d="M8 8h6M12 8v2.5"/>`,
 }
+
 export const icon = (name: string, cls = "") => `<svg viewBox="0 0 16 16" aria-hidden="true" class="icon ${cls}">${PATHS[name] ?? ""}</svg>`
 
 export type Network = "bluesky" | "mastodon" | "tiktok" | "threads" | "x"
+
 export const NET_COLOR: Record<Network, string> = { bluesky: "#1185fe", mastodon: "#6364ff", tiktok: "#2a2a2a", threads: "#6b6b6b", x: "#8a8a8a" }
 export const NET_GLYPH: Record<Network, string> = { bluesky: "B", mastodon: "M", tiktok: "T", threads: "Th", x: "X" }
 export const NET_LABEL: Record<Network, string> = { bluesky: "Bluesky", mastodon: "Mastodon", tiktok: "TikTok", threads: "Threads", x: "X" }

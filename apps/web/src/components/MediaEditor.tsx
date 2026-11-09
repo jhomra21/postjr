@@ -24,10 +24,12 @@ export interface Prepared {
 
 export const pickMedia = async (file: File): Promise<Picked> => {
   if (file.type.startsWith("video/")) return { kind: "video", file, ...(await probeVideo(file)) }
+
   // Chrome and Firefox cannot decode HEIC, the iPhone's default photo format; a dropped HEIC file would only get the browser's decode error.
   if (!IMAGE_MIME_TYPES.has(file.type)) {
     throw new Error("Use a JPEG, PNG, WebP or GIF image. Export an iPhone HEIC photo as JPEG first, or set Settings, Camera, Formats to Most Compatible.")
   }
+
   return { kind: "image", file, ...(await probeImage(file)), caption: readImageCaption(new Uint8Array(await file.arrayBuffer()), file.type) }
 }
 
@@ -41,8 +43,10 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
   const url = createMemo(() => {
     const href = URL.createObjectURL(props.picked.file)
     onCleanup(() => URL.revokeObjectURL(href))
+
     return href
   })
+
   const video = () => (props.picked.kind === "video" ? props.picked : null)
   const seconds = () => (video()?.durationMs ?? 0) / 1000
   const editable = () => video()?.canDecode ?? true
@@ -53,6 +57,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
   const [end, setEnd] = createSignal(() => seconds())
   const crop = () => cropFor(props.picked.width, props.picked.height, preset())
   const trim = () => (start() > 0 || end() < seconds() ? { start: start(), end: end() } : undefined)
+
   // Negated so an empty field (NaN) fails too.
   const trimError = () =>
     video() && !(start() >= 0 && end() > start() && end() <= seconds())
@@ -75,26 +80,33 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
     setStatus(`Processing ${picked.kind}…`)
     let wasHidden = document.visibilityState === "hidden"
     let wakeLock: WakeLockSentinel | undefined
+
     const acquireWakeLock = async () => {
       if (document.visibilityState !== "visible" || !("wakeLock" in navigator)) return
+
       try {
         wakeLock = await navigator.wakeLock.request("screen")
       } catch {
         // Wake lock is optional and can be denied by the browser.
       }
     }
+
     const onVisibilityChange = () => {
       if (document.visibilityState === "hidden") wasHidden = true
       else void acquireWakeLock()
     }
+
     document.addEventListener("visibilitychange", onVisibilityChange)
     await acquireWakeLock()
+
     try {
       const checkpoint = newCheckpoint()
       // Consecutive failed attempts that finished no new video part.
       let stalled = 0
+
       for (;;) {
         const finishedBefore = checkpoint.finished
+
         try {
           const prepared: Prepared =
             picked.kind === "image"
@@ -106,18 +118,21 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
                   controller.signal,
                   checkpoint,
                 ).then(async ({ blob, ...video }) => ({ blob, video, caption: null, frame: picked.canDecode ? await videoFrame(picked.file) : null }))
+
           controller.signal.throwIfAborted()
           setStatus("Uploading…")
           await props.onUse(prepared)
           break
         } catch (e) {
           stalled = checkpoint.finished > finishedBefore ? 0 : stalled + 1
+
           if (controller.signal.aborted || !wasHidden || stalled >= 3) throw e
           setStatus(
             checkpoint.saved > 0
               ? `J-Post was in the background, so processing resumed at ${Math.round(checkpoint.saved * 100)}%.`
               : "J-Post was in the background, so processing started again.",
           )
+
           if (document.visibilityState === "hidden") {
             await new Promise<void>((resolve, reject) => {
               const visible = () => {
@@ -126,15 +141,18 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
                 controller.signal.removeEventListener("abort", abort)
                 resolve()
               }
+
               const abort = () => {
                 document.removeEventListener("visibilitychange", visible)
                 reject(controller.signal.reason)
               }
+
               document.addEventListener("visibilitychange", visible)
               controller.signal.addEventListener("abort", abort, { once: true })
               visible()
             })
           }
+
           controller.signal.throwIfAborted()
         }
       }

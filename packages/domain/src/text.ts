@@ -8,12 +8,15 @@ const URL_RE = /https?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]}]/g
 const TAG_RE = /(^|\s)#([\p{L}\p{N}_]*[\p{L}_][\p{L}\p{N}_]*)/gu
 const BSKY_MENTION_RE = /(^|\s|\()@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g
 const MASTO_MENTION_RE = /(^|\s)@([a-zA-Z0-9_]+)@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g
+
 /** Instagram usernames: up to 30 letters, digits, periods and underscores. The lead-in keeps email addresses out. */
 const IG_MENTION_RE = /(^|[^\w.@])@([A-Za-z0-9._]{1,30})/g
 
 export const graphemes = (text: string): number => {
   let n = 0
+
   for (const _ of segmenter.segment(text)) n++
+
   return n
 }
 
@@ -43,8 +46,10 @@ export const mastodonLength = (text: string, urlLength = 23): number =>
  * ones (such as .рф) after a scheme, which this counts as text.
  */
 const LATIN = String.raw`\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u1e00-\u1eff`
+
 /** Anything but ASCII punctuation, spaces, and the characters X refuses or treats as direction marks. */
 const DOMAIN_CHAR = String.raw`[^!'#%&()*+,\\\-./:;<=>?@\[\]^_{|}~$\s\ufffe\ufeff\uffff\u202a-\u202e\u061c\u200e\u200f\u2066-\u2069]`
+
 /** twitter-text checks what follows a listed top-level domain, but not what follows an xn-- one. */
 const TLD = String.raw`([a-z]{2,63}(?![a-z0-9@+-])|xn--[a-z0-9-]+)`
 const TLD_START_RE = new RegExp(`^${TLD}`, "i")
@@ -52,6 +57,7 @@ const PATH_CHAR = String.raw`[a-z0-9!*';:=+,.$/%#\[\]\-\u2013_~@|&${LATIN}\u0400
 const PATH_END = String.raw`[a-z0-9+\-=_#/${LATIN}\u0400-\u04ff]`
 const PARENS = String.raw`\((?:${PATH_CHAR}+|${PATH_CHAR}*\(${PATH_CHAR}+\)${PATH_CHAR}*)\)`
 const QUERY = String.raw`\?[a-z0-9!?*'@();:&=+$/%#\[\]\-_.,~|]*[a-z0-9\-_&=#/]`
+
 // Labels are capped at 63 characters, the DNS maximum: without the cap, text with no spaces (CJK prose)
 // and one dot makes every start position scan to that dot, quadratic in the text's length.
 const X_URL_RE = new RegExp(
@@ -60,11 +66,14 @@ const X_URL_RE = new RegExp(
     String.raw`(\/(?:${PATH_CHAR}*(?:${PARENS}${PATH_CHAR}*)*${PATH_END}|${PARENS}|@${PATH_CHAR}+\/)*)?(?:${QUERY})?`,
   "gi",
 )
+
 const TCO_RE = new RegExp(String.raw`^https?:\/\/t\.co\/([a-z0-9]+)(?:${QUERY})?`, "i")
+
 /** The domains inside a run that X links without a scheme (twitter-text's validAsciiDomain). */
 const ASCII_DOMAIN_RE = new RegExp(String.raw`(?:[\-a-z0-9${LATIN}]+\.)+${TLD}`, "gi")
 
 let tlds: ReadonlySet<string> | undefined
+
 /** The set is built on first use, since most texts never name a domain. */
 const isTld = (label: string) => label.startsWith("xn--") || (tlds ??= new Set(TLDS.split(" "))).has(label.toLowerCase())
 
@@ -77,9 +86,11 @@ const isTld = (label: string) => label.startsWith("xn--") || (tlds ??= new Set(T
 const domainLength = (domain: string) => {
   for (let dot = domain.lastIndexOf("."); dot > 0; dot = domain.lastIndexOf(".", dot - 1)) {
     const tld = TLD_START_RE.exec(domain.slice(dot + 1))?.[0]
+
     // Subdomains may hold an underscore; the label before the top-level domain may not.
     if (tld && isTld(tld) && !domain.slice(domain.lastIndexOf(".", dot - 1) + 1, dot).includes("_")) return dot + 1 + tld.length
   }
+
   return 0
 }
 
@@ -89,42 +100,53 @@ const xUrlSpans = (text: string): ReadonlyArray<readonly [number, number]> => {
   if (!text.includes(".")) return []
   const spans: Array<readonly [number, number]> = []
   const re = new RegExp(X_URL_RE)
+
   for (let m = re.exec(text); m; m = re.exec(text)) {
     const [whole, scheme = "", labels = "", last = "", path] = m
     const domain = domainLength(labels + last)
+
     if (domain === 0) {
       // No top-level domain here: twitter-text's regex fails at this start and tries the next.
       re.lastIndex = m.index + 1
       continue
     }
+
     const backedOff = domain < labels.length + last.length
     const end = backedOff ? m.index + scheme.length + domain : m.index + whole.length
     // twitter-text consumes the character before a URL, so the next one starts no sooner than one character after this match.
     re.lastIndex = end + 1
+
     if (scheme) {
       // A t.co link ends with its slug, and one with a slug over 40 characters is no link.
       const tco = TCO_RE.exec(whole)
+
       if (!tco) spans.push([m.index, end])
       else if (tco[1]!.length <= 40) spans.push([m.index, m.index + tco[0].length])
       continue
     }
+
     if (/[-_./]/.test(text[m.index - 1] ?? "")) continue
     let found: [number, number] | undefined
+
     for (const a of text.slice(m.index, m.index + domain).matchAll(ASCII_DOMAIN_RE)) {
       const length = domainLength(a[0])
+
       if (length === 0) continue
       found = [m.index + a.index, m.index + a.index + length]
       spans.push(found)
     }
+
     // Only a path extends the last domain; a query alone stays text.
     if (found && path && !backedOff) found[1] = end
   }
+
   return spans
 }
 
 /** X weighs these code points 1 and all others 2 (twitter-text's config v3). */
 const xLight = (cp: number) => cp <= 0x10ff || (cp >= 0x2000 && cp <= 0x200d) || (cp >= 0x2010 && cp <= 0x201f) || (cp >= 0x2032 && cp <= 0x2037)
 const EMOJI_RE = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u
+
 /** Printable ASCII and line breaks, which weigh 1 a character. */
 const PLAIN_RE = /^[\t\n\r -~]*$/
 
@@ -132,16 +154,20 @@ const xWeight = (text: string) => {
   // Most text is plain ASCII; the Unicode regex below compiles only for other text.
   if (PLAIN_RE.test(text)) return text.length
   let n = 0
+
   for (const { segment } of segmenter.segment(text)) {
     let weight = 0
     let count = 0
+
     for (const c of segment) {
       weight += xLight(c.codePointAt(0)!) ? 1 : 2
       count++
     }
+
     // An emoji sequence (skin tone, ZWJ, keycap, flag, VS16) weighs 2 as a whole. A lone © or ® keeps its weight of 1, as on X.
     n += count > 1 && EMOJI_RE.test(segment) ? 2 : weight
   }
+
   return n
 }
 
@@ -154,10 +180,12 @@ export const xLength = (text: string): number => {
   const spans = xUrlSpans(normalized)
   let n = spans.length * 23
   let from = 0
+
   for (const [start, end] of spans) {
     n += xWeight(normalized.slice(from, start))
     from = end
   }
+
   return n + xWeight(normalized.slice(from))
 }
 
@@ -177,10 +205,12 @@ export const xWithoutLinks = (text: string): string => {
   const normalized = text.normalize("NFC")
   let out = ""
   let from = 0
+
   for (const [start, end] of xUrlSpans(normalized)) {
     out += `${normalized.slice(from, start)}<link>`
     from = end
   }
+
   return out + normalized.slice(from)
 }
 
@@ -198,17 +228,21 @@ const byteIndex = (text: string, charIndex: number) => utf8Bytes(text.slice(0, c
 /** Bluesky rich-text facets with UTF-8 byte offsets. Mentions carry the handle; the adapter resolves it to a DID. */
 export const bskyFacets = (text: string): ReadonlyArray<Facet> => {
   const facets: Array<Facet> = []
+
   // Each check skips a regex the text cannot match. The Unicode tag regex costs about 2 ms to compile in a fresh isolate.
   if (text.includes("http")) for (const m of text.matchAll(URL_RE)) {
     facets.push({ byteStart: byteIndex(text, m.index), byteEnd: byteIndex(text, m.index + m[0].length), feature: { kind: "link", uri: m[0] } })
   }
+
   if (text.includes("#")) for (const m of text.matchAll(TAG_RE)) {
     const start = m.index + m[1]!.length
     facets.push({ byteStart: byteIndex(text, start), byteEnd: byteIndex(text, start + 1 + m[2]!.length), feature: { kind: "tag", tag: m[2]! } })
   }
+
   if (text.includes("@")) for (const m of text.matchAll(BSKY_MENTION_RE)) {
     const start = m.index + m[1]!.length
     facets.push({ byteStart: byteIndex(text, start), byteEnd: byteIndex(text, start + 1 + m[2]!.length), feature: { kind: "mention", handle: m[2]!.toLowerCase() } })
   }
+
   return facets.sort((a, b) => a.byteStart - b.byteStart)
 }

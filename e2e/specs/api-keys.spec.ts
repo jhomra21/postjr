@@ -13,8 +13,10 @@ import { expect, SIGNED_OUT, test, unique } from "../support.ts"
 test("an API key gets 403 on listing, creating and revoking keys; a session manages them", async ({ playwright, request, baseURL }) => {
   const created = (await (await request.post("/v1/api-keys", { data: { name: unique("keyed") } })).json()) as { id: string; key: string }
   const keyed = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { authorization: `Bearer ${created.key}` } })
+
   try {
     const forbidden = { _tag: "Forbidden", message: "Manage API keys while signed in to J-Post, not with an API key." }
+
     for (const response of [
       await keyed.get("/v1/api-keys"),
       await keyed.post("/v1/api-keys", { data: { name: "minted by a key" } }),
@@ -23,6 +25,7 @@ test("an API key gets 403 on listing, creating and revoking keys; a session mana
       expect(response.status()).toBe(403)
       expect(await response.json()).toEqual(forbidden)
     }
+
     // The key still works for everything else, and nothing was minted or revoked.
     expect((await keyed.get("/v1/me")).ok()).toBe(true)
     const names = ((await (await request.get("/v1/api-keys")).json()) as Array<{ id: string; name: string }>).map((k) => k.name)

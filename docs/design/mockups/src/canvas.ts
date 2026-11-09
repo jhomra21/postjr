@@ -9,10 +9,12 @@ const STATE_WORD: Record<State, string> = { scheduled: "scheduled", processing: 
 const STATE_GLYPH: Record<State, string> = { scheduled: "", processing: "…", published: "✓", failed: "!" }
 
 interface Box { x: number; y: number; w: number; h: number }
+
 const NODE = { w: 232, h: 56 }
 
 const accountNode = (a: Account, b: Box, extra = "") => {
   const status = a.status === "needs_reconnect" ? `<span class="st warn">Needs reconnect</span>` : a.status === "not_connected" ? `<span class="st off">Not connected yet · <u>Connect</u></span>` : `<span class="st">${NETWORK_LABEL[a.network]}</span>`
+
   return `<div class="node${a.status === "not_connected" ? " off" : ""}${extra}" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px">${accountMark(a, 28)}<div class="nt"><span class="nh">${esc(a.handle)}</span>${status}</div></div>`
 }
 
@@ -29,6 +31,7 @@ const edge = (x1: number, y1: number, x2: number, y2: number, state: State, labe
   const mx = (x1 + x2) / 2
   const my = (y1 + y2) / 2
   const chip = label === undefined ? "" : `<span class="echip st-${state}" style="left:${mx}px;top:${my}px">${label}</span>`
+
   return { path: `<path class="e st-${state} ${cls}" d="${d}"/>`, chip }
 }
 
@@ -96,6 +99,7 @@ const CANVAS_CSS = `
 
 export const canvasGraph = (style: Style) => {
   const post: Box = { x: 468, y: 344, w: 300, h: 118 }
+
   const nodes: Record<string, Box> = {
     masto: { x: 920, y: 178, ...NODE },
     bsky: { x: 920, y: 372, ...NODE },
@@ -104,14 +108,18 @@ export const canvasGraph = (style: Style) => {
     threads: { x: 920, y: 588, ...NODE },
     x: { x: 920, y: 668, ...NODE },
   }
+
   const mid = (b: Box) => b.y + b.h / 2
+
   const edges = [
     edge(post.x + post.w, mid(post), nodes.masto!.x, mid(nodes.masto!), "published", edgeLabel(copyOf("masto"))),
     edge(post.x + post.w, mid(post), nodes.bsky!.x, mid(nodes.bsky!), "scheduled", edgeLabel(copyOf("bsky"))),
     edge(post.x, mid(post), nodes.tt1!.x + NODE.w, mid(nodes.tt1!), "processing", edgeLabel(copyOf("tt1"))),
     edge(post.x, mid(post), nodes.tt2!.x + NODE.w, mid(nodes.tt2!), "failed", `${edgeLabel(copyOf("tt2"))} · Retry`),
   ]
+
   const hull = (b: Box, label: string) => `<div class="hull" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px"><span class="hl">${label}</span></div>`
+
   return screen(style, {
     active: "Canvas",
     title: "Canvas",
@@ -147,6 +155,7 @@ export const canvasBoard = (style: Style) => {
   const video: Frame = { x: 600, y: 80, w: 440, h: 236, title: "Video", target: true, count: "2 accounts · 1 needs reconnect" }
   const brand: Frame = { x: 96, y: 400, w: 440, h: 236, title: "Brand", target: false, count: "0 connected" }
   const inFrame = (f: Frame, i: number): Box => ({ x: f.x + 24, y: f.y + 56 + i * 68, w: f.w - 48, h: NODE.h })
+
   return screen(style, {
     active: "Canvas",
     title: "Canvas",
@@ -182,17 +191,22 @@ export const canvasBoth = (style: Style, animated = false) => {
   const members: Array<[Frame, string, number]> = [[personal, "masto", 0], [personal, "bsky", 1], [video, "tt1", 0], [video, "tt2", 1]]
   const py = post.y + post.h / 2
   const trunks = [personal, video].map((f) => edge(post.x + post.w, py, port(f).x, port(f).y, "scheduled", `${f.count.split(" ·")[0]}`, "trunk"))
+
   const branches = members.map(([f, id, i]) => {
     const b = inFrame(f, i)
     const c = copyOf(id)
     const e = edge(port(f).x, port(f).y, b.x, b.y + b.h / 2, c.state)
+
     // The state sits in the frame's left column, just before its account, instead of on the curve.
     return { path: e.path, chip: `<span class="echip end st-${c.state}" style="left:${b.x - 10}px;top:${b.y + b.h / 2}px">${edgeLabel(c)}</span>` }
   })
+
   const upcoming = posts.filter((p) => p.at >= new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate())).slice(0, 9)
+
   const tray = `<div class="tray"><div class="tray-h">Posts <span class="meta">next 14 days</span></div>${upcoming
     .map((p) => `<div class="tr${p.id === POST.id ? " on" : ""}"><span class="trd">${weekdayShort(p.at)} ${p.at.getDate()}</span><span class="trt">${hm(p.at)}</span><span class="trs">${esc(p.short)}</span></div>`)
     .join("")}</div>`
+
   return screen(style, {
     active: "Canvas",
     title: "Canvas",

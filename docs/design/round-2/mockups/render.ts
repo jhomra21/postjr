@@ -19,10 +19,12 @@ const { chromium } = require("@playwright/test") as typeof import("@playwright/t
 
 const here = new URL("./", import.meta.url)
 const htmlDir = new URL("html/", here)
+
 await mkdir(htmlDir, { recursive: true })
 
 const desktop = { width: 1440, height: 900 }
 const phone = { width: 390, height: 844 }
+
 const screens: Record<string, { html: string; viewport: { width: number; height: number } }> = {
   shell: { html: shellScreen(), viewport: desktop },
   "shell-collapsed": { html: shellCollapsedScreen(), viewport: desktop },
@@ -43,10 +45,12 @@ const screens: Record<string, { html: string; viewport: { width: number; height:
 
 const only = new Set(process.argv.slice(2))
 const browser = await chromium.launch()
+
 for (const [name, { html, viewport }] of Object.entries(screens)) {
   if (only.size && !only.has(name)) continue
   const file = new URL(`${name}.html`, htmlDir)
   await Bun.write(file, html)
+
   if (name === "departure") continue
   const page = await browser.newPage({ viewport, deviceScaleFactor: 2 })
   await page.goto(file.href)
@@ -57,4 +61,5 @@ for (const [name, { html, viewport }] of Object.entries(screens)) {
   console.log(name, "fonts:", [...new Set(loaded)].join(", ") || "none", "scroll:", overflow.x, overflow.y)
   await page.close()
 }
+
 await browser.close()

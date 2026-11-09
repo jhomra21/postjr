@@ -14,10 +14,13 @@ import { connectFake, createPost, expect, freshUser, ownerState, schedule, settl
 import type { Page } from "../support.ts"
 
 const HOUR = 3_600_000
+
 const dayStart = (days: number) => {
   const d = new Date()
+
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime()
 }
+
 const FILTER_KEY = "j-post.calendar-filter"
 const HINT_KEY = "j-post.drag-hint-seen"
 

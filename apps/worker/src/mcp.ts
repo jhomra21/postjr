@@ -31,21 +31,27 @@ import { apiHandler } from "./http.ts"
 const input = <S extends Schema.Codec<any, any, never, never>>(schema: S) => {
   const standard = Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(schema))["~standard"]
   const converted = new Map<string, Record<string, unknown>>()
+
   const once = (io: "input" | "output") => (options: Parameters<typeof standard.jsonSchema.input>[0]) => {
     const key = `${io} ${options.target}`
     let json = converted.get(key)
+
     if (!json) converted.set(key, (json = standard.jsonSchema[io](options)))
+
     return json
   }
+
   return { "~standard": { ...standard, jsonSchema: { input: once("input"), output: once("output") } } }
 }
 
 /** Each endpoint's description from the contract, read once at startup (no I/O). */
 const descriptions = new Map<string, string>()
+
 HttpApi.reflect(Api, {
   onGroup: () => {},
   onEndpoint: ({ group, endpoint, mergedAnnotations }) => {
     const description = Context.getOrUndefined(mergedAnnotations, OpenApi.Description)
+
     if (description) descriptions.set(`${group.identifier}.${endpoint.identifier}`, description)
   },
 })
@@ -60,11 +66,14 @@ const client = Effect.runSync(makeClient({ baseUrl: env.APP_URL, fetch: (input, 
 
 /** What a call can fail with: the contract's errors (typed, though response-only mode answers them as responses), a request that got no answer, or arguments the contract refuses. */
 type CallError = HttpClientError.HttpClientError | Schema.SchemaError | Unauthorized | Forbidden | NotFound | Conflict | Invalid | TooLarge | ConnectFailed
+
 type Call = Effect.Effect<HttpClientResponse.HttpClientResponse, CallError>
 
 type Group = keyof Client
+
 /** The derived endpoints of a group. Media's hand-written download takes one argument like them, so it is left out by name; upload and describe take two. */
 type Endpoint<G extends Group> = Exclude<{ [K in keyof Client[G]]: Client[G][K] extends (request: any) => any ? K : never }[keyof Client[G]], "download">
+
 type RequestOf<G extends Group, K extends Endpoint<G>> = Client[G][K] extends (request: infer R) => any ? Omit<NonNullable<R>, "responseMode"> : never
 
 interface Tool {
@@ -92,6 +101,7 @@ const tool = <S extends Schema.Codec<any, any, never, never>, G extends Group, K
   const schema = o.schema && input(o.schema)
   // The SDK checks arguments with this decoder, which Effect builds on first use: build it now. The result is discarded.
   void schema?.["~standard"].validate({})
+
   return {
     name: o.name,
     endpoint: `${o.group}.${String(o.endpoint)}`,
@@ -99,6 +109,7 @@ const tool = <S extends Schema.Codec<any, any, never, never>, G extends Group, K
     ...(o.note ? { note: o.note } : {}),
     run: (args) => {
       const refused = o.refuse?.(args)
+
       return refused ? { refused } : call({ ...o.request(args), responseMode: "response-only" })
     },
   }
@@ -190,10 +201,12 @@ const answer = (authorization: string, call: Call | { readonly refused: string }
 /** One server per request (the stateless handler): its tools carry that request's own API key. */
 const createServer = ({ authInfo }: McpRequestContext) => {
   const authorization = `Bearer ${authInfo?.token ?? ""}`
+
   const server = new McpServer(
     { name: "j-post", version: "0.1.0" },
     { instructions: "Draft posts, schedule them to connected channels, and check whether they published." },
   )
+
   for (const t of TOOLS) {
     const description = [descriptions.get(t.endpoint), t.note].filter(Boolean).join(" ")
     server.registerTool(
@@ -202,6 +215,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
       (args: unknown) => answer(authorization, t.run(args ?? {})),
     )
   }
+
   return server
 }
 
@@ -239,20 +253,24 @@ const warmUp = async () => {
   ours.onmessage = (message: JSONRPCMessage) => void ("id" in message && waiting.get(message.id)?.())
   const server = createServer({ era: "legacy" })
   await server.connect(theirs)
+
   const ask = (id: number, method: string, params: Record<string, unknown>) =>
     new Promise<void>((resolve) => {
       waiting.set(id, resolve)
       void ours.send({ jsonrpc: "2.0", id, method, params })
     })
+
   await ask(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "j-post startup", version: "0" } })
   await ours.send({ jsonrpc: "2.0", method: "notifications/initialized" })
   await ask(2, "tools/list", {})
   await ask(3, "tools/call", { name: "resolve_publication", arguments: { id: "startup" } })
   await server.close()
 }
+
 await warmUp().catch((error: unknown) => console.error("MCP warm-up failed; the first tools/call will be slower.", error))
 
 const host = new URL(env.APP_URL).hostname
+
 /** Module scope: one handler per isolate. Same-origin only; MCP clients send no Origin. */
 const handler = createMcpHandler(createServer, { allowedHostnames: [host], allowedOriginHostnames: [host], corsOptions: false })
 
@@ -265,6 +283,8 @@ export const handleMcp = async (request: Request): Promise<Response> => {
   const authorization = request.headers.get("authorization")
   const bearer = authorization?.startsWith(`Bearer ${API_KEY_PREFIX}`)
   const caller = bearer ? await Effect.runPromise(resolveCaller(new Headers({ authorization: authorization! }))) : null
+
   if (!caller) return new Response("Send an API key as a bearer token.", { status: 401, headers: { "www-authenticate": 'Bearer realm="j-post"' } })
+
   return handler.fetch(request, { authInfo: { token: authorization!.slice("Bearer ".length), clientId: caller.userId, scopes: [] } })
 }

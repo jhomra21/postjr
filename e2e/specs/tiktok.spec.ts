@@ -30,13 +30,16 @@ import { chooseNetwork, connectFake, createPost, fakeFor, publication, schedule,
 
 const MESSAGE = "TikTok doesn't let apps delete posts. Delete it in TikTok, then mark it deleted here."
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
+
 /** A top-level `free` box makes the clip larger and leaves it a valid MP4. */
 const freeBox = (size: number) => {
   const box = Buffer.alloc(size)
   box.writeUInt32BE(size, 0)
   box.write("free", 4, "latin1")
+
   return box
 }
+
 const LONG_CLIP = Buffer.concat([CLIP, freeBox(300_000)])
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 
@@ -45,6 +48,7 @@ const PRIVATE = { privacy: "SELF_ONLY" }
 const startUrl = async (request: APIRequestContext) => {
   const start = await request.post("/v1/channels/oauth/tiktok/connect")
   expect(start.ok(), await start.text()).toBe(true)
+
   return new URL(((await start.json()) as { url: string }).url)
 }
 
@@ -56,12 +60,14 @@ const consentAs = async (request: APIRequestContext, handle: string) => {
   expect(approved.status()).toBe(302)
   const callback = new URL(approved.headers().location!)
   const done = await request.get(callback.pathname + callback.search, { maxRedirects: 0 })
+
   return new URL(done.headers().location!, "http://x").searchParams
 }
 
 const connectTikTok = async (request: APIRequestContext, handle: string) => {
   const back = await consentAs(request, handle)
   expect(back.get("error")).toBeNull()
+
   return back.get("connected")!
 }
 
@@ -69,7 +75,9 @@ const uploadVideo = async (request: APIRequestContext, data: Buffer = CLIP, size
   const response = await request.post("/v1/media", {
     data, headers: { "content-type": "video/mp4", "x-media-width": String(size.width), "x-media-height": String(size.height), "x-media-duration-ms": String(durationMs) },
   })
+
   expect(response.ok(), await response.text()).toBe(true)
+
   return ((await response.json()) as { id: string }).id
 }
 
@@ -78,7 +86,9 @@ const publishNow = async (request: APIRequestContext, channelId: string, body: s
   const response = await request.post("/v1/posts", {
     data: { body, media: [{ assetId, alt: "A test pattern" }], variants: [{ channelId, body: null, tiktok }], schedule: { channelIds: [channelId] } },
   })
+
   expect(response.ok(), await response.text()).toBe(true)
+
   return ((await response.json()) as { publications: Array<{ id: string }> }).publications[0]!.id
 }
 
@@ -116,8 +126,10 @@ const maintain = async (request: APIRequestContext, time: number) =>
 const untilRetried = async (request: APIRequestContext, id: string) => {
   await expect.poll(async () => {
     const p = await publication(request, id)
+
     return p.state === "scheduled" && p.attemptCount > 0
   }, { timeout: 60_000 }).toBe(true)
+
   return publication(request, id)
 }
 
@@ -367,9 +379,11 @@ test("refresh tokens rotate and are saved, a used one asks to reconnect, and so 
 
   // Someone else uses the current refresh token, as a refresh whose answer was lost would: TikTok refuses J-Post's copy.
   const { refreshToken } = (await (await request.get(`${FAKE()}/__tiktok/refresh-token?handle=${handle}`)).json()) as { refreshToken: string }
+
   const stolen = await request.post(`${FAKE()}/tiktok/v2/oauth/token/`, {
     form: { client_key: "fake-tiktok-key", client_secret: "fake-tiktok-secret", grant_type: "refresh_token", refresh_token: refreshToken },
   })
+
   expect(((await stolen.json()) as { access_token?: string }).access_token).toBeTruthy()
   expect(((await (await request.post(`/v1/channels/${channelId}/check`)).json()) as { status: string }).status).toBe("needs_reconnect")
   expect(refreshes().at(-1)).toMatchObject({ refreshToken, status: 400 })
@@ -410,10 +424,12 @@ test("a TikTok copy is deleted in TikTok and marked deleted here; until then its
   const post = await request.delete(`/v1/posts/${postId}`)
   expect(post.status()).toBe(409)
   expect((await post.json()).message).toBe(MESSAGE)
+
   for (const fromNetworks of [true, false]) {
     const many = await request.post("/v1/posts/delete", { data: { postIds: [postId], fromNetworks } })
     expect(((await many.json()) as { results: unknown }).results).toEqual([{ postId, status: "refused", message: MESSAGE }])
   }
+
   const skipped = await request.post("/v1/publications/delete", { data: { publicationIds: [id], postIds: [postId] } })
   expect(((await skipped.json()) as { results: unknown }).results).toEqual([{ publicationId: id, status: "skipped", message: MESSAGE }])
   expect((await publication(request, id)).deletion).toBeNull()
@@ -447,14 +463,18 @@ test("the rules refuse what TikTok would, and the settings are kept with the pos
   const handle = unique("tt-rules")
   const channelId = await connectTikTok(request, handle)
   const clip = await uploadVideo(request)
+
   /** `tiktok` null leaves the settings out. */
   const refused = async (body: string, media: Array<string>, tiktok: Record<string, unknown> | null = PRIVATE) => {
     const response = await request.post("/v1/posts", {
       data: { body, media: media.map((assetId) => ({ assetId, alt: "Alt" })), variants: [{ channelId, body: null, ...(tiktok ? { tiktok } : {}) }], schedule: { channelIds: [channelId] } },
     })
+
     expect(response.status()).toBe(422)
+
     return JSON.stringify(await response.json())
   }
+
   const square = await request.post("/v1/media", { data: readFileSync(new URL("../fixtures/square.jpg", import.meta.url)), headers: { "content-type": "image/jpeg" } })
   expect(await refused("Only words", [])).toContain("TikTok needs a video.")
   expect(await refused("A photo", [((await square.json()) as { id: string }).id])).toContain("TikTok takes video only.")

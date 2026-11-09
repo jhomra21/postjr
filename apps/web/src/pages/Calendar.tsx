@@ -29,10 +29,12 @@ interface Block {
 
 const toBlocks = (publications: ReadonlyArray<Publication>) => {
   const groups = new Map<string, Array<Publication>>()
+
   for (const p of publications) {
     const key = `${p.postId}:${p.dueAt}`
     groups.set(key, [...(groups.get(key) ?? []), p])
   }
+
   return [...groups].map(([key, copies]): Block => ({
     key,
     postId: copies[0]!.postId,
@@ -45,6 +47,7 @@ const toBlocks = (publications: ReadonlyArray<Publication>) => {
 }
 
 const FLAG: Partial<Record<Publication["state"], string>> = { failed: "!", unconfirmed: "!", processing: "…", claimed: "…", publishing: "…", published: "✓" }
+
 const EDGE: Record<Publication["state"], string> = {
   scheduled: "border-l-primary bg-white",
   claimed: "border-l-ochre bg-ochre-soft",
@@ -58,9 +61,11 @@ const EDGE: Record<Publication["state"], string> = {
 
 const HOUR_FIRST = 6
 const HOUR_LAST = 22
+
 /** Pixels per hour in the week view. */
 const ROW = 50
 const SNAP_MS = 15 * 60_000
+
 /** Month cells, in pixels: what a cell spends on its padding and day-number row, and what each post takes with its gap. */
 const MONTH_CELL_CHROME = 34
 const MONTH_EVENT = 42
@@ -85,9 +90,11 @@ const byId = (p: Publication) => p.id
  */
 const suggestedTime = (day: Date, now: number) => {
   const morning = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9)
+
   if (morning.getTime() > now) return morning
   const next = new Date(now)
   next.setHours(next.getHours() + 1, 0, 0, 0)
+
   return sameDay(next, day) ? next : undefined
 }
 
@@ -104,10 +111,12 @@ export const Calendar = () => {
   const [chosen, setChosen] = createSignal(loadFilter())
   // An account disconnected since the choice was saved no longer limits (or counts toward) the filter.
   const filter = createMemo(() => ({ ...chosen(), channels: new Set([...chosen().channels].filter((id) => channels().some((c) => c.id === id))) }))
+
   const setFilter = (next: CalendarFilter) => {
     setChosen(next)
     saveFilter(next)
   }
+
   const [pending, setPending] = createSignal<{ key: string; dueAt: number } | null>(null)
   const [dragging, setDragging] = createSignal<string | null>(null)
   const [error, setError] = createSignal<string | null>(null)
@@ -120,20 +129,24 @@ export const Calendar = () => {
   createEffect(
     () => {
       const move = pending()
+
       return move !== null && !all().some((b) => b.key === move.key)
     },
     (stale) => {
       if (stale) setPending(null)
     },
   )
+
   const blocks = createMemo(() => {
     const move = pending()
     const shown = filter()
+
     return all()
       .filter((b) => b.copies.some((c) => matches(shown, c)))
       .map((b) => (move && b.key === move.key ? { ...b, dueAt: move.dueAt } : b))
       .sort((a, b) => a.dueAt - b.dueAt)
   })
+
   // The first draggable block this browser shows says that it can be dragged; a phone's day list has no drag.
   createEffect(
     () => !narrow() && blocks().some((b) => b.draggable),
@@ -150,6 +163,7 @@ export const Calendar = () => {
     const count = (states: ReadonlyArray<Publication["state"]>) => copies.filter((c) => states.includes(c.state)).length
     const failed = count(["failed", "unconfirmed"])
     const flight = count(["claimed", "publishing", "processing"])
+
     return (
       <>
         <b class="font-medium text-foreground">{blocks().length} {blocks().length === 1 ? "post" : "posts"}</b>, {copies.length} {copies.length === 1 ? "copy" : "copies"} · {count(["published"])} out
@@ -158,11 +172,14 @@ export const Calendar = () => {
       </>
     )
   }
+
   const title = () => {
     if (view() === "month") return formatMonth(anchor())
     const [first, last] = [cells()[0]!, cells()[6]!]
+
     return first.getMonth() === last.getMonth() ? `${first.getDate()} to ${formatDayMonth(last)}` : `${formatDayMonth(first)} to ${formatDayMonth(last)}`
   }
+
   const step = (by: number) => setAnchor((a) => (view() === "month" ? new Date(a.getFullYear(), a.getMonth() + by, 1) : addDays(a, 7 * by)))
   const today = () => setAnchor(startOfDay(Date.now()))
   const navigate = useNavigate()
@@ -179,6 +196,7 @@ export const Calendar = () => {
   /** "+" on a day: Compose with that day's time prefilled. Shown while the row or cell is hovered or focused. */
   const AddOnDay = (props: { day: Date }) => {
     const at = () => suggestedTime(props.day, now().getTime())
+
     return (
       <Show when={at()}>
         {(time) => (
@@ -198,11 +216,15 @@ export const Calendar = () => {
 
   const drop = async (key: string, dueAt: number) => {
     const block = all().find((b) => b.key === key)
+
     if (!block?.draggable) return
     setError(null)
+
     if (dueAt <= Date.now()) return setError("That time has already passed. Drop the post on a later time.")
+
     if (dueAt === block.dueAt) return
     setPending({ key, dueAt })
+
     try {
       await api.schedule(block.postId, block.copies.map((c) => c.channelId), dueAt)
     } catch (e) {
@@ -211,21 +233,27 @@ export const Calendar = () => {
       setError(e instanceof ApiError ? [e.message, ...Object.values(e.problems).flat()].join(" ") : e instanceof Error ? e.message : String(e))
     }
   }
+
   const dragStart = (e: DragEvent, block: Block) => {
     setError(null)
     e.dataTransfer?.setData(DRAG_TYPE, block.key)
+
     if (e.dataTransfer) e.dataTransfer.effectAllowed = "move"
     setDragging(block.key)
   }
+
   const accept = (e: DragEvent) => {
     if (dragging() === null) return
     e.preventDefault()
+
     if (e.dataTransfer) e.dataTransfer.dropEffect = "move"
   }
+
   const dropped = (e: DragEvent, dueAt: number) => {
     e.preventDefault()
     const key = e.dataTransfer?.getData(DRAG_TYPE) || dragging()
     setDragging(null)
+
     if (key) void drop(key, dueAt)
   }
 
@@ -262,6 +290,7 @@ export const Calendar = () => {
   // Posts a month cell shows before "+N more", from the row height the grid has now; the observer fires on resize, never on a timer.
   const [rowHeight, setRowHeight] = createSignal(Infinity)
   const fits = () => Math.max(0, Math.floor((rowHeight() - MONTH_CELL_CHROME) / MONTH_EVENT))
+
   const observeRows = (el: HTMLElement) => {
     // One row's own height: once rows reach their minimum the grid scrolls, and its visible height no longer divides into them.
     const observer = new ResizeObserver(() => setRowHeight((el.firstElementChild as HTMLElement | null)?.offsetHeight ?? Infinity))
@@ -294,6 +323,7 @@ export const Calendar = () => {
                     onDrop={(e) => {
                       const key = e.dataTransfer?.getData(DRAG_TYPE) || dragging()
                       const block = key ? all().find((b) => b.key === key) : undefined
+
                       // A drop on a day keeps the block's time of day.
                       if (block) dropped(e, day.getTime() + (block.dueAt - startOfDay(block.dueAt).getTime()))
                     }}
@@ -328,13 +358,18 @@ export const Calendar = () => {
     const hours = createMemo(() => {
       const first = Math.min(HOUR_FIRST, ...blocks().map((b) => new Date(b.dueAt).getHours()))
       const last = Math.max(HOUR_LAST, ...blocks().map((b) => new Date(b.dueAt).getHours() + 1))
+
       return Array.from({ length: last - first }, (_, i) => first + i)
     })
+
     const y = (date: Date) => (date.getHours() - hours()[0]! + date.getMinutes() / 60) * ROW
+
     const timeAt = (day: Date, offsetY: number) => {
       const ms = day.getTime() + hours()[0]! * 3_600_000 + Math.max(0, offsetY / ROW) * 3_600_000
+
       return Math.round(ms / SNAP_MS) * SNAP_MS
     }
+
     return (
       <div class="flex flex-1 flex-col overflow-hidden rounded-card border border-border bg-card" data-testid="calendar-week">
         <div class="grid grid-cols-[56px_repeat(7,1fr)] border-b border-border">

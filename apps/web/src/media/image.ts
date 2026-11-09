@@ -14,6 +14,7 @@ const QUALITIES = [0.9, 0.82, 0.74, 0.66, 0.58, 0.5]
 /** Display size after EXIF orientation. */
 export const probeImage = async (file: Blob): Promise<{ width: number; height: number }> => {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" })
+
   try {
     return { width: bitmap.width, height: bitmap.height }
   } finally {
@@ -30,22 +31,29 @@ export const probeImage = async (file: Blob): Promise<{ width: number; height: n
  */
 export const prepareImage = async (file: Blob, crop: CropRect | null): Promise<PreparedImage> => {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" })
+
   try {
     const { width, height } = bitmap
     const fits = Math.max(width, height) <= IMAGE_TARGET.maxSide && file.size <= IMAGE_TARGET.maxBytes
+
     if (fits && !crop && file.type === "image/gif") {
       const bytes = stripImageLocation(new Uint8Array(await file.arrayBuffer()), file.type)
+
       return { blob: new Blob([bytes], { type: file.type }), width, height }
     }
+
     if (file.type === "image/gif") {
       throw new Error(
         `J-Post cannot crop or resize GIFs without losing the animation. Use a GIF up to ${IMAGE_TARGET.maxSide} px and ${IMAGE_TARGET.maxBytes / 1024} KB, uncropped.`,
       )
     }
+
     for (const quality of QUALITIES) {
       const output = await encodeJpeg(bitmap, { crop, maxSide: IMAGE_TARGET.maxSide, quality })
+
       if (output.blob.size <= IMAGE_TARGET.maxBytes) return output
     }
+
     throw new Error(`This image stays over ${IMAGE_TARGET.maxBytes / 1024} KB even at low quality. Crop it or use a simpler image.`)
   } finally {
     bitmap.close()

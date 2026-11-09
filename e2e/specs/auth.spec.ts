@@ -39,6 +39,7 @@ test("password APIs reject raw inputs and wrong keys, and D1 stores only a peppe
   const anonymous = await playwright.request.newContext({
     baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.21" },
   })
+
   try {
     const signup = await anonymous.post("/api/auth/sign-up/email", { data: { ...OWNER, email: `${unique("raw")}@example.com` } })
     expect(signup.status()).toBe(400)
@@ -51,20 +52,25 @@ test("password APIs reject raw inputs and wrong keys, and D1 stores only a peppe
     const newline = await anonymous.post("/api/auth/sign-up/email", { data: { ...OWNER, email: `${unique("raw")}@example.com`, password: "a".repeat(42) + "\n" } })
     expect(newline.status()).toBe(400)
     expect((await newline.json()).code).toBe("PASSWORD_KEY_REQUIRED")
+
     for (const email of [OWNER.email, `${unique("missing")}@example.com`]) {
       const signin = await anonymous.post("/api/auth/sign-in/email", { data: { email, password: OWNER.password } })
       expect(signin.status()).toBe(401)
       expect((await signin.json()).code).toBe("INVALID_EMAIL_OR_PASSWORD")
     }
+
     const wrong = await anonymous.post("/api/auth/sign-in/email", {
       data: await passwordAccount({ ...OWNER, password: "a wrong password" }, baseURL!),
     })
+
     expect(wrong.status()).toBe(401)
     expect((await wrong.json()).code).toBe("INVALID_EMAIL_OR_PASSWORD")
     expect((await anonymous.get("/v1/me")).status()).toBe(401)
+
     const output = execFileSync("bun", ["--no-env-file", "check-password-storage.ts", OWNER.email, OWNER.password, baseURL!], {
       cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() },
     })
+
     expect(output).toContain("D1 stores a jp1 hash, not the raw password or derived key")
     await test.info().attach("password-storage.txt", { body: output, contentType: "text/plain" })
   } finally {
@@ -86,11 +92,13 @@ test("a failed social sign-in returns to the sign-in screen with its reason", as
 test("the privacy, terms and data-deletion pages open without signing in", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT })
   const page = await context.newPage()
+
   for (const [path, heading] of [["/privacy", "Privacy"], ["/terms", "Terms"], ["/data-deletion", "Deleting your data"]] as const) {
     await page.goto(path)
     await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible()
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toHaveCount(0)
   }
+
   await page.screenshot({ path: test.info().outputPath("data-deletion.png"), fullPage: true })
   await page.goto("/")
   await page.getByRole("link", { name: "Privacy" }).click()

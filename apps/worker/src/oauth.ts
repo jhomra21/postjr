@@ -8,6 +8,7 @@ export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000
 /** A fresh PKCE pair on each run (RFC 7636, S256): the verifier stays with the state, the challenge goes to the consent page. */
 export const pkce = Effect.promise(async () => {
   const verifier = randomToken(48)
+
   return { verifier, challenge: base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)))) }
 })
 
@@ -42,6 +43,8 @@ export const takeState = (workspaceId: string, network: string, state: string) =
       "DELETE FROM oauth_state WHERE state = ?1 AND workspace_id = ?2 AND network = ?3 RETURNING instance_domain, channel_id, verifier_ct, expires_at",
       state, workspaceId, network,
     )
+
     if (!saved || saved.expires_at < Date.now()) return null
+
     return { instanceDomain: saved.instance_domain, channelId: saved.channel_id, verifier: yield* decrypt(saved.verifier_ct, ["oauth", state]) }
   })

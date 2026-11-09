@@ -42,6 +42,7 @@ const uploadVideo = async (request: APIRequestContext, headers: Record<string, s
 const video = async (request: APIRequestContext, headers: Record<string, string> = META) => {
   const response = await uploadVideo(request, headers)
   expect(response.ok(), await response.text()).toBe(true)
+
   return (await response.json()) as { id: string; kind: string; bytes: number; width: number; height: number; durationMs: number; url: string }
 }
 
@@ -57,6 +58,7 @@ interface SentVideo {
 
 const sentVideo = async (request: APIRequestContext, handle: string) => {
   const { posts } = (await (await request.get(`${FAKE()}/__posts`)).json()) as { posts: Array<{ handle: string; video?: SentVideo }> }
+
   return posts.find((p) => p.handle === handle)?.video
 }
 
@@ -182,6 +184,7 @@ test("frame-rate choices produce 30 fps or preserve 60 fps", async ({ page, requ
   await page.goto("/compose")
   const sourceInput = new Input({ source: new BlobSource(new Blob([CLIP])), formats: ALL_FORMATS })
   let source: number[]
+
   try {
     const track = (await sourceInput.getPrimaryVideoTrack())!
     const packets = new EncodedVideoPacketSource((await track.getCodec())!)
@@ -190,23 +193,29 @@ test("frame-rate choices produce 30 fps or preserve 60 fps", async ({ page, requ
     output.addVideoTrack(packets, { frameRate: 60 })
     await output.start()
     const decoderConfig = (await track.getDecoderConfig())!
+
     for await (const packet of new EncodedPacketSink(track).packets()) {
       await packets.add(packet.clone({ timestamp: packet.timestamp / 2, duration: packet.duration / 2 }), { decoderConfig })
     }
+
     await output.finalize()
     source = Array.from(new Uint8Array(target.buffer!))
   } finally {
     sourceInput.dispose()
   }
+
   const outputRate = async (bytes: number[]) => {
     const input = new Input({ source: new BlobSource(new Blob([new Uint8Array(bytes)])), formats: ALL_FORMATS })
+
     try {
       return (await (await input.getPrimaryVideoTrack())!.computePacketStats()).averagePacketRate
     } finally {
       input.dispose()
     }
   }
+
   const sourceRate = await outputRate(source)
+
   const attachAndRead = async (choice: "Original" | "30 fps (faster)") => {
     await page.goto("/compose")
     await addAccounts(page, handle)
@@ -218,8 +227,10 @@ test("frame-rate choices produce 30 fps or preserve 60 fps", async ({ page, requ
     const attached = page.locator("li video")
     await expect(attached).toBeVisible({ timeout: 60_000 })
     const bytes = await attached.evaluate(async (element: HTMLVideoElement) => Array.from(new Uint8Array(await (await fetch(element.src)).arrayBuffer())))
+
     return outputRate(bytes)
   }
+
   const thirty = await attachAndRead("30 fps (faster)")
   const original = await attachAndRead("Original")
   expect(sourceRate).toBeGreaterThanOrEqual(55)
@@ -258,6 +269,7 @@ test("a failed transcode hidden in the background restarts after the page is vis
         fail = false
         throw new Error("injected decoder failure")
       }
+
       return decode.apply(this, args)
     }
   })
@@ -289,6 +301,7 @@ test("a visible-page transcode failure remains an error", async ({ page, request
         fail = false
         throw new Error("injected decoder failure")
       }
+
       return decode.apply(this, args)
     }
   })
@@ -325,6 +338,7 @@ const generateClip = async (page: Page, fps: number) => {
       await output.start()
       const tone = new AudioBuffer({ length: 48_000 * seconds, sampleRate: 48_000, numberOfChannels: 1 })
       const samples = tone.getChannelData(0)
+
       for (let i = 0; i < samples.length; i += 1) samples[i] = 0.3 * Math.sin((2 * Math.PI * 440 * i) / 48_000)
       await Promise.all([
         audio.add(tone),
@@ -343,6 +357,7 @@ const generateClip = async (page: Page, fps: number) => {
       video.close()
       audio.close()
       await output.finalize()
+
       return await new Promise<string>((resolve) => {
         const reader = new FileReader()
         reader.onload = () => resolve((reader.result as string).split(",")[1]!)
@@ -351,6 +366,7 @@ const generateClip = async (page: Page, fps: number) => {
     },
     { source: MEDIABUNNY_ESM, seconds: SECONDS, fps },
   )
+
   return Buffer.from(base64, "base64")
 }
 
@@ -365,9 +381,11 @@ interface Analysis {
 
 const analyze = async (bytes: Buffer): Promise<Analysis> => {
   const input = new Input({ source: new BlobSource(new Blob([new Uint8Array(bytes)])), formats: ALL_FORMATS })
+
   try {
     const video = (await input.getPrimaryVideoTrack())!
     const audio = (await input.getPrimaryAudioTrack())!
+
     return {
       durationMs: Math.round((await video.computeDuration()) * 1000),
       frames: (await video.computePacketStats()).packetCount,
@@ -406,7 +424,9 @@ const failEncoder = (page: Page, calls: number[] | "always") =>
     let count = 0
     VideoEncoder.prototype.encode = function (...args) {
       count += 1
+
       if (calls === "always" || calls.includes(count)) throw new Error(`injected encoder failure at call ${count}`)
+
       return encode.apply(this, args)
     }
   }, calls)
@@ -415,9 +435,11 @@ const failEncoder = (page: Page, calls: number[] | "always") =>
 const recordStatus = (page: Page) =>
   page.evaluate(() => {
     const seen: string[] = []
+
     ;(window as unknown as { __status: string[] }).__status = seen
     new MutationObserver(() => {
       const text = document.querySelector('[data-testid="media-editor"] [role="status"]')?.textContent
+
       if (text && text !== seen[seen.length - 1]) seen.push(text)
     }).observe(document.body, { subtree: true, childList: true, characterData: true })
   })
@@ -445,7 +467,9 @@ const processLong = async (
   await addAccounts(page, handle)
   const clip = await generateClip(page, options.fps)
   await page.locator('input[type="file"]').setInputFiles({ name: "long.mp4", mimeType: "video/mp4", buffer: clip })
+
   if (options.hidden) await fakeVisibility(page, "hidden")
+
   if (options.failures) await failEncoder(page, options.failures)
   await recordStatus(page)
   const editor = page.getByTestId("media-editor")
@@ -455,18 +479,22 @@ const processLong = async (
   await editor.getByLabel("Trim end (seconds)").fill(String(TRIM.end))
   const started = Date.now()
   await editor.getByRole("button", { name: "Use video" }).click()
+
   for (let resume = 1; resume <= (options.resumes ?? 0); resume += 1) {
     await expect.poll(async () => (await statusLog(page)).filter((text) => text.includes("resumed at")).length, { timeout: 60_000 }).toBe(resume)
     await setVisibility(page, "visible")
     await setVisibility(page, "hidden")
   }
+
   if (options.hidden) await setVisibility(page, "visible")
   const attached = page.locator("li video")
   await expect(attached).toHaveCount(1, { timeout: 80_000 })
   const elapsedMs = Date.now() - started
+
   const base64 = await attached.evaluate(
     async (element: HTMLVideoElement) => {
       const blob = await (await fetch(element.src)).blob()
+
       return new Promise<string>((resolve) => {
         const reader = new FileReader()
         reader.onload = () => resolve((reader.result as string).split(",")[1]!)
@@ -474,7 +502,9 @@ const processLong = async (
       })
     },
   )
+
   const output = Buffer.from(base64, "base64")
+
   return { clip, analysis: await analyze(output), elapsedMs, status: await statusLog(page), output } satisfies LongRun
 }
 
@@ -500,12 +530,15 @@ for (const { fps, rate, outFps } of [
     expect(percents.at(-1)).toBeGreaterThanOrEqual(95)
     // The output plays: it decodes frames and advances.
     await expect(page.locator("li video")).toBeVisible()
+
     const played = await page.locator("li video").evaluate(async (element: HTMLVideoElement) => {
       element.muted = true
       await element.play()
       await new Promise((resolve) => setTimeout(resolve, 1000))
+
       return { videoWidth: element.videoWidth, currentTime: element.currentTime, duration: element.duration }
     })
+
     expect(played.videoWidth).toBe(360)
     expect(played.currentTime).toBeGreaterThan(0.5)
     await test.info().attach(`video-segmented-${fps}fps.json`, {
@@ -555,11 +588,13 @@ test("three failures in a row without a finished segment show the error", async 
   const editor = page.getByTestId("media-editor")
   await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
   await editor.getByRole("button", { name: "Use video" }).click()
+
   for (let retry = 1; retry <= 2; retry += 1) {
     await expect.poll(async () => (await statusLog(page)).filter((text) => text.includes("started again")).length).toBe(retry)
     await setVisibility(page, "visible")
     await setVisibility(page, "hidden")
   }
+
   await expect(page.getByRole("alert")).toContainText("injected encoder failure")
   await expect(page.locator("li video")).toHaveCount(0)
   await test.info().attach("video-stalled.json", {

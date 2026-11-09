@@ -35,6 +35,7 @@ test("schedule times follow the browser's zone across daylight saving changes", 
   await connectFake(request, handle)
   const context = await browser.newContext({ baseURL, storageState: ownerState(), timezoneId: "America/New_York" })
   const page = await context.newPage()
+
   for (const [local, utc] of [
     ["2030-03-09T12:00", Date.UTC(2030, 2, 9, 17, 0)], // before DST starts: UTC-5
     ["2030-03-11T12:00", Date.UTC(2030, 2, 11, 16, 0)], // after DST starts: UTC-4
@@ -48,6 +49,7 @@ test("schedule times follow the browser's zone across daylight saving changes", 
     const list = (await (await request.get("/v1/publications?state=scheduled")).json()) as Array<{ handle: string; text: string; dueAt: number }>
     expect(list.find((p) => p.handle === handle && p.text === `DST check ${local}`)?.dueAt).toBe(utc)
   }
+
   await context.close()
 })
 

@@ -45,11 +45,13 @@ test("live updates do not throw away unsaved edits in the editor", async ({ page
   const text = page.getByLabel("Text", { exact: true })
   await expect(text).toHaveValue("Original text")
   await text.fill("Unsaved draft text")
+
   const refetched = page.waitForResponse(async (response) =>
     new URL(response.url()).pathname === `/v1/posts/${post.id}` &&
     response.request().method() === "GET" &&
     (await response.json()).publications.some((p: { state: string }) => p.state === "published"),
   )
+
   await tick(request, otherDue)
   await expect.poll(async () => (await (await request.get(`/v1/publications/${publications[0]!.id}`)).json()).state).toBe("published")
   await (await refetched).finished()

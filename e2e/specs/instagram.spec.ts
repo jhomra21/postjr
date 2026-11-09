@@ -33,6 +33,7 @@ const CLIP = fixture("clip.mp4")
 const startUrl = async (request: APIRequestContext) => {
   const start = await request.post("/v1/channels/oauth/instagram/connect")
   expect(start.ok(), await start.text()).toBe(true)
+
   return new URL(((await start.json()) as { url: string }).url)
 }
 
@@ -44,18 +45,21 @@ const consentAs = async (request: APIRequestContext, handle: string) => {
   expect(approved.status()).toBe(302)
   const callback = new URL(approved.headers().location!)
   const done = await request.get(callback.pathname + callback.search, { maxRedirects: 0 })
+
   return new URL(done.headers().location!, "http://x").searchParams
 }
 
 const connectInstagram = async (request: APIRequestContext, handle: string) => {
   const back = await consentAs(request, handle)
   expect(back.get("error")).toBeNull()
+
   return back.get("connected")!
 }
 
 const upload = async (request: APIRequestContext, name: string, mime: string) => {
   const response = await request.post("/v1/media", { data: fixture(name), headers: { "content-type": mime } })
   expect(response.ok(), await response.text()).toBe(true)
+
   return ((await response.json()) as { id: string }).id
 }
 
@@ -63,7 +67,9 @@ const uploadClip = async (request: APIRequestContext, durationMs: number) => {
   const response = await request.post("/v1/media", {
     data: CLIP, headers: { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": String(durationMs) },
   })
+
   expect(response.ok(), await response.text()).toBe(true)
+
   return ((await response.json()) as { id: string }).id
 }
 
@@ -94,6 +100,7 @@ const maintain = async (request: APIRequestContext, time: number) =>
 
 const publishNow = async (request: APIRequestContext, channelId: string, body: string, media: Array<{ assetId: string; alt: string }>) => {
   const post = await createPost(request, body, media)
+
   return (await schedule(request, post.id, [channelId])).publications[0]!.id
 }
 
@@ -101,8 +108,10 @@ const publishNow = async (request: APIRequestContext, channelId: string, body: s
 const untilRetried = async (request: APIRequestContext, id: string) => {
   await expect.poll(async () => {
     const p = await publication(request, id)
+
     return p.state === "scheduled" && p.attemptCount > 0
   }, { timeout: 60_000 }).toBe(true)
+
   return publication(request, id)
 }
 
@@ -265,8 +274,10 @@ test("the rules refuse what Instagram would, and deleting removes posts or asks 
     const created = await createPost(request, body, media)
     const response = await request.post(`/v1/posts/${created.id}/schedule`, { data: { channelIds: [channelId] } })
     expect(response.status()).toBe(422)
+
     return JSON.stringify(await response.json())
   }
+
   expect(await refused("Only words", [])).toContain("Instagram needs an image or a video.")
   expect(await refused("x".repeat(2201), [square])).toContain("Instagram allows 2200 characters")
   expect(await refused(Array.from({ length: 31 }, (_, i) => `#tag${i}`).join(" "), [square])).toContain("at most 30 hashtags")
@@ -284,10 +295,12 @@ test("the rules refuse what Instagram would, and deleting removes posts or asks 
   const carousel = await publishNow(request, channelId, "Delete the album", [square, square])
   await untilState(request, single, ["published"])
   await untilState(request, carousel, ["published"])
+
   for (const id of [single, carousel]) {
     expect((await request.post(`/v1/publications/${id}/delete`)).ok()).toBe(true)
     await expect.poll(async () => (await publication(request, id)).deletion).toBe("deleted")
   }
+
   expect((await request.post(`/v1/publications/${single}/delete`)).status()).toBe(409)
   expect((await fakePosts(request, handle)).map((p) => p.text)).not.toContain("Delete me")
 
@@ -312,14 +325,17 @@ test("a photo cropped to Portrait (4:5) in the composer stays within Instagram's
   await connectInstagram(request, handle)
   await page.goto("/compose")
   await addAccounts(page, handle)
+
   // A phone-sized photo: rounding its 4:5 crop and its scaling to 2048 px used to land at 1638×2048, just under 4:5.
   const photo = await page.evaluate(async () => {
     const canvas = new OffscreenCanvas(4032, 3024)
     const context = canvas.getContext("2d")!
     context.fillStyle = "#468"
     context.fillRect(0, 0, 4032, 3024)
+
     return Array.from(new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg", quality: 0.8 })).arrayBuffer()))
   })
+
   await page.locator('input[type="file"]').setInputFiles({ name: "phone.jpg", mimeType: "image/jpeg", buffer: Buffer.from(photo) })
   await page.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Portrait (4:5)" })
   await page.getByRole("button", { name: "Use image" }).click()

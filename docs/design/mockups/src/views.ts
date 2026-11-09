@@ -24,6 +24,7 @@ const block = (p: Post) => {
   // Copies that go out at their own time get their own block.
   const main = p.copies.filter((c) => !c.at)
   const own = p.copies.filter((c) => c.at)
+
   const blocks = [
     `<div class="blk st-${state}" style="top:${y(p.at)}px">
       <div class="b1"><span class="et">${hm(p.at)}</span><span class="kind">${KIND[p.kind]}</span></div>
@@ -38,16 +39,19 @@ const block = (p: Post) => {
     </div>`,
     ),
   ]
+
   return blocks.join("")
 }
 
 const weekGrid = () => {
   const days = weekCells()
   const hours = Array.from({ length: HOUR_LAST - HOUR_FIRST }, (_, i) => HOUR_FIRST + i)
+
   return `<div class="wv">
   <div class="wv-head"><div class="gutter"></div>${days
     .map((d) => {
       const copies = postsOn(d).reduce((n, p) => n + p.copies.length, 0)
+
       return `<div class="wd-head${sameDay(d, NOW) ? " today" : ""}"><span class="wd-name">${weekdayShort(d)}</span><span class="wd-num">${d.getDate()}</span><span class="wd-count">${copies ? `${copies} ${copies === 1 ? "copy" : "copies"}` : ""}</span></div>`
     })
     .join("")}</div>
@@ -121,6 +125,7 @@ export const weekScreen = (style: Style) =>
 const copyChip = (c: Copy) => {
   const a = account(c.account)
   const broken = a.status === "needs_reconnect" && c.state === "scheduled"
+
   const suffix =
     c.state === "failed"
       ? `<em class="neg">failed · ${esc(c.error ?? "")}</em>`
@@ -133,6 +138,7 @@ const copyChip = (c: Copy) => {
             : c.at
               ? `<em>${hm(c.at)}</em>`
               : ""
+
   return `<span class="pc st-${c.state}">${accountMark(a, 16)}${esc(a.handle)}${suffix}</span>`
 }
 
@@ -146,10 +152,12 @@ const agendaList = () => {
   const horizon = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + 14)
   const upcoming = posts.filter((p) => p.at >= new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()) && p.at < horizon)
   const days = [...new Map(upcoming.map((p) => [p.at.toDateString(), p.at])).values()]
+
   const attention = [
     { p: posts.find((p) => p.id === "p06")!, c: posts.find((p) => p.id === "p06")!.copies.find((c) => c.state === "failed")!, actions: `<a href="#">Retry</a> · <a href="#">Reconnect account</a>`, note: "Failed 11:02 today · TikTok sign-in expired" },
     { p: posts.find((p) => p.id === "p07")!, c: posts.find((p) => p.id === "p07")!.copies.find((c) => c.account === "tt2")!, actions: `<a href="#">Reconnect account</a> · <a href="#">Remove from post</a>`, note: "Will fail tomorrow at 18:00 unless the account is reconnected" },
   ]
+
   return `<div class="ag-list">
   <section class="ag-attn">
     <h2>Needs attention <span>${attention.length}</span></h2>
@@ -178,11 +186,14 @@ const agendaRail = () => {
   const horizon = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + 14)
   const upcoming = posts.filter((p) => p.at >= new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()) && p.at < horizon)
   const copies = upcoming.flatMap((p) => p.copies)
+
   const perAccount = accounts
     .filter((a) => a.status !== "not_connected")
     .map((a) => ({ a, n: copies.filter((c) => c.account === a.id).length }))
     .sort((x, y) => y.n - x.n)
+
   const max = perAccount[0]!.n
+
   return `<aside class="ag-rail">
   <div class="panel">
     <h3>Next 14 days</h3>

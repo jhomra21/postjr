@@ -9,48 +9,60 @@ const monthYear = new Intl.DateTimeFormat(undefined, { month: "long", year: "num
 const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" })
 
 export const formatDateTime = (ms: number) => dateTime.format(ms)
+
 /** "09:30", always 24-hour, for calendar cells where the width is tight. */
 export const formatTime = (ms: number) => time.format(ms)
 export const formatWeekday = (date: Date) => weekday.format(date)
 export const formatMonth = (date: Date) => monthYear.format(date)
+
 /** "7 Nov". */
 export const formatDayMonth = (date: Date) => dayMonth.format(date)
 
 /** Local calendar day, for grouping the queue. */
 export const dayKey = (ms: number) => {
   const d = new Date(ms)
+
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 }
 
 export const startOfDay = (ms: number) => {
   const d = new Date(ms)
+
   return new Date(d.getFullYear(), d.getMonth(), d.getDate())
 }
+
 export const addDays = (date: Date, days: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
 export const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
+
 /** Weeks start on Monday (the owner's call). */
 export const startOfWeek = (date: Date) => addDays(date, -((date.getDay() + 6) % 7))
 export const isWeekend = (date: Date) => date.getDay() === 0 || date.getDay() === 6
+
 /** The days of a Monday-first grid covering the month, in whole weeks. */
 export const monthCells = (month: Date) => {
   const first = new Date(month.getFullYear(), month.getMonth(), 1)
   const last = new Date(month.getFullYear(), month.getMonth() + 1, 0)
   const start = startOfWeek(first)
   const days = Math.round((addDays(startOfWeek(last), 7).getTime() - start.getTime()) / 86_400_000)
+
   return Array.from({ length: days }, (_, i) => addDays(start, i))
 }
+
 /** "Today", "Tomorrow", or "Sat 7 Nov". */
 export const dayLabel = (date: Date, now: Date) =>
   sameDay(date, now) ? "Today" : sameDay(date, addDays(now, 1)) ? "Tomorrow" : `${formatWeekday(date)} ${formatDayMonth(date)}`
+
 /** A departure's time with its day: "17:00 tomorrow", "09:30 Sat 7 Nov". */
 export const formatDeparture = (dueAt: number, now: Date) => {
   const label = dayLabel(startOfDay(dueAt), now)
+
   return `${formatTime(dueAt)} ${label === "Today" || label === "Tomorrow" ? label.toLowerCase() : label}`
 }
 
 /** `<input type="datetime-local">` value for a UTC time, in the browser's zone. */
 export const toLocalInput = (ms: number) => {
   const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000)
+
   return d.toISOString().slice(0, 16)
 }
 
@@ -113,17 +125,22 @@ export const STATE_BADGES: Record<Publication["state"], BadgeVariant> = {
 
 /** The state a post reads as from a distance: a failure first, then work in flight, then what is still to come. */
 const STATE_RANK: Record<Publication["state"], number> = { failed: 0, unconfirmed: 0, claimed: 1, publishing: 1, processing: 1, scheduled: 2, published: 3, cancelled: 4 }
+
 export const worstState = (copies: ReadonlyArray<Publication>) =>
   copies.reduce<Publication["state"]>((worst, p) => (STATE_RANK[p.state] < STATE_RANK[worst] ? p.state : worst), "cancelled")
 
 /** First words of a text, for a calendar cell or a chip. */
 export const excerpt = (text: string, length = 80) => text.trim().replace(/\s+/g, " ").slice(0, length) || "Untitled post"
+
 /** The times a Schedule chip offers, in the browser's zone. */
 export const QUICK_TIMES = ["In 1 hour", "Tomorrow 9:00", "Next Monday 9:00"] as const
+
 export type QuickTime = (typeof QUICK_TIMES)[number]
+
 /** A quick time as UTC milliseconds from `now`: an hour on, tomorrow at 09:00, or the Monday after today at 09:00 (a Monday offers the one a week on). */
 export const quickTime = (kind: QuickTime, now: Date) => {
   const nine = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), 9).getTime()
+
   switch (kind) {
     case "In 1 hour":
       return now.getTime() + 60 * 60_000

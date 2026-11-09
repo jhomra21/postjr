@@ -31,6 +31,7 @@ const PASSKEY_REGISTRATION = new Set(["/passkey/generate-register-options", "/pa
 /** Refuses a signed-in request whose session is older than RECENT_SIGN_IN_MS; the session middleware handles signed-out ones. */
 const requireRecentSignIn = async (ctx: Parameters<typeof getSessionFromCtx>[0], action: string) => {
   const session = await getSessionFromCtx(ctx)
+
   if (session && Date.now() - new Date(session.session.createdAt).getTime() > RECENT_SIGN_IN_MS) {
     throw new APIError("FORBIDDEN", { code: "SIGN_IN_AGAIN", message: `Sign in again, then ${action} within 10 minutes.` })
   }
@@ -39,8 +40,10 @@ const requireRecentSignIn = async (ctx: Parameters<typeof getSessionFromCtx>[0],
 /** The address a verification token is for, read without checking it; Better Auth checks it next. */
 const tokenEmail = (token: unknown) => {
   if (typeof token !== "string") return null
+
   try {
     const payload = JSON.parse(atob(token.split(".")[1]!.replaceAll("-", "+").replaceAll("_", "/"))) as { email?: unknown }
+
     return typeof payload.email === "string" ? payload.email.toLowerCase() : null
   } catch {
     return null
@@ -63,21 +66,31 @@ export const authOptions = (env: Secrets) =>
         // Google sign-ins with that address.
         if (ctx.path === "/verify-email") {
           const email = tokenEmail(ctx.query?.token)
+
           if (email === null) return
           const session = await getSessionFromCtx(ctx)
+
           if (session?.user.email.toLowerCase() !== email) throw ctx.redirect("/settings?error=SIGN_IN_TO_VERIFY")
+
           return
         }
+
         if (ctx.path === "/delete-user") {
           if (typeof ctx.body?.password === "string") {
             if (!isPasswordKey(ctx.body.password)) throw invalidPasswordKey()
+
             return
           }
+
           return requireRecentSignIn(ctx, "delete the account")
         }
+
         if (PASSKEY_REGISTRATION.has(ctx.path)) return requireRecentSignIn(ctx, "add the passkey")
+
         if (ctx.path !== "/sign-up/email" && ctx.path !== "/sign-in/email") return
+
         if (typeof ctx.body?.password === "string" && isPasswordKey(ctx.body.password)) return
+
         // Missing accounts take the hash path too. Reject malformed sign-ins before
         // that branch so the response never reveals whether an account exists.
         if (ctx.path === "/sign-in/email") throw new APIError("UNAUTHORIZED", {
@@ -128,6 +141,7 @@ const mailOptions = (options: ReturnType<typeof authOptions>) =>
 /** Every new account gets a private workspace and its owner membership. */
 export const makeAuth = (env: Env) => {
   const options = authOptions(env)
+
   return betterAuth({
     ...options,
     ...mailOptions(options),
@@ -140,6 +154,7 @@ export const makeAuth = (env: Env) => {
         enabled: true,
         beforeDelete: async (user) => {
           const result = await Effect.runPromise(Effect.result(deleteAccount(user.id)))
+
           if (result._tag === "Failure") throw new APIError("CONFLICT", { code: "DELETIONS_PENDING", message: result.failure.message })
         },
       },

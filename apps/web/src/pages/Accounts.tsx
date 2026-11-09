@@ -27,12 +27,14 @@ const copies = (n: number) => `${n} scheduled ${n === 1 ? "copy" : "copies"}`
 /** Bluesky has no sign-in page: reconnecting takes a new app password for the same handle. */
 const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
   const { busy, error, run } = useAction()
+
   return (
     <form
       class="mt-2 flex w-full flex-wrap items-center gap-2"
       onSubmit={async (e) => {
         e.preventDefault()
         const data = new FormData(e.currentTarget)
+
         if (await run(() => api.connectBluesky(props.channel.handle, field(data, "password"), undefined, props.channel.id))) props.done()
       }}
     >
@@ -50,12 +52,14 @@ const Row = (props: { channel: Channel }) => {
   const allScheduled = createMemo(() => getPublications("scheduled"))
   const scheduled = createMemo(() => allScheduled().filter((p) => p.channelId === c().id).toSorted((a, b) => a.dueAt - b.dueAt))
   const broken = () => c().status === "needs_reconnect"
+
   const reconnect = () =>
     c().network === "bluesky"
       ? setBluesky(true)
       : void run(async () => {
           window.location.href = (await api.reconnect(c().id)).url
         })
+
   return (
     <li class={[cardClass, "flex flex-wrap items-center gap-3 p-4"]} data-testid="channel" data-status={c().status}>
       <Show when={c().avatarUrl} fallback={<AccountMark network={c().network} size={36} />}>{(src) => <img src={src()} alt="" class="h-9 w-9 rounded-full" />}</Show>
@@ -159,17 +163,23 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
       if (group.revision >= g().revision) setGroup(group)
     },
   )
+
   const members = () => {
     const ids = new Set(g().channelIds)
+
     return props.channels.filter((c) => ids.has(c.id))
   }
+
   const save = async (patch: { name?: string; publishTarget?: boolean; channelIds?: ReadonlyArray<string> }) => {
     const before = g()
     setGroup({ ...before, ...patch })
     const ok = await run(async () => setGroup(await api.updateGroup(before.id, { ...patch, expectedRevision: before.revision })))
+
     if (!ok) setGroup(before)
   }
+
   const toggle = (channelId: string) => save({ channelIds: g().channelIds.includes(channelId) ? g().channelIds.filter((id) => id !== channelId) : [...g().channelIds, channelId] })
+
   return (
     <li class={[cardClass, "flex min-w-0 flex-col gap-2.5 p-4"]} data-testid="group">
       <div class="flex items-center gap-2">
@@ -180,6 +190,7 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
           disabled={busy()}
           onChange={(e) => {
             const name = e.currentTarget.value.trim()
+
             if (name && name !== g().name) void save({ name })
           }}
         />
@@ -220,6 +231,7 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
 const Groups = (props: { channels: ReadonlyArray<Channel> }) => {
   const groups = createMemo(() => getGroups())
   const { busy, error, run } = useAction()
+
   return (
     <section class="space-y-3" aria-labelledby="groups-heading">
       <div class="flex flex-wrap items-start justify-between gap-3">
@@ -235,6 +247,7 @@ const Groups = (props: { channels: ReadonlyArray<Channel> }) => {
               onSubmit={async (e) => {
                 e.preventDefault()
                 const form = e.currentTarget
+
                 if (await run(() => api.createGroup({ name: field(form, "name").trim() }))) {
                   form.reset()
                   closeMenu(form)
@@ -262,12 +275,15 @@ export const Accounts = () => {
   const board = () => search.view === "board"
   const broken = () => channels().filter((c) => c.status === "needs_reconnect").length
   const unconnected = () => offeredNetworks(health()).filter((n) => !channels().some((c) => c.network === n))
+
   // Names the account that came back, so a sign-in as the wrong account is seen at once.
   const outcome = () => {
     const id = search.reconnected ?? search.connected
     const channel = id ? channels().find((c) => c.id === id) : undefined
+
     return channel ? `${search.reconnected ? "Reconnected" : "Connected"} ${channelName(channel)}.` : null
   }
+
   return (
     <>
       <PageHeader

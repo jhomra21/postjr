@@ -32,6 +32,7 @@ const connectVia = async (request: APIRequestContext, network: "x" | "tiktok" | 
   const done = await request.get(callback.pathname + callback.search, { maxRedirects: 0 })
   const back = new URL(done.headers().location!, "http://x").searchParams
   expect(back.get("error"), `${network} did not connect`).toBeNull()
+
   return back.get("connected")!
 }
 
@@ -127,6 +128,7 @@ test("editing a preview makes that account's own copy; the composer keeps updati
 test("each network frames the post its own way, from the same rules", async ({ page, request }) => {
   const handles = { x: unique("prev-x"), tiktok: unique("prev-tt"), threads: unique("prev-th"), instagram: unique("prev-ig") } as const
   const ids: Record<string, string> = {}
+
   for (const network of ["x", "tiktok", "threads", "instagram"] as const) ids[network] = await connectVia(request, network, handles[network])
   const upload = await request.post("/v1/media", { data: JPG, headers: { "content-type": "image/jpeg" } })
   expect(upload.ok(), await upload.text()).toBe(true)
@@ -138,11 +140,13 @@ test("each network frames the post its own way, from the same rules", async ({ p
   await page.goto(`/posts/${id}`)
   await addAccounts(page, handles.x, handles.tiktok, handles.threads, handles.instagram)
   await expect(previews(page)).toHaveCount(4)
+
   for (const network of ["x", "tiktok", "threads", "instagram"] as const) {
     const preview = previewFor(page, ids[network]!)
     await expect(preview.getByTestId("preview-counter")).toHaveText(await composerCounter(page, network).innerText())
     await preview.screenshot({ path: test.info().outputPath(`preview-${network}.png`) })
   }
+
   // TikTok takes video only: no image in its frame, and the rule as a problem; the others show the picture.
   const picture = (network: string) => previewFor(page, ids[network]!).locator('img[alt="The harbour at dawn"]')
   await expect(picture("tiktok")).toHaveCount(0)

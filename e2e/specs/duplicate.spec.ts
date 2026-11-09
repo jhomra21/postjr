@@ -14,8 +14,10 @@ import type { APIRequestContext, Page } from "../support.ts"
 
 const HOUR = 3_600_000
 const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
+
 const dayStart = (days: number) => {
   const d = new Date()
+
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime()
 }
 
@@ -30,6 +32,7 @@ interface SavedPost {
   variants: Array<{ channelId: string; body: string | null }>
   publications: Array<{ channelId: string; state: string; dueAt: number }>
 }
+
 const get = async (request: APIRequestContext, id: string) => (await (await request.get(`/v1/posts/${id}`)).json()) as SavedPost
 
 /** A post with text, a picture with alt text and its own copy for one account, scheduled tomorrow on that account. */
@@ -38,13 +41,16 @@ const original = async (request: APIRequestContext, handle: string) => {
   const upload = await request.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } })
   expect(upload.ok(), await upload.text()).toBe(true)
   const assetId = ((await upload.json()) as { id: string }).id
+
   const created = await request.post("/v1/posts", {
     data: { body: `Shared text ${handle}`, media: [{ assetId, alt: "A landscape" }], variants: [{ channelId: channel.id, body: `Own text ${handle}` }] },
   })
+
   expect(created.ok(), await created.text()).toBe(true)
   const post = (await created.json()) as { id: string }
   const dueAt = dayStart(1) + 10 * HOUR
   await schedule(request, post.id, [channel.id], dueAt)
+
   return { post: await get(request, post.id), channelId: channel.id, dueAt, assetId }
 }
 
@@ -60,6 +66,7 @@ const expectDuplicate = async (page: Page, request: APIRequestContext, source: A
   // A draft: nothing planned, so nothing goes out twice.
   expect(copy.publications).toEqual([])
   expect(await get(request, source.post.id)).toEqual(source.post)
+
   return id
 }
 

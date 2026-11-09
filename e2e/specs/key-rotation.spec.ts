@@ -26,8 +26,10 @@ const start = async (current: string, previous?: string) => {
   const before = startsLogged(STATE)
   mkdirSync(dir, { recursive: true })
   writeFileSync(`${dir}/.master-key`, current)
+
   if (previous) writeFileSync(`${dir}/.previous-master-key`, previous)
   else rmSync(`${dir}/.previous-master-key`, { force: true })
+
   const child = spawn("bun", ["start-worker.ts", STATE, String(PORT), "keep"], {
     cwd: `${import.meta.dirname}/..`,
     // Its own stage, so its local queue is not shared with the main e2e instance.
@@ -36,7 +38,9 @@ const start = async (current: string, previous?: string) => {
     windowsHide: true,
     stdio: "ignore",
   })
+
   await stackReady(STATE, before + 1)
+
   return child
 }
 
@@ -60,6 +64,7 @@ test("rotating the master key keeps every channel, and the old key can go after 
   rmSync(dir, { recursive: true, force: true })
   let worker = await start(oldKey)
   const api = await playwright.request.newContext({ baseURL: BASE, storageState: SIGNED_OUT })
+
   try {
     expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, BASE), headers: { origin: BASE } })).ok()).toBe(true)
     const handle = unique("rotate")

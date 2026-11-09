@@ -21,15 +21,20 @@ import type { APIRequestContext, Locator, Page } from "../support.ts"
 
 const HOUR = 3_600_000
 const pad = (n: number) => String(n).padStart(2, "0")
+
 const dateKey = (ms: number) => {
   const d = new Date(ms)
+
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
+
 /** Local midnight of the day `days` after today. */
 const dayStart = (days: number) => {
   const d = new Date()
+
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime()
 }
+
 /** The UTC time of a local date and time such as "2030-06-01T09:30". */
 const local = (value: string) => new Date(value).getTime()
 
@@ -39,6 +44,7 @@ const shot = (page: Page, name: string, fullPage = false) => page.screenshot({ p
 const block = (page: Page, postId: string) => page.locator(`[data-testid=calendar-post][data-post="${postId}"]`)
 const day = (page: Page, ms: number) => page.locator(`[data-testid=calendar-day][data-date="${dateKey(ms)}"]`)
 const actionsOf = (scope: Locator) => scope.getByRole("button", { name: /^Actions for/ })
+
 /** The "…" button of a calendar block: it sits beside the draggable block, in the same wrapper. */
 const blockActions = (page: Page, postId: string) => actionsOf(block(page, postId).locator(".."))
 const scheduleRequest = (page: Page, postId: string) => page.waitForRequest((r) => new URL(r.url()).pathname === `/v1/posts/${postId}/schedule` && r.method() === "POST")
@@ -46,6 +52,7 @@ const scheduleRequest = (page: Page, postId: string) => page.waitForRequest((r) 
 /** Limits the calendar to the given accounts through the Filter popover, then closes it. */
 const onlyAccounts = async (page: Page, ...handles: Array<string>) => {
   await page.getByRole("button", { name: /^Filter/ }).click()
+
   for (const handle of handles) await page.getByRole("checkbox", { name: handle }).check()
   await page.keyboard.press("Escape")
 }
@@ -57,6 +64,7 @@ const failedPost = async (request: APIRequestContext, text: string, handle: stri
   const [copy] = (await schedule(request, post.id, [channelId])).publications
   await untilState(request, copy!.id, ["failed"])
   await fakeFor(request, handle, { publish: "ok" })
+
   return { postId: post.id, copyId: copy!.id }
 }
 
@@ -232,6 +240,7 @@ test("Select mode shows the checkboxes, the bar appears with the first draft cho
   for (const draft of drafts) {
     await expect.poll(async () => (await copiesOf(request, draft.id)).map((c) => `${c.channelId}:${c.state}:${c.dueAt}`), { timeout: 20_000 }).toEqual([`${channel.id}:scheduled:${local(when)}`])
   }
+
   // The bar goes and so does Select mode: the drafts left the list, and Done is not needed.
   await expect(bar).toHaveCount(0)
   await expect(list.getByText(marker)).toHaveCount(0)
@@ -273,6 +282,7 @@ test("the Filter popover limits the calendar by group, account and state, counts
   await expect(count).toHaveText("2")
   await shot(page, "calendar-filter.png")
   await page.keyboard.press("Escape")
+
   // Other specs share this calendar; with only these two accounts on, their posts do not crowd the cells.
   for (const id of [one.id, two.id, failed.postId]) await expect(block(page, id)).toBeVisible()
 
@@ -311,6 +321,7 @@ test("\"+\" on a day opens Compose with that day at 09:00, a day that has passed
   await page.goto("/calendar")
   await expect(page.getByTestId("calendar-month")).toBeVisible()
   const target = dayStart(3)
+
   if ((await day(page, target).count()) === 0) await page.getByRole("button", { name: "Next" }).click()
   const cell = day(page, target)
   const add = cell.getByTestId("calendar-add")
@@ -331,6 +342,7 @@ test("\"+\" on a day opens Compose with that day at 09:00, a day that has passed
   await page.goto("/calendar")
   await expect(page.getByTestId("calendar-month")).toBeVisible()
   const yesterday = day(page, dayStart(-1))
+
   if ((await yesterday.count()) > 0) await expect(yesterday.getByTestId("calendar-add")).toHaveCount(0)
   await page.goto("/compose?at=2020-01-01T09:00:00.000Z")
   await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeVisible()
@@ -341,10 +353,13 @@ test("page keys move through the Calendar and go to the other pages, and never f
   await connectFake(request, unique("keys"))
   await page.goto("/calendar")
   const title = page.getByRole("heading", { level: 1 })
+
   const month = (offset: number) => {
     const d = new Date()
+
     return new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(new Date(d.getFullYear(), d.getMonth() + offset, 1))
   }
+
   await expect(title).toHaveText(month(0))
   await page.keyboard.press("ArrowRight")
   await expect(title).toHaveText(month(1))

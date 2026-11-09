@@ -1,6 +1,7 @@
 import { cashtagCount, graphemes, hashtagCount, instagramMentionCount, linkCount, mastodonLength, utf8Bytes, xLength } from "./text.ts"
 
 export const Networks = ["fake", "bluesky", "mastodon", "threads", "instagram", "tiktok", "x"] as const
+
 export type Network = (typeof Networks)[number]
 
 /**
@@ -12,6 +13,7 @@ export const CANNOT_DELETE: ReadonlySet<Network> = new Set(["tiktok"])
 
 export const cannotDeleteMessage = (network: Network) => {
   const label = rulesFor(network).label
+
   return `${label} doesn't let apps delete posts. Delete it in ${label}, then mark it deleted here.`
 }
 
@@ -34,6 +36,7 @@ export const accountHint = (network: Network): string | null => ACCOUNT_HINTS[ne
 
 /** Who can see a TikTok post. TikTok offers each account a subset (creator_info's privacy_level_options). */
 export const TikTokPrivacyLevels = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const
+
 export type TikTokPrivacy = (typeof TikTokPrivacyLevels)[number]
 
 /** TikTok's own names for each privacy level. */
@@ -295,39 +298,59 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
   const images = media.filter((m) => m.kind === "image")
   const videos = media.filter((m) => m.kind === "video")
   const length = rules.length(text)
+
   if (text.trim().length === 0 && media.length === 0) problems.push("Write something or attach media.")
+
   if (length > rules.maxChars) problems.push(`${rules.label} allows ${rules.maxChars} characters; this has ${length}.`)
   const extra = rules.extra?.(text)
+
   if (extra) problems.push(extra)
+
   if (images.length > rules.maxImages) problems.push(rules.maxImages === 0 ? `${rules.label} takes video only.` : `${rules.label} allows ${rules.maxImages} images.`)
   const accepted = rules.imageMimes
+
   if (accepted && images.some((i) => !accepted.has(i.mime))) {
     problems.push(`${rules.label} takes ${[...accepted].map((m) => m.slice("image/".length).toUpperCase()).join(" or ")} images.`)
   }
+
   const heavy = images.find((i) => i.bytes > rules.imageBytes)
+
   if (heavy) problems.push(`${rules.label} allows images up to ${size(rules.imageBytes)}; one is ${size(heavy.bytes)}.`)
+
   const tooBig = images.find((i) => {
     const cap = i.mime === "image/gif" ? rules.gifPixels : rules.imagePixels
+
     return cap !== null && i.width * i.height > cap
   })
+
   if (tooBig) problems.push(`${rules.label} does not take a ${tooBig.width}×${tooBig.height} ${tooBig.mime === "image/gif" ? "GIF" : "image"}; make it smaller.`)
   const aspect = rules.imageAspect
   const misshapen = aspect && images.find((i) => i.width / i.height < aspect.min || i.width / i.height > aspect.max)
+
   if (aspect && misshapen) problems.push(`${rules.label} takes images from ${aspect.label}; one is ${misshapen.width}×${misshapen.height}.`)
+
   if (videos.length > 0) {
     const v = rules.video
+
     if (!v) problems.push(`J-Post cannot post video to ${rules.label} yet.`)
     else {
       if (videos.length > 1 || images.length > 0) problems.push(`${rules.label} takes one video on its own, without other media.`)
+
       for (const video of videos) {
         if (video.bytes > v.maxBytes) problems.push(`${rules.label} allows videos up to ${size(v.maxBytes)}; this one is ${size(video.bytes)}.`)
+
         if (v.maxDurationMs !== null && (video.durationMs ?? 0) > v.maxDurationMs) problems.push(`${rules.label} allows videos up to ${minutes(v.maxDurationMs)}.`)
+
         if (v.minDurationMs !== undefined && (video.durationMs ?? 0) < v.minDurationMs) problems.push(`${rules.label} needs videos of at least ${minutes(v.minDurationMs)}.`)
+
         if (v.minSide !== undefined && Math.min(video.width, video.height) < v.minSide) problems.push(`${rules.label} needs videos at least ${v.minSide} pixels on each side; this one is ${video.width}×${video.height}.`)
+
         if (v.maxPixels !== null && video.width * video.height > v.maxPixels) problems.push(`${rules.label} allows videos up to ${v.maxPixels.toLocaleString("en")} pixels per frame; this one is ${video.width}×${video.height}.`)
       }
     }
   }
+
   if (rules.requiresMedia && media.length === 0) problems.push(`${rules.label} needs ${rules.maxImages === 0 ? "a video" : "an image or a video"}.`)
+
   return problems
 }

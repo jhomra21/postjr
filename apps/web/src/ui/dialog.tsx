@@ -22,7 +22,9 @@ const cycleFocus = (dialog: HTMLDialogElement, event: KeyboardEvent) => {
   const items = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((node) => node.checkVisibility())
   const first = items[0]
   const last = items.at(-1)
+
   if (!first || !last) return
+
   if (event.shiftKey && document.activeElement === first) {
     event.preventDefault()
     last.focus()
@@ -43,15 +45,18 @@ export const Dialog = (props: DialogProps) => {
   const id = createUniqueId()
   const [local, setLocal] = createSignal(false)
   const open = () => props.open ?? local()
+
   const setOpen = (next: boolean) => {
     if (props.open === undefined) setLocal(next)
     props.onOpenChange?.(next)
   }
+
   return <DialogContext value={{ open, setOpen, titleId: `dialog-${id}-title`, descriptionId: `dialog-${id}-description` }}>{props.children}</DialogContext>
 }
 
 export const DialogTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => {
   const dialog = useContext(DialogContext)
+
   return (
     <button
       data-slot="dialog-trigger"
@@ -61,6 +66,7 @@ export const DialogTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>
       {...omit(props, "onClick")}
       onClick={(e) => {
         dialog.setOpen(true)
+
         if (typeof props.onClick === "function") props.onClick(e)
       }}
     />
@@ -86,6 +92,7 @@ export const DialogPanel = (props: DialogPanelProps) => {
       } else if (!open && el.open) el.close()
     },
   )
+
   return (
     <dialog
       ref={(node) => (el = node)}
@@ -98,8 +105,10 @@ export const DialogPanel = (props: DialogPanelProps) => {
       onClose={() => {
         // The event is queued, so one from an earlier close can arrive after the dialog was shown again; it must not close that one.
         if (el.open) return
+
         // Escape and close() both end here; focus goes back to whatever opened the dialog.
         if (dialog.open()) dialog.setOpen(false)
+
         if (opener instanceof HTMLElement) opener.focus()
         opener = null
       }}
@@ -112,6 +121,7 @@ export const DialogPanel = (props: DialogPanelProps) => {
 
 export const DialogContent = (props: DialogPanelProps & { readonly showCloseButton?: boolean }) => {
   const dialog = useContext(DialogContext)
+
   return (
     <DialogPanel
       data-slot="dialog-content"
@@ -141,23 +151,27 @@ export const DialogFooter = (props: JSX.HTMLAttributes<HTMLDivElement>) => (
 
 export const DialogTitle = (props: JSX.HTMLAttributes<HTMLHeadingElement>) => {
   const dialog = useContext(DialogContext)
+
   return <h2 data-slot="dialog-title" id={dialog.titleId} {...omit(props, "class")} class={["text-base leading-snug font-semibold", props.class]} />
 }
 
 export const DialogDescription = (props: JSX.HTMLAttributes<HTMLParagraphElement>) => {
   const dialog = useContext(DialogContext)
+
   return <p data-slot="dialog-description" id={dialog.descriptionId} {...omit(props, "class")} class={["text-sm text-muted-foreground", props.class]} />
 }
 
 /** A button that closes the dialog; styled like Button. */
 export const DialogClose = (props: ButtonProps) => {
   const dialog = useContext(DialogContext)
+
   return (
     <Button
       data-slot="dialog-close"
       {...omit(props, "onClick")}
       onClick={(e) => {
         dialog.setOpen(false)
+
         if (typeof props.onClick === "function") props.onClick(e)
       }}
     />

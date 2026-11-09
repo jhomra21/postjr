@@ -33,22 +33,28 @@ const mediabunny = () => import("mediabunny")
 
 const open = async (file: Blob) => {
   const { Input, BlobSource, ALL_FORMATS } = await mediabunny()
+
   return new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
 }
 
 /** Extracts one small mid-clip JPEG; undecodable formats simply have no frame. */
 export const videoFrame = async (file: Blob): Promise<Blob | null> => {
   let input: Input | undefined
+
   try {
     const { CanvasSink } = await mediabunny()
     input = await open(file)
     const track = await input.getPrimaryVideoTrack()
+
     if (!track || !(await track.canDecode())) return null
     const sink = new CanvasSink(track, { width: Math.min(1024, await track.getDisplayWidth()) })
     const frame = await sink.getCanvas(Math.min(1, Math.max(0, (await input.computeDuration()) / 2)))
+
     if (!frame) return null
     const canvas = frame.canvas
+
     if ("convertToBlob" in canvas) return await canvas.convertToBlob({ type: "image/jpeg", quality: 0.75 })
+
     return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.75))
   } catch {
     return null
@@ -59,7 +65,9 @@ export const videoFrame = async (file: Blob): Promise<Blob | null> => {
 
 const probe = async (input: Input): Promise<VideoProbe> => {
   const video = (await input.canRead()) ? await input.getPrimaryVideoTrack() : null
+
   if (!video) throw new Error("This file has no video J-Post can read.")
+
   const [seconds, width, height, codec, audio, canDecode] = await Promise.all([
     input.computeDuration(),
     video.getDisplayWidth(),
@@ -68,11 +76,13 @@ const probe = async (input: Input): Promise<VideoProbe> => {
     input.getPrimaryAudioTrack(),
     video.canDecode(),
   ])
+
   return { durationMs: Math.round(seconds * 1000), width, height, codec, hasAudio: audio !== null, canDecode }
 }
 
 export const probeVideo = async (file: Blob): Promise<VideoProbe> => {
   const input = await open(file)
+
   try {
     return await probe(input)
   } finally {
@@ -86,9 +96,11 @@ export const probeVideo = async (file: Blob): Promise<VideoProbe> => {
  * list; a failed load is forgotten so the next video can try again.
  */
 let aac: Promise<void> | undefined
+
 const ensureAac = () =>
   (aac ??= (async () => {
     const { canEncodeAudio } = await mediabunny()
+
     if (!(await canEncodeAudio("aac"))) (await import("@mediabunny/aac-encoder")).registerAacEncoder()
   })().catch((error: unknown) => {
     aac = undefined
@@ -97,15 +109,20 @@ const ensureAac = () =>
 
 /** Transcode: video and audio re-encoded at explicit bitrates. Remux: packets copied as they are. */
 type Transcode = { readonly edits: VideoEdits; readonly size: { readonly width: number; readonly height: number }; readonly videoBps: number; readonly frameRate?: number }
+
 type Plan = Transcode | "remux"
 
 const AUDIO_BPS = 128_000
+
 /** About Mediabunny's 'high' for 1080p H.264, scaled by frame area for other sizes. */
 const HD_VIDEO_BPS = 6_000_000
+
 /** Below this a 1080p frame turns to mush; ask for a shorter clip instead. */
 const MIN_VIDEO_BPS = 500_000
+
 /** Output seconds per video segment: the most work one backgrounded page can lose. A multiple of 1/30 and 1/60 so frame-rate slots line up at every boundary. */
 const SEGMENT_SECONDS = 5
+
 /** Share of the progress bar given to the video segments; the audio pass takes the rest. */
 const VIDEO_SHARE = 0.9
 
@@ -141,11 +158,13 @@ const execute = async (conversion: Conversion, onProgress: (fraction: number) =>
   signal.throwIfAborted()
   const cancel = () => void conversion.cancel()
   signal.addEventListener("abort", cancel, { once: true })
+
   try {
     await conversion.execute()
   } finally {
     signal.removeEventListener("abort", cancel)
   }
+
   signal.throwIfAborted()
 }
 
@@ -156,6 +175,7 @@ const remux = async (file: Blob, onProgress: (fraction: number) => void, signal:
   const { Conversion, Output, Mp4OutputFormat, BufferTarget } = await mediabunny()
   const input = await open(file)
   const target = new BufferTarget()
+
   try {
     const conversion = await Conversion.init({
       input,
@@ -164,9 +184,12 @@ const remux = async (file: Blob, onProgress: (fraction: number) => void, signal:
       tags: {},
       showWarnings: false,
     })
+
     const lost = conversion.discardedTracks[0]
+
     if (lost) throw new Error(`This browser cannot convert this video's ${lost.track.type} (${lost.reason.replaceAll("_", " ")}).`)
     await execute(conversion, onProgress, signal)
+
     return outputBlob(target.buffer!)
   } finally {
     input.dispose()
@@ -185,15 +208,20 @@ const encodePart = async (
   const target = new BufferTarget()
   const conversion = await Conversion.init({ ...options, input, output: new Output({ format: new Mp4OutputFormat(), target }), tracks: "primary", copy: false, tags: {}, showWarnings: false })
   const lost = conversion.discardedTracks.find((x) => x.reason !== "discarded_by_user")
+
   if (lost) throw new Error(`This browser cannot convert this video's ${lost.track.type} (${lost.reason.replaceAll("_", " ")}).`)
   await execute(conversion, onProgress, signal)
   const scratch = await open(new Blob([target.buffer!]))
+
   try {
     const track = kind === "video" ? await scratch.getPrimaryVideoTrack() : await scratch.getPrimaryAudioTrack()
     const config = await track?.getDecoderConfig()
+
     if (!track || !config) throw new Error("The browser's encoder produced no usable output.")
     const packets: EncodedPacket[] = []
+
     for await (const packet of new EncodedPacketSink(track).packets()) packets.push(packet)
+
     return { config, packets, rotation: track.isVideoTrack() ? await track.getRotation() : (0 as Rotation), flip: track.isVideoTrack() ? await track.getFlip() : false }
   } finally {
     scratch.dispose()
@@ -209,26 +237,35 @@ const encodePart = async (
 const segmentBounds = async (track: InputVideoTrack, start: number, end: number, frameRate: number | undefined) => {
   const { EncodedPacketSink } = await mediabunny()
   const frames: number[] = []
+
   if (!frameRate) {
     for await (const packet of new EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true })) {
       if (packet.timestamp >= start && packet.timestamp < end) frames.push(packet.timestamp)
     }
+
     frames.sort((a, b) => a - b)
   }
+
   const bounds = [start]
   let next = 0
+
   // Stops half a segment early so the last segment is never a sliver.
   for (let i = 1; start + i * SEGMENT_SECONDS < end - SEGMENT_SECONDS / 2; i += 1) {
     const cut = start + i * SEGMENT_SECONDS
     let at = cut
+
     if (!frameRate) {
       while (next < frames.length && frames[next]! < cut) next += 1
+
       if (next >= frames.length) break
       at = frames[next]!
     }
+
     if (at > bounds[bounds.length - 1]! && at < end) bounds.push(at)
   }
+
   bounds.push(end)
+
   return bounds
 }
 
@@ -237,6 +274,7 @@ const bytesOf = (data: AllowSharedBufferSource | undefined) =>
 
 const sameConfig = (a: VideoDecoderConfig, b: VideoDecoderConfig) => {
   const [x, y] = [bytesOf(a.description), bytesOf(b.description)]
+
   return a.codec === b.codec && a.codedWidth === b.codedWidth && a.codedHeight === b.codedHeight && x.length === y.length && x.every((byte, i) => byte === y[i])
 }
 
@@ -254,6 +292,7 @@ const sameConfig = (a: VideoDecoderConfig, b: VideoDecoderConfig) => {
 const transcode = async (file: Blob, plan: Transcode, checkpoint: VideoCheckpoint, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<Blob> => {
   const { Output, Mp4OutputFormat, BufferTarget, EncodedVideoPacketSource, EncodedAudioPacketSource, Quality } = await mediabunny()
   const input = await open(file)
+
   try {
     const [video, audio] = await Promise.all([input.getPrimaryVideoTrack(), input.getPrimaryAudioTrack()])
     const track = video!
@@ -261,16 +300,20 @@ const transcode = async (file: Blob, plan: Transcode, checkpoint: VideoCheckpoin
     const start = trim?.start ?? Math.max(0, await track.getFirstTimestamp())
     const end = trim?.end ?? (await track.computeDuration())
     const videoShare = audio ? VIDEO_SHARE : 1
+
     const report = (fraction: number) => {
       checkpoint.progress = Math.max(checkpoint.progress, fraction)
       onProgress(checkpoint.progress)
     }
+
     const bounds = (checkpoint.bounds ??= await segmentBounds(track, start, end, plan.frameRate))
     const videoOptions = { ...plan.size, fit: "fill", crop: plan.edits.crop, ...(plan.frameRate ? { frameRate: plan.frameRate } : {}), codec: "avc", quality: new Quality({ bitrate: plan.videoBps }) } as const
 
     let restarted = false
+
     for (let i = checkpoint.segments.length; i < bounds.length - 1; i += 1) {
       const [from, to] = [bounds[i]!, bounds[i + 1]!]
+
       const part = await encodePart(
         input,
         "video",
@@ -279,7 +322,9 @@ const transcode = async (file: Blob, plan: Transcode, checkpoint: VideoCheckpoin
         (fraction) => report((videoShare * (from - start + fraction * (to - from))) / (end - start)),
         signal,
       )
+
       const first = checkpoint.segments[0]
+
       // One MP4 holds one avcC. A resumed encoder that picks different settings cannot join the earlier parts, so start over once.
       if (first && !sameConfig(first.config as VideoDecoderConfig, part.config as VideoDecoderConfig)) {
         if (restarted) throw new Error("This browser's video encoder changed settings between parts. Try again.")
@@ -290,10 +335,12 @@ const transcode = async (file: Blob, plan: Transcode, checkpoint: VideoCheckpoin
         i = -1
         continue
       }
+
       checkpoint.segments.push(part as Part<VideoDecoderConfig>)
       checkpoint.finished += 1
       checkpoint.saved = (videoShare * (to - start)) / (end - start)
     }
+
     if (audio && !checkpoint.audio) {
       checkpoint.audio = (await encodePart(
         input,
@@ -313,15 +360,20 @@ const transcode = async (file: Blob, plan: Transcode, checkpoint: VideoCheckpoin
     const { rotation, flip, config } = checkpoint.segments[0]!
     output.addVideoTrack(videoSource, { rotation, flip, ...(plan.frameRate ? { frameRate: plan.frameRate } : {}) })
     const audioSource = checkpoint.audio ? new EncodedAudioPacketSource("aac") : undefined
+
     if (audioSource) output.addAudioTrack(audioSource)
     await output.start()
+
     for (const [i, segment] of checkpoint.segments.entries()) {
       const offset = bounds[i]! - start
+
       for (const packet of segment.packets) await videoSource.add(packet.clone({ timestamp: packet.timestamp + offset }), { decoderConfig: config })
     }
+
     if (audioSource) for (const packet of checkpoint.audio!.packets) await audioSource.add(packet, { decoderConfig: checkpoint.audio!.config })
     await output.finalize()
     report(1)
+
     return outputBlob(target.buffer!)
   } finally {
     input.dispose()
@@ -346,8 +398,10 @@ export const prepareVideo = async (
   // The networks take an unedited file this size as it is, and a remux works even when this browser cannot decode it (HEVC in Firefox).
   const fits = VIDEO_MIME_TYPES.has(file.type) && Math.max(source.width, source.height) <= VIDEO_TARGET.maxSide && file.size <= VIDEO_TARGET.maxBytes
   let frameRate: number | undefined
+
   if (!fits || edits.trim || edits.crop || edits.frameRate === "30") {
     const rateInput = await open(file)
+
     try {
       const sourceRate = (await (await rateInput.getPrimaryVideoTrack())!.computePacketStats()).averagePacketRate
       frameRate = edits.frameRate === "30" ? (sourceRate > 30 ? 30 : undefined) : sourceRate > 60 ? 60 : undefined
@@ -355,7 +409,9 @@ export const prepareVideo = async (
       rateInput.dispose()
     }
   }
+
   let plan: Plan = "remux"
+
   if (!fits || edits.trim || edits.crop || frameRate !== undefined) {
     if (!source.canDecode) {
       throw new Error(
@@ -364,6 +420,7 @@ export const prepareVideo = async (
           : `This browser cannot convert this video's format. Export it as an H.264 MP4 up to ${VIDEO_TARGET.maxSide} px on the long side, then post it.`,
       )
     }
+
     const frame = edits.crop ?? source
     const scale = Math.min(1, VIDEO_TARGET.maxSide / Math.max(frame.width, frame.height), VIDEO_TARGET.maxShortSide / Math.min(frame.width, frame.height))
     const even = (value: number) => Math.max(2, Math.floor(value / 2) * 2)
@@ -371,18 +428,24 @@ export const prepareVideo = async (
     const seconds = Math.max(1, edits.trim ? edits.trim.end - edits.trim.start : source.durationMs / 1000)
     // 10% headroom for the container and encoders that overshoot their target.
     const budget = (VIDEO_TARGET.maxBytes * 8 * 0.9) / seconds - AUDIO_BPS
+
     if (budget < MIN_VIDEO_BPS) {
       const minutes = Math.floor((VIDEO_TARGET.maxBytes * 8 * 0.9) / (MIN_VIDEO_BPS + AUDIO_BPS) / 60)
       throw new Error(`This video is too long to fit ${VIDEO_TARGET.maxBytes / 1_000_000} MB in good quality. Trim it to under ${minutes} minutes.`)
     }
+
     const area = frame.width * scale * frame.height * scale
     // Mediabunny takes whole bits per second.
     const videoBps = Math.round(Math.min(budget, Math.max(MIN_VIDEO_BPS, (HD_VIDEO_BPS * area) / (1920 * 1080))))
+
     if (source.hasAudio) await ensureAac()
     plan = { edits, size, videoBps, frameRate }
   }
+
   const blob = plan === "remux" ? await remux(file, onProgress, signal) : await transcode(file, plan, checkpoint, onProgress, signal)
+
   if (blob.size > VIDEO_TARGET.maxBytes) throw new Error(`This video came out over ${VIDEO_TARGET.maxBytes / 1_000_000} MB. Trim it shorter.`)
   const output = await probeVideo(blob)
+
   return { blob, width: output.width, height: output.height, durationMs: output.durationMs }
 }

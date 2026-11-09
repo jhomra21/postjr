@@ -25,6 +25,7 @@ const withXmpCaption = (source: Buffer) => {
   segment[1] = 0xe1
   segment.writeUInt16BE(xmp.length + 2, 2)
   xmp.copy(segment, 4)
+
   return Buffer.concat([source.subarray(0, 2), segment, source.subarray(2)])
 }
 
@@ -47,12 +48,14 @@ const withExifCaption = (source: Buffer) => {
   segment[1] = 0xe1
   segment.writeUInt16BE(payload.length + 2, 2)
   payload.copy(segment, 4)
+
   return Buffer.concat([source.subarray(0, 2), segment, source.subarray(2)])
 }
 
 const upload = async (request: Parameters<typeof connectFake>[0], bytes: Buffer, mime: string) => {
   const response = await request.post("/v1/media", { data: bytes, headers: { "content-type": mime } })
   expect(response.ok(), await response.text()).toBe(true)
+
   return (await response.json()) as { id: string; url: string }
 }
 
@@ -63,6 +66,7 @@ const attachDescriptions = async (request: Parameters<typeof connectFake>[0]) =>
 
 test("EXIF and XMP captions survive upload while GPS is removed", async ({ request }) => {
   const handles = [unique("caption-exif"), unique("caption-xmp")]
+
   for (const [index, source] of [withExifCaption(JPEG), withXmpCaption(JPEG)].entries()) {
     expect(readImageCaption(source, "image/jpeg")).toBe(CAPTION)
     const channel = await connectFake(request, handles[index]!)
@@ -75,6 +79,7 @@ test("EXIF and XMP captions survive upload while GPS is removed", async ({ reque
     const stored = new Uint8Array(await (await request.get(media.url)).body())
     expect(hasLocation(stored, "image/jpeg")).toBe(false)
   }
+
   await attachDescriptions(request)
 })
 
@@ -97,6 +102,7 @@ test("blank image alt is generated from a small JPEG and explicit alt is preserv
 
 test("a failed image model returns 422 with the existing media alt error", async ({ request }) => {
   await request.post(`${FAKE()}/__mode`, { data: { describe: "error" } })
+
   try {
     const media = await upload(request, WITHOUT_CAPTION, "image/png")
     const response = await request.post("/v1/posts", { data: { body: "Failure", media: [{ assetId: media.id }] } })
@@ -136,6 +142,7 @@ test("composer keeps a source caption and generates alt before publishing an emp
 
 test("typing before the model responds is preserved", async ({ page, request }) => {
   await request.post(`${FAKE()}/__mode`, { data: { describeDelayMs: 1000 } })
+
   try {
     await page.goto("/compose")
     await page.locator('input[type="file"]').setInputFiles({ name: "no-caption.png", mimeType: "image/png", buffer: WITHOUT_CAPTION })
@@ -169,6 +176,7 @@ test("video composer sends a JPEG frame; API video without a frame returns 422",
     data: CLIP,
     headers: { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" },
   })
+
   expect(uploadedVideo.ok(), await uploadedVideo.text()).toBe(true)
   const video = await uploadedVideo.json() as { id: string }
   const missing = await request.post("/v1/posts", { data: { body: "Video without frame", media: [{ assetId: video.id }] } })
@@ -181,6 +189,7 @@ test("MCP create_post accepts image media without alt text", async ({ request, b
   const { key } = await (await request.post("/v1/api-keys", { data: { name: "alt text MCP" } })).json() as { key: string }
   const client = new Client({ name: "alt-text-e2e", version: "1" })
   await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${key}` } } }))
+
   try {
     const created = await client.callTool({ name: "create_post", arguments: { body: "MCP description", media: [{ assetId: media.id }] } }) as { content: Array<{ text: string }> }
     expect(JSON.parse(created.content[0]!.text).media).toEqual([{ assetId: media.id, alt: "A fake description of the image." }])

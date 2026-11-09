@@ -32,6 +32,7 @@ const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, im
 const startUrl = async (request: APIRequestContext) => {
   const start = await request.post("/v1/channels/oauth/x/connect")
   expect(start.ok(), await start.text()).toBe(true)
+
   return new URL(((await start.json()) as { url: string }).url)
 }
 
@@ -42,17 +43,20 @@ const approvedCallback = async (request: APIRequestContext, handle: string) => {
   const approved = await request.get(consent.toString(), { maxRedirects: 0 })
   expect(approved.status()).toBe(302)
   const callback = new URL(approved.headers().location!)
+
   return callback.pathname + callback.search
 }
 
 const consentAs = async (request: APIRequestContext, handle: string) => {
   const done = await request.get(await approvedCallback(request, handle), { maxRedirects: 0 })
+
   return new URL(done.headers().location!, "http://x").searchParams
 }
 
 const connectX = async (request: APIRequestContext, handle: string) => {
   const back = await consentAs(request, handle)
   expect(back.get("error")).toBeNull()
+
   return back.get("connected")!
 }
 
@@ -60,11 +64,13 @@ const uploadMedia = async (request: APIRequestContext, data: Buffer, mime: strin
   const video: Record<string, string> = mime.startsWith("video/") ? { "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" } : {}
   const response = await request.post("/v1/media", { data, headers: { "content-type": mime, ...video } })
   expect(response.ok(), await response.text()).toBe(true)
+
   return ((await response.json()) as { id: string }).id
 }
 
 const publishNow = async (request: APIRequestContext, channelId: string, body: string, media: Array<{ assetId: string; alt: string }> = []) => {
   const post = await createPost(request, body, media)
+
   return (await schedule(request, post.id, [channelId])).publications[0]!.id
 }
 
@@ -81,6 +87,7 @@ interface Sent {
 
 const receipts = (handle: string) =>
   readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Sent).filter((r) => r.handle === handle)
+
 const postCalls = (handle: string) => receipts(handle).filter((r) => r.path === "/x/tweets").map((r) => r.status)
 
 interface XPost {
@@ -102,8 +109,10 @@ const maintain = async (request: APIRequestContext, time: number) =>
 const untilRetried = async (request: APIRequestContext, id: string) => {
   await expect.poll(async () => {
     const p = await publication(request, id)
+
     return p.state === "scheduled" && p.attemptCount > 0
   }, { timeout: 60_000 }).toBe(true)
+
   return publication(request, id)
 }
 
@@ -113,17 +122,21 @@ const channelStatus = async (request: APIRequestContext, id: string) =>
 /** Gets a working token pair from the fake with the channel's newest refresh token, which uses that token up, as a refresh whose answer was lost would. */
 const stealTokens = async (request: APIRequestContext, handle: string) => {
   const { refreshToken } = (await (await request.get(`${FAKE()}/__x/refresh-token?handle=${handle}`)).json()) as { refreshToken: string }
+
   const answer = await request.post(`${FAKE()}/x/2/oauth2/token`, {
     headers: { authorization: `Basic ${btoa("fake-x-client:fake-x-secret")}` },
     form: { grant_type: "refresh_token", refresh_token: refreshToken },
   })
+
   expect(answer.ok()).toBe(true)
+
   return { refreshToken, ...((await answer.json()) as { access_token: string }) }
 }
 
 /** A text of exactly 280 weighted characters by X's own count, with emoji, CJK, flags, keycaps, a URL and a bare domain. */
 const at280 = (tag: string) => {
   const base = `${tag} 世界 👋🏽 🇯🇵 1️⃣ café © https://example.com/a?b=1 and example.app, then `
+
   return base + "x".repeat(280 - twitterText.parseTweet(base).weightedLength)
 }
 
@@ -174,10 +187,12 @@ test("an X account connects with PKCE; a denied, replayed or permission-less con
 
   // The fake refuses a code without the matching verifier or the client's Basic auth, so the exchange above proves both.
   const code = new URL(await approvedCallback(request, unique("x-verifier")), "http://x").searchParams.get("code")!
+
   const wrong = await request.post(`${FAKE()}/x/2/oauth2/token`, {
     headers: { authorization: `Basic ${btoa("fake-x-client:fake-x-secret")}` },
     form: { grant_type: "authorization_code", code, redirect_uri: consent.searchParams.get("redirect_uri")!, code_verifier: "not-the-verifier" },
   })
+
   expect(wrong.status()).toBe(400)
   expect((await request.post(`${FAKE()}/x/2/oauth2/token`, { form: { grant_type: "authorization_code", code } })).status()).toBe(401)
 })
@@ -220,8 +235,10 @@ test("the composer counts as X does and shows each post's cost; the rules refuse
     const created = await createPost(request, text, media)
     const response = await request.post(`/v1/posts/${created.id}/schedule`, { data: { channelIds: [channelId] } })
     expect(response.status()).toBe(422)
+
     return JSON.stringify(await response.json())
   }
+
   expect(await refused(`${exact}x`)).toContain("X allows 280 characters; this has 281.")
   expect(await refused("$AAPL beats $GOOG")).toContain("one $cashtag")
   const five = await Promise.all(Array.from({ length: 5 }, () => uploadMedia(request, fixture("square.jpg"), "image/jpeg")))

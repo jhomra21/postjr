@@ -9,11 +9,13 @@ export const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"
 /** Whether the desktop sidebar is the icon rail. Kept in this browser only; storage that is blocked just means it forgets. */
 export const createSidebarState = () => {
   const [collapsed, setCollapsed] = createSignal(readStored(COLLAPSED_KEY) === "1")
+
   const toggle = () => {
     const next = !collapsed()
     setCollapsed(next)
     writeStored(COLLAPSED_KEY, next ? "1" : "0")
   }
+
   return [collapsed, toggle] as const
 }
 
@@ -26,14 +28,17 @@ export const useShortcuts = (handlers: { palette: () => void; sidebar: () => voi
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.repeat) return
     const modalOpen = document.querySelector("dialog[open]") !== null
     const key = event.key.toLowerCase()
+
     if (key === "k") {
       event.preventDefault()
+
       if (handlers.paletteOpen() || !modalOpen) handlers.palette()
     } else if (key === "b" && !modalOpen) {
       event.preventDefault()
       handlers.sidebar()
     }
   }
+
   document.addEventListener("keydown", onKeyDown)
   onCleanup(() => document.removeEventListener("keydown", onKeyDown))
 }

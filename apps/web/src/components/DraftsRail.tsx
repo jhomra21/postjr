@@ -18,6 +18,7 @@ const read = (key: string) => {
     return null
   }
 }
+
 const write = (key: string, value: string) => {
   try {
     localStorage.setItem(key, value)
@@ -30,11 +31,13 @@ const write = (key: string, value: string) => {
 export const useRailOpen = (narrow: () => boolean) => {
   const stored = read(OPEN_KEY)
   const [open, setOpen] = createSignal(stored === null ? !narrow() : stored === "1")
+
   const toggle = () => {
     const next = !open()
     setOpen(next)
     write(OPEN_KEY, next ? "1" : "0")
   }
+
   return [open, toggle] as const
 }
 
@@ -82,6 +85,7 @@ const List = (props: { current?: string; onOpen: (id: string) => void }) => {
   const now = createMemo(() => (posts(), new Date()))
   /** The draft last open here, when a fresh composer could continue it. */
   const last = () => (props.current ? undefined : drafts().find((p) => p.id === lastDraft()))
+
   return (
     <>
       <Show when={last()}>
@@ -104,6 +108,7 @@ const List = (props: { current?: string; onOpen: (id: string) => void }) => {
 
 const Count = () => {
   const posts = createMemo(() => getPosts())
+
   return <>{posts().filter(isDraft).length}</>
 }
 

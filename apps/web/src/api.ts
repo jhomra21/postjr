@@ -40,8 +40,10 @@ const run = async <A, E>(call: (client: Client) => Effect.Effect<A, E>, keepaliv
       Effect.matchEffect({ onSuccess: (value) => Effect.succeed({ value }), onFailure: (error) => Effect.map(toProblem(error), (problem) => ({ problem })) }),
     ),
   )
+
   if ("value" in outcome) return outcome.value
   const { problem } = outcome
+
   if (problem.kind === "network") throw new NetworkError(problem.message)
   throw new ApiError(problem.kind === "api" ? problem.status : 500, problem.message, problem.kind === "api" ? { ...problem.problems } : {})
 }
@@ -63,18 +65,23 @@ export const getMe = query((): Promise<Me> => run((c) => c.account.me()), "me")
 export const getChannels = query((): Promise<ReadonlyArray<Channel>> => run((c) => c.channels.list()), "channels")
 export const getPost = query((id: string): Promise<Post> => run((c) => c.posts.get({ params: { id } })), "post")
 export const getMedia = query((id: string): Promise<Media> => run((c) => c.media.get({ params: { id } })), "media")
+
 export const getPublications = query(
   (states: string): Promise<ReadonlyArray<Publication>> => run((c) => c.publications.list({ query: { state: states, limit: 200 } })),
   "publications",
 )
+
 /** Copies that did not go out or need a look: what the Agenda lists under "Needs attention". Call inside a component, under a Loading boundary. */
 export const useAttentionCount = () => {
   const failed = createMemo(() => getPublications("failed"))
   const unconfirmed = createMemo(() => getPublications("unconfirmed"))
+
   return () => failed().length + unconfirmed().length
 }
+
 const CALENDAR_STATES = "scheduled,claimed,publishing,processing,published,failed,unconfirmed"
 const PAGE = 500
+
 /**
  * Every copy due in [from, to) that a calendar draws, paged past the API's 500
  * cap. Cancelled copies are left out: each move cancels the old ones. The same
@@ -82,13 +89,17 @@ const PAGE = 500
  */
 export const getPublicationsBetween = query(async (from: number, to: number): Promise<ReadonlyArray<Publication>> => {
   const all: Array<Publication> = []
+
   for (;;) {
     const page = await run((c) => c.publications.list({ query: { from, to, state: CALENDAR_STATES, limit: PAGE, offset: all.length } }))
     all.push(...page)
+
     if (page.length < PAGE) return all
   }
 }, "publications")
+
 export const getGroups = query((): Promise<ReadonlyArray<Group>> => run((c) => c.groups.list()), "groups")
+
 /** A TikTok channel's posting options, read from TikTok each time the composer shows them, as TikTok requires. */
 export const getTikTokCreator = query((channelId: string) => run((c) => c.channels.tiktok({ params: { id: channelId } })), "tiktok-creator")
 export const getApiKeys = query((): Promise<ReadonlyArray<ApiKey>> => run((c) => c.account.listKeys()), "api-keys")
@@ -98,6 +109,7 @@ const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => 
   const result = await run()
   // revalidate starts the refetches and returns at once.
   revalidate([...keys])
+
   return result
 }
 
@@ -135,6 +147,7 @@ export const api = {
   deletePosts: async (postIds: ReadonlyArray<string>, fromNetworks = false) => {
     const result = await run((c) => c.posts.deleteMany({ payload: { postIds, fromNetworks } }))
     revalidate(["publications", "posts"])
+
     return result
   },
   upload: (file: Blob, video?: VideoFacts) =>

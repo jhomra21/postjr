@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs"
 import { addAccounts, connectFake, createPost, expect, ownerState, scheduleAt, test, unique } from "../support.ts"
 
 const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
+
 // A different picture: the same bytes upload as the same asset, which the composer attaches once.
 const TALL = readFileSync(new URL("../fixtures/tall.jpg", import.meta.url))
 
@@ -50,8 +51,10 @@ test("a new post and an edit share one composer with no page heading", async ({ 
   const dropped = await page.evaluateHandle((bytes) => {
     const data = new DataTransfer()
     data.items.add(new File([new Uint8Array(bytes)], "dropped.jpg", { type: "image/jpeg" }))
+
     return data
   }, [...JPG])
+
   await page.getByRole("tabpanel").dispatchEvent("drop", { dataTransfer: dropped })
   await page.getByRole("button", { name: "Use image" }).click()
   await expect(page.getByRole("button", { name: "Describe image 1" })).toBeVisible()

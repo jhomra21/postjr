@@ -21,6 +21,7 @@ export type Problem =
  */
 const statusOf = (error: unknown): number | undefined => {
   const type = typeof error === "object" && error !== null ? (error.constructor as { readonly ast?: SchemaAST.AST }) : undefined
+
   return type?.ast ? SchemaAST.resolveAt<number>("httpApiStatus")(type.ast) : undefined
 }
 
@@ -37,25 +38,33 @@ const undeclared = (response: HttpClientResponse.HttpClientResponse) =>
         return null
       }
     })()
+
     const tag = typeof body === "object" && body !== null && "_tag" in body && typeof body._tag === "string" ? body._tag : "HttpError"
     // A plain-text answer is a message; anything else (an HTML error page from in front of the Worker) is not shown.
     const plain = (response.headers["content-type"] ?? "").startsWith("text/plain")
     const message = typeof body === "object" && body !== null && "message" in body && typeof body.message === "string" ? body.message : plain && text ? text : `Request failed (${response.status})`
+
     return { kind: "api", status: response.status, tag, message }
   })
 
 /** One mapping from a client failure to a Problem, for every presentation. */
 export const toProblem = (error: unknown): Effect.Effect<Problem> => {
   const status = statusOf(error)
+
   if (status !== undefined) {
     const e = error as { readonly _tag: string; readonly message: string; readonly problems?: Readonly<Record<string, ReadonlyArray<string>>> }
+
     return Effect.succeed({ kind: "api", status, tag: e._tag, message: e.message, problems: e.problems })
   }
+
   if (HttpClientError.isHttpClientError(error)) {
     const reason = error.reason
+
     if (reason._tag === "TransportError") return Effect.succeed({ kind: "network", message: reason.description ?? (reason.cause === undefined ? "No answer came back." : messageOf(reason.cause)) })
+
     // An error status the endpoint does not declare arrives as a decode failure; a 2xx body that does not match stays unexpected.
     if ((reason._tag === "StatusCodeError" || reason._tag === "DecodeError") && reason.response.status >= 400) return undeclared(reason.response)
   }
+
   return Effect.succeed({ kind: "unexpected", message: messageOf(error) })
 }

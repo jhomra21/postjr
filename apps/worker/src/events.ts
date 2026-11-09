@@ -12,6 +12,7 @@ export type WorkspaceEvent =
 
 /** How long a failed alarm waits before it tries again. */
 const ALARM_RETRY_MS = 60_000
+
 /**
  * Longer than any request takes from arming to its commit. A wake-up armed
  * before a commit is never set sooner than this, so it cannot fire and finish
@@ -53,6 +54,7 @@ export class WorkspaceEvents extends DurableObject {
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server)
     server.serializeAttachment({ openedAt: Date.now() })
+
     return new Response(null, { status: 101, webSocket: client })
   }
 
@@ -63,6 +65,7 @@ export class WorkspaceEvents extends DurableObject {
    */
   async notify(events: ReadonlyArray<WorkspaceEvent>, wakeAt?: number): Promise<void> {
     if (events.length > 0) this.#send(events)
+
     if (wakeAt !== undefined) await this.#wakeBy(wakeAt)
   }
 
@@ -74,7 +77,9 @@ export class WorkspaceEvents extends DurableObject {
    */
   override async alarm(): Promise<void> {
     const workspaceId = this.ctx.id.name
+
     if (!workspaceId) return console.error("workspace alarm without a name")
+
     try {
       const { changed, next } = await Effect.runPromise(catchUp(Date.now(), workspaceId))
       // Arms whose commits may still be on the way are not in D1 yet; keep them.
@@ -98,21 +103,25 @@ export class WorkspaceEvents extends DurableObject {
   /** Arms made within the commit margin; older ones are in D1 and drop out. */
   async #pendingIntents(): Promise<ReadonlyArray<Intent>> {
     const now = Date.now()
+
     return ((await this.ctx.storage.get<ReadonlyArray<Intent>>("intents")) ?? []).filter((i) => i.committedBy > now)
   }
 
   /** Moves the alarm earlier, never later: a later deadline means an earlier one still waits. */
   async #wakeBy(at: number): Promise<void> {
     const current = await this.ctx.storage.getAlarm()
+
     if (current === null || at < current) await this.ctx.storage.setAlarm(at)
   }
 
   #send(events: ReadonlyArray<WorkspaceEvent>): void {
     const data = JSON.stringify(events)
     const now = Date.now()
+
     for (const socket of this.ctx.getWebSockets()) {
       try {
         const { openedAt } = (socket.deserializeAttachment() ?? { openedAt: 0 }) as { openedAt: number }
+
         if (now - openedAt > MAX_SOCKET_AGE_MS) socket.close(4001, "Reauthenticate")
         else socket.send(data)
       } catch {
@@ -148,10 +157,12 @@ export const announce = (publicationIds: ReadonlyArray<string>) =>
            FROM publication WHERE id IN (SELECT value FROM json_each(?1))`,
           JSON.stringify([...new Set(publicationIds)]),
         )
+
         yield* Effect.forEach(
           Map.groupBy(rows, (r) => r.workspace_id),
           ([workspaceId, items]) => {
             const deadlines = items.map(deadlineOf).filter((t) => t !== null)
+
             return notify(workspaceId, items.map(toEvent), deadlines.length > 0 ? Math.min(...deadlines) : undefined)
           },
           { concurrency: "unbounded", discard: true },

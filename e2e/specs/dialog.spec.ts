@@ -32,10 +32,12 @@ test("Disconnect asks in a dialog that traps focus, closes on Escape and gives f
   // Focus starts on Keep and cycles through the two buttons: the page behind is inert.
   const focused = () => dialog.evaluate((el) => (el.contains(document.activeElement) ? document.activeElement?.textContent : `outside: ${document.activeElement?.tagName}`))
   expect(await focused()).toBe("Keep")
+
   for (const expected of ["Disconnect", "Keep", "Disconnect"]) {
     await page.keyboard.press("Tab")
     expect(await focused()).toBe(expected)
   }
+
   await page.keyboard.press("Shift+Tab")
   expect(await focused()).toBe("Keep")
   await page.screenshot({ path: test.info().outputPath("dialog-disconnect.png") })

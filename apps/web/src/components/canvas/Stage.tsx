@@ -40,20 +40,27 @@ export const Stage = (props: {
 
   const visible = () => {
     const r = viewport.getBoundingClientRect()
+
     return { width: r.width, height: Math.max(0, r.height - (props.covered?.() ?? 0)) }
   }
+
   const fitAll = () => {
     const area = visible()
+
     if (area.width > 0 && area.height > 0) setCamera(fit(area, boundsOf(props.items)))
   }
+
   const zoomBy = (factor: number) => {
     const area = visible()
     setCamera(zoomAt(camera(), area.width / 2, area.height / 2, factor))
   }
+
   const isBackground = (target: EventTarget | null) => target === viewport || target === world
   const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true
+
   const worldAt = (clientX: number, clientY: number) => {
     const r = viewport.getBoundingClientRect()
+
     return toWorld(camera(), clientX - r.left, clientY - r.top)
   }
 
@@ -62,16 +69,20 @@ export const Stage = (props: {
     fitAll()
     props.ref?.({ worldAt })
     onCleanup(attachCanvasGestures(viewport, { get: camera, set: setCamera, isBackground, onFit: fitAll }))
+
     // Pasted files land mid-stage unless something editable (the composer's text boxes) has the paste.
     const onPaste = (e: ClipboardEvent) => {
       const target = e.target instanceof Element ? e.target : null
+
       if (target?.closest("input, textarea, [contenteditable], [data-composer]")) return
       const files = [...(e.clipboardData?.files ?? [])]
       const area = visible()
+
       if (files.length === 0 || area.width === 0) return
       e.preventDefault()
       props.onFiles(files, toWorld(camera(), area.width / 2, area.height / 2))
     }
+
     document.addEventListener("paste", onPaste)
     onCleanup(() => document.removeEventListener("paste", onPaste))
   })

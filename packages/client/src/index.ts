@@ -31,8 +31,10 @@ export interface ClientOptions {
 }
 
 type Groups = typeof Api extends HttpApi.HttpApi<string, infer G> ? G : never
+
 /** The client's typed shape, as HttpApiClient derives it from the contract. */
 type Derived = HttpApiClient.Client<Groups, HttpClientError.HttpClientError>
+
 type GroupName = Exclude<keyof Derived, "media">
 
 export const makeClient = (options: ClientOptions) =>
@@ -40,30 +42,41 @@ export const makeClient = (options: ClientOptions) =>
     const base = yield* HttpClient.HttpClient
     // FetchHttpClient reads Fetch from the calling fiber when a request runs, so a replacement is provided around each request, not once here.
     const fetched = options.fetch ? HttpClient.transformResponse(base, Effect.provideService(FetchHttpClient.Fetch, options.fetch as typeof globalThis.fetch)) : base
+
     const httpClient = HttpClient.mapRequestEffect(fetched, (request) =>
       Effect.map(Effect.service(CallerAuthorization), (caller) => {
         const authorization = caller ?? (options.apiKey ? `Bearer ${options.apiKey}` : undefined)
+
         return authorization ? HttpClientRequest.setHeader(request, "authorization", authorization) : request
       }),
     )
+
     const baseUrl = options.baseUrl
     const context = yield* Effect.context<never>()
+
     // Each call is built on first access, then kept: building them all cost a
     // cold Worker about 6 ms, and an MCP call needs one. Building does no I/O,
     // so a server can access the calls it will need at startup.
     type Call = (request?: unknown) => Effect.Effect<unknown, HttpClientError.HttpClientError>
+
     const built = new Map<string, Call>()
+
     const endpoint = (group: GroupName | "media", name: string): Call | undefined => {
       const key = `${group}.${name}`
       const ready = built.get(key)
+
       if (ready) return ready
       // Undefined for a name the contract does not have, such as `then` when a group is awaited.
       const fn = Effect.runSyncWith(context)(HttpApiClient.endpoint(Api, { group, endpoint: name as never, httpClient, baseUrl })) as unknown as Call | undefined
+
       if (fn) built.set(key, fn)
+
       return fn
     }
+
     const group = <G extends GroupName>(name: G) =>
       new Proxy({}, { get: (_, key) => (typeof key === "string" ? endpoint(name, key) : undefined) }) as Derived[G]
+
     return {
       system: group("system"),
       account: group("account"),

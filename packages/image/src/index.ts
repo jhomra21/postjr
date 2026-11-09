@@ -22,11 +22,13 @@ export const encodeJpeg = async (
   const width = round(area.width, area.width < area.height)
   const height = round(area.height, area.height < area.width)
   const canvas = new OffscreenCanvas(width, height)
+
   const frame = await createImageBitmap(bitmap, area.left, area.top, area.width, area.height, {
     resizeWidth: width,
     resizeHeight: height,
     resizeQuality: "high",
   })
+
   try {
     const context = canvas.getContext("2d", { alpha: false })!
     // JPEG has no alpha; use a white backdrop rather than turning transparent pixels black.
@@ -36,5 +38,6 @@ export const encodeJpeg = async (
   } finally {
     frame.close()
   }
+
   return { blob: await canvas.convertToBlob({ type: "image/jpeg", quality: options.quality }), width, height }
 }

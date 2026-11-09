@@ -12,6 +12,7 @@ import { Icon, type IconName } from "./Icons.tsx"
 import { AccountMark } from "./Marks.tsx"
 
 const GROUPS = ["Go to", "Posts", "Accounts", "Actions"] as const
+
 type Group = (typeof GROUPS)[number]
 
 interface Command {
@@ -39,25 +40,31 @@ const rank = (command: Command, query: string) => {
   const extra = command.extra?.toLowerCase() ?? ""
   const scattered = command.group === "Go to" || command.group === "Actions"
   let total = 1
+
   for (const word of query.toLowerCase().split(/\s+/).filter(Boolean)) {
     const at = label.indexOf(word)
+
     if (at === 0) total += 4
     else if (at > 0) total += label[at - 1] === " " ? 3 : 2
     else if ((scattered && inOrder(label, word)) || extra.includes(word)) total += 1
     else return 0
   }
+
   return total
 }
 
 const inOrder = (text: string, word: string) => {
   let next = 0
+
   for (const letter of text) if (letter === word[next] && ++next === word.length) return true
+
   return false
 }
 
 const postMeta = (post: { readonly publications: ReadonlyArray<{ readonly state: string; readonly dueAt: number }> }, draft: boolean) => {
   if (draft) return "Draft"
   const due = post.publications.filter((p) => p.state === "scheduled").map((p) => p.dueAt)
+
   return due.length > 0 ? formatDeparture(Math.min(...due), new Date()) : undefined
 }
 
@@ -74,9 +81,11 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
 
   const commands = createMemo((): ReadonlyArray<Command> => {
     const go = (path: string) => () => navigate(path)
+
     const recent = posts()
       .filter((p) => p.deleteRequestedAt === null)
       .toSorted((a, b) => b.updatedAt - a.updatedAt)
+
     return [
       { id: "calendar", group: "Go to", label: "Calendar", icon: "calendar", run: go("/calendar") },
       {
@@ -93,6 +102,7 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
       { id: "settings", group: "Go to", label: "Settings", icon: "settings", run: go("/settings") },
       ...recent.map((post): Command => {
         const draft = isDraft(post)
+
         return {
           id: `post-${post.id}`,
           group: "Posts",
@@ -120,20 +130,26 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
   /** Matches in group order, best first, each with its position in the whole list for arrow keys. */
   const groups = createMemo(() => {
     const words = query().trim()
+
     const ranked = commands().flatMap((command) => {
       const score = rank(command, words)
+
       return score > 0 ? [{ command, score }] : []
     })
+
     let index = 0
+
     return GROUPS.flatMap((name) => {
       const items = ranked
         .filter((r) => r.command.group === name)
         .toSorted((a, b) => b.score - a.score)
         .slice(0, name === "Posts" ? (words ? 8 : 5) : undefined)
         .map((r) => ({ command: r.command, index: index++ }))
+
       return items.length > 0 ? [{ name, items }] : []
     })
   })
+
   const flat = createMemo(() => groups().flatMap((g) => g.items))
   const current = () => Math.min(active(), Math.max(0, flat().length - 1))
   const optionId = (index: number) => `${id}-option-${index}`
@@ -148,13 +164,16 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
     props.onClose()
     command.run()
   }
+
   const onKeyDown = (event: KeyboardEvent) => {
     const count = flat().length
+
     if ((event.key === "ArrowDown" || event.key === "ArrowUp") && count > 0) {
       event.preventDefault()
       setActive((current() + (event.key === "ArrowDown" ? 1 : -1) + count) % count)
     } else if (event.key === "Enter" && !event.isComposing) {
       const hit = flat()[current()]
+
       if (!hit) return
       event.preventDefault()
       run(hit.command)

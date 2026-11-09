@@ -52,6 +52,7 @@ test("a group is created, renamed, re-membered and deleted within its own worksp
 
   // Another workspace's channel is refused by id, and that workspace sees and touches nothing.
   const other = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.81" } })
+
   try {
     expect((await other.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email: `${unique("group-tenant")}@example.com` }, baseURL!) })).status()).toBe(200)
     const foreign = await connectFake(other, unique("group-foreign"))
@@ -86,11 +87,13 @@ test("two edits that read the same revision: one wins, and only its members are 
   const group = (await created.json()) as GroupView
   const rounds: Array<unknown> = []
   let revision = group.revision
+
   for (let round = 0; round < 20; round++) {
     const [first, second] = await Promise.all([
       request.patch(`/v1/groups/${group.id}`, { data: { channelIds: ids.slice(0, 20), expectedRevision: revision } }),
       request.patch(`/v1/groups/${group.id}`, { data: { channelIds: ids.slice(20).reverse(), expectedRevision: revision } }),
     ])
+
     const statuses = [first.status(), second.status()].sort((a, b) => a - b)
     expect(statuses, `round ${round}`).toEqual([200, 409])
     const won = (await (first.status() === 200 ? first : second).json()) as GroupView
@@ -100,14 +103,17 @@ test("two edits that read the same revision: one wins, and only its members are 
     rounds.push({ round, statuses: [first.status(), second.status()], won: won.channelIds, stored: stored?.channelIds })
     revision = won.revision
   }
+
   await test.info().attach("group-race.json", { body: JSON.stringify(rounds, null, 2), contentType: "application/json" })
   expect((await request.delete(`/v1/groups/${group.id}`)).ok()).toBe(true)
 })
 
 test("groups keep their order, and a new one lands after the last", async ({ request }) => {
   const marker = unique("order")
+
   const make = async (name: string, position?: number) =>
     (await (await request.post("/v1/groups", { data: { name: `${marker} ${name}`, position } })).json()) as GroupView
+
   const first = await make("first")
   const second = await make("second")
   expect(second.position).toBeGreaterThan(first.position)
@@ -115,5 +121,6 @@ test("groups keep their order, and a new one lands after the last", async ({ req
   expect(moved.ok()).toBe(true)
   const ours = (await groups(request)).filter((g) => g.name.startsWith(marker)).map((g) => g.name)
   expect(ours).toEqual([`${marker} second`, `${marker} first`])
+
   for (const g of [first, second]) expect((await request.delete(`/v1/groups/${g.id}`)).ok()).toBe(true)
 })

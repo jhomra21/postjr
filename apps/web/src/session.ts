@@ -23,6 +23,7 @@ type SessionState = ReturnType<typeof authClient.useSession.get>
 export const useSession = () => {
   const [session, setSession] = createSignal<SessionState>(authClient.useSession.get())
   onCleanup(authClient.useSession.subscribe((value) => setSession(() => value)))
+
   return session
 }
 
@@ -37,7 +38,9 @@ export const LINK_ERRORS: Record<string, string> = {
 export const takeLinkError = () => {
   const params = new URLSearchParams(location.search)
   const code = params.get("error")
+
   if (!code) return null
   history.replaceState(null, "", location.pathname)
+
   return LINK_ERRORS[code] ?? params.get("error_description") ?? `Sign-in did not finish (${code}). Try again.`
 }

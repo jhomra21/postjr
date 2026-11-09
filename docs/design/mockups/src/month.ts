@@ -6,6 +6,7 @@ const FLAG: Partial<Record<ReturnType<typeof worstState>, string>> = { failed: "
 const event = (p: Post) => {
   const state = worstState(p)
   const flag = FLAG[state]
+
   return `<div class="ev st-${state}" title="${esc(p.title)}"><span class="et">${hm(p.at)}</span><span class="es">${esc(p.short)}</span><span class="ed">${p.copies.map((c) => dot(account(c.account))).join("")}${flag ? `<span class="flag">${flag}</span>` : ""}</span></div>`
 }
 
@@ -16,6 +17,7 @@ export const accountFilters = () => `<div class="filters"><span class="meta">Sho
 const monthGrid = () => {
   const cells = monthCells()
   const weeks = Array.from({ length: 5 }, (_, i) => cells.slice(i * 7, i * 7 + 7))
+
   return `<div class="month">
   <div class="wd">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => `<div>${d}</div>`).join("")}</div>
   ${weeks
@@ -23,6 +25,7 @@ const monthGrid = () => {
       (week) => `<div class="week">${week
         .map((day) => {
           const cls = ["day", day.getDay() === 0 || day.getDay() === 6 ? "wk" : "", day.getMonth() !== 10 ? "other" : "", sameDay(day, NOW) ? "today" : ""].filter(Boolean).join(" ")
+
           return `<div class="${cls}"><span class="dn">${day.getDate()}</span>${postsOn(day).map(event).join("")}</div>`
         })
         .join("")}</div>`,
@@ -33,6 +36,7 @@ const monthGrid = () => {
 
 export const monthFinding = () => {
   const f = monthFacts()
+
   return `<b>${f.posts} posts</b>, ${f.copies} copies to 4 accounts · ${f.published} out · <span class="neg">${f.failed} failed</span> · ${f.processing} waiting on TikTok`
 }
 

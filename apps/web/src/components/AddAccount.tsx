@@ -27,12 +27,14 @@ const oauthNetwork = (n: Network): typeof OAuthNetwork.Type | undefined => (n ==
 
 const BlueskyForm = (props: { done: () => void }) => {
   const { busy, error, run } = useAction()
+
   return (
     <form
       class="space-y-3"
       onSubmit={async (e) => {
         e.preventDefault()
         const data = new FormData(e.currentTarget)
+
         if (await run(() => api.connectBluesky(field(data, "identifier"), field(data, "password"), field(data, "service")))) props.done()
       }}
     >
@@ -50,6 +52,7 @@ const BlueskyForm = (props: { done: () => void }) => {
 
 const MastodonForm = () => {
   const { busy, error, run } = useAction()
+
   return (
     <form
       class="space-y-3"
@@ -71,6 +74,7 @@ const MastodonForm = () => {
 /** Networks that connect on their own consent page and come back here. */
 const OAuthConnect = (props: { network: typeof OAuthNetwork.Type }) => {
   const { busy, error, run } = useAction()
+
   return (
     <div class="space-y-3">
       <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
@@ -91,11 +95,13 @@ const OAuthConnect = (props: { network: typeof OAuthNetwork.Type }) => {
 
 const FakeForm = (props: { done: () => void }) => {
   const { busy, error, run } = useAction()
+
   return (
     <form
       class="space-y-3"
       onSubmit={async (e) => {
         e.preventDefault()
+
         if (await run(() => api.connectFake(field(e.currentTarget, "handle")))) props.done()
       }}
     >
@@ -124,11 +130,13 @@ export const AddAccount = (props: { variant?: ButtonVariant }) => {
   const health = createMemo(() => getHealth())
   const [open, setOpen] = createSignal(false)
   const [network, setNetwork] = createSignal<Network | null>(null)
+
   /** Closing, by any route, returns to the list of networks for the next opening. */
   const change = (next: boolean) => {
     setOpen(next)
     setNetwork(null)
   }
+
   return (
     <Sheet open={open()} onOpenChange={change}>
       <SheetTrigger class={buttonVariants({ variant: props.variant })}>

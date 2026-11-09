@@ -18,6 +18,7 @@ export const resetLink = () => {
   const params = new URLSearchParams(location.search)
   const token = params.get("token")
   const email = params.get("email")
+
   return token && email ? { token, email } : null
 }
 
@@ -29,6 +30,7 @@ const INTROS: Record<Mode, string> = {
   forgot: "We will email you a link to choose a new password.",
   reset: "Choose a new password.",
 }
+
 const SUBMITS: Record<Mode, string> = { "sign-in": "Sign in", "sign-up": "Create an account", forgot: "Email me a link", reset: "Save and sign in" }
 
 export const SignIn = () => {
@@ -54,21 +56,29 @@ export const SignIn = () => {
     setBusy(true)
     setError(null)
     setNotice(null)
+
     try {
       if (mode() === "forgot") {
         const result = await authClient.requestPasswordReset({ email })
+
         if (result.error) setError(result.error.message ?? "That did not work.")
         else setNotice("If an account uses that address, a link to choose a new password is on its way. It works for an hour.")
+
         return
       }
+
       const password = await derivePasswordKey(field(form, "password"), email, location.origin)
+
       if (mode() === "reset") {
         const result = await authClient.resetPassword({ newPassword: password, token: reset!.token })
+
         if (result.error) return setError(result.error.code === "INVALID_TOKEN" ? "This link has expired or was already used. Ask for a new one." : (result.error.message ?? "That did not work."))
       }
+
       const result = mode() === "sign-up"
         ? await authClient.signUp.email({ email, password, name: field(form, "name") || email })
         : await authClient.signIn.email({ email, password })
+
       if (result.error) setError(result.error.message ?? "That did not work.")
       // The reset page has no route of its own once signed in; leave its token out of the history too.
       else if (mode() === "reset") location.replace("/")
@@ -82,8 +92,10 @@ export const SignIn = () => {
   const signInPasskey = async () => {
     setBusy(true)
     setError(null)
+
     try {
       const result = await authClient.signIn.passkey()
+
       if (result.error) setError(result.error.message ?? "Passkey sign-in did not finish.")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Passkey sign-in did not finish.")

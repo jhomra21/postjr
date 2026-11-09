@@ -2,8 +2,10 @@ import { type Camera, pan, zoomAt } from "./camera.ts"
 
 /** Wheel deltas per `deltaMode` unit: pixels, lines, pages. */
 const DELTA_SCALE = [1, 16, 600] as const
+
 /** One wheel notch moves at most this far, so a mouse with a coarse wheel does not fling the view. */
 const MAX_NOTCH = 50
+
 /** Pointer travel under this is a click, not a drag. */
 export const CLICK_SLOP = 4
 
@@ -14,6 +16,7 @@ interface Pointer {
 
 const at = (viewport: HTMLElement, e: { clientX: number; clientY: number }): Pointer => {
   const r = viewport.getBoundingClientRect()
+
   return { x: e.clientX - r.left, y: e.clientY - r.top }
 }
 
@@ -53,17 +56,22 @@ export const attachCanvasGestures = (
     start = null
     pointers.clear()
   }
+
   const onPointerDown = (e: PointerEvent) => {
     const panning = e.button === 1 || (e.button === 0 && o.isBackground(e.target))
+
     if (!panning && e.pointerType !== "touch") return
+
     if (e.pointerType === "touch" && pointers.size === 0 && !o.isBackground(e.target)) return
     pointers.set(e.pointerId, at(viewport, e))
     viewport.setPointerCapture(e.pointerId)
     start = { camera: o.get(), pointer: at(viewport, e) }
   }
+
   const onPointerMove = (e: PointerEvent) => {
     if (!start || !pointers.has(e.pointerId)) return
     const p = at(viewport, e)
+
     if (pointers.size === 2) {
       const [a, b] = [...pointers.values()]
       const before = { mid: { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 }, span: Math.hypot(a!.x - b!.x, a!.y - b!.y) }
@@ -72,17 +80,22 @@ export const attachCanvasGestures = (
       const after = { mid: { x: (c!.x + d!.x) / 2, y: (c!.y + d!.y) / 2 }, span: Math.hypot(c!.x - d!.x, c!.y - d!.y) }
       const moved = pan(o.get(), after.mid.x - before.mid.x, after.mid.y - before.mid.y)
       o.set(before.span > 0 ? zoomAt(moved, after.mid.x, after.mid.y, after.span / before.span) : moved)
+
       return
     }
+
     pointers.set(e.pointerId, p)
     o.set({ ...start.camera, x: start.camera.x + (p.x - start.pointer.x), y: start.camera.y + (p.y - start.pointer.y) })
   }
+
   const onPointerUp = (e: PointerEvent) => {
     pointers.delete(e.pointerId)
+
     if (pointers.size === 0) end()
     // The remaining finger pans from where it is now.
     else start = { camera: o.get(), pointer: [...pointers.values()][0]! }
   }
+
   const onDoubleClick = (e: MouseEvent) => {
     if (o.isBackground(e.target)) o.onFit()
   }
@@ -95,6 +108,7 @@ export const attachCanvasGestures = (
   viewport.addEventListener("dblclick", onDoubleClick)
   // The key-up or pointer-up never arrives when focus leaves mid-gesture.
   window.addEventListener("blur", end)
+
   return () => {
     viewport.removeEventListener("wheel", onWheel)
     viewport.removeEventListener("pointerdown", onPointerDown)
@@ -123,9 +137,11 @@ export const attachItemDrag = (
 ) => {
   let press: { id: number; x: number; y: number; dragged: boolean } | null = null
   let swallowClick = false
+
   const onPointerDown = (e: PointerEvent) => {
     // A button inside the item (remove) is a click, not a drag: capturing the pointer here would take the click from it.
     const button = e.target instanceof Element ? e.target.closest("button") : null
+
     if (e.button !== 0 || (button && button !== el)) return
     // The stage would start a pan.
     e.stopPropagation()
@@ -133,14 +149,17 @@ export const attachItemDrag = (
     el.setPointerCapture(e.pointerId)
     o.onStart()
   }
+
   const onPointerMove = (e: PointerEvent) => {
     if (!press || e.pointerId !== press.id) return
     const dx = e.clientX - press.x
     const dy = e.clientY - press.y
+
     if (!press.dragged && Math.hypot(dx, dy) < CLICK_SLOP) return
     press.dragged = true
     o.onMove(dx, dy, e)
   }
+
   const onPointerUp = (e: PointerEvent) => {
     if (!press || e.pointerId !== press.id) return
     const { dragged } = press
@@ -148,17 +167,20 @@ export const attachItemDrag = (
     swallowClick = dragged
     o.onEnd(dragged, e)
   }
+
   const onClick = (e: MouseEvent) => {
     if (!swallowClick) return
     swallowClick = false
     e.stopPropagation()
     e.preventDefault()
   }
+
   el.addEventListener("pointerdown", onPointerDown)
   el.addEventListener("pointermove", onPointerMove)
   el.addEventListener("pointerup", onPointerUp)
   el.addEventListener("pointercancel", onPointerUp)
   el.addEventListener("click", onClick, true)
+
   return () => {
     el.removeEventListener("pointerdown", onPointerDown)
     el.removeEventListener("pointermove", onPointerMove)

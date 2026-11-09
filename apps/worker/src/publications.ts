@@ -92,6 +92,7 @@ const getPublication = (workspaceId: string, id: string) =>
 export const getPublicationDetail = (workspaceId: string, id: string) =>
   Effect.gen(function* () {
     const publication = yield* getPublication(workspaceId, id)
+
     const attempts = yield* all<{
       id: string
       started_at: number
@@ -101,6 +102,7 @@ export const getPublicationDetail = (workspaceId: string, id: string) =>
       provider_code: string | null
       detail: string | null
     }>("SELECT * FROM publish_attempt WHERE publication_id = ?1 ORDER BY started_at", id)
+
     return {
       ...publication,
       attempts: attempts.map((a) => ({
@@ -145,12 +147,14 @@ export const requestDeletions = (workspaceId: string, publicationIds: ReadonlyAr
     const now = Date.now()
     // A deletion whose message is lost fails after the grace period; arm that wake-up before committing.
     yield* armBefore(workspaceId, now + DELETION_GRACE_MS)
+
     const rows = yield* all<{ id: string; channel_id: string }>(
       `UPDATE publication SET deletion = 'pending', deletion_requested_at = ?3, error_code = NULL, error_message = NULL, updated_at = ?3
        WHERE id IN (SELECT value FROM json_each(?2)) AND workspace_id = ?1 AND ${DELETABLE}
        RETURNING id, channel_id`,
       workspaceId, JSON.stringify(publicationIds), now,
     )
+
     if (rows.length > 0) {
       const messages = rows.map((r) => ({ body: { kind: "delete" as const, channelId: r.channel_id, publicationId: r.id } }))
       yield* Effect.forEach(
@@ -160,6 +164,7 @@ export const requestDeletions = (workspaceId: string, publicationIds: ReadonlyAr
       )
       yield* announce(rows.map((r) => r.id))
     }
+
     return new Set(rows.map((r) => r.id))
   })
 
@@ -167,7 +172,9 @@ export const requestDeletion = (workspaceId: string, publicationId: string) =>
   Effect.gen(function* () {
     if ((yield* requestDeletions(workspaceId, [publicationId])).size === 1) return
     const network = (yield* networksOf(workspaceId, [publicationId])).get(publicationId)
+
     if (!network) return yield* new NotFound({ message: "Publication not found." })
+
     return yield* new Conflict({ message: CANNOT_DELETE.has(network) ? cannotDeleteMessage(network) : "Only a published post that is not already deleted can be deleted." })
   })
 
@@ -178,16 +185,21 @@ export const requestDeletion = (workspaceId: string, publicationId: string) =>
 export const markDeleted = (workspaceId: string, publicationId: string) =>
   Effect.gen(function* () {
     const now = Date.now()
+
     const changed = yield* run(
       `UPDATE publication SET deletion = 'deleted', error_code = NULL, error_message = NULL, updated_at = ?3
        WHERE id = ?1 AND workspace_id = ?2 AND state = 'published' AND (deletion IS NULL OR deletion = 'failed') AND ${ON_UNDELETABLE}`,
       publicationId, workspaceId, now,
     )
+
     if (changed === 0) {
       yield* getPublication(workspaceId, publicationId)
+
       return yield* new Conflict({ message: "Only a published copy on a network that cannot delete posts, and not marked deleted yet, can be marked deleted." })
     }
+
     yield* announce([publicationId])
+
     return yield* getPublicationDetail(workspaceId, publicationId)
   })
 
@@ -199,19 +211,25 @@ export const markDeleted = (workspaceId: string, publicationId: string) =>
 export const deleteFromNetworks = (workspaceId: string, input: { readonly publicationIds?: ReadonlyArray<string> | undefined; readonly postIds?: ReadonlyArray<string> | undefined }) =>
   Effect.gen(function* () {
     const named = [...new Set(input.publicationIds ?? [])]
+
     const ofPosts = (input.postIds ?? []).length === 0 ? [] : (yield* all<{ id: string }>(
       `SELECT id FROM publication WHERE workspace_id = ?1 AND post_id IN (SELECT value FROM json_each(?2)) AND ${DELETABLE} ORDER BY due_at`,
       workspaceId, JSON.stringify(input.postIds),
     )).map((r) => r.id)
+
     const ids = [...new Set([...named, ...ofPosts])]
+
     if (ids.length > MAX_BATCH) return yield* new Invalid({ message: `Name at most ${MAX_BATCH} publications at once.` })
     const pending = yield* requestDeletions(workspaceId, ids)
     const skipped = ids.filter((id) => !pending.has(id))
     const networks = skipped.length === 0 ? new Map<string, Network>() : yield* networksOf(workspaceId, skipped)
+
     const why = (id: string) => {
       const network = networks.get(id)
+
       return network && CANNOT_DELETE.has(network) ? cannotDeleteMessage(network) : "Not found, not published, or already deleted or being deleted."
     }
+
     return {
       results: ids.map((id) =>
         pending.has(id) ? { publicationId: id, status: "pending" as const } : { publicationId: id, status: "skipped" as const, message: why(id) },

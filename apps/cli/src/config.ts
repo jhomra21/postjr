@@ -11,7 +11,9 @@ export interface Config {
 /** $JPOST_CONFIG, else $XDG_CONFIG_HOME/j-post/config.json (~/.config when unset), or %APPDATA%\j-post\config.json on Windows. */
 const configPath = () => {
   if (process.env.JPOST_CONFIG) return process.env.JPOST_CONFIG
+
   if (process.platform === "win32" && process.env.APPDATA) return join(process.env.APPDATA, "j-post", "config.json")
+
   return join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "j-post", "config.json")
 }
 
@@ -19,16 +21,21 @@ const configPath = () => {
 const readFile = (): Partial<Config> | string | undefined => {
   const path = configPath()
   let text: string
+
   try {
     text = readFileSync(path, "utf8")
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined
+
     return `${path} could not be read: ${(error as Error).message}`
   }
+
   try {
     const json = JSON.parse(text) as unknown
+
     if (typeof json === "object" && json !== null && !Array.isArray(json)) return json as Partial<Config>
   } catch {}
+
   return `${path} is not a J-Post config: run \`j-post login --url <url>\` to write it again.`
 }
 
@@ -40,12 +47,17 @@ const readFile = (): Partial<Config> | string | undefined => {
  */
 export const readConfig = (): Config | string => {
   const { JPOST_URL: url, JPOST_API_KEY: apiKey } = process.env
+
   if (url && apiKey) return { url, apiKey }
+
   if (url) return "JPOST_URL needs JPOST_API_KEY: a saved key is only sent to the instance it was saved with."
   const file = readFile()
+
   if (typeof file === "string") return file
   const saved = file?.url && file.apiKey ? { url: file.url, apiKey: file.apiKey } : undefined
+
   if (!saved) return "No J-Post configured: run `j-post login --url <url>`, or set JPOST_URL and JPOST_API_KEY."
+
   return apiKey ? { url: saved.url, apiKey } : saved
 }
 

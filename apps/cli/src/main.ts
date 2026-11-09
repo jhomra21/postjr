@@ -22,6 +22,7 @@ class BadUsage extends Data.TaggedError("BadUsage")<{ readonly message: string }
 
 const client = Effect.suspend(() => {
   const config = readConfig()
+
   return typeof config === "string" ? Effect.fail(new BadUsage({ message: config })) : makeClient({ baseUrl: config.url, apiKey: config.apiKey })
 })
 
@@ -66,27 +67,33 @@ const typed = (message: string) =>
   Effect.callback<string, BadUsage>((resume) => {
     const input = process.stdin
     let value = ""
+
     const stop = () => {
       input.off("data", onData)
       input.setRawMode(false)
       input.pause()
       process.stderr.write("\n")
     }
+
     const finish = (result: Effect.Effect<string, BadUsage>) => {
       stop()
       resume(result)
     }
+
     const onData = (chunk: Buffer) => {
       for (const char of chunk.toString("utf8")) {
         if (char === "\r" || char === "\n") return finish(Effect.succeed(value))
+
         if (char === "\u0003") return finish(Effect.fail(new BadUsage({ message: "Cancelled." })))
         value = char === "\u007f" || char === "\b" ? value.slice(0, -1) : value + char
       }
     }
+
     process.stderr.write(`${message}: `)
     input.setRawMode(true)
     input.on("data", onData)
     input.resume()
+
     return Effect.sync(stop)
   })
 
@@ -101,6 +108,7 @@ const scheduleOf = (channel: ReadonlyArray<string>, at: Option.Option<string>): 
 
 const status = Command.make("status", {}, () => out((c) => c.system.health())).pipe(Command.withDescription("What the instance offers"))
 const whoami = Command.make("whoami", {}, () => out((c) => c.account.me())).pipe(Command.withDescription("The user and workspace of the API key"))
+
 const login = Command.make(
   "login",
   { url: Flag.String("url").pipe(Flag.withDescription("The instance, such as https://j-post.example.workers.dev")) },
@@ -249,6 +257,7 @@ const posts = Command.make("posts").pipe(
       local(`${file} is not JSON`, () => JSON.parse(readFileSync(file, "utf8")) as unknown).pipe(
         Effect.flatMap((json) => {
           const list = Array.isArray(json) ? json : typeof json === "object" && json !== null && "posts" in json && Array.isArray(json.posts) ? json.posts : undefined
+
           // Each post is checked against the contract when the call encodes it.
           return list ? out((c) => c.posts.bulk({ payload: { posts: list } })) : Effect.fail(new BadUsage({ message: `${file} needs an array of posts, or { "posts": [...] }.` }))
         }),

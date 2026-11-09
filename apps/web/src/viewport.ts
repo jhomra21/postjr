@@ -11,6 +11,7 @@ export const useNarrow = () => {
   const onChange = (event: MediaQueryListEvent) => setNarrow(event.matches)
   query.addEventListener("change", onChange)
   onCleanup(() => query.removeEventListener("change", onChange))
+
   return narrow
 }
 
@@ -22,6 +23,7 @@ export const useNarrow = () => {
 export const useKeyboardInset = () => {
   const viewport = window.visualViewport
   const [inset, setInset] = createSignal(0)
+
   if (!viewport) return inset
   const update = () => setInset(Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop)))
   viewport.addEventListener("resize", update)
@@ -30,6 +32,7 @@ export const useKeyboardInset = () => {
     viewport.removeEventListener("resize", update)
     viewport.removeEventListener("scroll", update)
   })
+
   return inset
 }
 
@@ -37,7 +40,9 @@ export const useKeyboardInset = () => {
 export const revealFocusedField = () => {
   const viewport = window.visualViewport
   const field = document.activeElement
+
   if (!viewport || !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return
   const hidden = field.getBoundingClientRect().bottom - (viewport.offsetTop + viewport.height)
+
   if (hidden > 0) window.scrollBy(0, hidden + 12)
 }

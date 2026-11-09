@@ -7,6 +7,7 @@ const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 const upload = async (request: Parameters<typeof connectFake>[0]) => {
   const response = await request.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } })
   expect(response.ok(), await response.text()).toBe(true)
+
   return (await response.json()) as { id: string; width: number; height: number }
 }
 
@@ -55,30 +56,37 @@ test("the composer resizes an image and fills an empty alt field automatically",
   await connectFake(request, croppedHandle)
   await page.goto("/compose")
   await addAccounts(page, croppedHandle)
+
   const transparent = await page.evaluate(async () => {
     const canvas = new OffscreenCanvas(40, 20)
     const context = canvas.getContext("2d")!
     context.fillStyle = "#f00"
     context.fillRect(15, 5, 10, 10)
+
     return Array.from(new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer()))
   })
+
   await page.locator('input[type="file"]').setInputFiles({ name: "transparent.png", mimeType: "image/png", buffer: Buffer.from(transparent) })
   await page.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
   await page.getByRole("button", { name: "Use image" }).click()
   const image = page.locator("li img")
   await expect(image).toHaveCount(1)
+
   const pixels = await image.evaluate(async (element: HTMLImageElement) => {
     const bitmap = await createImageBitmap(await (await fetch(element.src)).blob())
+
     try {
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
       const context = canvas.getContext("2d")!
       context.drawImage(bitmap, 0, 0)
+
       // The red square shares JPEG blocks with the top-left corner, so sample the opposite one.
       return { width: bitmap.width, height: bitmap.height, corner: Array.from(context.getImageData(bitmap.width - 1, bitmap.height - 1, 1, 1).data) }
     } finally {
       bitmap.close()
     }
   })
+
   expect([pixels.width, pixels.height]).toEqual([20, 20])
   expect(pixels.corner.slice(0, 3).every((value) => value >= 240)).toBe(true)
   expect(pixels.corner[3]).toBe(255)

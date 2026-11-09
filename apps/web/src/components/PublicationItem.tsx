@@ -28,6 +28,7 @@ export const isMarkable = (p: Publication) => p.state === "published" && CANNOT_
 export const MarkDeleted = (props: { publication: Publication }) => {
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
+
   const mark = () => {
     setBusy(true)
     setError(null)
@@ -35,6 +36,7 @@ export const MarkDeleted = (props: { publication: Publication }) => {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setBusy(false))
   }
+
   return (
     <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
       <span class="text-muted-foreground">{channelName(props.publication)}: {cannotDeleteMessage(props.publication.network)}</span>
@@ -50,6 +52,7 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
   const [url, setUrl] = createSignal("")
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
+
   const run = (resolution: { url: string } | { retry: true } | { cancel: true }) => {
     if (busy()) return
     setBusy(true)
@@ -58,6 +61,7 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setBusy(false))
   }
+
   return (
     <div class="mt-3 space-y-2 rounded-field bg-notice p-3 text-sm text-notice-ink">
       <p>J-Post could not confirm whether this was published. Check {channelName(p())}, then choose:</p>
@@ -88,6 +92,7 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
   const network = () => NETWORK_LABELS[p().network]
   const deletable = () => !busy() && isLive(p())
   const deleteAction = (): ReadonlyArray<MenuAction> => (deletable() && !confirming() ? [{ label: `Delete from ${network()}`, destructive: true, onSelect: () => setConfirming(true) }] : [])
+
   const run = (action: () => Promise<unknown>) => {
     if (busy()) return
     setBusy(true)

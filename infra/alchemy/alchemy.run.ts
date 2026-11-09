@@ -30,6 +30,7 @@ export default Alchemy.Stack(
     const db = yield* Cloudflare.D1.Database("Db", { migrations: path.join(root, "apps/worker/migrations") })
     const media = yield* Cloudflare.R2.Bucket("Media")
     const queue = yield* Cloudflare.Queues.Queue("PublishQueue")
+
     const worker = yield* Cloudflare.Worker("Worker", {
       main: path.join(root, "apps/worker/src/index.ts"),
       compatibility: { date: "2026-10-01" },
@@ -72,6 +73,7 @@ export default Alchemy.Stack(
         FAKE_CHANNEL_LEASE_MS: optional("FAKE_CHANNEL_LEASE_MS"),
       },
     })
+
     // Batches of 4 keep a batch under the Free plan's 50 external subrequests
     // per invocation. Concurrency is left to Queues autoscaling; the channel
     // lease in D1 keeps one channel's provider calls from overlapping.
@@ -80,6 +82,7 @@ export default Alchemy.Stack(
       scriptName: worker.workerName,
       settings: { batchSize: 4, maxWaitTimeMs: 1000, maxRetries: 5, retryDelay: 30 },
     })
+
     return { url: worker.url }
   }),
 )

@@ -20,8 +20,10 @@ interface Key {
 
 const importKey = async (base64: string, name: string): Promise<Key> => {
   const raw = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+
   if (raw.length !== 32) throw new Error(`${name} must be 32 bytes, base64-encoded.`)
   const digest = await crypto.subtle.digest("SHA-256", raw)
+
   return { id: new DataView(digest).getUint32(0), key: await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]) }
 }
 
@@ -30,6 +32,7 @@ const currentKey = () => (current ??= importKey(env.J_POST_MASTER_KEY ?? "", "J_
 
 /** Kept apart from the current key, so a mistyped previous key breaks only values that need it. */
 let previous: Promise<Key | null> | undefined
+
 const previousKey = () =>
   (previous ??= env.J_POST_MASTER_KEY_PREVIOUS ? importKey(env.J_POST_MASTER_KEY_PREVIOUS, "J_POST_MASTER_KEY_PREVIOUS") : Promise.resolve(null))
 
@@ -39,29 +42,36 @@ export const encrypt = (plaintext: string, scope: ReadonlyArray<string>) =>
   Effect.promise(async () => {
     const key = await currentKey()
     const iv = crypto.getRandomValues(new Uint8Array(12))
+
     const sealed = new Uint8Array(
       await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(scope) }, key.key, new TextEncoder().encode(plaintext)),
     )
+
     const out = new Uint8Array(5 + 12 + sealed.length)
     new DataView(out.buffer).setUint8(0, VERSION)
     new DataView(out.buffer).setUint32(1, key.id)
     out.set(iv, 5)
     out.set(sealed, 17)
+
     return out
   })
 
 export const decrypt = (blob: ArrayBuffer | Uint8Array | ReadonlyArray<number>, scope: ReadonlyArray<string>) =>
   Effect.promise(async () => {
     const bytes = blob instanceof Uint8Array ? blob : new Uint8Array(blob as ArrayBuffer | ArrayLike<number>)
+
     if (bytes[0] !== VERSION) throw new Error(`Unknown credential format ${bytes[0]}`)
     const id = new DataView(bytes.buffer, bytes.byteOffset).getUint32(1)
+
     const open = (key: Key | null) =>
       key ? crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(5, 17), additionalData: aad(scope) }, key.key, bytes.slice(17)).catch(() => null) : null
+
     const viaCurrent = async () => open(await currentKey())
     // A previous key that does not import counts as absent here; the daily run reports it.
     const viaPrevious = async () => open(await previousKey().catch(() => null))
     // The key the id names first; a value from before hashed ids (1) tries both.
     const plain = id === (await currentKey()).id ? ((await viaCurrent()) ?? (await viaPrevious())) : ((await viaPrevious()) ?? (await viaCurrent()))
+
     if (plain) return new TextDecoder().decode(plain)
     throw new Error("A stored secret opens with neither J_POST_MASTER_KEY nor J_POST_MASTER_KEY_PREVIOUS.")
   })
@@ -75,11 +85,13 @@ export const keyStatus = Effect.tryPromise(async () => {
   const [key, old] = await Promise.all([currentKey(), previousKey()])
   const id = new Uint8Array(4)
   new DataView(id.buffer).setUint32(0, key.id)
+
   return { currentId: id, rotating: old !== null }
 })
 
 export const sha256Hex = async (data: string | Uint8Array<ArrayBuffer>) => {
   const digest = await crypto.subtle.digest("SHA-256", typeof data === "string" ? new TextEncoder().encode(data) : data)
+
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")
 }
 

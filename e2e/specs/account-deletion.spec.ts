@@ -34,6 +34,7 @@ const signUp = async (playwright: { request: { newContext: (o: object) => Promis
   const api = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL, "cf-connecting-ip": ip } })
   expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email, password }, baseURL) })).status()).toBe(200)
   const me = (await (await api.get("/v1/me")).json()) as { userId: string; workspaceId: string }
+
   return { email, password, api, ...me }
 }
 
@@ -42,15 +43,18 @@ const fill = async (account: Account) => {
   const handle = unique("gone")
   const channel = await connectFake(account.api, handle)
   const image = (await (await account.api.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } })).json()) as { id: string }
+
   const video = await account.api.post("/v1/media", {
     data: CLIP,
     headers: { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" },
   })
+
   expect(video.ok(), await video.text()).toBe(true)
   const post = await createPost(account.api, "Published, then the account goes", [{ assetId: image.id, alt: "A colour gradient" }])
   const { publications } = await schedule(account.api, post.id, [channel.id])
   await untilState(account.api, publications[0]!.id, ["published"])
   const key = (await (await account.api.post("/v1/api-keys", { data: { name: "deleted with the account" } })).json()) as { key: string }
+
   return { handle, key: key.key }
 }
 
@@ -62,6 +66,7 @@ const signInPage = async (browser: Browser, baseURL: string, account: Account, i
   await page.getByLabel("Password").fill(account.password)
   await page.getByRole("button", { name: "Sign in", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
+
   return { context, page }
 }
 
@@ -111,6 +116,7 @@ test("deleting an account removes everything in it, and nothing of another accou
   const again = await doomed.api.post("/api/auth/sign-in/email", { data: await passwordAccount({ ...OWNER, email: doomed.email, password: doomed.password }, baseURL!) })
   expect(again.status()).toBe(401)
   expect((await kept.api.get("/v1/posts")).ok()).toBe(true)
+
   for (const c of [doomed.api, kept.api, byKey]) await c.dispose()
 })
 
@@ -119,9 +125,11 @@ test("without the password only a recent sign-in can delete, and a raw or wrong 
   const raw = await account.api.post("/api/auth/delete-user", { data: { password: account.password } })
   expect(raw.status()).toBe(400)
   expect((await raw.json()).code).toBe("PASSWORD_KEY_REQUIRED")
+
   const wrong = await account.api.post("/api/auth/delete-user", {
     data: { password: (await passwordAccount({ ...OWNER, email: account.email, password: "a wrong password" }, baseURL!)).password },
   })
+
   expect(wrong.status()).toBe(400)
   expect((await wrong.json()).code).toBe("INVALID_PASSWORD")
 
@@ -138,5 +146,6 @@ test("without the password only a recent sign-in can delete, and a raw or wrong 
   expect((await fresh.post("/api/auth/sign-in/email", { data: await passwordAccount({ ...OWNER, email: account.email, password: account.password }, baseURL!) })).status()).toBe(200)
   expect((await fresh.post("/api/auth/delete-user", { data: {} })).status()).toBe(200)
   expect(localState("footprint", account.userId, account.workspaceId)).toMatchObject({ user: 0, workspace: 0, session: 0, account: 0 })
+
   for (const c of [account.api, fresh]) await c.dispose()
 })

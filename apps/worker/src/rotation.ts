@@ -33,17 +33,22 @@ const STALE_INSTANCES = "FROM mastodon_instance WHERE substr(client_secret_ct, 2
 
 export const reseal = Effect.gen(function* () {
   const { currentId, rotating } = yield* keyStatus
+
   if (!rotating) return
+
   const channels = yield* all<{ id: string; workspace_id: string; credentials_ct: ArrayBuffer }>(
     `SELECT id, workspace_id, credentials_ct ${STALE_CHANNELS} ORDER BY random() LIMIT ?2`, currentId, LIMIT,
   )
+
   const instances = yield* all<{ domain: string; client_secret_ct: ArrayBuffer }>(
     `SELECT domain, client_secret_ct ${STALE_INSTANCES} ORDER BY random() LIMIT ?2`, currentId, LIMIT,
   )
+
   const sealed: ReadonlyArray<Sealed> = [
     ...channels.map((c) => ({ update: "UPDATE channel SET credentials_ct = ?1 WHERE id = ?2 AND credentials_ct = ?3", key: c.id, value: c.credentials_ct, scope: credentialsScope(c) })),
     ...instances.map((i) => ({ update: "UPDATE mastodon_instance SET client_secret_ct = ?1 WHERE domain = ?2 AND client_secret_ct = ?3", key: i.domain, value: i.client_secret_ct, scope: mastodonSecretScope(i.domain) })),
   ]
+
   // A value neither key opens stays as it is and is counted below; the others still move.
   const statements = yield* Effect.forEach(sealed, (s) =>
     decrypt(s.value, s.scope).pipe(
@@ -52,6 +57,7 @@ export const reseal = Effect.gen(function* () {
       Effect.catchCause(() => Effect.succeedNone),
     ),
   )
+
   const updates = statements.flatMap((s) => Option.toArray(s))
   const moved = updates.length > 0 ? (yield* batch(updates)).reduce((a, b) => a + b, 0) : 0
   const left = (yield* first<{ n: number }>(`SELECT (SELECT COUNT(*) ${STALE_CHANNELS}) + (SELECT COUNT(*) ${STALE_INSTANCES}) AS n`, currentId))!.n

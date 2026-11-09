@@ -33,6 +33,7 @@ import { revealFocusedField, useKeyboardInset, useNarrow } from "../viewport.ts"
 
 /** The long side of a freshly dropped canvas item, in world pixels. */
 const DROP_SIDE = 320
+
 /** Typing, or a key-driven canvas move, pauses this long before the draft autosaves. */
 const AUTOSAVE_IDLE_MS = 800
 
@@ -64,10 +65,12 @@ const Thumbnail = (props: {
       onMove: (_dx, _dy, e) => props.onDragAt(e),
       onEnd: (dragged, e) => {
         props.onDragAt(null)
+
         if (dragged) props.onDrop(e)
       },
     }))
   })
+
   return (
     <li>
       <button
@@ -96,6 +99,7 @@ const ChannelCopy = (props: {
   onKeyDown: (e: KeyboardEvent) => void
 }) => {
   const override = () => props.draft.overrides[props.channel.id]
+
   return (
     <div data-testid={`variant-${props.channel.id}`}>
       <Show
@@ -155,16 +159,20 @@ const Composer = (props: {
   const channels = createMemo(() => getChannels())
   const active = () => channels().filter((c) => c.status === "active")
   const groups = createMemo(() => getGroups())
+
   /** Groups offered as one choice, with members that can publish now; a group whose members are all chosen reads as chosen. */
   const targets = () => groups().flatMap((g) => {
     const members = g.channelIds.filter((id) => active().some((c) => c.id === id))
+
     return g.publishTarget && members.length > 0 ? [{ group: g, members }] : []
   })
+
   const scheduled = props.post?.publications.filter((p) => p.state === "scheduled") ?? []
   // A "+" on a calendar day opens /compose?at=<ISO time>; a time that has passed would publish at once, so it is ignored.
   const [search] = useSearchParams<{ at?: string }>()
   const requested = props.post ? NaN : Date.parse(untrack(() => search.at) ?? "")
   const planned = requested > Date.now()
+
   const [draft, setDraft] = createStore<Draft>({
     body: props.post?.body ?? "",
     media: [...(props.media ?? [])],
@@ -176,6 +184,7 @@ const Composer = (props: {
     when: scheduled[0] || planned ? "later" : "now",
     at: toLocalInput(scheduled[0]?.dueAt ?? (planned ? requested : Date.now() + 60 * 60_000)),
   })
+
   /** Every asset the draft can draw or attach, by id: the post's media, the canvas assets, and whatever is attached or dropped later. */
   const [files, setFiles] = createStore<Record<string, Media>>(Object.fromEntries([...(props.media ?? []).map(toMedia), ...(props.assets ?? [])].map((m) => [m.id, m])))
   const [error, setError] = createSignal<string | null>(null)
@@ -214,14 +223,17 @@ const Composer = (props: {
   const full = () => picked() !== null || draft.media.length >= maxMedia()
   const altIndex = () => draft.media.findIndex((m) => m.assetId === altOpen())
   const networks = createMemo(() => [...new Set(selectedChannels().map((c) => c.network))])
+
   /** What is left of a network's limit: the tightest account's when several share the network. */
   const room = (network: Network) =>
     Math.min(
       ...selectedChannels().filter((c) => c.network === network).map((c) => {
         const rules = rulesOf(c)
+
         return rules.maxChars - rules.length(copyOf(draft, c.id))
       }),
     )
+
   // Every network takes one video, so one attachment is always possible, even where images are not (TikTok).
   const maxMedia = () => Math.max(1, Math.min(4, ...selectedChannels().map((c) => rulesOf(c).maxImages)))
   const blocked = () => selectedChannels().some((c) => issuesOf(c, draft).length > 0)
@@ -230,6 +242,7 @@ const Composer = (props: {
     setDraft((d) => {
       d.selected = d.selected.includes(id) ? d.selected.filter((x) => x !== id) : [...d.selected, id]
     })
+
   /** A group is one checkbox over its members: on adds them all, off removes them all. */
   const toggleGroup = (members: ReadonlyArray<string>) =>
     setDraft((d) => {
@@ -240,7 +253,9 @@ const Composer = (props: {
   /** Why one more attachment cannot join the post now, or null. */
   const refusal = (video: boolean) => {
     if (full()) return picked() ? "Finish the attachment you are editing first." : `This post takes at most ${maxMedia()} attachments.`
+
     if (video ? draft.media.length > 0 : draft.media.some((m) => m.kind === "video")) return "Every supported network takes one video on its own. Remove the attached media to add this file."
+
     return null
   }
 
@@ -248,10 +263,13 @@ const Composer = (props: {
     if (!file) return
     setError(null)
     const refused = refusal(file.type.startsWith("video/"))
+
     if (refused) {
       setError(refused)
+
       return
     }
+
     try {
       setPicked(await pickMedia(file))
     } catch (e) {
@@ -263,20 +281,25 @@ const Composer = (props: {
     const file = input.files?.[0]
     // Cleared so picking the same file again still fires change.
     input.value = ""
+
     return pickFile(file)
   }
 
   /** Asks for alt text and fills it in unless the owner wrote some first. */
   const describe = async (assetId: string, frame: Blob | undefined) => {
     let alt: string | null = null
+
     try {
       alt = (await api.describe(assetId, frame, navigator.language)).alt
     } catch {
       alt = null
     }
+
     setDraft((d) => {
       const item = d.media.find((m) => m.assetId === assetId)
+
       if (!item) return
+
       if (alt !== null && !item.alt.trim()) item.alt = alt
       item.describing = false
     })
@@ -292,6 +315,7 @@ const Composer = (props: {
     setFiles((f) => void (f[media.id] = media))
     setPicked(null)
     setAltOpen(media.id)
+
     if (!initialAlt && canDescribe) await describe(media.id, prepared.frame ?? undefined)
   }
 
@@ -302,22 +326,28 @@ const Composer = (props: {
    */
   const addToPost = async (assetId: string) => {
     const media = files[assetId]
+
     if (!media || inPost(assetId)) return
     setError(null)
     const refused = refusal(media.kind === "video")
+
     if (refused) {
       setError(refused)
+
       return
     }
+
     const canDescribe = media.kind === "image"
     setDraft((d) => void d.media.push({ ...toDraft(media, ""), describing: canDescribe }))
     setAltOpen(assetId)
+
     if (canDescribe) await describe(assetId, undefined)
   }
 
   const move = (index: number, by: number) =>
     setDraft((d) => {
       const [item] = d.media.splice(index, 1)
+
       if (item) d.media.splice(Math.max(0, Math.min(d.media.length, index + by)), 0, item)
     })
 
@@ -328,6 +358,7 @@ const Composer = (props: {
     channelIds: [...draft.selected],
     variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
       const tiktok = tiktokSettings(draft.tiktok[channelId])
+
       return { channelId, body: draft.overrides[channelId] ?? null, ...(tiktok ? { tiktok } : {}) }
     }),
   })
@@ -339,34 +370,43 @@ const Composer = (props: {
     setError(null)
     setProblems({})
     const dueAt = draft.when === "now" ? undefined : new Date(draft.at).getTime()
+
     // The client checks a save against the contract before sending it, so an empty date is caught here, in words.
     if (schedule && dueAt !== undefined && !Number.isFinite(dueAt)) {
       setError("Choose a date and time to publish.")
       setBusy(false)
       setPublishing(false)
+
       return
     }
+
     const payload = {
       ...input(),
       // Only accounts that can publish now are scheduled; one that needs reconnecting stays chosen on the draft.
       ...(schedule ? { schedule: { channelIds: selectedChannels().map((c) => c.id) as [string, ...string[]], dueAt } } : {}),
     }
+
     // This save carries the newest draft, so nothing waiting to autosave is owed.
     clearTimeout(idle)
     idle = undefined
+
     try {
       // An autosave still in flight carries the revision this save edits.
       await inFlight
       again = false
+
       for (let attempt = 0; ; attempt += 1) {
         try {
           const revision = saved()
+
           const post = revision
             ? await api.updatePost(id, { ...payload, expectedRevision: revision.revision })
             : await api.createPost({ ...payload, id })
+
           if (controller.signal.aborted) break
           setSaved({ revision: post.revision })
           setAutosave("saved")
+
           if (schedule) {
             toast({
               key: `post:${post.id}`,
@@ -377,6 +417,7 @@ const Composer = (props: {
               href: `/posts/${post.id}`,
             })
           } else toast({ title: "Draft saved", description: excerpt(draft.body, 60) })
+
           if (schedule) navigate("/agenda")
           // A first save takes its id in the URL without remounting, as an autosave does, so the chosen accounts stay.
           else if (!revision && props.onCreated) props.onCreated(post.id)
@@ -384,6 +425,7 @@ const Composer = (props: {
           break
         } catch (e) {
           if (!schedule || !(e instanceof NetworkError) || attempt >= 3 || controller.signal.aborted) throw e
+
           // Safari can suspend the request while hidden. Resume on visibility,
           // not a timer, and resend the captured intent with the same id/revision.
           if (document.visibilityState !== "visible") {
@@ -392,15 +434,18 @@ const Composer = (props: {
                 document.removeEventListener("visibilitychange", visible)
                 controller.signal.removeEventListener("abort", abort)
               }
+
               const visible = () => {
                 if (document.visibilityState !== "visible") return
                 cleanup()
                 resolve()
               }
+
               const abort = () => {
                 cleanup()
                 reject(controller.signal.reason)
               }
+
               document.addEventListener("visibilitychange", visible)
               controller.signal.addEventListener("abort", abort, { once: true })
               visible()
@@ -410,15 +455,18 @@ const Composer = (props: {
       }
     } catch (e) {
       if (controller.signal.aborted) return
+
       if (e instanceof ApiError) {
         setError(e.message)
         setProblems(e.problems)
       } else setError(String(e))
     } finally {
       setBusy(false)
+
       // An edit made while this save ran still needs saving.
       if (again) {
         again = false
+
         if (controller.signal.aborted) send()
         else saveNow()
       }
@@ -435,6 +483,7 @@ const Composer = (props: {
   let idle: ReturnType<typeof setTimeout> | undefined
   let inFlight: Promise<void> | null = null
   let again = false
+
   /** Sends the draft as it stands. The composer may already be gone: then the answer only settles the request. */
   const send = () => {
     const payload = input()
@@ -444,6 +493,7 @@ const Composer = (props: {
         if (controller.signal.aborted) return
         setSaved({ revision: post.revision })
         setAutosave("saved")
+
         if (!revision) props.onCreated?.(post.id)
       })
       .catch((e: unknown) => {
@@ -453,26 +503,34 @@ const Composer = (props: {
       })
       .finally(() => {
         inFlight = null
+
         if (again) {
           again = false
+
           if (controller.signal.aborted) send()
           else saveNow()
         }
       })
   }
+
   const saveNow = () => {
     clearTimeout(idle)
     idle = undefined
+
     if (controller.signal.aborted || autosave() === "conflict") return
+
     if (inFlight || busy()) {
       again = true
+
       return
     }
+
     setAutosave("saving")
     // A store write made just before this call is still queued; apply it so the payload carries it.
     flush()
     send()
   }
+
   /** Saves once the user pauses: a held key is one save, not sixty. The indicator says Saving… from the first keystroke. */
   const saveSoon = () => {
     if (autosave() === "conflict") return
@@ -480,10 +538,12 @@ const Composer = (props: {
     setAutosave("saving")
     idle = setTimeout(saveNow, AUTOSAVE_IDLE_MS)
   }
+
   // An edit still waiting goes out as the composer leaves; a save in flight carries it through `again`.
   onCleanup(() => {
     if (idle === undefined) return
     clearTimeout(idle)
+
     if (inFlight || busy()) again = true
     else send()
   })
@@ -501,6 +561,7 @@ const Composer = (props: {
     settle: async () => {
       if (idle !== undefined) saveNow()
       await inFlight
+
       return autosave() === "saved" || autosave() === "idle"
     },
   })
@@ -520,10 +581,13 @@ const Composer = (props: {
   /** A thumbnail dropped on the stage: the asset becomes a canvas item, unless it is one already. */
   const placeOnCanvas = (media: Media, at: { x: number; y: number }) => {
     if (draft.canvas.some((c) => c.assetId === media.id)) return
+
     if (draft.canvas.length >= MAX_CANVAS_ITEMS) {
       setError(`The canvas holds ${MAX_CANVAS_ITEMS} items.`)
+
       return
     }
+
     placeItem(media, at)
   }
 
@@ -531,56 +595,70 @@ const Composer = (props: {
   const addToCanvas = async (dropped: ReadonlyArray<File>, at: { x: number; y: number }) => {
     setError(null)
     const room = MAX_CANVAS_ITEMS - draft.canvas.length
+
     if (dropped.length > room) setError(`The canvas holds ${MAX_CANVAS_ITEMS} items.`)
     await Promise.all(dropped.slice(0, Math.max(0, room)).map(async (file, i) => {
       try {
         const media = await (file.type.startsWith("video/")
           ? prepareVideo(file, {}, () => {}, controller.signal).then((v) => api.upload(v.blob, v))
           : prepareImage(file, null).then((image) => api.upload(image.blob)))
+
         if (!controller.signal.aborted) placeItem(media, at, i)
       } catch (e) {
         if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e))
       }
     }))
   }
+
   const moveItem = (index: number, x: number, y: number) =>
     setDraft((d) => {
       const item = d.canvas[index]
+
       if (item) {
         item.x = Math.round(x)
         item.y = Math.round(y)
       }
     })
+
   const removeItem = (index: number) => {
     setDraft((d) => void d.canvas.splice(index, 1))
     saveNow()
   }
+
   /** The strip's new files land to the right of everything already on the canvas. */
   const addToStrip = (dropped: ReadonlyArray<File>) => {
     const bounds = boundsOf(draft.canvas)
     void addToCanvas(dropped, { x: (bounds ? bounds.x + bounds.width + 24 : 0) + DROP_SIDE / 2, y: (bounds?.y ?? 0) + DROP_SIDE / 2 })
   }
+
   const inPost = (assetId: string) => draft.media.some((m) => m.assetId === assetId)
+
   const togglePost = (assetId: string) => {
     if (!inPost(assetId)) return void addToPost(assetId)
     setDraft((d) => void d.media.splice(d.media.findIndex((m) => m.assetId === assetId), 1))
   }
+
   const setOverride = (channelId: string, text: string | null) =>
     setDraft((d) => {
       if (text === null) delete d.overrides[channelId]
       else d.overrides[channelId] = text
     })
+
   const shortcut = (e: KeyboardEvent) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !blocked() && selectedChannels().length > 0) void save(true)
   }
+
   const issues = () =>
     selectedChannels().flatMap((c) => [...issuesOf(c, draft), ...(problems()[c.id] ?? [])].map((issue) => ({ handle: c.handle, issue })))
+
   /** Why Publish is off, in words, or undefined while it is on. */
   const holdup = () => {
     if (selectedChannels().length === 0) return "Choose an account to post to."
     const first = issues()[0]
+
     return first ? `${first.handle}: ${first.issue}` : undefined
   }
+
   const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true
 
   let dock!: HTMLDivElement
@@ -589,6 +667,7 @@ const Composer = (props: {
     observer.observe(dock)
     onCleanup(() => observer.disconnect())
   })
+
   return (
     // From md up the page is the stage with the composer docked over its bottom edge and the previews above it; on a phone the composer alone, in flow.
     <div class="relative min-w-0 md:h-dvh md:flex-1 md:overflow-hidden">
@@ -615,6 +694,7 @@ const Composer = (props: {
                   onDrop={(e) => {
                     if (dropTargetAt(e) !== "post") return false
                     void addToPost(item.assetId)
+
                     return true
                   }}
                   onAdd={() => void addToPost(item.assetId)}
@@ -679,6 +759,7 @@ const Composer = (props: {
           }}
           onPaste={(e) => {
             const file = e.clipboardData?.files[0]
+
             if (!file) return
             e.preventDefault()
             void pickFile(file)
@@ -892,7 +973,9 @@ const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void }) 
       throw e
     }
   })
+
   const id = createMemo(() => post()?.id)
+
   return (
     <Show
       when={id()}
@@ -901,12 +984,14 @@ const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void }) 
     >
       {(_id) => {
         const initial = untrack(post)!
+
         const loaded = createMemo(() =>
           Promise.all([
             Promise.all(initial.media.map(async (ref) => toDraft(await getMedia(ref.assetId), ref.alt ?? ""))),
             Promise.all([...new Set(initial.canvas.map((c) => c.assetId))].map((assetId) => getMedia(assetId))),
           ]),
         )
+
         return <Show when={loaded()}>{(lists) => <Composer post={initial} media={untrack(lists)[0]} assets={untrack(lists)[1]} ref={props.ref} />}</Show>
       }}
     </Show>
@@ -934,6 +1019,7 @@ export const ComposePage = () => {
     () => params.id,
     (id) => {
       if (created() !== undefined && id === created()) return
+
       if (created() === undefined && id === view().id) return
       setCreated(undefined)
       setView({ id })
@@ -944,11 +1030,14 @@ export const ComposePage = () => {
   createEffect(current, (id) => {
     if (id) rememberDraft(id)
   })
+
   const open = async (id: string) => {
     if (id === current()) return
+
     if (composer && !(await composer.settle())) return
     navigate(`/posts/${id}`)
   }
+
   return (
     <div class={narrow() ? "" : "md:flex md:h-dvh"}>
       <DraftsRail current={current()} open={railOpen()} narrow={narrow()} onToggle={toggleRail} onOpen={(id) => void open(id)} />

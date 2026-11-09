@@ -61,11 +61,13 @@ const igUserOf = (handle: string) => `ig-${handle}`
 export const instagramFake = (deps: Deps) => {
   let posts: Array<MetaPost> = []
   const containers = new Map<string, Container>()
+
   // Facebook appends #_=_ to its redirects and explains a refusal in extra parameters.
   const pages = consent({
     label: "Instagram", decide: `http://127.0.0.1:${deps.port}/instagram/v27.0/dialog/decide`, fragment: "#_=_",
     denied: { error_code: "200", error_description: "Permissions error", error_reason: "user_denied" },
   })
+
   /** short token -> handle. */
   const shortTokens = new Map<string, string>()
   const tokens = tokenStore(deps.behaviorOf)
@@ -74,7 +76,9 @@ export const instagramFake = (deps: Deps) => {
 
   const statusOf = (c: Container) => {
     if (c.postId) return "PUBLISHED"
+
     if (Date.now() < c.readyAt) return "IN_PROGRESS"
+
     return c.result === "error" || c.media.some((m) => m.status !== 200) ? "ERROR" : "FINISHED"
   }
 
@@ -84,26 +88,36 @@ export const instagramFake = (deps: Deps) => {
     const type = params.get("media_type")
     const caption = params.get("caption") ?? ""
     const carouselItem = params.get("is_carousel_item") === "true"
+
     if (caption.length > 2200) return graphError(36004, "The caption is too long.", 400, 2207010)
+
     if (carouselItem && params.has("caption")) return graphError(100, "Carousel items take no caption.")
+
     // A feed image has no media_type; feed video is posted as REELS, and VIDEO only names a carousel item.
     if (!(type === null || type === "CAROUSEL" || type === "REELS" || (type === "VIDEO" && carouselItem))) {
       return graphError(100, `The media type ${type} is not supported.`, 400, 2207023)
     }
+
     if (type === "REELS" && params.has("alt_text")) return graphError(100, "alt_text is not supported for Reels.")
     const children = (params.get("children") ?? "").split(",").filter(Boolean)
+
     if (type === "CAROUSEL" && (children.length < 2 || children.length > 20 || children.some((id) => !containers.get(id)?.carouselItem))) {
       return graphError(100, "A carousel needs 2 to 20 carousel items.", 400, 2207028)
     }
+
     const media: Array<Fetched> = []
     const imageUrl = params.get("image_url")
     const videoUrl = params.get("video_url")
+
     if (type !== "CAROUSEL" && !(imageUrl ?? videoUrl)) return graphError(100, "image_url or video_url is required.")
+
     if (imageUrl) {
       const image = await fetchMedia("image", imageUrl, params.get("alt_text") ?? "")
+
       if (image.mime !== "image/jpeg") return graphError(36001, "Only JPEG images are supported.", 400, 2207005)
       media.push(image)
     }
+
     if (videoUrl) media.push(await fetchMedia("video", videoUrl, ""))
     const id = `igc-${++counter}`
     const kind = type === "CAROUSEL" || type === "REELS" ? type : "IMAGE"
@@ -112,19 +126,26 @@ export const instagramFake = (deps: Deps) => {
       method: "POST", path: `/instagram/v27.0/${igUserOf(owner)}/media`, handle: owner, mediaType: type, carouselItem, caption: params.has("caption"),
       altText: params.get("alt_text"), shareToFeed: params.get("share_to_feed"), status: 200,
     })
+
     return Response.json({ id })
   }
 
   const publish = (req: Request, owner: string, params: URLSearchParams, b: InstagramBehavior) => {
     const c = containers.get(params.get("creation_id") ?? "")
+
     if (!c || c.handle !== owner || c.carouselItem) return graphError(100, "Unknown container.")
     const status = statusOf(c)
     const path = `/instagram/v27.0/${igUserOf(owner)}/media_publish`
     deps.receipt({ method: "POST", path, handle: owner, mode: b.publish, container: status, status: status === "FINISHED" ? 200 : 400 })
+
     if (status !== "FINISHED") return graphError(9007, "The media is not ready for publishing, please wait for a moment.", 400, 2207027)
+
     if (b.publish === "timeout-before") return deps.hang(req)
+
     if (b.publish === "rate-limit") return graphError(9, "The maximum number of posts that is allowed to be published by Content Publishing API has been reached.", 400, 2207042)
+
     if (b.publish === "reject") return graphError(4, "We restrict certain activity to protect our community.", 400, 2207051)
+
     if (b.publish === "error") return graphError(-1, "An unexpected error has occurred. Please retry your request later.", 400, 2207001)
     const id = `igm-${++counter}`
     c.postId = id
@@ -133,7 +154,9 @@ export const instagramFake = (deps: Deps) => {
       id, url: permalinkOf(id), key: null, handle: owner, text: c.caption, media, createdAt: Date.now(),
       images: media.filter((m) => m.kind === "image").map((m) => ({ alt: m.alt, mime: m.mime, width: 0, height: 0, bytes: m.bytes })),
     })
+
     if (b.publish === "timeout-after") return deps.hang(req)
+
     return Response.json({ id })
   }
 
@@ -145,32 +168,46 @@ export const instagramFake = (deps: Deps) => {
 
     if (route === "GET /dialog/oauth") {
       const q = url.searchParams
+
       if (q.get("client_id") !== APP_ID || q.get("config_id") !== CONFIG_ID) return new Response("Unknown app or login configuration", { status: 400 })
+
       if (q.has("scope") || q.get("response_type") !== "code") return new Response("Facebook Login for Business takes config_id and response_type=code, not scope", { status: 400 })
+
       return pages.authorize(url)
     }
+
     if (route === "GET /dialog/decide") return pages.decide(url)
+
     if (route === "GET /oauth/access_token") {
       if (params.get("client_id") !== APP_ID || params.get("client_secret") !== APP_SECRET) return graphError(101, "Error validating application.")
+
       if (params.get("grant_type") === "fb_exchange_token") {
         const sent = params.get("fb_exchange_token")
         const short = shortTokens.get(sent ?? "")
+
         if (short) {
           shortTokens.delete(sent!)
+
           return tokens.issue(short)
         }
+
         const owner = tokens.who(sent)
         deps.receipt({ method: req.method, path: url.pathname, grant: "fb_exchange_token", from: "long-lived", handle: typeof owner === "string" ? owner : null, status: typeof owner === "string" ? 200 : 400 })
+
         return typeof owner === "string" ? tokens.issue(owner) : owner
       }
+
       const owner = pages.take(params.get("code"))?.handle
+
       if (!owner || !params.get("redirect_uri")?.endsWith("/v1/channels/oauth/instagram/callback")) return graphError(100, "Invalid code or redirect URI.")
       const short = `short-${++counter}`
       shortTokens.set(short, owner)
+
       return Response.json({ access_token: short, token_type: "bearer", expires_in: 3600 })
     }
 
     const owner = tokens.who(token)
+
     if (typeof owner !== "string") return owner
     const b = deps.behaviorOf(owner)
     const ig = igUserOf(owner)
@@ -179,41 +216,61 @@ export const instagramFake = (deps: Deps) => {
       const linked = Array.from({ length: b.igAccounts }, (_, i) => ({
         id: `page-${i + 1}-${owner}`, name: `Fake page ${i + 1}`, instagram_business_account: { id: i === 0 ? ig : `${ig}-${i + 1}` },
       }))
+
       return Response.json({ data: [{ id: `page-0-${owner}`, name: "Page without Instagram" }, ...linked] })
     }
+
     if (route === `GET /${ig}`) return Response.json({ id: ig, username: owner, name: `Fake ${owner}` })
+
     if (route === `GET /${ig}/content_publishing_limit`) {
       const used = posts.filter((p) => p.handle === owner && p.createdAt > Date.now() - DAY).length
+
       return Response.json({ data: [{ quota_usage: used, config: { quota_total: b.quotaTotal, quota_duration: 86400 } }] })
     }
+
     if (route === `POST /${ig}/media`) return createContainer(owner, params, b)
+
     if (route === `POST /${ig}/media_publish`) return publish(req, owner, params, b)
+
     if (route === `GET /${ig}/media`) {
       if (b.readback === "down") return graphError(2, "Service temporarily unavailable", 500)
       const since = Number(params.get("since") ?? 0) * 1000
+
       return Response.json({ data: posts.filter((p) => p.handle === owner && p.createdAt >= since).map((p) => ({ id: p.id, caption: p.text, permalink: p.url, timestamp: new Date(p.createdAt).toISOString() })) })
     }
+
     const object = path.match(/^\/([^/]+)$/)?.[1]
+
     if (object && req.method === "DELETE") {
       const index = posts.findIndex((p) => p.id === object && p.handle === owner)
       const status = !b.canDelete ? 403 : index === -1 ? 400 : 200
       deps.receipt({ method: req.method, path: url.pathname, handle: owner, status })
+
       if (!b.canDelete) return graphError(10, "Application does not have permission for this action.", 403)
+
       if (index === -1) return graphError(100, "Unsupported delete request. Object does not exist.", 400, 33)
       posts.splice(index, 1)
+
       return Response.json({ success: true, deleted_id: object })
     }
+
     if (object && req.method === "GET") {
       const c = containers.get(object)
+
       if (c?.handle === owner) {
         const status = statusOf(c)
+
         // Meta's status text can quote the media link; J-Post must not store it.
         return Response.json({ id: c.id, status_code: status, ...(status === "ERROR" ? { status: `Error: 2207026 The video format is not supported (fake). See ${permalinkOf("help")}` } : {}) })
       }
+
       const post = posts.find((p) => p.id === object && p.handle === owner)
+
       if (post) return Response.json({ id: post.id, permalink: post.url })
+
       return graphError(100, "Object does not exist.", 400, 33)
     }
+
     return graphError(100, `Unknown Instagram route ${route}`)
   }
 

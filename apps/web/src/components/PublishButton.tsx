@@ -11,6 +11,7 @@ const chip = "inline-flex h-7 items-center rounded-full border border-control bg
 /** "Tue 09:30", or a prompt while the field holds no valid time. */
 const slot = (at: string) => {
   const date = new Date(at)
+
   return Number.isNaN(date.getTime()) ? "Pick a time" : `${formatWeekday(date)} ${formatTime(date.getTime())}`
 }
 

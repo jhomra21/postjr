@@ -32,6 +32,7 @@ const approveAs = async (request: APIRequestContext, consentUrl: string, handle:
   expect(approved.status()).toBe(302)
   const callback = new URL(approved.headers().location!)
   const done = await request.get(callback.pathname + callback.search, { maxRedirects: 0 })
+
   return new URL(done.headers().location!, "http://x").searchParams
 }
 
@@ -40,12 +41,14 @@ const connectX = async (request: APIRequestContext, handle: string) => {
   expect(start.ok(), await start.text()).toBe(true)
   const back = await approveAs(request, ((await start.json()) as { url: string }).url, handle)
   expect(back.get("error")).toBeNull()
+
   return back.get("connected")!
 }
 
 const reconnectUrl = async (request: APIRequestContext, channelId: string) => {
   const start = await request.post(`/v1/channels/${channelId}/reconnect`)
   expect(start.ok(), await start.text()).toBe(true)
+
   return ((await start.json()) as { url: string }).url
 }
 
@@ -64,7 +67,9 @@ test("two accounts on one network are two channels, and one post publishes once 
   const { publications } = await schedule(request, post.id, ids, due)
   expect(publications.map((p) => p.channelId).sort()).toEqual([...ids].sort())
   await tick(request, due)
+
   for (const p of publications) await untilState(request, p.id, ["published"])
+
   for (const handle of [fa, fb, xa, xb]) expect((await fakePosts(request, handle)).map((p) => p.text)).toEqual([text])
 })
 
@@ -107,6 +112,7 @@ test("the Channels page tells two accounts apart and says which account came bac
   await chooseNetwork(page, "X")
   await expect(page.getByText("X connects the account signed in on x.com in this browser.")).toBeVisible()
   await page.keyboard.press("Escape")
+
   // A healthy account reconnects from its More menu; only a broken one gets the button on the card.
   const reconnect = async (handle: string) => {
     await row(handle).getByRole("button", { name: `More actions for @${handle}` }).click()

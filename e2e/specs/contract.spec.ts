@@ -42,21 +42,25 @@ test("a schedule takes dueAt or at, never both, and an unreadable at is refused"
   expect(dueOf(await scheduled.json())).toEqual([due + HOUR])
 
   await invalid(await request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channel.id], dueAt: due, at } }), "Send dueAt or at, not both.")
+
   for (const bad of ["tomorrow 9", "2026-02-30T00:00:00Z", at.replace("Z", "")]) {
     await invalid(
       await request.post("/v1/posts", { data: { body: "Never sent", schedule: { channelIds: [channel.id], at: bad } } }),
       `Cannot read the time "${bad}". Send an ISO 8601 time with an offset or Z, such as 2026-11-07T09:30:00Z.`,
     )
   }
+
   const revision = ((await (await request.get(`/v1/posts/${post.id}`)).json()) as { revision: number }).revision
   await invalid(
     await request.patch(`/v1/posts/${post.id}`, { data: { body: "Edited", expectedRevision: revision, schedule: { channelIds: [channel.id], dueAt: due, at } } }),
     "Send dueAt or at, not both.",
   )
+
   // An offset other than Z names the same instant.
   const edited = await request.patch(`/v1/posts/${post.id}`, {
     data: { body: "Edited", expectedRevision: revision, schedule: { channelIds: [channel.id], at: new Date(due + 2 * HOUR).toISOString().replace("Z", "+00:00") } },
   })
+
   expect(edited.ok(), await edited.text()).toBe(true)
   expect(dueOf(await edited.json()).filter((d) => d !== due + HOUR)).toEqual([due + 2 * HOUR])
 
@@ -64,6 +68,7 @@ test("a schedule takes dueAt or at, never both, and an unreadable at is refused"
   const bulk = (await (await request.post("/v1/posts/bulk", {
     data: { posts: [{ body: "Bulk at", schedule: { channelIds: [channel.id], at } }, { body: "Bulk bad", schedule: { channelIds: [channel.id], at: "1" } }] },
   })).json()) as { results: Array<{ index: number; post?: { publications: Array<{ dueAt: number }> }; error?: { code: string } }> }
+
   expect(dueOf(bulk.results[0]!.post!)).toEqual([due])
   expect(bulk.results[1]!.error?.code).toBe("Invalid")
 })
@@ -83,10 +88,12 @@ test("a create retried with the same time written as at replays instead of confl
 
 test("a negative limit answers one row, not every row", async ({ request }) => {
   const channel = await connectFake(request, unique("limit"))
+
   for (const body of ["Limit one", "Limit two"]) {
     const post = await createPost(request, body)
     expect((await request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channel.id], dueAt: Date.now() + 2 * HOUR } })).ok()).toBe(true)
   }
+
   // SQLite reads LIMIT -1 as no limit.
   expect(((await (await request.get(`/v1/publications?channelId=${channel.id}&limit=-1`)).json()) as Array<unknown>)).toHaveLength(1)
   expect(((await (await request.get("/v1/posts?limit=-1")).json()) as Array<unknown>)).toHaveLength(1)
@@ -110,16 +117,19 @@ const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
 const upload = async (request: APIRequestContext, bytes: Buffer, type: string) => {
   const response = await request.post("/v1/media", { data: bytes, headers: { "content-type": type } })
   expect(response.ok(), await response.text()).toBe(true)
+
   return ((await response.json()) as { id: string }).id
 }
 
 test("a post's canvas round-trips, moves with the revision fence, and refuses foreign assets and more than 24 items", async ({ request }) => {
   // The later id first, so a canvas stored in id order instead of the order sent would come back changed.
   const [first, second] = (await Promise.all([upload(request, PNG, "image/png"), upload(request, JPG, "image/jpeg")])).sort().reverse()
+
   const items = [
     { assetId: first, x: 10, y: 20, w: 320, h: 160, z: 0 },
     { assetId: second, x: 400, y: 20, w: 200, h: 200, z: 1 },
   ]
+
   // The same image may sit on the canvas and in the post: the canvas is scratch space, the post is the selection.
   const created = await request.post("/v1/posts", { data: { body: "With a canvas", media: [{ assetId: first, alt: "A gradient" }], canvas: items } })
   expect(created.ok(), await created.text()).toBe(true)
@@ -148,6 +158,7 @@ test("a post's canvas round-trips, moves with the revision fence, and refuses fo
   // Shape errors are the contract's: a missing size is refused before the handler runs.
   expect((await request.post("/v1/posts", { data: { body: "Short", canvas: [{ assetId: first, x: 0, y: 0 }] } })).status()).toBe(400)
 })
+
 test("a post keeps the channels it is addressed to, refuses another workspace's, and keeps one that needs reconnecting without scheduling it", async ({ request }) => {
   const first = await connectFake(request, unique("addr-a"))
   const second = await connectFake(request, unique("addr-b"))

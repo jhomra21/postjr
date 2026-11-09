@@ -43,27 +43,35 @@ export const CanvasMedia = (props: {
       },
       onEnd: (dragged, e) => {
         props.onDragAt(null)
+
         if (!dragged) return
+
         if (props.onDrop(e)) props.onMove(origin.x, origin.y)
         else props.onMoved(true)
       },
     }))
   })
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.target !== el) return
+
     if (e.key === "Enter") {
       e.preventDefault()
       props.onAdd()
+
       return
     }
+
     const step = (e.shiftKey ? 8 : 1) * STEP
     const delta: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }
     const d = delta[e.key]
+
     if (!d) return
     e.preventDefault()
     props.onMove(props.item.x + d[0], props.item.y + d[1])
     props.onMoved(false)
   }
+
   return (
     <div
       ref={(node) => (el = node)}

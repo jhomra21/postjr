@@ -18,11 +18,14 @@ const wrangler = ["bunx", `wrangler@${catalog.workspaces.catalog.wrangler}`]
 const [stage = "prod", directory = join(homedir(), "j-post-backups")] = Bun.argv.slice(2)
 
 const out = resolve(directory)
+
 if (!relative(root, out).startsWith("..")) throw new Error(`Write backups outside the repository, not ${out}.`)
 
 const capture = (args: ReadonlyArray<string>) => {
   const run = Bun.spawnSync([...wrangler, ...args], { stdout: "pipe", stderr: "inherit" })
+
   if (run.exitCode !== 0) throw new Error(`wrangler ${args.join(" ")} failed.`)
+
   return run.stdout.toString()
 }
 
@@ -32,11 +35,16 @@ capture(["whoami"])
 
 const prefix = `JPost-Db-${stage}-`
 const databases = (JSON.parse(capture(["d1", "list", "--json"])) as Array<{ name: string }>).filter((d) => d.name.startsWith(prefix))
+
 if (databases.length !== 1) throw new Error(`Expected one D1 database named ${prefix}…, found ${databases.length}.`)
+
 const name = databases[0]!.name
 
 mkdirSync(out, { recursive: true })
+
 const file = join(out, `${name}-${new Date().toISOString().replaceAll(":", "-")}.sql`)
 const exported = Bun.spawnSync([...wrangler, "d1", "export", name, "--remote", "--output", file], { stdout: "inherit", stderr: "inherit" })
+
 if (exported.exitCode !== 0) throw new Error(`Exporting ${name} failed.`)
+
 console.log(`Backed up ${name} to ${file}`)

@@ -15,6 +15,7 @@ export const isDraft = (post: Post) =>
 export const createSelection = (present: () => ReadonlyArray<string>) => {
   const [picked, setPicked] = createSignal<ReadonlySet<string>>(new Set())
   const ids = createMemo((): ReadonlySet<string> => new Set(present().filter((id) => picked().has(id))))
+
   return {
     ids,
     has: (id: string) => ids().has(id),
@@ -28,9 +29,11 @@ export const BatchAction = (props: { label: string; question: string; run: () =>
   const [confirming, setConfirming] = createSignal(false)
   const [busy, setBusy] = createSignal(false)
   const [problems, setProblems] = createSignal<ReadonlyArray<string>>([])
+
   const go = async () => {
     setBusy(true)
     setProblems([])
+
     try {
       setProblems(await props.run())
     } catch (e) {
@@ -40,6 +43,7 @@ export const BatchAction = (props: { label: string; question: string; run: () =>
       setConfirming(false)
     }
   }
+
   return (
     <div class="text-sm">
       <Show when={confirming()} fallback={<Button variant="secondary" type="button" disabled={busy()} onClick={() => setConfirming(true)}>{props.label}</Button>}>
@@ -65,6 +69,7 @@ export const DeletePost = (props: { postId: string; onDeleted?: () => void }) =>
   const remove = async () => {
     setBusy(true)
     setError(null)
+
     try {
       await api.deletePost(props.postId)
       props.onDeleted?.()
@@ -103,8 +108,10 @@ export const DeleteEverywhere = (props: { postId: string; onDeleted: () => void 
     question="Delete this post from every network and from J-Post? This cannot be undone."
     run={async () => {
       const [result] = (await api.deletePosts([props.postId], true)).results
+
       if (result?.status === "refused") return [result.message ?? "Refused."]
       props.onDeleted()
+
       return []
     }}
   />

@@ -51,8 +51,10 @@ export interface TikTokConfig {
 const SCOPES = "user.info.basic,video.publish"
 const CHECK_MS = 30_000
 const DAY = 24 * 60 * 60_000
+
 /** upload_url lasts an hour from init. The attempt stops a little before, processing included. */
 const GIVE_UP_MS = 55 * 60_000
+
 /** A refresh token dies 180 days after the first sign-in, however often it rotates; health asks to reconnect this early. */
 const RECONNECT_AHEAD_MS = 7 * DAY
 
@@ -139,6 +141,7 @@ const MESSAGES: Readonly<Record<string, string>> = {
 const parse = (text: string): Record<string, unknown> | null => {
   try {
     const value: unknown = JSON.parse(text)
+
     return value && typeof value === "object" ? (value as Record<string, unknown>) : null
   } catch {
     return null
@@ -156,14 +159,21 @@ export const tiktokError = (status: number, text: string): PublishError | null =
   const nested = typeof body?.error === "object" ? (body.error as { code?: string; message?: string } | null) : null
   const flat = typeof body?.error === "string" ? body.error : undefined
   const code = nested?.code ?? flat
+
   if ((code === undefined || code === "ok") && status < 400) return null
   const description = typeof body?.error_description === "string" ? body.error_description : undefined
   const message = (code && MESSAGES[code]) || nested?.message || description || text || `TikTok error ${status}`
+
   if (flat) return flat === "server_error" || flat === "temporarily_unavailable" ? new Ambiguous({ message, status }) : new Unauthorized({ message })
+
   if (status === 401 || code === "access_token_invalid" || code === "scope_not_authorized") return new Unauthorized({ message })
+
   if (code === "spam_risk_too_many_posts" || code === "reached_active_user_cap") return new RateLimited({ retryAt: Date.now() + DAY, message })
+
   if (status === 429 || code === "rate_limit_exceeded") return new RateLimited({ retryAt: null, message })
+
   if (status >= 500 || code === "internal_error") return new Ambiguous({ message, status })
+
   return new Rejected({ code: code ?? String(status), message, status })
 }
 
@@ -223,14 +233,19 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
   const call = <T>(path: string, init: RequestInit) =>
     Effect.gen(function* () {
       const response = yield* send(`${config.apiHost}${path}`, init, config.timeoutMs)
+
       const text = yield* Effect.tryPromise({
         try: () => response.text(),
         catch: () => new Ambiguous({ message: `TikTok's answer was cut off (${response.status})`, status: response.status }),
       })
+
       const error = tiktokError(response.status, text)
+
       if (error) return yield* error
       const body = parse(text)
+
       if (!body) return yield* new Ambiguous({ message: `Unreadable answer from TikTok (${response.status})`, status: response.status })
+
       return { body: body as T, text }
     })
 
@@ -289,19 +304,27 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
       const last = final ? ref.size - 1 : first + ref.chunkSize - 1
       const length = last - first + 1
       const body = sized(yield* video.openRange(first, length), length)
+
       const sent = yield* Effect.result(
         send(ref.uploadUrl, { method: "PUT", headers: { "content-type": video.mime, "content-range": `bytes ${first}-${last}/${ref.size}` }, body }, config.timeoutMs ?? UPLOAD_TIMEOUT_MS),
       )
+
       // A lost answer, a progress mismatch (416, usually a chunk TikTok already had), a rate limit or TikTok's own
       // trouble: ask how many bytes arrived before sending more. A final chunk may have completed the upload, and then TikTok posts.
       const again = later({ ...ref, sync: true }, final ? "post" : "media", checkMs)
+
       if (Result.isFailure(sent)) return again
       const answer = sent.success.status
+
       if (answer === 201) return later({ ...ref, next: ref.total }, "post", Math.ceil(checkMs / 3))
+
       if (answer === 206) return later({ ...ref, next: ref.next + 1 }, "media", 0)
+
       if (answer === 416 || answer === 429 || answer >= 500) return again
+
       // The link expired (it lasts an hour) or the upload is gone. Reconciling finds nothing posted, and a fresh attempt follows.
       if (answer === 403 || answer === 404) return yield* new Ambiguous({ message: answer === 403 ? "TikTok's upload link expired." : "TikTok no longer has this upload.", status: answer })
+
       return yield* new Rejected({ code: `upload_${answer}`, message: `TikTok refused a chunk of the video (${answer}).`, status: answer })
     })
 
@@ -313,11 +336,15 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
   const resync = (token: string, ref: Ref) =>
     Effect.gen(function* () {
       const s = yield* Effect.result(status(token, ref.publishId))
+
       if (Result.isFailure(s)) return later(ref, ref.next === ref.total - 1 ? "post" : "media", checkMs)
       const received = s.success.uploaded_bytes ?? 0
+
       if (s.success.status !== "PROCESSING_UPLOAD" || received >= ref.size) return yield* outcome(ref, s.success)
+
       // Bytes that end mid-chunk cannot be continued. Reconciling finds nothing posted, and a fresh attempt follows.
       if (received % ref.chunkSize !== 0) return yield* new Ambiguous({ message: `TikTok has ${received} of ${ref.size} bytes, which does not end a chunk.` })
+
       // The next chunk goes in its own message, with the whole provider-call budget for its upload.
       return later({ ...ref, next: received / ref.chunkSize, sync: false }, "media", 0)
     })
@@ -334,10 +361,13 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
       exchange: ({ code, redirectUri }) =>
         Effect.gen(function* () {
           const token = yield* tokens({ grant_type: "authorization_code", code, redirect_uri: redirectUri })
+
           if (!token.scope.split(",").includes("video.publish")) {
             return yield* new Rejected({ code: "scope_missing", message: "J-Post needs permission to post videos. Connect again and allow it." })
           }
+
           const account = yield* creator(token.access_token)
+
           return { stored: stored(token, account), profile: profileOf(token.open_id, account) }
         }),
     },
@@ -347,17 +377,23 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
         const c = credentialsOf(input.credentials)
         const video = input.video
         const settings = input.settings.tiktok
+
         if (!video) return yield* new Rejected({ code: "video_required", message: "TikTok needs a video." })
+
         if (!settings) return yield* new Rejected({ code: "settings_required", message: "Choose who can see this TikTok post." })
         const account = yield* creator(c.accessToken)
+
         if (!account.privacyOptions.includes(settings.privacy)) {
           return yield* new Rejected({ code: "privacy_not_offered", message: `TikTok does not offer "${TIKTOK_PRIVACY_LABELS[settings.privacy]}" for this account now. Edit the post and choose again.` })
         }
+
         if (video.durationMs > account.maxDurationSec * 1000) {
           return yield* new Rejected({ code: "video_too_long", message: `This TikTok account can post videos up to ${account.maxDurationSec} seconds long.` })
         }
+
         const chunkSize = video.bytes <= singleChunkMax ? video.bytes : Math.floor(video.bytes / 2)
         const total = Math.floor(video.bytes / chunkSize)
+
         const init = yield* call<{ data: { publish_id: string; upload_url: string } }>(
           "/v2/post/publish/video/init/",
           authed(c.accessToken, {
@@ -375,11 +411,14 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
             source_info: { source: "FILE_UPLOAD", video_size: video.bytes, chunk_size: chunkSize, total_chunk_count: total },
           }),
         )
+
         const ref: Ref = {
           publishId: init.body.data.publish_id, uploadUrl: init.body.data.upload_url, username: account.username,
           size: video.bytes, chunkSize, total, next: 0, giveUpAt: Date.now() + GIVE_UP_MS,
         }
+
         yield* input.saveProviderRef(JSON.stringify(ref))
+
         // Every chunk goes in a queue message of its own, with the whole budget for one upload.
         return later(ref, "media", 0)
       }),
@@ -387,7 +426,9 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
     resume: (input) => {
       const token = credentialsOf(input.credentials).accessToken
       const ref = JSON.parse(input.ref) as Ref
+
       if (ref.sync) return resync(token, ref)
+
       return ref.next < ref.total ? upload(input.video!, ref) : settle(token, ref)
     },
 
@@ -397,10 +438,14 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
         if (!input.providerRef) return ABSENT
         const ref = JSON.parse(input.providerRef) as Ref
         const s = yield* status(credentialsOf(input.credentials).accessToken, ref.publishId)
+
         if (s.status === "PUBLISH_COMPLETE") return found(publishedOf(ref, s.postId))
+
         if (s.status === "FAILED") return ABSENT
+
         // TikTok posts only once it has the last byte.
         if (s.status === "PROCESSING_UPLOAD" && (s.uploaded_bytes ?? 0) < ref.size) return ABSENT
+
         return unknown("TikTok is still processing the video.")
       }).pipe(Effect.catch((e) => Effect.succeed(unknown(`Could not ask TikTok: ${e.message}`)))),
 
@@ -411,17 +456,21 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
     refresh: (credentials) =>
       Effect.gen(function* () {
         const c = credentialsOf(credentials)
+
         const token = yield* tokens({ grant_type: "refresh_token", refresh_token: c.refreshToken }).pipe(
           Effect.catchTag("Rejected", (e) => Effect.fail(new Unauthorized({ message: e.message }))),
         )
+
         return stored(token, c)
       }),
 
     health: (credentials) => {
       const c = credentialsOf(credentials)
+
       if (c.refreshExpiresAt < Date.now() + RECONNECT_AHEAD_MS) {
         return Effect.succeed(unhealthy("TikTok asks for a new sign-in every 180 days. Reconnect TikTok to keep posting."))
       }
+
       return creator(c.accessToken).pipe(
         Effect.map((account) => healthy(profileOf(c.openId, account))),
         // A daily posting cap says nothing about the connection.

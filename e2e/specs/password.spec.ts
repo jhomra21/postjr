@@ -16,6 +16,7 @@ test("a password change needs the current password, signs out other devices, and
   // Better Auth limits sign-ins per IP. Each sign-in gets its own address so
   // this test does not trip the limit, or trip it for specs running beside it.
   let ip = 40
+
   const signIn = async (password: string) => {
     const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": `192.0.2.${++ip}` } })
     const page = await context.newPage()
@@ -23,6 +24,7 @@ test("a password change needs the current password, signs out other devices, and
     await page.getByLabel("Email").fill(email)
     await page.getByLabel("Password").fill(password)
     await page.getByRole("button", { name: "Sign in", exact: true }).click()
+
     return { context, page }
   }
 
@@ -34,6 +36,7 @@ test("a password change needs the current password, signs out other devices, and
   const raw = await signup.post("/api/auth/change-password", {
     data: { currentPassword: (await passwordAccount({ email, password: OLD, name: "" }, baseURL!)).password, newPassword: NEW.padEnd(43, "!") },
   })
+
   expect(raw.status()).toBe(400)
   expect((await raw.json()).code).toBe("PASSWORD_KEY_REQUIRED")
 

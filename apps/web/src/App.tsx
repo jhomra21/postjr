@@ -41,6 +41,7 @@ const SignedIn = (props: { children?: JSX.Element }) => {
       setOpen(false)
     },
   )
+
   return (
     <div class={["min-h-screen md:grid", collapsed() ? "md:grid-cols-[3rem_minmax(0,1fr)]" : "md:grid-cols-[16rem_minmax(0,1fr)]"]}>
       <Show
@@ -80,11 +81,13 @@ const SignedIn = (props: { children?: JSX.Element }) => {
 export const App = (props: { children?: JSX.Element }) => {
   // Public pages need no session, so they never wait for one.
   const Legal = legalPage(location.pathname)
+
   if (Legal) return <Legal />
   const session = useSession()
   // Passkey attempts refetch even a signed-out session. Keep the form and its
   // errors mounted after the initial load instead of resetting them on refetch.
   const ready = createMemo((loaded = false) => loaded || !session().isPending)
+
   return (
     <Show when={ready()} fallback={<p class="p-8 text-sm text-muted-foreground">Loading…</p>}>
       {/* A reset link works even in a browser signed in to some account; the reset signs every session out. */}

@@ -19,13 +19,16 @@ const MoveForm = (props: { postId: string; channelIds: ReadonlyArray<string>; du
   const [at, setAt] = createSignal(toLocalInput(props.dueAt))
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
+
   const submit = async (e: SubmitEvent) => {
     e.preventDefault()
     const dueAt = new Date(at()).getTime()
+
     // The API publishes a time that has passed at once, which is never what a reschedule means.
     if (!Number.isFinite(dueAt) || dueAt <= Date.now()) return setError("That time has already passed. Pick a later time.")
     setBusy(true)
     setError(null)
+
     try {
       await api.schedule(props.postId, props.channelIds, dueAt)
       props.onDone()
@@ -35,6 +38,7 @@ const MoveForm = (props: { postId: string; channelIds: ReadonlyArray<string>; du
       setBusy(false)
     }
   }
+
   return (
     <form class="grid gap-4" onSubmit={submit}>
       <label class="block">
@@ -73,6 +77,7 @@ export const PostActions = (props: {
   const first = () => props.copies[0]!
   const scheduled = () => props.copies.filter((c) => c.state === "scheduled")
   const failed = () => props.copies.filter((c) => c.state === "failed")
+
   const duplicate = async () => {
     try {
       const { body, media, canvas, variants, channelIds } = await api.post(first().postId)
@@ -81,8 +86,10 @@ export const PostActions = (props: {
       failedToast("Could not duplicate")(e)
     }
   }
+
   const actions = (): ReadonlyArray<MenuAction> => {
     const live = props.copies.find((c) => c.state === "published" && c.deletion !== "deleted" && c.externalUrl)
+
     return [
       { label: "Open", href: `/posts/${first().postId}` },
       ...(live ? [{ label: "View post", href: live.externalUrl!, external: true }] : []),
@@ -99,6 +106,7 @@ export const PostActions = (props: {
       ...(props.extra ?? []),
     ]
   }
+
   return (
     <>
       <div data-slot="row-actions" class={["flex items-center gap-1", props.class]}>

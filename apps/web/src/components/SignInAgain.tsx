@@ -6,6 +6,7 @@ import { Button } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 
 type Provider = "github" | "google"
+
 const PROVIDER_LABELS: Record<Provider, string> = { github: "GitHub", google: "Google" }
 
 /**
@@ -22,8 +23,10 @@ export const SignInAgain = (props: { email: string; providers: ReadonlySet<strin
   const confirm = async (signIn: () => Promise<{ error: { message?: string } | null }>) => {
     setBusy(true)
     setError(null)
+
     try {
       const result = await signIn()
+
       if (result.error) return setError(result.error.message ?? "That did not work. Try again.")
       await props.then()
     } catch (e) {

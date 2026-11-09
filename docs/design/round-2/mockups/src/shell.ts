@@ -2,15 +2,18 @@ import { CSS, esc, ferryMark, icon, kbd, mark, type Network } from "./base.ts"
 
 /** The owner's accounts. Threads and X are not connected. */
 export interface Account { id: string; network: Network; handle: string; status: "active" | "needs_reconnect" }
+
 export const accounts: Array<Account> = [
   { id: "bsky", network: "bluesky", handle: "jhomra21.bsky.social", status: "active" },
   { id: "masto", network: "mastodon", handle: "@jhomra21@mastodon.social", status: "active" },
   { id: "tt1", network: "tiktok", handle: "@jhonra121", status: "active" },
   { id: "tt2", network: "tiktok", handle: "@jess.icaa18", status: "needs_reconnect" },
 ]
+
 export const byId = Object.fromEntries(accounts.map((a) => [a.id, a])) as Record<string, Account>
 
 export type Nav = "Calendar" | "Agenda" | "Canvas" | "Compose" | "History" | "Settings"
+
 const NAV: Array<[Nav, string]> = [["Calendar", "calendar"], ["Agenda", "agenda"], ["Canvas", "canvas"], ["Compose", "compose"], ["History", "history"]]
 
 export interface SidebarOptions {
@@ -29,12 +32,15 @@ export interface SidebarOptions {
 export const sidebar = (o: SidebarOptions) => {
   const state = o.collapsed ? "collapsed" : "expanded"
   const attention = o.attention ?? 1
+
   const item = (label: Nav, ic: string, extra = "") =>
     `<a data-slot="sidebar-menu-button" ${label === o.active ? "data-active" : ""} href="#" style="position:relative">${icon(ic)}<span class="label">${label}</span>${extra}${
       o.tooltipOn === label ? `<span data-slot="tooltip-content" style="left:46px;top:50%;transform:translateY(-50%)">${label}${label === "Agenda" && attention ? ` · ${attention} needs attention` : ""}</span>` : ""
     }</a>`
+
   const acct = (a: Account) =>
     `<a data-slot="sidebar-menu-button" href="#" style="position:relative;font-size:13px">${mark(a.network, 18)}<span class="label">${esc(a.handle)}</span>${a.status === "needs_reconnect" ? `<i class="warn-dot" title="Needs reconnecting"></i>` : ""}</a>`
+
   return `<aside data-slot="sidebar" data-state="${state}" data-collapsible="icon">
   <div data-slot="sidebar-header">
     <div class="brand">${ferryMark(26)}<div style="min-width:0"><div class="name">J-Post</div><div class="ws">jhomra21 · personal</div></div></div>

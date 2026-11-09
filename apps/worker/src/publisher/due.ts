@@ -13,13 +13,16 @@ import type { Message } from "./messages.ts"
  */
 
 export const CLAIM_LIMIT = 25
+
 /** A check this overdue lost its queue message; the sweep sends it again. */
 export const CHECK_GRACE_MS = 60_000
+
 /**
  * A deletion still pending after this long lost its message or ran out of
  * busy-channel retries (2.5 minutes in all). It fails so the owner can retry.
  */
 export const DELETION_GRACE_MS = 10 * 60_000
+
 /**
  * Soonest an alarm re-arms after running: a workspace with more than
  * CLAIM_LIMIT due rows drains 25 a second, and a deadline that is due right
@@ -62,10 +65,12 @@ export const send = (messages: ReadonlyArray<Message>) =>
  */
 export const claimStatement = (token: string, now: number, scope: { readonly ids?: ReadonlyArray<string>; readonly workspaceId?: string }) => {
   const params: Array<unknown> = [token, now + LEASE_MS, now]
+
   const where = [
     ...(scope.ids ? [`AND id IN (SELECT value FROM json_each(?${params.push(JSON.stringify(scope.ids))}))`] : []),
     ...(scope.workspaceId ? [`AND workspace_id = ?${params.push(scope.workspaceId)}`] : []),
   ].join(" ")
+
   return stmt(
     `UPDATE publication SET state = 'claimed', claim_token = ?1, lease_until = ?2, updated_at = ?3
      WHERE id IN (SELECT id FROM publication WHERE state = 'scheduled' AND due_at <= ?3 ${where} ORDER BY due_at LIMIT ${CLAIM_LIMIT})
@@ -91,6 +96,7 @@ const sweepStatements = (now: number, workspaceId?: string) => {
   /** Binds the statement's own parameters, then the workspace as the next one when scoped. */
   const scoped = (sql: string, ...params: Array<unknown>) =>
     workspaceId ? stmt(sql.replace("{scope}", `AND workspace_id = ?${params.length + 1}`), ...params, workspaceId) : stmt(sql.replace("{scope}", ""), ...params)
+
   return [
     scoped(
       `UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, updated_at = ?1
@@ -136,6 +142,7 @@ export const deadlineOf = (row: DeadlineRow): number | null => {
     row.state === "processing" && row.next_check_at !== null ? row.next_check_at + CHECK_GRACE_MS : null,
     row.deletion === "pending" && row.deletion_requested_at !== null ? row.deletion_requested_at + DELETION_GRACE_MS : null,
   ].filter((t): t is number => t !== null)
+
   return times.length === 0 ? null : Math.min(...times)
 }
 
@@ -148,6 +155,7 @@ export const catchUp = (now: number, workspaceId?: string) =>
   Effect.gen(function* () {
     const token = ulid()
     const sweep = sweepStatements(now, workspaceId)
+
     const results = yield* Effect.promise(() =>
       env.DB.batch<ChangedRow & { channel_id: string; check_count?: number; at?: number | null }>([
         ...sweep,
@@ -155,6 +163,7 @@ export const catchUp = (now: number, workspaceId?: string) =>
         ...(workspaceId ? [nextDeadlineStatement(workspaceId)] : []),
       ]),
     )
+
     const [released, stuck, stalled, overdue, claimed] = results.map((r) => r.results)
     yield* send([
       ...stuck!.map((r): Message => ({ kind: "reconcile", channelId: r.channel_id, publicationId: r.id })),
@@ -162,6 +171,7 @@ export const catchUp = (now: number, workspaceId?: string) =>
       ...claimed!.map((r): Message => ({ kind: "publish", channelId: r.channel_id, publicationId: r.id, claimToken: token })),
     ])
     const at = workspaceId ? (results[5]?.results[0]?.at ?? null) : null
+
     return {
       changed: [...released!, ...stuck!, ...stalled!, ...claimed!] as ReadonlyArray<ChangedRow>,
       next: claimed!.length === CLAIM_LIMIT ? now : at,

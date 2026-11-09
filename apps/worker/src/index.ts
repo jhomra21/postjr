@@ -21,9 +21,12 @@ export { WorkspaceEvents } from "./events.ts"
 const events = async (request: Request) => {
   if (request.headers.get("upgrade") !== "websocket") return new Response("Expected a WebSocket upgrade", { status: 426 })
   const origin = request.headers.get("origin")
+
   if (origin && origin !== new URL(env.APP_URL).origin) return new Response("Forbidden origin", { status: 403 })
   const caller = await Effect.runPromise(resolveCaller(request.headers))
+
   if (!caller) return new Response("Sign in first.", { status: 401 })
+
   return env.EVENTS.getByName(caller.workspaceId).fetch(request)
 }
 
@@ -31,12 +34,18 @@ export default {
   /** Only /api/auth/*, /v1/* and /mcp reach the Worker; static assets serve everything else. */
   fetch(request: Request): Promise<Response> | Response {
     const { pathname } = new URL(request.url)
+
     if (pathname.startsWith("/api/auth/")) return auth.handler(request)
+
     if (pathname === "/v1/events") return events(request)
+
     // The sealed link is the authorization: networks fetch these without a session.
     if (pathname.startsWith(PUBLIC_MEDIA_PATH)) return Effect.runPromise(servePublicMedia(request))
+
     if (pathname.startsWith("/v1/")) return apiHandler.handler(request)
+
     if (pathname === "/mcp") return handleMcp(request)
+
     return new Response("Not found", { status: 404 })
   },
 

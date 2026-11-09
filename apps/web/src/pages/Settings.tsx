@@ -23,12 +23,16 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
   const change = async (run: () => Promise<{ error: { code?: string; message?: string } | null }>) => {
     setBusy(true)
     setError(null)
+
     try {
       const result = await run()
+
       if (result.error) setError(result.error.message ?? "Passkey update failed. Try again.")
+
       return result.error?.code ?? null
     } catch (err) {
       setError(err instanceof Error ? err.message : "Passkey update failed. Try again.")
+
       return "FAILED"
     } finally {
       setBusy(false)
@@ -38,10 +42,12 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
   /** True once the passkey is saved. */
   const add = async (name: string) => {
     const code = await change(() => authClient.passkey.addPasskey({ name }))
+
     if (code === "SIGN_IN_AGAIN") {
       setError(null)
       setPending(name)
     } else if (code === null) setPending(null)
+
     return code === null
   }
 
@@ -54,6 +60,7 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
       <form class="flex flex-wrap gap-2" onSubmit={async (event) => {
         event.preventDefault()
         const form = event.currentTarget
+
         if (await add(field(form, "name").trim())) form.reset()
       }}>
         <Input class="min-w-0 flex-1" name="name" aria-label="Passkey name" placeholder="Passkey name, e.g. laptop" required disabled={busy()} />
@@ -87,15 +94,18 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
 const VerifyEmail = (props: { email: string }) => {
   const [state, setState] = createSignal<"idle" | "sending" | "sent">("idle")
   const [error, setError] = createSignal<string | null>(null)
+
   const send = async () => {
     setState("sending")
     setError(null)
     const result = await authClient.sendVerificationEmail({ email: props.email, callbackURL: "/settings" }).catch((e: unknown) => ({ error: { message: e instanceof Error ? e.message : String(e) } }))
+
     if (result.error) {
       setError(result.error.message ?? "The link was not sent. Try again.")
       setState("idle")
     } else setState("sent")
   }
+
   return (
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-muted-foreground">This address is not verified.</span>
@@ -119,14 +129,18 @@ const PasswordChange = (props: { email: string }) => {
     const form = event.currentTarget as HTMLFormElement
     const data = new FormData(form)
     const next = field(data, "new-password")
+
     if (next !== field(data, "repeat-password")) return setResult({ ok: false, message: "The new passwords do not match." })
     setBusy(true)
     setResult(null)
+
     try {
       const [currentPassword, newPassword] = await Promise.all(
         [field(data, "current-password"), next].map((password) => derivePasswordKey(password, props.email, location.origin)),
       )
+
       const response = await authClient.changePassword({ currentPassword: currentPassword!, newPassword: newPassword!, revokeOtherSessions: true })
+
       if (response.error) return setResult({ ok: false, message: response.error.message ?? "The password was not changed. Try again." })
       form.reset()
       setResult({ ok: true, message: "Password changed. Other devices were signed out." })
@@ -205,6 +219,7 @@ export const Settings = () => {
             e.preventDefault()
             const form = e.currentTarget
             setError(null)
+
             try {
               const key = await api.createKey(field(form, "name"))
               setCreated(key.key)

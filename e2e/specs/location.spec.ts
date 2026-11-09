@@ -18,6 +18,7 @@ const fixtures = [
   ["jpg", "image/jpeg"], ["png", "image/png"], ["webp", "image/webp"],
   ["gif", "image/gif"], ["mp4", "video/mp4"], ["mov", "video/quicktime"],
 ] as const
+
 const META = { "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" }
 const output = new URL("../results/location/", import.meta.url)
 const source = (extension: string) => readFileSync(new URL(`../fixtures/location.${extension}`, import.meta.url))
@@ -30,10 +31,13 @@ const orientation = (b: Buffer) => {
   const u16 = (p: number) => little ? b.readUInt16LE(p) : b.readUInt16BE(p)
   const u32 = (p: number) => little ? b.readUInt32LE(p) : b.readUInt32BE(p)
   const ifd = start + u32(start + 4)
+
   for (let i = 0; i < u16(ifd); i++) {
     const p = ifd + 2 + i * 12
+
     if (u16(p) === 0x112) return u16(p + 8)
   }
+
   return null
 }
 
@@ -58,6 +62,7 @@ for (const variant of ["tail", "large", "©xyz", "loci"] as const) {
         video.onloadeddata = () => resolve()
         video.onerror = () => reject(new Error("Variant video cannot play"))
       })
+
       return video.duration
     }, asset.url)).toBeGreaterThan(0)
     await test.info().attach(`${variant}-video.json`, { body: JSON.stringify({ bytes: clean.length, location: false, playback: true }), contentType: "application/json" })
@@ -74,6 +79,7 @@ test("malformed and oversized metadata keep uploads usable and preserve their by
   const broken = Buffer.alloc(19)
   broken.writeUInt32BE(64)
   broken.write("moov", 4)
+
   for (const metadata of [oversized, oversizedEof, broken, Buffer.from([0, 0, 0, 1, 109, 111, 111])]) {
     const input = Buffer.concat([clip, metadata])
     const response = await request.post("/v1/media", { data: input, headers: { "content-type": "video/mp4", ...META } })
@@ -92,6 +98,7 @@ for (const [extension, mime] of fixtures) {
     const created = await request.post("/v1/api-keys", { data: { name: unique("location") } })
     const { key } = await created.json() as { key: string }
     const client = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { authorization: `Bearer ${key}` } })
+
     try {
       const handle = unique(`location-${extension}`)
       const channel = await connectFake(client, handle)
@@ -102,12 +109,16 @@ for (const [extension, mime] of fixtures) {
       expect(fetched.ok()).toBe(true)
       const clean = await fetched.body()
       expect(hasLocation(clean, mime)).toBe(false)
+
       if (mime.startsWith("video/")) expect(clean.length).toBe(bytes.length)
+
       if (extension === "jpg") expect(orientation(clean)).toBe(6)
       mkdirSync(output, { recursive: true })
       writeFileSync(new URL(`stored.${extension}`, output), clean)
+
       if (mime.startsWith("video/")) {
         await page.goto("/compose")
+
         const duration = await page.evaluate(async (url) => {
           const video = document.createElement("video")
           video.muted = true
@@ -116,17 +127,22 @@ for (const [extension, mime] of fixtures) {
             video.onloadeddata = () => resolve()
             video.onerror = () => reject(new Error("Stored video cannot play"))
           })
+
           return video.duration
         }, asset.url)
+
         expect(duration).toBeGreaterThan(0)
       }
+
       // Only images were stored before upload stripping; PNG fixtures cannot be restored byte for byte.
       const legacy = !mime.startsWith("video/") && extension !== "png"
       const restore = (mode: string) => execFileSync("bun", ["--no-env-file", "restore-location-original.ts", asset.id, extension, mode], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } })
+
       if (legacy) {
         expect(restore("original")).toContain("GPS-bearing legacy original")
         expect(hasLocation(await (await client.get(asset.url)).body(), mime)).toBe(true)
       }
+
       try {
         const post = await createPost(client, `Clean ${extension}`, [{ assetId: asset.id, alt: "Synthetic public landmark coordinates" }])
         const { publications } = await schedule(client, post.id, [channel.id])
@@ -160,6 +176,7 @@ for (const [extension, mime] of [fixtures[0], fixtures[3], fixtures[4]]) {
             bytes: Array.from(new Uint8Array(await init.body.arrayBuffer())), mime: init.body.type,
           }
         }
+
         return original(input, init)
       }, original)
     })
@@ -176,6 +193,7 @@ for (const [extension, mime] of [fixtures[0], fixtures[3], fixtures[4]]) {
     const asset = await sent.json() as { url: string }
     expect(hasLocation(await (await request.get(asset.url)).body(), captured.mime)).toBe(false)
     await expect(page.locator(mime.startsWith("video/") ? "li video" : "li img")).toHaveCount(1)
+
     if (extension === "jpg") expect(await page.locator("li img").evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([64, 96])
     await test.info().attach(`browser-${extension}.json`, { body: JSON.stringify({ bytes: bytes.length, location: false }), contentType: "application/json" })
   })

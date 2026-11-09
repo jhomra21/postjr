@@ -23,12 +23,16 @@ interface GraphError {
 
 const RATE_LIMITED = new Set([4, 17, 32, 613, 80002])
 const UNAUTHORIZED_SUBCODES = new Set([458, 460, 463, 467])
+
 /** Instagram: code 4, but Meta suspects spam, so waiting will not help. */
 const SPAM = 2207051
+
 /** Instagram: code 9, the account's daily publishing limit. */
 const DAILY_LIMIT = 2207042
+
 /** Instagram: -1 or -2, but the container expired or the media cannot be deleted, so retrying will not help. */
 const FINAL_SUBCODES = new Set([2207020, 2207073])
+
 /** Instagram: code 24, the container is briefly missing; Meta advises trying again. */
 const NOT_YET = 2207008
 const HOUR = 60 * 60 * 1000
@@ -38,22 +42,29 @@ export const withoutLinks = (text: string) => text.replace(/https?:\/\/\S+/g, "[
 
 export const graphError = (status: number, text: string): Rejected | RateLimited | Unauthorized | Ambiguous => {
   let error: GraphError = {}
+
   try {
     error = (JSON.parse(text) as { error?: GraphError }).error ?? {}
   } catch {
     // Not Graph's envelope; judged by the status below.
   }
+
   const message = withoutLinks(error.error_user_msg ?? error.message ?? (text || `Meta error ${status}`))
   const code = error.code ?? 0
   const subcode = error.error_subcode ?? 0
   const permission = code === 10 || (code >= 200 && code <= 299)
+
   if (code === 190 || code === 102 || permission || status === 401 || (error.type === "OAuthException" && UNAUTHORIZED_SUBCODES.has(subcode))) {
     return new Unauthorized({ message })
   }
+
   if (subcode === SPAM) return new Rejected({ code: String(subcode), message, status })
+
   if (RATE_LIMITED.has(code) || subcode === DAILY_LIMIT || status === 429) return new RateLimited({ retryAt: Date.now() + HOUR, message })
   const instagramTrouble = ((code === -1 || code === -2) && !FINAL_SUBCODES.has(subcode)) || subcode === NOT_YET
+
   if (status >= 500 || code === 1 || code === 2 || error.is_transient || instagramTrouble) return new Ambiguous({ message, status })
+
   return new Rejected({ code: String(error.error_subcode ?? (code || status)), message, status })
 }
 
@@ -65,6 +76,7 @@ export interface PublishingLimit {
 /** Has the account used its 24-hour quota? The cap is read from the answer, since Meta changes it. */
 export const quotaUsedUp = (limit: PublishingLimit) => {
   const usage = limit.data?.[0]
+
   return usage?.quota_usage !== undefined && usage.config?.quota_total !== undefined && usage.quota_usage >= usage.config.quota_total
 }
 
@@ -77,14 +89,18 @@ export const metaFailure = (response: Response) => Effect.flatMap(bodyText(respo
 export const graph = <T>(url: string, init: RequestInit = {}, timeoutMs?: number) =>
   Effect.gen(function* () {
     const response = yield* send(url, init, timeoutMs)
+
     if (!response.ok) return yield* metaFailure(response)
+
     return yield* json<T>(response)
   })
 
 /** URL with query parameters; undefined values are left out. */
 export const withQuery = (base: string, params: Readonly<Record<string, string | number | boolean | undefined>>) => {
   const url = new URL(base)
+
   for (const [key, value] of Object.entries(params)) if (value !== undefined) url.searchParams.set(key, String(value))
+
   return url.toString()
 }
 

@@ -15,8 +15,10 @@ import { connectFake, createPost, expect, schedule, test, unique } from "../supp
 import type { Page } from "../support.ts"
 
 const HOUR = 3_600_000
+
 const dayStart = (days: number) => {
   const d = new Date()
+
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime()
 }
 

@@ -40,7 +40,9 @@ export const listGroups = (workspaceId: string) =>
     const rows = yield* all<GroupRow>("SELECT * FROM channel_group WHERE workspace_id = ?1 ORDER BY position, created_at", workspaceId)
     const members = yield* all<{ group_id: string; channel_id: string }>(`${MEMBERS} ORDER BY m.position`, workspaceId)
     const byGroup = new Map<string, Array<string>>()
+
     for (const m of members) byGroup.set(m.group_id, [...(byGroup.get(m.group_id) ?? []), m.channel_id])
+
     return rows.map((row) => toGroup(row, byGroup.get(row.id) ?? []))
   })
 
@@ -48,6 +50,7 @@ export const getGroup = (workspaceId: string, id: string) =>
   Effect.gen(function* () {
     const row = yield* groupRow(workspaceId, id)
     const members = yield* all<{ channel_id: string }>(`${MEMBERS} AND m.group_id = ?2 ORDER BY m.position`, workspaceId, id)
+
     return toGroup(row, members.map((m) => m.channel_id))
   })
 
@@ -55,19 +58,24 @@ export const getGroup = (workspaceId: string, id: string) =>
 const checkMembers = (workspaceId: string, channelIds: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const ids = [...new Set(channelIds)]
+
     if (ids.length === 0) return ids
+
     const found = yield* all<{ id: string }>(
       "SELECT id FROM channel WHERE workspace_id = ?1 AND status != 'disconnected' AND id IN (SELECT value FROM json_each(?2))",
       workspaceId, JSON.stringify(ids),
     )
+
     const known = new Set(found.map((r) => r.id))
     const missing = ids.filter((id) => !known.has(id))
+
     if (missing.length > 0) {
       return yield* new Invalid({
         message: "Some channels are not connected in this workspace.",
         problems: Object.fromEntries(missing.map((id) => [id, ["Not a connected channel of this workspace."]])),
       })
     }
+
     return ids
   })
 
@@ -96,6 +104,7 @@ export const createGroup = (workspaceId: string, input: typeof CreateGroupInput.
       ),
       ...memberStatements(id, token, channelIds),
     ])
+
     return toGroup({ id, workspace_id: workspaceId, name: input.name, publish_target: input.publishTarget ? 1 : 0, position, revision: 1, created_at: now, updated_at: now }, channelIds)
   })
 
@@ -103,9 +112,11 @@ export const updateGroup = (workspaceId: string, id: string, input: typeof Updat
   Effect.gen(function* () {
     const row = yield* groupRow(workspaceId, id)
     const stale = new Conflict({ message: "The group was edited since you read it. Reload it and try again." })
+
     if (input.expectedRevision !== undefined && input.expectedRevision !== row.revision) return yield* stale
     const channelIds = input.channelIds === undefined ? undefined : yield* checkMembers(workspaceId, input.channelIds)
     const token = ulid()
+
     const [changed] = yield* batch([
       stmt(
         `UPDATE channel_group SET name = COALESCE(?3, name), publish_target = COALESCE(?4, publish_target), position = COALESCE(?5, position),
@@ -114,7 +125,9 @@ export const updateGroup = (workspaceId: string, id: string, input: typeof Updat
       ),
       ...(channelIds ? memberStatements(id, token, channelIds) : []),
     ])
+
     if (changed === 0) return yield* stale
+
     return yield* getGroup(workspaceId, id)
   })
 

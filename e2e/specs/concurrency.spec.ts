@@ -26,6 +26,7 @@ test("a slow network does not hold up the others", async ({ request }) => {
   // Each fast channel was answered, and saved as published, before the slow one was: compared on one
   // clock at a time, not by reading states at one moment, which a loaded machine can blur.
   const answered = new Map(receipts.map((r) => [r.handle, r.receivedAt]))
+
   for (const [handle, at] of [[fastA, saved[1]!], [fastB, saved[2]!]] as const) {
     expect(answered.get(handle), handle).toBeLessThan(answered.get(slow)!)
     expect(at, handle).toBeLessThan(saved[0]!)
@@ -52,6 +53,7 @@ test("posts to the same channel reach the provider one at a time", async ({ requ
   await fakeFor(request, handle, { delayMs: 2000 })
   const posts = await Promise.all(["first", "second"].map((t) => createPost(request, `Serial ${t}`)))
   const scheduled = await Promise.all(posts.map((p) => schedule(request, p.id, [channel.id])))
+
   for (const s of scheduled) await untilState(request, s.publications[0]!.id, ["published"])
   const [a, b] = receiptsFor([handle]).map((r) => r.receivedAt).sort((x, y) => x - y)
   // Each call is held 2 s, so the second can only finish 2 s after the first if they did not overlap.

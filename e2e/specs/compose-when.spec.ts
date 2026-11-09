@@ -37,8 +37,10 @@ test("quick times fill the schedule in the browser's zone", async ({ browser, ba
   const field = page.getByLabel("Publish at")
   /** The field's local time, read by the browser's own clock. */
   const picked = () => field.inputValue()
+
   const local = (ms: number) => page.evaluate((ms) => {
     const d = new Date(ms)
+
     return { day: d.getDay(), hour: d.getHours(), minute: d.getMinutes(), date: d.toDateString() }
   }, ms)
 

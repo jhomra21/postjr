@@ -7,6 +7,7 @@ import { catchUp, CHECK_GRACE_MS, claimStatement, DELETION_GRACE_MS, send } from
 import type { Message } from "./messages.ts"
 
 const HOUR = 60 * 60 * 1000
+
 /** Most workspaces one maintenance run re-arms: each is a Durable Object call, and a Free invocation may make 1,000. */
 const REARM_LIMIT = 500
 
@@ -39,6 +40,7 @@ const rearm = () =>
        GROUP BY workspace_id ORDER BY at LIMIT ${REARM_LIMIT}`,
       CHECK_GRACE_MS, DELETION_GRACE_MS,
     )
+
     if (rows.length === REARM_LIMIT) console.warn(`re-armed only the ${REARM_LIMIT} workspaces with the earliest deadlines`)
     yield* Effect.forEach(rows, (r) => arm(r.workspace_id, r.at), { concurrency: 10, discard: true })
   })
@@ -46,6 +48,7 @@ const rearm = () =>
 const maintenance = (now: number) =>
   Effect.gen(function* () {
     yield* run("DELETE FROM oauth_state WHERE expires_at < ?1", now)
+
     const expiring = yield* all<{ id: string }>(
       "SELECT id FROM channel WHERE status = 'active' AND access_expires_at IS NOT NULL AND access_expires_at < ?1",
       // Runs daily. A week ahead gives a 60-day Meta token seven daily chances to
@@ -54,15 +57,18 @@ const maintenance = (now: number) =>
       // and a just-connected one has 60 days left, so it is not tried.
       now + 7 * 24 * HOUR,
     )
+
     const stale = yield* all<{ id: string }>(
       "SELECT id FROM channel WHERE status = 'active' AND (last_checked_at IS NULL OR last_checked_at < ?1)",
       // A little under a day, so a channel checked by yesterday's run is checked again today.
       now - 23 * HOUR,
     )
+
     const open = yield* all<{ id: string; channel_id: string }>(
       `SELECT p.id, p.channel_id FROM publication p JOIN channel c ON c.id = p.channel_id AND c.status = 'active'
        WHERE p.state = 'unconfirmed' ORDER BY p.updated_at LIMIT 100`,
     )
+
     yield* send([
       ...expiring.map((r): Message => ({ kind: "refresh", channelId: r.id })),
       ...stale.map((r): Message => ({ kind: "health", channelId: r.id })),
@@ -81,6 +87,7 @@ export const tick = (now: number, { maintain }: { readonly maintain: boolean }) 
   Effect.gen(function* () {
     const { changed } = yield* catchUp(now)
     yield* announce(changed.map((r) => r.id))
+
     if (!maintain) return
     yield* rearm()
     yield* maintenance(now)

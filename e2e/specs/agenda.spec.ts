@@ -81,8 +81,10 @@ test("groups are made on the Accounts page, and a group is one choice in the com
   await page.getByRole("button", { name: "Account or group" }).click()
   const choice = page.getByRole("checkbox", { name: `Group: ${name}` })
   await choice.check()
+
   for (const c of [a, b]) await expect(page.getByRole("checkbox", { name: new RegExp(c.handle) })).toBeChecked()
   await choice.uncheck()
+
   for (const c of [a, b]) await expect(page.getByRole("checkbox", { name: new RegExp(c.handle) })).not.toBeChecked()
   await page.getByRole("checkbox", { name: new RegExp(a.handle) }).check()
   await expect(choice).not.toBeChecked()

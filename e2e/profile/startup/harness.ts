@@ -4,6 +4,7 @@ export default {
   async fetch() {
     const start = performance.now()
     await import("../../../apps/worker/src/index.ts")
+
     return Response.json({ evaluationMs: performance.now() - start })
   },
 }

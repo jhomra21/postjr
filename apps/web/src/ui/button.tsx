@@ -23,6 +23,7 @@ const SIZES = {
 }
 
 export type ButtonVariant = keyof typeof VARIANTS
+
 export type ButtonSize = keyof typeof SIZES
 
 export interface ButtonStyle {

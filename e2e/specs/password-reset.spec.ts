@@ -29,6 +29,7 @@ const inbox = async (request: APIRequestContext, to: string) =>
 const linkFrom = async (request: APIRequestContext, to: string, subject: RegExp, skip = 0) => {
   await expect.poll(async () => (await inbox(request, to)).filter((m) => subject.test(m.subject)).length).toBeGreaterThan(skip)
   const mail = (await inbox(request, to)).filter((m) => subject.test(m.subject))[skip]!
+
   return new URL(mail.text.match(/https?:\/\/\S+/)![0])
 }
 
@@ -37,6 +38,7 @@ const signUp = async (playwright: { request: { newContext: (o: object) => Promis
   const password = "the password before the reset"
   const api = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL, "cf-connecting-ip": ip } })
   expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email, password }, baseURL) })).status()).toBe(200)
+
   return { email, password, api }
 }
 
@@ -82,16 +84,20 @@ test("a forgotten password is reset from an emailed link, once, and signs out ev
   await page.getByRole("button", { name: "Save and sign in" }).click()
   await expect(page.getByRole("alert")).toHaveText("This link has expired or was already used. Ask for a new one.")
   await context.close()
+
   for (const c of [account.api, fresh]) await c.dispose()
 })
 
 test("a reset answers the same for unknown addresses and refuses a raw password", async ({ playwright, baseURL, request }) => {
   const account = await signUp(playwright, baseURL!, "192.0.2.74")
   const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.75" } })
+
   const ask = async (email: string) => {
     const response = await anonymous.post("/api/auth/request-password-reset", { data: { email } })
+
     return { status: response.status(), body: await response.json() }
   }
+
   const nobody = `${unique("nobody")}@example.com`
   const [known, unknown] = [await ask(account.email), await ask(nobody)]
   expect(unknown).toEqual(known)
@@ -101,6 +107,7 @@ test("a reset answers the same for unknown addresses and refuses a raw password"
   const raw = await anonymous.post("/api/auth/reset-password", { data: { newPassword: "a raw password sent as is", token: link.searchParams.get("token") } })
   expect(raw.status()).toBe(400)
   expect((await account.api.get("/v1/me")).ok()).toBe(true)
+
   for (const c of [account.api, anonymous]) await c.dispose()
 })
 
@@ -135,16 +142,19 @@ test("a verification link verifies only for whoever is signed in to its account"
   const account = await signUp(playwright, baseURL!, "192.0.2.78")
   const link = await linkFrom(request, account.email, /verify/i)
   const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+
   // A mail scanner, and the owner's own signed-in session for a different account.
   for (const visitor of [anonymous, request]) {
     const response = await visitor.get(link.pathname + link.search, { maxRedirects: 0 })
     expect(response.status()).toBe(302)
     expect(response.headers().location).toBe("/settings?error=SIGN_IN_TO_VERIFY")
   }
+
   const verified = async () => ((await (await account.api.get("/v1/me")).json()) as { emailVerified: boolean }).emailVerified
   expect(await verified()).toBe(false)
   expect((await account.api.get(link.pathname + link.search, { maxRedirects: 0 })).status()).toBe(302)
   expect(await verified()).toBe(true)
+
   for (const c of [account.api, anonymous]) await c.dispose()
 })
 
@@ -162,5 +172,6 @@ test("resetting an account someone else signed up with your address shuts them o
   expect((await byKey.get("/v1/posts")).status()).toBe(401)
   expect((await owner.post("/api/auth/sign-in/email", { data: { email: squatter.email, password: newKey } })).status()).toBe(200)
   expect(((await (await owner.get("/v1/me")).json()) as { emailVerified: boolean }).emailVerified).toBe(true)
+
   for (const c of [squatter.api, owner, byKey]) await c.dispose()
 })

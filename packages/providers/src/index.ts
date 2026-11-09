@@ -31,7 +31,9 @@ export interface AdapterConfig {
 export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> => {
   const all: Array<Adapter> = [blueskyAdapter, mastodonAdapter]
   const fake = config.fakeProviderUrl
+
   if (fake) all.push(fakeAdapter(fake, config.fakeTimeoutMs ?? 3000))
+
   if (config.threads) {
     all.push(threadsAdapter({
       appId: config.threads.id,
@@ -41,6 +43,7 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       ...(fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000 } : {}),
     }))
   }
+
   if (config.instagram) {
     all.push(instagramAdapter({
       appId: config.instagram.id,
@@ -51,6 +54,7 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       ...(fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000 } : {}),
     }))
   }
+
   if (config.tiktok) {
     all.push(tiktokAdapter({
       clientKey: config.tiktok.id,
@@ -61,6 +65,7 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       ...(fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000, singleChunkMaxBytes: 400_000 } : {}),
     }))
   }
+
   if (config.x) {
     all.push(xAdapter({
       clientId: config.x.id,
@@ -71,5 +76,6 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       ...(fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000, segmentBytes: 100_000 } : {}),
     }))
   }
+
   return new Map(all.map((a) => [a.network, a]))
 }

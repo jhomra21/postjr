@@ -24,12 +24,15 @@ const JPG = fixture("square.jpg")
 const upload = async (request: APIRequestContext, data: Buffer, mime: string) => {
   const response = await request.post("/v1/media", { data, headers: { "content-type": mime } })
   expect(response.ok(), await response.text()).toBe(true)
+
   return ((await response.json()) as { id: string }).id
 }
 
 const box = async (locator: Locator) => (await locator.boundingBox())!
+
 const centre = async (locator: Locator) => {
   const b = await box(locator)
+
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
 }
 
@@ -107,16 +110,20 @@ test("a canvas item dragged onto the media row joins the post and keeps its plac
 test("the post's media limit holds for the canvas path", async ({ page, request }) => {
   const handle = unique("drag-full")
   await connectFake(request, handle)
+
   const four = await Promise.all([
     upload(request, fixture("square.jpg"), "image/jpeg"),
     upload(request, fixture("tall.jpg"), "image/jpeg"),
     upload(request, fixture("landscape.png"), "image/png"),
     upload(request, fixture("location.webp"), "image/webp"),
   ])
+
   const fifth = await upload(request, fixture("location.png"), "image/png")
+
   const created = await request.post("/v1/posts", {
     data: { body: "Full", media: four.map((assetId) => ({ assetId, alt: "One of four" })), canvas: [{ assetId: fifth, x: 0, y: 0, w: 200, h: 200, z: 0 }] },
   })
+
   expect(created.ok(), await created.text()).toBe(true)
   const { id } = (await created.json()) as { id: string }
   await page.setViewportSize({ width: 1440, height: 900 })

@@ -31,17 +31,21 @@ type PostContent = typeof PostInput.Type
 const hydrate = (rows: ReadonlyArray<PostRow>) =>
   Effect.gen(function* () {
     const ids = JSON.stringify(rows.map((r) => r.id))
+
     const variants = yield* all<{ post_id: string; channel_id: string; body: string | null; settings_json: string }>(
       "SELECT post_id, channel_id, body, settings_json FROM post_variant WHERE post_id IN (SELECT value FROM json_each(?1))",
       ids,
     )
+
     const pubs = yield* all<PublicationRow>(
       `${PUBLICATION_SELECT} JOIN post ON post.id = p.post_id AND post.revision = p.revision
        WHERE p.post_id IN (SELECT value FROM json_each(?1)) ORDER BY p.due_at`,
       ids,
     )
+
     const v = Map.groupBy(variants, (v) => v.post_id)
     const p = Map.groupBy(pubs, (p) => p.post_id)
+
     return rows.map(
       (r): Post => ({
         id: r.id,
@@ -89,25 +93,36 @@ const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas:
   Effect.gen(function* () {
     const assets = yield* findAssets(workspaceId, [...new Set([...media, ...canvas].map((m) => m.assetId))])
     const problems: Record<string, Array<string>> = {}
+
     const problem = (field: "media" | "canvas", message: string) => {
       const list = (problems[field] ??= [])
+
       if (!list.includes(message)) list.push(message)
     }
+
     const resolved: Array<MediaRef> = []
+
     for (const m of media) {
       const asset = assets.get(m.assetId)
+
       if (!asset) {
         problem("media", `Unknown media ${m.assetId}.`)
         continue
       }
+
       const alt = m.alt?.trim() || asset.description?.trim() || (yield* describeAsset(asset).pipe(Effect.orElseSucceed(() => "")))
+
       if (!alt) problem("media", "Every image and video needs alt text.")
       else resolved.push({ assetId: m.assetId, alt })
     }
+
     if (canvas.length > MAX_CANVAS_ITEMS) problem("canvas", `The canvas holds ${MAX_CANVAS_ITEMS} items.`)
+
     for (const item of canvas) if (!assets.has(item.assetId)) problem("canvas", `Unknown media ${item.assetId}.`)
     const messages = Object.values(problems).flat()
+
     if (messages.length > 0) return yield* new Invalid({ message: [...new Set(messages)].join(" "), problems })
+
     return { resolved, assets }
   })
 
@@ -130,6 +145,7 @@ const unknownChannels = (workspaceId: string, ids: ReadonlyArray<string>) =>
     : all<{ id: string }>("SELECT id FROM channel WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))", workspaceId, JSON.stringify(ids)).pipe(
         Effect.map((rows) => {
           const known = new Set(rows.map((r) => r.id))
+
           return ids.filter((id) => !known.has(id))
         }),
       )
@@ -144,12 +160,15 @@ const checkChannels = (workspaceId: string, content: PostContent) =>
     if ((yield* unknownChannels(workspaceId, [...new Set((content.variants ?? []).map((v) => v.channelId))])).length > 0) {
       return yield* new Invalid({ message: "Unknown variant channel." })
     }
+
     const unknown = yield* unknownChannels(workspaceId, channelIdsOf(content))
+
     if (unknown.length > 0) return yield* new Invalid({ message: "Unknown channel.", problems: { channelIds: unknown.map((id) => `Unknown channel ${id}.`) } })
   })
 
 /** The canvas as saved: the fields of the contract, in the order sent. */
 const canvasOf = (content: PostContent) => (content.canvas ?? []).map(({ assetId, x, y, w, h, z }) => ({ assetId, x, y, w, h, z }))
+
 /** The chosen channels as saved: each once, in the order sent. */
 const channelIdsOf = (content: PostContent) => [...new Set(content.channelIds ?? [])]
 
@@ -171,6 +190,7 @@ const mutationKey = (content: PostContent, expectedRevision?: number) =>
 /** A schedule's time in UTC milliseconds (undefined: now), or Invalid when it names both `dueAt` and `at` or `at` is not a time. */
 const scheduleDueAt = (schedule: typeof ScheduleInput.Type) => {
   const due = dueAtOf(schedule)
+
   return typeof due === "object" ? Effect.fail(new Invalid({ message: due.problem })) : Effect.succeed(due)
 }
 
@@ -185,25 +205,32 @@ const conflict = () => new Conflict({ message: "The post changed or this request
 export const createPost = (workspaceId: string, input: typeof CreatePostInput.Type) =>
   Effect.gen(function* () {
     const content = yield* withDueAt(input)
+
     if (content.id !== undefined && !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(content.id)) {
       return yield* new Invalid({ message: "Post id must be a canonical uppercase ULID." })
     }
+
     const id = content.id ?? ulid()
     const key = yield* mutationKey(content)
     const existing = yield* first<PostRow>("SELECT * FROM post WHERE id = ?1", id)
+
     if (existing) {
       if (existing.workspace_id !== workspaceId || existing.mutation_key !== key) return yield* conflict()
+
       return yield* getPost(workspaceId, id)
     }
+
     const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas)
     yield* checkChannels(workspaceId, content)
     const now = Date.now()
     const token = ulid()
     const dueAt = Math.max(content.schedule?.dueAt ?? now, now)
+
     const plan = content.schedule
       ? yield* planPublications({ workspaceId, postId: id, revision: 1, content, media,
           targets: yield* loadTargets(workspaceId, [...new Set(content.schedule.channelIds)]), dueAt, token })
       : { ids: [], statements: [] }
+
     if (content.schedule) yield* armBefore(workspaceId, dueAt)
     yield* batch([
       stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token)
@@ -213,8 +240,11 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
       ...plan.statements,
     ])
     const saved = yield* first<PostRow>("SELECT * FROM post WHERE id = ?1", id)
+
     if (saved?.workspace_id !== workspaceId || saved.mutation_key !== key) return yield* conflict()
+
     if (content.schedule && dueAt <= now) yield* claim(now, plan.ids)
+
     return yield* changedPost(workspaceId, id)
   }).pipe(Effect.catchTag("NotFound", Effect.die))
 
@@ -223,12 +253,16 @@ const loadTargets = (workspaceId: string, channelIds: ReadonlyArray<string>) =>
     const rows = yield* channelsByIds(workspaceId, channelIds)
     const byId = new Map(rows.map((r) => [r.id, r]))
     const problems: Record<string, Array<string>> = {}
+
     for (const id of channelIds) {
       const row = byId.get(id)
+
       if (!row) problems[id] = ["Unknown channel."]
       else if (row.status !== "active") problems[id] = [`${row.handle} needs reconnecting before it can publish.`]
     }
+
     if (Object.keys(problems).length > 0) return yield* new Invalid({ message: "Some channels cannot publish.", problems })
+
     return channelIds.map((id) => byId.get(id)!)
   })
 
@@ -254,18 +288,22 @@ const planPublications = (o: {
     const textOf = (channelId: string) => variants.get(channelId)?.body ?? o.content.body
     const tiktokOf = (channelId: string) => variants.get(channelId)?.tiktok
     const problems: Record<string, Array<string>> = {}
+
     for (const target of o.targets) {
       const found = [
         ...validateVariant(rulesFor(target.network, limitsOf(target)), textOf(target.id), facts),
         ...(target.network === "tiktok" ? tiktokProblems(tiktokOf(target.id)) : []),
       ]
+
       if (found.length > 0) problems[target.id] = found
     }
+
     if (Object.keys(problems).length > 0) return yield* new Invalid({ message: "Fix the highlighted channels before scheduling.", problems })
     const files = snapshotMedia(assets, resolved)
     const now = Date.now()
     const ids: Array<string> = []
     const statements: Array<D1PreparedStatement> = []
+
     for (const target of o.targets) {
       // The snapshot of a TikTok post is also the record of the owner's consent to TikTok's terms, given by scheduling it.
       const snapshot: Snapshot = { text: textOf(target.id), ...files, ...(target.network === "tiktok" ? { settings: { tiktok: tiktokOf(target.id) } } : {}) }
@@ -283,6 +321,7 @@ const planPublications = (o: {
         ),
       )
     }
+
     return { ids, statements }
   })
 
@@ -297,6 +336,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     const post = yield* getPost(workspaceId, postId)
     const unique = [...new Set(channelIds)]
     const inFlight = busy(post.publications, new Set(unique))
+
     if (inFlight) return yield* new Invalid({ message: `${inFlight.handle} is already publishing this post.` })
     const targets = yield* loadTargets(workspaceId, unique)
     const due = Math.max(dueAt ?? now, now)
@@ -308,24 +348,32 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
       stmt("UPDATE post SET mutation_key = NULL, delete_requested_at = NULL WHERE id = ?1 AND workspace_id = ?2", postId, workspaceId),
       ...statements,
     ])
+
     if (due <= now) yield* claim(now, ids)
+
     return yield* changedPost(workspaceId, postId)
   })
 
 export const updatePost = (workspaceId: string, postId: string, input: typeof UpdatePostInput.Type) =>
   Effect.gen(function* () {
     const content = yield* withDueAt(input)
+
     if (content.schedule && content.expectedRevision === undefined) {
       return yield* new Invalid({ message: "expectedRevision is required when saving and scheduling an existing post." })
     }
+
     const key = yield* mutationKey(content, content.expectedRevision)
     const row = yield* postRow(workspaceId, postId)
+
     if (content.expectedRevision !== undefined && row.revision !== content.expectedRevision) {
       if (content.schedule && row.mutation_key === key) return yield* getPost(workspaceId, postId)
+
       return yield* conflict()
     }
+
     const post = (yield* hydrate([row]))[0]!
     const inFlight = busy(post.publications)
+
     if (inFlight) return yield* new Invalid({ message: `Wait for ${inFlight.handle} to finish publishing, or resolve it, before editing.` })
     const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas)
     yield* checkChannels(workspaceId, content)
@@ -333,14 +381,17 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     const revision = post.revision + 1
     const now = Date.now()
     const token = ulid()
+
     // Child statements must be no-ops if a concurrent save wins the revision
     // check. The unique token is written only by this batch's winning update.
     const byDue = content.schedule
       ? new Map([[Math.max(content.schedule.dueAt ?? now, now), [...new Set(content.schedule.channelIds)].map((channelId) => ({ channelId }))]])
       : Map.groupBy(scheduled, (p) => p.dueAt)
+
     const plans = yield* Effect.forEach(byDue, ([dueAt, pubs]) =>
       Effect.flatMap(loadTargets(workspaceId, pubs.map((p) => p.channelId)), (targets) => planPublications({ workspaceId, postId, revision, content, media, targets, dueAt, token })),
     )
+
     if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))
     yield* batch([
       stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL
@@ -354,8 +405,11 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
       ...plans.flatMap((p) => p.statements),
     ])
     const saved = yield* postRow(workspaceId, postId)
+
     if (saved.mutation_key !== key) return yield* conflict()
+
     if (content.schedule && (content.schedule.dueAt ?? now) <= now) yield* claim(now, plans.flatMap((p) => p.ids))
+
     return yield* changedPost(workspaceId, postId)
   })
 
@@ -366,6 +420,7 @@ export const cancelPost = (workspaceId: string, postId: string) =>
       stmt("UPDATE post SET mutation_key = NULL WHERE id = ?1 AND workspace_id = ?2", postId, workspaceId),
       stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'", postId, Date.now()),
     ])
+
     return yield* changedPost(workspaceId, postId)
   })
 
@@ -397,8 +452,11 @@ const keepers = (postIds: ReadonlyArray<string>) =>
 const refusal = (pubs: ReadonlyArray<{ readonly state: string; readonly network: Network }>, fromNetworks: boolean) => {
   if (pubs.some((p) => IN_FLIGHT.includes(p.state))) return publishing().message
   const undeletable = pubs.find((p) => CANNOT_DELETE.has(p.network))
+
   if (undeletable) return cannotDeleteMessage(undeletable.network)
+
   if (pubs.length > 0 && !fromNetworks) return "This post is still on a network. Delete it there first, then delete the post."
+
   return undefined
 }
 
@@ -432,6 +490,7 @@ export const deletePost = (workspaceId: string, postId: string) =>
   Effect.gen(function* () {
     yield* postRow(workspaceId, postId)
     const why = refusal(yield* keepers([postId]), false)
+
     if (why) return yield* new Conflict({ message: why })
     yield* removePosts(workspaceId, [postId])
   })
@@ -452,6 +511,7 @@ type DeletePostResult =
 export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>, fromNetworks: boolean) =>
   Effect.gen(function* () {
     const ids = [...new Set(postIds)]
+
     if (ids.length === 0 || ids.length > MAX_BATCH) return yield* new Invalid({ message: `Name between 1 and ${MAX_BATCH} posts.` })
     const list = JSON.stringify(ids)
     const found = new Set((yield* all<{ id: string }>("SELECT id FROM post WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))", workspaceId, list)).map((r) => r.id))
@@ -460,9 +520,11 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
     const toNetworks: Array<string> = []
     const waiting: Array<string> = []
     const removable: Array<string> = []
+
     for (const id of ids) {
       const pubs = keeping.get(id) ?? []
       const why = refusal(pubs, fromNetworks)
+
       if (!found.has(id)) refused.set(id, "Post not found.")
       else if (why) refused.set(id, why)
       else if (pubs.length > 0) {
@@ -470,39 +532,51 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
         waiting.push(id)
       } else removable.push(id)
     }
+
     if (waiting.length > 0) {
       const now = Date.now()
       const waitingList = JSON.stringify(waiting)
+
       const [, cancelled] = yield* Effect.promise(() =>
         env.DB.batch<{ id: string }>([
           stmt("UPDATE post SET mutation_key = NULL, delete_requested_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))", waitingList, now),
           stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id IN (SELECT value FROM json_each(?1)) AND state = 'scheduled' RETURNING id", waitingList, now),
         ]),
       )
+
       yield* announce((cancelled?.results ?? []).map((r) => r.id))
       yield* requestDeletions(workspaceId, toNetworks)
+
       // A deletion already pending may have finished before delete_requested_at
       // was set, when the publisher saw nothing to finish; such posts go now.
       const held = new Set((yield* all<{ post_id: string }>(
         `SELECT DISTINCT post_id FROM publication WHERE post_id IN (SELECT value FROM json_each(?1)) AND ${KEEPS_POST}`,
         waitingList,
       )).map((r) => r.post_id))
+
       removable.push(...waiting.filter((id) => !held.has(id)))
     }
+
     const deleted = new Set<string>()
+
     if (removable.length > 0) {
       // One batch for all; if a publication was claimed meanwhile it rolls back, so retry one by one.
       const together = yield* Effect.result(removePosts(workspaceId, removable))
+
       for (const id of removable) {
         if (together._tag === "Success" || (yield* Effect.result(removePosts(workspaceId, [id])))._tag === "Success") deleted.add(id)
         else refused.set(id, publishing().message)
       }
     }
+
     const results = ids.map((postId): DeletePostResult => {
       const message = refused.get(postId)
+
       if (message !== undefined) return { postId, status: "refused", message }
+
       return { postId, status: deleted.has(postId) ? "deleted" : "deleting" }
     })
+
     return { results }
   })
 
@@ -513,7 +587,9 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
 export const finishRequestedDelete = (postId: string) =>
   Effect.gen(function* () {
     const post = yield* first<{ workspace_id: string; delete_requested_at: number | null }>("SELECT workspace_id, delete_requested_at FROM post WHERE id = ?1", postId)
+
     if (!post?.delete_requested_at) return
+
     if (yield* first(`SELECT 1 FROM publication WHERE post_id = ?1 AND ${KEEPS_POST} LIMIT 1`, postId)) return
     yield* Effect.ignore(removePosts(post.workspace_id, [postId], true))
   })
@@ -522,6 +598,7 @@ export const finishRequestedDelete = (postId: string) =>
 export const createPosts = (workspaceId: string, items: ReadonlyArray<typeof CreatePostInput.Type>) =>
   Effect.gen(function* () {
     if (items.length === 0 || items.length > MAX_BULK) return yield* new Invalid({ message: `Send between 1 and ${MAX_BULK} posts per request.` })
+
     const results = yield* Effect.forEach(items, (item, index) =>
       Effect.result(createPost(workspaceId, item)).pipe(
         Effect.map((r) =>
@@ -531,5 +608,6 @@ export const createPosts = (workspaceId: string, items: ReadonlyArray<typeof Cre
         ),
       ),
     )
+
     return { results }
   })

@@ -3,9 +3,13 @@ import { accounts, button, byId, page, phoneFrame, sidebar, viewSwitch } from ".
 
 /** Today is Sunday 8 November 2026; weeks start on Monday. */
 const NOW = new Date(2026, 10, 8, 11, 40)
+
 type State = "scheduled" | "published" | "failed" | "processing"
+
 interface Post { at: Date; short: string; copies: Array<[string, State]> }
+
 const d = (day: number, h: number, m = 0, month = 10) => new Date(2026, month, day, h, m)
+
 const posts: Array<Post> = [
   { at: d(2, 8, 30), short: "Monday plan", copies: [["bsky", "published"], ["masto", "published"]] },
   { at: d(3, 9), short: "App passwords, explained", copies: [["bsky", "published"], ["masto", "published"]] },
@@ -24,6 +28,7 @@ const posts: Array<Post> = [
   { at: d(27, 16), short: "Shipped this week, no. 6", copies: [["bsky", "scheduled"], ["masto", "scheduled"]] },
   { at: d(1, 9, 30, 11), short: "December roadmap", copies: [["bsky", "scheduled"], ["masto", "scheduled"]] },
 ]
+
 const hm = (x: Date) => `${String(x.getHours()).padStart(2, "0")}:${String(x.getMinutes()).padStart(2, "0")}`
 const same = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
 const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -44,11 +49,13 @@ const event = (p: Post, hover = false) => `<div class="ev st-${worst(p)}${hover 
 const monthGrid = (hoverPost?: string, hoverDay?: number) => {
   const all = cells()
   const rows = Array.from({ length: 6 }, (_, w) => all.slice(w * 7, w * 7 + 7))
+
   return `<div class="month">
   <div class="wd">${WD.map((w) => `<div>${w}</div>`).join("")}</div>
   ${rows.map((week) => `<div class="week">${week.map((day) => {
     const on = posts.filter((p) => same(p.at, day))
     const cls = ["day", day.getDay() === 0 || day.getDay() === 6 ? "wk" : "", day.getMonth() !== 10 ? "other" : "", same(day, NOW) ? "today" : "", hoverDay === day.getDate() && day.getMonth() === 10 ? "hover-day" : ""].join(" ")
+
     return `<div class="${cls}"><span class="dn">${day.getDate()}</span><span class="add" title="New post on ${WD[(day.getDay() + 6) % 7]} ${day.getDate()}">${icon("plus")}</span>${on.map((p) => event(p, p.short === hoverPost)).join("")}</div>`
   }).join("")}</div>`).join("")}
 </div>`
@@ -63,6 +70,7 @@ const calendarControls = () => `
 const monthFacts = () => {
   const inMonth = posts.filter((p) => p.at.getMonth() === 10)
   const copies = inMonth.flatMap((p) => p.copies)
+
   return `<b>${inMonth.length} posts</b>, ${copies.length} copies to 4 accounts · ${copies.filter(([, s]) => s === "published").length} out · <span class="neg">1 did not go out</span>`
 }
 
@@ -73,8 +81,10 @@ export const shellScreen = () =>
 const chip = (id: string, state: State, reconnect = false) => {
   const a = byId[id]!
   const note = state === "published" ? `<em class="ok">✓</em>` : state === "failed" ? `<em class="bad">did not go out</em>` : state === "processing" ? `<em class="wait">boarding</em>` : reconnect ? `<em class="wait">needs reconnect</em>` : ""
+
   return `<span class="chip ${state === "published" ? "ok" : state === "failed" ? "bad" : ""}">${mark(a.network, 16)}${esc(a.handle)}${note}</span>`
 }
+
 const agendaRow = (p: Post, hover = false) => `<div class="arow${hover ? " hover" : ""}">
   <div class="t">${hm(p.at)}</div>
   <div><a class="x" href="#">${esc(p.short)}</a><div class="chips">${p.copies.map(([id, s]) => chip(id, s, byId[id]!.status === "needs_reconnect")).join("")}</div></div>
@@ -85,6 +95,7 @@ export const agendaMain = (o: { hoverRow?: string; published?: string } = {}) =>
   const rows = posts.filter((p) => p.at > new Date(2026, 10, 8) && p.at < new Date(2026, 10, 22)).map((p) => (p.short === o.published ? { ...p, copies: p.copies.map(([id]) => [id, "published"] as [string, State]) } : p))
   const days = [...new Set(rows.map((p) => p.at.toDateString()))]
   const label = (x: Date) => (same(x, NOW) ? `Today <span>Sun 8 Nov</span>` : same(x, d(9, 0)) ? `Tomorrow <span>Mon 9 Nov</span>` : `${WD[(x.getDay() + 6) % 7]} ${x.getDate()} Nov`)
+
   return `<div class="agenda">
   <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
     <section data-slot="card" class="attn">
@@ -93,6 +104,7 @@ export const agendaMain = (o: { hoverRow?: string; published?: string } = {}) =>
     </section>
     ${days.map((key) => {
       const day = new Date(key)
+
       return `<section data-slot="card" class="daycard"><h2>${label(day)}</h2>${rows.filter((p) => p.at.toDateString() === key).map((p) => agendaRow(p, p.short === o.hoverRow)).join("")}</section>`
     }).join("")}
   </div>
@@ -117,6 +129,7 @@ export const shellCollapsedScreen = () =>
 const command = () => {
   const item = (ic: string, label: string, meta = "", selected = false, m: Network | null = null) =>
     `<div data-slot="command-item" ${selected ? "data-selected" : ""}>${m ? mark(m, 18) : icon(ic)}<span>${label}</span><span class="meta">${meta}</span></div>`
+
   return `<div data-slot="dialog-overlay"></div>
 <div data-slot="command" role="dialog" aria-label="Command palette">
   <div data-slot="command-input-wrapper">${icon("search")}<input data-slot="command-input" placeholder="Type a command or search posts and accounts…" value=""></div>
@@ -133,11 +146,13 @@ const command = () => {
   <footer><span>${kbd("↑")}${kbd("↓")} move</span><span>${kbd("↵")} open</span><span>${kbd("esc")} close</span></footer>
 </div>`
 }
+
 export const commandScreen = () =>
   page({ active: "Calendar" }, { title: "November 2026", finding: monthFacts(), controls: calendarControls(), main: monthGrid(), overlay: command() })
 
 /* Compose, concept C */
 const BODY = "The 7:10 ferry, sped up 40×. Three weeks of mornings in twenty seconds, shot from the upper deck with the phone wedged in a cup holder."
+
 const copyTabs = (active: string, compare = false) => `<div data-slot="tabs-list" role="tablist" style="align-items:center">
   ${[["Shared", ""], ["Bluesky", "131/300"], ["Mastodon", "131/500"], ["TikTok", "dot"]].map(([n, c]) => `<button data-slot="tabs-trigger" role="tab" data-state="${n === active ? "active" : ""}">${n}${c === "dot" ? `<i class="dot"></i>` : c ? `<span class="count">${c}</span>` : ""}</button>`).join("")}
   <span style="margin-left:auto;flex:none">${button(icon("split") + (compare ? "Comparing" : "Compare"), "ghost", "", "sm")}</span>
@@ -158,6 +173,7 @@ const targets = () => `<div class="targets">
   <span class="target set on">${icon("check")}Personal <span class="count" style="opacity:.7">2</span></span>
   ${accounts.map((a) => {
     const on = a.status === "active"
+
     return `<span class="target${on ? " on" : ""}" style="position:relative">${mark(a.network, 20)}${esc(a.handle.replace("@jhomra21@", "@jhomra21@"))}${a.status === "needs_reconnect" ? `<i class="warn-dot"></i>` : ""}</span>`
   }).join("")}
 </div><p class="hint" style="margin-top:8px">Threads and X are not connected. <a href="#" style="text-decoration:underline">Add an account</a></p>`
@@ -209,6 +225,7 @@ export const tabsCScreen = () =>
 
 export const tabsAScreen = () => {
   const tabs = [["Timelapse: the 7:10 ferry", true, false], ["Why I schedule from the terminal", false, true], ["Dock lights, 06:40", false, false]] as const
+
   return page({ active: "Compose" }, {
     title: "Compose",
     finding: "Concept A · open drafts as browser-style tabs across the top.",
@@ -229,6 +246,7 @@ export const tabsAScreen = () => {
 
 export const tabsBScreen = () => {
   const row = (t: string, sub: string, marks: Array<Network>, on = false) => `<a href="#" style="display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:10px;${on ? "background:var(--accent)" : ""}"><span style="font-weight:500;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t)}</span><span class="row" style="gap:6px"><span class="hint">${sub}</span>${marks.map((m) => mark(m, 14)).join("")}</span></a>`
+
   return page({ active: "Compose" }, {
     title: "Compose",
     finding: "Concept B · a drafts rail on the left, the editor on the right.",
@@ -285,13 +303,16 @@ export const firstRunScreen = () =>
 export const accountsScreen = () => {
   const card = (a: typeof accounts[number]) => {
     const bad = a.status === "needs_reconnect"
+
     return `<li data-slot="card" class="acct">
       <span class="av" style="background:color-mix(in srgb,${NET_COLOR[a.network]} 16%,var(--card));color:color-mix(in srgb,${NET_COLOR[a.network]} 70%,var(--foreground))">${a.network === "tiktok" ? "T" : a.network === "bluesky" ? "B" : "M"}</span>
       <div><div class="nm">${esc(a.handle)}</div><div class="sub">${a.network === "tiktok" ? "TikTok" : a.network === "bluesky" ? "Bluesky" : "Mastodon"} · ${bad ? `<span style="color:var(--ochre-ink);font-weight:500">Needs reconnecting</span> · TikTok asks every 6 months; 2 scheduled copies will not go out` : "connected · checked 09:12"}</div></div>
       <div class="row">${bad ? button("Reconnect", "default") : ""}${button(icon("more"), "ghost", 'aria-label="More"', "icon")}</div>
     </li>`
   }
+
   const member = (id: string, on: boolean) => `<label class="row" style="height:30px;padding:0 8px;font-size:13px;gap:8px"><span data-slot="checkbox" data-state="${on ? "checked" : ""}">${on ? icon("check") : ""}</span>${mark(byId[id]!.network, 16)}${esc(byId[id]!.handle)}</label>`
+
   return page({ active: "Settings" }, {
     title: "Accounts",
     finding: "4 connected · <span class='neg'>1 needs reconnecting</span>",

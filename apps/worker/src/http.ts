@@ -39,12 +39,14 @@ import { deleteFromNetworks, getPublicationDetail, listPublications, markDeleted
 
 const webRequest = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest
+
   return request.source as Request
 })
 
 const inWorkspace = <A, E, R>(f: (workspaceId: string) => Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const { workspaceId } = yield* CurrentWorkspace
+
     return yield* f(workspaceId)
   })
 
@@ -52,7 +54,9 @@ const AuthenticatedLive = Layer.succeed(Authenticated)((httpEffect) =>
   Effect.gen(function* () {
     const request = yield* webRequest
     const caller = yield* resolveCaller(request.headers)
+
     if (!caller) return yield* new Unauthorized({ message: "Sign in or send an API key." })
+
     return yield* Effect.provideService(httpEffect, CurrentWorkspace, caller)
   }),
 )
@@ -85,6 +89,7 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
       Effect.gen(function* () {
         const { userId, workspaceId } = yield* CurrentWorkspace
         const user = (yield* first<{ email: string; name: string; emailVerified: number }>('SELECT email, name, "emailVerified" FROM user WHERE id = ?1', userId))!
+
         return { userId, workspaceId, email: user.email, emailVerified: user.emailVerified === 1, name: user.name }
       }),
     )
@@ -92,10 +97,12 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
       Effect.gen(function* () {
         yield* sessionOnly
         const { workspaceId } = yield* CurrentWorkspace
+
         const rows = yield* all<{ id: string; name: string; prefix: string; created_at: number; last_used_at: number | null }>(
           "SELECT id, name, prefix, created_at, last_used_at FROM api_key WHERE workspace_id = ?1 AND revoked_at IS NULL ORDER BY created_at DESC",
           workspaceId,
         )
+
         return rows.map((r) => ({ id: r.id, name: r.name, prefix: r.prefix, createdAt: r.created_at, lastUsedAt: r.last_used_at }))
       }),
     )
@@ -110,11 +117,14 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
         // A password reset that takes an account over revokes its keys and sessions;
         // a request signed in before that must not leave a fresh key behind.
         const live = credentialLive(credential)
+
         const inserted = yield* run(
           `INSERT INTO api_key (id, workspace_id, name, prefix, hash, created_at) SELECT ?, ?, ?, ?, ?, ? WHERE ${live.sql}`,
           id, workspaceId, payload.name, prefix, yield* Effect.promise(() => sha256Hex(key)), createdAt, live.id,
         )
+
         if (inserted === 0) return yield* new Unauthorized({ message: "Sign in again." })
+
         return { id, name: payload.name, prefix, createdAt, lastUsedAt: null, key }
       }),
     )
@@ -123,6 +133,7 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
         yield* sessionOnly
         const { workspaceId } = yield* CurrentWorkspace
         const changed = yield* run("UPDATE api_key SET revoked_at = ?3 WHERE id = ?1 AND workspace_id = ?2 AND revoked_at IS NULL", params.id, workspaceId, Date.now())
+
         if (changed === 0) return yield* notFound("API key")
       }),
     ),
@@ -131,6 +142,7 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
 // ---------------------------------------------------------------- channels
 
 const mastodonRedirect = () => `${env.APP_URL}/v1/channels/mastodon/callback`
+
 /** The redirect URI the owner registers in each network's developer app. */
 const oauthRedirect = (network: string) => `${env.APP_URL}/v1/channels/oauth/${network}/callback`
 
@@ -149,6 +161,7 @@ const startMastodonAt = (workspaceId: string, domain: string, channelId?: string
     const app = yield* first<{ client_id: string; redirect_uri: string }>("SELECT client_id, redirect_uri FROM mastodon_instance WHERE domain = ?1", domain)
     const now = Date.now()
     let clientId = app?.client_id
+
     if (!app || app.redirect_uri !== redirectUri) {
       const registered = yield* registerApp(domain, redirectUri, env.APP_URL).pipe(Effect.mapError(connectFailed))
       clientId = registered.clientId
@@ -161,13 +174,16 @@ const startMastodonAt = (workspaceId: string, domain: string, channelId?: string
     } else {
       yield* run("UPDATE mastodon_instance SET config_json = ?2, config_fetched_at = ?3 WHERE domain = ?1", domain, JSON.stringify(limits), now)
     }
+
     const others = yield* first<{ n: number }>(
       "SELECT COUNT(*) AS n FROM channel WHERE workspace_id = ?1 AND network = 'mastodon' AND instance_domain = ?2 AND status != 'disconnected' AND id != ?3",
       workspaceId, domain, channelId ?? "",
     )
+
     const state = randomToken(24)
     const { verifier, challenge } = yield* pkce
     yield* saveState({ state, workspaceId, network: "mastodon", instanceDomain: domain, ...(channelId ? { channelId } : {}), verifier })
+
     return { url: authorizeUrl({ domain, clientId: clientId!, redirectUri, state, codeChallenge: challenge, promptLogin: others!.n > 0 }) }
   })
 
@@ -175,11 +191,13 @@ const startMastodonAt = (workspaceId: string, domain: string, channelId?: string
 const startOAuthFor = (workspaceId: string, network: typeof OAuthNetwork.Type, channelId?: string) =>
   Effect.gen(function* () {
     const oauth = registry.get(network)?.oauth
+
     if (!oauth) return yield* new ConnectFailed({ message: `This J-Post is not set up for ${rulesFor(network).label}.` })
     const state = randomToken(24)
     // Every connect gets a PKCE pair; networks without PKCE leave the challenge out of their consent URL.
     const { verifier, challenge } = yield* pkce
     yield* saveState({ state, workspaceId, network, ...(channelId ? { channelId } : {}), verifier })
+
     return { url: oauth.authorizeUrl({ state, redirectUri: oauthRedirect(network), codeChallenge: challenge }) }
   })
 
@@ -192,12 +210,16 @@ const wrongAccount = (workspaceId: string, channelId: string | null | undefined,
   Effect.gen(function* () {
     if (!channelId) return null
     const row = yield* getChannel(workspaceId, channelId)
+
     if (!row || row.network !== network) return "The channel you were reconnecting is gone. Nothing changed."
+
     if (row.external_id === profile.externalId) return null
     const label = rulesFor(network).label
+
     // Same name, different account id: TikTok, for one, gives each app its own id for an account.
     if (profile.handle === row.handle) return `${label} answered for ${profile.handle} with a different account id, so this J-Post sees a new account. Nothing changed. Connect it as a new account and disconnect the old channel.`
     const hint = accountHint(network)
+
     return `You signed in to ${label} as ${profile.handle}, not ${row.handle}. Nothing changed.${hint ? ` ${hint}` : ""}`
   })
 
@@ -210,10 +232,13 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
         const adapter = registry.get("fake")
+
         if (!adapter) return yield* notFound("The test network")
         const data = fakeCredentials(payload.handle)
         const health = yield* adapter.health(data)
+
         if (!health.ok) return yield* new ConnectFailed({ message: health.reason })
+
         return toChannel(yield* upsertChannel({ workspaceId, network: "fake", profile: health.profile, stored: { data, accessExpiresAt: null } }))
       }),
     )
@@ -223,12 +248,15 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
         const { channelId, ...login } = payload
         // A reconnect signs in on the channel's own server unless another is given.
         const target = channelId ? yield* getChannel(workspaceId, channelId) : null
+
         if (channelId && target?.network !== "bluesky") return yield* notFound("Channel")
         // A disconnected channel keeps no credentials, so its server is unknown.
         const service = login.service || (target && target.status !== "disconnected" ? ((yield* credentialsOf(target)) as { readonly pds?: string }).pds : undefined)
         const { stored, profile } = yield* connectBluesky({ ...login, service }).pipe(Effect.mapError(connectFailed))
         const wrong = yield* wrongAccount(workspaceId, channelId, "bluesky", profile)
+
         if (wrong) return yield* new ConnectFailed({ message: wrong })
+
         return toChannel(yield* upsertChannel({ workspaceId, network: "bluesky", profile, stored }))
       }),
     )
@@ -236,7 +264,9 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
         const domain = normalizeInstance(payload.instance)
+
         if (!domain) return yield* new ConnectFailed({ message: "Enter a Mastodon server, such as mastodon.social." })
+
         return yield* startMastodonAt(workspaceId, domain)
       }),
     )
@@ -245,13 +275,17 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
         const { workspaceId } = yield* CurrentWorkspace
         const back = (params: Record<string, string>) => HttpServerResponse.redirect(`/accounts?${new URLSearchParams(params)}`)
         const saved = yield* takeState(workspaceId, "mastodon", query.state)
+
         if (!saved?.instanceDomain) return back({ error: "The sign-in link expired. Try connecting again." })
         const domain = saved.instanceDomain
+
         if (query.error || !query.code) return back({ error: "Mastodon did not grant access." })
+
         const app = (yield* first<{ client_id: string; client_secret_ct: ArrayBuffer; redirect_uri: string }>(
           "SELECT client_id, client_secret_ct, redirect_uri FROM mastodon_instance WHERE domain = ?1",
           domain,
         ))!
+
         const result = yield* Effect.result(
           exchangeCode({
             domain,
@@ -262,10 +296,13 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
             verifier: saved.verifier,
           }),
         )
+
         if (result._tag === "Failure") return back({ error: `Mastodon refused the connection: ${result.failure.message}` })
         const wrong = yield* wrongAccount(workspaceId, saved.channelId, "mastodon", result.success.profile)
+
         if (wrong) return back({ error: wrong })
         const row = yield* upsertChannel({ workspaceId, network: "mastodon", ...result.success, instanceDomain: domain })
+
         return back({ [saved.channelId ? "reconnected" : "connected"]: row.id })
       }),
     )
@@ -274,8 +311,11 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
         const row = yield* getChannel(workspaceId, params.id).pipe(Effect.flatMap(orNotFound("Channel")))
+
         if (row.network === "mastodon" && row.instance_domain) return yield* startMastodonAt(workspaceId, row.instance_domain, row.id)
+
         if (isOAuthNetwork(row.network)) return yield* startOAuthFor(workspaceId, row.network, row.id)
+
         return yield* new ConnectFailed({ message: `${rulesFor(row.network).label} has no sign-in page; connect it again with its handle and app password.` })
       }),
     )
@@ -285,15 +325,21 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
         const label = rulesFor(params.network).label
         const back = (outcome: Record<string, string>) => HttpServerResponse.redirect(`/accounts?${new URLSearchParams(outcome)}`)
         const saved = yield* takeState(workspaceId, params.network, query.state)
+
         if (!saved) return back({ error: "The sign-in link expired. Try connecting again." })
+
         if (query.error || !query.code) return back({ error: `${label} did not grant access.` })
         const oauth = registry.get(params.network)?.oauth
+
         if (!oauth) return back({ error: `This J-Post is not set up for ${label}.` })
         const result = yield* Effect.result(oauth.exchange({ code: query.code, redirectUri: oauthRedirect(params.network), verifier: saved.verifier }))
+
         if (result._tag === "Failure") return back({ error: `${label} refused the connection: ${result.failure.message}` })
         const wrong = yield* wrongAccount(workspaceId, saved.channelId, params.network, result.success.profile)
+
         if (wrong) return back({ error: wrong })
         const row = yield* upsertChannel({ workspaceId, network: params.network, ...result.success })
+
         return back({ [saved.channelId ? "reconnected" : "connected"]: row.id })
       }),
     )
@@ -301,10 +347,12 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
         const row = yield* getChannel(workspaceId, params.id).pipe(Effect.flatMap(orNotFound("Channel")))
+
         // The publisher holds the lease while it uses the channel; then its state is current anyway.
         const checked = yield* withChannelLease(row.id, (lease) => checkWithFreshCredentials(row.id, lease)).pipe(
           Effect.catchTag("ChannelBusy", () => Effect.succeed(row)),
         )
+
         return toChannel(checked)
       }),
     )
@@ -352,6 +400,7 @@ const uploadError = (p: UploadProblem) => (p._tag === "TooLarge" ? new TooLarge(
 const asset = (id: string) =>
   Effect.gen(function* () {
     const { workspaceId } = yield* CurrentWorkspace
+
     return yield* first<AssetRow>("SELECT * FROM media_asset WHERE workspace_id = ?1 AND id = ?2", workspaceId, id).pipe(Effect.flatMap(orNotFound("Media")))
   })
 
@@ -361,9 +410,12 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
         const request = yield* webRequest
+
         if (request.headers.get("content-type")?.startsWith("video/")) return mediaView(yield* Effect.mapError(storeVideo(workspaceId, request), uploadError))
+
         if (Number(request.headers.get("content-length")) > MAX_IMAGE_BYTES) return yield* new TooLarge({ message: "Images must be 20 MB or smaller." })
         const bytes = new Uint8Array(yield* Effect.promise(() => request.arrayBuffer()))
+
         return mediaView(yield* Effect.mapError(storeImage(workspaceId, bytes), uploadError))
       }),
     )
@@ -373,15 +425,21 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
         const { workspaceId } = yield* CurrentWorkspace
         const request = yield* webRequest
         const id = new URL(request.url).pathname.split("/").at(-2)!
+
         const row = yield* first<AssetRow>("SELECT * FROM media_asset WHERE workspace_id = ?1 AND id = ?2", workspaceId, id)
           .pipe(Effect.flatMap(orNotFound("Media")))
+
         if (Number(request.headers.get("content-length")) > 2 * 1024 * 1024) return yield* new Invalid({ message: "Description frames must be 2 MB or smaller." })
+
         const input = request.headers.get("content-type")?.split(";")[0] === "image/jpeg"
           ? new Uint8Array(yield* Effect.promise(() => request.arrayBuffer()))
           : undefined
+
         if (input && input.length > 2 * 1024 * 1024) return yield* new Invalid({ message: "Description frames must be 2 MB or smaller." })
+
         if (input && (input.length < 4 || input[0] !== 0xff || input[1] !== 0xd8)) return yield* new Invalid({ message: "Send a JPEG frame." })
         const language = request.headers.get("accept-language")?.split(",")[0]?.trim() || "en"
+
         return {
           alt: yield* Effect.mapError(
             describeAsset(row, input, language),
@@ -399,7 +457,9 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
         const request = yield* webRequest
         const ranged = request.headers.has("range")
         const object = yield* Effect.promise(() => env.MEDIA.get(row.r2_key, ranged ? { range: request.headers } : {}))
+
         if (!object) return yield* notFound("Media")
+
         return HttpServerResponse.raw(objectResponse(object, row, ranged, "private, max-age=31536000, immutable"))
       }),
     ),
@@ -431,20 +491,26 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
         const { workspaceId } = yield* CurrentWorkspace
         const now = Date.now()
         const where = "WHERE id = ?1 AND workspace_id = ?2 AND state = 'unconfirmed'"
+
         // Arm first, so a request cut off before its claim still publishes (a minute later).
         if ("retry" in payload) yield* armBefore(workspaceId, now)
+
         const changed =
           "url" in payload
             ? yield* run(`UPDATE publication SET state = 'published', external_url = ?3, error_code = NULL, error_message = NULL, updated_at = ?4 ${where}`, params.id, workspaceId, payload.url, now)
             : "retry" in payload
               ? yield* run(`UPDATE publication SET state = 'scheduled', due_at = ?3, error_message = NULL, updated_at = ?3 ${where}`, params.id, workspaceId, now)
               : yield* run(`UPDATE publication SET state = 'cancelled', updated_at = ?3 ${where}`, params.id, workspaceId, now)
+
         if (changed === 0) {
           yield* getPublicationDetail(workspaceId, params.id)
+
           return yield* new Conflict({ message: "Only a publication that needs review can be resolved." })
         }
+
         if ("retry" in payload) yield* claim(now, [params.id])
         else yield* announce([params.id])
+
         return yield* getPublicationDetail(workspaceId, params.id)
       }),
     )

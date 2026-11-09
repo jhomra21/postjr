@@ -45,10 +45,13 @@ export const AccountsBoard = () => {
   const loaded = createMemo(() => getGroups())
   const groups = () => loaded().toSorted((a, b) => a.position - b.position)
   const byId = createMemo(() => new Map(channels().map((c) => [c.id, c])))
+
   const ungrouped = createMemo(() => {
     const grouped = new Set(groups().flatMap((g) => g.channelIds))
+
     return channels().filter((c) => !grouped.has(c.id))
   })
+
   return (
     <Show when={channels().length > 0} fallback={<p class="text-sm text-muted-foreground">No accounts yet.</p>}>
       <div

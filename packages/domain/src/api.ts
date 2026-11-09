@@ -6,16 +6,22 @@ import { DeletionStates, PublicationStates } from "./publication.ts"
 // ---------------------------------------------------------------- errors
 
 export class Unauthorized extends Schema.TaggedError<Unauthorized>()("Unauthorized", { message: Schema.String }, { httpApiStatus: 401 }) {}
+
 /** Signed in, but this kind of credential may not do this (an API key managing API keys). */
 export class Forbidden extends Schema.TaggedError<Forbidden>()("Forbidden", { message: Schema.String }, { httpApiStatus: 403 }) {}
+
 export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", { message: Schema.String }, { httpApiStatus: 404 }) {}
+
 export class Conflict extends Schema.TaggedError<Conflict>()("Conflict", { message: Schema.String }, { httpApiStatus: 409 }) {}
+
 export class Invalid extends Schema.TaggedError<Invalid>()(
   "Invalid",
   { message: Schema.String, problems: Schema.optional(Schema.Record(Schema.String, Schema.Array(Schema.String))) },
   { httpApiStatus: 422 },
 ) {}
+
 export class TooLarge extends Schema.TaggedError<TooLarge>()("TooLarge", { message: Schema.String }, { httpApiStatus: 413 }) {}
+
 /** Networks whose accounts connect through the network's own consent page. */
 export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok", "x"])
 
@@ -62,9 +68,11 @@ export const Channel = Schema.Struct({
     videoPixels: Schema.NullOr(Schema.Finite),
   }),
 })
+
 export type Channel = typeof Channel.Type
 
 export const MediaRef = Schema.Struct({ assetId: Schema.String, alt: Schema.optional(Schema.String) })
+
 export type MediaRef = typeof MediaRef.Type
 
 export const MediaKind = Schema.Literals(["image", "video"])
@@ -145,13 +153,16 @@ export const Publication = Schema.Struct({
   errorMessage: Nullable(Schema.String),
   updatedAt: Millis,
 })
+
 export type Publication = typeof Publication.Type
 
 export const PublicationDetail = Schema.Struct({ ...Publication.fields, attempts: Schema.Array(Attempt) })
 
 /** A piece of media on the compose canvas, kept with the draft and not published. World pixels; z orders overlaps. */
 export const CanvasItem = Schema.Struct({ assetId: Schema.String, x: Schema.Finite, y: Schema.Finite, w: Schema.Finite, h: Schema.Finite, z: Schema.Int })
+
 export type CanvasItem = typeof CanvasItem.Type
+
 /** Items one canvas holds. The server refuses more (422); the web app says so. */
 export const MAX_CANVAS_ITEMS = 24
 
@@ -170,6 +181,7 @@ export const Post = Schema.Struct({
   /** Set while "delete everywhere" waits for the networks; the post is deleted when its last copy is gone. */
   deleteRequestedAt: Nullable(Millis),
 })
+
 export type Post = typeof Post.Type
 
 export const ScheduleInput = Schema.Struct({
@@ -192,12 +204,14 @@ const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3
  */
 export const dueAtOf = (schedule: { readonly dueAt?: number | undefined; readonly at?: string | undefined }): number | undefined | { readonly problem: string } => {
   if (schedule.at === undefined) return schedule.dueAt
+
   if (schedule.dueAt !== undefined) return { problem: "Send dueAt or at, not both." }
   const parts = ISO_TIME.exec(schedule.at)?.slice(1).map((p) => (p === undefined ? 0 : Number(p)))
   const [year, month, day, hour, minute, second, offsetHour, offsetMinute] = parts ?? []
   // Date.UTC rolls an impossible date over, so a date that comes back changed did not exist.
   const date = parts ? new Date(Date.UTC(year!, month! - 1, day!)) : null
   const exact = date !== null && date.getUTCMonth() === month! - 1 && date.getUTCDate() === day! && hour! < 24 && minute! < 60 && second! < 60 && offsetHour! < 24 && offsetMinute! < 60
+
   return exact ? Date.parse(schedule.at) : { problem: `Cannot read the time "${schedule.at}". Send an ISO 8601 time with an offset or Z, such as 2026-11-07T09:30:00Z.` }
 }
 
@@ -230,17 +244,20 @@ export const MAX_BULK = 20
 
 /** Up to MAX_BULK posts, each created and scheduled on its own (see POST /posts/bulk). */
 export const BulkCreateInput = Schema.Struct({ posts: Schema.Array(CreatePostInput) })
+
 export const BatchError = Schema.Struct({
   code: Schema.String,
   message: Schema.String,
   problems: Schema.optional(Schema.Record(Schema.String, Schema.Array(Schema.String))),
 })
+
 export const BulkCreateResult = Schema.Struct({
   results: Schema.Array(Schema.Struct({ index: Schema.Finite, post: Schema.optional(Post), error: Schema.optional(BatchError) })),
 })
 
 /** Up to 100 posts. `fromNetworks` also deletes their live copies first. */
 export const DeletePostsInput = Schema.Struct({ postIds: Schema.Array(Schema.String), fromNetworks: Schema.optional(Schema.Boolean) })
+
 export const DeletePostsResult = Schema.Struct({
   results: Schema.Array(
     Schema.Struct({ postId: Schema.String, status: Schema.Literals(["deleted", "deleting", "refused"]), message: Schema.optional(Schema.String) }),
@@ -252,6 +269,7 @@ export const DeleteFromNetworksInput = Schema.Struct({
   publicationIds: Schema.optional(Schema.Array(Schema.String)),
   postIds: Schema.optional(Schema.Array(Schema.String)),
 })
+
 export const DeleteFromNetworksResult = Schema.Struct({
   results: Schema.Array(Schema.Struct({ publicationId: Schema.String, status: Schema.Literals(["pending", "skipped"]), message: Schema.optional(Schema.String) })),
 })
@@ -289,6 +307,7 @@ export const Group = Schema.Struct({
   createdAt: Millis,
   updatedAt: Millis,
 })
+
 export type Group = typeof Group.Type
 
 export const CreateGroupInput = Schema.Struct({
@@ -498,8 +517,10 @@ export class MediaGroup extends HttpApiGroup.make("media")
 
 /** What a schedule's time accepts, for every endpoint that takes one. */
 const WHEN = "`dueAt` (UTC milliseconds) or `at` (ISO 8601 with an offset or Z), at most one; neither publishes now."
+
 /** What `canvas` holds, for the endpoints that save a post. */
 const CANVAS = `\`canvas\` lists media kept with the draft but not posted, with where each sits on the compose canvas (up to ${MAX_CANVAS_ITEMS}); omitted means none.`
+
 /** What `channelIds` holds, for the endpoints that save a post. */
 const CHANNELS = "`channelIds` lists the channels the draft is addressed to, in the order chosen, so another device opens it with the same accounts; they must be this workspace's channels (otherwise 422, with the ids under `problems`), and one that needs reconnecting may be kept but not scheduled. Omitted means none; a schedule names its own channels."
 
@@ -648,5 +669,7 @@ export class Api extends HttpApi.make("j-post")
   .prefix("/v1") {}
 
 export type Me = typeof Me.Type
+
 export type Media = typeof Media.Type
+
 export type ApiKey = typeof ApiKey.Type

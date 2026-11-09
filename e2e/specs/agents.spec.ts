@@ -14,9 +14,11 @@ test("an API key works from a client with no session, until it is revoked", asyn
 
   const script = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { authorization: `Bearer ${key}` } })
   const post = (await (await script.post("/v1/posts", { data: { body: "Posted with an API key" } })).json()) as { id: string }
+
   const scheduled = (await (await script.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channel.id] } })).json()) as {
     publications: Array<{ id: string }>
   }
+
   await untilState(script, scheduled.publications[0]!.id, ["published"])
   expect(await fakePosts(request, handle)).toHaveLength(1)
 
@@ -40,8 +42,10 @@ for (const mode of ["legacy", "auto"] as const) {
     const created = (await (await request.post("/v1/api-keys", { data: { name: `mcp ${mode}` } })).json()) as { key: string }
     const client = new Client({ name: "e2e", version: "1" }, { versionNegotiation: { mode } } as never)
     await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${created.key}` } } }))
+
     const call = async (name: string, args: Record<string, unknown>) => {
       const result = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: Array<{ text: string }> }
+
       return { isError: Boolean(result.isError), value: result.isError ? result.content[0]!.text : JSON.parse(result.content[0]!.text) }
     }
 
@@ -62,14 +66,17 @@ for (const mode of ["legacy", "auto"] as const) {
         async () => {
           for (const p of scheduled.publications as Array<{ id: string; handle: string }>) {
             if (finishedOrder.includes(p.handle)) continue
+
             if ((await call("get_publication", { id: p.id })).value.state === "published") finishedOrder.push(p.handle)
           }
+
           return finishedOrder.length
         },
         { timeout: 20_000, intervals: [200] },
       )
       .toBe(3)
     expect(finishedOrder[0]).toBe(handles[0])
+
     for (const h of handles) expect(await fakePosts(request, h)).toHaveLength(1)
 
     expect((await call("schedule_post", { postId: post.id })).isError).toBe(true)
@@ -85,6 +92,7 @@ for (const mode of ["legacy", "auto"] as const) {
     expect(refused.map((r: { status: string }) => r.status)).toEqual(["refused", "deleted", "deleted"])
     const pending = (await call("delete_from_networks", { postIds: [post.id] })).value.results
     expect(pending.map((r: { status: string }) => r.status)).toEqual(["pending", "pending", "pending"])
+
     for (const h of handles) await expect.poll(async () => (await fakePosts(request, h)).length, { timeout: 20_000 }).toBe(0)
     expect((await call("delete_posts", { postIds: [post.id] })).value.results[0].status).toBe("deleted")
     expect((await request.get(`/v1/posts/${post.id}`)).status()).toBe(404)

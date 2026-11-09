@@ -16,6 +16,7 @@ export const FerryMark = (props: { size?: number }) => (
 export const AccountMark = (props: { network: Network; size?: number; off?: boolean }) => {
   const size = () => props.size ?? 20
   const colour = () => NETWORK_COLORS[props.network]
+
   return (
     <span
       class={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${props.off ? "border border-dashed border-control text-muted-foreground" : ""}`}

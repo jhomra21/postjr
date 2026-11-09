@@ -38,6 +38,7 @@ export const loadFilter = (): CalendarFilter => {
   try {
     const saved = JSON.parse(readStored(STORAGE_KEY) ?? "{}") as { channels?: unknown; states?: unknown }
     const list = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [])
+
     return { channels: new Set(list(saved.channels)), states: new Set(list(saved.states).filter((s): s is StateGroup => Object.hasOwn(STATE_GROUPS, s))) }
   } catch {
     return NO_FILTER
@@ -54,6 +55,7 @@ export const matches = (filter: CalendarFilter, copy: Publication) =>
 
 const toggled = <T,>(set: ReadonlySet<T>, ...values: ReadonlyArray<T>) => {
   const all = values.every((v) => set.has(v))
+
   return new Set(all ? [...set].filter((v) => !values.includes(v)) : [...set, ...values])
 }
 
@@ -68,6 +70,7 @@ export const CalendarFilterMenu = (props: {
   onChange: (filter: CalendarFilter) => void
 }) => {
   const groups = () => props.groups.map((g) => ({ group: g, members: g.channelIds.filter((id) => props.channels.some((c) => c.id === id)) })).filter((g) => g.members.length > 0)
+
   return (
     <Popover>
       <PopoverTrigger class={buttonVariants({ variant: "secondary" })}>

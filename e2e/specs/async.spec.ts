@@ -16,6 +16,7 @@ const start = async (request: Parameters<typeof connectFake>[0], label: string, 
   await fakeFor(request, handle, behavior)
   const post = await createPost(request, `${label} post`)
   const { publications } = await schedule(request, post.id, [channel.id])
+
   return { handle, id: publications[0]!.id }
 }
 

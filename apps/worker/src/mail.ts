@@ -54,6 +54,7 @@ export const resetMail = (to: string, token: string): Mail => ({
 export const verifyMail = (to: string, url: string): Mail => {
   const link = new URL(url)
   link.searchParams.set("callbackURL", "/settings")
+
   return {
     to,
     subject: "Verify your email for J-Post",

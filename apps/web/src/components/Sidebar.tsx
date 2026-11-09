@@ -30,6 +30,7 @@ const railOnly = "group-data-[state=collapsed]/sidebar:hidden"
 /** A link that names itself in a tooltip to its right while the sidebar is the icon rail. */
 const RailLink = (props: JSX.AnchorHTMLAttributes<HTMLAnchorElement> & { tip: JSX.Element }) => {
   const collapsed = useContext(CollapsedContext)
+
   return (
     <Tooltip>
       <TooltipLink {...omit(props, "tip")} />
@@ -42,6 +43,7 @@ const RailLink = (props: JSX.AnchorHTMLAttributes<HTMLAnchorElement> & { tip: JS
 
 const AgendaBadge = () => {
   const attention = useAttentionCount()
+
   return (
     <Show when={attention() > 0}>
       <span class={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rust-soft px-[5px] text-[11px] font-semibold text-rust-ink ${railOnly}`}>{attention()}</span>
@@ -51,6 +53,7 @@ const AgendaBadge = () => {
 
 const AgendaTip = () => {
   const attention = useAttentionCount()
+
   return <Show when={attention() > 0}> · {attention()} {attention() === 1 ? "needs" : "need"} attention</Show>
 }
 
@@ -59,6 +62,7 @@ const Accounts = () => {
   const health = createMemo(() => getHealth())
   const connected = () => new Set(channels().map((c) => c.network))
   const missing = () => offeredNetworks(health()).filter((n) => !connected().has(n))
+
   return (
     <div class="mt-5 group-data-[state=collapsed]/sidebar:mt-3">
       <div class={`px-2.5 pb-1.5 text-xs text-muted-foreground ${railOnly}`}>Accounts</div>
@@ -90,12 +94,16 @@ const Accounts = () => {
 const Departures = () => {
   const scheduled = createMemo(() => getPublications("scheduled"))
   const channels = createMemo(() => getChannels())
+
   const next = () => {
     const now = Date.now()
+
     return scheduled().reduce<Publication | undefined>((best, p) => (p.dueAt > now && (!best || p.dueAt < best.dueAt) ? p : best), undefined)
   }
+
   const broken = () => channels().filter((c) => c.status === "needs_reconnect")
   const atRisk = (channel: Channel) => scheduled().filter((p) => p.channelId === channel.id).length
+
   return (
     <>
       <div class="mt-auto flex items-center gap-2.5 rounded-card bg-card p-3 text-xs leading-[1.45] group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:p-1.5" data-testid="next-departure">
@@ -131,11 +139,13 @@ const Departures = () => {
 
 const Workspace = () => {
   const me = createMemo(() => getMe())
+
   return <div class="mt-1 truncate text-[11px] leading-none text-muted-foreground">{me().name} · personal</div>
 }
 
 const User = () => {
   const me = createMemo(() => getMe())
+
   return (
     <Popover>
       <PopoverTrigger
@@ -170,6 +180,7 @@ export interface SidebarProps {
 /** The left column: mark, New post, search, the five destinations, accounts, the next departure, the reconnect warning and the account menu. */
 export const Sidebar = (props: SidebarProps) => {
   const collapsed = () => props.collapsed ?? false
+
   return (
     <CollapsedContext value={collapsed}>
       <aside

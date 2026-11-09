@@ -22,7 +22,9 @@ export const registry = adapters({
 
 export const adapterFor = (network: Network) => {
   const adapter = registry.get(network)
+
   if (!adapter) throw new Error(`No adapter for ${network}`)
+
   return adapter
 }
 
@@ -50,6 +52,7 @@ export const limitsOf = (row: Pick<ChannelRow, "network" | "config_json">): Mast
   // Instances stored before a limit existed lack it, so defaults fill the gaps.
   if (row.network === "mastodon") return { ...MASTODON_DEFAULTS, ...(row.config_json ? (JSON.parse(row.config_json) as Partial<MastodonInstanceLimits>) : {}) }
   const r = rulesFor(row.network)
+
   return {
     maxChars: r.maxChars, maxImages: r.maxImages, urlLength: 23, imageBytes: r.imageBytes, imagePixels: r.imagePixels,
     videoBytes: r.video?.maxBytes ?? 0, videoPixels: r.video?.maxPixels ?? null,
@@ -98,14 +101,18 @@ export const credentialsOf = (row: ChannelRow) =>
 const saveCredentials = (row: Pick<ChannelRow, "workspace_id" | "id">, stored: StoredCredentials, lease: string) =>
   Effect.gen(function* () {
     const ct = yield* encrypt(JSON.stringify(stored.data), credentialsScope(row))
+
     const changed = yield* run(
       `UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = 'active', last_error = NULL, updated_at = ?3
        WHERE id = ?4 AND lock_token = ?5 AND status != 'disconnected'`,
       ct, stored.accessExpiresAt, Date.now(), row.id, lease,
     )
+
     if (changed === 1) return
     const now = yield* first<{ status: string }>("SELECT status FROM channel WHERE id = ?1", row.id)
+
     if (now?.status === "disconnected") return yield* new Unauthorized({ message: "The channel was disconnected." })
+
     return yield* Effect.die(new Error(`Lost the lease on channel ${row.id} while saving refreshed credentials`))
   })
 
@@ -126,10 +133,12 @@ export const upsertChannel = (o: {
 }) =>
   Effect.gen(function* () {
     const now = Date.now()
+
     const existing = yield* first<{ id: string }>(
       "SELECT id FROM channel WHERE workspace_id = ?1 AND network = ?2 AND external_id = ?3",
       o.workspaceId, o.network, o.profile.externalId,
     )
+
     const id = existing?.id ?? ulid()
     const ct = yield* encrypt(JSON.stringify(o.stored.data), credentialsScope({ workspace_id: o.workspaceId, id }))
     yield* run(
@@ -141,12 +150,14 @@ export const upsertChannel = (o: {
       id, o.workspaceId, o.network, o.profile.externalId, o.profile.handle, o.profile.displayName, o.profile.avatarUrl,
       o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now,
     )
+
     return (yield* getChannel(o.workspaceId, id))!
   })
 
 const checkChannel = (row: ChannelRow) =>
   Effect.gen(function* () {
     const result = yield* adapterFor(row.network).health(yield* credentialsOf(row))
+
     if (result.ok) {
       yield* run(
         "UPDATE channel SET status = 'active', last_error = NULL, handle = ?1, display_name = ?2, avatar_url = ?3, last_checked_at = ?4, updated_at = ?4 WHERE id = ?5",
@@ -155,6 +166,7 @@ const checkChannel = (row: ChannelRow) =>
     } else {
       yield* markChannel(row.id, "needs_reconnect", result.reason)
     }
+
     return (yield* channelById(row.id))!
   })
 
@@ -170,13 +182,18 @@ export const freshCredentials = (adapter: Adapter, channel: ChannelRow, lease: s
   Effect.gen(function* () {
     const current = yield* credentialsOf(channel)
     const due = channel.access_expires_at !== null && channel.access_expires_at < Date.now() + REFRESH_MARGIN_MS
+
     if (!adapter.refresh || !(force || due)) return Result.succeed(current)
     const refreshed = yield* Effect.result(adapter.refresh(current))
+
     if (Result.isSuccess(refreshed)) {
       const saved = yield* Effect.result(saveCredentials(channel, refreshed.success, lease))
+
       return Result.isSuccess(saved) ? Result.succeed(refreshed.success.data) : Result.fail(saved.failure)
     }
+
     if (refreshed.failure._tag === "Unauthorized") yield* markChannel(channel.id, "needs_reconnect", refreshed.failure.message)
+
     return Result.fail(refreshed.failure)
   })
 
@@ -190,7 +207,9 @@ export const checkWithFreshCredentials = (channelId: string, lease: string) =>
   Effect.gen(function* () {
     const channel = (yield* channelById(channelId))!
     const fresh = yield* freshCredentials(adapterFor(channel.network), channel, lease)
+
     if (Result.isFailure(fresh)) return (yield* channelById(channelId))!
+
     return yield* checkChannel((yield* channelById(channelId))!)
   })
 
@@ -204,10 +223,14 @@ export const tiktokCreator = (workspaceId: string, channelId: string) =>
     const row = yield* getChannel(workspaceId, channelId)
     const adapter = row ? registry.get(row.network) : undefined
     const creatorInfo = row?.network === "tiktok" ? adapter?.creatorInfo : undefined
+
     if (!row || !adapter || !creatorInfo) return yield* new NotFound({ message: "TikTok channel not found." })
+
     const credentials = yield* withChannelLease(row.id, (lease) => Effect.flatMap(channelById(row.id), (current) => freshCredentials(adapter, current!, lease))).pipe(
       Effect.catchTag("ChannelBusy", () => Effect.map(credentialsOf(row), Result.succeed)),
     )
+
     if (Result.isFailure(credentials)) return yield* new ConnectFailed({ message: credentials.failure.message })
+
     return yield* creatorInfo(credentials.success).pipe(Effect.mapError((e) => new ConnectFailed({ message: e.message })))
   })

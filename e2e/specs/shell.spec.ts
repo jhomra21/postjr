@@ -21,6 +21,7 @@ import { connectFake, createPost, expect, later, openAccountMenu, ownerState, sc
 
 const palette = (page: Page) => {
   const dialog = page.getByRole("dialog", { name: "Command palette" })
+
   return {
     dialog,
     input: dialog.getByRole("combobox", { name: /Search commands/ }),
@@ -162,6 +163,7 @@ test("the sidebar collapses to an icon rail that survives a reload; Ctrl+B and t
   await expect(sidebar).toHaveAttribute("data-state", "collapsed")
   await expect(toggle).toHaveAttribute("aria-expanded", "false")
   await expect.poll(width).toBeLessThan(60)
+
   // Names survive as accessible names while only icons show.
   for (const name of ["New post", "Calendar", "Agenda", "History", "Settings"]) await expect(sidebar.getByRole("link", { name })).toBeVisible()
   await expect(sidebar.getByText("Next departure")).toBeHidden()

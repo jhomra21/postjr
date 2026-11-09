@@ -3,6 +3,7 @@ import { type MediaFacts, rulesFor, validateVariant } from "@j-post/domain/netwo
 import { type TikTokDraft, tiktokIssues } from "../components/TikTokSettings.tsx"
 
 export type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean }
+
 export type DraftItem = { -readonly [K in keyof CanvasItem]: CanvasItem[K] }
 
 /** What the composer edits: the saved content plus the choices around sending it. */

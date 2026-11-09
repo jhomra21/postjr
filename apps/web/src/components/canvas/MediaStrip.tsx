@@ -23,6 +23,7 @@ export const MediaStrip = (props: {
 }) => {
   let input!: HTMLInputElement
   const ordered = () => props.items.map((item, index) => ({ item, index })).toSorted((a, b) => a.item.x - b.item.x || a.item.y - b.item.y)
+
   return (
     <div class="flex items-center gap-2" data-testid="media-strip">
       <Button variant="secondary" class="shrink-0 self-stretch" type="button" aria-label="Add to the canvas" onClick={() => input.click()}>
@@ -40,6 +41,7 @@ export const MediaStrip = (props: {
           const files = [...(e.currentTarget.files ?? [])]
           // Cleared so picking the same file again still fires change.
           e.currentTarget.value = ""
+
           if (files.length > 0) props.onFiles(files)
         }}
       />
@@ -48,6 +50,7 @@ export const MediaStrip = (props: {
           {({ item, index }, position) => {
             const file = () => props.files[item.assetId]
             const noun = () => (file()?.kind === "video" ? "Video" : "Image")
+
             return (
               <li class="relative shrink-0 snap-start" data-testid="strip-item" data-asset={item.assetId}>
                 <button

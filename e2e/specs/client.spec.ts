@@ -28,11 +28,14 @@ const problemOf = <A, E>(effect: Effect.Effect<A, E>): Promise<Problem | null> =
 test("derived calls reach the server as the contract says, with the API key or a per-call credential", async ({ request, baseURL }) => {
   const { key } = await newKey(request)
   const sent: Array<string> = []
+
   const fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input)
     sent.push(`${init?.method ?? (input instanceof Request ? input.method : "GET")} ${new URL(url).pathname}`)
+
     return globalThis.fetch(input, init)
   }) as typeof globalThis.fetch
+
   const client = await Effect.runPromise(makeClient({ baseUrl: baseURL, apiKey: key, fetch }))
 
   const channel = await connectFake(request, unique("cli"))

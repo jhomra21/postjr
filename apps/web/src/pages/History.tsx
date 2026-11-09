@@ -27,19 +27,25 @@ export const History = () => {
   const all = createMemo(() => getPublications("published,failed,cancelled"))
   const [tab, setTab] = createSignal<Tab>("all")
   const [search, setSearch] = createSignal("")
+
   // Counts follow the search, so a tab's number is what it would list.
   const matching = createMemo(() => {
     const needle = search().trim().toLowerCase()
+
     return needle ? all().filter((p) => found(needle, p)) : all()
   })
+
   const count = (id: Tab) => (id === "all" ? matching().length : matching().filter((p) => p.state === id).length)
   const items = createMemo(() => (tab() === "all" ? matching() : matching().filter((p) => p.state === tab())))
   const selection = createSelection(() => items().filter(isLive).map(byId))
   usePageKeys(rowKeys)
+
   const removeSelected = async () => {
     const { results } = await api.deleteFromNetworks({ publicationIds: [...selection.ids()] })
+
     return results.flatMap((r) => (r.status === "skipped" ? [r.message ?? "Skipped."] : []))
   }
+
   return (
     <>
       <PageHeader title="History" finding={`${items().length} ${items().length === 1 ? "copy" : "copies"}`} />

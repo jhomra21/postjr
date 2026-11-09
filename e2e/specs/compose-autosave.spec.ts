@@ -29,12 +29,14 @@ interface Saved {
 
 const saved = async (request: APIRequestContext, id: string) => (await (await request.get(`/v1/posts/${id}`)).json()) as Saved
 const state = (page: Page) => page.getByTestId("save-state")
+
 /** Collects every write the composer sends from now on. */
 const writes = (page: Page) => {
   const seen: Array<string> = []
   page.on("request", (r) => {
     if (["POST", "PATCH"].includes(r.method()) && new URL(r.url()).pathname.startsWith("/v1/posts")) seen.push(`${r.method()} ${new URL(r.url()).pathname}`)
   })
+
   return seen
 }
 

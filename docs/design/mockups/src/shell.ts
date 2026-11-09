@@ -37,6 +37,7 @@ const sidebar = (s: Style, active: NavItem, callouts: boolean) => {
   const broken = accounts.filter((a) => a.status === "needs_reconnect")
   const next = nextDeparture()
   const co = (n: number) => (callouts ? `<i class="co">${n}</i>` : "")
+
   return `<aside class="side">
   <div class="brand">${s.mark}<span class="wordmark">Ferrydeck</span>${co(1)}</div>
   <div class="workspace">jhomra21 <span>· personal workspace</span></div>
@@ -47,6 +48,7 @@ const sidebar = (s: Style, active: NavItem, callouts: boolean) => {
     ${accounts
       .map((a) => {
         const state = a.status === "needs_reconnect" ? `<i class="warn-dot" title="Needs reconnecting"></i>` : a.status === "not_connected" ? `<span class="meta">Connect</span>` : ""
+
         return `<a href="#" class="acct${a.status === "not_connected" ? " off" : ""}">${accountMark(a)}<span class="h">${esc(a.handle)}</span>${state}</a>`
       })
       .join("")}

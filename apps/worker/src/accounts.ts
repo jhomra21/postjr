@@ -24,11 +24,14 @@ export const deleteAccount = (userId: string) =>
       "SELECT workspace_id FROM workspace_member WHERE user_id = ?1 AND role = 'owner'",
       userId,
     )).map((w) => w.workspace_id)
+
     const ids = JSON.stringify(workspaces)
     const inWorkspaces = "IN (SELECT value FROM json_each(?1))"
+
     if (yield* first(`SELECT 1 FROM publication WHERE workspace_id ${inWorkspaces} AND deletion = 'pending' LIMIT 1`, ids)) {
       return yield* new Conflict({ message: "Posts are still being deleted from the networks. Delete the account once they are gone." })
     }
+
     const assets = yield* all<{ id: string; r2_key: string }>(`SELECT id, r2_key FROM media_asset WHERE workspace_id ${inWorkspaces}`, ids)
     yield* batch([
       stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE workspace_id ${inWorkspaces})`, ids),
@@ -61,8 +64,10 @@ const removeFiles = (workspaces: ReadonlyArray<string>, assets: ReadonlyArray<{ 
 
 const removePrefix = async (prefix: string) => {
   let cursor: string | undefined
+
   do {
     const page = await env.MEDIA.list({ prefix, ...(cursor ? { cursor } : {}) })
+
     if (page.objects.length > 0) await env.MEDIA.delete(page.objects.map((o) => o.key))
     cursor = page.truncated ? page.cursor : undefined
   } while (cursor)

@@ -15,6 +15,7 @@ const Tile = (props: { readonly media: DraftMedia; readonly class?: string }) =>
  */
 export const MediaGrid = (props: { readonly media: ReadonlyArray<DraftMedia> }) => {
   const shown = () => props.media.slice(0, 4)
+
   return (
     <Show when={shown().length > 0}>
       <div class={`mx-3 mb-3 grid h-28 gap-0.5 overflow-hidden rounded-lg bg-muted ${shown().length > 1 ? "grid-cols-2" : ""} ${shown().length > 2 ? "grid-rows-2" : ""}`}>
@@ -40,12 +41,17 @@ export const Carousel = (props: { readonly media: ReadonlyArray<DraftMedia> }) =
  */
 export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia> }) => {
   const first = () => props.media[0]
+
   const aspect = () => {
     const m = first()
+
     if (!m) return 1
+
     if (m.kind === "video") return 9 / 16
+
     return Math.min(1.91, Math.max(0.8, m.width / m.height))
   }
+
   return (
     <div class="bg-muted">
       <div class="mx-auto max-h-36 overflow-hidden" style={{ "aspect-ratio": `${aspect()}` }}>
@@ -63,6 +69,7 @@ export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia
 /** TikTok: a 9:16 phone frame with the one video. */
 export const TikTokFrame = (props: { readonly media: ReadonlyArray<DraftMedia> }) => {
   const video = () => props.media.find((m) => m.kind === "video")
+
   return (
     <div class="mx-auto my-2 aspect-[9/16] h-40 overflow-hidden rounded-lg bg-[#111]">
       <Show when={video()} fallback={<div class="flex size-full items-center justify-center text-xs text-white/60">No video yet</div>}>{(m) => <Tile media={m()} />}</Show>

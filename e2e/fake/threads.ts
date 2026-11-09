@@ -58,7 +58,9 @@ export const threadsFake = (deps: Deps) => {
 
   const statusOf = (c: ThreadsContainer) => {
     if (c.postId) return "PUBLISHED"
+
     if (Date.now() < c.readyAt) return "IN_PROGRESS"
+
     return c.result === "error" || c.media.some((m) => m.status !== 200) ? "ERROR" : "FINISHED"
   }
 
@@ -72,63 +74,90 @@ export const threadsFake = (deps: Deps) => {
 
     if (route === "GET /oauth/authorize") {
       if (url.searchParams.get("client_id") !== APP_ID) return new Response("Unknown app", { status: 400 })
+
       return pages.authorize(url)
     }
+
     if (route === "GET /oauth/decide") return pages.decide(url)
+
     if (route === "POST /oauth/access_token") {
       if (params.get("client_id") !== APP_ID || params.get("client_secret") !== APP_SECRET) return graphError(101, "Error validating application.")
       const owner = pages.take(params.get("code"))?.handle
+
       if (!owner || !params.get("redirect_uri")?.endsWith("/v1/channels/oauth/threads/callback")) return graphError(100, "Invalid code or redirect URI.")
       const short = `short-${++counter}`
       shortTokens.set(short, owner)
+
       return Response.json({ access_token: short, user_id: `th-${owner}` })
     }
+
     if (route === "GET /access_token") {
       const owner = shortTokens.get(token ?? "")
+
       if (params.get("client_secret") !== APP_SECRET || params.get("grant_type") !== "th_exchange_token" || !owner) return graphError(190, "Invalid short-lived token.")
       shortTokens.delete(token!)
+
       return tokens.issue(owner)
     }
+
     if (route === "GET /refresh_access_token") {
       deps.receipt({ method: req.method, path: url.pathname, status: 200 })
       const owner = tokens.who(token)
+
       if (typeof owner !== "string") return owner
+
       return tokens.issue(owner)
     }
 
     const api = path.replace(/^\/v1\.0/, "")
     const owner = tokens.who(token)
+
     if (typeof owner !== "string") return owner
     const b = deps.behaviorOf(owner)
 
     if (req.method === "GET" && api === "/me") return Response.json({ id: `th-${owner}`, username: owner, name: `Fake ${owner}` })
+
     if (req.method === "GET" && api === "/me/threads_publishing_limit") {
       const used = posts.filter((p) => p.handle === owner && p.createdAt > Date.now() - DAY).length
+
       return Response.json({ data: [{ quota_usage: used, config: { quota_total: b.quotaTotal, quota_duration: 86400 } }] })
     }
+
     if (req.method === "POST" && api === "/me/threads") {
       const type = params.get("media_type") ?? "TEXT"
       const text = params.get("text") ?? ""
+
       if ([...new Intl.Segmenter().segment(text)].length > 500) return graphError(100, "The text is too long.")
       const media: Array<Fetched> = []
+
       if (params.get("image_url")) media.push(await fetchMedia("image", params.get("image_url")!, params.get("alt_text") ?? ""))
+
       if (params.get("video_url")) media.push(await fetchMedia("video", params.get("video_url")!, params.get("alt_text") ?? ""))
       const children = (params.get("children") ?? "").split(",").filter(Boolean)
+
       if (type === "CAROUSEL" && (children.length < 2 || children.length > 20)) return graphError(100, "A carousel needs 2 to 20 items.")
       const id = `ctr-${++counter}`
       containers.set(id, { id, handle: owner, type, text, media, children, readyAt: Date.now() + (type === "TEXT" ? 0 : b.processMs), result: b.processResult, postId: null })
       deps.receipt({ method: req.method, path: url.pathname, handle: owner, type, status: 200 })
+
       return Response.json({ id })
     }
+
     if (req.method === "POST" && api === "/me/threads_publish") {
       const c = containers.get(params.get("creation_id") ?? "")
+
       if (!c || c.handle !== owner) return graphError(100, "Unknown container.")
       const status = statusOf(c)
+
       if (status !== "FINISHED") return graphError(100, `The container is ${status}.`, 400, 4279009)
       deps.receipt({ method: req.method, path: url.pathname, handle: owner, mode: b.publish, status: 200 })
+
       if (b.publish === "timeout-before") return deps.hang(req)
+
       if (b.publish === "rate-limit") return graphError(4, "Application request limit reached")
+
       if (b.publish === "reject") return graphError(100, "The post was rejected.", 400, 2207001)
+
       if (b.publish === "error") return graphError(2, "Service temporarily unavailable", 500)
       const id = `tp-${++counter}`
       c.postId = id
@@ -137,29 +166,42 @@ export const threadsFake = (deps: Deps) => {
         id, url: permalinkOf(owner, id), key: null, handle: owner, text: c.text, media, createdAt: Date.now(),
         images: media.filter((m) => m.kind === "image").map((m) => ({ alt: m.alt, mime: m.mime, width: 0, height: 0, bytes: m.bytes })),
       })
+
       if (b.publish === "timeout-after") return deps.hang(req)
+
       return Response.json({ id })
     }
+
     if (req.method === "GET" && api === "/me/threads") {
       if (b.readback === "down") return graphError(2, "Service temporarily unavailable", 500)
       const since = Number(params.get("since") ?? 0) * 1000
+
       return Response.json({ data: posts.filter((p) => p.handle === owner && p.createdAt >= since).map((p) => ({ id: p.id, permalink: p.url, text: p.text, timestamp: new Date(p.createdAt).toISOString() })) })
     }
+
     const object = api.match(/^\/([^/]+)$/)?.[1]
+
     if (object && req.method === "DELETE") {
       const index = posts.findIndex((p) => p.id === object && p.handle === owner)
       deps.receipt({ method: req.method, path: url.pathname, handle: owner, status: index === -1 ? 400 : 200 })
+
       if (index === -1) return graphError(100, "Unsupported delete request. Object does not exist.", 400, 33)
       posts.splice(index, 1)
+
       return Response.json({ success: true, deleted_id: object })
     }
+
     if (object && req.method === "GET") {
       const c = containers.get(object)
+
       if (c) return Response.json({ id: c.id, status: statusOf(c), ...(statusOf(c) === "ERROR" ? { error_message: "Media could not be processed (fake)." } : {}) })
       const post = posts.find((p) => p.id === object && p.handle === owner)
+
       if (post) return Response.json({ id: post.id, permalink: post.url })
+
       return graphError(100, "Object does not exist.", 400, 33)
     }
+
     return graphError(100, `Unknown Threads route ${route}`)
   }
 

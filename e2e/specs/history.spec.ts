@@ -38,6 +38,7 @@ const history = async (request: APIRequestContext, a: string, b: string, marker:
   const cancelled = await createPost(request, `Called off ${marker}`)
   await schedule(request, cancelled.id, [chA.id], later())
   expect((await request.post(`/v1/posts/${cancelled.id}/cancel`)).ok()).toBe(true)
+
   return { published: published.id, failed: failed.id, cancelled: cancelled.id }
 }
 
@@ -107,8 +108,10 @@ test("the row menu offers what each copy can take, and a search that hides a sel
     await row.getByRole("button", { name: /^Actions for/ }).click()
     const found = (await row.getByRole("menuitem").allTextContents()).filter((l) => l !== "View post")
     await page.keyboard.press("Escape")
+
     return found
   }
+
   expect(await labels("published")).toEqual(["Open", "Duplicate", "Delete from Test network"])
   expect(await labels("failed")).toEqual(["Open", "Retry", "Duplicate"])
   expect(await labels("cancelled")).toEqual(["Open", "Duplicate"])

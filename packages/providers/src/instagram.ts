@@ -46,12 +46,15 @@ export interface InstagramConfig {
 }
 
 const VERSION = "v27.0"
+
 /** Containers are checked about once a minute, as Meta advises. */
 const CHECK_MS = 60_000
 const IMAGE_GIVE_UP_MS = 10 * 60_000
 const VIDEO_GIVE_UP_MS = 30 * 60_000
+
 /** A post is looked up in the account's recent posts this far back from the attempt. */
 const RECONCILE_SLACK_MS = 60_000
+
 /** media_publish's "the media is not ready for publishing" (code 9007): check again later. */
 const NOT_READY = "2207027"
 
@@ -126,17 +129,21 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
   const publishWhenReady = (c: InstagramCredentials, ref: Ref, giveUpAt: number): Effect.Effect<Step, PublishError> =>
     Effect.gen(function* () {
       const later = wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkMs, giveUpAt })
+
       const status = yield* call<{ status_code?: string; status?: string }>(
         withQuery(`${api}/${ref.container}`, { fields: "status_code,status", access_token: c.token }),
       )
+
       switch (status.status_code) {
         case "FINISHED": {
           const published = yield* call<{ id: string }>(`${api}/${c.igUserId}/media_publish`, form({ creation_id: ref.container, access_token: c.token }), UPLOAD_TIMEOUT_MS).pipe(
             Effect.catchIf((e) => e._tag === "Rejected" && e.code === NOT_READY, () => Effect.succeed(null)),
           )
+
           // Meta may add config_issue (a caption or tag that did not attach); the post is live, so it is done.
           return published ? done({ externalId: published.id, url: yield* permalink(c, published.id) }) : later
         }
+
         case "ERROR":
           return yield* new Rejected({ code: "processing_failed", message: `Instagram could not process the media: ${withoutLinks(status.status ?? "no reason given")}.` })
         case "EXPIRED":
@@ -161,20 +168,27 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
           const short = yield* call<{ access_token: string }>(
             withQuery(`${api}/oauth/access_token`, { client_id: config.appId, client_secret: config.appSecret, redirect_uri: redirectUri, code }),
           )
+
           const long = yield* longLived(short.access_token)
+
           const pages = yield* call<{ data?: ReadonlyArray<{ id: string; instagram_business_account?: { id: string } }> }>(
             withQuery(`${api}/me/accounts`, { fields: "id,name,instagram_business_account", limit: 100, access_token: long.access_token }),
           )
+
           const linked = (pages.data ?? []).flatMap((p) => (p.instagram_business_account ? [{ pageId: p.id, igUserId: p.instagram_business_account.id }] : []))
+
           if (linked.length === 0) {
             return yield* new Rejected({ code: "no_instagram_account", message: "No Instagram professional account is linked to the Pages you shared. Link one to a Facebook Page, then connect again." })
           }
+
           // Connecting one account per sign-in needs no picker and never guesses which account was meant.
           if (linked.length > 1) {
             return yield* new Rejected({ code: "several_instagram_accounts", message: `You shared ${linked.length} Instagram accounts. Connect again and choose only one in Facebook's dialog.` })
           }
+
           const account = linked[0]!
           const profile = yield* user(long.access_token, account.igUserId)
+
           return { stored: stored(long, { ...account, username: profile.username }), profile: profileOf(profile) }
         }),
     },
@@ -183,11 +197,14 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
       Effect.gen(function* () {
         const c = credentialsOf(input.credentials)
         const limit = yield* call<PublishingLimit>(withQuery(`${api}/${c.igUserId}/content_publishing_limit`, { fields: "quota_usage,config", access_token: c.token }))
+
         if (quotaUsedUp(limit)) {
           return yield* new RateLimited({ retryAt: Date.now() + 60 * 60_000, message: "This Instagram account used its posts for the last 24 hours." })
         }
+
         const caption = input.text || undefined
         let id: string
+
         if (input.video) {
           // A Reel, shown in the feed too. Instagram takes no alt text for Reels.
           id = yield* container(c, { media_type: "REELS", video_url: yield* input.video.publicUrl, caption, share_to_feed: true })
@@ -199,13 +216,17 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
           const children = yield* Effect.forEach(input.images, (image) =>
             Effect.flatMap(image.publicUrl, (url) => container(c, { image_url: url, alt_text: image.alt || undefined, is_carousel_item: true })),
           )
+
           id = yield* container(c, { media_type: "CAROUSEL", children: children.join(","), caption })
         } else {
           return yield* new Rejected({ code: "media_required", message: "Instagram needs an image or a video." })
         }
+
         const ref: Ref = { container: id }
         yield* input.saveProviderRef(JSON.stringify(ref))
+
         if (input.video) return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkMs / 2, giveUpAt: Date.now() + VIDEO_GIVE_UP_MS })
+
         // Image containers are usually finished at once, which saves a round through the queue.
         return yield* publishWhenReady(c, ref, Date.now() + IMAGE_GIVE_UP_MS)
       }),
@@ -219,17 +240,23 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
         const c = credentialsOf(input.credentials)
         const ref = JSON.parse(input.providerRef) as Ref
         const status = yield* call<{ status_code?: string }>(withQuery(`${api}/${ref.container}`, { fields: "status_code", access_token: c.token }))
+
         // Only a published container went public.
         if (status.status_code !== "PUBLISHED") return ABSENT
         const since = Math.floor((input.startedAt - RECONCILE_SLACK_MS) / 1000)
+
         const recent = yield* call<{ data?: ReadonlyArray<{ id: string; permalink?: string; caption?: string }> }>(
           withQuery(`${api}/${c.igUserId}/media`, { fields: "id,caption,permalink,timestamp", since, access_token: c.token }),
         )
+
         const matches = (recent.data ?? []).filter((p) => (p.caption ?? "") === input.text)
+
         if (matches.length === 1) {
           const post = matches[0]!
+
           return found({ externalId: post.id, url: post.permalink ?? profileUrl(c.username) })
         }
+
         return unknown(matches.length === 0 ? "Instagram published the post but it is not in the account's recent posts yet." : "Several recent Instagram posts have the same caption.")
       }).pipe(Effect.catch((e) => Effect.succeed(unknown(`Could not ask Instagram: ${e.message}`)))),
 
@@ -244,15 +271,18 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
     refresh: (credentials) =>
       Effect.gen(function* () {
         const { token, ...account } = credentialsOf(credentials)
+
         const long = yield* longLived(token).pipe(
           // A refusal is not a broken channel: the current token works until it expires.
           Effect.catchTag("Rejected", (e) => Effect.fail(new Ambiguous({ message: e.message }))),
         )
+
         return stored(long, account)
       }),
 
     health: (credentials) => {
       const c = credentialsOf(credentials)
+
       return user(c.token, c.igUserId).pipe(
         Effect.map((u) => healthy(profileOf(u))),
         Effect.catch((e) => Effect.succeed(unhealthy(e.message))),

@@ -1,7 +1,9 @@
 /** Sample content for the redesign mockups: the owner's accounts and a November 2026 schedule. */
 
 export type Network = "bluesky" | "mastodon" | "tiktok" | "threads" | "x"
+
 export type AccountStatus = "active" | "needs_reconnect" | "not_connected"
+
 export type State = "scheduled" | "processing" | "published" | "failed"
 
 export interface Account {
@@ -31,6 +33,7 @@ export interface Post {
 }
 
 export const NETWORK_LABEL: Record<Network, string> = { bluesky: "Bluesky", mastodon: "Mastodon", tiktok: "TikTok", threads: "Threads", x: "X" }
+
 /** Identity colour per network for small dots. Dark greys for the black-logo networks so they still read apart from a status. */
 export const NETWORK_COLOR: Record<Network, string> = { bluesky: "#1185fe", mastodon: "#6364ff", tiktok: "#2a2a2a", threads: "#6b6b6b", x: "#8a8a8a" }
 export const NETWORK_GLYPH: Record<Network, string> = { bluesky: "B", mastodon: "M", tiktok: "T", threads: "Th", x: "X" }
@@ -43,10 +46,14 @@ export const accounts: Array<Account> = [
   { id: "threads", network: "threads", handle: "@ferrydeck", status: "not_connected", group: "Brand" },
   { id: "x", network: "x", handle: "@ferrydeck", status: "not_connected", group: "Brand" },
 ]
+
 export const accountById = new Map(accounts.map((a) => [a.id, a]))
+
 export const account = (id: string): Account => {
   const found = accountById.get(id)
+
   if (!found) throw new Error(`No account ${id}`)
+
   return found
 }
 
@@ -89,11 +96,14 @@ export const posts: Array<Post> = [
 
 export const postById = (id: string): Post => {
   const found = posts.find((p) => p.id === id)
+
   if (!found) throw new Error(`No post ${id}`)
+
   return found
 }
 
 const RANK: Record<State, number> = { failed: 0, processing: 1, scheduled: 2, published: 3 }
+
 /** The state a post reads as from a distance: a failure first, then work in flight, then what is still to come. */
 export const worstState = (post: Post): State => [...post.copies].sort((a, b) => RANK[a.state] - RANK[b.state])[0]!.state
 
@@ -108,11 +118,15 @@ export const weekdayName = (date: Date) => WEEKDAYS[date.getDay()]!
 export const weekdayShort = (date: Date) => weekdayName(date).slice(0, 3)
 export const monthName = (date: Date) => MONTHS[date.getMonth()]!
 export const monthShort = (date: Date) => monthName(date).slice(0, 3)
+
 /** "Sat 7 Nov", or "Today" / "Tomorrow" relative to NOW. */
 export const dayLabel = (date: Date) => {
   const tomorrow = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + 1)
+
   if (sameDay(date, NOW)) return "Today"
+
   if (sameDay(date, tomorrow)) return "Tomorrow"
+
   return `${weekdayShort(date)} ${date.getDate()} ${monthShort(date)}`
 }
 
@@ -120,14 +134,17 @@ export const dayLabel = (date: Date) => {
 export const monthCells = (): Array<Date> => {
   const first = new Date(2026, 10, 1)
   const start = new Date(first.getFullYear(), first.getMonth(), first.getDate() - first.getDay())
+
   return Array.from({ length: 35 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i))
 }
+
 export const weekCells = (): Array<Date> => monthCells().slice(0, 7)
 
 /** Facts the title rows quote, computed from the rows so copies of the same fact cannot disagree. */
 export const monthFacts = () => {
   const inMonth = posts.filter((p) => p.at.getMonth() === 10)
   const copies = inMonth.flatMap((p) => p.copies)
+
   return {
     posts: inMonth.length,
     copies: copies.length,

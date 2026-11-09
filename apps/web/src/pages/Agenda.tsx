@@ -27,16 +27,20 @@ interface Row {
 
 const toRows = (items: ReadonlyArray<Publication>) => {
   const rows = new Map<string, Array<Publication>>()
+
   for (const p of [...items].sort((a, b) => a.dueAt - b.dueAt)) {
     const key = `${p.postId}:${p.dueAt}`
     rows.set(key, [...(rows.get(key) ?? []), p])
   }
+
   return [...rows].map(([key, copies]): Row => ({ key, postId: copies[0]!.postId, dueAt: copies[0]!.dueAt, text: copies[0]!.text, copies }))
 }
 
 const byDay = (rows: ReadonlyArray<Row>) => {
   const days = new Map<string, Array<Row>>()
+
   for (const row of rows) days.set(dayKey(row.dueAt), [...(days.get(dayKey(row.dueAt)) ?? []), row])
+
   return [...days.values()]
 }
 
@@ -49,19 +53,23 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; onDone: () =>
   const [when, setWhen] = createSignal("")
   const [busy, setBusy] = createSignal(false)
   const [problems, setProblems] = createSignal<ReadonlyArray<string>>([])
+
   const schedule = async () => {
     setBusy(true)
     setProblems([])
     const dueAt = when() ? new Date(when()).getTime() : undefined
     const failed: Array<string> = []
+
     for (const id of props.postIds) await api.schedule(id, [...targets()], dueAt).catch((e: unknown) => failed.push(e instanceof Error ? e.message : String(e)))
     setBusy(false)
     setProblems(failed)
+
     if (failed.length === 0) {
       setOpen(false)
       props.onDone()
     }
   }
+
   return (
     <Sheet open={open()} onOpenChange={setOpen}>
       <SheetTrigger class={buttonVariants({ variant: "secondary" })}>Schedule selected</SheetTrigger>
@@ -95,6 +103,7 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; onDone: () =>
 /** One copy as a chip: the account, and what is special about this copy's state. */
 const Chip = (props: { publication: Publication; channel?: Channel }) => {
   const p = () => props.publication
+
   const note = () => {
     switch (p().state) {
       case "failed":
@@ -114,6 +123,7 @@ const Chip = (props: { publication: Publication; channel?: Channel }) => {
         return null
     }
   }
+
   return (
     <span
       class={[
@@ -148,6 +158,7 @@ const AgendaRow = (props: { row: Row; channels: ReadonlyArray<Channel> }) => (
 const Attention = (props: { publication: Publication; channels: ReadonlyArray<Channel> }) => {
   const p = () => props.publication
   const channel = () => props.channels.find((c) => c.id === p().channelId)
+
   return (
     <div class="border-t border-rust-line py-2.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
       <div class="grid grid-cols-[auto_1fr] items-center gap-3 sm:grid-cols-[auto_1fr_auto]">
@@ -223,29 +234,39 @@ export const Agenda = () => {
   const drafts = () => posts().filter(isDraft)
   const [selecting, setSelecting] = createSignal(false)
   const selection = createSelection(() => drafts().map((post) => post.id))
+
   const select = (on: boolean) => {
     setSelecting(on)
+
     if (!on) selection.clear()
   }
+
   const deleteSelected = async () => {
     const { results } = await api.deletePosts([...selection.ids()])
+
     return results.flatMap((r) => (r.status === "refused" ? [r.message ?? "Refused."] : []))
   }
+
   const navigate = useNavigate()
   usePageKeys({ ...rowKeys, n: () => navigate("/compose") })
   const attention = () => [...review(), ...failed().slice(0, 10)]
   const rows = createMemo(() => toRows([...upcoming(), ...justPublished()]))
   const horizon = () => addDays(startOfDay(now().getTime()), 14).getTime()
   const soon = () => rows().filter((r) => r.dueAt < horizon())
+
   const perAccount = () => {
     const copies = soon().flatMap((r) => r.copies)
+
     return channels()
       .map((c) => ({ channel: c, n: copies.filter((p) => p.channelId === c.id).length }))
       .sort((a, b) => b.n - a.n)
   }
+
   const empty = () => rows().length === 0 && attention().length === 0 && drafts().length === 0
+
   const facts = () => {
     const copies = soon().flatMap((r) => r.copies)
+
     return (
       <>
         Next 14 days · <b class="font-medium text-foreground">{soon().length} {soon().length === 1 ? "post" : "posts"}</b>, {copies.length} {copies.length === 1 ? "copy" : "copies"}
@@ -279,6 +300,7 @@ export const Agenda = () => {
               <For each={byDay(rows())} keyed={(group) => dayKey(group[0]!.dueAt)}>
                 {(group) => {
                   const day = () => startOfDay(group()[0]!.dueAt)
+
                   return (
                     <section class={[cardClass, "px-3.5 pt-3"]} aria-label={dayLabel(day(), now())}>
                       <h2 class="flex items-baseline gap-2 pb-2 text-[13px] font-semibold">

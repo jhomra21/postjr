@@ -11,24 +11,31 @@ const [stateArg, port, mode] = Bun.argv.slice(2)
 if (!stateArg || !port) throw new Error("Usage: bun start-worker.ts <state-dir> <port> [keep]")
 
 const state = resolve(here, stateArg)
+
 if (mode !== "keep") rmSync(state, { recursive: true, force: true })
+
 mkdirSync(state, { recursive: true })
 
 const masterKey = resolve(state, ".master-key")
+
 if (!existsSync(masterKey)) writeFileSync(masterKey, randomBytes(32).toString("base64"))
+
 // Set only by a test of master key rotation.
 const previousKey = resolve(state, ".previous-master-key")
 
 const emptyEnv = resolve(state, ".empty-env")
+
 writeFileSync(emptyEnv, "")
 
 const cli = resolve(root, "infra/alchemy/node_modules/alchemy/bin/cli.js")
 
 const log = createWriteStream(resolve(state, "dev.log"), { flags: "a" })
+
 const forward = (chunk: Buffer) => {
   process.stdout.write(chunk)
   log.write(chunk)
 }
+
 const child = spawn("bun", [
   cli,
   "dev",
@@ -73,20 +80,26 @@ const child = spawn("bun", [
 })
 
 child.stdout?.on("data", forward)
+
 child.stderr?.on("data", forward)
 
 let stopping = false
+
 const stop = async () => {
   if (stopping) return
   stopping = true
+
   if (child.pid) await stopProcessTree(child.pid)
   log.end()
   process.exitCode = 0
 }
 
 process.on("SIGTERM", stop)
+
 process.on("SIGINT", stop)
+
 if (process.platform !== "win32") process.on("SIGHUP", stop)
+
 child.on("exit", (code) => {
   if (!stopping) {
     log.end()

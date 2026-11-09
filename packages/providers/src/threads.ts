@@ -41,10 +41,12 @@ export interface ThreadsConfig {
 }
 
 const SCOPES = "threads_basic,threads_content_publish,threads_delete"
+
 /** Media containers are checked about once a minute, as Meta advises. */
 const CHECK_MS = 60_000
 const IMAGE_GIVE_UP_MS = 10 * 60_000
 const VIDEO_GIVE_UP_MS = 30 * 60_000
+
 /** A post is looked up in the account's recent posts this far back from the attempt. */
 const RECONCILE_SLACK_MS = 60_000
 
@@ -101,6 +103,7 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
       const status = yield* call<{ status?: string; error_message?: string }>(
         withQuery(`${api}/${ref.container}`, { fields: "status,error_message", access_token: c.token }),
       )
+
       switch (status.status) {
         case "IN_PROGRESS":
           return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkMs, giveUpAt })
@@ -113,6 +116,7 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
           return yield* new Ambiguous({ message: "Threads already published this post; checking which one." })
         default: {
           const published = yield* call<{ id: string }>(`${api}/me/threads_publish`, form({ creation_id: ref.container, access_token: c.token }), UPLOAD_TIMEOUT_MS)
+
           return done({ externalId: published.id, url: yield* permalink(c.token, published.id, c.username) })
         }
       }
@@ -130,10 +134,13 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
             `${config.graphHost}/oauth/access_token`,
             form({ client_id: config.appId, client_secret: config.appSecret, grant_type: "authorization_code", redirect_uri: redirectUri, code: code.replace(/#_$/, "") }),
           )
+
           const long = yield* call<{ access_token: string; expires_in: number }>(
             withQuery(`${config.graphHost}/access_token`, { grant_type: "th_exchange_token", client_secret: config.appSecret, access_token: short.access_token }),
           )
+
           const user = yield* me(long.access_token)
+
           return { stored: stored(long.access_token, long.expires_in, user), profile: profileOf(user) }
         }),
     },
@@ -142,10 +149,13 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
       Effect.gen(function* () {
         const c = credentialsOf(input.credentials)
         const limit = yield* call<PublishingLimit>(withQuery(`${api}/me/threads_publishing_limit`, { fields: "quota_usage,config", access_token: c.token }))
+
         if (quotaUsedUp(limit)) {
           return yield* new RateLimited({ retryAt: Date.now() + 60 * 60_000, message: "This Threads account used its posts for the last 24 hours." })
         }
+
         let id: string
+
         if (input.video) {
           id = yield* container(c.token, { media_type: "VIDEO", video_url: yield* input.video.publicUrl, alt_text: input.video.alt || undefined, text: input.text || undefined })
         } else if (input.images.length === 1) {
@@ -157,14 +167,18 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
               return yield* container(c.token, { media_type: "IMAGE", image_url: yield* image.publicUrl, alt_text: image.alt || undefined, is_carousel_item: true })
             }),
           )
+
           id = yield* container(c.token, { media_type: "CAROUSEL", children: children.join(","), text: input.text || undefined })
         } else {
           id = yield* container(c.token, { media_type: "TEXT", text: input.text })
         }
+
         const ref: Ref = { container: id, kind: input.video || input.images.length > 0 ? "media" : "text" }
         yield* input.saveProviderRef(JSON.stringify(ref))
+
         if (ref.kind === "text") return yield* publishWhenReady(c, ref, Date.now() + IMAGE_GIVE_UP_MS)
         const giveUpAt = Date.now() + (input.video ? VIDEO_GIVE_UP_MS : IMAGE_GIVE_UP_MS)
+
         return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkMs / 2, giveUpAt })
       }),
 
@@ -177,17 +191,23 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
         const c = credentialsOf(input.credentials)
         const ref = JSON.parse(input.providerRef) as Ref
         const status = yield* call<{ status?: string }>(withQuery(`${api}/${ref.container}`, { fields: "status", access_token: c.token }))
+
         // Only a published container went public.
         if (status.status !== "PUBLISHED") return ABSENT
         const since = Math.floor((input.startedAt - RECONCILE_SLACK_MS) / 1000)
+
         const recent = yield* call<{ data?: ReadonlyArray<{ id: string; permalink?: string; text?: string }> }>(
           withQuery(`${api}/me/threads`, { fields: "id,permalink,text,timestamp", since, access_token: c.token }),
         )
+
         const matches = (recent.data ?? []).filter((p) => (p.text ?? "") === input.text)
+
         if (matches.length === 1) {
           const post = matches[0]!
+
           return found({ externalId: post.id, url: post.permalink ?? `https://www.threads.net/@${c.username}` })
         }
+
         return unknown(matches.length === 0 ? "Threads published the post but it is not in the account's recent posts yet." : "Several recent Threads posts have the same text.")
       }).pipe(Effect.catch((e) => Effect.succeed(unknown(`Could not ask Threads: ${e.message}`)))),
 
@@ -200,12 +220,14 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
     refresh: (credentials) =>
       Effect.gen(function* () {
         const c = credentialsOf(credentials)
+
         const refreshed = yield* call<{ access_token: string; expires_in: number }>(
           withQuery(`${config.graphHost}/refresh_access_token`, { grant_type: "th_refresh_token", access_token: c.token }),
         ).pipe(
           // Meta refuses tokens younger than a day; that is not a broken channel.
           Effect.catchTag("Rejected", (e) => Effect.fail(new Ambiguous({ message: e.message }))),
         )
+
         return stored(refreshed.access_token, refreshed.expires_in, { id: c.userId, username: c.username })
       }),
 

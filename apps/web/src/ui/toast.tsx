@@ -41,6 +41,7 @@ const hold = (id: number) => {
 /** Timer justified: a toast leaves on its own after its duration; cleared on dismiss, held while hovered or focused. */
 const release = (item: ToastItem) => {
   hold(item.id)
+
   if (!item.closing) timers.set(item.id, setTimeout(() => dismiss(item.id), item.duration ?? DURATION_MS))
 }
 
@@ -57,6 +58,7 @@ export const toast = (input: ToastInput) => {
   const item: ToastItem = existing ? { ...existing, ...input } : { ...input, id: ++lastId, closing: false }
   setToasts((list) => (existing ? list.map((t) => (t.id === item.id ? item : t)) : [...list, item]))
   release(item)
+
   return item.id
 }
 
@@ -80,6 +82,7 @@ export const departed = (p: Publication) => {
 
 const Toast = (props: { readonly item: ToastItem }) => {
   const t = () => props.item
+
   return (
     <li
       data-slot="toast"
