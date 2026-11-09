@@ -1,4 +1,4 @@
-import { type Channel, MAX_CANVAS_ITEMS, type Media, type Post } from "@j-post/domain/api"
+﻿import { type Channel, MAX_CANVAS_ITEMS, type Media, type Post } from "@j-post/domain/api"
 import type { Network } from "@j-post/domain/networks"
 import { xCostCents } from "@j-post/domain/text"
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
@@ -6,7 +6,7 @@ import { Array as Arr } from "effect"
 import { createEffect, createMemo, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js"
 import { createStore } from "solid-js"
 import { ulid } from "ulid"
-import { api, ApiError, getChannels, getGroups, getMedia, getPost, NetworkError } from "../api.ts"
+import { api, ApiError, getChannels, getGroups, getMedia, getPost } from "../api.ts"
 import { attachItemDrag, dropTargetAt } from "../canvas/gestures.ts"
 import { AccountPicker } from "../components/AccountPicker.tsx"
 import { boundsOf } from "../canvas/camera.ts"
@@ -21,9 +21,10 @@ import { MediaEditor, pickMedia, type Picked, type Prepared } from "../component
 import { Preview } from "../components/previews/Preview.tsx"
 import { PublishButton } from "../components/PublishButton.tsx"
 import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx"
-import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel, tiktokSettings } from "../components/TikTokSettings.tsx"
+import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel } from "../components/TikTokSettings.tsx"
 import { AUTOSAVE_LABELS, openSession, pendingSave } from "../compose/autosave.ts"
-import { copyOf, type Draft, type DraftMedia, issuesOf, rulesOf, toDraft, toMedia } from "../compose/draft.ts"
+import { copyOf, type Draft, type DraftMedia, issuesOf, rulesOf, toContent, toDraft, toMedia } from "../compose/draft.ts"
+import { sendPost } from "../compose/publish.ts"
 import { channelName, excerpt, formatDeparture, NETWORK_LABELS, toLocalInput } from "../format.ts"
 import { prepareImage } from "../media/image.ts"
 import { prepareVideo } from "../media/video.ts"
@@ -347,18 +348,7 @@ const Composer = (props: {
       if (item) d.media.splice(Math.max(0, Math.min(d.media.length, index + by)), 0, item)
     })
 
-  const input = () => ({
-    body: draft.body,
-    media: draft.media.map(({ assetId, alt }) => ({ assetId, alt })),
-    canvas: draft.canvas.map(({ assetId, x, y, w, h, z }) => ({ assetId, x, y, w, h, z })),
-    channelIds: [...draft.selected],
-    variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
-      const tiktok = tiktokSettings(draft.tiktok[channelId])
-
-      // The client's JSON codec would send an explicit undefined as null, so a variant without settings has no tiktok key.
-      return { channelId, body: draft.overrides[channelId] ?? null, ...(tiktok && { tiktok }) }
-    }),
-  })
+  const input = () => toContent(draft)
 
   /**
    * The draft saves on its own: text, copies, media and accounts once typing
@@ -412,65 +402,26 @@ const Composer = (props: {
     const unlock = await session.lock()
 
     try {
-      for (let attempt = 0; ; attempt += 1) {
-        try {
-          const revision = session.revision()
+      const sent = await sendPost({ id, payload, session, signal: controller.signal })
 
-          const post = revision !== null
-            ? await api.updatePost(id, { ...payload, expectedRevision: revision })
-            : await api.createPost({ ...payload, id })
+      if (!sent) return
+      const { post, created } = sent
 
-          // Recorded even when the composer is gone, or the next save reads the old revision.
-          session.adopt(post.revision)
+      if (schedule) {
+        toast({
+          key: `post:${post.id}`,
+          title: dueAt === undefined ? "Departing now" : `Departs ${formatDeparture(dueAt, new Date())}`,
+          description: excerpt(draft.body, 60),
+          networks: selectedChannels().map((c) => c.network),
+          departure: "scheduled",
+          href: `/posts/${post.id}`,
+        })
+      } else toast({ title: "Draft saved", description: excerpt(draft.body, 60) })
 
-          if (controller.signal.aborted) break
-
-          if (schedule) {
-            toast({
-              key: `post:${post.id}`,
-              title: dueAt === undefined ? "Departing now" : `Departs ${formatDeparture(dueAt, new Date())}`,
-              description: excerpt(draft.body, 60),
-              networks: selectedChannels().map((c) => c.network),
-              departure: "scheduled",
-              href: `/posts/${post.id}`,
-            })
-          } else toast({ title: "Draft saved", description: excerpt(draft.body, 60) })
-
-          if (schedule) navigate("/agenda")
-          // A first save takes its id in the URL without remounting, as an autosave does, so the chosen accounts stay.
-          else if (revision === null && props.onCreated) props.onCreated(post.id)
-          else if (revision === null) navigate(`/posts/${post.id}`)
-          break
-        } catch (e) {
-          if (!schedule || !(e instanceof NetworkError) || attempt >= 3 || controller.signal.aborted) throw e
-
-          // Safari can suspend the request while hidden. Resume on visibility,
-          // not a timer, and resend the captured intent with the same id/revision.
-          if (document.visibilityState !== "visible") {
-            await new Promise<void>((resolve, reject) => {
-              const cleanup = () => {
-                document.removeEventListener("visibilitychange", visible)
-                controller.signal.removeEventListener("abort", abort)
-              }
-
-              const visible = () => {
-                if (document.visibilityState !== "visible") return
-                cleanup()
-                resolve()
-              }
-
-              const abort = () => {
-                cleanup()
-                reject(controller.signal.reason)
-              }
-
-              document.addEventListener("visibilitychange", visible)
-              controller.signal.addEventListener("abort", abort, { once: true })
-              visible()
-            })
-          }
-        }
-      }
+      if (schedule) navigate("/agenda")
+      // A first save takes its id in the URL without remounting, as an autosave does, so the chosen accounts stay.
+      else if (created && props.onCreated) props.onCreated(post.id)
+      else if (created) navigate(`/posts/${post.id}`)
     } catch (e) {
       if (controller.signal.aborted) return
       session.fail(e)

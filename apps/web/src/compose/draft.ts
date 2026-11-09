@@ -1,6 +1,7 @@
 import type { CanvasItem, Channel, Media } from "@j-post/domain/api"
 import { type MediaFacts, rulesFor, validateVariant } from "@j-post/domain/networks"
-import { type TikTokDraft, tiktokIssues } from "../components/TikTokSettings.tsx"
+import { type TikTokDraft, tiktokIssues, tiktokSettings } from "../components/TikTokSettings.tsx"
+import type { Content } from "./autosave.ts"
 
 export type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean }
 
@@ -35,6 +36,20 @@ export const toDraft = (media: Media, alt: string): DraftMedia => ({
 
 /** The asset behind an attachment, as the stage and the canvas draw it. */
 export const toMedia = (m: DraftMedia): Media => ({ id: m.assetId, kind: m.kind, mime: m.mime, bytes: m.bytes, width: m.width, height: m.height, durationMs: m.durationMs, url: m.url })
+
+/** What a save carries: the draft's content, without the choices around sending it. */
+export const toContent = (draft: Draft): Content => ({
+  body: draft.body,
+  media: draft.media.map(({ assetId, alt }) => ({ assetId, alt })),
+  canvas: draft.canvas.map(({ assetId, x, y, w, h, z }) => ({ assetId, x, y, w, h, z })),
+  channelIds: [...draft.selected],
+  variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
+    const tiktok = tiktokSettings(draft.tiktok[channelId])
+
+    // The client's JSON codec would send an explicit undefined as null, so a variant without settings has no tiktok key.
+    return { channelId, body: draft.overrides[channelId] ?? null, ...(tiktok && { tiktok }) }
+  }),
+})
 
 export const rulesOf = (channel: Channel) => rulesFor(channel.network, channel.limits)
 
