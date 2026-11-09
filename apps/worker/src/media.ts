@@ -1,7 +1,7 @@
 import { Invalid, type MediaRef, TooLarge } from "@j-post/domain/api"
-import { IMAGE_MIME_TYPES, VIDEO_MIME_TYPES, VIDEO_TARGET, type MediaFacts } from "@j-post/domain/networks"
+import { IMAGE_MIME_TYPES, type MediaFacts } from "@j-post/domain/networks"
 import type { Image, Video } from "@j-post/providers/adapter"
-import { MAX_VIDEO_METADATA_BYTES, VIDEO_METADATA_BOXES, hasLocation, readImageCaption, stripImageLocation, stripVideoLocation } from "@j-post/image/metadata"
+import { readImageCaption, stripImageLocation } from "@j-post/image/metadata"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { sha256Hex } from "./crypto.ts"
@@ -18,8 +18,7 @@ import { publicMediaUrl } from "./public-media.ts"
  */
 
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024
-const MAX_SIDE = 12_000
-const MAX_DURATION_MS = 3 * 60 * 60_000
+export const MAX_SIDE = 12_000
 
 export interface AssetRow {
   readonly id: string
@@ -60,7 +59,7 @@ export const streamOf = (bytes: Uint8Array<ArrayBuffer>) =>
 
 export const problem = (kind: "TooLarge" | "Invalid", message: string) => Effect.fail(kind === "TooLarge" ? new TooLarge({ message }) : new Invalid({ message }))
 
-const insert = (row: AssetRow, sha256: string | null) =>
+export const insert = (row: AssetRow, sha256: string | null) =>
   run(
     `INSERT INTO media_asset (id, workspace_id, kind, r2_key, mime, bytes, width, height, duration_ms, sha256, description, created_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`,
@@ -128,121 +127,6 @@ export const storeImage = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>) 
 
     if (!existing) yield* insert(row, sha)
     else if (description && !existing.description) yield* run("UPDATE media_asset SET description = ?1 WHERE id = ?2", description, existing.id)
-
-    return row
-  })
-
-const wholeNumber = (value: string | null, max: number) => {
-  const n = Number(value)
-
-  return Number.isInteger(n) && n > 0 && n <= max ? n : null
-}
-
-/** MP4 and modern QuickTime files open with an `ftyp` box; older QuickTime files may open with another top-level atom. */
-const CONTAINER_START = new Map<string, ReadonlySet<string>>([
-  ["video/mp4", new Set(["ftyp"])],
-  ["video/quicktime", new Set(["ftyp", "moov", "wide", "free", "skip", "mdat"])],
-])
-
-const MAX_TOP_LEVEL_BOXES = 64
-
-/** A box's length from its size field: 1 means a 64-bit size follows the type, 0 means it runs to the end of the file. */
-const boxLength = (view: DataView, short: number, remaining: number) => {
-  if (short === 1) return Number(view.getBigUint64(8))
-
-  if (short === 0) return remaining
-
-  return short
-}
-
-const rangeOf = async (key: string, offset: number, length: number) =>
-  new Uint8Array(await (await env.MEDIA.get(key, { range: { offset, length } }))!.arrayBuffer())
-
-/**
- * Walks a stored video's top-level boxes with range reads and checks only the
- * metadata boxes, so samples never enter JavaScript. A malformed box ends the
- * walk as clean, as in stripVideoLocation; a file with more boxes than the walk
- * allows counts as located, so it is still stripped.
- */
-const storedVideoHasLocation = async (key: string, size: number) => {
-  for (let p = 0, n = 0; p + 8 <= size; n++) {
-    if (n === MAX_TOP_LEVEL_BOXES) return true
-    const head = await rangeOf(key, p, Math.min(16, size - p))
-    const view = new DataView(head.buffer)
-    const short = view.getUint32(0)
-
-    if (short === 1 && head.length < 16) return false
-    const length = boxLength(view, short, size - p)
-
-    if (!Number.isSafeInteger(length) || length < 8 || p + length > size) return false
-    const type = new TextDecoder("latin1").decode(head.subarray(4, 8))
-
-    if (VIDEO_METADATA_BOXES.has(type) && length <= MAX_VIDEO_METADATA_BYTES && hasLocation(await rangeOf(key, p, length), "video/mp4")) return true
-    p += length
-  }
-
-  return false
-}
-
-/**
- * Copies a stored video through the sanitizer to a new key and returns it.
- * JavaScript sees every chunk here (about 25 ms of CPU per MB in production),
- * so it runs only for files that carry location: raw phone video sent through
- * the API. The composer strips location in the browser.
- */
-const stripStoredVideo = async (from: string, workspaceId: string, size: number, mime: string) => {
-  const to = `originals/${workspaceId}/${ulid()}`
-
-  const fixed = new FixedLengthStream(size)
-
-  ;(await env.MEDIA.get(from))!.body.pipeThrough(stripVideoLocation()).pipeTo(fixed.writable).catch(() => {})
-  await env.MEDIA.put(to, fixed.readable, { httpMetadata: { contentType: mime } })
-  await env.MEDIA.delete(from)
-
-  return to
-}
-
-/**
- * Streams an uploaded video into R2 without reading it: the body goes from the
- * request to R2 by a native pipe. Only the box headers and metadata boxes are
- * read back, to refuse files that are not video and to strip location. The
- * client states the display size and duration in headers (the composer reads
- * them with Mediabunny); the networks check them again.
- */
-export const storeVideo = (workspaceId: string, request: Request) =>
-  Effect.gen(function* () {
-    const mime = (request.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase()
-
-    if (!VIDEO_MIME_TYPES.has(mime)) return yield* problem("Invalid", "Use an MP4 or QuickTime video.")
-    const bytes = wholeNumber(request.headers.get("content-length"), Number.MAX_SAFE_INTEGER)
-
-    if (bytes === null || !request.body) return yield* problem("Invalid", "Send the video with a Content-Length header.")
-
-    if (bytes > VIDEO_TARGET.maxBytes) return yield* problem("TooLarge", `Videos must be ${VIDEO_TARGET.maxBytes / 1_000_000} MB or smaller.`)
-    const width = wholeNumber(request.headers.get("x-media-width"), MAX_SIDE)
-    const height = wholeNumber(request.headers.get("x-media-height"), MAX_SIDE)
-    const durationMs = wholeNumber(request.headers.get("x-media-duration-ms"), MAX_DURATION_MS)
-
-    if (width === null || height === null || durationMs === null) {
-      return yield* problem("Invalid", "Send x-media-width, x-media-height and x-media-duration-ms with a video.")
-    }
-
-    const uploaded = `originals/${workspaceId}/${ulid()}`
-    yield* Effect.promise(() => env.MEDIA.put(uploaded, request.body, { httpMetadata: { contentType: mime } }))
-    const box = yield* Effect.promise(() => env.MEDIA.get(uploaded, { range: { offset: 4, length: 4 } }).then((o) => o?.text() ?? ""))
-
-    if (!CONTAINER_START.get(mime)!.has(box)) {
-      yield* Effect.promise(() => env.MEDIA.delete(uploaded))
-
-      return yield* problem("Invalid", "The file is not an MP4 or QuickTime video.")
-    }
-
-    const key = (yield* Effect.promise(() => storedVideoHasLocation(uploaded, bytes)))
-      ? yield* Effect.promise(() => stripStoredVideo(uploaded, workspaceId, bytes, mime))
-      : uploaded
-
-    const row: AssetRow = { id: ulid(), workspace_id: workspaceId, kind: "video", r2_key: key, mime, bytes, width, height, duration_ms: durationMs, description: null }
-    yield* insert(row, null)
 
     return row
   })
