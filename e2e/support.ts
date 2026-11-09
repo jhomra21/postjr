@@ -141,6 +141,8 @@ export interface FakeBehavior {
   readonly retryInMs?: number
   /** Hold each publish and delete response this long. */
   readonly delayMs?: number
+  /** Hold each health check (GET /me) this long; the verdict is decided when it arrives. */
+  readonly healthDelayMs?: number
   /** Answer 202 with a container that finishes after this long. */
   readonly processMs?: number
   readonly processResult?: "finished" | "error"
