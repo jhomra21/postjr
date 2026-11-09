@@ -1,5 +1,7 @@
+import type { Message } from "../../../apps/worker/src/publisher/messages.ts"
+
 interface Env {
-  readonly PUBLISH_QUEUE: { send(body: unknown): Promise<void> }
+  readonly PUBLISH_QUEUE: Queue<Message>
   readonly MAIN: Fetcher
 }
 

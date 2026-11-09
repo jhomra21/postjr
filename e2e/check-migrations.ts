@@ -14,8 +14,8 @@ const db = new Database(":memory:")
 db.exec("PRAGMA foreign_keys = ON")
 
 /** Seeds rows into the tables that exist after each migration, so later ones run against real data. */
-const seed: Record<string, string> = {
-  "0002_core.sql": `
+const seed = new Map([
+  ["0002_core.sql", `
     INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('u1', 'Owner', 'o@example.com', 0, 0, 0);
     INSERT INTO workspace (id, name, created_at) VALUES ('w1', 'Personal', 0);
     INSERT INTO workspace_member (workspace_id, user_id, role) VALUES ('w1', 'u1', 'owner');
@@ -29,27 +29,29 @@ const seed: Record<string, string> = {
     INSERT INTO media_asset (id, workspace_id, r2_key, mime, bytes, width, height, sha256, created_at)
       VALUES ('m1', 'w1', 'originals/w1/abc', 'image/png', 10, 2, 2, 'abc', 0);
     INSERT INTO media_rendition (asset_id, profile, r2_key, mime, bytes, width, height)
-      VALUES ('m1', 'bsky', 'renditions/m1/bsky', 'image/jpeg', 5, 2, 2);`,
-  "0011_tiktok.sql": `
+      VALUES ('m1', 'bsky', 'renditions/m1/bsky', 'image/jpeg', 5, 2, 2);`],
+  ["0011_tiktok.sql", `
     INSERT INTO channel (id, workspace_id, network, external_id, handle, credentials_ct, status, created_at, updated_at)
-      VALUES ('c2', 'w1', 'tiktok', 'open-1', '@bob', x'01', 'active', 0, 0);`,
-}
+      VALUES ('c2', 'w1', 'tiktok', 'open-1', '@bob', x'01', 'active', 0, 0);`],
+])
 
 for (const file of files) {
   // D1 applies each migration file atomically.
   db.transaction(() => db.exec(readFileSync(`${dir}/${file}`, "utf8")))()
 
-  if (seed[file]) db.exec(seed[file])
+  const rows = seed.get(file)
+
+  if (rows) db.exec(rows)
   console.log(`applied ${file}`)
 }
 
 const violations = db.query("PRAGMA foreign_key_check").all()
-const attempts = db.query("SELECT count(*) AS n FROM publish_attempt").get() as { n: number }
-const publications = db.query("SELECT count(*) AS n FROM publication").get() as { n: number }
-const images = db.query("SELECT count(*) AS n FROM media_asset WHERE kind = 'image' AND sha256 = 'abc'").get() as { n: number }
-const channels = db.query("SELECT group_concat(network, ',') AS networks FROM (SELECT network FROM channel ORDER BY id)").get() as { networks: string }
+const attempts = db.query<{ n: number }, []>("SELECT count(*) AS n FROM publish_attempt").get()
+const publications = db.query<{ n: number }, []>("SELECT count(*) AS n FROM publication").get()
+const images = db.query<{ n: number }, []>("SELECT count(*) AS n FROM media_asset WHERE kind = 'image' AND sha256 = 'abc'").get()
+const channels = db.query<{ networks: string }, []>("SELECT group_concat(network, ',') AS networks FROM (SELECT network FROM channel ORDER BY id)").get()
 
-if (violations.length > 0 || attempts.n !== 1 || publications.n !== 1 || images.n !== 1 || channels.networks !== "fake,tiktok") {
+if (violations.length > 0 || attempts?.n !== 1 || publications?.n !== 1 || images?.n !== 1 || channels?.networks !== "fake,tiktok") {
   console.error("migration check failed", { violations, attempts, publications, images, channels })
   process.exit(1)
 }

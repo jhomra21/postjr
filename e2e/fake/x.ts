@@ -31,8 +31,9 @@
  */
 import { createHash, type Hash } from "node:crypto"
 import { hasLocation } from "@j-post/image/metadata"
+import { Schema } from "effect"
 import twitterText from "twitter-text"
-import { consent } from "./meta.ts"
+import { consent, type ReceiptEntry } from "./meta.ts"
 
 export interface XBehavior {
   readonly publish: "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
@@ -50,7 +51,7 @@ export interface XBehavior {
 
 interface Deps {
   readonly behaviorOf: (handle: string) => XBehavior
-  readonly receipt: (entry: Record<string, unknown>) => void
+  readonly receipt: (entry: ReceiptEntry) => void
   readonly hang: (req: Request) => Promise<Response>
   readonly port: number
 }
@@ -110,6 +111,12 @@ const sniff = (bytes: Uint8Array) =>
 
 const base64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url")
 
+/** What J-Post's X adapter sends, as far as the fake reads it. */
+const InitializeBody = Schema.Struct({ media_type: Schema.optional(Schema.String), total_bytes: Schema.optional(Schema.Finite), media_category: Schema.optional(Schema.String) })
+const MetadataBody = Schema.Struct({ id: Schema.optional(Schema.String), metadata: Schema.optional(Schema.Struct({ alt_text: Schema.optional(Schema.Struct({ text: Schema.optional(Schema.String) })) })) })
+const TweetBody = Schema.Record(Schema.String, Schema.Unknown)
+const TweetFields = Schema.Struct({ text: Schema.optional(Schema.String), media: Schema.optional(Schema.Struct({ media_ids: Schema.optional(Schema.Array(Schema.String)) })) })
+
 export const xFake = (deps: Deps) => {
   let posts: Array<XFakePost> = []
   const media = new Map<string, Media>()
@@ -132,7 +139,7 @@ export const xFake = (deps: Deps) => {
 
     return Response.json({
       token_type: "bearer", expires_in: expiresIn, access_token: `xat-${handle}-${n}`, scope: scopes,
-      ...(offline ? { refresh_token: `xrt-${handle}-${n}` } : {}),
+      refresh_token: offline ? `xrt-${handle}-${n}` : undefined,
     })
   }
 
@@ -211,7 +218,7 @@ export const xFake = (deps: Deps) => {
   }
 
   const initialize = async (req: Request, handle: string) => {
-    const body = (await req.json()) as { media_type?: string; total_bytes?: number; media_category?: string }
+    const body = Schema.decodeUnknownSync(InitializeBody)(await req.json())
 
     if (body.media_category !== "tweet_video" || !body.media_type?.startsWith("video/") || !body.total_bytes) return problem(400, "Invalid Request", "media_type, total_bytes and media_category are required.")
     const id = nextId()
@@ -250,7 +257,11 @@ export const xFake = (deps: Deps) => {
     const b = deps.behaviorOf(item.handle)
     const elapsed = Date.now() - item.finalizedAt!
 
-    if (elapsed >= b.processMs) return { state: b.processResult === "error" ? "failed" : "succeeded", progress_percent: 100, ...(b.processResult === "error" ? { error: { code: 1, name: "InvalidMedia", message: "Unsupported video." } } : {}) }
+    if (elapsed >= b.processMs) {
+      return b.processResult === "error"
+        ? { state: "failed", progress_percent: 100, error: { code: 1, name: "InvalidMedia", message: "Unsupported video." } }
+        : { state: "succeeded", progress_percent: 100 }
+    }
 
     return { state: elapsed < b.processMs / 2 ? "pending" : "in_progress", check_after_secs: 1, progress_percent: Math.floor((100 * elapsed) / b.processMs) }
   }
@@ -272,7 +283,7 @@ export const xFake = (deps: Deps) => {
     item.sha256 = hash.digest("hex")
     item.finalizedAt = Date.now()
     deps.receipt({ method: req.method, path: "/x/media/finalize", handle, mediaId: item.id, segments: ordered.length, bytes, status: 200 })
-    const answer = Response.json({ data: { id: item.id, media_key: `7_${item.id}`, size: bytes, expires_after_secs: 86400, ...(deps.behaviorOf(handle).processMs > 0 ? { processing_info: processingInfo(item) } : {}) } })
+    const answer = Response.json({ data: { id: item.id, media_key: `7_${item.id}`, size: bytes, expires_after_secs: 86400, processing_info: deps.behaviorOf(handle).processMs > 0 ? processingInfo(item) : undefined } })
 
     return deps.behaviorOf(handle).xUpload === "lose-finalize-answer" ? deps.hang(req) : answer
   }
@@ -285,11 +296,11 @@ export const xFake = (deps: Deps) => {
 
     if (item.finalizedAt === null) return problem(400, "Invalid Request", "The media is not finalized.")
 
-    return Response.json({ data: { id: item.id, media_key: `7_${item.id}`, ...(deps.behaviorOf(handle).processMs > 0 ? { processing_info: processingInfo(item) } : {}) } })
+    return Response.json({ data: { id: item.id, media_key: `7_${item.id}`, processing_info: deps.behaviorOf(handle).processMs > 0 ? processingInfo(item) : undefined } })
   }
 
   const metadata = async (req: Request, handle: string) => {
-    const body = (await req.json()) as { id?: string; metadata?: { alt_text?: { text?: string } } }
+    const body = Schema.decodeUnknownSync(MetadataBody)(await req.json())
     const item = media.get(body.id ?? "")
     const text = body.metadata?.alt_text?.text ?? ""
 
@@ -319,21 +330,27 @@ export const xFake = (deps: Deps) => {
 
   const createPost = async (req: Request, handle: string) => {
     const b = deps.behaviorOf(handle)
-    const body = (await req.json()) as Record<string, unknown> & { text?: string; media?: { media_ids?: ReadonlyArray<string> } }
+    const sent = Schema.decodeUnknownSync(TweetBody)(await req.json())
+    const body = Schema.decodeSync(TweetFields)(sent)
     const text = body.text ?? ""
-    const attached = (body.media?.media_ids ?? []).map((id) => media.get(id))
+    const mediaIds = body.media?.media_ids ?? []
 
-    const record = (status: number, extra: Record<string, unknown> = {}) =>
-      deps.receipt({ method: req.method, path: "/x/tweets", handle, mode: b.publish, status, body: { text, mediaIds: body.media?.media_ids ?? [] }, ...extra })
+    const record = (status: number, extra: ReceiptEntry = {}) =>
+      deps.receipt({ method: req.method, path: "/x/tweets", handle, mode: b.publish, status, body: { text, mediaIds }, ...extra })
 
     const refuse = (status: number, title: string, detail: string) => (record(status, { detail }), problem(status, title, detail))
 
     if (b.delayMs) await Bun.sleep(b.delayMs)
 
-    if (Object.keys(body).some((k) => k !== "text" && k !== "media")) return refuse(400, "Invalid Request", "Unknown fields.")
+    if (Object.keys(sent).some((k) => k !== "text" && k !== "media")) return refuse(400, "Invalid Request", "Unknown fields.")
 
-    if (attached.some((m) => !m || m.handle !== handle)) return refuse(400, "Invalid Request", "Your media IDs are invalid.")
-    const items = attached as Array<Media>
+    const items = mediaIds.flatMap((id) => {
+      const item = media.get(id)
+
+      return item && item.handle === handle ? [item] : []
+    })
+
+    if (items.length !== mediaIds.length) return refuse(400, "Invalid Request", "Your media IDs are invalid.")
     const videos = items.filter((m) => m.kind === "video")
 
     if (items.length > 4 || (videos.length > 0 && items.length > 1)) return refuse(400, "Invalid Request", "A post takes up to 4 photos or 1 video.")
@@ -397,12 +414,13 @@ export const xFake = (deps: Deps) => {
 
     const data = page.map((p) => ({
       id: p.id, text: p.xText, edit_history_tweet_ids: [p.id],
-      ...(p.media.length > 0 ? { attachments: { media_keys: p.media.map((m) => `${m.kind === "video" ? 7 : 3}_${m.id}`) } } : {}),
+      attachments: p.media.length > 0 ? { media_keys: p.media.map((m) => `${m.kind === "video" ? 7 : 3}_${m.id}`) } : undefined,
     }))
 
+    // As X answers: no `data` key for an empty page, ids only when there is a page, next_token only when there is more.
     return Response.json({
-      ...(data.length > 0 ? { data } : {}),
-      meta: { result_count: data.length, ...(page.length > 0 ? { newest_id: page[0]!.id, oldest_id: page.at(-1)!.id } : {}), ...(mine.length > max ? { next_token: "fake-next" } : {}) },
+      data: data.length > 0 ? data : undefined,
+      meta: { result_count: data.length, newest_id: page[0]?.id, oldest_id: page.at(-1)?.id, next_token: mine.length > max ? "fake-next" : undefined },
     })
   }
 

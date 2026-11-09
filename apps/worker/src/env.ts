@@ -50,5 +50,14 @@ export interface Env {
   readonly FAKE_CHANNEL_LEASE_MS?: string
 }
 
+type Bindings = Env
+
+declare global {
+  namespace Cloudflare {
+    /** What this Worker is deployed with; workers-types merges the project's declaration into the type of `env`. */
+    interface Env extends Bindings {}
+  }
+}
+
 /** Worker bindings, available at module scope through `cloudflare:workers`. */
-export const env = bindings as unknown as Env
+export const env: Env = bindings

@@ -21,7 +21,7 @@ for (const f of databases.filter((f) => !f.parentPath.includes(`${join("local", 
 
   try {
     if (!db.query("SELECT name FROM sqlite_master WHERE name = 'media_asset'").get()) continue
-    const row = db.query("SELECT r2_key FROM media_asset WHERE id = ?").get(assetId) as { r2_key: string } | null
+    const row = db.query<{ r2_key: string }, [string]>("SELECT r2_key FROM media_asset WHERE id = ?").get(assetId)
 
     if (row) key = row.r2_key
   } finally { db.close() }
@@ -36,7 +36,7 @@ for (const f of databases.filter((f) => f.parentPath.includes(`${join("local", "
 
   try {
     if (!db.query("SELECT name FROM sqlite_master WHERE name = '_mf_objects'").get()) continue
-    const row = db.query("SELECT blob_id, size FROM _mf_objects WHERE key = ?").get(key) as { blob_id: string; size: number } | null
+    const row = db.query<{ blob_id: string; size: number }, [string]>("SELECT blob_id, size FROM _mf_objects WHERE key = ?").get(key)
 
     if (row) mappings.push(row)
   } finally { db.close() }

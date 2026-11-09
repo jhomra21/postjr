@@ -11,10 +11,12 @@
  * Needs wrangler 4.157.0 in e2e/.state-profile/tools and ports 4411, 8890, 9339.
  */
 import { Database } from "bun:sqlite"
+import { Schema } from "effect"
 import { execFileSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
+import { ApiKey, Channel, Media, Post } from "../../packages/domain/src/api.ts"
 import { derivePasswordKey } from "../../packages/domain/src/password.ts"
 import { killProcessTree } from "../process-tree.ts"
 
@@ -35,15 +37,24 @@ const FAKE = "http://127.0.0.1:4411"
 const ACCOUNT = { email: "profile@example.com", name: "Profile", password: "correct horse battery staple" }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-interface Plan {
-  readonly cookie: string
+/** A queue message prep() claimed for the publisher, as /__send takes it. */
+const Message = Schema.Struct({ kind: Schema.Literal("publish"), channelId: Schema.String, publicationId: Schema.String, claimToken: Schema.String })
+
+const Plan = Schema.Struct({
+  cookie: Schema.String,
   /** For the MCP scenarios (E-H), which call /mcp with an API key. */
-  readonly apiKey: string
-  readonly A: Array<unknown>
-  readonly C: Array<unknown>
-}
+  apiKey: Schema.String,
+  A: Schema.Array(Message),
+  C: Schema.Array(Message),
+})
+
+type Plan = typeof Plan.Type
 
 const planFile = join(state, "plan.json")
+const readPlan = () => Schema.decodeSync(Schema.fromJsonString(Plan))(readFileSync(planFile, "utf8"))
+
+/** Reads a JSON body through its schema. */
+const json = <S extends Schema.ConstraintDecoder<unknown>>(schema: S) => async (response: Response): Promise<S["Type"]> => Schema.decodeUnknownSync(schema)(await response.json())
 
 // ------------------------------------------------------------------ processes
 
@@ -125,7 +136,7 @@ const inspectorTarget = async () => {
     for (const port of ports) {
       // Most listening ports are sockets of the Workers themselves, not the inspector.
       const targets = await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(2000) })
-        .then((r) => r.json() as Promise<Array<{ id: string; webSocketDebuggerUrl: string }>>)
+        .then(json(Schema.Array(Schema.Struct({ id: Schema.String, webSocketDebuggerUrl: Schema.String }))))
         .catch(() => [])
 
       const main = targets.find((t) => t.id === "core:user:j-post-profile")
@@ -138,7 +149,7 @@ const inspectorTarget = async () => {
 // ------------------------------------------------------------------ DevTools protocol
 
 interface Cdp {
-  send(method: string, params?: object): Promise<any>
+  send(method: string, params?: Readonly<Record<string, number>>): Promise<any>
   close(): void
 }
 
@@ -185,7 +196,11 @@ const connect = async (url: string): Promise<Cdp> => {
 
 const api = async (path: string, init: RequestInit & { cookie?: string } = {}) => {
   const { cookie, ...rest } = init
-  const response = await fetch(`${ORIGIN}${path}`, { ...rest, headers: { origin: ORIGIN, ...(cookie ? { cookie } : {}), ...(rest.headers as object) } })
+  const headers = new Headers(rest.headers)
+  headers.set("origin", ORIGIN)
+
+  if (cookie) headers.set("cookie", cookie)
+  const response = await fetch(`${ORIGIN}${path}`, { ...rest, headers })
 
   if (!response.ok) throw new Error(`${path} ${response.status} ${await response.text()}`)
 
@@ -212,25 +227,25 @@ const prep = async (n: number) => {
     const password = await derivePasswordKey(ACCOUNT.password, ACCOUNT.email, ORIGIN)
     const signUp = await api("/api/auth/sign-up/email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...ACCOUNT, password }) })
     const cookie = signUp.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ")
-    const channel = (await (await api("/v1/channels/fake", { method: "POST", cookie, headers: { "content-type": "application/json" }, body: JSON.stringify({ handle: "profile" }) })).json()) as { id: string }
+    const channel = await api("/v1/channels/fake", { method: "POST", cookie, headers: { "content-type": "application/json" }, body: JSON.stringify({ handle: "profile" }) }).then(json(Channel))
     const png = readFileSync(join(here, "../fixtures/landscape.png"))
-    const media = (await (await api("/v1/media", { method: "POST", cookie, headers: { "content-type": "image/png" }, body: png })).json()) as { id: string }
+    const media = await api("/v1/media", { method: "POST", cookie, headers: { "content-type": "image/png" }, body: png }).then(json(Media))
 
     const messages = async (kind: "A" | "C") => {
-      const out: Array<unknown> = []
+      const out: Array<typeof Message.Type> = []
 
       for (let i = 0; i < n; i++) {
         const body = JSON.stringify({ body: `Profile post ${kind} ${i}`, media: kind === "C" ? [{ assetId: media.id, alt: "A landscape test image" }] : [] })
-        const post = (await (await api("/v1/posts", { method: "POST", cookie, headers: { "content-type": "application/json" }, body })).json()) as { id: string }
+        const post = await api("/v1/posts", { method: "POST", cookie, headers: { "content-type": "application/json" }, body }).then(json(Post))
         const dueAt = Date.now() + 2 * 60 * 60_000
-        const scheduled = (await (await api(`/v1/posts/${post.id}/schedule`, { method: "POST", cookie, headers: { "content-type": "application/json" }, body: JSON.stringify({ channelIds: [channel.id], dueAt }) })).json()) as { publications: Array<{ id: string }> }
+        const scheduled = await api(`/v1/posts/${post.id}/schedule`, { method: "POST", cookie, headers: { "content-type": "application/json" }, body: JSON.stringify({ channelIds: [channel.id], dueAt }) }).then(json(Post))
         out.push({ kind: "publish", channelId: channel.id, publicationId: scheduled.publications[0]!.id, claimToken: `profile-${kind}-${i}` })
       }
 
       return out
     }
 
-    const apiKey = ((await (await api("/v1/api-keys", { method: "POST", cookie, headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "profile" }) })).json()) as { key: string }).key
+    const { key: apiKey } = await api("/v1/api-keys", { method: "POST", cookie, headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "profile" }) }).then(json(Schema.Struct({ ...ApiKey.fields, key: Schema.String })))
     const plan: Plan = { cookie, apiKey, A: await messages("A"), C: await messages("C") }
     writeFileSync(planFile, JSON.stringify(plan))
   } finally {
@@ -241,9 +256,9 @@ const prep = async (n: number) => {
   // Claim what the cron would claim, so a queue message is the first thing the main Worker sees.
   const db = new Database(d1File())
   const claim = db.prepare("UPDATE publication SET state = 'claimed', claim_token = ?2, lease_until = ?3 WHERE id = ?1 AND state = 'scheduled'")
-  const plan = JSON.parse(readFileSync(planFile, "utf8")) as Plan
+  const plan = readPlan()
 
-  for (const m of [...plan.A, ...plan.C] as Array<{ publicationId: string; claimToken: string }>) claim.run(m.publicationId, m.claimToken, Date.now() + 6 * 60 * 60_000)
+  for (const m of [...plan.A, ...plan.C]) claim.run(m.publicationId, m.claimToken, Date.now() + 6 * 60 * 60_000)
   db.close()
   rmSync(snapshot, { recursive: true, force: true })
   cpSync(persist, snapshot, { recursive: true })
@@ -259,13 +274,15 @@ const mainBundle = () => {
   return files.sort((a, b) => statSync(b).size - statSync(a).size)[0]!
 }
 
-type Scenario = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H"
+const Scenario = Schema.Literals(["A", "B", "C", "D", "E", "F", "G", "H"])
+
+type Scenario = typeof Scenario.Type
 
 /** Scenarios that are requests, not queue messages: B lists posts, D creates one over REST, E creates one over MCP, F does too after an initialize, G lists the MCP tools, H lists publications over MCP. */
 const REQUESTS = new Set(["B", "D", "E", "F", "G", "H"])
 
 /** One MCP request, as an agent sends it (the stateless handler needs no initialize first). */
-const mcp = async (apiKey: string, method: string, params: Record<string, unknown>) => {
+const mcp = async (apiKey: string, method: string, params: Readonly<Record<string, string | Readonly<Record<string, string>>>>) => {
   const response = await api("/mcp", {
     method: "POST",
     headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
@@ -284,8 +301,8 @@ const run = async (label: string, scenario: Scenario, cold: number, warm: number
   // Every run starts from the prepared database, so claimed messages are never used up.
   rmSync(persist, { recursive: true, force: true })
   cpSync(snapshot, persist, { recursive: true })
-  const plan = JSON.parse(readFileSync(planFile, "utf8")) as Plan
-  const queue = REQUESTS.has(scenario) ? [] : (plan[scenario as "A" | "C"] as Array<{ publicationId: string }>)
+  const plan = readPlan()
+  const queue = scenario === "A" || scenario === "C" ? plan[scenario] : []
   const fake = await startFake()
   let used = 0
 
@@ -304,7 +321,7 @@ const run = async (label: string, scenario: Scenario, cold: number, warm: number
         if (scenario === "F") await mcp(plan.apiKey, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "profile", version: "1" } })
 
         for (let k = 0; k <= warm; k++) {
-          const message = queue[used] as ({ publicationId: string } & object) | undefined
+          const message = queue[used]
 
           if (!REQUESTS.has(scenario) && !message) throw new Error("Out of prepared messages; run prep with a larger n")
 
@@ -357,7 +374,7 @@ const startup = async (n: number) => {
       const body = await until("harness", async () => {
         const response = await fetch(ORIGIN)
 
-        return response.ok && ((await response.json()) as { evaluationMs: number })
+        return response.ok && (await json(Schema.Struct({ evaluationMs: Schema.Finite }))(response))
       })
 
       times.push(body.evaluationMs)
@@ -482,7 +499,7 @@ const report = (label: string) => {
 const [command, ...args] = process.argv.slice(2)
 
 if (command === "prep") await prep(Number(args[0] ?? 24))
-else if (command === "run") await run(args[0]!, args[1] as Scenario, Number(args[2] ?? 5), Number(args[3] ?? 3))
+else if (command === "run") await run(args[0]!, Schema.decodeUnknownSync(Scenario)(args[1]), Number(args[2] ?? 5), Number(args[3] ?? 3))
 else if (command === "startup") await startup(Number(args[0] ?? 5))
 else if (command === "report") report(args[0]!)
 else console.log("Usage: profile.ts prep [n] | run <label> <A-H> [cold] [warm] | startup [n] | report <label>")

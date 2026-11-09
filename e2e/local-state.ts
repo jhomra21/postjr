@@ -43,14 +43,14 @@ const [command, a, b] = Bun.argv.slice(2)
 
 if (command === "footprint" && a && b) {
   const d1 = open("d1", "workspace")
-  const count = (sql: string, ...params: Array<string>) => (d1.query(sql).get(...params) as { n: number }).n
+  const count = (sql: string, ...params: Array<string>) => d1.query<{ n: number }, Array<string>>(sql).get(...params)?.n ?? 0
   const inPosts = "SELECT id FROM post WHERE workspace_id = ?1"
   const inPublications = "SELECT id FROM publication WHERE workspace_id = ?1"
   const r2 = openIfPresent("r2", "_mf_objects")
   let fileCount = 0
 
   if (r2) {
-    fileCount = (r2.query("SELECT count(*) n FROM _mf_objects WHERE key LIKE ?1").get(`originals/${b}/%`) as { n: number }).n
+    fileCount = r2.query<{ n: number }, [string]>("SELECT count(*) n FROM _mf_objects WHERE key LIKE ?1").get(`originals/${b}/%`)?.n ?? 0
     r2.close()
   }
 

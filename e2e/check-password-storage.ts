@@ -21,8 +21,8 @@ for (const file of files) {
   try {
     if (!db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'account'").get()) continue
 
-    const row = db.query(`SELECT account.password FROM account JOIN user ON user.id = account.userId
-      WHERE user.email = ? AND account.providerId = 'credential'`).get(email) as { password: string } | null
+    const row = db.query<{ password: string }, [string]>(`SELECT account.password FROM account JOIN user ON user.id = account.userId
+      WHERE user.email = ? AND account.providerId = 'credential'`).get(email)
 
     if (!row) continue
 

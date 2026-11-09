@@ -17,7 +17,7 @@
  * - `canDelete: false` answers deletes with code 10, as when the
  *   instagram_manage_contents permission was not granted.
  */
-import { consent, type Fetched, graphError, mediaFetcher, type MetaPost, tokenStore } from "./meta.ts"
+import { consent, type Fetched, graphError, mediaFetcher, type MetaPost, type ReceiptEntry, tokenStore } from "./meta.ts"
 
 export interface InstagramBehavior {
   readonly publish: "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
@@ -45,7 +45,7 @@ interface Container {
 
 interface Deps {
   readonly behaviorOf: (handle: string) => InstagramBehavior
-  readonly receipt: (entry: Record<string, unknown>) => void
+  readonly receipt: (entry: ReceiptEntry) => void
   readonly hang: (req: Request) => Promise<Response>
   readonly port: number
 }
@@ -152,7 +152,7 @@ export const instagramFake = (deps: Deps) => {
     const media = [...c.media, ...c.children.flatMap((child) => containers.get(child)?.media ?? [])]
     posts.push({
       id, url: permalinkOf(id), key: null, handle: owner, text: c.caption, media, createdAt: Date.now(),
-      images: media.filter((m) => m.kind === "image").map((m) => ({ alt: m.alt, mime: m.mime, width: 0, height: 0, bytes: m.bytes })),
+      images: media.flatMap((m) => (m.kind === "image" ? [{ alt: m.alt, mime: m.mime, width: 0, height: 0, bytes: m.bytes }] : [])),
     })
 
     if (b.publish === "timeout-after") return deps.hang(req)
@@ -192,9 +192,10 @@ export const instagramFake = (deps: Deps) => {
         }
 
         const owner = tokens.who(sent)
-        deps.receipt({ method: req.method, path: url.pathname, grant: "fb_exchange_token", from: "long-lived", handle: typeof owner === "string" ? owner : null, status: typeof owner === "string" ? 200 : 400 })
+        const refused = owner instanceof Response
+        deps.receipt({ method: req.method, path: url.pathname, grant: "fb_exchange_token", from: "long-lived", handle: refused ? null : owner, status: refused ? 400 : 200 })
 
-        return typeof owner === "string" ? tokens.issue(owner) : owner
+        return refused ? owner : tokens.issue(owner)
       }
 
       const owner = pages.take(params.get("code"))?.handle
@@ -208,7 +209,7 @@ export const instagramFake = (deps: Deps) => {
 
     const owner = tokens.who(token)
 
-    if (typeof owner !== "string") return owner
+    if (owner instanceof Response) return owner
     const b = deps.behaviorOf(owner)
     const ig = igUserOf(owner)
 
@@ -261,7 +262,7 @@ export const instagramFake = (deps: Deps) => {
         const status = statusOf(c)
 
         // Meta's status text can quote the media link; J-Post must not store it.
-        return Response.json({ id: c.id, status_code: status, ...(status === "ERROR" ? { status: `Error: 2207026 The video format is not supported (fake). See ${permalinkOf("help")}` } : {}) })
+        return Response.json({ id: c.id, status_code: status, status: status === "ERROR" ? `Error: 2207026 The video format is not supported (fake). See ${permalinkOf("help")}` : undefined })
       }
 
       const post = posts.find((p) => p.id === object && p.handle === owner)

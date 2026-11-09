@@ -12,7 +12,7 @@
  * - threads_publish follows the handle's `publish` mode at the risky moment.
  * - Errors use Graph's envelope with HTTP 400, as Meta does.
  */
-import { consent, type Fetched, graphError, mediaFetcher, type MetaPost, tokenStore } from "./meta.ts"
+import { consent, type Fetched, graphError, mediaFetcher, type MetaPost, type ReceiptEntry, tokenStore } from "./meta.ts"
 
 export interface ThreadsBehavior {
   readonly publish: "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
@@ -37,7 +37,7 @@ interface ThreadsContainer {
 
 interface Deps {
   readonly behaviorOf: (handle: string) => ThreadsBehavior
-  readonly receipt: (entry: Record<string, unknown>) => void
+  readonly receipt: (entry: ReceiptEntry) => void
   readonly hang: (req: Request) => Promise<Response>
   readonly port: number
 }
@@ -104,15 +104,13 @@ export const threadsFake = (deps: Deps) => {
       deps.receipt({ method: req.method, path: url.pathname, status: 200 })
       const owner = tokens.who(token)
 
-      if (typeof owner !== "string") return owner
-
-      return tokens.issue(owner)
+      return owner instanceof Response ? owner : tokens.issue(owner)
     }
 
     const api = path.replace(/^\/v1\.0/, "")
     const owner = tokens.who(token)
 
-    if (typeof owner !== "string") return owner
+    if (owner instanceof Response) return owner
     const b = deps.behaviorOf(owner)
 
     if (req.method === "GET" && api === "/me") return Response.json({ id: `th-${owner}`, username: owner, name: `Fake ${owner}` })
@@ -164,7 +162,7 @@ export const threadsFake = (deps: Deps) => {
       const media = [...c.media, ...c.children.flatMap((child) => containers.get(child)?.media ?? [])]
       posts.push({
         id, url: permalinkOf(owner, id), key: null, handle: owner, text: c.text, media, createdAt: Date.now(),
-        images: media.filter((m) => m.kind === "image").map((m) => ({ alt: m.alt, mime: m.mime, width: 0, height: 0, bytes: m.bytes })),
+        images: media.flatMap((m) => (m.kind === "image" ? [{ alt: m.alt, mime: m.mime, width: 0, height: 0, bytes: m.bytes }] : [])),
       })
 
       if (b.publish === "timeout-after") return deps.hang(req)
@@ -194,7 +192,7 @@ export const threadsFake = (deps: Deps) => {
     if (object && req.method === "GET") {
       const c = containers.get(object)
 
-      if (c) return Response.json({ id: c.id, status: statusOf(c), ...(statusOf(c) === "ERROR" ? { error_message: "Media could not be processed (fake)." } : {}) })
+      if (c) return Response.json({ id: c.id, status: statusOf(c), error_message: statusOf(c) === "ERROR" ? "Media could not be processed (fake)." : undefined })
       const post = posts.find((p) => p.id === object && p.handle === owner)
 
       if (post) return Response.json({ id: post.id, permalink: post.url })

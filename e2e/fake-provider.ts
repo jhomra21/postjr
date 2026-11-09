@@ -35,10 +35,12 @@
  * `delayMs` like a publish. `publish` set to reject, rate-limit, unauthorized
  * or error makes deletes fail the same way.
  */
+import { Predicate, Schema } from "effect"
 import { createHash } from "node:crypto"
 import { appendFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
 import { instagramFake } from "./fake/instagram.ts"
+import type { ReceiptEntry } from "./fake/meta.ts"
 import { threadsFake } from "./fake/threads.ts"
 import { tiktokFake } from "./fake/tiktok.ts"
 import { xFake } from "./fake/x.ts"
@@ -82,30 +84,41 @@ interface Behavior {
   readonly credits: "ok" | "depleted"
 }
 
-interface FakePost {
+/** What POST /posts names of a video, plus (`received`) what POST /media measured of the bytes. */
+const SentVideo = Schema.Struct({
+  mediaId: Schema.String,
+  alt: Schema.String,
+  mime: Schema.String,
+  width: Schema.Finite,
+  height: Schema.Finite,
+  durationMs: Schema.Finite,
+  bytes: Schema.Finite,
+})
+
+type Received = { readonly bytes: number; readonly sha256: string; readonly contentLength: number | null }
+
+type FakeVideo = typeof SentVideo.Type & { readonly received: Received }
+
+const SentImage = Schema.Struct({ alt: Schema.String, mime: Schema.String, width: Schema.Finite, height: Schema.Finite, bytes: Schema.Finite })
+
+/** What J-Post's test-network adapter posts. */
+const SentPost = Schema.Struct({ text: Schema.String, images: Schema.Array(SentImage), video: Schema.optional(SentVideo) })
+
+type Content = { readonly text: string; readonly images: ReadonlyArray<typeof SentImage.Type>; readonly video?: FakeVideo }
+
+type FakePost = Content & {
   readonly id: string
   readonly url: string
   readonly key: string | null
   readonly handle: string
-  readonly text: string
-  readonly images: ReadonlyArray<{ alt: string; mime: string; width: number; height: number; bytes: number }>
-  readonly video?: FakeVideo
   readonly createdAt: number
 }
 
-/** What POST /posts names, plus what POST /media measured of the bytes. */
-interface FakeVideo {
-  readonly mediaId: string
-  readonly alt: string
-  readonly mime: string
-  readonly width: number
-  readonly height: number
-  readonly durationMs: number
-  readonly bytes: number
-  readonly received: { readonly bytes: number; readonly sha256: string; readonly contentLength: number | null }
-}
+/** Mail shaped like Resend's API, from J-Post's mail adapter. */
+const SentMail = Schema.Struct({ from: Schema.String, to: Schema.Union([Schema.String, Schema.Array(Schema.String)]), subject: Schema.String, text: Schema.String })
 
-type Content = Pick<FakePost, "text" | "images" | "video">
+/** What J-Post's alt text adapter asks to have described. */
+const DescribeInput = Schema.Struct({ image: Schema.String, language: Schema.String, width: Schema.Finite, height: Schema.Finite })
 
 interface Container {
   readonly id: string
@@ -140,7 +153,7 @@ let created = 0
 const containers = new Map<string, Container>()
 
 const behaviorOf = (handle: string) => perHandle.get(handle) ?? fallback
-const receipt = (entry: Record<string, unknown>) => appendFileSync(receiptsFile, `${JSON.stringify({ receivedAt: Date.now(), ...entry })}\n`)
+const receipt = (entry: ReceiptEntry) => appendFileSync(receiptsFile, `${JSON.stringify({ receivedAt: Date.now(), ...entry })}\n`)
 const tokenOf = (req: Request) => req.headers.get("authorization")?.replace(/^Bearer /, "") ?? ""
 
 /** Holds the connection open until the client gives up. */
@@ -173,6 +186,7 @@ const server = Bun.serve({
     if (route === "GET /health") return new Response("ok")
 
     if (route === "POST /__mode") {
+      // SAFETY: only this suite's fake() and fakeFor() (e2e/support.ts) call /__mode, and they send a FakeBehavior with an optional handle.
       const { handle, ...rest } = (await req.json()) as Partial<Behavior> & { handle?: string }
       const behavior = { ...DEFAULT, ...rest }
 
@@ -219,8 +233,8 @@ const server = Bun.serve({
 
     if (route === "POST /emails") {
       if (!tokenOf(req)) return Response.json({ message: "Missing API key" }, { status: 401 })
-      const input = (await req.json()) as { from: string; to: string | ReadonlyArray<string>; subject: string; text: string }
-      const mail = { id: `mail_${emails.length + 1}`, from: input.from, to: typeof input.to === "string" ? [input.to] : input.to, subject: input.subject, text: input.text, receivedAt: Date.now() }
+      const input = Schema.decodeUnknownSync(SentMail)(await req.json())
+      const mail = { id: `mail_${emails.length + 1}`, from: input.from, to: Predicate.isString(input.to) ? [input.to] : input.to, subject: input.subject, text: input.text, receivedAt: Date.now() }
       emails.push(mail)
       receipt({ method: req.method, path: url.pathname, to: mail.to, subject: mail.subject, status: 200 })
 
@@ -230,7 +244,7 @@ const server = Bun.serve({
     if (route === "GET /__emails") return Response.json({ emails: emails.filter((m) => m.to.includes(url.searchParams.get("to") ?? "")) })
 
     if (route === "POST /describe") {
-      const input = (await req.json()) as { image: string; language: string; width: number; height: number }
+      const input = Schema.decodeUnknownSync(DescribeInput)(await req.json())
       const bytes = Buffer.from(input.image.replace(/^data:image\/jpeg;base64,/, ""), "base64")
 
       if (fallback.describeDelayMs) await Bun.sleep(fallback.describeDelayMs)
@@ -293,7 +307,7 @@ const server = Bun.serve({
 
     if (deletion) {
       if (b.delayMs) await Bun.sleep(b.delayMs)
-      const failed = { reject: 400, "rate-limit": 429, unauthorized: 401, error: 503 }[b.publish as string]
+      const failed = { ok: undefined, "timeout-before": undefined, "timeout-after": undefined, reject: 400, "rate-limit": 429, unauthorized: 401, error: 503 }[b.publish]
       const index = posts.findIndex((p) => p.id === deletion[1] && p.handle === handle)
       const status = failed ?? (index === -1 ? 404 : 200)
       receipt({ method: req.method, path: url.pathname, handle, mode: b.publish, status })
@@ -334,11 +348,11 @@ const server = Bun.serve({
     }
 
     if (route === "POST /posts") {
-      const sent = (await req.json()) as Omit<Content, "video"> & { video?: Omit<FakeVideo, "received"> }
+      const sent = Schema.decodeUnknownSync(SentPost)(await req.json())
       const stored = sent.video && media.get(sent.video.mediaId)
 
       if (sent.video && stored?.handle !== handle) return Response.json({ error: "unknown_media", message: "No such video." }, { status: 400 })
-      const body: Content = { text: sent.text, images: sent.images.map(({ alt, mime, width, height, bytes }) => ({ alt, mime, width, height, bytes })), ...(sent.video && stored ? { video: { ...sent.video, received: stored.received } } : {}) }
+      const body: Content = { text: sent.text, images: sent.images, video: sent.video && stored ? { ...sent.video, received: stored.received } : undefined }
       const key = req.headers.get("idempotency-key")
       const record = (status: number) => receipt({ method: req.method, path: url.pathname, idempotencyKey: key, handle, mode: b.publish, status, body })
 

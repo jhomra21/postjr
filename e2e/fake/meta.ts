@@ -6,6 +6,11 @@
 import { createHash } from "node:crypto"
 import { hasLocation } from "@j-post/image/metadata"
 
+/** A receipt line's fields: JSON the suite reads back through its Receipt schema (e2e/support.ts). */
+export type ReceiptValue = string | number | boolean | null | undefined | ReadonlyArray<ReceiptValue> | { readonly [key: string]: ReceiptValue }
+
+export type ReceiptEntry = Readonly<Record<string, ReceiptValue>>
+
 export interface Fetched {
   readonly kind: "image" | "video"
   readonly status: number
@@ -30,7 +35,7 @@ export interface MetaPost {
 
 /** Graph's error envelope. Meta answers most failures with HTTP 400. */
 export const graphError = (code: number, message: string, status = 400, subcode?: number) =>
-  Response.json({ error: { message, type: code === 190 ? "OAuthException" : "GraphMethodException", code, ...(subcode ? { error_subcode: subcode } : {}), fbtrace_id: "fake" } }, { status })
+  Response.json({ error: { message, type: code === 190 ? "OAuthException" : "GraphMethodException", code, error_subcode: subcode, fbtrace_id: "fake" } }, { status })
 
 /**
  * Long-lived tokens, `tok-<handle>-<n>`. `tokenTtlS` (per handle) sets how
@@ -135,7 +140,7 @@ export const consent = (o: {
 }
 
 /** Fetches media from a public link as Meta does, and records what arrived (sha256, bytes, whether it carried GPS). */
-export const mediaFetcher = (receipt: (entry: Record<string, unknown>) => void, path: string) =>
+export const mediaFetcher = (receipt: (entry: ReceiptEntry) => void, path: string) =>
   async (kind: "image" | "video", url: string, alt: string): Promise<Fetched> => {
     const response = await fetch(url)
     const bytes = new Uint8Array(await response.arrayBuffer())

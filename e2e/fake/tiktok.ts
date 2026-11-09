@@ -28,8 +28,9 @@
  *   number, as TikTok's are. `readback: "down"` answers 500.
  * - There is no delete: TikTok's API has none.
  */
+import { Schema } from "effect"
 import { createHash, type Hash } from "node:crypto"
-import { consent } from "./meta.ts"
+import { consent, type ReceiptEntry } from "./meta.ts"
 
 export interface TikTokBehavior {
   readonly publish: "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
@@ -50,7 +51,7 @@ export interface TikTokBehavior {
 
 interface Deps {
   readonly behaviorOf: (handle: string) => TikTokBehavior
-  readonly receipt: (entry: Record<string, unknown>) => void
+  readonly receipt: (entry: ReceiptEntry) => void
   readonly hang: (req: Request) => Promise<Response>
   readonly port: number
 }
@@ -68,16 +69,29 @@ const MAX_FINAL_CHUNK = 128 * MB
 const PRIVATE_OPTIONS = ["FOLLOWER_OF_CREATOR", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"]
 const PUBLIC_OPTIONS = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"]
 
-interface PostInfo {
-  readonly title?: string
-  readonly privacy_level?: string
-  readonly disable_comment?: boolean
-  readonly disable_duet?: boolean
-  readonly disable_stitch?: boolean
-  readonly brand_organic_toggle?: boolean
-  readonly brand_content_toggle?: boolean
-  readonly is_aigc?: boolean
-}
+/** What J-Post's TikTok adapter sends to init, as far as the fake reads it. */
+const PostInfo = Schema.Struct({
+  title: Schema.optional(Schema.String),
+  privacy_level: Schema.optional(Schema.String),
+  disable_comment: Schema.optional(Schema.Boolean),
+  disable_duet: Schema.optional(Schema.Boolean),
+  disable_stitch: Schema.optional(Schema.Boolean),
+  brand_organic_toggle: Schema.optional(Schema.Boolean),
+  brand_content_toggle: Schema.optional(Schema.Boolean),
+  is_aigc: Schema.optional(Schema.Boolean),
+})
+
+type PostInfo = typeof PostInfo.Type
+
+const SourceInfo = Schema.Struct({
+  source: Schema.optional(Schema.String),
+  video_size: Schema.optional(Schema.Finite),
+  chunk_size: Schema.optional(Schema.Finite),
+  total_chunk_count: Schema.optional(Schema.Finite),
+})
+
+const InitBody = Schema.Struct({ post_info: Schema.optional(PostInfo), source_info: Schema.optional(SourceInfo) })
+const StatusBody = Schema.Struct({ publish_id: Schema.optional(Schema.String) })
 
 interface Task {
   readonly id: string
@@ -113,7 +127,7 @@ export interface TikTokPost {
 }
 
 const apiError = (code: string, message: string, status: number) => Response.json({ error: { code, message, log_id: "fake" } }, { status })
-const ok = (data: unknown) => Response.json({ data, error: { code: "ok", message: "", log_id: "fake" } })
+const ok = <A>(data: A) => Response.json({ data, error: { code: "ok", message: "", log_id: "fake" } })
 
 /** OAuth's flat error. TikTok documents no status for it. */
 const oauthError = (error: string, description: string) => Response.json({ error, error_description: description, log_id: "fake" })
@@ -212,7 +226,7 @@ export const tiktokFake = (deps: Deps) => {
   }
 
   /** TikTok's FILE_UPLOAD rules for the chunk plan, or what is wrong with it. */
-  const planProblem = (source: { source?: string; video_size?: number; chunk_size?: number; total_chunk_count?: number }) => {
+  const planProblem = (source: typeof SourceInfo.Type) => {
     const { video_size: size = 0, chunk_size: chunk = 0, total_chunk_count: total = 0 } = source
 
     if (source.source !== "FILE_UPLOAD") return "Only FILE_UPLOAD is set up."
@@ -233,7 +247,7 @@ export const tiktokFake = (deps: Deps) => {
   }
 
   const init = async (req: Request, handle: string, b: TikTokBehavior) => {
-    const body = (await req.json()) as { post_info?: PostInfo; source_info?: Parameters<typeof planProblem>[0] }
+    const body = Schema.decodeUnknownSync(InitBody)(await req.json())
     const info = body.post_info ?? {}
     const source = body.source_info ?? {}
 
@@ -338,7 +352,7 @@ export const tiktokFake = (deps: Deps) => {
 
   const status = async (req: Request, handle: string) => {
     const b = deps.behaviorOf(handle)
-    const { publish_id: id } = (await req.json()) as { publish_id?: string }
+    const { publish_id: id } = Schema.decodeUnknownSync(StatusBody)(await req.json())
     deps.receipt({ method: req.method, path: "/tiktok/status", handle, publishId: id, status: b.readback === "down" ? 500 : 200 })
 
     if (b.readback === "down") return apiError("internal_error", "Something went wrong.", 500)
