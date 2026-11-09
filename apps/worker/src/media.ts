@@ -7,6 +7,7 @@ import { ulid } from "ulid"
 import { sha256Hex } from "./crypto.ts"
 import { first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
+import { ORPHAN_ASSETS_SQL } from "./media-sweep.ts"
 import { publicMediaUrl } from "./public-media.ts"
 
 /**
@@ -349,24 +350,14 @@ export const SWEEP_LIMIT = 100
 /**
  * The weekly sweep: deletes media_asset rows older than ORPHAN_AGE_MS that no
  * post's media or canvas and no publication snapshot names, then their R2
- * objects. Posts name assets by id; snapshots name R2 keys. Both are matched
- * as substrings of the JSON columns: ids are ULIDs and keys end in a ULID or
- * a SHA-256, so a match is never a different asset, and a false match would
- * only keep a row for another week. The row goes first, so a failed R2 delete leaves an
+ * objects. Posts name assets by id; snapshots name R2 keys (see
+ * ORPHAN_ASSETS_SQL). The row goes first, so a failed R2 delete leaves an
  * unreachable file and never a row that points at a missing one.
  */
 export const sweepOrphanMedia = (now: number) =>
   Effect.gen(function* () {
     const { results } = yield* Effect.promise(() =>
-      stmt(
-        `DELETE FROM media_asset WHERE id IN (
-           SELECT a.id FROM media_asset a WHERE a.created_at < ?1
-           AND NOT EXISTS (SELECT 1 FROM post p WHERE p.workspace_id = a.workspace_id AND (instr(p.media_json, a.id) > 0 OR instr(p.canvas_json, a.id) > 0))
-           AND NOT EXISTS (SELECT 1 FROM publication pub WHERE pub.workspace_id = a.workspace_id AND instr(pub.snapshot_json, a.r2_key) > 0)
-           LIMIT ?2)
-         RETURNING r2_key`,
-        now - ORPHAN_AGE_MS, SWEEP_LIMIT,
-      ).all<{ r2_key: string }>(),
+      stmt(ORPHAN_ASSETS_SQL, now - ORPHAN_AGE_MS, SWEEP_LIMIT).all<{ r2_key: string }>(),
     )
 
     if (results.length > 0) yield* Effect.promise(() => env.MEDIA.delete(results.map((r) => r.r2_key)))
