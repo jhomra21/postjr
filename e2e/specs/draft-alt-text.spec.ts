@@ -17,8 +17,9 @@ import { CLIP_MP4, LOCATION_PNG, uploadImage, uploadVideo } from "../fixtures.ts
 const FACTS = { width: 640, height: 360, durationMs: 3000 }
 const DESCRIBED = "A fake description of the image."
 
-const modelCalls = async (request: APIRequestContext) =>
-  (await json(await request.get(`${FAKE()}/__descriptions`), Schema.Struct({ descriptions: Schema.Array(Schema.Unknown) }))).descriptions.length
+// The fake's list is shared by every worker, so only this asset's calls count.
+const modelCalls = async (request: APIRequestContext, assetId: string) =>
+  (await json(await request.get(`${FAKE()}/__descriptions`), Schema.Struct({ descriptions: Schema.Array(Schema.Struct({ assetId: Schema.String })) }))).descriptions.filter((d) => d.assetId === assetId).length
 
 // A new user has a workspace of its own, so the image has no stored description from another test.
 test("a draft with an image and no alt text saves and autosaves without the model", async ({ browser, baseURL }) => {
@@ -26,7 +27,7 @@ test("a draft with an image and no alt text saves and autosaves without the mode
 
   try {
     const image = await uploadImage(request, LOCATION_PNG, "image/png")
-    const before = await modelCalls(request)
+    const before = await modelCalls(request, image.id)
     const created = await request.post("/v1/posts", { data: { body: "Draft", media: [{ assetId: image.id, alt: "" }] } })
     expect(created.status(), await created.text()).toBe(200)
     const post = await json(created, Post)
@@ -35,7 +36,7 @@ test("a draft with an image and no alt text saves and autosaves without the mode
     const saved = await request.patch(`/v1/posts/${post.id}`, { data: { body: "Draft, edited", media: [{ assetId: image.id }], expectedRevision: post.revision } })
     expect(saved.status(), await saved.text()).toBe(200)
     expect((await json(saved, Post)).media).toEqual([{ assetId: image.id, alt: "" }])
-    expect(await modelCalls(request)).toBe(before)
+    expect(await modelCalls(request, image.id)).toBe(before)
   } finally {
     await context.close()
   }
@@ -83,12 +84,12 @@ test("scheduling still describes missing alt text, and still refuses when the mo
     expect(await fakePosts(request, handle)).toEqual([])
 
     await request.post(`${FAKE()}/__mode`, { data: { describe: "ok" } })
-    const before = await modelCalls(request)
+    const before = await modelCalls(request, image.id)
     const { publications, media } = await schedule(request, draft.id, [channel.id])
     expect(publications).toHaveLength(1)
     // The post shows the alt text it publishes with.
     expect(media).toEqual([{ assetId: image.id, alt: DESCRIBED }])
-    expect(await modelCalls(request)).toBe(before + 1)
+    expect(await modelCalls(request, image.id)).toBe(before + 1)
     await expect.poll(async () => (await fakePosts(request, handle))[0]?.images[0]?.alt).toBe(DESCRIBED)
   } finally {
     await request.post(`${FAKE()}/__mode`, { data: { describe: "ok" } })

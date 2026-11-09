@@ -82,9 +82,10 @@ test("blank image alt is generated from a small JPEG when scheduling and explici
   const post = await createPost(request, "Generated alt", [{ assetId: media.id, alt: " " }])
   await schedule(request, post.id, [channel.id])
   await expect.poll(async () => (await fakePosts(request, handle))[0]?.images[0]?.alt).toBe("A fake description of the image.")
-  const calls = (await (await request.get(`${FAKE()}/__descriptions`)).json()).descriptions
-  expect(calls.at(-1)).toMatchObject({ mime: "image/jpeg", width: 1024, height: 512, language: "en", status: 200 })
-  expect(calls.at(-1).imageBytes).toBeGreaterThan(0)
+  // The fake's list is shared by every worker, so pick this asset's own call by id.
+  const [call] = (await (await request.get(`${FAKE()}/__descriptions`)).json()).descriptions.filter((d: { assetId: string }) => d.assetId === media.id)
+  expect(call).toMatchObject({ mime: "image/jpeg", width: 1024, height: 512, language: "en", status: 200 })
+  expect(call.imageBytes).toBeGreaterThan(0)
 
   const explicit = await createPost(request, "Caller alt", [{ assetId: media.id, alt: "Caller-provided words" }])
   await expect((await request.get(`/v1/posts/${explicit.id}`)).json()).resolves.toMatchObject({
@@ -158,10 +159,14 @@ test("video composer sends a JPEG frame; API video without a frame returns 422",
   await page.getByLabel("Text", { exact: true }).fill("Video with an automatic description")
   await addAccounts(page, handle)
   await page.locator('input[type="file"]').setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: CLIP })
+  const described = page.waitForRequest((r) => r.method() === "POST" && /\/v1\/media\/[^/]+\/describe$/.test(r.url()), { timeout: 60_000 })
   await page.getByRole("button", { name: "Use video" }).click()
+  const assetId = new URL((await described).url()).pathname.split("/").at(-2)
   await expect(page.getByLabel("Alt text")).toHaveValue("A fake description of the image.", { timeout: 60_000 })
-  const receipt = (await (await request.get(`${FAKE()}/__descriptions`)).json()).descriptions.at(-1)
-  expect(receipt).toMatchObject({ mime: "image/jpeg", width: 640, height: 360, status: 200 })
+  // The fake's list is shared by every worker, so pick this video's own call by id.
+  const own = (await (await request.get(`${FAKE()}/__descriptions`)).json()).descriptions.filter((d: { assetId: string }) => d.assetId === assetId)
+  expect(own).toHaveLength(1)
+  expect(own[0]).toMatchObject({ mime: "image/jpeg", width: 640, height: 360, status: 200 })
   await page.getByRole("button", { name: "Publish" }).click()
   await expect.poll(async () => (await (await request.get(`${FAKE()}/__posts`)).json()).posts.find((p: { handle: string }) => p.handle === handle)?.video?.alt).toBe("A fake description of the image.")
 
