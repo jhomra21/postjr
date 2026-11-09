@@ -16,16 +16,11 @@
  * - double-clicking the background does not fit the content back into view
  * - the composer's own buttons leave the screen on a desktop viewport once it is docked
  */
-import { Media, Post } from "../../packages/domain/src/api.ts"
+import { Post } from "../../packages/domain/src/api.ts"
 import { addAccounts, connectFake, expect, json, test, unique, type APIRequestContext, type Locator, type Page } from "../support.ts"
-import { SQUARE_JPG } from "../fixtures.ts"
+import { SQUARE_JPG, uploadImage } from "../fixtures.ts"
 
-const upload = async (request: APIRequestContext) => {
-  const response = await request.post("/v1/media", { data: SQUARE_JPG, headers: { "content-type": "image/jpeg" } })
-  expect(response.ok(), await response.text()).toBe(true)
-
-  return json(response, Media)
-}
+const upload = (request: APIRequestContext) => uploadImage(request, SQUARE_JPG, "image/jpeg")
 
 const box = async (locator: Locator) => (await locator.boundingBox())!
 

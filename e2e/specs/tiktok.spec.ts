@@ -30,7 +30,7 @@ import { Channel, DeleteFromNetworksResult, DeletePostsResult, Health, Media, Po
 import type { TikTokSettings } from "../../packages/domain/src/networks.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { chooseNetwork, connectFake, createPost, fakeFor, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
-import { CLIP_MP4 as CLIP, SQUARE_JPG } from "../fixtures.ts"
+import { CLIP_MP4 as CLIP, SQUARE_JPG, uploadVideo as uploadVideoMedia } from "../fixtures.ts"
 
 const MESSAGE = "TikTok doesn't let apps delete posts. Delete it in TikTok, then mark it deleted here."
 
@@ -74,15 +74,8 @@ const connectTikTok = async (request: APIRequestContext, handle: string) => {
   return back.get("connected")!
 }
 
-const uploadVideo = async (request: APIRequestContext, data: Buffer = CLIP, size = { width: 640, height: 360 }, durationMs = 3000) => {
-  const response = await request.post("/v1/media", {
-    data, headers: { "content-type": "video/mp4", "x-media-width": String(size.width), "x-media-height": String(size.height), "x-media-duration-ms": String(durationMs) },
-  })
-
-  expect(response.ok(), await response.text()).toBe(true)
-
-  return (await json(response, Media)).id
-}
+const uploadVideo = async (request: APIRequestContext, data: Buffer = CLIP, size = { width: 640, height: 360 }, durationMs = 3000) =>
+  (await uploadVideoMedia(request, data, { ...size, durationMs })).id
 
 /** Creates a post for one TikTok channel and publishes it now; answers the publication id. */
 const publishNow = async (request: APIRequestContext, channelId: string, body: string, assetId: string, tiktok: TikTokSettings = PRIVATE) => {

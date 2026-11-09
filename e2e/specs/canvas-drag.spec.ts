@@ -15,16 +15,11 @@
  * - a thumbnail dragged onto the stage creates no item, lands elsewhere than under the pointer, or creates a second item for an asset already there
  * - the pointer lifting after a thumbnail drag also counts as a click that toggles its alt text
  */
-import { Media, Post } from "../../packages/domain/src/api.ts"
+import { Post } from "../../packages/domain/src/api.ts"
 import { addAccounts, connectFake, expect, json, test, unique, type APIRequestContext, type Locator, type Page } from "../support.ts"
-import { fixture, SQUARE_JPG } from "../fixtures.ts"
+import { fixture, SQUARE_JPG, uploadImage } from "../fixtures.ts"
 
-const upload = async (request: APIRequestContext, data: Buffer, mime: string) => {
-  const response = await request.post("/v1/media", { data, headers: { "content-type": mime } })
-  expect(response.ok(), await response.text()).toBe(true)
-
-  return (await json(response, Media)).id
-}
+const upload = async (request: APIRequestContext, data: Buffer, mime: string) => (await uploadImage(request, data, mime)).id
 
 const box = async (locator: Locator) => (await locator.boundingBox())!
 

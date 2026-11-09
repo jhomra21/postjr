@@ -10,10 +10,10 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { addAccounts, expect, test, FAKE } from "../support.ts"
 import { Schema } from "effect"
-import { Media, Post } from "../../packages/domain/src/api.ts"
+import { Post } from "../../packages/domain/src/api.ts"
 import { readImageCaption, hasLocation } from "../../packages/image/src/metadata.ts"
 import { connectFake, CreatedKey, createPost, fakePosts, json, jsonLine, schedule, unique } from "../support.ts"
-import { CLIP_MP4 as CLIP, LANDSCAPE_PNG as PNG, LOCATION_JPG as JPEG, LOCATION_PNG as WITHOUT_CAPTION } from "../fixtures.ts"
+import { CLIP_MP4 as CLIP, LANDSCAPE_PNG as PNG, LOCATION_JPG as JPEG, LOCATION_PNG as WITHOUT_CAPTION, uploadImage, uploadVideo } from "../fixtures.ts"
 
 const CAPTION = "A caption written by the photographer"
 
@@ -51,13 +51,6 @@ const withExifCaption = (source: Buffer) => {
   return Buffer.concat([source.subarray(0, 2), segment, source.subarray(2)])
 }
 
-const upload = async (request: Parameters<typeof connectFake>[0], bytes: Buffer, mime: string) => {
-  const response = await request.post("/v1/media", { data: bytes, headers: { "content-type": mime } })
-  expect(response.ok(), await response.text()).toBe(true)
-
-  return json(response, Media)
-}
-
 const attachDescriptions = async (request: Parameters<typeof connectFake>[0]) => {
   const response = await request.get(`${FAKE()}/__descriptions`)
   await test.info().attach("alt-text-descriptions.json", { body: JSON.stringify(await response.json(), null, 2), contentType: "application/json" })
@@ -69,7 +62,7 @@ test("EXIF and XMP captions survive upload while GPS is removed", async ({ reque
   for (const [index, source] of [withExifCaption(JPEG), withXmpCaption(JPEG)].entries()) {
     expect(readImageCaption(source, "image/jpeg")).toBe(CAPTION)
     const channel = await connectFake(request, handles[index]!)
-    const media = await upload(request, source, "image/jpeg")
+    const media = await uploadImage(request, source, "image/jpeg")
     const post = await createPost(request, "Captioned picture", [{ assetId: media.id, alt: "" }])
     expect(await (await request.get(`/v1/posts/${post.id}`)).json()).toMatchObject({
       media: [{ assetId: media.id, alt: CAPTION }],
@@ -85,7 +78,7 @@ test("EXIF and XMP captions survive upload while GPS is removed", async ({ reque
 test("blank image alt is generated from a small JPEG when scheduling and explicit alt is preserved", async ({ request }) => {
   const handle = unique("alt-generated")
   const channel = await connectFake(request, handle)
-  const media = await upload(request, PNG, "image/png")
+  const media = await uploadImage(request, PNG, "image/png")
   const post = await createPost(request, "Generated alt", [{ assetId: media.id, alt: " " }])
   await schedule(request, post.id, [channel.id])
   await expect.poll(async () => (await fakePosts(request, handle))[0]?.images[0]?.alt).toBe("A fake description of the image.")
@@ -105,7 +98,7 @@ test("a failed image model returns 422 with the existing media alt error when sc
   await request.post(`${FAKE()}/__mode`, { data: { describe: "error" } })
 
   try {
-    const media = await upload(request, WITHOUT_CAPTION, "image/png")
+    const media = await uploadImage(request, WITHOUT_CAPTION, "image/png")
     const response = await request.post("/v1/posts", { data: { body: "Failure", media: [{ assetId: media.id }], schedule: { channelIds: [channel.id] } } })
     expect(response.status()).toBe(422)
     expect(await response.json()).toMatchObject({ message: "Every image and video needs alt text.", problems: { media: ["Every image and video needs alt text."] } })
@@ -172,13 +165,7 @@ test("video composer sends a JPEG frame; API video without a frame returns 422",
   await page.getByRole("button", { name: "Publish" }).click()
   await expect.poll(async () => (await (await request.get(`${FAKE()}/__posts`)).json()).posts.find((p: { handle: string }) => p.handle === handle)?.video?.alt).toBe("A fake description of the image.")
 
-  const uploadedVideo = await request.post("/v1/media", {
-    data: CLIP,
-    headers: { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" },
-  })
-
-  expect(uploadedVideo.ok(), await uploadedVideo.text()).toBe(true)
-  const video = await json(uploadedVideo, Media)
+  const video = await uploadVideo(request, CLIP, { width: 640, height: 360, durationMs: 3000 })
   const draft = await request.post("/v1/posts", { data: { body: "Video without frame", media: [{ assetId: video.id }] } })
   expect(draft.status(), await draft.text()).toBe(200)
   const missing = await request.post("/v1/posts", { data: { body: "Video without frame", media: [{ assetId: video.id }], schedule: { channelIds: [(await connectFake(request, unique("video-api"))).id] } } })
@@ -188,7 +175,7 @@ test("video composer sends a JPEG frame; API video without a frame returns 422",
 
 test("MCP create_post describes image media without alt text when it schedules", async ({ request, baseURL }) => {
   const channel = await connectFake(request, unique("alt-mcp"))
-  const media = await upload(request, PNG, "image/png")
+  const media = await uploadImage(request, PNG, "image/png")
   const { key } = await json(await request.post("/v1/api-keys", { data: { name: "alt text MCP" } }), CreatedKey)
   const client = new Client({ name: "alt-text-e2e", version: "1" })
   await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${key}` } } }))

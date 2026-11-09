@@ -9,11 +9,9 @@
  * - the post is left inconsistent: a published copy lost from the post, or a stray scheduled copy
  * - the save that lost cannot be retried from the reloaded post (on 409 the web composer stops autosaving and asks for a reload)
  */
-import { Media, Post } from "../../packages/domain/src/api.ts"
+import { Post } from "../../packages/domain/src/api.ts"
 import { connectFake, expect, FAKE, fakePosts, freshUser, json, later, pause, schedule, test, tick, unique, untilState, type APIRequestContext } from "../support.ts"
-import { LOCATION_PNG, SQUARE_JPG } from "../fixtures.ts"
-
-const upload = async (request: APIRequestContext, data: Buffer, type: string) => json(await request.post("/v1/media", { data, headers: { "content-type": type } }), Media)
+import { LOCATION_PNG, SQUARE_JPG, uploadImage } from "../fixtures.ts"
 
 const slowModel = (request: APIRequestContext, describeDelayMs: number) => request.post(`${FAKE()}/__mode`, { data: { describeDelayMs } })
 
@@ -23,7 +21,7 @@ test("a save that waits for the model loses to a copy that published meanwhile",
   try {
     const handle = unique("save-publish")
     const channel = await connectFake(request, handle)
-    const [first, second] = [await upload(request, LOCATION_PNG, "image/png"), await upload(request, SQUARE_JPG, "image/jpeg")]
+    const [first, second] = [await uploadImage(request, LOCATION_PNG, "image/png"), await uploadImage(request, SQUARE_JPG, "image/jpeg")]
     const draft = await json(await request.post("/v1/posts", { data: { body: "Original text", media: [{ assetId: first.id, alt: "The first image" }] } }), Post)
     const scheduled = await schedule(request, draft.id, [channel.id], later())
     const copy = scheduled.publications[0]!

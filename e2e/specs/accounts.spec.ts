@@ -15,9 +15,9 @@
  * - on a phone the page runs past the screen edge
  */
 import { Schema } from "effect"
-import { Channel, Group, Media } from "../../packages/domain/src/api.ts"
+import { Channel, Group } from "../../packages/domain/src/api.ts"
 import { connectFake, ConsentUrl, createPost, expect, fakeFor, freshUser, json, later, publication, schedule, settled, test, unique, type APIRequestContext, type Page } from "../support.ts"
-import { CLIP_MP4 as CLIP } from "../fixtures.ts"
+import { CLIP_MP4 as CLIP, uploadVideo } from "../fixtures.ts"
 
 const connectTikTok = async (request: APIRequestContext, handle: string) => {
   const start = await request.post("/v1/channels/oauth/tiktok/connect")
@@ -32,9 +32,7 @@ const connectTikTok = async (request: APIRequestContext, handle: string) => {
 }
 
 const scheduleVideo = async (request: APIRequestContext, channelId: string, body: string) => {
-  const media = await request.post("/v1/media", { data: CLIP, headers: { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" } })
-  expect(media.ok(), await media.text()).toBe(true)
-  const assetId = (await json(media, Media)).id
+  const assetId = (await uploadVideo(request, CLIP, { width: 640, height: 360, durationMs: 3000 })).id
 
   const response = await request.post("/v1/posts", {
     data: { body, media: [{ assetId, alt: "A test pattern" }], variants: [{ channelId, body: null, tiktok: { privacy: "SELF_ONLY" } }], schedule: { channelIds: [channelId], dueAt: later() } },

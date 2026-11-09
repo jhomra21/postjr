@@ -14,20 +14,12 @@
 import { CLEANUP_CRON } from "@j-post/domain/publication"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
-import { Media, Post } from "../../packages/domain/src/api.ts"
+import { Post } from "../../packages/domain/src/api.ts"
 import { connectFake, expect, freshUser, json, schedule, stateDir, test, unique, untilState, type APIRequestContext } from "../support.ts"
-import { CLIP_MP4, LOCATION_PNG } from "../fixtures.ts"
+import { CLIP_MP4, LOCATION_PNG, uploadImage, uploadVideo } from "../fixtures.ts"
 
-const META = { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" }
+const FACTS = { width: 640, height: 360, durationMs: 3000 }
 const DAY = 24 * 60 * 60_000
-
-/** Videos are never deduplicated, so each upload is its own asset with its own R2 object. */
-const uploadVideo = async (request: APIRequestContext) => {
-  const response = await request.post("/v1/media", { data: CLIP_MP4, headers: META })
-  expect(response.ok(), await response.text()).toBe(true)
-
-  return json(response, Media)
-}
 
 const sweep = async (request: APIRequestContext, time: number) =>
   expect((await request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(CLEANUP_CRON)}&time=${time}`)).ok()).toBe(true)
@@ -39,10 +31,11 @@ const status = async (request: APIRequestContext, media: { id: string; url: stri
 
 test("the weekly sweep deletes week-old media nothing names and keeps the rest", async ({ request }) => {
   const channel = await connectFake(request, unique("sweep"))
-  const orphan = await uploadVideo(request)
-  const inMedia = await uploadVideo(request)
-  const onCanvas = await uploadVideo(request)
-  const inSnapshot = await uploadVideo(request)
+  // Videos are never deduplicated, so each upload is its own asset with its own R2 object.
+  const orphan = await uploadVideo(request, CLIP_MP4, FACTS)
+  const inMedia = await uploadVideo(request, CLIP_MP4, FACTS)
+  const onCanvas = await uploadVideo(request, CLIP_MP4, FACTS)
+  const inSnapshot = await uploadVideo(request, CLIP_MP4, FACTS)
 
   expect((await request.post("/v1/posts", { data: { body: "Attached", media: [{ assetId: inMedia.id, alt: "A clip" }] } })).ok()).toBe(true)
   expect((await request.post("/v1/posts", { data: { body: "Scratch", canvas: [{ assetId: onCanvas.id, x: 0, y: 0, w: 320, h: 180, z: 0 }] } })).ok()).toBe(true)
@@ -81,7 +74,7 @@ test("an image uploaded again after the sweep removed it is stored under a new k
   const { context, request: user } = await freshUser(browser, baseURL!)
 
   try {
-    const upload = async () => json(await user.post("/v1/media", { data: LOCATION_PNG, headers: { "content-type": "image/png" } }), Media)
+    const upload = () => uploadImage(user, LOCATION_PNG, "image/png")
     const first = await upload()
     const firstKey = keyOf(first.id)
     expect(firstKey).not.toBeNull()

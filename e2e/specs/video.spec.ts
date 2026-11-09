@@ -31,24 +31,15 @@ import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } from "mediabunny"
-import { Media } from "../../packages/domain/src/api.ts"
-import { connectFake, createPost, fakeFor, fakePostsOf, json, schedule, unique, untilState } from "../support.ts"
-import { CLIP_MP4 as CLIP, LANDSCAPE_PNG as PNG, LARGE_SQUARE_WEBM } from "../fixtures.ts"
+import { connectFake, createPost, fakeFor, fakePostsOf, schedule, unique, untilState } from "../support.ts"
+import { CLIP_MP4 as CLIP, LANDSCAPE_PNG as PNG, LARGE_SQUARE_WEBM, uploadImage, uploadRaw, uploadVideo } from "../fixtures.ts"
 
-const META = { "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" }
+const FACTS = { width: 640, height: 360, durationMs: 3000 }
 
 /** The window of a page once fakeVisibility() and recordStatus() have run on it. */
 type Instrumented = Window & { __setVisibility?: (next: "hidden" | "visible") => void; __status?: string[] }
 
-const uploadVideo = async (request: APIRequestContext, headers: Record<string, string> = META, data: Buffer = CLIP) =>
-  request.post("/v1/media", { data, headers: { "content-type": "video/mp4", ...headers } })
-
-const video = async (request: APIRequestContext, headers: Record<string, string> = META) => {
-  const response = await uploadVideo(request, headers)
-  expect(response.ok(), await response.text()).toBe(true)
-
-  return json(response, Media)
-}
+const video = (request: APIRequestContext, facts = FACTS) => uploadVideo(request, CLIP, facts)
 
 /** What the fake network received of a video (e2e/fake-provider.ts, FakeVideo). */
 const SentVideo = Schema.Struct({
@@ -91,18 +82,17 @@ test("a network that processes the video first creates the post once it is ready
 })
 
 test("files that are not usable video are refused", async ({ request }) => {
-  const { "x-media-duration-ms": _, ...noDuration } = META
-  expect((await uploadVideo(request, noDuration)).status()).toBe(422)
-  expect((await uploadVideo(request, { ...META, "x-media-width": "-5" })).status()).toBe(422)
-  expect((await uploadVideo(request, META, Buffer.from("x".repeat(64)))).status()).toBe(422)
-  const webm = await request.post("/v1/media", { data: CLIP, headers: { "content-type": "video/webm", ...META } })
+  expect((await uploadRaw(request, CLIP, { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360" })).status()).toBe(422)
+  expect((await uploadRaw(request, CLIP, { "content-type": "video/mp4", "x-media-width": "-5", "x-media-height": "360", "x-media-duration-ms": "3000" })).status()).toBe(422)
+  expect((await uploadRaw(request, Buffer.from("x".repeat(64)), { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" })).status()).toBe(422)
+  const webm = await uploadRaw(request, CLIP, { "content-type": "video/webm", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" })
   expect(webm.status()).toBe(422)
 })
 
 test("a video on its own and within the network's limits is the only video that schedules", async ({ request }) => {
   const channel = await connectFake(request, unique("video-rules"))
   const clip = await video(request)
-  const image = await json(await request.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } }), Media)
+  const image = await uploadImage(request, PNG, "image/png")
 
   const mixed = await createPost(request, "Clip and picture", [{ assetId: clip.id, alt: "Clip" }, { assetId: image.id, alt: "Picture" }])
   const refused = await request.post(`/v1/posts/${mixed.id}/schedule`, { data: { channelIds: [channel.id] } })
@@ -110,7 +100,7 @@ test("a video on its own and within the network's limits is the only video that 
   expect(JSON.stringify(await refused.json())).toContain("takes one video on its own")
 
   // The test network allows a minute; the declared duration is what the rules see.
-  const long = await video(request, { ...META, "x-media-duration-ms": "120000" })
+  const long = await video(request, { ...FACTS, durationMs: 120000 })
   const tooLong = await createPost(request, "Long clip", [{ assetId: long.id, alt: "Clip" }])
   const response = await request.post(`/v1/posts/${tooLong.id}/schedule`, { data: { channelIds: [channel.id] } })
   expect(response.status()).toBe(422)

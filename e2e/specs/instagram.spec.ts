@@ -25,10 +25,10 @@ import { addAccounts, expect, test, type APIRequestContext, receiptsFile } from 
 import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
-import { Channel, Health, Media } from "../../packages/domain/src/api.ts"
+import { Channel, Health } from "../../packages/domain/src/api.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { chooseNetwork, createPost, fakeFor, fakePosts, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
-import { CLIP_MP4 as CLIP, fixture } from "../fixtures.ts"
+import { CLIP_MP4 as CLIP, fixture, uploadImage, uploadVideo } from "../fixtures.ts"
 
 const startUrl = async (request: APIRequestContext) => {
   const start = await request.post("/v1/channels/oauth/instagram/connect")
@@ -56,22 +56,9 @@ const connectInstagram = async (request: APIRequestContext, handle: string) => {
   return back.get("connected")!
 }
 
-const upload = async (request: APIRequestContext, name: string, mime: string) => {
-  const response = await request.post("/v1/media", { data: fixture(name), headers: { "content-type": mime } })
-  expect(response.ok(), await response.text()).toBe(true)
+const upload = async (request: APIRequestContext, name: string, mime: string) => (await uploadImage(request, fixture(name), mime)).id
 
-  return (await json(response, Media)).id
-}
-
-const uploadClip = async (request: APIRequestContext, durationMs: number) => {
-  const response = await request.post("/v1/media", {
-    data: CLIP, headers: { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": String(durationMs) },
-  })
-
-  expect(response.ok(), await response.text()).toBe(true)
-
-  return (await json(response, Media)).id
-}
+const uploadClip = async (request: APIRequestContext, durationMs: number) => (await uploadVideo(request, CLIP, { width: 640, height: 360, durationMs })).id
 
 /** What the fake Instagram adds to a receipt (e2e/fake/instagram.ts). */
 const Sent = Schema.Struct({

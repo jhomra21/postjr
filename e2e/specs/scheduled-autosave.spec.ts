@@ -12,9 +12,7 @@
  */
 import { Channel, Media, Post, type UpdatePostInput } from "../../packages/domain/src/api.ts"
 import { connectFake, expect, fakeFor, json, later, test, unique, type APIRequestContext } from "../support.ts"
-import { CLIP_MP4, LOCATION_PNG } from "../fixtures.ts"
-
-const VIDEO = { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" }
+import { CLIP_MP4, LOCATION_PNG, uploadVideo } from "../fixtures.ts"
 
 const copies = (post: Post) => new Map(post.publications.filter((p) => p.state === "scheduled").map((p) => [p.handle, p]))
 
@@ -28,7 +26,7 @@ test("a save replans only the copies whose published content changed", async ({ 
   const [a, b] = [unique("auto-a"), unique("auto-b")]
   const [channelA, channelB] = await Promise.all([connectFake(request, a), connectFake(request, b)])
   const due = later(180)
-  const scratch = await json(await request.post("/v1/media", { data: CLIP_MP4, headers: VIDEO }), Media)
+  const scratch = await uploadVideo(request, CLIP_MP4, { width: 640, height: 360, durationMs: 3000 })
   const variants = [{ channelId: channelB.id, body: "B text" }]
   const first = await json(await request.post("/v1/posts", { data: { body: "Shared text", variants, schedule: { channelIds: [channelA.id, channelB.id], dueAt: due } } }), Post)
   const initial = copies(first)

@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs"
 import { Channel, Media, Post } from "../../packages/domain/src/api.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { chooseNetwork, ConsentUrl, createPost, fakeFor, fakePosts, fakePostsOf, json, publication, schedule, tick, unique, untilState } from "../support.ts"
-import { LANDSCAPE_PNG, LOCATION_GIF } from "../fixtures.ts"
+import { LANDSCAPE_PNG, LOCATION_GIF, uploadImage } from "../fixtures.ts"
 
 /** Connects a Threads account through the consent page's quick path and returns the channel id. */
 const connectThreads = async (request: APIRequestContext, handle: string) => {
@@ -36,12 +36,7 @@ const connectThreads = async (request: APIRequestContext, handle: string) => {
   return back.searchParams.get("connected")!
 }
 
-const upload = async (request: APIRequestContext) => {
-  const response = await request.post("/v1/media", { data: LANDSCAPE_PNG, headers: { "content-type": "image/png" } })
-  expect(response.ok(), await response.text()).toBe(true)
-
-  return (await json(response, Media)).id
-}
+const upload = async (request: APIRequestContext) => (await uploadImage(request, LANDSCAPE_PNG, "image/png")).id
 
 /** Every receipt the fake network wrote, one JSON line each. */
 const receiptLines = () => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean)

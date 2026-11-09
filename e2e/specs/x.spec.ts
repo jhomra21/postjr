@@ -22,10 +22,10 @@ import { readFileSync } from "node:fs"
 // twitter-text is CommonJS, so Node offers it only as a default export.
 import twitterText from "twitter-text"
 import { stripImageLocation } from "../../packages/image/src/metadata.ts"
-import { Channel, Health, Media } from "../../packages/domain/src/api.ts"
+import { Channel, Health } from "../../packages/domain/src/api.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { attachReceipts, chooseNetwork, createPost, fakeFor, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
-import { CLIP_MP4 as CLIP, fixture } from "../fixtures.ts"
+import { CLIP_MP4 as CLIP, fixture, uploadImage, uploadVideo } from "../fixtures.ts"
 
 const SCOPES = "tweet.read tweet.write users.read offline.access media.write"
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
@@ -62,11 +62,9 @@ const connectX = async (request: APIRequestContext, handle: string) => {
 }
 
 const uploadMedia = async (request: APIRequestContext, data: Buffer, mime: string) => {
-  const video: Record<string, string> = mime.startsWith("video/") ? { "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" } : {}
-  const response = await request.post("/v1/media", { data, headers: { "content-type": mime, ...video } })
-  expect(response.ok(), await response.text()).toBe(true)
+  const media = mime.startsWith("video/") ? await uploadVideo(request, data, { width: 640, height: 360, durationMs: 3000 }, mime) : await uploadImage(request, data, mime)
 
-  return (await json(response, Media)).id
+  return media.id
 }
 
 const publishNow = async (request: APIRequestContext, channelId: string, body: string, media: Array<{ assetId: string; alt: string }> = []) => {
