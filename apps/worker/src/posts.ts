@@ -350,13 +350,22 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     const targets = yield* loadTargets(workspaceId, unique)
     const due = Math.max(dueAt ?? now, now)
     const media = yield* checkMedia(workspaceId, post.media, [], true)
-    const { ids, statements } = yield* planPublications({ workspaceId, postId, revision: post.revision, content: post, media, targets, dueAt: due })
+    // Validation took time: a save may have committed another revision since the read. The copies are
+    // planned for the revision read, so they must be no-ops unless this batch's update still wins it.
+    const token = ulid()
+    const { ids, statements } = yield* planPublications({ workspaceId, postId, revision: post.revision, content: post, media, targets, dueAt: due, token })
     yield* armBefore(workspaceId, due)
-    yield* batch([
-      // Scheduling again means the owner no longer wants a pending "delete everywhere".
-      stmt("UPDATE post SET mutation_key = NULL, delete_requested_at = NULL WHERE id = ?1 AND workspace_id = ?2", postId, workspaceId),
+
+    const [won] = yield* batch([
+      // Scheduling again means the owner no longer wants a pending "delete everywhere". Alt text found on the way is kept with the post.
+      stmt(
+        "UPDATE post SET media_json = ?4, mutation_key = NULL, mutation_token = ?5, delete_requested_at = NULL WHERE id = ?1 AND workspace_id = ?2 AND revision = ?3",
+        postId, workspaceId, post.revision, JSON.stringify(media.resolved), token,
+      ),
       ...statements,
     ])
+
+    if (won === 0) return yield* conflict()
 
     if (due <= now) yield* claim(now, ids)
 

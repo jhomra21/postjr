@@ -93,8 +93,10 @@ test("scheduling still describes missing alt text, and still refuses when the mo
 
     await request.post(`${FAKE()}/__mode`, { data: { describe: "ok" } })
     const before = await modelCalls(request)
-    const { publications } = await schedule(request, draft.id, [channel.id])
+    const { publications, media } = await schedule(request, draft.id, [channel.id])
     expect(publications).toHaveLength(1)
+    // The post shows the alt text it publishes with.
+    expect(media).toEqual([{ assetId: image.id, alt: DESCRIBED }])
     expect(await modelCalls(request)).toBe(before + 1)
     await expect.poll(async () => (await fakePosts(request, handle))[0]?.images[0]?.alt).toBe(DESCRIBED)
   } finally {
