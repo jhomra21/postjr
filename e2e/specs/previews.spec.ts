@@ -16,24 +16,9 @@
  * (A phone shows them as folded cards; canvas-phone.spec.ts covers that.)
  */
 import { Media, Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, connectFake, ConsentUrl, expect, json, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { addAccounts, connectFake, expect, json, test, unique, type Page } from "../support.ts"
 import { SQUARE_JPG } from "../fixtures.ts"
-
-/** Connects an account on a network the fake provider serves through its consent page's quick path. */
-const connectVia = async (request: APIRequestContext, network: "x" | "tiktok" | "threads" | "instagram", handle: string) => {
-  const start = await request.post(`/v1/channels/oauth/${network}/connect`)
-  expect(start.ok(), await start.text()).toBe(true)
-  const consent = new URL((await json(start, ConsentUrl)).url)
-  consent.searchParams.set("__handle", handle)
-  const approved = await request.get(consent.toString(), { maxRedirects: 0 })
-  expect(approved.status()).toBe(302)
-  const callback = new URL(approved.headers().location!)
-  const done = await request.get(callback.pathname + callback.search, { maxRedirects: 0 })
-  const back = new URL(done.headers().location!, "http://x").searchParams
-  expect(back.get("error"), `${network} did not connect`).toBeNull()
-
-  return back.get("connected")!
-}
+import { connectVia } from "../oauth.ts"
 
 const previewFor = (page: Page, channelId: string) => page.getByTestId(`preview-${channelId}`)
 const previews = (page: Page) => page.getByRole("article", { name: /^Preview for / })
