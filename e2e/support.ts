@@ -1,4 +1,4 @@
-import { type APIRequestContext, expect, type Page, test as playwrightTest } from "@playwright/test"
+import { type APIRequestContext, type Browser, expect, type Locator, type Page, test as playwrightTest } from "@playwright/test"
 import { spawn, type ChildProcess } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { mkdir, rm } from "node:fs/promises"
@@ -9,13 +9,15 @@ export { expect } from "@playwright/test"
 export type { APIRequestContext, APIResponse, Browser, Locator, Page } from "@playwright/test"
 
 const parallelIndex = () => playwrightTest.info().parallelIndex
+/** Moves every port the suite listens on, so two checkouts can run it at once: `E2E_PORT_SHIFT=200 bun run e2e`. */
+const PORT_SHIFT = Number(process.env.E2E_PORT_SHIFT ?? 0)
 const workerPaths = (index: number) => ({
-  fake: `http://127.0.0.1:${4320 + index}`,
+  fake: `http://127.0.0.1:${4320 + PORT_SHIFT + index}`,
   receipts: `${import.meta.dirname}/results/receipts-${index}.jsonl`,
   owner: `results/owner-${index}.json`,
   state: `.state-${index}`,
-  port: 8800 + index,
-  providerPort: 4320 + index,
+  port: 8800 + PORT_SHIFT + index,
+  providerPort: 4320 + PORT_SHIFT + index,
 })
 export const FAKE = () => workerPaths(parallelIndex()).fake
 export const receiptsFile = () => workerPaths(parallelIndex()).receipts
@@ -66,7 +68,7 @@ export const test = playwrightTest.extend<{}, { workerStack: void; baseURL: stri
     }
   }, { scope: "worker", auto: true }],
   baseURL: async ({ workerStack: _workerStack }, use, workerInfo) => {
-    await use(`http://localhost:${8800 + workerInfo.parallelIndex}`)
+    await use(`http://localhost:${workerPaths(workerInfo.parallelIndex).port}`)
   },
   storageState: async ({ workerStack: _workerStack }, use, workerInfo) => {
     await use(workerPaths(workerInfo.parallelIndex).owner)
@@ -212,6 +214,20 @@ export const startsLogged = (stateDir: string) => {
 
 export const unique = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 8)}`
 
+/** A browser context signed in as a new user, whose workspace is empty: for what only a first visit shows. Close the context when done. */
+export const freshUser = async (browser: Browser, baseURL: string, viewport = { width: 1440, height: 900 }) => {
+  const context = await browser.newContext({
+    baseURL,
+    storageState: SIGNED_OUT,
+    viewport,
+    extraHTTPHeaders: { "cf-connecting-ip": `192.0.2.${100 + Math.floor(Math.random() * 150)}` },
+  })
+  const account = { email: `${unique("fresh")}@example.com`, password: OWNER.password, name: "Ferry" }
+  const response = await context.request.post("/api/auth/sign-up/email", { data: await passwordAccount(account, baseURL), headers: { origin: baseURL } })
+  expect(response.ok(), await response.text()).toBe(true)
+  return { context, request: context.request, page: await context.newPage() }
+}
+
 /** Adds accounts to the composer through its "Account or group" menu, then closes the menu. */
 export const addAccounts = async (page: Page, ...handles: Array<string>) => {
   await page.getByRole("button", { name: "Account or group" }).click()
@@ -229,6 +245,15 @@ export const scheduleAt = async (page: Page, at: string) => {
 
 /** Opens the sidebar's account menu, which holds Sign out. */
 export const openAccountMenu = (page: Page) => page.getByRole("button", { name: "Account menu" }).click()
+
+/** Resolves when a surface has finished sliding or fading in, so a screenshot shows it at rest. */
+export const settled = (surface: Locator) => surface.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+
+/** Opens the Add account sheet on a network's own step ("Bluesky", "X", "Test network"). */
+export const chooseNetwork = async (page: Page, label: string) => {
+  await page.getByRole("button", { name: "Add account" }).click()
+  await page.getByRole("button", { name: label, exact: true }).click()
+}
 
 /** A post id chosen by the client, as J-Post's create endpoints accept: 26 ULID characters. */
 export const clientId = () => `01${crypto.randomUUID().replaceAll("-", "").slice(0, 24).toUpperCase()}`
