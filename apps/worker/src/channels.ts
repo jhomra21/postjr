@@ -5,7 +5,7 @@ import { type Adapter, type Credentials, type Profile, type StoredCredentials, U
 import { Effect, Result } from "effect"
 import { ulid } from "ulid"
 import { decrypt, encrypt } from "./crypto.ts"
-import { all, first, run } from "./db.ts"
+import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { withChannelLease } from "./publisher/lease.ts"
 
@@ -273,4 +273,22 @@ export const tiktokCreator = (workspaceId: string, channelId: string) =>
     if (Result.isFailure(credentials)) return yield* new ConnectFailed({ message: credentials.failure.message })
 
     return yield* creatorInfo(credentials.success.credentials).pipe(Effect.mapError((e) => new ConnectFailed({ message: e.message })))
+  })
+
+export const disconnectChannel = (channelId: string) =>
+  Effect.gen(function* () {
+    const now = Date.now()
+    // Mastodon reuses one token per app and account, so revoking it could
+    // cut off another connection. Disconnect forgets the token instead.
+    yield* batch([
+      stmt("UPDATE channel SET status = 'disconnected', credentials_ct = x'', updated_at = ?2, credential_version = credential_version + 1 WHERE id = ?1", channelId, now),
+      stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE channel_id = ?1 AND state = 'scheduled'", channelId, now),
+      stmt("DELETE FROM channel_group_member WHERE channel_id = ?1", channelId),
+      // Parked work with nothing public yet stops too; a later reconnect must not publish it.
+      stmt(
+        `UPDATE publication SET state = 'failed', error_code = 'channel_disconnected', error_message = 'The channel was disconnected.',
+               next_check_at = NULL, updated_at = ?2 WHERE channel_id = ?1 AND state = 'processing' AND processing_phase = 'media'`,
+        channelId, now,
+      ),
+    ])
   })

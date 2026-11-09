@@ -3,7 +3,7 @@ import { base64url, decrypt, encrypt, randomToken } from "./crypto.ts"
 import { first, run } from "./db.ts"
 
 /** How long a connect redirect may take before its state expires. */
-export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000
 
 /** A fresh PKCE pair on each run (RFC 7636, S256): the verifier stays with the state, the challenge goes to the consent page. */
 export const pkce = Effect.promise(async () => {

@@ -12,24 +12,23 @@ import {
   TooLarge,
   Unauthorized,
 } from "@j-post/domain/api"
-import { accountHint, type Network, rulesFor } from "@j-post/domain/networks"
-import type { Profile } from "@j-post/providers/adapter"
+import { rulesFor } from "@j-post/domain/networks"
 import { connectBluesky } from "@j-post/providers/bluesky"
 import { fakeCredentials } from "@j-post/providers/fake"
-import { authorizeUrl, exchangeCode, fetchInstanceLimits, normalizeInstance, registerApp } from "@j-post/providers/mastodon"
-import { Effect, Layer, Predicate, Result, Schema } from "effect"
+import { normalizeInstance } from "@j-post/providers/mastodon"
+import { Effect, Layer, Predicate, Schema } from "effect"
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { ulid } from "ulid"
 import { API_KEY_PREFIX, credentialLive, resolveCaller } from "./caller.ts"
-import { checkWithFreshCredentials, credentialsOf, getChannel, listChannels, mastodonSecretScope, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
-import { decrypt, encrypt, randomToken, sha256Hex } from "./crypto.ts"
-import { all, batch, first, run, stmt } from "./db.ts"
+import { checkWithFreshCredentials, credentialsOf, disconnectChannel, getChannel, listChannels, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
+import { connectFailed, finishMastodonConnect, finishOAuthConnect, type Outcome, startMastodonAt, startOAuthFor, wrongAccount } from "./connect.ts"
+import { randomToken, sha256Hex } from "./crypto.ts"
+import { all, first, run } from "./db.ts"
 import { env } from "./env.ts"
 import { announce, armBefore } from "./events.ts"
 import { createGroup, deleteGroup, listGroups, updateGroup } from "./groups.ts"
 import { mailEnabled } from "./mail.ts"
-import { pkce, saveState, takeState } from "./oauth.ts"
 import { objectResponse } from "./stored-file.ts"
 import { describeAsset, MAX_IMAGE_BYTES, readFrame, readImageBody, storeImage, storeVideo, type AssetRow } from "./media.ts"
 import { deletePost, deletePosts } from "./post-deletion.ts"
@@ -143,87 +142,7 @@ const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>
 
 // ---------------------------------------------------------------- channels
 
-const mastodonRedirect = () => `${env.APP_URL}/v1/channels/mastodon/callback`
-
-/** The redirect URI the owner registers in each network's developer app. */
-const oauthRedirect = (network: string) => `${env.APP_URL}/v1/channels/oauth/${network}/callback`
-
-const connectFailed = (e: { readonly message: string }) => new ConnectFailed({ message: e.message })
-
-/**
- * Starts a Mastodon connect on `domain`. `channelId` names the channel a
- * reconnect is for. When the workspace already has another channel on the
- * server, the server is asked to sign in again so a second account can be
- * chosen there.
- */
-const startMastodonAt = (workspaceId: string, domain: string, channelId?: string) =>
-  Effect.gen(function* () {
-    const limits = yield* fetchInstanceLimits(domain).pipe(Effect.mapError(connectFailed))
-    const redirectUri = mastodonRedirect()
-    const app = yield* first<{ client_id: string; redirect_uri: string }>("SELECT client_id, redirect_uri FROM mastodon_instance WHERE domain = ?1", domain)
-    const now = Date.now()
-    let clientId = app?.client_id
-
-    if (!app || app.redirect_uri !== redirectUri) {
-      const registered = yield* registerApp(domain, redirectUri, env.APP_URL).pipe(Effect.mapError(connectFailed))
-      clientId = registered.clientId
-      yield* run(
-        `INSERT INTO mastodon_instance (domain, client_id, client_secret_ct, redirect_uri, config_json, config_fetched_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-         ON CONFLICT (domain) DO UPDATE SET client_id = ?2, client_secret_ct = ?3, redirect_uri = ?4, config_json = ?5, config_fetched_at = ?6`,
-        domain, registered.clientId, yield* encrypt(registered.clientSecret, mastodonSecretScope(domain)), redirectUri, JSON.stringify(limits), now,
-      )
-    } else {
-      yield* run("UPDATE mastodon_instance SET config_json = ?2, config_fetched_at = ?3 WHERE domain = ?1", domain, JSON.stringify(limits), now)
-    }
-
-    const others = yield* first<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM channel WHERE workspace_id = ?1 AND network = 'mastodon' AND instance_domain = ?2 AND status != 'disconnected' AND id != ?3",
-      workspaceId, domain, channelId ?? "",
-    )
-
-    const state = randomToken(24)
-    const { verifier, challenge } = yield* pkce
-    yield* saveState({ state, workspaceId, network: "mastodon", instanceDomain: domain, channelId: channelId || undefined, verifier })
-
-    return { url: authorizeUrl({ domain, clientId: clientId!, redirectUri, state, codeChallenge: challenge, promptLogin: others!.n > 0 }) }
-  })
-
-/** Starts a connect through a network's consent page; `channelId` names the channel a reconnect is for. */
-const startOAuthFor = (workspaceId: string, network: typeof OAuthNetwork.Type, channelId?: string) =>
-  Effect.gen(function* () {
-    const oauth = registry.get(network)?.oauth
-
-    if (!oauth) return yield* new ConnectFailed({ message: `This J-Post is not set up for ${rulesFor(network).label}.` })
-    const state = randomToken(24)
-    // Every connect gets a PKCE pair; networks without PKCE leave the challenge out of their consent URL.
-    const { verifier, challenge } = yield* pkce
-    yield* saveState({ state, workspaceId, network, channelId: channelId || undefined, verifier })
-
-    return { url: oauth.authorizeUrl({ state, redirectUri: oauthRedirect(network), codeChallenge: challenge }) }
-  })
-
-/**
- * A reconnect must sign in the channel's own account: the networks sign in
- * whoever the browser is signed in as. Returns what to tell the owner when it
- * did not, so nothing is added or overwritten; null when all is well.
- */
-const wrongAccount = (workspaceId: string, channelId: string | null | undefined, network: Network, profile: Profile) =>
-  Effect.gen(function* () {
-    if (!channelId) return null
-    const row = yield* getChannel(workspaceId, channelId)
-
-    if (!row || row.network !== network) return "The channel you were reconnecting is gone. Nothing changed."
-
-    if (row.external_id === profile.externalId) return null
-    const label = rulesFor(network).label
-
-    // Same name, different account id: TikTok, for one, gives each app its own id for an account.
-    if (profile.handle === row.handle) return `${label} answered for ${profile.handle} with a different account id, so this J-Post sees a new account. Nothing changed. Connect it as a new account and disconnect the old channel.`
-    const hint = accountHint(network)
-
-    return `You signed in to ${label} as ${profile.handle}, not ${row.handle}. Nothing changed.${hint ? ` ${hint}` : ""}`
-  })
+const toAccountsRedirect = (outcome: Outcome) => HttpServerResponse.redirect(`/accounts?${new URLSearchParams(outcome)}`)
 
 const isOAuthNetwork = Schema.is(OAuthNetwork)
 
@@ -276,37 +195,8 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
     .handle("finishMastodon", ({ query }) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
-        const back = (params: Record<string, string>) => HttpServerResponse.redirect(`/accounts?${new URLSearchParams(params)}`)
-        const saved = yield* takeState(workspaceId, "mastodon", query.state)
 
-        if (!saved?.instanceDomain) return back({ error: "The sign-in link expired. Try connecting again." })
-        const domain = saved.instanceDomain
-
-        if (query.error || !query.code) return back({ error: "Mastodon did not grant access." })
-
-        const app = (yield* first<{ client_id: string; client_secret_ct: ArrayBuffer; redirect_uri: string }>(
-          "SELECT client_id, client_secret_ct, redirect_uri FROM mastodon_instance WHERE domain = ?1",
-          domain,
-        ))!
-
-        const result = yield* Effect.result(
-          exchangeCode({
-            domain,
-            clientId: app.client_id,
-            clientSecret: yield* decrypt(app.client_secret_ct, mastodonSecretScope(domain)),
-            redirectUri: app.redirect_uri,
-            code: query.code,
-            verifier: saved.verifier,
-          }),
-        )
-
-        if (Result.isFailure(result)) return back({ error: `Mastodon refused the connection: ${result.failure.message}` })
-        const wrong = yield* wrongAccount(workspaceId, saved.channelId, "mastodon", result.success.profile)
-
-        if (wrong) return back({ error: wrong })
-        const row = yield* upsertChannel({ workspaceId, network: "mastodon", ...result.success, instanceDomain: domain })
-
-        return back({ [saved.channelId ? "reconnected" : "connected"]: row.id })
+        return yield* Effect.map(finishMastodonConnect(workspaceId, query), toAccountsRedirect)
       }),
     )
     .handle("startOAuth", ({ params }) => Effect.flatMap(CurrentWorkspace, ({ workspaceId }) => startOAuthFor(workspaceId, params.network)))
@@ -325,25 +215,8 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
     .handle("finishOAuth", ({ params, query }) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
-        const label = rulesFor(params.network).label
-        const back = (outcome: Record<string, string>) => HttpServerResponse.redirect(`/accounts?${new URLSearchParams(outcome)}`)
-        const saved = yield* takeState(workspaceId, params.network, query.state)
 
-        if (!saved) return back({ error: "The sign-in link expired. Try connecting again." })
-
-        if (query.error || !query.code) return back({ error: `${label} did not grant access.` })
-        const oauth = registry.get(params.network)?.oauth
-
-        if (!oauth) return back({ error: `This J-Post is not set up for ${label}.` })
-        const result = yield* Effect.result(oauth.exchange({ code: query.code, redirectUri: oauthRedirect(params.network), verifier: saved.verifier }))
-
-        if (Result.isFailure(result)) return back({ error: `${label} refused the connection: ${result.failure.message}` })
-        const wrong = yield* wrongAccount(workspaceId, saved.channelId, params.network, result.success.profile)
-
-        if (wrong) return back({ error: wrong })
-        const row = yield* upsertChannel({ workspaceId, network: params.network, ...result.success })
-
-        return back({ [saved.channelId ? "reconnected" : "connected"]: row.id })
+        return yield* Effect.map(finishOAuthConnect(workspaceId, params.network, query), toAccountsRedirect)
       }),
     )
     .handle("check", ({ params }) =>
@@ -364,20 +237,7 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
         yield* getChannel(workspaceId, params.id).pipe(Effect.flatMap(orNotFound("Channel")))
-        const now = Date.now()
-        // Mastodon reuses one token per app and account, so revoking it could
-        // cut off another connection. Disconnect forgets the token instead.
-        yield* batch([
-          stmt("UPDATE channel SET status = 'disconnected', credentials_ct = x'', updated_at = ?2, credential_version = credential_version + 1 WHERE id = ?1", params.id, now),
-          stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE channel_id = ?1 AND state = 'scheduled'", params.id, now),
-          stmt("DELETE FROM channel_group_member WHERE channel_id = ?1", params.id),
-          // Parked work with nothing public yet stops too; a later reconnect must not publish it.
-          stmt(
-            `UPDATE publication SET state = 'failed', error_code = 'channel_disconnected', error_message = 'The channel was disconnected.',
-               next_check_at = NULL, updated_at = ?2 WHERE channel_id = ?1 AND state = 'processing' AND processing_phase = 'media'`,
-            params.id, now,
-          ),
-        ])
+        yield* disconnectChannel(params.id)
       }),
     ),
 )
