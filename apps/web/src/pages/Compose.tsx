@@ -13,7 +13,8 @@ import { boundsOf } from "../canvas/camera.ts"
 import { CanvasMedia } from "../components/canvas/CanvasMedia.tsx"
 import { MediaStrip } from "../components/canvas/MediaStrip.tsx"
 import { Stage, type StageHandle } from "../components/canvas/Stage.tsx"
-import { DeleteEverywhere, DeletePost, isDraft } from "../components/DeletePost.tsx"
+import { ActionMenu } from "../components/ActionMenu.tsx"
+import { DeletePostDialog, isDraft } from "../components/DeletePost.tsx"
 import { DraftsRail, rememberDraft, useRailOpen } from "../components/DraftsRail.tsx"
 import { bodyClass, ChannelCopy, CopyTabs } from "../components/compose/CopyTabs.tsx"
 import { MediaRow } from "../components/compose/MediaRow.tsx"
@@ -444,6 +445,11 @@ const Composer = (props: {
 
   const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true
 
+  /** A post with copies on networks is deleted from them too; a draft only from J-Post. */
+  const everywhere = () => props.post !== undefined && !isDraft(props.post)
+  const markable = () => props.post?.publications.filter(isMarkable) ?? []
+  const [deleting, setDeleting] = createSignal(false)
+
   let dock!: HTMLDivElement
   createEffect(() => undefined, () => {
     const observer = new ResizeObserver(() => setDockHeight(dock.offsetHeight))
@@ -648,6 +654,10 @@ const Composer = (props: {
               <Show when={session.state() !== "idle"}>
                 <span class="text-xs text-muted-foreground" data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
               </Show>
+              {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
+              <Show when={session.revision() !== null}>
+                <ActionMenu label="Post actions" actions={[{ label: everywhere() ? "Delete everywhere" : "Delete post", destructive: true, onSelect: () => setDeleting(true) }]} />
+              </Show>
               <Button variant="ghost" type="button" disabled={busy()} onClick={() => void save(false)}>
                 Save draft
               </Button>
@@ -668,16 +678,13 @@ const Composer = (props: {
         <Show when={busy()}><p class="text-sm text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
         <p class="px-1 text-xs text-muted-foreground">Ctrl or Cmd + Enter {draft.when === "now" ? "publishes" : "schedules"} · drafts save as you write</p>
 
-        {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
-        <Show when={session.revision() !== null}>
+        {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
+        <Show when={markable().length > 0}>
           <div class="space-y-3 border-t border-rule pt-4">
-            {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
-            <For each={props.post?.publications.filter(isMarkable) ?? []} keyed={byId}>{(p) => <MarkDeleted publication={p()} />}</For>
-            <Show when={!props.post || isDraft(props.post)} fallback={<DeleteEverywhere postId={id} onDeleted={() => navigate("/agenda")} />}>
-              <DeletePost postId={id} onDeleted={() => navigate("/agenda")} />
-            </Show>
+            <For each={markable()} keyed={byId}>{(p) => <MarkDeleted publication={p()} />}</For>
           </div>
         </Show>
+        <DeletePostDialog postId={id} everywhere={everywhere()} open={deleting()} onOpenChange={setDeleting} onDeleted={() => navigate("/agenda")} />
       </div>
       </div>
     </div>

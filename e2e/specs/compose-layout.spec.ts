@@ -72,7 +72,9 @@ test("a new post and an edit share one composer with no page heading", async ({ 
   await expect(page.getByText(/Revision \d/)).toHaveCount(0)
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue(`Edit layout ${handle}`)
   await expect(page.getByRole("button", { name: "Account or group" })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Delete post" })).toBeVisible()
+  await page.getByRole("button", { name: "Post actions" }).click()
+  await expect(page.getByRole("menuitem", { name: "Delete post" })).toBeVisible()
+  await page.keyboard.press("Escape")
   await page.screenshot({ path: test.info().outputPath("compose-edit-desktop.png"), fullPage: true })
 })
 

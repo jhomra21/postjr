@@ -204,8 +204,9 @@ test("the web app selects several drafts or publications and acts on them togeth
   // "Delete everywhere" from the editor: off the network, then out of J-Post.
   const everywhere = await publishedTo(request, `Delete from the editor ${marker}`, [channel.id])
   await page.goto(`/posts/${everywhere.postId}`)
-  await page.getByRole("button", { name: "Delete everywhere" }).click()
-  await page.getByRole("button", { name: "Delete", exact: true }).click()
+  await page.getByRole("button", { name: "Post actions" }).click()
+  await page.getByRole("menuitem", { name: "Delete everywhere" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   await expect.poll(async () => (await request.get(`/v1/posts/${everywhere.postId}`)).status(), { timeout: 20_000 }).toBe(404)
   expect(await fakePosts(request, handle)).toHaveLength(0)

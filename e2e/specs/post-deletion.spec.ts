@@ -107,8 +107,9 @@ test("drafts are listed on the queue and can be deleted there or from the editor
   await page.screenshot({ path: test.info().outputPath("drafts.png"), fullPage: true })
 
   await page.goto(`/posts/${opened.id}`)
-  await page.getByRole("button", { name: "Delete post" }).click()
-  await page.getByRole("button", { name: "Delete", exact: true }).click()
+  await page.getByRole("button", { name: "Post actions" }).click()
+  await page.getByRole("menuitem", { name: "Delete post" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   expect((await request.get(`/v1/posts/${opened.id}`)).status()).toBe(404)
 })

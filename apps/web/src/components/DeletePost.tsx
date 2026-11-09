@@ -2,6 +2,7 @@ import type { Post } from "@j-post/domain/api"
 import { createMemo, createSignal, Show } from "solid-js"
 import { api, messageOf } from "../api.ts"
 import { Button } from "../ui/button.tsx"
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
 
 /** Nothing of the post is on a network or headed there: what DELETE /v1/posts/:id accepts. */
 export const isDraft = (post: Post) =>
@@ -99,20 +100,49 @@ export const DeletePost = (props: { postId: string; onDeleted?: () => void }) =>
 }
 
 /**
- * "Delete everywhere": removes the post's copies from every network, and the
- * post itself once they are gone. Refused while a copy is still publishing.
+ * The editor's delete, confirmed in a dialog. A draft leaves J-Post at once;
+ * a post with copies on networks ("everywhere") leaves them first, and is
+ * refused while a copy is still publishing.
  */
-export const DeleteEverywhere = (props: { postId: string; onDeleted: () => void }) => (
-  <BatchAction
-    label="Delete everywhere"
-    question="Delete this post from every network and from J-Post? This cannot be undone."
-    run={async () => {
-      const [result] = (await api.deletePosts([props.postId], true)).results
+export const DeletePostDialog = (props: { postId: string; everywhere: boolean; open: boolean; onOpenChange: (open: boolean) => void; onDeleted: () => void }) => {
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal<string | null>(null)
 
-      if (result?.status === "refused") return [result.message ?? "Refused."]
-      props.onDeleted()
+  const remove = async () => {
+    setBusy(true)
+    setError(null)
 
-      return []
-    }}
-  />
-)
+    try {
+      const refused = props.everywhere ? (await api.deletePosts([props.postId], true)).results.find((r) => r.status === "refused") : await api.deletePost(props.postId)
+
+      if (refused) setError(refused.message ?? "Refused.")
+      else props.onDeleted()
+    } catch (e) {
+      setError(messageOf(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog
+      open={props.open}
+      onOpenChange={(open) => {
+        setError(null)
+        props.onOpenChange(open)
+      }}
+    >
+      <DialogContent role="alertdialog" class="w-[min(400px,calc(100vw-2rem))]">
+        <DialogHeader>
+          <DialogTitle>{props.everywhere ? "Delete this post everywhere?" : "Delete this post?"}</DialogTitle>
+          <DialogDescription>{props.everywhere ? "It is deleted from every network, then from J-Post. This cannot be undone." : "This cannot be undone."}</DialogDescription>
+        </DialogHeader>
+        <Show when={error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+        <DialogFooter>
+          <DialogClose variant="secondary" disabled={busy()}>Keep</DialogClose>
+          <Button variant="destructive" type="button" disabled={busy()} onClick={remove}>Delete</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
