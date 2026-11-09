@@ -1,4 +1,4 @@
-import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, type MediaRef, NotFound, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@j-post/domain/api"
+import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, type MediaRef, NO_ALT_TEXT, NotFound, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@j-post/domain/api"
 import { type PostSettings, rulesFor, tiktokProblems, validateVariant } from "@j-post/domain/networks"
 import { InFlightStates } from "@j-post/domain/publication"
 import { Effect, Predicate, Result } from "effect"
@@ -7,8 +7,9 @@ import { channelsByIds, type ChannelRow, limitsOf } from "./channels.ts"
 import { sha256Hex } from "./crypto.ts"
 import { decodeCursor, pageOf } from "./cursor.ts"
 import { all, batch, first, stmt } from "./db.ts"
+import { describeAsset } from "./describe.ts"
 import { announce, armBefore } from "./events.ts"
-import { describeAsset, factsOf, findAssets, snapshotMedia } from "./media.ts"
+import { factsOf, findAssets, snapshotMedia } from "./media.ts"
 import { claim } from "./publisher/cron.ts"
 import { IN_FLIGHT_SQL, PUBLICATION_SELECT, toPublication, type PublicationRow, type Snapshot } from "./publications.ts"
 
@@ -138,7 +139,7 @@ const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas:
       const known = m.alt?.trim() || asset.description?.trim()
       const alt = known || (publishing ? yield* describeAsset(asset).pipe(Effect.orElseSucceed(() => "")) : "")
 
-      if (!alt && publishing) problem("media", "Every image and video needs alt text.")
+      if (!alt && publishing) problem("media", NO_ALT_TEXT)
       else resolved.push({ assetId: m.assetId, alt })
     }
 

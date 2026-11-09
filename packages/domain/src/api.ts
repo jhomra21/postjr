@@ -92,6 +92,8 @@ export const LIMITS = {
   nameChars: 200,
 } as const
 
+export const NO_ALT_TEXT = "Every image and video needs alt text."
+
 const Text = Schema.String.check(Schema.isMaxLength(LIMITS.textChars))
 const Name = Schema.NonEmptyString.check(Schema.isMaxLength(LIMITS.nameChars))
 const ChannelIds = Schema.Array(Schema.String).check(Schema.isMaxLength(LIMITS.channels))
