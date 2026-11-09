@@ -3,7 +3,7 @@ import type { Adapter } from "./adapter.ts"
 import { blueskyAdapter } from "./bluesky.ts"
 import { fakeAdapter } from "./fake.ts"
 import { instagramAdapter } from "./instagram.ts"
-import { mastodonAdapter } from "./mastodon.ts"
+import { mastodonAdapter, useFakeMastodon } from "./mastodon.ts"
 import { threadsAdapter } from "./threads.ts"
 import { tiktokAdapter } from "./tiktok.ts"
 import { xAdapter } from "./x.ts"
@@ -33,6 +33,8 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
   const fake = config.fakeProviderUrl
   /** Against the fake network, checks come fast and calls time out early. */
   const quick = fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000 } : undefined
+
+  useFakeMastodon(fake ? `${fake}/mastodon` : undefined)
 
   if (fake) all.push(fakeAdapter(fake, config.fakeTimeoutMs ?? 3000))
 

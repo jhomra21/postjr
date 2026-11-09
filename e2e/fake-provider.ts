@@ -40,6 +40,7 @@ import { createHash } from "node:crypto"
 import { appendFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
 import { instagramFake } from "./fake/instagram.ts"
+import { mastodonFake } from "./fake/mastodon.ts"
 import type { ReceiptEntry } from "./fake/meta.ts"
 import { threadsFake } from "./fake/threads.ts"
 import { tiktokFake } from "./fake/tiktok.ts"
@@ -192,6 +193,7 @@ const threads = threadsFake({ behaviorOf, receipt, hang, port })
 const instagram = instagramFake({ behaviorOf, receipt, hang, port })
 const tiktok = tiktokFake({ behaviorOf, receipt, hang, port })
 const x = xFake({ behaviorOf, receipt, hang, port })
+const mastodon = mastodonFake({ receipt, port })
 
 const server = Bun.serve({
   hostname: "127.0.0.1",
@@ -225,6 +227,7 @@ const server = Bun.serve({
       instagram.reset()
       tiktok.reset()
       x.reset()
+      mastodon.reset()
       descriptions.length = 0
       heldDescribes.forEach((_, id) => releaseHeld(id))
       heldDescribes.clear()
@@ -237,6 +240,12 @@ const server = Bun.serve({
 
     if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts()] })
 
+    if (route === "POST /__mastodon/down") {
+      mastodon.down(url.searchParams.get("domain") ?? "")
+
+      return Response.json({ ok: true })
+    }
+
     if (route === "GET /__tiktok/refresh-token") return Response.json({ refreshToken: tiktok.refreshTokenOf(url.searchParams.get("handle") ?? "") })
 
     if (route === "GET /__x/refresh-token") return Response.json({ refreshToken: x.refreshTokenOf(url.searchParams.get("handle") ?? "") })
@@ -248,6 +257,8 @@ const server = Bun.serve({
     if (url.pathname.startsWith("/tiktok/")) return tiktok.handle(req, url)
 
     if (url.pathname.startsWith("/x/")) return x.handle(req, url)
+
+    if (url.pathname.startsWith("/mastodon/")) return mastodon.handle(req, url)
 
     // A Bluesky server that answers 200 with a body that is no session: `null`, or one with no tokens.
     if (route === "POST /xrpc/com.atproto.server.createSession") {
