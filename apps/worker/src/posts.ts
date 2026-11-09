@@ -1,4 +1,4 @@
-import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@j-post/domain/api"
+import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@j-post/domain/api"
 import { type PostSettings, rulesFor, tiktokProblems, validateVariant } from "@j-post/domain/networks"
 import { withNotes } from "@j-post/domain/text"
 import { InFlightStates } from "@j-post/domain/publication"
@@ -170,13 +170,13 @@ const checkNotes = (content: PostContent) => {
   const problems: Record<string, Array<string>> = {}
   const problem = (field: string, message: string) => (problems[field] ??= []).push(message)
 
-  if (notes.length > 24) problem("notes", "A post can keep up to 24 notes.")
+  if (notes.length > MAX_NOTES) problem("notes", `A post can keep up to ${MAX_NOTES} notes.`)
 
   for (const note of notes) {
     if (ids.has(note.id)) problem("notes", `Duplicate note id ${note.id}.`)
     ids.add(note.id)
 
-    if (note.name.length > 200) problem("notes", `${note.name} has a name over 200 characters.`)
+    if (note.name.length > MAX_NOTE_NAME) problem("notes", `${note.name} has a name over ${MAX_NOTE_NAME} characters.`)
 
     if (note.text.length > MAX_NOTE_CHARS) problem("notes", `${note.name} is over ${MAX_NOTE_CHARS} characters.`)
   }

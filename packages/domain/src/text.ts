@@ -1,4 +1,4 @@
-﻿import { TLDS } from "./tlds.ts"
+import { TLDS } from "./tlds.ts"
 import type { Note } from "./api.ts"
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" })

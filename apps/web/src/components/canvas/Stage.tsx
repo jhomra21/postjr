@@ -11,6 +11,8 @@ const GRID = 24
 export interface StageHandle {
   /** The world point under a client position. */
   readonly worldAt: (clientX: number, clientY: number) => { x: number; y: number }
+  /** A world point no farther down than the visible canvas minus an item's height. */
+  readonly worldAtVisible: (clientX: number, clientY: number, itemHeight: number) => { x: number; y: number }
 }
 
 /**
@@ -64,10 +66,18 @@ export const Stage = (props: {
     return toWorld(camera(), clientX - r.left, clientY - r.top)
   }
 
+  const worldAtVisible = (clientX: number, clientY: number, itemHeight: number) => {
+    const r = viewport.getBoundingClientRect()
+    const safeHeight = Math.max(0, r.height - (props.covered?.() ?? 0))
+    const safeY = Math.min(clientY - r.top, Math.max(0, safeHeight - itemHeight * camera().z))
+
+    return toWorld(camera(), clientX - r.left, safeY)
+  }
+
   // Runs once the viewport is in the document and has a size.
   createEffect(() => undefined, () => {
     fitAll()
-    props.ref?.({ worldAt })
+    props.ref?.({ worldAt, worldAtVisible })
     onCleanup(attachCanvasGestures(viewport, { get: camera, set: setCamera, isBackground, onFit: fitAll }))
 
     // Pasted files land mid-stage unless something editable (the composer's text boxes) has the paste.
@@ -80,7 +90,7 @@ export const Stage = (props: {
 
       if (files.length === 0 || area.width === 0) return
       e.preventDefault()
-      props.onFiles(files, toWorld(camera(), area.width / 2, area.height / 2))
+      props.onFiles(files, toWorld(camera(), area.width / 2, Math.max(0, area.height - 220 * camera().z)))
     }
 
     document.addEventListener("paste", onPaste)
@@ -110,7 +120,13 @@ export const Stage = (props: {
         if (!hasFiles(e)) return
         e.preventDefault()
         setDragging(false)
-        props.onFiles([...e.dataTransfer!.files], worldAt(e.clientX, e.clientY))
+        const files = [...e.dataTransfer!.files]
+
+        const at = files.some((file) => ["text/plain", "text/markdown"].includes(file.type) || /\.(txt|md)$/i.test(file.name))
+          ? worldAtVisible(e.clientX, e.clientY, 220)
+          : worldAt(e.clientX, e.clientY)
+
+        props.onFiles(files, at)
       }}
     >
       <div ref={(el) => (world = el)} class="absolute top-0 left-0 origin-top-left" style={{ transform: `translate(${camera().x}px, ${camera().y}px) scale(${camera().z})` }} data-testid="world">

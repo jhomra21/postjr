@@ -21,7 +21,7 @@ test("markdown attachments persist and appear beneath the account copy", async (
   await expect(page.getByText("From notes.md")).toBeVisible()
   await expect(page.locator('[data-testid="preview-counter"]')).toBeVisible()
   await designShot(page, "notes", "composer-tile.png")
-  await designShot(page, "notes", "preview-appended-text.png")
+  await page.getByTestId(`preview-${channel.id}`).screenshot({ path: "docs/design/round-2/built/notes/preview-appended-text.png" })
   await page.getByRole("button", { name: "Save draft" }).click()
   await expect(page.getByText("Draft saved")).toBeVisible()
   const url = new URL(page.url())
@@ -55,7 +55,7 @@ test("two images dropped together both attach", async ({ page, request }) => {
   }, [[...LANDSCAPE_PNG], [...SQUARE_JPG]] as const)
 
   await page.locator('[data-drop="post"]').dispatchEvent("drop", { dataTransfer: transfer })
-  await expect(page.locator('[aria-label^="Describe "]')).toHaveCount(2)
+  await expect(page.locator('[aria-label^="Alt text for "]')).toHaveCount(2)
 })
 
 test("publication appends notes after both shared and overridden account text", async ({ request }) => {
@@ -110,6 +110,7 @@ test("text dropped on the canvas is editable and can be attached by dragging", a
   await expect(page.getByTestId("note-tile")).toBeVisible()
   await expect(card.getByText("✓")).toBeVisible()
   await expect(page.getByText("From canvas.txt")).toBeVisible()
+  await page.getByTestId("note-tile").hover()
   await page.getByTestId("note-tile").getByRole("button", { name: "Remove canvas.txt" }).click()
   await expect(page.getByTestId("note-tile")).toHaveCount(0)
   await expect(card.getByText("Add to post")).toBeVisible()

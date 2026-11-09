@@ -188,6 +188,8 @@ export const PublicationDetail = Schema.Struct({ ...Publication.fields, attempts
 /** A piece of media on the compose canvas, kept with the draft and not published. World pixels; z orders overlaps. */
 export const CanvasMediaItem = Schema.Struct({ assetId: Schema.String, x: Schema.Finite, y: Schema.Finite, w: Schema.Finite, h: Schema.Finite, z: Schema.Int })
 export const MAX_NOTE_CHARS = 10_000
+export const MAX_NOTES = 24
+export const MAX_NOTE_NAME = 200
 
 /** A text file or canvas note kept with the draft. Its text joins the post text only while `attachedNotes` names it. */
 export const Note = Schema.Struct({

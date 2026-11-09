@@ -1,4 +1,4 @@
-import { isCanvasMedia, type Channel, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, type Media, type Note, type Post } from "@j-post/domain/api"
+import { isCanvasMedia, type Channel, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type Media, type Note, type Post } from "@j-post/domain/api"
 import { IMAGE_MIME_TYPES, type Network } from "@j-post/domain/networks"
 import { xCostCents } from "@j-post/domain/text"
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
@@ -200,8 +200,8 @@ const Composer = (props: {
         continue
       }
 
-      if (draft.notes.length + notes.length >= 24) {
-        setError("A post can keep up to 24 notes.")
+      if (draft.notes.length + notes.length >= MAX_NOTES) {
+        setError(`A post can keep up to ${MAX_NOTES} notes.`)
         break
       }
 
@@ -212,7 +212,7 @@ const Composer = (props: {
         continue
       }
 
-      notes.push({ id: ulid(), name: file.name.slice(0, 200), text })
+      notes.push({ id: ulid(), name: file.name.slice(0, MAX_NOTE_NAME), text })
     }
 
     if (!notes.length) return
@@ -290,7 +290,6 @@ const Composer = (props: {
     })
     setFiles((f) => void (f[media.id] = media))
     setPicked(null)
-    setAltOpen(media.id)
 
     if (!initialAlt && canDescribe) await describe(media.id, prepared.frame ?? undefined)
   }
@@ -315,7 +314,6 @@ const Composer = (props: {
 
     const canDescribe = media.kind === "image"
     setDraft((d) => void d.media.push({ ...toDraft(media, ""), describing: canDescribe }))
-    setAltOpen(assetId)
 
     if (canDescribe) await describe(assetId, undefined)
   }
