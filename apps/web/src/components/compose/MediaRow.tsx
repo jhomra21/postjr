@@ -1,4 +1,5 @@
 import { createEffect, For, onCleanup, Show } from "solid-js"
+import type { Note } from "@j-post/domain/api"
 import { attachItemDrag } from "../../canvas/gestures.ts"
 import type { DraftMedia } from "../../compose/draft.ts"
 import { buttonVariants } from "../../ui/button.tsx"
@@ -50,6 +51,12 @@ const Thumbnail = (props: {
 /** The post's attachments as thumbnails, and the alt-text editor of the one that is open. */
 export const MediaRow = (props: {
   media: ReadonlyArray<DraftMedia>
+  notes?: ReadonlyArray<typeof Note.Type>
+  attachedNotes?: ReadonlyArray<string>
+  onNoteRemove?: (id: string) => void
+  onNoteMove?: (id: string, by: number) => void
+  onNoteDragAt?: (note: typeof Note.Type, e: PointerEvent | null) => void
+  onNoteDrop?: (note: typeof Note.Type, e: PointerEvent) => void
   /** The attachment whose alt text is open for editing. */
   altOpen: () => string | null
   /** Where the open attachment sits in `media`; -1 when none is open. */
@@ -75,6 +82,14 @@ export const MediaRow = (props: {
               onDrop={(e) => props.onDrop(item, e)}
             />
           )}
+        </For>
+      </ul>
+    </Show>
+    <Show when={(props.notes?.length ?? 0) > 0}>
+      <ul class="mx-2 flex flex-wrap items-center gap-2 px-2 pb-3 pt-1" aria-label="Notes in the post">
+        <For each={(props.attachedNotes ?? []).map((id) => props.notes?.find((note) => note.id === id)).filter((note) => note !== undefined)}>
+          {(note, index) => <NoteTile note={note} index={index()} onDragAt={(e) => props.onNoteDragAt?.(note, e)} onDrop={(e) => props.onNoteDrop?.(note, e)}
+            onRemove={() => props.onNoteRemove?.(note.id)} onEarlier={() => props.onNoteMove?.(note.id, -1)} onLater={() => props.onNoteMove?.(note.id, 1)} isFirst={index() === 0} isLast={index() === (props.attachedNotes?.length ?? 1) - 1} />}
         </For>
       </ul>
     </Show>
@@ -110,3 +125,21 @@ export const MediaRow = (props: {
     </Show>
   </>
 )
+
+const NoteTile = (props: { note: typeof Note.Type; index: number; isFirst: boolean; isLast: boolean; onDragAt: (e: PointerEvent | null) => void; onDrop: (e: PointerEvent) => void; onRemove: () => void; onEarlier: () => void; onLater: () => void }) => {
+  let el!: HTMLDivElement
+  createEffect(() => undefined, () => onCleanup(attachItemDrag(el, {
+    onStart: () => {},
+    onMove: (_x, _y, e) => props.onDragAt(e),
+    onEnd: (dragged, e) => { props.onDragAt(null);
+
+ if (dragged) props.onDrop(e) },
+  })))
+
+  return <li><div ref={(node) => (el = node)} class="relative flex size-16 touch-none flex-col items-center justify-center overflow-hidden rounded-field border border-border bg-background p-1" title={props.note.name} data-testid="note-tile">
+    <span class="text-xl" aria-hidden="true">▤</span><span class="text-[9px] font-bold">{/\.md$/i.test(props.note.name) ? "MD" : "TXT"}</span><span class="max-w-full truncate text-[9px]">{props.note.name}</span>
+    <button class="absolute right-0 top-0 size-5 rounded-full bg-card text-xs" type="button" aria-label={`Remove ${props.note.name}`} onClick={props.onRemove}>×</button>
+    <button class="absolute left-0 top-0 size-5 text-xs" type="button" aria-label={`Move ${props.note.name} earlier`} disabled={props.isFirst} onClick={props.onEarlier}>↑</button>
+    <button class="absolute bottom-0 right-0 size-5 text-xs" type="button" aria-label={`Move ${props.note.name} later`} disabled={props.isLast} onClick={props.onLater}>↓</button>
+  </div></li>
+}

@@ -11,8 +11,8 @@
  * - the CLI reports a failure on stdout or exits 0, so a script cannot tell
  * - `j-post login` keeps a key the server refused, or leaves its config readable by others, even one that was before
  * - JPOST_URL sends the saved key to another instance
- * - `j-post posts update` drops the post's media, canvas, variants or chosen channels, which the API replaces with what it is sent
- * - a surface drops or reshapes the canvas or the chosen channels a post is created with
+ * - `j-post posts update` drops the post's media, canvas, notes, attached notes, variants or chosen channels, which the API replaces with what it is sent
+ * - a surface drops or reshapes the canvas, notes, attached note order, or the chosen channels a post is created with
  * - a file goes up or comes down changed, or a failed download leaves a file behind
  * - schedule time parsing differs between surfaces (`at`)
  * - list filters differ between surfaces
@@ -34,6 +34,8 @@ type PostInput = {
   readonly id: string
   readonly body: string
   readonly canvas: Array<CanvasItem>
+  readonly notes: Array<{ id: string; name: string; text: string }>
+  readonly attachedNotes: Array<string>
   readonly channelIds: Array<string>
 }
 
@@ -164,11 +166,15 @@ const flow = async (request: APIRequestContext, surface: Surface, keyId: string,
   // Uploaded once here: the surfaces differ in how media goes up (MCP has no upload), not in what a post holds.
   const media = await json(await request.post("/v1/media", { data: JPG, headers: { "content-type": "image/jpeg" } }), Media)
   const canvas = [{ assetId: media.id, x: 12, y: 34, w: 200, h: 200, z: 0 }]
-  const post = await surface.createPost({ id, body: `Parity ${label}`, canvas, channelIds: [channel.id] })
-  const replay = await surface.createPost({ id, body: `Parity ${label}`, canvas, channelIds: [channel.id] })
+  const notes = [{ id: "parity-note", name: "parity.md", text: "A parity note." }]
+  const input = { id, body: `Parity ${label}`, canvas, notes, attachedNotes: [notes[0]!.id], channelIds: [channel.id] }
+  const post = await surface.createPost(input)
+  const replay = await surface.createPost(input)
   seen.push({
     created: post.revision, replayed: replay.id === post.id && replay.revision,
-    canvas: post.canvas.map((c: CanvasItem) => c.assetId === media.id && [c.x, c.y, c.w, c.h, c.z]),
+    canvas: post.canvas.map((c: CanvasItem) => "assetId" in c && c.assetId === media.id && [c.x, c.y, c.w, c.h, c.z]),
+    notes: post.notes.map((note: { name: string; text: string }) => [note.name, note.text]),
+    attachedNotes: post.attachedNotes.length,
     channels: post.channelIds.map((c: string) => c === channel.id),
   })
   // A time already past publishes now, on every surface the same way.
@@ -176,6 +182,7 @@ const flow = async (request: APIRequestContext, surface: Surface, keyId: string,
   const publicationId: string = scheduled.publications[0].id
   seen.push({ scheduled: scheduled.publications.map((p: { channelId: string }) => p.channelId === channel.id) })
   await untilState(request, publicationId, ["published"])
+  seen.push({ postedNote: (await fakePosts(request, handle))[0]?.text?.split("\n\n").at(-1) })
   const listed = await surface.listPublications({ state: "published,failed", channelId: channel.id })
   seen.push({ listed: listed.map((p: { id: string; state: string }) => [p.id === publicationId, p.state]) })
   const detail = await surface.getPublication(publicationId)
@@ -214,8 +221,9 @@ test("the same flow through REST, MCP and the CLI gives the same results", async
   expect(transcripts.mcp).toEqual(transcripts.rest)
   expect(transcripts.cli).toEqual(transcripts.rest)
   expect(transcripts.rest).toEqual([
-    { created: 1, replayed: 1, canvas: [[12, 34, 200, 200, 0]], channels: [true] },
+    { created: 1, replayed: 1, canvas: [[12, 34, 200, 200, 0]], notes: [["parity.md", "A parity note."]], attachedNotes: 1, channels: [true] },
     { scheduled: [true] },
+    { postedNote: "A parity note." },
     { listed: [[true, "published"]] },
     { detail: { state: "published", attempts: ["published"], live: true } },
     { channels: true },
@@ -330,7 +338,7 @@ test("j-post login keeps only a key the server accepts, in a file only its owner
   }
 })
 
-test("the CLI moves files unchanged, and posts update keeps the media, canvas, variants and chosen channels it does not change", async ({ request, baseURL }) => {
+test("the CLI moves files unchanged, and posts update keeps the media, canvas, notes, variants and chosen channels it does not change", async ({ request, baseURL }) => {
   const dir = test.info().outputDir
   mkdirSync(dir, { recursive: true })
   const key = await json(await request.post("/v1/api-keys", { data: { name: unique("cli files") } }), CreatedKey)
@@ -357,9 +365,10 @@ test("the CLI moves files unchanged, and posts update keeps the media, canvas, v
     const post = await ok("posts", "create", "First text", "--media", media.id)
     const variants = [{ channelId: channel.id, body: "Its own text" }]
     const canvas = [{ assetId: media.id, x: 1, y: 2, w: 30, h: 30, z: 0 }]
-    const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "First text", media: post.media, canvas, channelIds: [channel.id], variants, expectedRevision: post.revision } })
+    const notes = [{ id: "cli-note", name: "cli.md", text: "Kept by the CLI" }]
+    const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "First text", media: post.media, canvas, notes, attachedNotes: [notes[0]!.id], channelIds: [channel.id], variants, expectedRevision: post.revision } })
     expect(edited.ok(), await edited.text()).toBe(true)
-    expect(await ok("posts", "update", post.id, "Second text")).toMatchObject({ body: "Second text", media: [{ assetId: media.id }], canvas, channelIds: [channel.id], variants })
+    expect(await ok("posts", "update", post.id, "Second text")).toMatchObject({ body: "Second text", media: [{ assetId: media.id }], canvas, notes, attachedNotes: [notes[0]!.id], channelIds: [channel.id], variants })
   } finally {
     await request.delete(`/v1/api-keys/${key.id}`)
   }

@@ -1,9 +1,10 @@
-import type { CanvasItem } from "@j-post/domain/api"
+import { isCanvasMedia, type CanvasItem } from "@j-post/domain/api"
 import { For, Show } from "solid-js"
+import type { Note } from "@j-post/domain/api"
 import { Button } from "../../ui/button.tsx"
 import { Icon } from "../Icons.tsx"
 
-const ACCEPT = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
+const ACCEPT = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm,text/plain,text/markdown,.txt,.md"
 
 /**
  * The draft's canvas media on a phone, where the stage has no room: a
@@ -15,6 +16,9 @@ const ACCEPT = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quickt
 export const MediaStrip = (props: {
   readonly items: ReadonlyArray<CanvasItem>
   readonly files: Readonly<Record<string, { readonly kind: "image" | "video"; readonly url: string }>>
+  readonly notes?: ReadonlyArray<typeof Note.Type>
+  readonly attachedNotes?: ReadonlyArray<string>
+  readonly onToggleNote?: (noteId: string) => void
   readonly inPost: (assetId: string) => boolean
   readonly onToggle: (assetId: string) => void
   /** Takes the item at this index of the canvas off it. */
@@ -22,7 +26,7 @@ export const MediaStrip = (props: {
   readonly onFiles: (files: ReadonlyArray<File>) => void
 }) => {
   let input!: HTMLInputElement
-  const ordered = () => props.items.map((item, index) => ({ item, index })).toSorted((a, b) => a.item.x - b.item.x || a.item.y - b.item.y)
+  const ordered = () => props.items.flatMap((item, index) => isCanvasMedia(item) ? [{ item, index }] : []).toSorted((a, b) => a.item.x - b.item.x || a.item.y - b.item.y)
 
   return (
     <div class="flex items-center gap-2" data-testid="media-strip">
@@ -79,6 +83,23 @@ export const MediaStrip = (props: {
           }}
         </For>
       </ul>
+      <Show when={props.items.some((item) => "noteId" in item)}>
+        <ul class="flex min-w-0 gap-2 overflow-x-auto" aria-label="Canvas notes">
+          <For each={props.items.flatMap((item, index) => "noteId" in item ? [{ item, index }] : [])}>
+            {({ item, index }) => {
+              const note = () => props.notes?.find((candidate) => candidate.id === item.noteId)
+
+              return <li class="relative size-24 shrink-0">
+                <button type="button" class="flex size-full flex-col items-center justify-center rounded-field border border-border bg-card p-2" aria-label={`Note ${note()?.name ?? ""} on the canvas${props.attachedNotes?.includes(item.noteId) ? ", in the post" : ""}`} onClick={() => props.onToggleNote?.(item.noteId)}>
+                  <span aria-hidden="true">▤</span><span class="max-w-full truncate text-xs">{note()?.name}</span>
+                </button>
+                <Show when={props.attachedNotes?.includes(item.noteId)}><span class="absolute left-1 top-1 rounded-full bg-moss px-1 text-xs text-white">✓</span></Show>
+                <button class="absolute right-0 top-0 size-7" type="button" aria-label={`Remove note ${index + 1} from canvas`} onClick={() => props.onRemove(index)}>×</button>
+              </li>
+            }}
+          </For>
+        </ul>
+      </Show>
     </div>
   )
 }

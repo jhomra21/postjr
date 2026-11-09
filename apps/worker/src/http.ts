@@ -391,6 +391,8 @@ Schema.encodeExit(Schema.toCodecJson(Post))({
   body: "",
   media: [{ assetId: "startup", alt: "" }],
   canvas: [{ assetId: "startup", x: 0, y: 0, w: 1, h: 1, z: 0 }],
+  notes: [],
+  attachedNotes: [],
   channelIds: ["startup"],
   revision: 1,
   variants: [{ channelId: "startup", body: null, tiktok: { privacy: "SELF_ONLY", allowComment: false } }],

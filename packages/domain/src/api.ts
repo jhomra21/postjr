@@ -186,9 +186,22 @@ export type Publication = typeof Publication.Type
 export const PublicationDetail = Schema.Struct({ ...Publication.fields, attempts: Schema.Array(Attempt) })
 
 /** A piece of media on the compose canvas, kept with the draft and not published. World pixels; z orders overlaps. */
-export const CanvasItem = Schema.Struct({ assetId: Schema.String, x: Schema.Finite, y: Schema.Finite, w: Schema.Finite, h: Schema.Finite, z: Schema.Int })
+export const CanvasMediaItem = Schema.Struct({ assetId: Schema.String, x: Schema.Finite, y: Schema.Finite, w: Schema.Finite, h: Schema.Finite, z: Schema.Int })
+export const MAX_NOTE_CHARS = 10_000
+
+/** A text file or canvas note kept with the draft. Its text joins the post text only while `attachedNotes` names it. */
+export const Note = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  text: Schema.String,
+})
+
+export const CanvasNoteItem = Schema.Struct({ noteId: Schema.String, x: Schema.Finite, y: Schema.Finite, w: Schema.Finite, h: Schema.Finite, z: Schema.Int })
+export const CanvasItem = Schema.Union([CanvasMediaItem, CanvasNoteItem])
 
 export type CanvasItem = typeof CanvasItem.Type
+
+export const isCanvasMedia = (item: CanvasItem): item is typeof CanvasMediaItem.Type => "assetId" in item
 
 /** Items one canvas holds. The server refuses more (422); the web app says so. */
 export const MAX_CANVAS_ITEMS = 24
@@ -198,6 +211,8 @@ export const Post = Schema.Struct({
   body: Schema.String,
   media: Schema.Array(MediaRef),
   canvas: Schema.Array(CanvasItem),
+  notes: Schema.Array(Note),
+  attachedNotes: Schema.Array(Schema.String),
   /** The channels the draft is addressed to, in the order chosen; a schedule names its own. */
   channelIds: Schema.Array(Schema.String),
   revision: Schema.Finite,
@@ -246,6 +261,8 @@ export const PostInput = Schema.Struct({
   body: Text,
   media: Schema.optional(Schema.Array(MediaRef).check(Schema.isMaxLength(LIMITS.media))),
   canvas: Schema.optional(Schema.Array(CanvasItem)),
+  notes: Schema.optional(Schema.Array(Note)),
+  attachedNotes: Schema.optional(Schema.Array(Schema.String)),
   /** Channels of this workspace; one that needs reconnecting may be kept here but not scheduled. */
   channelIds: Schema.optional(ChannelIds),
   variants: Schema.optional(Schema.Array(Variant).check(Schema.isMaxLength(LIMITS.channels))),
@@ -586,7 +603,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.post("create", "/posts", { payload: CreatePostInput, success: Post, error: [Invalid, Conflict] }).annotateMerge(doc(
       "Create a post",
-      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} ${CHANNELS} Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.`,
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. ${CHANNELS} Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.`,
     )),
   )
   .add(
@@ -608,7 +625,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict] }).annotateMerge(doc(
       "Edit a post",
-      `Replaces its body, media, canvas, variants and channelIds. ${ALT} ${CANVAS} ${CHANNELS} With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409, and so does a schedule, cancel or other save that lands while this one validates: reload the post and save again.`,
+      `Replaces its body, media, canvas, notes, attachedNotes, variants and channelIds. Notes named by \`attachedNotes\` join each account's own text in tile order. ${ALT} ${CANVAS} ${CHANNELS} With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409, and so does a schedule, cancel or other save that lands while this one validates: reload the post and save again.`,
     )),
   )
   .add(

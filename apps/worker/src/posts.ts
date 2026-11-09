@@ -1,5 +1,6 @@
-import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, type MediaRef, NO_ALT_TEXT, NotFound, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@j-post/domain/api"
+import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@j-post/domain/api"
 import { type PostSettings, rulesFor, tiktokProblems, validateVariant } from "@j-post/domain/networks"
+import { withNotes } from "@j-post/domain/text"
 import { InFlightStates } from "@j-post/domain/publication"
 import { Effect, Predicate, Result } from "effect"
 import { ulid } from "ulid"
@@ -19,6 +20,8 @@ interface PostRow {
   readonly body: string
   readonly media_json: string
   readonly canvas_json: string
+  readonly notes_json: string
+  readonly attached_notes_json: string
   readonly channel_ids_json: string
   readonly revision: number
   readonly created_at: number
@@ -35,6 +38,8 @@ type PostContent = typeof PostInput.Type
 const storedJson = (r: PostRow) => ({
   media: JSON.parse(r.media_json) as Array<MediaRef>,
   canvas: JSON.parse(r.canvas_json) as Array<CanvasItem>,
+  notes: JSON.parse(r.notes_json) as Array<typeof Note.Type>,
+  attachedNotes: JSON.parse(r.attached_notes_json) as Array<string>,
   channelIds: JSON.parse(r.channel_ids_json) as Array<string>,
 })
 
@@ -117,7 +122,7 @@ export const listPosts = (workspaceId: string, q: { readonly limit?: number | un
  */
 const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas: ReadonlyArray<CanvasItem>, publishing: boolean) =>
   Effect.gen(function* () {
-    const assets = yield* findAssets(workspaceId, [...new Set([...media, ...canvas].map((m) => m.assetId))])
+    const assets = yield* findAssets(workspaceId, [...new Set([...media.map((m) => m.assetId), ...canvas.flatMap((item) => "assetId" in item ? [item.assetId] : [])])])
     const problems: Record<string, Array<string>> = {}
 
     const problem = (field: "media" | "canvas", message: string) => {
@@ -143,7 +148,7 @@ const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas:
       else resolved.push({ assetId: m.assetId, alt })
     }
 
-    for (const item of canvas) if (!assets.has(item.assetId)) problem("canvas", `Unknown media ${item.assetId}.`)
+    for (const item of canvas) if ("assetId" in item && !assets.has(item.assetId)) problem("canvas", `Unknown media ${item.assetId}.`)
     const messages = Object.values(problems).flat()
 
     if (messages.length > 0) return yield* new Invalid({ message: [...new Set(messages)].join(" "), problems })
@@ -156,6 +161,35 @@ const checkCanvasSize = (content: PostContent) => {
   const message = `The canvas holds ${MAX_CANVAS_ITEMS} items.`
 
   return (content.canvas?.length ?? 0) > MAX_CANVAS_ITEMS ? Effect.fail(new Invalid({ message, problems: { canvas: [message] } })) : Effect.void
+}
+
+const checkNotes = (content: PostContent) => {
+  const notes = content.notes ?? []
+  const attached = content.attachedNotes ?? []
+  const ids = new Set<string>()
+  const problems: Record<string, Array<string>> = {}
+  const problem = (field: string, message: string) => (problems[field] ??= []).push(message)
+
+  if (notes.length > 24) problem("notes", "A post can keep up to 24 notes.")
+
+  for (const note of notes) {
+    if (ids.has(note.id)) problem("notes", `Duplicate note id ${note.id}.`)
+    ids.add(note.id)
+
+    if (note.name.length > 200) problem("notes", `${note.name} has a name over 200 characters.`)
+
+    if (note.text.length > MAX_NOTE_CHARS) problem("notes", `${note.name} is over ${MAX_NOTE_CHARS} characters.`)
+  }
+
+  for (const id of attached) if (!ids.has(id)) problem("attachedNotes", `Attached note ${id} does not exist.`)
+
+  for (const item of content.canvas ?? []) {
+    if ("noteId" in item && !ids.has(item.noteId)) problem("canvas", `Canvas note ${item.noteId} does not exist.`)
+  }
+
+  return Object.keys(problems).length
+    ? Effect.fail(new Invalid({ message: Object.values(problems).flat().join(" "), problems }))
+    : Effect.void
 }
 
 /** Variants that change anything: their own text, or settings. */
@@ -199,7 +233,9 @@ const checkChannels = (workspaceId: string, content: PostContent) =>
   })
 
 /** The canvas as saved: the fields of the contract, in the order sent. */
-const canvasOf = (content: PostContent) => (content.canvas ?? []).map(({ assetId, x, y, w, h, z }) => ({ assetId, x, y, w, h, z }))
+const canvasOf = (content: PostContent) => (content.canvas ?? []).map((item) => "assetId" in item
+  ? { assetId: item.assetId, x: item.x, y: item.y, w: item.w, h: item.h, z: item.z }
+  : { noteId: item.noteId, x: item.x, y: item.y, w: item.w, h: item.h, z: item.z })
 
 /** The chosen channels as saved: each once, in the order sent. */
 const channelIdsOf = (content: PostContent) => [...new Set(content.channelIds ?? [])]
@@ -210,8 +246,10 @@ const mutationKey = (content: PostContent, expectedRevision?: number) =>
   Effect.promise(() => sha256Hex(JSON.stringify({
     body: content.body,
     media: (content.media ?? []).map(({ assetId, alt }) => ({ assetId, alt })),
+    notes: content.notes ?? [],
+    attachedNotes: content.attachedNotes ?? [],
     // A moved item is an edit, so positions are part of the key; the order is not, so the same set replays however it was sent.
-    canvas: canvasOf(content).sort((a, b) => a.assetId.localeCompare(b.assetId) || a.z - b.z || a.x - b.x || a.y - b.y),
+    canvas: canvasOf(content).sort((a, b) => (("assetId" in a ? a.assetId : a.noteId) ?? "").localeCompare(("assetId" in b ? b.assetId : b.noteId) ?? "") || a.z - b.z || a.x - b.x || a.y - b.y),
     variants: kept(content.variants).map(({ channelId, body, tiktok }) => ({ channelId, body, tiktok }))
       .sort((a, b) => a.channelId.localeCompare(b.channelId)),
     channelIds: channelIdsOf(content).sort(),
@@ -237,6 +275,7 @@ const conflict = () => new Conflict({ message: "The post changed or this request
 export const createPost = (workspaceId: string, input: typeof CreatePostInput.Type) =>
   Effect.gen(function* () {
     yield* checkCanvasSize(input)
+    yield* checkNotes(input)
     const content = yield* withDueAt(input)
 
     if (content.id !== undefined && !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(content.id)) {
@@ -266,9 +305,9 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
 
     if (content.schedule) yield* armBefore(workspaceId, dueAt)
     yield* batch([
-      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token)
-            VALUES (?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7) ON CONFLICT (id) DO NOTHING`,
-        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content))),
+      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json)
+            VALUES (?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11) ON CONFLICT (id) DO NOTHING`,
+        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? [])),
       ...variantStatements(id, content.variants, token),
       ...plan.statements,
     ])
@@ -310,7 +349,7 @@ const snapshotter = (content: PostContent, media: CheckedMedia) => {
     const variant = variants.get(target.id)
 
     // The snapshot of a TikTok post is also the record of the owner's consent to TikTok's terms, given by scheduling it.
-    return { text: variant?.body ?? content.body, ...files, settings: target.network === "tiktok" ? { tiktok: variant?.tiktok } : undefined }
+    return { text: withNotes(variant?.body ?? content.body, content.notes ?? [], content.attachedNotes ?? []), ...files, settings: target.network === "tiktok" ? { tiktok: variant?.tiktok } : undefined }
   }
 }
 
@@ -413,6 +452,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
 export const updatePost = (workspaceId: string, postId: string, input: typeof UpdatePostInput.Type) =>
   Effect.gen(function* () {
     yield* checkCanvasSize(input)
+    yield* checkNotes(input)
     const content = yield* withDueAt(input)
 
     if (content.schedule && content.expectedRevision === undefined) {
@@ -459,10 +499,10 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
 
     if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))
     yield* batch([
-      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL
+      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL, notes_json = ?13, attached_notes_json = ?14
             WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9 AND mutation_token IS ?12
             AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND state IN (${IN_FLIGHT_SQL}))`,
-        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token),
+        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? [])),
       ...variantStatements(postId, content.variants, token),
       // Replacing a schedule also cancels targets removed by the edit.
       ...(content.schedule ? [stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'

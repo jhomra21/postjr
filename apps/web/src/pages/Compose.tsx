@@ -1,5 +1,5 @@
-import { type Channel, MAX_CANVAS_ITEMS, type Media, type Post } from "@j-post/domain/api"
-import type { Network } from "@j-post/domain/networks"
+import { isCanvasMedia, type Channel, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, type Media, type Note, type Post } from "@j-post/domain/api"
+import { IMAGE_MIME_TYPES, type Network } from "@j-post/domain/networks"
 import { xCostCents } from "@j-post/domain/text"
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
 import { Array as Arr } from "effect"
@@ -11,6 +11,7 @@ import { dropTargetAt } from "../canvas/gestures.ts"
 import { AccountPicker } from "../components/AccountPicker.tsx"
 import { boundsOf } from "../canvas/camera.ts"
 import { CanvasMedia } from "../components/canvas/CanvasMedia.tsx"
+import { CanvasNote } from "../components/canvas/CanvasNote.tsx"
 import { MediaStrip } from "../components/canvas/MediaStrip.tsx"
 import { Stage, type StageHandle } from "../components/canvas/Stage.tsx"
 import { ActionMenu } from "../components/ActionMenu.tsx"
@@ -79,6 +80,8 @@ const Composer = (props: {
     body: props.post?.body ?? "",
     media: [...(props.media ?? [])],
     canvas: [...(props.post?.canvas ?? [])],
+    notes: [...(props.post?.notes ?? [])],
+    attachedNotes: [...(props.post?.attachedNotes ?? [])],
     overrides: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.body === null ? [] : [[v.channelId, v.body]]))),
     tiktok: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.tiktok ? [[v.channelId, tiktokDraft(v.tiktok)]] : []))),
     // A scheduled copy's account is chosen whatever the saved selection says; a draft's accounts are the saved selection.
@@ -160,7 +163,16 @@ const Composer = (props: {
 
   const pickFile = async (file: File | undefined) => {
     if (!file) return
+
+    if (isTextFile(file)) return void attachNotes([file])
     setError(null)
+
+    if (!isMediaFile(file)) {
+      setError(`J-Post can attach images, GIFs, videos and text files. ${file.name} is none of these.`)
+
+      return
+    }
+
     const refused = refusal(file.type.startsWith("video/"))
 
     if (refused) {
@@ -176,12 +188,77 @@ const Composer = (props: {
     }
   }
 
+  const isTextFile = (file: File) => ["text/plain", "text/markdown"].includes(file.type) || /\.(txt|md)$/i.test(file.name)
+  const isMediaFile = (file: File) => IMAGE_MIME_TYPES.has(file.type) || ["video/mp4", "video/quicktime", "video/webm"].includes(file.type)
+
+  const attachNotes = async (files: ReadonlyArray<File>) => {
+    const notes: Array<typeof Note.Type> = []
+
+    for (const file of files) {
+      if (!isTextFile(file)) {
+        setError(`J-Post can attach images, GIFs, videos and text files. ${file.name} is none of these.`)
+        continue
+      }
+
+      if (draft.notes.length + notes.length >= 24) {
+        setError("A post can keep up to 24 notes.")
+        break
+      }
+
+      const text = await file.text()
+
+      if (text.length > MAX_NOTE_CHARS) {
+        setError(`${file.name} is over ${MAX_NOTE_CHARS} characters.`)
+        continue
+      }
+
+      notes.push({ id: ulid(), name: file.name.slice(0, 200), text })
+    }
+
+    if (!notes.length) return
+    setDraft((d) => {
+      d.notes.push(...notes)
+      d.attachedNotes.push(...notes.map((note) => note.id))
+    })
+  }
+
   const pickInput = (input: HTMLInputElement) => {
-    const file = input.files?.[0]
+    const files = [...(input.files ?? [])]
     // Cleared so picking the same file again still fires change.
     input.value = ""
 
-    return pickFile(file)
+    if (files.length > 1) return addFiles(files, "post")
+
+    return pickFile(files[0])
+  }
+
+  const addFiles = async (files: ReadonlyArray<File>, target: "post" | "canvas", at?: { x: number; y: number }) => {
+    if (target === "canvas") return addToCanvas(files, at ?? { x: 0, y: 0 })
+
+    const notes = files.filter(isTextFile)
+
+    if (notes.length) await attachNotes(notes)
+    const media = files.filter((file) => !isTextFile(file))
+    const invalid = media.filter((file) => !isMediaFile(file))
+
+    if (invalid.length) setError(`J-Post can attach images, GIFs, videos and text files. ${invalid.map((file) => file.name).join(", ")} ${invalid.length === 1 ? "is" : "are"} none of these.`)
+    const accepted = media.filter((file) => !invalid.includes(file))
+
+    if (accepted.length === 1) return pickFile(accepted[0])
+
+    for (const file of accepted) {
+      const refused = refusal(file.type.startsWith("video/"))
+
+      if (refused) { setError(`${file.name}: ${refused}`); continue }
+
+      try {
+        const prepared = file.type.startsWith("video/")
+          ? await prepareVideo(file, {}, () => {}, controller.signal).then((video) => ({ blob: video.blob, video: { width: video.width, height: video.height, durationMs: video.durationMs }, caption: null, frame: null }))
+          : { ...(await prepareImage(file, null)), video: null, caption: null, frame: null }
+
+        await attach(prepared)
+      } catch (e) { setError(messageOf(e)) }
+    }
   }
 
   /** Asks for alt text and fills it in unless the owner wrote some first. */
@@ -339,7 +416,7 @@ const Composer = (props: {
   }
 
   /** Whether the draft has anything worth a post row: an empty composer never creates one. */
-  const hasContent = () => draft.body.trim() !== "" || draft.media.length > 0 || draft.canvas.length > 0
+  const hasContent = () => draft.body.trim() !== "" || draft.media.length > 0 || draft.canvas.length > 0 || draft.attachedNotes.length > 0
   // The canvas saves through its own handlers, as each edit lands; everything else in the payload autosaves after a pause.
   createEffect(
     () => JSON.stringify(input(), (key, value) => (key === "canvas" ? undefined : value)),
@@ -364,7 +441,7 @@ const Composer = (props: {
 
   /** A thumbnail dropped on the stage: the asset becomes a canvas item, unless it is one already. */
   const placeOnCanvas = (media: Media, at: { x: number; y: number }) => {
-    if (draft.canvas.some((c) => c.assetId === media.id)) return
+    if (draft.canvas.some((c) => "assetId" in c && c.assetId === media.id)) return
 
     if (draft.canvas.length >= MAX_CANVAS_ITEMS) {
       setError(`The canvas holds ${MAX_CANVAS_ITEMS} items.`)
@@ -375,14 +452,46 @@ const Composer = (props: {
     placeItem(media, at)
   }
 
+  const placeNoteOnCanvas = (note: typeof Note.Type, at: { x: number; y: number }) => {
+    if (draft.canvas.some((item) => "noteId" in item && item.noteId === note.id)) return
+
+    if (draft.canvas.length >= MAX_CANVAS_ITEMS) return void setError(`The canvas holds ${MAX_CANVAS_ITEMS} items.`)
+    setDraft((d) => { d.canvas.push({ noteId: note.id, x: Math.round(at.x), y: Math.round(at.y), w: 300, h: 220, z: d.canvas.length }) })
+    session.now()
+  }
+
   /** Puts dropped or pasted files on the canvas around `at`, each uploaded as the composer's attach does, without the editor. */
   const addToCanvas = async (dropped: ReadonlyArray<File>, at: { x: number; y: number }) => {
     setError(null)
     const room = MAX_CANVAS_ITEMS - draft.canvas.length
 
     if (dropped.length > room) setError(`The canvas holds ${MAX_CANVAS_ITEMS} items.`)
+    let noteSlots = Math.max(0, 24 - draft.notes.length)
     await Promise.all(dropped.slice(0, Math.max(0, room)).map(async (file, i) => {
       try {
+        if (isTextFile(file)) {
+          if (noteSlots === 0) {
+            setError("A post can keep up to 24 notes.")
+
+            return
+          }
+
+          noteSlots -= 1
+          const text = await file.text()
+
+          if (text.length > MAX_NOTE_CHARS) return void setError(`${file.name} is over ${MAX_NOTE_CHARS} characters.`)
+          const note = { id: ulid(), name: file.name.slice(0, 200), text }
+          setDraft((d) => {
+            d.notes.push(note)
+            d.canvas.push({ noteId: note.id, x: Math.round(at.x + i * 24), y: Math.round(at.y + i * 24), w: 300, h: 220, z: d.canvas.length })
+          })
+          session.now()
+
+          return
+        }
+
+        if (!isMediaFile(file)) return void setError(`J-Post can attach images, GIFs, videos and text files. ${file.name} is none of these.`)
+
         const media = await (file.type.startsWith("video/")
           ? prepareVideo(file, {}, () => {}, controller.signal).then((v) => api.upload(v.blob, v))
           : prepareImage(file, null).then((image) => api.upload(image.blob)))
@@ -412,7 +521,7 @@ const Composer = (props: {
   /** The strip's new files land to the right of everything already on the canvas. */
   const addToStrip = (dropped: ReadonlyArray<File>) => {
     const bounds = boundsOf(draft.canvas)
-    void addToCanvas(dropped, { x: (bounds ? bounds.x + bounds.width + 24 : 0) + DROP_SIDE / 2, y: (bounds?.y ?? 0) + DROP_SIDE / 2 })
+    void addFiles(dropped, "canvas", { x: (bounds ? bounds.x + bounds.width + 24 : 0) + DROP_SIDE / 2, y: (bounds?.y ?? 0) + DROP_SIDE / 2 })
   }
 
   const inPost = (assetId: string) => draft.media.some((m) => m.assetId === assetId)
@@ -460,24 +569,26 @@ const Composer = (props: {
   return (
     // From md up the page is the stage with the composer docked over its bottom edge and the previews above it; on a phone the composer alone, in flow.
     <div class="relative min-w-0 md:h-dvh md:flex-1 md:overflow-hidden">
-      <Show when={!narrow()}>
+    <Show when={!narrow()}>
         <Stage
           ref={(s) => (stage = s)}
-          items={draft.canvas}
+          items={draft.canvas.filter(isCanvasMedia)}
           over={dropping() === "canvas"}
-          onFiles={(dropped, at) => void addToCanvas(dropped, at)}
+          onFiles={(dropped, at) => void addFiles(dropped, "canvas", at)}
           covered={() => dock.offsetHeight + (previewsRow?.offsetHeight ?? 0)}
         >
-          {(camera) => (
-            <For each={draft.canvas}>
-              {(item, index) => (
-                <CanvasMedia
+          {(camera) => <>
+            <For each={draft.canvas.filter(isCanvasMedia)}>
+              {(item, index) => {
+                const itemIndex = () => draft.canvas.findIndex((canvasItem) => "assetId" in canvasItem && canvasItem.assetId === item.assetId)
+
+                return <CanvasMedia
                   item={item}
                   index={index()}
                   file={files[item.assetId]!}
                   inPost={inPost(item.assetId)}
                   zoom={() => camera().z}
-                  onMove={(x, y) => moveItem(index(), x, y)}
+                  onMove={(x, y) => moveItem(itemIndex(), x, y)}
                   onMoved={(now) => (now ? session.now() : session.soon())}
                   onDragAt={(e) => setDropping(e && dropTargetAt(e) === "post" ? "post" : null)}
                   onDrop={(e) => {
@@ -487,11 +598,30 @@ const Composer = (props: {
                     return true
                   }}
                   onAdd={() => void addToPost(item.assetId)}
-                  onRemove={() => removeItem(index())}
+                  onRemove={() => removeItem(itemIndex())}
                 />
-              )}
+              }}
             </For>
-          )}
+            <For each={draft.canvas.filter((item) => "noteId" in item)}>
+              {(item) => {
+                const note = () => draft.notes.find((candidate) => candidate.id === item.noteId)!
+                const itemIndex = () => draft.canvas.findIndex((canvasItem) => "noteId" in canvasItem && canvasItem.noteId === item.noteId)
+
+                return <CanvasNote item={item} note={note()} inPost={draft.attachedNotes.includes(item.noteId)} zoom={() => camera().z}
+                  onMove={(x, y) => moveItem(itemIndex(), x, y)}
+                  onEdit={(text) => setDraft((d) => {
+                    const noteIndex = d.notes.findIndex((candidate) => candidate.id === item.noteId)
+                    const current = d.notes[noteIndex]
+
+                    if (current) d.notes.splice(noteIndex, 1, { ...current, text })
+                  })}
+                  onAdd={() => setDraft((d) => { if (!d.attachedNotes.includes(item.noteId)) d.attachedNotes.push(item.noteId) })}
+                  onRemove={() => removeItem(itemIndex())}
+                  onMoved={() => session.now()}
+                  onDropToPost={() => setDraft((d) => { if (!d.attachedNotes.includes(item.noteId)) d.attachedNotes.push(item.noteId) })} />
+              }}
+            </For>
+          </>}
         </Stage>
       </Show>
       <Show when={selectedChannels().length > 0 && !narrow()}>
@@ -527,7 +657,9 @@ const Composer = (props: {
               <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview collapsible channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onKeyDown={shortcut} />}</For>
             </div>
           </Show>
-          <MediaStrip items={draft.canvas} files={files} inPost={inPost} onToggle={togglePost} onRemove={removeItem} onFiles={addToStrip} />
+          <MediaStrip items={draft.canvas} files={files} notes={draft.notes} attachedNotes={draft.attachedNotes} onToggleNote={(noteId) => setDraft((d) => {
+            d.attachedNotes = d.attachedNotes.includes(noteId) ? d.attachedNotes.filter((id) => id !== noteId) : [...d.attachedNotes, noteId]
+          })} inPost={inPost} onToggle={togglePost} onRemove={removeItem} onFiles={addToStrip} />
         </Show>
 
         <div
@@ -544,14 +676,14 @@ const Composer = (props: {
             if (!hasFiles(e)) return
             e.preventDefault()
             setDragging(false)
-            void pickFile(e.dataTransfer?.files[0])
+            void addFiles([...e.dataTransfer!.files], "post")
           }}
           onPaste={(e) => {
-            const file = e.clipboardData?.files[0]
+            const files = [...(e.clipboardData?.files ?? [])]
 
-            if (!file) return
+            if (files.length === 0) return
             e.preventDefault()
-            void pickFile(file)
+            void addFiles(files, "post")
           }}
         >
           <Show when={selectedChannels().length > 0}>
@@ -602,12 +734,22 @@ const Composer = (props: {
             ref={(el) => (fileInput = el)}
             class="hidden"
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
+            multiple
+            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm,text/plain,text/markdown,.txt,.md"
             disabled={full()}
             onChange={(e) => void pickInput(e.currentTarget)}
           />
           <MediaRow
             media={draft.media}
+            notes={draft.notes}
+            attachedNotes={draft.attachedNotes}
+            onNoteRemove={(id) => setDraft((d) => void (d.attachedNotes = d.attachedNotes.filter((noteId) => noteId !== id)))}
+            onNoteMove={(id, by) => setDraft((d) => {
+              const index = d.attachedNotes.indexOf(id)
+              const [note] = d.attachedNotes.splice(index, 1)
+
+              if (note) d.attachedNotes.splice(Math.max(0, Math.min(d.attachedNotes.length, index + by)), 0, note)
+            })}
             altOpen={altOpen}
             altIndex={altIndex}
             onToggleAlt={(assetId) => setAltOpen(altOpen() === assetId ? null : assetId)}
@@ -620,6 +762,13 @@ const Composer = (props: {
             }}
             onDrop={(item, e) => {
               if (stage && dropTargetAt(e) === "canvas") placeOnCanvas(files[item.assetId]!, stage.worldAt(e.clientX, e.clientY))
+            }}
+            onNoteDragAt={(note, e) => {
+              void note
+              setDropping(e && dropTargetAt(e) === "canvas" ? "canvas" : null)
+            }}
+            onNoteDrop={(note, e) => {
+              if (stage && dropTargetAt(e) === "canvas") placeNoteOnCanvas(note, stage.worldAt(e.clientX, e.clientY))
             }}
           />
 
@@ -727,7 +876,7 @@ const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void }) 
 
           const [media, assets] = await Promise.all([
             Promise.all(initial.media.map(async (ref) => toDraft(await getMedia(ref.assetId), ref.alt ?? ""))),
-            Promise.all([...new Set(initial.canvas.map((c) => c.assetId))].map((assetId) => getMedia(assetId))),
+            Promise.all([...new Set(initial.canvas.filter(isCanvasMedia).map((c) => c.assetId))].map((assetId) => getMedia(assetId))),
           ])
 
           return { initial, media, assets }

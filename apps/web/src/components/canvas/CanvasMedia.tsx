@@ -1,4 +1,4 @@
-import type { CanvasItem } from "@j-post/domain/api"
+import type { CanvasMediaItem } from "@j-post/domain/api"
 import { createEffect, onCleanup, Show } from "solid-js"
 import { attachItemDrag } from "../../canvas/gestures.ts"
 
@@ -17,7 +17,7 @@ const cornerButton = "absolute top-1.5 inline-flex h-6 items-center justify-cent
  * post.
  */
 export const CanvasMedia = (props: {
-  readonly item: CanvasItem
+  readonly item: typeof CanvasMediaItem.Type
   readonly index: number
   readonly file: { readonly kind: "image" | "video"; readonly url: string }
   readonly inPost: boolean

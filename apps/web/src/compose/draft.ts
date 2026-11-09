@@ -1,11 +1,14 @@
-import type { CanvasItem, Channel, Media } from "@j-post/domain/api"
+import { type CanvasItem, type Channel, type Media, Note } from "@j-post/domain/api"
 import { type MediaFacts, rulesFor, validateVariant } from "@j-post/domain/networks"
+import { withNotes } from "@j-post/domain/text"
 import { type TikTokDraft, tiktokIssues, tiktokSettings } from "../components/TikTokSettings.tsx"
 import type { Content } from "./autosave.ts"
 
 export type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean }
 
-export type DraftItem = { -readonly [K in keyof CanvasItem]: CanvasItem[K] }
+type Mutable<T> = { -readonly [K in keyof T]: T[K] }
+
+export type DraftItem = CanvasItem extends infer Item ? Item extends object ? Mutable<Item> : never : never
 
 /** What the composer edits: the saved content plus the choices around sending it. */
 export interface Draft {
@@ -13,6 +16,8 @@ export interface Draft {
   media: Array<DraftMedia>
   /** Media kept with the draft on the canvas; items also in `media` show a tick. */
   canvas: Array<DraftItem>
+  notes: Array<typeof Note.Type>
+  attachedNotes: Array<string>
   /** Channel id to its own text. Absent means the account posts the shared text. */
   overrides: Record<string, string>
   /** TikTok channel id to its settings. */
@@ -41,7 +46,9 @@ export const toMedia = (m: DraftMedia): Media => ({ id: m.assetId, kind: m.kind,
 export const toContent = (draft: Draft): Content => ({
   body: draft.body,
   media: draft.media.map(({ assetId, alt }) => ({ assetId, alt })),
-  canvas: draft.canvas.map(({ assetId, x, y, w, h, z }) => ({ assetId, x, y, w, h, z })),
+  canvas: draft.canvas.map((item) => ({ ...item })),
+  notes: draft.notes.map((note) => ({ ...note })),
+  attachedNotes: [...draft.attachedNotes],
   channelIds: [...draft.selected],
   variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
     const tiktok = tiktokSettings(draft.tiktok[channelId])
@@ -58,7 +65,7 @@ export const rulesOf = (channel: Channel) => rulesFor(channel.network, channel.l
  * then. The copy tabs, the previews and every counter resolve a copy here, so
  * they cannot drift.
  */
-export const copyOf = (draft: Draft, channelId: string) => draft.overrides[channelId] ?? draft.body
+export const copyOf = (draft: Draft, channelId: string) => withNotes(draft.overrides[channelId] ?? draft.body, draft.notes, draft.attachedNotes)
 
 /** What keeps a channel's version from being sent. */
 export const issuesOf = (channel: Channel, draft: Draft) => [

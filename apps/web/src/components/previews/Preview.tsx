@@ -39,6 +39,7 @@ export const Preview = (props: {
 }) => {
   const rules = () => rulesOf(props.channel)
   const text = () => copyOf(props.draft, props.channel.id)
+  const editableText = () => props.draft.overrides[props.channel.id] ?? props.draft.body
   const edited = () => props.draft.overrides[props.channel.id] !== undefined
   const left = () => rules().maxChars - rules().length(text())
   const issues = () => issuesOf(props.channel, props.draft)
@@ -80,7 +81,7 @@ export const Preview = (props: {
       class="block w-full resize-none bg-transparent px-3 py-2 text-sm leading-snug outline-none [field-sizing:content] placeholder:text-faint"
       aria-label={`Text for ${channelName(props.channel)}`}
       placeholder="Nothing yet"
-      value={text()}
+      value={editableText()}
       onInput={(e) => props.onText(e.currentTarget.value)}
       onKeyDown={props.onKeyDown}
     />
@@ -121,6 +122,9 @@ export const Preview = (props: {
         </Show>
         <Show when={network() === "tiktok"}><TikTokFrame media={media()} /></Show>
         {body}
+        <For each={props.draft.attachedNotes.map((id) => props.draft.notes.find((note) => note.id === id)).filter((note) => note !== undefined)}>
+          {(note) => <section class="mx-3 mb-2 rounded-md border border-rule bg-background px-2 py-1.5 text-xs" aria-label={`From ${note.name}`}><div class="mb-1 font-medium text-muted-foreground">From {note.name}</div><p class="whitespace-pre-wrap text-sm">{note.text}</p></section>}
+        </For>
         <Show when={network() === "threads"}><Carousel media={media()} /></Show>
         <Show when={!["instagram", "tiktok", "threads"].includes(network())}><MediaGrid media={media()} /></Show>
         <Show when={issues().length > 0}>

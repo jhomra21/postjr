@@ -159,6 +159,30 @@ test("a post's canvas round-trips, moves with the revision fence, and refuses fo
   expect((await request.post("/v1/posts", { data: { body: "Short", canvas: [{ assetId: first, x: 0, y: 0 }] } })).status()).toBe(400)
 })
 
+test("notes and canvas note references round-trip and invalid note references are refused", async ({ request }) => {
+  const note = { id: "note-one", name: "notes.md", text: "line one\nline two" }
+  const canvas = [{ noteId: note.id, x: 10, y: 20, w: 300, h: 220, z: 0 }]
+  const created = await request.post("/v1/posts", { data: { body: "Body", notes: [note], attachedNotes: [note.id], canvas } })
+  expect(created.ok(), await created.text()).toBe(true)
+  const post = await json(created, Post)
+  expect(post).toMatchObject({ notes: [note], attachedNotes: [note.id], canvas })
+  const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "Body edit", notes: [note], attachedNotes: [note.id], canvas, expectedRevision: post.revision } })
+  expect(await json(edited, Post)).toMatchObject({ notes: [note], attachedNotes: [note.id], canvas })
+
+  const duplicate = await request.post("/v1/posts", { data: { body: "Bad", notes: [note, note] } })
+  expect(await problemsOf(duplicate)).toEqual({ notes: [`Duplicate note id ${note.id}.`] })
+  const missingAttached = await request.post("/v1/posts", { data: { body: "Bad", attachedNotes: ["missing"] } })
+  expect(await problemsOf(missingAttached)).toEqual({ attachedNotes: ["Attached note missing does not exist."] })
+  const missingCanvas = await request.post("/v1/posts", { data: { body: "Bad", canvas: [{ ...canvas[0]!, noteId: "missing" }] } })
+  expect(await problemsOf(missingCanvas)).toEqual({ canvas: ["Canvas note missing does not exist."] })
+  const tooMany = await request.post("/v1/posts", { data: { body: "Bad", notes: Array.from({ length: 25 }, (_, i) => ({ ...note, id: `note-${i}` })) } })
+  expect(await problemsOf(tooMany)).toEqual({ notes: ["A post can keep up to 24 notes."] })
+  const longName = await request.post("/v1/posts", { data: { body: "Bad", notes: [{ ...note, name: `${"n".repeat(200)}.md` }] } })
+  expect((await problemsOf(longName))?.notes?.[0]).toContain("name over 200 characters")
+  const longText = await request.post("/v1/posts", { data: { body: "Bad", notes: [{ ...note, text: "x".repeat(10_001) }] } })
+  expect((await problemsOf(longText))?.notes?.[0]).toContain("over 10000 characters")
+})
+
 test("a post keeps the channels it is addressed to, refuses another workspace's, and keeps one that needs reconnecting without scheduling it", async ({ request }) => {
   const first = await connectFake(request, unique("addr-a"))
   const second = await connectFake(request, unique("addr-b"))

@@ -1,4 +1,5 @@
-import { TLDS } from "./tlds.ts"
+﻿import { TLDS } from "./tlds.ts"
+import type { Note } from "./api.ts"
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" })
 const encoder = new TextEncoder()
@@ -245,4 +246,17 @@ export const bskyFacets = (text: string): ReadonlyArray<Facet> => {
   }
 
   return facets.sort((a, b) => a.byteStart - b.byteStart)
+}
+
+/** The published copy: its own text followed by attached notes in tile order. */
+export const withNotes = (text: string, notes: ReadonlyArray<typeof Note.Type>, attachedNotes: ReadonlyArray<string>) => {
+  const byId = new Map(notes.map((note) => [note.id, note]))
+
+  return [text, ...attachedNotes.map((id) => byId.get(id)?.text ?? "")]
+    .flatMap((part) => {
+      const trimmed = part.trim()
+
+      return trimmed ? [trimmed] : []
+    })
+    .join("\n\n")
 }

@@ -272,7 +272,7 @@ const posts = Command.make("posts").pipe(
           Effect.flatMap((schedule) =>
             out((c) =>
               Effect.flatMap(c.posts.get({ params: { id } }), (post) =>
-                c.posts.update({ params: { id }, payload: { body, media: post.media, canvas: post.canvas, channelIds: post.channelIds, variants: post.variants, expectedRevision: opt(expectedRevision) ?? post.revision, schedule } }),
+                c.posts.update({ params: { id }, payload: { body, media: post.media, canvas: post.canvas, notes: post.notes, attachedNotes: post.attachedNotes, channelIds: post.channelIds, variants: post.variants, expectedRevision: opt(expectedRevision) ?? post.revision, schedule } }),
               ),
             ),
           ),

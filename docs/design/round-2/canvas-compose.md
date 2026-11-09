@@ -1,6 +1,10 @@
 # Canvas compose: the New post page as an infinite canvas
 
-Research and a plan. Nothing is built. Companion to `plan.md` (round 2) and `tabs.md` (copy tabs, concept C). Written 2026-11-08 against this checkout (branch `t3/f5cb3a24`); every external file was read that day.
+Design notes and implementation record. The canvas composer, saved media, previews, and notes are built. Companion to `plan.md` (round 2) and `tabs.md` (copy tabs, concept C). Written 2026-11-08 against this checkout (branch `t3/f5cb3a24`); every external file was read that day.
+
+## Text files and notes
+
+Dropping or pasting `.txt` and `.md` files creates a note tile in the composer or an editable note card on the canvas. Notes save with the draft, remain editable on the canvas, and can be attached in a chosen order. Each account's published copy appends its attached notes after its own text, separated by a blank line. Previews show the appended text with its source filename, while counters and publication validation use the combined copy. PDFs and other unsupported document formats are refused with a filename-specific message.
 
 ## The idea, restated
 

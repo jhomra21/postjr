@@ -1,0 +1,2 @@
+ALTER TABLE post ADD COLUMN notes_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE post ADD COLUMN attached_notes_json TEXT NOT NULL DEFAULT '[]';
