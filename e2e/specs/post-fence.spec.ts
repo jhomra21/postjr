@@ -11,12 +11,10 @@
  */
 import { Media, Post } from "../../packages/domain/src/api.ts"
 import { readFileSync } from "node:fs"
-import { connectFake, expect, FAKE, freshUser, json, later, test, unique, type APIRequestContext } from "../support.ts"
+import { connectFake, expect, FAKE, freshUser, json, later, pause, test, unique, type APIRequestContext } from "../support.ts"
 
 const PNG = readFileSync(new URL("../fixtures/location.png", import.meta.url))
 const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
-
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const upload = async (request: APIRequestContext, data: Buffer, type: string) => {
   const response = await request.post("/v1/media", { data, headers: { "content-type": type } })

@@ -17,7 +17,7 @@
  */
 import { fileURLToPath } from "node:url"
 import { Post } from "../../packages/domain/src/api.ts"
-import { connectFake, createPost, expect, fake, fakeFor, fakePosts, json, later, ownerState, publication, schedule, test, unique, untilState } from "../support.ts"
+import { connectFake, createPost, expect, fake, fakeFor, fakePosts, json, keysFree, later, ownerState, publication, schedule, test, unique, untilState } from "../support.ts"
 import type { APIRequestContext, Locator, Page } from "../support.ts"
 
 const HOUR = 3_600_000
@@ -391,6 +391,7 @@ test("page keys move through the Calendar and go to the other pages, and never f
   await page.keyboard.press("ArrowRight")
   await expect(title).toHaveText(month(0))
   await page.keyboard.press("Escape")
+  await keysFree(page)
 
   await page.keyboard.press("w")
   await expect(page).toHaveURL(/\/calendar\/week$/)

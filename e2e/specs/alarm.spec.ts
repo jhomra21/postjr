@@ -56,6 +56,7 @@ test("moving a post earlier re-arms the alarm, and cancelling one keeps it from 
   const cancelled = await createPost(request, "Scheduled, then cancelled")
   const { publications } = await schedule(request, cancelled.id, [channel.id], inSeconds(3))
   expect((await request.post(`/v1/posts/${cancelled.id}/cancel`)).ok()).toBe(true)
+  // Negative: the cancelled post was due 3 s after scheduling; 6 s outlasts that, so a publish would have landed.
   await new Promise((resolve) => setTimeout(resolve, 6_000))
   expect((await publication(request, publications[0]!.id)).state).toBe("cancelled")
   expect(await fakePosts(request, handle)).toHaveLength(1)

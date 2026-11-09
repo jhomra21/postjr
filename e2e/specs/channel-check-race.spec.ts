@@ -9,11 +9,9 @@
  */
 import { Channel } from "../../packages/domain/src/api.ts"
 import { Schema } from "effect"
-import { connectFake, expect, fakeFor, json, test, unique } from "../support.ts"
+import { connectFake, expect, fakeFor, json, pause, test, unique } from "../support.ts"
 
 const listed = async (request: Parameters<typeof connectFake>[0]) => json(await request.get("/v1/channels"), Schema.Array(Channel))
-
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 test("a health check that overlaps a disconnect leaves the channel disconnected", async ({ request }) => {
   const handle = unique("check-disconnect")
