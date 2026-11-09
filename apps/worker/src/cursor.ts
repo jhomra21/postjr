@@ -1,4 +1,4 @@
-import { Invalid, NEXT_CURSOR } from "@j-post/domain/api"
+import { BadRequest, NEXT_CURSOR } from "@j-post/domain/api"
 import { Effect } from "effect"
 import { HttpEffect, HttpServerResponse } from "effect/http"
 
@@ -10,7 +10,7 @@ export interface Cursor {
 
 export const encodeCursor = (c: Cursor) => btoa(`${c.time}:${c.id}`).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")
 
-export const decodeCursor = (cursor: string | undefined): Effect.Effect<Cursor | undefined, Invalid> => {
+export const decodeCursor = (cursor: string | undefined): Effect.Effect<Cursor | undefined, BadRequest> => {
   if (cursor === undefined) return Effect.undefined
 
   const text = Effect.try(() => atob(cursor.replaceAll("-", "+").replaceAll("_", "/"))).pipe(Effect.orElseSucceed(() => ""))
@@ -18,7 +18,7 @@ export const decodeCursor = (cursor: string | undefined): Effect.Effect<Cursor |
   return Effect.flatMap(text, (decoded) => {
     const match = /^(\d{1,16}):([0-9A-Za-z]{1,40})$/.exec(decoded)
 
-    return match ? Effect.succeed({ time: Number(match[1]), id: match[2]! }) : Effect.fail(new Invalid({ message: "The cursor is not one this list gave out." }))
+    return match ? Effect.succeed({ time: Number(match[1]), id: match[2]! }) : Effect.fail(new BadRequest({ message: "The cursor is not one this list gave out." }))
   })
 }
 

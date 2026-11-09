@@ -113,13 +113,18 @@ const readAll = async <T extends { readonly id: string }>(read: (cursor: string 
   return [...rows.values()]
 }
 
+/**
+ * A query's cache key is its name plus its arguments, so two shapes under one
+ * name share an entry. Each shape has its own name, and each keeps its list's
+ * prefix, so revalidating "posts" or "publications" refreshes all of them.
+ */
 const PUBLICATIONS = "publications"
 
 /** The first page of copies in these states, newest due time first. */
 export const getPublications = query((states: string): Promise<ReadonlyArray<Publication>> => fetchPublications({ state: states, limit: LIST_PAGE }).then((page) => page.rows), PUBLICATIONS)
 
 /** Every copy in these states. */
-export const getAllPublications = query((states: string): Promise<ReadonlyArray<Publication>> => readAll((cursor) => fetchPublications({ state: states, cursor, limit: PAGE })), PUBLICATIONS)
+export const getAllPublications = query((states: string): Promise<ReadonlyArray<Publication>> => readAll((cursor) => fetchPublications({ state: states, cursor, limit: PAGE })), "publications-all")
 
 /** Copies that did not go out or need a look: what the Agenda lists under "Needs attention". Call inside a component, under a Loading boundary. */
 export const useAttentionCount = () => {
@@ -164,8 +169,8 @@ export const getPosts = query((): Promise<ReadonlyArray<Post>> => fetchPosts({ l
 export const findPosts = (text: string, signal: AbortSignal): Promise<ReadonlyArray<Post>> =>
   fetchPosts(text ? { q: text.slice(0, SEARCH_CHARS), limit: SEARCH_RESULTS } : { limit: RECENT_POSTS }, signal).then((page) => page.rows)
 
-const getPostsPage = query((): Promise<Page<Post>> => fetchPosts({ limit: LIST_PAGE }), "posts")
-const getPublicationsPage = query((states: string): Promise<Page<Publication>> => fetchPublications({ state: states, limit: LIST_PAGE }), PUBLICATIONS)
+const getPostsPage = query((): Promise<Page<Post>> => fetchPosts({ limit: LIST_PAGE }), "posts-page")
+const getPublicationsPage = query((states: string): Promise<Page<Publication>> => fetchPublications({ state: states, limit: LIST_PAGE }), "publications-page")
 
 export interface Pages<T> {
   readonly items: () => ReadonlyArray<T>
@@ -179,12 +184,13 @@ export interface Pages<T> {
  * revalidation refreshes it; `next` reads the page after a cursor. "Load more"
  * reads one page and appends it. When the first page is refreshed, the loaded
  * pages are read again from its new end, so an edited row shows once, at its
- * new place, and a deleted one is gone. Read `items` and `more` under a Loading boundary.
+ * new place, and a deleted one is gone. A "Load more" read still in flight when the first page is refreshed is dropped. Read `items` and `more` under a Loading boundary.
  */
 const usePages = <T extends { readonly id: string }>(first: () => Promise<Page<T>>, next: (cursor: string) => Promise<Page<T>>): Pages<T> => {
-  const head = createMemo(first)
+  // Called without the memo's previous value, which would become part of the cache key.
+  const head = createMemo(() => first())
   const [tail, setTail] = createSignal<ReadonlyArray<Page<T>>>([])
-  // A read that finishes after a newer one started is dropped.
+  // A read that finishes after a head refresh started is dropped. Every refresh starts one, even with no pages loaded.
   let generation = 0
   let loading = false
 
@@ -204,12 +210,20 @@ const usePages = <T extends { readonly id: string }>(first: () => Promise<Page<T
 
   createEffect(head, (page) => {
     const pages = untrack(tail).length
+    const mine = ++generation
+    // A Load more read in flight came from the list before this refresh: it is dropped, and the next click reads from the new end.
+    loading = pages > 0
 
     if (pages === 0) return
-    const mine = ++generation
 
     // On failure the pages already loaded stay until the next revalidation.
-    void readAfter(page.next, pages).then((read) => mine === generation && setTail(read), () => undefined)
+    void readAfter(page.next, pages)
+      .then((read) => {
+        if (mine === generation) setTail(read)
+      }, () => undefined)
+      .finally(() => {
+        if (mine === generation) loading = false
+      })
   })
 
   const items = createMemo(() => {
@@ -238,7 +252,7 @@ const usePages = <T extends { readonly id: string }>(first: () => Promise<Page<T
       .then((page) => mine === generation && setTail((pages) => [...pages, page]))
       .catch(() => undefined)
       .finally(() => {
-        loading = false
+        if (mine === generation) loading = false
       })
   }
 

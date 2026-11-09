@@ -20,6 +20,9 @@ export class Invalid extends Schema.TaggedError<Invalid>()(
   { httpApiStatus: 422 },
 ) {}
 
+/** A list parameter the list cannot read, such as a cursor it did not give out. */
+export class BadRequest extends Schema.TaggedError<BadRequest>()("BadRequest", { message: Schema.String }, { httpApiStatus: 400 }) {}
+
 export class TooLarge extends Schema.TaggedError<TooLarge>()("TooLarge", { message: Schema.String }, { httpApiStatus: 413 }) {}
 
 /** Networks whose accounts connect through the network's own consent page. */
@@ -386,7 +389,7 @@ export const NEXT_CURSOR = "x-next-cursor"
 
 /** How the lists page: by cursor, or by `offset` for clients that already do. */
 const PAGING =
-  "When more rows follow, the response carries an `x-next-cursor` header; send its value as `cursor` to get the rows after the last one returned. A cursor holds its place when rows change in between, an `offset` does not."
+  "When more rows follow, the response carries an `x-next-cursor` header; send its value as `cursor` to get the rows after the last one returned. A cursor holds its place when rows change in between, an `offset` does not. A cursor this list did not give out is refused with 400."
 
 /** What this instance offers, for clients deciding what to show. */
 export const Health = Schema.Struct({
@@ -572,10 +575,10 @@ export class Posts extends HttpApiGroup.make("posts")
         q: Schema.optional(Schema.String.check(Schema.isMaxLength(SEARCH_CHARS))),
       },
       success: Schema.Array(Post),
-      error: Invalid,
+      error: BadRequest,
     }).annotateMerge(doc(
       "List posts",
-      `Most recently edited first (ties by id), 50 by default and at most 200 (\`limit\`), with their variants and publications. ${PAGING} \`q\` keeps posts whose text contains it, ignoring case (up to ${SEARCH_CHARS} characters).`,
+      `Most recently edited first (ties by id), 50 by default and at most 200 (\`limit\`), with their variants and publications. ${PAGING} \`q\` keeps posts whose text contains it, ignoring case for A to Z only: other letters must match exactly (up to ${SEARCH_CHARS} characters).`,
     )),
   )
   .add(
@@ -637,7 +640,7 @@ export class Publications extends HttpApiGroup.make("publications")
         cursor: Schema.optional(Schema.String.check(Schema.isMaxLength(CURSOR_CHARS))),
       },
       success: Schema.Array(Publication),
-      error: Invalid,
+      error: BadRequest,
     }).annotateMerge(doc(
       "List publications",
       `Newest due time first (ties by id), ${PUBLICATIONS_PAGE.default} by default and at most ${PUBLICATIONS_PAGE.max} (\`limit\`). ${PAGING} \`state\` takes one or more states separated by commas: scheduled, claimed, publishing, processing (waiting on the network), published, failed, unconfirmed (needs review), cancelled. \`channelId\` keeps one channel; \`from\` (inclusive) and \`to\` (exclusive) bound the due time in UTC milliseconds.`,

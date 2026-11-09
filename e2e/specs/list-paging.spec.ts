@@ -93,8 +93,8 @@ test("a cursor pages posts in a stable order and a row edited between pages is n
   expect(new Set(ids).size).toBe(45)
   expect(ids.slice(0, 2).toSorted()).toEqual([first.id, last.id].toSorted())
 
-  expect((await request.get("/v1/posts?cursor=not-a-cursor")).status()).toBe(422)
-  expect((await request.get(`/v1/posts?cursor=${encodeURIComponent(btoa("1:a b"))}`)).status()).toBe(422)
+  expect((await request.get("/v1/posts?cursor=not-a-cursor")).status()).toBe(400)
+  expect((await request.get(`/v1/posts?cursor=${encodeURIComponent(btoa("1:a b"))}`)).status()).toBe(400)
 
   await context.close()
 })
@@ -117,7 +117,7 @@ test("a cursor pages copies that share a due time, each once", async ({ browser,
   expect(pages.map((p) => p.rows.length)).toEqual([10, 10, 10, 10, 5])
   expect(rows.map((r) => r.id)).toEqual(ids.toSorted().toReversed())
   expect(pages.at(-1)!.next).toBeUndefined()
-  expect((await request.get("/v1/publications?cursor=nope")).status()).toBe(422)
+  expect((await request.get("/v1/publications?cursor=nope")).status()).toBe(400)
   await context.close()
 })
 
@@ -233,5 +233,112 @@ test("the palette asks the server for one bounded search, only once something is
   await expect(box).toHaveCount(0)
   await expect.poll(() => aborted).toContain("slow search")
   await page.screenshot({ path: test.info().outputPath("palette-search.png") })
+  await context.close()
+})
+
+test("the Agenda's first-run steps and its drafts each read the posts list in their own shape", async ({ browser, baseURL }) => {
+  test.setTimeout(120_000)
+  const { context, request, page } = await freshUser(browser, baseURL!)
+  await connectFake(request, unique("first-run"))
+  await createPost(request, "Draft beside the first-run steps")
+  const errors: Array<Error> = []
+  page.on("pageerror", (error) => errors.push(error))
+
+  // An account and a post, nothing scheduled: the third step is the one to do.
+  await page.route("**/v1/events", (route) => route.abort())
+  await page.goto("/agenda")
+  await expect(page.getByRole("link", { name: "Open your draft" })).toBeVisible()
+  await expect(page.getByTestId("draft")).toHaveCount(1)
+  await expect(page.getByTestId("draft")).toContainText("Draft beside the first-run steps")
+  expect(errors).toEqual([])
+  await context.close()
+})
+
+test("Delete account counts every published copy, not only the first page the Agenda reads", async ({ browser, baseURL }) => {
+  test.setTimeout(240_000)
+  const { context, request, page } = await freshUser(browser, baseURL!)
+  const channel = await connectFake(request, unique("published"))
+
+  // Without a due time a post is published now; the copies go out through the fake network.
+  for (let start = 0; start < 205; start += 20) {
+    const posts = Array.from({ length: Math.min(20, 205 - start) }, (_, i) => ({ body: `Published ${start + i}`, schedule: { channelIds: [channel.id] } }))
+    const response = await request.post("/v1/posts/bulk", { data: { posts } })
+    expect(response.ok(), await response.text()).toBe(true)
+  }
+
+  await expect
+    .poll(async () => (await readPages(request, "/v1/publications?state=published", Schema.Array(Publication), 500)).reduce((n, p) => n + p.rows.length, 0), { timeout: 200_000, intervals: [1000] })
+    .toBe(205)
+
+  // The Agenda reads the first page of published copies; Settings then opens on the same list.
+  const errors: Array<Error> = []
+  page.on("pageerror", (error) => errors.push(error))
+  await page.route("**/v1/events", (route) => route.abort())
+  await page.goto("/agenda")
+  await page.waitForLoadState("networkidle")
+  await page.getByRole("link", { name: "Settings" }).click()
+  await expect(page.getByText("205 posts you published are still on the networks")).toBeVisible()
+  expect(errors).toEqual([])
+  await context.close()
+})
+
+test("a post saved while Load more is in flight shows once, and Load more still continues from the refreshed list", async ({ browser, baseURL }) => {
+  test.setTimeout(180_000)
+  const { context, request, page } = await freshUser(browser, baseURL!)
+  const ids = await postsIn(request, 205, "Held read")
+
+  await page.route("**/v1/events", (route) => route.abort())
+  // The first Load more read is held until a newer post has refreshed the first page.
+  let arrived = () => {}
+  const heldRead = new Promise<void>((resolve) => (arrived = resolve))
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  let holding = true
+
+  await page.route("**/v1/posts?*", async (route) => {
+    if (holding && new URL(route.request().url()).searchParams.has("cursor")) {
+      holding = false
+      arrived()
+      await released
+    }
+
+    await route.fallback()
+  })
+
+  await page.goto("/compose")
+  const rail = page.getByTestId("drafts-rail")
+  await expect(rail.getByTestId("draft-row")).toHaveCount(200)
+  await page.waitForLoadState("networkidle")
+
+  await rail.getByRole("button", { name: "Load more" }).click()
+  await heldRead
+
+  const newest = await createPost(request, "Newest while paging")
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await expect(rail.locator(`[data-post="${newest.id}"]`)).toHaveCount(1)
+
+  const answered = page.waitForResponse((r) => r.url().includes("cursor="))
+  release()
+  await answered
+
+  const more = rail.getByRole("button", { name: "Load more" })
+  await expect(more).toBeVisible()
+  await more.click()
+  await expect(more).toHaveCount(0)
+
+  const shown = await rail.getByTestId("draft-row").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-post")))
+  expect(shown).toHaveLength(206)
+  expect(new Set(shown)).toEqual(new Set([newest.id, ...ids]))
+  await context.close()
+})
+
+test("posts search folds ASCII case in the query and the text alike, so a non-ASCII word is found as typed", async ({ browser, baseURL }) => {
+  const { context, request } = await freshUser(browser, baseURL!)
+  const accented = await createPost(request, "ÉCOLE")
+  const plain = await createPost(request, "Hello")
+  const found = async (q: string) => (await json(await request.get(`/v1/posts?q=${encodeURIComponent(q)}`), Schema.Array(Post))).map((p) => p.id)
+
+  expect(await found("ÉCOLE")).toEqual([accented.id])
+  expect(await found("hello")).toEqual([plain.id])
   await context.close()
 })
