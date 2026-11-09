@@ -31,7 +31,7 @@ import { createGroup, deleteGroup, listGroups, updateGroup } from "./groups.ts"
 import { mailEnabled } from "./mail.ts"
 import { pkce, saveState, takeState } from "./oauth.ts"
 import { objectResponse } from "./stored-file.ts"
-import { describeAsset, MAX_IMAGE_BYTES, readImageBody, storeImage, storeVideo, type AssetRow } from "./media.ts"
+import { describeAsset, MAX_IMAGE_BYTES, readFrame, readImageBody, storeImage, storeVideo, type AssetRow } from "./media.ts"
 import { deletePost, deletePosts } from "./post-deletion.ts"
 import { cancelPost, createPost, createPosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
@@ -420,24 +420,11 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
       }),
     )
     .handle("get", ({ params }) => Effect.map(asset(params.id), mediaView))
-    .handleRaw("describe", () =>
+    .handleRaw("describe", ({ params }) =>
       Effect.gen(function* () {
-        const { workspaceId } = yield* CurrentWorkspace
         const request = yield* webRequest
-        const id = new URL(request.url).pathname.split("/").at(-2)!
-
-        const row = yield* first<AssetRow>("SELECT * FROM media_asset WHERE workspace_id = ?1 AND id = ?2", workspaceId, id)
-          .pipe(Effect.flatMap(orNotFound("Media")))
-
-        if (Number(request.headers.get("content-length")) > 2 * 1024 * 1024) return yield* new Invalid({ message: "Description frames must be 2 MB or smaller." })
-
-        const input = request.headers.get("content-type")?.split(";")[0] === "image/jpeg"
-          ? new Uint8Array(yield* Effect.promise(() => request.arrayBuffer()))
-          : undefined
-
-        if (input && input.length > 2 * 1024 * 1024) return yield* new Invalid({ message: "Description frames must be 2 MB or smaller." })
-
-        if (input && (input.length < 4 || input[0] !== 0xff || input[1] !== 0xd8)) return yield* new Invalid({ message: "Send a JPEG frame." })
+        const row = yield* asset(params.id)
+        const input = yield* readFrame(request)
         const language = request.headers.get("accept-language")?.split(",")[0]?.trim() || "en"
 
         return {
@@ -502,6 +489,7 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
               ? yield* run(`UPDATE publication SET state = 'scheduled', due_at = ?3, error_message = NULL, updated_at = ?3 ${where}`, params.id, workspaceId, now)
               : yield* run(`UPDATE publication SET state = 'cancelled', updated_at = ?3 ${where}`, params.id, workspaceId, now)
 
+        // A row that exists but is not unconfirmed answers 409; one that does not exist answers 404 through getPublicationDetail.
         if (changed === 0) {
           yield* getPublicationDetail(workspaceId, params.id)
 
