@@ -1,4 +1,4 @@
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import {
   ABSENT,
   type Adapter,
@@ -18,7 +18,7 @@ import {
   wait,
 } from "./adapter.ts"
 import { UPLOAD_TIMEOUT_MS } from "./http.ts"
-import { form, graph, isGone, type PublishingLimit, quotaUsedUp, withoutLinks, withQuery } from "./meta.ts"
+import { form, graph, isGone, PublishingLimit, quotaUsedUp, withoutLinks, withQuery } from "./meta.ts"
 
 /**
  * Instagram, through the Instagram API with Facebook Login
@@ -74,14 +74,13 @@ interface Ref {
   readonly container: string
 }
 
-interface IgUser {
-  readonly id: string
-  readonly username: string
-  readonly name?: string
-  readonly profile_picture_url?: string
-}
+/** What Instagram answers, as far as this adapter reads it. */
+const IgUser = Schema.Struct({ id: Schema.String, username: Schema.String, name: Schema.optional(Schema.String), profile_picture_url: Schema.optional(Schema.String) })
+const Id = Schema.Struct({ id: Schema.String })
+const AccessToken = Schema.Struct({ access_token: Schema.String })
+const LongToken = Schema.Struct({ access_token: Schema.String, expires_in: Schema.optional(Schema.Finite) })
 
-const profileOf = (user: IgUser): Profile => ({
+const profileOf = (user: typeof IgUser.Type): Profile => ({
   externalId: user.id,
   handle: `@${user.username}`,
   displayName: user.name ?? null,
@@ -93,31 +92,34 @@ const profileUrl = (username: string) => `https://www.instagram.com/${username}/
 export const instagramAdapter = (config: InstagramConfig): Adapter => {
   const api = `${config.graphHost}/${VERSION}`
   const checkMs = config.checkMs ?? CHECK_MS
-  const call = <T>(url: string, init?: RequestInit, timeoutMs?: number) => graph<T>(url, init, config.timeoutMs ?? timeoutMs)
+
+  const call = <S extends Schema.Decoder<unknown>>(schema: S, url: string, init?: RequestInit, timeoutMs?: number) =>
+    graph(schema, url, init, config.timeoutMs ?? timeoutMs)
 
   const user = (token: string, igUserId: string) =>
-    call<IgUser>(withQuery(`${api}/${igUserId}`, { fields: "id,username,name,profile_picture_url", access_token: token }))
+    call(IgUser, withQuery(`${api}/${igUserId}`, { fields: "id,username,name,profile_picture_url", access_token: token }))
 
   /**
    * Trades a token for a long-lived one (about 60 days). Meta documents this
    * for short-lived tokens; refresh sends the current long-lived token.
    */
   const longLived = (token: string) =>
-    call<{ access_token: string; expires_in?: number }>(
+    call(
+      LongToken,
       withQuery(`${api}/oauth/access_token`, { grant_type: "fb_exchange_token", client_id: config.appId, client_secret: config.appSecret, fb_exchange_token: token }),
     )
 
-  const stored = (long: { access_token: string; expires_in?: number }, account: Omit<InstagramCredentials, "token">): StoredCredentials => ({
+  const stored = (long: typeof LongToken.Type, account: Omit<InstagramCredentials, "token">): StoredCredentials => ({
     data: { ...account, token: long.access_token } satisfies InstagramCredentials,
     accessExpiresAt: long.expires_in === undefined ? null : Date.now() + long.expires_in * 1000,
   })
 
   const container = (c: InstagramCredentials, params: Readonly<Record<string, string | number | boolean | undefined>>) =>
-    Effect.map(call<{ id: string }>(`${api}/${c.igUserId}/media`, form({ ...params, access_token: c.token })), (r) => r.id)
+    Effect.map(call(Id, `${api}/${c.igUserId}/media`, form({ ...params, access_token: c.token })), (r) => r.id)
 
   /** The URL of a published post; falls back to the profile, since the post is live either way. */
   const permalink = (c: InstagramCredentials, mediaId: string) =>
-    call<{ permalink?: string }>(withQuery(`${api}/${mediaId}`, { fields: "permalink", access_token: c.token })).pipe(
+    call(Schema.Struct({ permalink: Schema.optional(Schema.String) }), withQuery(`${api}/${mediaId}`, { fields: "permalink", access_token: c.token })).pipe(
       Effect.map((r) => r.permalink ?? profileUrl(c.username)),
       Effect.orElseSucceed(() => profileUrl(c.username)),
     )
@@ -131,13 +133,14 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
     Effect.gen(function* () {
       const later = wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkMs, giveUpAt })
 
-      const status = yield* call<{ status_code?: string; status?: string }>(
+      const status = yield* call(
+        Schema.Struct({ status_code: Schema.optional(Schema.String), status: Schema.optional(Schema.String) }),
         withQuery(`${api}/${ref.container}`, { fields: "status_code,status", access_token: c.token }),
       )
 
       switch (status.status_code) {
         case "FINISHED": {
-          const published = yield* call<{ id: string }>(`${api}/${c.igUserId}/media_publish`, form({ creation_id: ref.container, access_token: c.token }), UPLOAD_TIMEOUT_MS).pipe(
+          const published = yield* call(Id, `${api}/${c.igUserId}/media_publish`, form({ creation_id: ref.container, access_token: c.token }), UPLOAD_TIMEOUT_MS).pipe(
             Effect.catchIf((e) => e instanceof Rejected && e.code === NOT_READY, () => Effect.succeed(null)),
           )
 
@@ -166,13 +169,15 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
         withQuery(`${config.authHost}/${VERSION}/dialog/oauth`, { client_id: config.appId, redirect_uri: redirectUri, state, response_type: "code", config_id: config.configId }),
       exchange: ({ code, redirectUri }) =>
         Effect.gen(function* () {
-          const short = yield* call<{ access_token: string }>(
+          const short = yield* call(
+            AccessToken,
             withQuery(`${api}/oauth/access_token`, { client_id: config.appId, client_secret: config.appSecret, redirect_uri: redirectUri, code }),
           )
 
           const long = yield* longLived(short.access_token)
 
-          const pages = yield* call<{ data?: ReadonlyArray<{ id: string; instagram_business_account?: { id: string } }> }>(
+          const pages = yield* call(
+            Schema.Struct({ data: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, instagram_business_account: Schema.optional(Id) }))) }),
             withQuery(`${api}/me/accounts`, { fields: "id,name,instagram_business_account", limit: 100, access_token: long.access_token }),
           )
 
@@ -197,7 +202,7 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
     publish: (input) =>
       Effect.gen(function* () {
         const c = credentialsOf(input.credentials)
-        const limit = yield* call<PublishingLimit>(withQuery(`${api}/${c.igUserId}/content_publishing_limit`, { fields: "quota_usage,config", access_token: c.token }))
+        const limit = yield* call(PublishingLimit, withQuery(`${api}/${c.igUserId}/content_publishing_limit`, { fields: "quota_usage,config", access_token: c.token }))
 
         if (quotaUsedUp(limit)) {
           return yield* new RateLimited({ retryAt: Date.now() + 60 * 60_000, message: "This Instagram account used its posts for the last 24 hours." })
@@ -242,13 +247,14 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
         const c = credentialsOf(input.credentials)
         // SAFETY: the ref is what publish wrote for this attempt with JSON.stringify(ref).
         const ref = JSON.parse(input.providerRef) as Ref
-        const status = yield* call<{ status_code?: string }>(withQuery(`${api}/${ref.container}`, { fields: "status_code", access_token: c.token }))
+        const status = yield* call(Schema.Struct({ status_code: Schema.optional(Schema.String) }), withQuery(`${api}/${ref.container}`, { fields: "status_code", access_token: c.token }))
 
         // Only a published container went public.
         if (status.status_code !== "PUBLISHED") return ABSENT
         const since = Math.floor((input.startedAt - RECONCILE_SLACK_MS) / 1000)
 
-        const recent = yield* call<{ data?: ReadonlyArray<{ id: string; permalink?: string; caption?: string }> }>(
+        const recent = yield* call(
+          Schema.Struct({ data: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, permalink: Schema.optional(Schema.String), caption: Schema.optional(Schema.String) }))) }),
           withQuery(`${api}/${c.igUserId}/media`, { fields: "id,caption,permalink,timestamp", since, access_token: c.token }),
         )
 
@@ -265,7 +271,7 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
 
     // A carousel's id is the album's, so the whole album goes; Instagram cannot delete one item of it.
     delete: (input) =>
-      call(withQuery(`${api}/${input.externalId}`, { access_token: credentialsOf(input.credentials).token }), { method: "DELETE" }).pipe(
+      call(Schema.Unknown, withQuery(`${api}/${input.externalId}`, { access_token: credentialsOf(input.credentials).token }), { method: "DELETE" }).pipe(
         Effect.asVoid,
         Effect.catchIf(isGone, () => Effect.void),
       ),

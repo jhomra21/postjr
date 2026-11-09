@@ -1,5 +1,5 @@
 import { xWithoutLinks } from "@j-post/domain/text"
-import { Effect, Predicate, Result } from "effect"
+import { Effect, Predicate, Result, Schema } from "effect"
 import {
   ABSENT,
   type Adapter,
@@ -23,7 +23,7 @@ import {
   type Video,
   wait,
 } from "./adapter.ts"
-import { multipartFile, parse, send, UPLOAD_TIMEOUT_MS } from "./http.ts"
+import { decoded, multipartFile, parse, send, UPLOAD_TIMEOUT_MS } from "./http.ts"
 import { withQuery } from "./meta.ts"
 
 /**
@@ -106,31 +106,38 @@ interface Ref {
   readonly duplicate?: string
 }
 
-interface TokenAnswer {
-  readonly access_token: string
-  readonly refresh_token?: string
-  readonly expires_in: number
-  readonly scope: string
-}
+/** What X answers, as far as this adapter reads it. */
+const TokenAnswer = Schema.Struct({
+  access_token: Schema.String,
+  refresh_token: Schema.optional(Schema.String),
+  expires_in: Schema.Finite,
+  scope: Schema.String,
+})
 
-type XUser = {
-  readonly id: string
-  readonly username: string
-  readonly name?: string
-  readonly profile_image_url?: string
-}
+const XUser = Schema.Struct({ id: Schema.String, username: Schema.String, name: Schema.optional(Schema.String), profile_image_url: Schema.optional(Schema.String) })
 
-interface ProcessingInfo {
-  readonly state?: "pending" | "in_progress" | "succeeded" | "failed"
-  readonly check_after_secs?: number
-  readonly error?: { readonly message?: string }
-}
+type XUser = typeof XUser.Type
 
-interface XPost {
-  readonly id: string
-  readonly text: string
-  readonly attachments?: { readonly media_keys?: ReadonlyArray<string> }
-}
+/** The state is one of pending, in_progress, succeeded and failed; anything newer reads as still processing. */
+const ProcessingInfo = Schema.Struct({
+  state: Schema.optional(Schema.String),
+  check_after_secs: Schema.optional(Schema.Finite),
+  error: Schema.optional(Schema.Struct({ message: Schema.optional(Schema.String) })),
+})
+
+type ProcessingInfo = typeof ProcessingInfo.Type
+
+const XPost = Schema.Struct({
+  id: Schema.String,
+  text: Schema.String,
+  attachments: Schema.optional(Schema.Struct({ media_keys: Schema.optional(Schema.Array(Schema.String)) })),
+})
+
+type XPost = typeof XPost.Type
+
+const MediaId = Schema.Struct({ data: Schema.Struct({ id: Schema.String }) })
+
+const Processing = Schema.Struct({ data: Schema.Struct({ processing_info: Schema.optional(ProcessingInfo) }) })
 
 /** When a rate limit ends: the 24-hour cap's reset when it is used up, else the window's (Unix seconds). */
 const retryAtOf = (headers: Headers) => {
@@ -191,10 +198,10 @@ export const xAdapter = (config: XConfig): Adapter => {
   const api = (path: string) => `${config.apiHost}${path}`
 
   /**
-   * One call to X; a success with a body that cannot be read is Ambiguous, since X did act.
-   * T is the shape X documents for the endpoint, named by the caller; the e2e fake answers the same shapes.
+   * One call to X; a success whose body is not the schema's shape (the answer X documents for the endpoint,
+   * which the e2e fake repeats) is Ambiguous, since X did act.
    */
-  const call = <T>(url: string, init: RequestInit = {}, timeoutMs?: number) =>
+  const call = <S extends Schema.Decoder<unknown>>(schema: S, url: string, init: RequestInit = {}, timeoutMs?: number) =>
     Effect.gen(function* () {
       const response = yield* send(url, init, config.timeoutMs ?? timeoutMs)
 
@@ -204,12 +211,8 @@ export const xAdapter = (config: XConfig): Adapter => {
       })
 
       if (!response.ok) return yield* xError(response.status, text, response.headers)
-      const body = parse(text)
 
-      if (!body) return yield* new Ambiguous({ message: `Unreadable answer from X (${response.status})`, status: response.status })
-
-      // SAFETY: the caller names X's documented answer for this endpoint; nothing else reads the body.
-      return body as T
+      return yield* decoded(response, schema, text)
     })
 
   const bearer = (c: XCredentials) => ({ authorization: `Bearer ${c.accessToken}` })
@@ -222,16 +225,16 @@ export const xAdapter = (config: XConfig): Adapter => {
 
   /** The token endpoint, with the client authenticated by Basic auth as a confidential client. */
   const tokens = (params: Readonly<Record<string, string>>) =>
-    call<TokenAnswer>(api("/2/oauth2/token"), {
+    call(TokenAnswer, api("/2/oauth2/token"), {
       method: "POST",
       headers: { authorization: basic, "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams(params),
     })
 
   const me = (accessToken: string) =>
-    Effect.map(call<{ data: XUser }>(api("/2/users/me?user.fields=name,profile_image_url"), { headers: { authorization: `Bearer ${accessToken}` } }), (r) => r.data)
+    Effect.map(call(Schema.Struct({ data: XUser }), api("/2/users/me?user.fields=name,profile_image_url"), { headers: { authorization: `Bearer ${accessToken}` } }), (r) => r.data)
 
-  const stored = (token: TokenAnswer, refreshToken: string, user: XUser): StoredCredentials => ({
+  const stored = (token: typeof TokenAnswer.Type, refreshToken: string, user: XUser): StoredCredentials => ({
     data: { accessToken: token.access_token, refreshToken, user } satisfies XCredentials,
     accessExpiresAt: Date.now() + token.expires_in * 1000,
   })
@@ -240,7 +243,7 @@ export const xAdapter = (config: XConfig): Adapter => {
 
   /** Alt text through media metadata. Setting it again is harmless, so a failure means trying again. */
   const describe = (c: XCredentials, id: string, alt: string) =>
-    Effect.asVoid(call(api("/2/media/metadata"), postJson(c, { id, metadata: { alt_text: { text: Array.from(alt).slice(0, ALT_MAX).join("") } } })))
+    Effect.asVoid(call(Schema.Unknown, api("/2/media/metadata"), postJson(c, { id, metadata: { alt_text: { text: Array.from(alt).slice(0, ALT_MAX).join("") } } })))
 
   /** An image in one request, read with location stripped; images stay under 1 MB, so holding one in memory is fine. */
   const uploadImage = (c: XCredentials, image: Image) =>
@@ -248,7 +251,7 @@ export const xAdapter = (config: XConfig): Adapter => {
       const form = new FormData()
       form.append("media", new Blob([yield* image.read], { type: image.mime }), "image")
       form.append("media_category", "tweet_image")
-      const uploaded = yield* call<{ data: { id: string } }>(api("/2/media/upload"), { method: "POST", headers: bearer(c), body: form }, UPLOAD_TIMEOUT_MS)
+      const uploaded = yield* call(MediaId, api("/2/media/upload"), { method: "POST", headers: bearer(c), body: form }, UPLOAD_TIMEOUT_MS)
 
       if (image.alt) yield* describe(c, uploaded.data.id, image.alt)
 
@@ -260,7 +263,7 @@ export const xAdapter = (config: XConfig): Adapter => {
     Effect.gen(function* () {
       // X refuses an empty text field and an empty media list, so each is left out when there is none.
       const body = { text: text || undefined, media: ref.mediaIds.length > 0 ? { media_ids: ref.mediaIds } : undefined }
-      const sent = yield* Effect.result(call<{ data: { id: string } }>(api("/2/tweets"), postJson(c, body), UPLOAD_TIMEOUT_MS))
+      const sent = yield* Effect.result(call(MediaId, api("/2/tweets"), postJson(c, body), UPLOAD_TIMEOUT_MS))
 
       if (Result.isSuccess(sent)) return done(publishedOf(c.user.username, sent.success.data.id))
 
@@ -312,7 +315,7 @@ export const xAdapter = (config: XConfig): Adapter => {
 
   const finalize = (c: XCredentials, text: string, video: Video, ref: Ref) =>
     Effect.gen(function* () {
-      const answer = yield* Effect.result(call<{ data: { processing_info?: ProcessingInfo } }>(api(`/2/media/upload/${ref.mediaIds[0]}/finalize`), { method: "POST", headers: bearer(c) }))
+      const answer = yield* Effect.result(call(Processing, api(`/2/media/upload/${ref.mediaIds[0]}/finalize`), { method: "POST", headers: bearer(c) }))
 
       if (Result.isSuccess(answer)) return yield* processed(c, text, video, ref, answer.success.data.processing_info)
 
@@ -325,7 +328,7 @@ export const xAdapter = (config: XConfig): Adapter => {
   const status = (c: XCredentials, text: string, video: Video, ref: Ref) =>
     Effect.gen(function* () {
       const answer = yield* Effect.result(
-        call<{ data: { processing_info?: ProcessingInfo } }>(withQuery(api("/2/media/upload"), { command: "STATUS", media_id: ref.mediaIds[0] }), { headers: bearer(c) }),
+        call(Processing, withQuery(api("/2/media/upload"), { command: "STATUS", media_id: ref.mediaIds[0] }), { headers: bearer(c) }),
       )
 
       if (Result.isSuccess(answer)) return yield* processed(c, text, video, ref, answer.success.data.processing_info)
@@ -357,7 +360,8 @@ export const xAdapter = (config: XConfig): Adapter => {
 
   /** The account's posts since shortly before the attempt, without replies and reposts. */
   const recent = (c: XCredentials, since: number) =>
-    call<{ data?: ReadonlyArray<XPost>; meta?: { next_token?: string } }>(
+    call(
+      Schema.Struct({ data: Schema.optional(Schema.Array(XPost)), meta: Schema.optional(Schema.Struct({ next_token: Schema.optional(Schema.String) })) }),
       withQuery(api(`/2/users/${c.user.id}/tweets`), { start_time: new Date(since).toISOString(), max_results: 10, exclude: "replies,retweets", "tweet.fields": "attachments" }),
       { headers: bearer(c) },
     )
@@ -392,7 +396,8 @@ export const xAdapter = (config: XConfig): Adapter => {
         const c = credentialsOf(input.credentials)
 
         if (input.video) {
-          const init = yield* call<{ data: { id: string } }>(
+          const init = yield* call(
+            MediaId,
             api("/2/media/upload/initialize"),
             postJson(c, { media_type: input.video.mime, total_bytes: input.video.bytes, media_category: "tweet_video" }),
           )
@@ -467,7 +472,7 @@ export const xAdapter = (config: XConfig): Adapter => {
     delete: (input) =>
       Effect.gen(function* () {
         const c = credentialsOf(input.credentials)
-        const answer = yield* call<{ data?: { deleted?: boolean } }>(api(`/2/tweets/${input.externalId}`), { method: "DELETE", headers: bearer(c) })
+        const answer = yield* call(Schema.Struct({ data: Schema.optional(Schema.Struct({ deleted: Schema.optional(Schema.Boolean) })) }), api(`/2/tweets/${input.externalId}`), { method: "DELETE", headers: bearer(c) })
 
         if (answer.data?.deleted !== true) return yield* new Rejected({ code: "not_deleted", message: "X did not delete the post." })
       }).pipe(

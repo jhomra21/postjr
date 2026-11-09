@@ -1,4 +1,4 @@
-import { Effect, Predicate } from "effect"
+import { Effect, Predicate, Schema } from "effect"
 import { Ambiguous, RateLimited, Rejected, Unauthorized } from "./adapter.ts"
 
 const DEFAULT_TIMEOUT_MS = 20_000
@@ -28,15 +28,24 @@ export const bodyText = (response: Response) =>
   Effect.promise(() => response.text().then((t) => t.slice(0, 1000), () => ""))
 
 /**
- * Parses a JSON body; an unreadable success body is Ambiguous because the provider did act.
- * T is the shape the network documents for the endpoint, named by the caller; the e2e fakes answer the same shapes.
+ * Reads a JSON body through the schema of the answer the network documents
+ * for the endpoint (the e2e fakes answer the same shapes). A body that is not
+ * JSON, or does not fit the schema (a null where a session belongs), is
+ * Ambiguous: the provider did act, so only reconciliation can tell what came of it.
  */
-export const json = <T>(response: Response): Effect.Effect<T, Ambiguous> =>
+export const decoded = <S extends Schema.Decoder<unknown>>(response: Response, schema: S, text: string): Effect.Effect<S["Type"], Ambiguous> =>
+  Schema.decodeEffect(Schema.fromJsonString(schema))(text).pipe(
+    Effect.mapError(() => new Ambiguous({ message: `Unreadable response from provider (${response.status})`, status: response.status })),
+  )
+
+export const json = <S extends Schema.Decoder<unknown>>(response: Response, schema: S): Effect.Effect<S["Type"], Ambiguous> =>
   Effect.tryPromise({
-    // SAFETY: the caller names the network's documented answer; nothing else ever reads this body.
-    try: () => response.json() as Promise<T>,
+    try: () => response.text(),
     catch: () => new Ambiguous({ message: `Unreadable response from provider (${response.status})`, status: response.status }),
-  })
+  }).pipe(Effect.flatMap((text) => decoded(response, schema, text)))
+
+/** A field the network may leave out or send as null. */
+export const maybe = <S extends Schema.Top>(schema: S) => Schema.optional(Schema.NullOr(schema))
 
 /**
  * Maps a non-2xx response to the publish error taxonomy. `retryAt` reads the

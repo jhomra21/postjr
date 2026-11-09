@@ -42,6 +42,8 @@ export interface ChannelRow {
   readonly status: Channel["status"]
   readonly last_checked_at: number | null
   readonly last_error: string | null
+  /** Moves with every change to the channel: a verdict on the credentials read at one `updated_at` is stale once it moves. */
+  readonly updated_at: number
   /** Joined from mastodon_instance. */
   readonly config_json: string | null
 }
@@ -122,8 +124,17 @@ const saveCredentials = (row: Pick<ChannelRow, "workspace_id" | "id">, stored: S
     return yield* Effect.die(new Error(`Lost the lease on channel ${row.id} while saving refreshed credentials`))
   })
 
-export const markChannel = (id: string, status: Channel["status"], error: string | null) =>
-  run("UPDATE channel SET status = ?1, last_error = ?2, last_checked_at = ?3, updated_at = ?3 WHERE id = ?4", status, error, Date.now(), id)
+/**
+ * Records a status. A disconnected channel stays disconnected (it would
+ * reappear in the list with no credentials). With `readAt`, the `updated_at`
+ * of the row the verdict was about, nothing is written if the channel changed
+ * since: a reconnect made the verdict about credentials that are gone.
+ */
+export const markChannel = (id: string, status: Channel["status"], error: string | null, readAt?: number) =>
+  run(
+    "UPDATE channel SET status = ?1, last_error = ?2, last_checked_at = ?3, updated_at = ?3 WHERE id = ?4 AND status != 'disconnected' AND (?5 IS NULL OR updated_at = ?5)",
+    status, error, Date.now(), id, readAt ?? null,
+  )
 
 /**
  * Creates the channel, or updates it when the same provider account is
@@ -164,13 +175,15 @@ const checkChannel = (row: ChannelRow) =>
   Effect.gen(function* () {
     const result = yield* adapterFor(row.network).health(yield* credentialsOf(row))
 
+    // The check took a network round trip: the owner may have disconnected or reconnected the channel meanwhile.
     if (result.ok) {
       yield* run(
-        "UPDATE channel SET status = 'active', last_error = NULL, handle = ?1, display_name = ?2, avatar_url = ?3, last_checked_at = ?4, updated_at = ?4 WHERE id = ?5",
-        result.profile.handle, result.profile.displayName, result.profile.avatarUrl, Date.now(), row.id,
+        `UPDATE channel SET status = 'active', last_error = NULL, handle = ?1, display_name = ?2, avatar_url = ?3, last_checked_at = ?4, updated_at = ?4
+         WHERE id = ?5 AND status != 'disconnected' AND updated_at = ?6`,
+        result.profile.handle, result.profile.displayName, result.profile.avatarUrl, Date.now(), row.id, row.updated_at,
       )
     } else {
-      yield* markChannel(row.id, "needs_reconnect", result.reason)
+      yield* markChannel(row.id, "needs_reconnect", result.reason, row.updated_at)
     }
 
     return (yield* channelById(row.id))!
@@ -198,7 +211,7 @@ export const freshCredentials = (adapter: Adapter, channel: ChannelRow, lease: s
       return Result.isSuccess(saved) ? Result.succeed(refreshed.success.data) : Result.fail(saved.failure)
     }
 
-    if (refreshed.failure instanceof Unauthorized) yield* markChannel(channel.id, "needs_reconnect", refreshed.failure.message)
+    if (refreshed.failure instanceof Unauthorized) yield* markChannel(channel.id, "needs_reconnect", refreshed.failure.message, channel.updated_at)
 
     return Result.fail(refreshed.failure)
   })

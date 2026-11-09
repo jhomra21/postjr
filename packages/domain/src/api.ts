@@ -71,7 +71,29 @@ export const Channel = Schema.Struct({
 
 export type Channel = typeof Channel.Type
 
-export const MediaRef = Schema.Struct({ assetId: Schema.String, alt: Schema.optional(Schema.String) })
+/**
+ * What one request may carry. The networks' own rules judge each copy; these
+ * only keep a request from being unbounded, so each is generous for every
+ * network. A request over one fails to decode (400), and the OpenAPI document
+ * and the MCP tools state it as maxLength.
+ */
+export const LIMITS = {
+  /** Mastodon servers set their own cap, some well past X Premium's 25,000. */
+  textChars: 100_000,
+  /** Bluesky takes 2,000, X and Instagram 1,000, and Mastodon servers set their own. */
+  altChars: 5_000,
+  /** Networks take 4 images or 1 video; a Mastodon server may allow more. */
+  media: 32,
+  /** Channels one post, variant list, schedule or group names: a workspace has a few. */
+  channels: 100,
+  nameChars: 200,
+} as const
+
+const Text = Schema.String.check(Schema.isMaxLength(LIMITS.textChars))
+const Name = Schema.NonEmptyString.check(Schema.isMaxLength(LIMITS.nameChars))
+const ChannelIds = Schema.Array(Schema.String).check(Schema.isMaxLength(LIMITS.channels))
+
+export const MediaRef = Schema.Struct({ assetId: Schema.String, alt: Schema.optional(Schema.String.check(Schema.isMaxLength(LIMITS.altChars))) })
 
 export type MediaRef = typeof MediaRef.Type
 
@@ -120,7 +142,7 @@ export const TikTokCreator = Schema.Struct({
 export const Variant = Schema.Struct({
   channelId: Schema.String,
   /** null means the post's shared text. */
-  body: Nullable(Schema.String),
+  body: Nullable(Text),
   tiktok: Schema.optional(TikTokSettings),
 })
 
@@ -185,7 +207,7 @@ export const Post = Schema.Struct({
 export type Post = typeof Post.Type
 
 export const ScheduleInput = Schema.Struct({
-  channelIds: Schema.NonEmptyArray(Schema.String),
+  channelIds: Schema.NonEmptyArray(Schema.String).check(Schema.isMaxLength(LIMITS.channels)),
   /** UTC milliseconds. Send this or `at`, or neither to publish now. */
   dueAt: Schema.optional(Millis),
   /** ISO 8601 time with an offset or Z, such as 2026-11-07T09:30:00Z. Send this or `dueAt`, or neither to publish now. */
@@ -216,12 +238,12 @@ export const dueAtOf = (schedule: { readonly dueAt?: number | undefined; readonl
 }
 
 export const PostInput = Schema.Struct({
-  body: Schema.String,
-  media: Schema.optional(Schema.Array(MediaRef)),
+  body: Text,
+  media: Schema.optional(Schema.Array(MediaRef).check(Schema.isMaxLength(LIMITS.media))),
   canvas: Schema.optional(Schema.Array(CanvasItem)),
   /** Channels of this workspace; one that needs reconnecting may be kept here but not scheduled. */
-  channelIds: Schema.optional(Schema.Array(Schema.String)),
-  variants: Schema.optional(Schema.Array(Variant)),
+  channelIds: Schema.optional(ChannelIds),
+  variants: Schema.optional(Schema.Array(Variant).check(Schema.isMaxLength(LIMITS.channels))),
   schedule: Schema.optional(ScheduleInput),
 })
 
@@ -311,19 +333,19 @@ export const Group = Schema.Struct({
 export type Group = typeof Group.Type
 
 export const CreateGroupInput = Schema.Struct({
-  name: Schema.NonEmptyString,
+  name: Name,
   publishTarget: Schema.optional(Schema.Boolean),
   /** Channels of this workspace; any other is refused (422). */
-  channelIds: Schema.optional(Schema.Array(Schema.String)),
+  channelIds: Schema.optional(ChannelIds),
   /** Defaults to after the last group. */
   position: Schema.optional(Schema.Finite),
 })
 
 export const UpdateGroupInput = Schema.Struct({
-  name: Schema.optional(Schema.NonEmptyString),
+  name: Schema.optional(Name),
   publishTarget: Schema.optional(Schema.Boolean),
   /** Replaces the members, in this order. */
-  channelIds: Schema.optional(Schema.Array(Schema.String)),
+  channelIds: Schema.optional(ChannelIds),
   position: Schema.optional(Schema.Finite),
   /** The revision edited; a stale one answers 409. */
   expectedRevision: Schema.optional(Schema.Int),
@@ -383,7 +405,7 @@ export class Account extends HttpApiGroup.make("account")
   )
   .add(
     HttpApiEndpoint.post("createKey", "/api-keys", {
-      payload: Schema.Struct({ name: Schema.NonEmptyString }),
+      payload: Schema.Struct({ name: Name }),
       success: Schema.Struct({ ...ApiKey.fields, key: Schema.String }),
       error: Forbidden,
     }).annotateMerge(doc("Create an API key", `Answers the secret once, in \`key\`. Send it as a bearer token to /v1 and /mcp. ${SESSION_ONLY}`)),
@@ -511,7 +533,7 @@ export class MediaGroup extends HttpApiGroup.make("media")
   )
   .add(
     HttpApiEndpoint.post("describe", "/media/:id/describe", { params: Id, success: Schema.Struct({ alt: Schema.String }), error: [Invalid, NotFound] })
-      .annotateMerge(doc("Suggest alt text", "From the image's own caption, else from Workers AI. Scheduling fills missing alt text the same way.")),
+      .annotateMerge(doc("Suggest alt text", "From the image's own caption, else from Workers AI. Scheduling fills missing alt text the same way; a draft save does not call the model.")),
   )
   .middleware(Authenticated) {}
 
@@ -522,6 +544,11 @@ const WHEN = "`dueAt` (UTC milliseconds) or `at` (ISO 8601 with an offset or Z),
 const CANVAS = `\`canvas\` lists media kept with the draft but not posted, with where each sits on the compose canvas (up to ${MAX_CANVAS_ITEMS}); omitted means none.`
 
 /** What `channelIds` holds, for the endpoints that save a post. */
+/** When alt text is required, for the endpoints that save or schedule a post. */
+const ALT = "A draft save keeps each media item's `alt` as sent (an image's own caption fills a blank one) and calls no model, so it never fails for missing alt text. "
+  + "A save that schedules, and a save of a post that has scheduled copies, needs alt text on every image and video: a blank one is taken from the asset's stored description, "
+  + "else written by Workers AI for an image, and the call answers 422 when none can be had (describe a video first with POST /v1/media/:id/describe and a frame)."
+
 const CHANNELS = "`channelIds` lists the channels the draft is addressed to, in the order chosen, so another device opens it with the same accounts; they must be this workspace's channels (otherwise 422, with the ids under `problems`), and one that needs reconnecting may be kept but not scheduled. Omitted means none; a schedule names its own channels."
 
 export class Posts extends HttpApiGroup.make("posts")
@@ -534,7 +561,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.post("create", "/posts", { payload: CreatePostInput, success: Post, error: [Invalid, Conflict] }).annotateMerge(doc(
       "Create a post",
-      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). J-Post uses the photo caption or generates missing image alt text. ${CANVAS} ${CHANNELS} Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.`,
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} ${CHANNELS} Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.`,
     )),
   )
   .add(
@@ -556,13 +583,13 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict] }).annotateMerge(doc(
       "Edit a post",
-      `Replaces its body, media, canvas, variants and channelIds. ${CANVAS} ${CHANNELS} With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409.`,
+      `Replaces its body, media, canvas, variants and channelIds. ${ALT} ${CANVAS} ${CHANNELS} With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409.`,
     )),
   )
   .add(
-    HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: ScheduleInput, success: Post, error: [NotFound, Invalid] }).annotateMerge(doc(
+    HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: ScheduleInput, success: Post, error: [NotFound, Invalid, Conflict] }).annotateMerge(doc(
       "Schedule a post",
-      `Schedules the post to \`channelIds\` at ${WHEN} Missing image alt text is filled from its caption or Workers AI before publishing.`,
+      `Schedules the post to \`channelIds\` at ${WHEN} Missing alt text is filled from the asset's stored description or Workers AI first, and refused (422) when none can be had. A save that lands while it validates answers 409: reload the post and schedule again.`,
     )),
   )
   .add(

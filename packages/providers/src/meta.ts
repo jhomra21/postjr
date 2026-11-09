@@ -65,12 +65,12 @@ export const graphError = (status: number, text: string): Rejected | RateLimited
 }
 
 /** The publishing-limit answer Threads and Instagram share: posts used in the last 24 hours, and the cap. */
-export interface PublishingLimit {
-  readonly data?: ReadonlyArray<{ readonly quota_usage?: number; readonly config?: { readonly quota_total?: number } }>
-}
+export const PublishingLimit = Schema.Struct({
+  data: Schema.optional(Schema.Array(Schema.Struct({ quota_usage: Schema.optional(Schema.Finite), config: Schema.optional(Schema.Struct({ quota_total: Schema.optional(Schema.Finite) })) }))),
+})
 
 /** Has the account used its 24-hour quota? The cap is read from the answer, since Meta changes it. */
-export const quotaUsedUp = (limit: PublishingLimit) => {
+export const quotaUsedUp = (limit: typeof PublishingLimit.Type) => {
   const usage = limit.data?.[0]
 
   return usage?.quota_usage !== undefined && usage.config?.quota_total !== undefined && usage.quota_usage >= usage.config.quota_total
@@ -82,13 +82,13 @@ export const isGone = (error: PublishError) => error instanceof Rejected && erro
 export const metaFailure = (response: Response) => Effect.flatMap(bodyText(response), (text) => Effect.fail(graphError(response.status, text)))
 
 /** A Graph call with the token as a parameter, as Meta's examples send it; the token never leaves the Worker. */
-export const graph = <T>(url: string, init: RequestInit = {}, timeoutMs?: number) =>
+export const graph = <S extends Schema.Decoder<unknown>>(schema: S, url: string, init: RequestInit = {}, timeoutMs?: number) =>
   Effect.gen(function* () {
     const response = yield* send(url, init, timeoutMs)
 
     if (!response.ok) return yield* metaFailure(response)
 
-    return yield* json<T>(response)
+    return yield* json(response, schema)
   })
 
 /** URL with query parameters; undefined values are left out. */

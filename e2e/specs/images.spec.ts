@@ -25,9 +25,10 @@ test("an uploaded image reaches the network unchanged with its alt text", async 
   expect(sent?.images).toEqual([{ alt: "A colour gradient", mime: "image/png", width: 2400, height: 1200, bytes: PNG.length }])
 })
 
-test("an image without alt text gets a server description", async ({ request }) => {
+test("an image without alt text gets a server description when the post is scheduled", async ({ request }) => {
+  const channel = await connectFake(request, unique("imgalt"))
   const media = await upload(request)
-  const response = await request.post("/v1/posts", { data: { body: "No alt", media: [{ assetId: media.id, alt: " " }] } })
+  const response = await request.post("/v1/posts", { data: { body: "No alt", media: [{ assetId: media.id, alt: " " }], schedule: { channelIds: [channel.id], dueAt: Date.now() + 2 * 60 * 60_000 } } })
   expect(response.ok(), await response.text()).toBe(true)
   expect((await response.json()).media).toEqual([{ assetId: media.id, alt: "A fake description of the image." }])
 })

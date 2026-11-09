@@ -6,6 +6,7 @@
  */
 import { Database } from "bun:sqlite"
 import { readdirSync, readFileSync } from "node:fs"
+import { ORPHAN_ASSETS_SQL } from "../apps/worker/src/media-sweep.ts"
 
 const dir = `${import.meta.dirname}/../apps/worker/migrations`
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()
@@ -57,3 +58,54 @@ if (violations.length > 0 || attempts?.n !== 1 || publications?.n !== 1 || image
 }
 
 console.log("migrations keep existing data intact")
+
+/** What SQLite says it will do for a query, one line per step. */
+const planOf = (sql: string) => db.query<{ detail: string }, []>(`EXPLAIN QUERY PLAN ${sql}`).all().map((r) => r.detail)
+
+// The lists the API serves read a workspace's rows in order, from an index, instead of sorting every row of every workspace.
+const lists = {
+  "posts by last edit": "SELECT * FROM post WHERE workspace_id = 'w1' ORDER BY updated_at DESC LIMIT 50 OFFSET 0",
+  "publications by due time, any state": "SELECT * FROM publication WHERE workspace_id = 'w1' ORDER BY due_at DESC LIMIT 100 OFFSET 0",
+}
+
+const unindexed = Object.entries(lists).filter(([, sql]) => planOf(sql).some((step) => step.includes("TEMP B-TREE") || step.startsWith("SCAN")))
+
+if (unindexed.length > 0) {
+  console.error("lists that sort or scan a whole table", Object.fromEntries(unindexed.map(([name, sql]) => [name, planOf(sql)])))
+  process.exit(1)
+}
+
+console.log("lists read an index in order")
+
+// The weekly sweep builds the set of named assets once; a lookup per candidate asset over every post and publication would not finish on a large instance.
+const correlated = planOf(ORPHAN_ASSETS_SQL).filter((step) => step.includes("CORRELATED"))
+
+if (correlated.length > 0) {
+  console.error("the orphan sweep rescans posts and publications for each asset", correlated)
+  process.exit(1)
+}
+
+db.exec(`
+  INSERT INTO media_asset (id, workspace_id, kind, r2_key, mime, bytes, width, height, sha256, created_at) VALUES
+    ('orphan', 'w1', 'image', 'originals/w1/orphan', 'image/png', 1, 1, 1, 's1', 0),
+    ('inmedia', 'w1', 'image', 'originals/w1/inmedia', 'image/png', 1, 1, 1, 's2', 0),
+    ('oncanvas', 'w1', 'image', 'originals/w1/oncanvas', 'image/png', 1, 1, 1, 's3', 0),
+    ('insnapshot', 'w1', 'image', 'originals/w1/insnapshot', 'image/png', 1, 1, 1, 's4', 0),
+    ('invideo', 'w1', 'video', 'originals/w1/invideo', 'video/mp4', 1, 1, 1, 's5', 0),
+    ('young', 'w1', 'image', 'originals/w1/young', 'image/png', 1, 1, 1, 's6', 20);
+  INSERT INTO post (id, workspace_id, body, media_json, canvas_json, created_at, updated_at) VALUES
+    ('p2', 'w1', 'media', '[{"assetId":"inmedia","alt":"x"}]', '[]', 0, 0),
+    ('p3', 'w1', 'canvas', '[]', '[{"assetId":"oncanvas","x":0,"y":0,"w":1,"h":1,"z":0}]', 0, 0);
+  INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, attempt_count, created_at, updated_at) VALUES
+    ('pub2', 'w1', 'p1', 'c1', 1, '{"text":"t","images":[{"key":"originals/w1/insnapshot","alt":"x"}]}', 0, 'published', 1, 0, 0),
+    ('pub3', 'w1', 'p1', 'c1', 1, '{"text":"t","images":[],"video":{"key":"originals/w1/invideo"}}', 0, 'published', 1, 0, 0);`)
+
+// m1 comes from the seed above: old, and named by nothing.
+const removed = db.query<{ r2_key: string }, [number, number]>(ORPHAN_ASSETS_SQL).all(10, 100).map((r) => r.r2_key).sort()
+
+if (removed.join() !== "originals/w1/abc,originals/w1/orphan") {
+  console.error("the orphan sweep removed the wrong assets", removed)
+  process.exit(1)
+}
+
+console.log("the orphan sweep removes only what nothing names")

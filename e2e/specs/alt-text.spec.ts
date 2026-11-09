@@ -13,7 +13,7 @@ import { Schema } from "effect"
 import { Media, Post } from "../../packages/domain/src/api.ts"
 import { readImageCaption, hasLocation } from "../../packages/image/src/metadata.ts"
 import { readFileSync } from "node:fs"
-import { connectFake, CreatedKey, createPost, json, jsonLine, schedule, unique } from "../support.ts"
+import { connectFake, CreatedKey, createPost, fakePosts, json, jsonLine, schedule, unique } from "../support.ts"
 
 const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 const JPEG = readFileSync(new URL("../fixtures/location.jpg", import.meta.url))
@@ -85,12 +85,13 @@ test("EXIF and XMP captions survive upload while GPS is removed", async ({ reque
   await attachDescriptions(request)
 })
 
-test("blank image alt is generated from a small JPEG and explicit alt is preserved", async ({ request }) => {
+test("blank image alt is generated from a small JPEG when scheduling and explicit alt is preserved", async ({ request }) => {
+  const handle = unique("alt-generated")
+  const channel = await connectFake(request, handle)
   const media = await upload(request, PNG, "image/png")
   const post = await createPost(request, "Generated alt", [{ assetId: media.id, alt: " " }])
-  await expect((await request.get(`/v1/posts/${post.id}`)).json()).resolves.toMatchObject({
-    media: [{ assetId: media.id, alt: "A fake description of the image." }],
-  })
+  await schedule(request, post.id, [channel.id])
+  await expect.poll(async () => (await fakePosts(request, handle))[0]?.images[0]?.alt).toBe("A fake description of the image.")
   const calls = (await (await request.get(`${FAKE()}/__descriptions`)).json()).descriptions
   expect(calls.at(-1)).toMatchObject({ mime: "image/jpeg", width: 1024, height: 512, language: "en", status: 200 })
   expect(calls.at(-1).imageBytes).toBeGreaterThan(0)
@@ -102,12 +103,13 @@ test("blank image alt is generated from a small JPEG and explicit alt is preserv
   await attachDescriptions(request)
 })
 
-test("a failed image model returns 422 with the existing media alt error", async ({ request }) => {
+test("a failed image model returns 422 with the existing media alt error when scheduling", async ({ request }) => {
+  const channel = await connectFake(request, unique("alt-failure"))
   await request.post(`${FAKE()}/__mode`, { data: { describe: "error" } })
 
   try {
     const media = await upload(request, WITHOUT_CAPTION, "image/png")
-    const response = await request.post("/v1/posts", { data: { body: "Failure", media: [{ assetId: media.id }] } })
+    const response = await request.post("/v1/posts", { data: { body: "Failure", media: [{ assetId: media.id }], schedule: { channelIds: [channel.id] } } })
     expect(response.status()).toBe(422)
     expect(await response.json()).toMatchObject({ message: "Every image and video needs alt text.", problems: { media: ["Every image and video needs alt text."] } })
     await attachDescriptions(request)
@@ -181,12 +183,15 @@ test("video composer sends a JPEG frame; API video without a frame returns 422",
 
   expect(uploadedVideo.ok(), await uploadedVideo.text()).toBe(true)
   const video = await json(uploadedVideo, Media)
-  const missing = await request.post("/v1/posts", { data: { body: "Video without frame", media: [{ assetId: video.id }] } })
+  const draft = await request.post("/v1/posts", { data: { body: "Video without frame", media: [{ assetId: video.id }] } })
+  expect(draft.status(), await draft.text()).toBe(200)
+  const missing = await request.post("/v1/posts", { data: { body: "Video without frame", media: [{ assetId: video.id }], schedule: { channelIds: [(await connectFake(request, unique("video-api"))).id] } } })
   expect(missing.status()).toBe(422)
   await attachDescriptions(request)
 })
 
-test("MCP create_post accepts image media without alt text", async ({ request, baseURL }) => {
+test("MCP create_post describes image media without alt text when it schedules", async ({ request, baseURL }) => {
+  const channel = await connectFake(request, unique("alt-mcp"))
   const media = await upload(request, PNG, "image/png")
   const { key } = await json(await request.post("/v1/api-keys", { data: { name: "alt text MCP" } }), CreatedKey)
   const client = new Client({ name: "alt-text-e2e", version: "1" })
@@ -194,7 +199,7 @@ test("MCP create_post accepts image media without alt text", async ({ request, b
 
   try {
     const created = Schema.decodeUnknownSync(Schema.Struct({ content: Schema.Array(Schema.Struct({ text: Schema.String })) }))(
-      await client.callTool({ name: "create_post", arguments: { body: "MCP description", media: [{ assetId: media.id }] } }),
+      await client.callTool({ name: "create_post", arguments: { body: "MCP description", media: [{ assetId: media.id }], schedule: { channelIds: [channel.id], dueAt: Date.now() + 2 * 60 * 60_000 } } }),
     )
 
     expect(jsonLine(Post)(created.content[0]!.text).media).toEqual([{ assetId: media.id, alt: "A fake description of the image." }])

@@ -1,5 +1,5 @@
 import { bskyFacets } from "@j-post/domain/text"
-import { Effect, Predicate } from "effect"
+import { Effect, Predicate, Schema } from "effect"
 import {
   ABSENT,
   type Adapter,
@@ -18,7 +18,7 @@ import {
   type Video,
   wait,
 } from "./adapter.ts"
-import { failure, json, send, sized, UPLOAD_TIMEOUT_MS } from "./http.ts"
+import { failure, json, maybe, send, sized, UPLOAD_TIMEOUT_MS } from "./http.ts"
 
 const APPVIEW = "https://public.api.bsky.app"
 const COLLECTION = "app.bsky.feed.post"
@@ -28,13 +28,16 @@ const VIDEO_SERVICE = "https://video.bsky.app"
 const VIDEO_CHECK_MS = 5000
 const VIDEO_GIVE_UP_MS = 15 * 60 * 1000
 
-interface Session {
-  readonly did: string
-  readonly handle: string
-  readonly accessJwt: string
-  readonly refreshJwt: string
-  readonly didDoc?: { readonly service?: ReadonlyArray<{ readonly id: string; readonly serviceEndpoint: string }> }
-}
+/** What createSession and refreshSession answer. */
+const Session = Schema.Struct({
+  did: Schema.String,
+  handle: Schema.String,
+  accessJwt: Schema.String,
+  refreshJwt: Schema.String,
+  didDoc: Schema.optional(Schema.Struct({ service: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, serviceEndpoint: Schema.String }))) })),
+})
+
+type Session = typeof Session.Type
 
 type BskyCredentials = {
   readonly did: string
@@ -48,12 +51,14 @@ type BskyCredentials = {
 const creds = (c: Credentials) => c as BskyCredentials
 
 /** A blob as the PDS answers uploadBlob and the video service answers a finished job: the record embeds it as is. */
-interface BlobRef {
-  readonly $type: "blob"
-  readonly ref: { readonly $link: string }
-  readonly mimeType: string
-  readonly size: number
-}
+const BlobRef = Schema.Struct({
+  $type: Schema.Literal("blob"),
+  ref: Schema.Struct({ $link: Schema.String }),
+  mimeType: Schema.String,
+  size: Schema.Finite,
+})
+
+type BlobRef = typeof BlobRef.Type
 
 interface ImageEmbed {
   readonly $type: "app.bsky.embed.images"
@@ -117,9 +122,11 @@ const tid = (nowMs: number): string => {
   return out
 }
 
+const AppViewProfile = Schema.Struct({ displayName: maybe(Schema.String), avatar: maybe(Schema.String) })
+
 const profile = (did: string, handle: string): Effect.Effect<Profile> =>
   send(`${APPVIEW}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(did)}`, {}).pipe(
-    Effect.flatMap((r) => (r.ok ? json<{ displayName?: string; avatar?: string }>(r) : Effect.succeed<{ displayName?: string; avatar?: string }>({}))),
+    Effect.flatMap((r) => (r.ok ? json(r, AppViewProfile) : Effect.succeed<typeof AppViewProfile.Type>({}))),
     Effect.map((p) => ({ externalId: did, handle, displayName: p.displayName ?? null, avatarUrl: p.avatar ?? null })),
     Effect.orElseSucceed(() => ({ externalId: did, handle, displayName: null, avatarUrl: null })),
   )
@@ -135,14 +142,14 @@ export const connectBluesky = (input: { identifier: string; appPassword: string;
     })
 
     if (!response.ok) return yield* failure(response, retryAt)
-    const session = yield* json<Session>(response)
+    const session = yield* json(response, Session)
 
     return { stored: stored(session, pdsOf(session, service)), profile: yield* profile(session.did, session.handle) }
   })
 
 const resolveDid = (handle: string) =>
   send(`${APPVIEW}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(handle)}`, {}).pipe(
-    Effect.flatMap((r) => (r.ok ? json<{ did: string }>(r).pipe(Effect.map((x) => x.did)) : Effect.succeed(null))),
+    Effect.flatMap((r) => (r.ok ? json(r, Schema.Struct({ did: Schema.String })).pipe(Effect.map((x) => x.did)) : Effect.succeed(null))),
     Effect.orElseSucceed(() => null),
   )
 
@@ -191,7 +198,7 @@ const uploadImage = (c: BskyCredentials, image: Image) =>
     })
 
     if (!response.ok) return yield* failure(response, retryAt)
-    const { blob } = yield* json<{ blob: BlobRef }>(response)
+    const { blob } = yield* json(response, Schema.Struct({ blob: BlobRef }))
 
     return { alt: image.alt, image: blob, aspectRatio: { width: image.width, height: image.height } }
   })
@@ -233,13 +240,18 @@ interface VideoRef {
 // SAFETY: a ref starting with "{" is what afterJob or publish wrote with JSON.stringify of a VideoRef.
 const refOf = (providerRef: string): VideoRef => (providerRef.startsWith("{") ? (JSON.parse(providerRef) as VideoRef) : { rkey: providerRef })
 
-interface JobStatus {
-  readonly jobId: string
-  readonly state: string
-  readonly blob?: BlobRef
-  readonly error?: string
-  readonly failureCode?: string
-}
+const JobStatus = Schema.Struct({
+  jobId: Schema.String,
+  state: Schema.String,
+  blob: Schema.optional(BlobRef),
+  error: Schema.optional(Schema.String),
+  failureCode: Schema.optional(Schema.String),
+})
+
+type JobStatus = typeof JobStatus.Type
+
+/** The video service answers a job wrapped in jobStatus or, on 409 already_exists, as the body itself. */
+const JobAnswer = Schema.Union([Schema.Struct({ jobStatus: JobStatus }), JobStatus])
 
 const videoEmbed = (video: Video, blob: BlobRef): VideoEmbed => ({
   $type: "app.bsky.embed.video",
@@ -272,8 +284,9 @@ const afterJob = (c: BskyCredentials, text: string, video: Video, rkey: string, 
  */
 const videoRefusal = (response: Response) =>
   Effect.gen(function* () {
-    // SAFETY: the video service answers a job error inside jobStatus; an unreadable body reads as none.
-    const body = yield* Effect.promise(() => response.clone().json().then((b) => b as { jobStatus?: Partial<JobStatus> } | null, () => null))
+    // The video service answers a job error inside jobStatus; an unreadable body reads as none.
+    const refused = Schema.NullOr(Schema.Struct({ jobStatus: Schema.optional(Schema.Struct({ error: Schema.optional(Schema.String) })) }))
+    const body = yield* json(response.clone(), refused).pipe(Effect.orElseSucceed(() => null))
     const code = body?.jobStatus?.error
 
     if (response.status !== 401 || !code) return yield* failure(response, retryAt)
@@ -302,7 +315,7 @@ const uploadVideo = (c: BskyCredentials, video: Video, rkey: string) =>
     )
 
     if (!auth.ok) return yield* failure(auth, retryAt)
-    const { token } = yield* json<{ token: string }>(auth)
+    const { token } = yield* json(auth, Schema.Struct({ token: Schema.String }))
 
     const response = yield* xrpc(VIDEO_SERVICE, `app.bsky.video.uploadVideo?did=${encodeURIComponent(c.did)}&name=${rkey}.mp4`, {
       method: "POST",
@@ -312,10 +325,9 @@ const uploadVideo = (c: BskyCredentials, video: Video, rkey: string) =>
 
     // 409 already_exists still carries the job, with the blob of the earlier upload.
     if (!response.ok && response.status !== 409) return yield* videoRefusal(response)
-    const body = yield* json<{ jobStatus?: JobStatus } & Partial<JobStatus>>(response)
+    const answer = yield* json(response, JobAnswer)
 
-    // SAFETY: uploadVideo answers the job either wrapped in jobStatus or, on 409 already_exists, as the body itself.
-    return body.jobStatus ?? (body as JobStatus)
+    return "jobStatus" in answer ? answer.jobStatus : answer
   })
 
 export const blueskyAdapter: Adapter = {
@@ -360,7 +372,7 @@ export const blueskyAdapter: Adapter = {
 
         const status = yield* xrpc(VIDEO_SERVICE, `app.bsky.video.getJobStatus?jobId=${encodeURIComponent(jobId)}`).pipe(
           Effect.flatMap((r) =>
-            r.ok ? Effect.map(json<{ jobStatus: JobStatus }>(r), (b) => b.jobStatus) : r.status >= 500 ? Effect.succeed(null) : failure(r, retryAt),
+            r.ok ? Effect.map(json(r, Schema.Struct({ jobStatus: JobStatus })), (b) => b.jobStatus) : r.status >= 500 ? Effect.succeed(null) : failure(r, retryAt),
           ),
           Effect.catchTag("Ambiguous", () => Effect.succeed(null)),
         )
@@ -421,7 +433,7 @@ export const blueskyAdapter: Adapter = {
 
       if (!response.ok) return yield* new Unauthorized({ message: `Bluesky session ended (${response.status}). Reconnect with a new app password.` })
 
-      return stored(yield* json<Session>(response), c.pds)
+      return stored(yield* json(response, Session), c.pds)
     }),
 
   health: (credentials) =>
@@ -430,7 +442,7 @@ export const blueskyAdapter: Adapter = {
       const response = yield* xrpc(c.pds, "com.atproto.server.getSession", { headers: { authorization: `Bearer ${c.accessJwt}` } })
 
       if (!response.ok) return unhealthy(`getSession returned ${response.status}`)
-      const session = yield* json<{ did: string; handle: string }>(response)
+      const session = yield* json(response, Schema.Struct({ did: Schema.String, handle: Schema.String }))
 
       return healthy(yield* profile(session.did, session.handle))
     }).pipe(Effect.catch((e) => Effect.succeed(unhealthy(e.message)))),

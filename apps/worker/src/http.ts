@@ -31,7 +31,7 @@ import { createGroup, deleteGroup, listGroups, updateGroup } from "./groups.ts"
 import { mailEnabled } from "./mail.ts"
 import { pkce, saveState, takeState } from "./oauth.ts"
 import { objectResponse } from "./stored-file.ts"
-import { describeAsset, MAX_IMAGE_BYTES, storeImage, storeVideo, type AssetRow } from "./media.ts"
+import { describeAsset, MAX_IMAGE_BYTES, readImageBody, storeImage, storeVideo, type AssetRow } from "./media.ts"
 import { cancelPost, createPost, createPosts, deletePost, deletePosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
 import { withChannelLease } from "./publisher/lease.ts"
@@ -414,9 +414,8 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
         if (request.headers.get("content-type")?.startsWith("video/")) return mediaView(yield* storeVideo(workspaceId, request))
 
         if (Number(request.headers.get("content-length")) > MAX_IMAGE_BYTES) return yield* new TooLarge({ message: "Images must be 20 MB or smaller." })
-        const bytes = new Uint8Array(yield* Effect.promise(() => request.arrayBuffer()))
 
-        return mediaView(yield* storeImage(workspaceId, bytes))
+        return mediaView(yield* storeImage(workspaceId, yield* readImageBody(request)))
       }),
     )
     .handle("get", ({ params }) => Effect.map(asset(params.id), mediaView))
