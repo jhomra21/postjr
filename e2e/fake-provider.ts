@@ -56,6 +56,8 @@ interface Behavior {
   readonly processResult: "finished" | "error"
   readonly describe: "ok" | "error"
   readonly describeDelayMs: number
+  /** Park each describe call under this id until POST /__describe/release; empty means no hold. */
+  readonly describeHold: string
   /** Hold each GET /me (a health check) this long; its verdict is decided on arrival. */
   readonly healthDelayMs: number
   /** X: hold each refresh-token answer this long. */
@@ -139,7 +141,7 @@ const receiptsFile = process.env.RECEIPTS_FILE ?? "e2e/results/receipts.jsonl"
 mkdirSync(dirname(receiptsFile), { recursive: true })
 
 const DEFAULT: Behavior = {
-  publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0, healthDelayMs: 0, refreshDelayMs: 0,
+  publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0, describeHold: "", healthDelayMs: 0, refreshDelayMs: 0,
   tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250, igAccounts: 1, canDelete: true,
   scopes: null, account: "private", audited: false, maxDurationSec: 600, creatorError: null, dailyCap: 15,
   upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60,
@@ -150,6 +152,17 @@ let fallback: Behavior = DEFAULT
 const perHandle = new Map<string, Behavior>()
 let posts: Array<FakePost> = []
 const descriptions: Array<{ imageBytes: number; mime: string; width: number; height: number; language: string; status: number }> = []
+
+/** Describe calls parked by `describeHold`, per hold id: how many arrived and the resolvers that let them go. */
+const heldDescribes = new Map<string, { arrived: number; releases: Array<() => void> }>()
+
+const releaseHeld = (id: string) => {
+  const releases = heldDescribes.get(id)?.releases.splice(0) ?? []
+  releases.forEach((release) => release())
+
+  return releases.length
+}
+
 const emails: Array<{ id: string; from: string; to: ReadonlyArray<string>; subject: string; text: string; receivedAt: number }> = []
 
 /** Ids never repeat, even after deletes. */
@@ -212,6 +225,8 @@ const server = Bun.serve({
       tiktok.reset()
       x.reset()
       descriptions.length = 0
+      heldDescribes.forEach((_, id) => releaseHeld(id))
+      heldDescribes.clear()
       emails.length = 0
       containers.clear()
       media.clear()
@@ -254,9 +269,24 @@ const server = Bun.serve({
 
     if (route === "GET /__emails") return Response.json({ emails: emails.filter((m) => m.to.includes(url.searchParams.get("to") ?? "")) })
 
+    if (route === "GET /__describe/held") return Response.json({ count: heldDescribes.get(url.searchParams.get("id") ?? "")?.arrived ?? 0 })
+
+    if (route === "POST /__describe/release") {
+      const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(await req.json())
+
+      return Response.json({ released: releaseHeld(id) })
+    }
+
     if (route === "POST /describe") {
       const input = Schema.decodeUnknownSync(DescribeInput)(await req.json())
       const bytes = Buffer.from(input.image.replace(/^data:image\/jpeg;base64,/, ""), "base64")
+
+      if (fallback.describeHold) {
+        const held = heldDescribes.get(fallback.describeHold) ?? { arrived: 0, releases: [] }
+        heldDescribes.set(fallback.describeHold, held)
+        held.arrived++
+        await new Promise<void>((release) => held.releases.push(release))
+      }
 
       if (fallback.describeDelayMs) await Bun.sleep(fallback.describeDelayMs)
       const measured = { imageBytes: bytes.length, mime: bytes[0] === 0xff && bytes[1] === 0xd8 ? "image/jpeg" : "invalid", width: input.width, height: input.height, language: input.language, status: fallback.describe === "error" ? 503 : 200 }

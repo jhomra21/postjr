@@ -153,6 +153,8 @@ export interface FakeBehavior {
   readonly delayMs?: number
   /** Hold each health check (GET /me) this long; the verdict is decided when it arrives. */
   readonly healthDelayMs?: number
+  /** Park each describe call under this id until `releaseDescribe`; "" clears the hold. */
+  readonly describeHold?: string
   /** X: hold each refresh-token answer this long. */
   readonly refreshDelayMs?: number
   /** Answer 202 with a container that finishes after this long. */
@@ -183,6 +185,17 @@ export interface FakeBehavior {
 
 export const fakeFor = async (request: APIRequestContext, handle: string, behavior: FakeBehavior) =>
   expect((await request.post(`${FAKE()}/__mode`, { data: { handle, ...behavior } })).ok()).toBe(true)
+
+/** Sets the fake's default behavior to hold describe calls under `id`; pass "" to clear it. */
+export const holdDescribe = async (request: APIRequestContext, id: string) =>
+  expect((await request.post(`${FAKE()}/__mode`, { data: { describeHold: id } satisfies FakeBehavior })).ok()).toBe(true)
+
+/** Waits until a describe call is parked under `id`. */
+export const describeArrived = (request: APIRequestContext, id: string) =>
+  expect.poll(async () => (await json(await request.get(`${FAKE()}/__describe/held?id=${id}`), Schema.Struct({ count: Schema.Finite }))).count).toBeGreaterThanOrEqual(1)
+
+export const releaseDescribe = async (request: APIRequestContext, id: string) =>
+  expect((await request.post(`${FAKE()}/__describe/release`, { data: { id } })).ok()).toBe(true)
 
 /** One line of the receipts file: a call the fake network took. Each fake adds its own fields; mail and describe calls name no handle. */
 export const Receipt = Schema.Struct({
