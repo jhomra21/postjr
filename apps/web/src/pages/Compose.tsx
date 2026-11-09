@@ -1,4 +1,4 @@
-﻿import { type Channel, MAX_CANVAS_ITEMS, type Media, type Post } from "@j-post/domain/api"
+import { type Channel, MAX_CANVAS_ITEMS, type Media, type Post } from "@j-post/domain/api"
 import type { Network } from "@j-post/domain/networks"
 import { xCostCents } from "@j-post/domain/text"
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
@@ -7,7 +7,7 @@ import { createEffect, createMemo, createSignal, flush, For, onCleanup, Show, un
 import { createStore } from "solid-js"
 import { ulid } from "ulid"
 import { api, ApiError, getChannels, getGroups, getMedia, getPost, messageOf } from "../api.ts"
-import { attachItemDrag, dropTargetAt } from "../canvas/gestures.ts"
+import { dropTargetAt } from "../canvas/gestures.ts"
 import { AccountPicker } from "../components/AccountPicker.tsx"
 import { boundsOf } from "../canvas/camera.ts"
 import { CanvasMedia } from "../components/canvas/CanvasMedia.tsx"
@@ -15,21 +15,22 @@ import { MediaStrip } from "../components/canvas/MediaStrip.tsx"
 import { Stage, type StageHandle } from "../components/canvas/Stage.tsx"
 import { DeleteEverywhere, DeletePost, isDraft } from "../components/DeletePost.tsx"
 import { DraftsRail, rememberDraft, useRailOpen } from "../components/DraftsRail.tsx"
+import { bodyClass, ChannelCopy, CopyTabs } from "../components/compose/CopyTabs.tsx"
+import { MediaRow } from "../components/compose/MediaRow.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { MediaEditor, pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
 import { Preview } from "../components/previews/Preview.tsx"
 import { PublishButton } from "../components/PublishButton.tsx"
 import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx"
-import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel } from "../components/TikTokSettings.tsx"
+import { tiktokDraft } from "../components/TikTokSettings.tsx"
 import { AUTOSAVE_LABELS, openSession, pendingSave } from "../compose/autosave.ts"
 import { copyOf, type Draft, type DraftMedia, issuesOf, rulesOf, toContent, toDraft, toMedia } from "../compose/draft.ts"
 import { sendPost } from "../compose/publish.ts"
-import { channelName, excerpt, formatDeparture, NETWORK_LABELS, toLocalInput } from "../format.ts"
+import { excerpt, formatDeparture, NETWORK_LABELS, toLocalInput } from "../format.ts"
 import { prepareImage } from "../media/image.ts"
 import { prepareVideo } from "../media/video.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
-import { Textarea } from "../ui/textarea.tsx"
 import { toast } from "../ui/toast.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip.tsx"
 import { revealFocusedField, useKeyboardInset, useNarrow } from "../viewport.ts"
@@ -41,106 +42,6 @@ const DROP_SIDE = 320
 export interface ComposerHandle {
   /** Finishes every save the draft owes before the page moves on; false when the last one failed, so the move waits. */
   readonly settle: () => Promise<boolean>
-}
-
-const bodyClass = "block w-full min-h-[150px] resize-none bg-transparent px-4 pt-4 pb-3 text-base outline-none [field-sizing:content] placeholder:text-faint"
-
-const tabClass = (on: boolean) =>
-  `inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
-
-/** An attachment in the media row: a click opens its alt text, a drag carries it to the canvas. */
-const Thumbnail = (props: {
-  item: DraftMedia
-  index: number
-  open: boolean
-  onToggle: () => void
-  /** Where the pointer is while the thumbnail is dragged; null once it lifts. */
-  onDragAt: (e: PointerEvent | null) => void
-  onDrop: (e: PointerEvent) => void
-}) => {
-  let el!: HTMLButtonElement
-  createEffect(() => undefined, () => {
-    onCleanup(attachItemDrag(el, {
-      onStart: () => {},
-      onMove: (_dx, _dy, e) => props.onDragAt(e),
-      onEnd: (dragged, e) => {
-        props.onDragAt(null)
-
-        if (dragged) props.onDrop(e)
-      },
-    }))
-  })
-
-  return (
-    <li>
-      <button
-        ref={(node) => (el = node)}
-        class="relative block size-16 touch-none overflow-hidden rounded-field border border-border bg-background"
-        type="button"
-        aria-pressed={props.open ? "true" : "false"}
-        aria-label={`Describe ${props.item.kind} ${props.index + 1}`}
-        onClick={() => props.onToggle()}
-      >
-        <Show when={props.item.kind === "video"} fallback={<img src={props.item.url} alt="" draggable="false" class="size-full object-cover" />}>
-          <video src={props.item.url} preload="metadata" muted class="size-full object-cover" />
-        </Show>
-        <span class={`absolute bottom-1 left-1 rounded px-1 text-[10px] leading-4 font-semibold ${props.item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`}>ALT</span>
-      </button>
-    </li>
-  )
-}
-
-/** One account's tab: its own text once customized (the shared text until then), and the settings that belong to its network. */
-const ChannelCopy = (props: {
-  channel: Channel
-  draft: Draft
-  onOverride: (text: string | null) => void
-  onTikTok: (patch: Partial<TikTokDraft>) => void
-  onKeyDown: (e: KeyboardEvent) => void
-}) => {
-  const override = () => props.draft.overrides[props.channel.id]
-
-  return (
-    <div data-testid={`variant-${props.channel.id}`}>
-      <Show
-        when={override() !== undefined}
-        fallback={
-          <div class="min-h-[150px] px-4 pt-4 pb-3">
-            <p class="whitespace-pre-wrap text-base">{props.draft.body || <span class="text-faint">Nothing yet</span>}</p>
-            <div class="mt-3 flex items-center gap-3">
-              <Button variant="secondary" type="button" onClick={() => props.onOverride(props.draft.body)}>
-                Customize
-              </Button>
-              <span class="text-sm text-muted-foreground">Posts the text from All accounts.</span>
-            </div>
-          </div>
-        }
-      >
-        <textarea
-          class={bodyClass}
-          aria-label={`Text for ${channelName(props.channel)}`}
-          value={override()}
-          onInput={(e) => props.onOverride(e.currentTarget.value)}
-          onKeyDown={props.onKeyDown}
-        />
-        <div class="px-4 pb-2">
-          <button class="text-sm text-muted-foreground underline" type="button" onClick={() => props.onOverride(null)}>
-            Use shared text
-          </button>
-        </div>
-      </Show>
-      <Show when={props.channel.network === "tiktok"}>
-        <div class="px-4 pb-3">
-          <TikTokPanel
-            channel={props.channel}
-            draft={props.draft.tiktok[props.channel.id] ?? tiktokDraft()}
-            videoMs={props.draft.media.find((m) => m.kind === "video")?.durationMs ?? null}
-            onChange={props.onTikTok}
-          />
-        </div>
-      </Show>
-    </div>
-  )
 }
 
 const Composer = (props: {
@@ -648,28 +549,7 @@ const Composer = (props: {
           }}
         >
           <Show when={selectedChannels().length > 0}>
-            {/* Tabs pad 10px inside, so 6px here puts their labels on the text's 16px inset. */}
-            <div role="tablist" aria-label="Copy" class="flex flex-wrap gap-1.5 px-1.5 pt-3">
-              <button class={tabClass(copyId() === undefined)} type="button" role="tab" aria-selected={copyId() === undefined ? "true" : "false"} onClick={() => setTab("all")}>
-                All accounts
-              </button>
-              <For each={selectedChannels()}>
-                {(c) => (
-                  <button class={tabClass(copyId() === c.id)} type="button" role="tab" aria-selected={copyId() === c.id ? "true" : "false"} onClick={() => setTab(c.id)}>
-                    <AccountMark network={c.network} size={16} />
-                    {c.handle}
-                    <Show when={draft.overrides[c.id] !== undefined}>
-                      <i class="size-1.5 rounded-full bg-ochre" aria-hidden="true" />
-                      <span class="sr-only">own copy</span>
-                    </Show>
-                    <Show when={c.network === "tiktok" && tiktokIssues(draft.tiktok[c.id]).length > 0}>
-                      <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
-                      <span class="sr-only">needs choices</span>
-                    </Show>
-                  </button>
-                )}
-              </For>
-            </div>
+            <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={setTab} overrides={draft.overrides} tiktok={draft.tiktok} />
           </Show>
 
           <div role="tabpanel">
@@ -720,57 +600,22 @@ const Composer = (props: {
             disabled={full()}
             onChange={(e) => void pickInput(e.currentTarget)}
           />
-          <Show when={draft.media.length > 0}>
-          <ul class="mx-2 flex flex-wrap items-center gap-2 px-2 pb-3 pt-1" aria-label="Media in the post">
-            <For each={draft.media}>
-              {(item, index) => (
-                <Thumbnail
-                  item={item}
-                  index={index()}
-                  open={altOpen() === item.assetId}
-                  onToggle={() => setAltOpen(altOpen() === item.assetId ? null : item.assetId)}
-                  onDragAt={(e) => {
-                    setGhost(e ? { media: files[item.assetId]!, x: e.clientX, y: e.clientY } : null)
-                    setDropping(e && dropTargetAt(e) === "canvas" ? "canvas" : null)
-                  }}
-                  onDrop={(e) => {
-                    if (stage && dropTargetAt(e) === "canvas") placeOnCanvas(files[item.assetId]!, stage.worldAt(e.clientX, e.clientY))
-                  }}
-                />
-              )}
-            </For>
-          </ul>
-          </Show>
-          <Show when={draft.media[altIndex()]}>
-            {(item) => (
-              <div class="mx-4 mb-3 flex gap-2 rounded-field bg-background p-2">
-                <div class="flex-1">
-                  <label class="sr-only" for={`alt-${item().assetId}`}>Alt text</label>
-                  <Textarea
-                    id={`alt-${item().assetId}`}
-                    class="min-h-16"
-                    placeholder={item().describing ? "Writing a description…" : `Describe the ${item().kind} for people who cannot see it`}
-                    value={item().alt}
-                    onInput={(e) => setDraft((d) => void (d.media[altIndex()]!.alt = e.currentTarget.value))}
-                  />
-                </div>
-                <div class="flex flex-col gap-1">
-                  <Tooltip>
-                    <TooltipTrigger class={buttonVariants({ variant: "secondary", size: "icon-sm" })} type="button" aria-label="Move earlier" disabled={altIndex() === 0} onClick={() => move(altIndex(), -1)}>↑</TooltipTrigger>
-                    <TooltipContent>Move earlier</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger class={buttonVariants({ variant: "secondary", size: "icon-sm" })} type="button" aria-label="Move later" disabled={altIndex() === draft.media.length - 1} onClick={() => move(altIndex(), 1)}>↓</TooltipTrigger>
-                    <TooltipContent>Move later</TooltipContent>
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger class={buttonVariants({ variant: "destructive", size: "icon-sm" })} type="button" aria-label={`Remove ${item().kind}`} onClick={() => setDraft((d) => void d.media.splice(altIndex(), 1))}>✕</TooltipTrigger>
-                    <TooltipContent>Remove {item().kind}</TooltipContent>
-                  </Tooltip>
-                </div>
-              </div>
-            )}
-          </Show>
+          <MediaRow
+            media={draft.media}
+            altOpen={altOpen}
+            altIndex={altIndex}
+            onToggleAlt={(assetId) => setAltOpen(altOpen() === assetId ? null : assetId)}
+            onAlt={(index, text) => setDraft((d) => void (d.media[index]!.alt = text))}
+            onMove={move}
+            onRemove={(index) => setDraft((d) => void d.media.splice(index, 1))}
+            onDragAt={(item, e) => {
+              setGhost(e ? { media: files[item.assetId]!, x: e.clientX, y: e.clientY } : null)
+              setDropping(e && dropTargetAt(e) === "canvas" ? "canvas" : null)
+            }}
+            onDrop={(item, e) => {
+              if (stage && dropTargetAt(e) === "canvas") placeOnCanvas(files[item.assetId]!, stage.worldAt(e.clientX, e.clientY))
+            }}
+          />
 
           {/* 7px left puts the icon button's glyph (9px in) on the text's 16px inset. */}
           <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-rule py-2.5 pr-3 pl-[7px]">

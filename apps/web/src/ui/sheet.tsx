@@ -1,13 +1,12 @@
 // Sheet from shadcn/ui (MIT, https://ui.shadcn.com/docs/components/sheet), ported to Solid 2: the Dialog, slid in from one edge.
 import { omit } from "solid-js"
 import { Icon } from "../components/Icons.tsx"
-import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPanel, type DialogPanelProps, DialogTitle, DialogTrigger } from "./dialog.tsx"
+import { Dialog, DialogClose, DialogDescription, DialogHeader, DialogPanel, type DialogPanelProps, DialogTitle, DialogTrigger } from "./dialog.tsx"
 
 export const Sheet = Dialog
 export const SheetTrigger = DialogTrigger
 export const SheetClose = DialogClose
 export const SheetHeader = DialogHeader
-export const SheetFooter = DialogFooter
 export const SheetTitle = DialogTitle
 export const SheetDescription = DialogDescription
 
