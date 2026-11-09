@@ -10,7 +10,7 @@ import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
 import { byId, ResolveUnconfirmed } from "../components/PublicationItem.tsx"
 import { addDays, channelName, dayKey, dayLabel, excerpt, formatDateTime, formatDayMonth, formatTime, formatWeekday, startOfDay } from "../format.ts"
-import { usePageKeys } from "../keys.ts"
+import { rowKeys, usePageKeys } from "../keys.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Card, cardClass } from "../ui/card.tsx"
 import { Input } from "../ui/input.tsx"
@@ -132,7 +132,7 @@ const Chip = (props: { publication: Publication; channel?: Channel }) => {
 }
 
 const AgendaRow = (props: { row: Row; channels: ReadonlyArray<Channel> }) => (
-  <div class="grid grid-cols-[52px_1fr] gap-x-3 gap-y-1 border-t border-rule py-2.5 pb-3 sm:grid-cols-[52px_1fr_auto]" data-row data-testid="agenda-row" data-post={props.row.postId}>
+  <div class="grid grid-cols-[52px_1fr] gap-x-3 gap-y-1 border-t border-rule py-2.5 pb-3 sm:grid-cols-[52px_1fr_auto]" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
     <div class="pt-px text-muted-foreground">{formatTime(props.row.dueAt)}</div>
     <div class="min-w-0">
       <a class="font-medium" href={`/posts/${props.row.postId}`}>{excerpt(props.row.text)}</a>
@@ -149,7 +149,7 @@ const Attention = (props: { publication: Publication; channels: ReadonlyArray<Ch
   const p = () => props.publication
   const channel = () => props.channels.find((c) => c.id === p().channelId)
   return (
-    <div class="border-t border-rust-line py-2.5 first:border-t-0" data-row data-testid="publication" data-state={p().state} data-handle={p().handle}>
+    <div class="border-t border-rust-line py-2.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
       <div class="grid grid-cols-[auto_1fr] items-center gap-3 sm:grid-cols-[auto_1fr_auto]">
         <CopyMark publication={p()} size={18} />
         <div class="min-w-0">
@@ -185,7 +185,7 @@ const Drafts = (props: { drafts: ReadonlyArray<Post>; selecting: boolean; onSele
       <ul>
         <For each={props.drafts} keyed={(post) => post.id} fallback={<li class="text-sm text-muted-foreground">No drafts.</li>}>
           {(post) => (
-            <li class="flex gap-2 border-t border-rule py-2 first:border-t-0" data-testid="draft">
+            <li class="flex gap-2 border-t border-rule py-2 first:border-t-0" data-row tabindex="-1" data-testid="draft">
               <Show when={props.selecting}>
                 <input type="checkbox" class="mt-1" aria-label={`Select draft: ${excerpt(post().body)}`} checked={props.selection.has(post().id)} onChange={() => props.selection.toggle(post().id)} />
               </Show>
@@ -232,7 +232,7 @@ export const Agenda = () => {
     return results.flatMap((r) => (r.status === "refused" ? [r.message ?? "Refused."] : []))
   }
   const navigate = useNavigate()
-  usePageKeys({ n: () => navigate("/compose") })
+  usePageKeys({ ...rowKeys, n: () => navigate("/compose") })
   const attention = () => [...review(), ...failed().slice(0, 10)]
   const rows = createMemo(() => toRows([...upcoming(), ...justPublished()]))
   const horizon = () => addDays(startOfDay(now().getTime()), 14).getTime()
