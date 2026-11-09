@@ -93,8 +93,8 @@ test("a cursor pages posts in a stable order and a row edited between pages is n
   expect(new Set(ids).size).toBe(45)
   expect(ids.slice(0, 2).toSorted()).toEqual([first.id, last.id].toSorted())
 
-  expect((await request.get("/v1/posts?cursor=not-a-cursor")).status()).toBe(422)
-  expect((await request.get(`/v1/posts?cursor=${encodeURIComponent(btoa("1:a b"))}`)).status()).toBe(422)
+  expect((await request.get("/v1/posts?cursor=not-a-cursor")).status()).toBe(400)
+  expect((await request.get(`/v1/posts?cursor=${encodeURIComponent(btoa("1:a b"))}`)).status()).toBe(400)
 
   await context.close()
 })
@@ -117,7 +117,7 @@ test("a cursor pages copies that share a due time, each once", async ({ browser,
   expect(pages.map((p) => p.rows.length)).toEqual([10, 10, 10, 10, 5])
   expect(rows.map((r) => r.id)).toEqual(ids.toSorted().toReversed())
   expect(pages.at(-1)!.next).toBeUndefined()
-  expect((await request.get("/v1/publications?cursor=nope")).status()).toBe(422)
+  expect((await request.get("/v1/publications?cursor=nope")).status()).toBe(400)
   await context.close()
 })
 
