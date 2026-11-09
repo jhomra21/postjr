@@ -22,7 +22,7 @@ import { Preview } from "../components/previews/Preview.tsx"
 import { PublishButton } from "../components/PublishButton.tsx"
 import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx"
 import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel, tiktokSettings } from "../components/TikTokSettings.tsx"
-import { AUTOSAVE_LABELS, openSession, pendingSave, writtenRevision } from "../compose/autosave.ts"
+import { AUTOSAVE_LABELS, openSession, pendingSave } from "../compose/autosave.ts"
 import { copyOf, type Draft, type DraftMedia, issuesOf, rulesOf, toDraft, toMedia } from "../compose/draft.ts"
 import { channelName, excerpt, formatDeparture, NETWORK_LABELS, toLocalInput } from "../format.ts"
 import { prepareImage } from "../media/image.ts"
@@ -916,9 +916,10 @@ const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void }) 
         const loaded = createMemo(async () => {
           const cached = untrack(post)!
           // A save its last composer sent as it closed may still be landing: open at the revision it writes.
-          await pendingSave(postId)
-          // The cached copy predates any save made here; a save of this tab's reads the newer one, or the next save is refused as edited elsewhere.
-          const initial = cached.revision < writtenRevision(postId) ? await api.post(postId) : cached
+          const pending = pendingSave(postId)
+          await pending
+          // The cached copy predates the save that was landing; read the newer one, or the next save is refused as edited elsewhere.
+          const initial = pending ? await api.post(postId) : cached
 
           const [media, assets] = await Promise.all([
             Promise.all(initial.media.map(async (ref) => toDraft(await getMedia(ref.assetId), ref.alt ?? ""))),

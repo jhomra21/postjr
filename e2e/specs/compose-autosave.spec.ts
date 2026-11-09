@@ -19,6 +19,7 @@
  * - an autosave refetches the open post, the publications and the posts list, three or four requests per pause, where only the drafts list changed
  * - a draft autosaved, left and reopened within moments shows the text from before the save
  * - Save draft clicked while an autosave is in flight and another waits, then a further edit: the explicit save carries the text from the click and lands last, so the server keeps an older draft while the indicator says Saved
+ * - a session that ended leaves a cached copy of the post from before its saves, and reopening the draft shows that text, or the next save is refused as edited elsewhere
  * - the same for Schedule: it must send the text the user saw, and the later edit must still be saved after it
  */
 import type { Request } from "@playwright/test"
@@ -347,4 +348,22 @@ test("Schedule with an autosave in flight sends the text from the click, and a l
 
   await expect.poll(() => bodies).toContain("Words B")
   await expect.poll(async () => (await saved(request, draft.id)).body).toBe("Words C")
+})
+
+test("a draft saved, left for another page and reopened later opens at the saved text and keeps saving", async ({ page, request }) => {
+  const draft = await createPost(request, unique("Later reopen"))
+  await page.goto(`/posts/${draft.id}`)
+  const text = page.getByLabel("Text", { exact: true })
+  await text.fill("Saved before leaving")
+  await expect(state(page)).toHaveText("Saved")
+
+  await page.getByRole("link", { name: "Calendar" }).click()
+  await expect(page).toHaveURL(/\/calendar/)
+  await page.waitForLoadState("networkidle")
+  await page.goBack()
+  await expect(text).toHaveValue("Saved before leaving")
+  await text.fill("Saved after returning")
+  await expect(state(page)).toHaveText("Saved")
+  await expect(page.getByText("edited elsewhere")).toHaveCount(0)
+  await expect.poll(async () => (await saved(request, draft.id)).body).toBe("Saved after returning")
 })

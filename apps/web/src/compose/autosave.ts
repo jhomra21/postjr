@@ -1,4 +1,5 @@
 import type { PostInput } from "@j-post/domain/api"
+import { revalidate } from "@solidjs/router"
 import { createSignal } from "solid-js"
 import { api, ApiError, POST_LIST } from "../api.ts"
 
@@ -50,11 +51,6 @@ interface Options {
  */
 const sessions = new Map<string, Session>()
 
-/** The newest revision a save from this tab wrote, by post id: a cached copy of the post older than it is stale. */
-const written = new Map<string, number>()
-
-export const writtenRevision = (id: string) => written.get(id) ?? 0
-
 /** Resolves once every save a closed composer left for the post has landed. A reopened composer waits on it, or its next save is refused as edited elsewhere. */
 export const pendingSave = (id: string) => sessions.get(id)?.settle()
 
@@ -85,17 +81,26 @@ export const openSession = (id: string, options: Options): Session => {
 
   const owed = () => timer !== undefined || queued !== null
 
+  let wrote = false
+
   const landed = (next: number) => {
-    written.set(id, next)
+    wrote = true
     current = next
     setRevision(next)
     setState(owed() ? "saving" : "saved")
   }
 
+  /** Nothing is left to send: the session ends, and a cached copy of the post from before its saves is stale. */
+  const end = () => {
+    if (sessions.get(id) === session) sessions.delete(id)
+
+    if (wrote) revalidate(["post"])
+  }
+
   const finish = () => {
     jobs -= 1
 
-    if (!attached && jobs === 0) sessions.delete(id)
+    if (!attached && jobs === 0) end()
   }
 
   const enqueue = <T>(job: () => Promise<T>) => {
@@ -183,7 +188,7 @@ export const openSession = (id: string, options: Options): Session => {
 
       if (timer !== undefined) now()
 
-      if (jobs === 0) sessions.delete(id)
+      if (jobs === 0) end()
     },
   }
 
