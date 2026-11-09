@@ -7,7 +7,7 @@ import { batch, first, run, stmt } from "../db.ts"
 import { env } from "../env.ts"
 import { announce, armBefore } from "../events.ts"
 import { hasObject, imagesOf, videoOf } from "../media.ts"
-import { finishRequestedDelete } from "../posts.ts"
+import { finishRequestedDelete } from "../post-deletion.ts"
 import { PUBLICATION_SELECT, type PublicationRow, snapshotOf } from "../publications.ts"
 import { withChannelLease } from "./lease.ts"
 import { delaySeconds, type Message } from "./messages.ts"
@@ -366,7 +366,7 @@ const reconcile = (publicationId: string, lease: string) =>
  * failure of any kind is recorded for the owner to retry rather than retried
  * here, so a network that keeps refusing cannot loop.
  */
-const deletePost = (publicationId: string, lease: string) =>
+const deleteFromNetwork = (publicationId: string, lease: string) =>
   Effect.gen(function* () {
     const row = yield* publication(publicationId)
 
@@ -428,7 +428,7 @@ const consume = (message: Message) =>
       case "reconcile":
         return reconcile(message.publicationId, lease)
       case "delete":
-        return deletePost(message.publicationId, lease)
+        return deleteFromNetwork(message.publicationId, lease)
       case "refresh":
         return refresh(message.channelId, lease)
       case "health":

@@ -1,6 +1,6 @@
 import { Conflict, Invalid, NotFound, type Publication, PUBLICATIONS_PAGE } from "@j-post/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage, type Network, type PostSettings } from "@j-post/domain/networks"
-import type { DeletionState } from "@j-post/domain/publication"
+import { type DeletionState, InFlightStates } from "@j-post/domain/publication"
 import { Array as Arr, Effect } from "effect"
 import { decodeCursor, pageOf } from "./cursor.ts"
 import { all, first, run } from "./db.ts"
@@ -135,6 +135,9 @@ const ON_UNDELETABLE = `channel_id IN (SELECT id FROM channel WHERE network IN (
 
 /** A publication J-Post can ask its network to delete: live there, not already deleted or being deleted, and on a network that can delete. */
 const DELETABLE = `state = 'published' AND external_id IS NOT NULL AND (deletion IS NULL OR deletion = 'failed') AND NOT ${ON_UNDELETABLE}`
+
+/** InFlightStates as the list inside `state IN (...)`. */
+export const IN_FLIGHT_SQL = [...InFlightStates].map((s) => `'${s}'`).join(", ")
 
 /** The networks of these publications, to explain why one cannot be deleted. */
 const networksOf = (workspaceId: string, ids: ReadonlyArray<string>) =>
