@@ -1,0 +1,74 @@
+import type { JSX } from "@solidjs/web"
+import { For } from "solid-js"
+import { buttonVariants } from "../ui/button.tsx"
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
+import { Icon } from "./Icons.tsx"
+
+/** One entry of a "…" menu: a link when it has an `href`, a button otherwise. */
+export interface MenuAction {
+  readonly label: string
+  readonly href?: string
+  /** Opens in a new tab. */
+  readonly external?: boolean
+  readonly onSelect?: () => void
+  readonly destructive?: boolean
+  /** Also shown beside the "…" while its row is hovered or focused. */
+  readonly quick?: boolean
+}
+
+const item = "flex h-8 w-full items-center rounded-lg px-2.5 text-left text-sm hover:bg-accent focus-visible:bg-accent"
+
+export const byLabel = (action: MenuAction) => action.label
+
+const closeMenu = (el: HTMLElement) => el.closest<HTMLElement>("[popover]")?.hidePopover()
+
+/** Up, Down, Home and End move between the items; the first item takes focus when the menu opens (`autofocus`). */
+const moveFocus = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return
+  const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+  const at = items.indexOf(document.activeElement as HTMLElement)
+  const step = e.key === "ArrowDown" ? at + 1 : e.key === "ArrowUp" ? at - 1 : e.key === "Home" ? 0 : -1
+  e.preventDefault()
+  items.at(step % items.length)?.focus()
+}
+
+/** The "…" button of a row or block, and the menu it opens. */
+export const ActionMenu = (props: { label: string; actions: ReadonlyArray<MenuAction>; class?: JSX.ClassValue }) => (
+  <Popover>
+    <PopoverTrigger aria-label={props.label} aria-haspopup="menu" class={[buttonVariants({ variant: "ghost", size: "icon-sm" }), "aria-expanded:bg-accent", props.class]}>
+      <Icon name="more" />
+    </PopoverTrigger>
+    <PopoverContent align="end" role="menu" aria-label={props.label} class="min-w-44" onKeyDown={moveFocus}>
+      {/* Keyed by label: a live refetch rebuilds the actions, and rebuilt buttons would drop the focus on one. */}
+      <For each={props.actions} keyed={byLabel}>
+        {(action, i) =>
+          action().href ? (
+            <a
+              role="menuitem"
+              class={item}
+              href={action().href}
+              target={action().external ? "_blank" : undefined}
+              rel={action().external ? "noreferrer" : undefined}
+              autofocus={i() === 0}
+              onClick={(e) => closeMenu(e.currentTarget)}
+            >
+              {action().label}
+            </a>
+          ) : (
+            <button
+              role="menuitem"
+              type="button"
+              class={[item, { "text-destructive": action().destructive }]}
+              autofocus={i() === 0}
+              onClick={(e) => {
+                closeMenu(e.currentTarget)
+                action().onSelect?.()
+              }}
+            >
+              {action().label}
+            </button>
+          )}
+      </For>
+    </PopoverContent>
+  </Popover>
+)

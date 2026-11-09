@@ -7,6 +7,8 @@ const PATHS = {
   history: () => <><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3.2l2.2 1.3" /></>,
   settings: () => <><path d="M2.5 5h11M2.5 11h11" /><circle cx="6" cy="5" r="1.6" fill="var(--color-background)" /><circle cx="10" cy="11" r="1.6" fill="var(--color-background)" /></>,
   menu: () => <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />,
+  more: () => <><circle cx="3.5" cy="8" r=".9" /><circle cx="8" cy="8" r=".9" /><circle cx="12.5" cy="8" r=".9" /></>,
+  filter: () => <path d="M2.5 4h11M4.5 8h7M6.5 12h3" />,
   close: () => <path d="M4 4l8 8M12 4l-8 8" />,
   plus: () => <path d="M8 3v10M3 8h10" />,
   check: () => <path d="M3 8.5l3 3 7-7" />,

@@ -1,0 +1,103 @@
+import type { Channel, Group, Publication } from "@j-post/domain/api"
+import { For, Show } from "solid-js"
+import { NETWORK_LABELS } from "../format.ts"
+import { buttonVariants } from "../ui/button.tsx"
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
+import { Icon } from "./Icons.tsx"
+import { AccountMark } from "./Marks.tsx"
+
+export type StateGroup = "scheduled" | "inFlight" | "published" | "failed"
+
+const STATE_GROUPS: Record<StateGroup, { readonly label: string; readonly states: ReadonlyArray<Publication["state"]> }> = {
+  scheduled: { label: "Scheduled", states: ["scheduled"] },
+  inFlight: { label: "In flight", states: ["claimed", "publishing", "processing"] },
+  published: { label: "Published", states: ["published"] },
+  failed: { label: "Failed", states: ["failed", "unconfirmed"] },
+}
+
+const STATE_ORDER: ReadonlyArray<StateGroup> = ["scheduled", "inFlight", "published", "failed"]
+
+/** What the calendar shows: copies on these accounts and in these states. An empty set means no limit. */
+export interface CalendarFilter {
+  readonly channels: ReadonlySet<string>
+  readonly states: ReadonlySet<StateGroup>
+}
+
+export const NO_FILTER: CalendarFilter = { channels: new Set(), states: new Set() }
+
+export const filterCount = (filter: CalendarFilter) => filter.channels.size + filter.states.size
+
+export const matches = (filter: CalendarFilter, copy: Publication) =>
+  (filter.channels.size === 0 || filter.channels.has(copy.channelId)) &&
+  (filter.states.size === 0 || [...filter.states].some((group) => STATE_GROUPS[group].states.includes(copy.state)))
+
+const toggled = <T,>(set: ReadonlySet<T>, ...values: ReadonlyArray<T>) => {
+  const all = values.every((v) => set.has(v))
+  return new Set(all ? [...set].filter((v) => !values.includes(v)) : [...set, ...values])
+}
+
+const option = "flex cursor-pointer items-center gap-2 rounded-field px-2.5 py-1.5 text-sm hover:bg-accent/60"
+const heading = "px-2.5 pt-1 pb-0.5 text-xs font-medium text-muted-foreground"
+
+/** The calendar's Filter button and the popover under it: groups and accounts to include, and the states of their copies. */
+export const CalendarFilterMenu = (props: {
+  channels: ReadonlyArray<Channel>
+  groups: ReadonlyArray<Group>
+  value: CalendarFilter
+  onChange: (filter: CalendarFilter) => void
+}) => {
+  const groups = () => props.groups.map((g) => ({ group: g, members: g.channelIds.filter((id) => props.channels.some((c) => c.id === id)) })).filter((g) => g.members.length > 0)
+  return (
+    <Popover>
+      <PopoverTrigger class={buttonVariants({ variant: "secondary" })}>
+        <Icon name="filter" />
+        Filter
+        <Show when={filterCount(props.value)}>
+          {(n) => <span class="rounded-full bg-foreground px-1.5 text-[11px] leading-[18px] text-background" data-testid="filter-count">{n()}</span>}
+        </Show>
+      </PopoverTrigger>
+      <PopoverContent class="max-h-[min(28rem,calc(100dvh-6rem))] min-w-64" aria-label="Filter calendar">
+        <Show when={groups().length > 0}>
+          <div class="mb-1.5 border-b border-rule pb-1.5">
+            <p class={heading}>Groups</p>
+            <For each={groups()}>
+              {({ group, members }) => (
+                <label class={option}>
+                  <input class="accent-primary" type="checkbox" aria-label={`Group: ${group.name}`} checked={members.every((id) => props.value.channels.has(id))}
+                    onChange={() => props.onChange({ ...props.value, channels: toggled(props.value.channels, ...members) })} />
+                  <span class="font-medium">{group.name}</span>
+                  <span class="text-muted-foreground">{members.length} {members.length === 1 ? "account" : "accounts"}</span>
+                </label>
+              )}
+            </For>
+          </div>
+        </Show>
+        <p class={heading}>Accounts</p>
+        <For each={props.channels} fallback={<p class="px-2.5 py-1.5 text-sm text-muted-foreground">No accounts yet.</p>}>
+          {(channel) => (
+            <label class={option}>
+              <input class="accent-primary" type="checkbox" checked={props.value.channels.has(channel.id)} onChange={() => props.onChange({ ...props.value, channels: toggled(props.value.channels, channel.id) })} />
+              <AccountMark network={channel.network} size={18} />
+              <span class="font-medium">{channel.handle}</span>
+              <span class="text-muted-foreground">{NETWORK_LABELS[channel.network]}</span>
+            </label>
+          )}
+        </For>
+        <div class="mt-1.5 border-t border-rule pt-1.5">
+          <p class={heading}>State</p>
+          <For each={STATE_ORDER}>
+            {(group) => (
+              <label class={option}>
+                <input class="accent-primary" type="checkbox" checked={props.value.states.has(group)} onChange={() => props.onChange({ ...props.value, states: toggled(props.value.states, group) })} />
+                {STATE_GROUPS[group].label}
+              </label>
+            )}
+          </For>
+        </div>
+        <Show when={filterCount(props.value) > 0}>
+          <button class="mt-1.5 flex h-8 w-full items-center rounded-lg border-t border-rule px-2.5 text-sm text-primary hover:bg-accent/60" type="button" onClick={() => props.onChange(NO_FILTER)}>Clear filter</button>
+        </Show>
+      </PopoverContent>
+    </Popover>
+  )
+}

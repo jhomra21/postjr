@@ -1,0 +1,121 @@
+import type { Publication } from "@j-post/domain/api"
+import type { JSX } from "@solidjs/web"
+import { createSignal, For, Show } from "solid-js"
+import { api, ApiError } from "../api.ts"
+import { excerpt, toLocalInput } from "../format.ts"
+import { Button, buttonVariants } from "../ui/button.tsx"
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
+import { Input } from "../ui/input.tsx"
+import { toast } from "../ui/toast.tsx"
+import { ActionMenu, byLabel, type MenuAction } from "./ActionMenu.tsx"
+
+/** A 422 names the channel's problem under problems; the message alone only says that some channel has one. */
+const messageOf = (e: unknown) => (e instanceof ApiError ? [e.message, ...Object.values(e.problems).flat()].join(" ") : e instanceof Error ? e.message : String(e))
+
+const failedToast = (title: string) => (e: unknown) => void toast({ title, description: messageOf(e) })
+
+const RescheduleForm = (props: { postId: string; channelIds: ReadonlyArray<string>; dueAt: number; onDone: () => void }) => {
+  const [at, setAt] = createSignal(toLocalInput(props.dueAt))
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal<string | null>(null)
+  const submit = async (e: SubmitEvent) => {
+    e.preventDefault()
+    const dueAt = new Date(at()).getTime()
+    // The API publishes a time that has passed at once, which is never what a reschedule means.
+    if (!Number.isFinite(dueAt) || dueAt <= Date.now()) return setError("That time has already passed. Pick a later time.")
+    setBusy(true)
+    setError(null)
+    try {
+      await api.schedule(props.postId, props.channelIds, dueAt)
+      props.onDone()
+    } catch (err) {
+      setError(messageOf(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form class="grid gap-4" onSubmit={submit}>
+      <label class="block">
+        <span class="label">New time</span>
+        <Input type="datetime-local" value={at()} onInput={(e) => setAt(e.currentTarget.value)} required />
+      </label>
+      <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
+      <DialogFooter>
+        <DialogClose variant="secondary" disabled={busy()}>Keep</DialogClose>
+        <Button type="submit" disabled={busy()}>Reschedule</Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
+/**
+ * What can be done to the copies of one post that go out together, on an Agenda
+ * row or a Calendar block: Open, View post, Retry a failed copy, Reschedule and
+ * Cancel what is still scheduled. Every action is in the "…" menu; the `quick`
+ * ones also show beside it while the row is hovered or focused. Retry plans a
+ * new copy now and keeps the failed one as history.
+ */
+export const PostActions = (props: {
+  copies: ReadonlyArray<Publication>
+  dueAt: number
+  /** Further entries, after the built-in ones. */
+  extra?: ReadonlyArray<MenuAction>
+  /** Shows the `quick` actions beside the "…". */
+  inline?: boolean
+  class?: JSX.ClassValue
+}) => {
+  const [rescheduling, setRescheduling] = createSignal(false)
+  const first = () => props.copies[0]!
+  const scheduled = () => props.copies.filter((c) => c.state === "scheduled")
+  const failed = () => props.copies.filter((c) => c.state === "failed")
+  const actions = (): ReadonlyArray<MenuAction> => {
+    const live = props.copies.find((c) => c.state === "published" && c.deletion !== "deleted" && c.externalUrl)
+    return [
+      { label: "Open", href: `/posts/${first().postId}` },
+      ...(live ? [{ label: "View post", href: live.externalUrl!, external: true }] : []),
+      ...failed().map((c): MenuAction => ({
+        label: failed().length > 1 ? `Retry ${c.handle}` : "Retry",
+        quick: true,
+        onSelect: () => void api.schedule(c.postId, [c.channelId]).catch(failedToast("Could not retry")),
+      })),
+      ...(scheduled().length > 0
+        ? [
+            { label: "Reschedule", quick: true, onSelect: () => setRescheduling(true) },
+            { label: "Cancel", quick: true, destructive: true, onSelect: () => void api.cancel(first().postId).catch(failedToast("Could not cancel")) },
+          ]
+        : []),
+      ...(props.extra ?? []),
+    ]
+  }
+  return (
+    <>
+      <div data-slot="row-actions" class={["flex items-center gap-1", props.class]}>
+        <Show when={props.inline}>
+          <For each={actions().filter((a) => a.quick)} keyed={byLabel}>
+            {(a) =>
+              a().href ? (
+                <a class={buttonVariants({ variant: "ghost", size: "sm" })} href={a().href}>{a().label}</a>
+              ) : (
+                <Button variant="ghost" size="sm" class={{ "text-destructive": a().destructive }} onClick={() => a().onSelect?.()}>{a().label}</Button>
+              )}
+          </For>
+        </Show>
+        <ActionMenu class={{ "size-5!": !props.inline }} label={`Actions for ${excerpt(first().text, 40)}`} actions={actions()} />
+      </div>
+      <Show when={scheduled().length > 0}>
+        <Dialog open={rescheduling()} onOpenChange={setRescheduling}>
+          <DialogContent class="w-[min(380px,calc(100vw-2rem))]">
+            <DialogHeader>
+              <DialogTitle>Reschedule</DialogTitle>
+              <DialogDescription>{excerpt(first().text, 80)}</DialogDescription>
+            </DialogHeader>
+            <Show when={rescheduling()}>
+              <RescheduleForm postId={first().postId} channelIds={scheduled().map((c) => c.channelId)} dueAt={props.dueAt} onDone={() => setRescheduling(false)} />
+            </Show>
+          </DialogContent>
+        </Dialog>
+      </Show>
+    </>
+  )
+}
