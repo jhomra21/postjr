@@ -3,9 +3,38 @@
   // Effect rules (@effect/tsgo) plus Oxlint's type-aware TypeScript rules. Unstable Effect
   // modules that J-Post uses on purpose are allowed in tsconfig.json (allowedUnstableApis).
   "extends": ["./node_modules/@effect/tsgo/oxlint-presets/recommended.json"],
+  // Vendored anti-slop rules live in tools/oxlint/anti-slop (provenance in its UPSTREAM.md).
+  "jsPlugins": [
+    { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" },
+    { "name": "anti-slop-effect", "specifier": "./tools/oxlint/anti-slop/effect/index.ts" }
+  ],
   "rules": {
     // Our Schema classes are tagged errors: their `_tag` literal already keeps them apart.
-    "effecttsgo/schema-class-missing-brand": "off"
+    "effecttsgo/schema-class-missing-brand": "off",
+    "oxc/no-accumulating-spread": "error",
+    "anti-slop/no-array-filter-map": "error",
+    "anti-slop/no-reduce-accumulator-copy": "error",
+    "anti-slop/no-chained-type-assertions": "error",
+    "anti-slop/no-conditional-empty-object-spread": "error",
+    "anti-slop/no-known-value-widening": "error",
+    "anti-slop/no-module-mocking": "error",
+    "anti-slop/no-object-parameters": "error",
+    "anti-slop/no-reflect-apply": "error",
+    "anti-slop/no-reflect-get": "error",
+    "anti-slop/no-runtime-typeof": "error",
+    "anti-slop/no-shape-in-symbol-names": "error",
+    "anti-slop/no-unknown-parameters": "error",
+    "anti-slop/no-unknown-returns": "error",
+    "anti-slop/no-unknown-type-aliases": "error",
+    "anti-slop/no-unsafe-dictionary-type": "error",
+    "anti-slop/no-widen-then-assert": "error",
+    "anti-slop/require-readable-spacing": "error",
+    "anti-slop/require-safety-comment-for-type-assertion": "error",
+    "anti-slop-effect/no-manual-effect-error-tag": "error",
+    "anti-slop-effect/no-manual-tag-comparison": "error",
+    "anti-slop-effect/no-manual-tagged-construction": "error",
+    "anti-slop-effect/no-service-constructor-imports": "error",
+    "anti-slop-effect/prefer-effect-match": "error"
   },
   "overrides": [
     {
@@ -27,5 +56,26 @@
       }
     }
   ],
-  "ignorePatterns": ["**/dist/**", "e2e/results/**", "e2e/report/**", "e2e/.state/**", "infra/alchemy/.alchemy/**"]
+  "ignorePatterns": [
+    "**/dist/**",
+    "e2e/results/**",
+    "e2e/report/**",
+    "e2e/.state/**",
+    "infra/alchemy/.alchemy/**",
+    // Agent tooling directories hold installed skills and generated configuration, not application source.
+    ".agent/**",
+    ".agents/**",
+    ".claude/**",
+    ".codex/**",
+    ".continue/**",
+    ".cursor/**",
+    ".factory/**",
+    ".gemini/**",
+    ".opencode/**",
+    ".pi/**",
+    ".roo/**",
+    ".t3/**",
+    ".windsurf/**",
+    "tools/oxlint/anti-slop/**"
+  ]
 }

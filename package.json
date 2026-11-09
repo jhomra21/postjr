@@ -39,6 +39,7 @@
       "@mediabunny/aac-encoder": "1.65.2",
       "@effect/tsgo": "0.67.4",
       "oxlint": "1.91.0",
+      "@oxlint/plugins": "1.91.0",
       "oxlint-tsgolint": "7.0.2006",
       "twitter-text": "3.1.0",
       "@types/twitter-text": "3.1.10"
@@ -47,6 +48,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@effect/tsgo": "catalog:",
+    "@oxlint/plugins": "catalog:",
     "@types/bun": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
