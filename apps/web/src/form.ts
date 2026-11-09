@@ -1,5 +1,6 @@
 import { Predicate } from "effect"
 import { createSignal } from "solid-js"
+import { messageOf } from "./api.ts"
 
 /** A text field's value. A file input or a missing field gives "", never "[object File]" or "null". */
 export const field = (form: HTMLFormElement | FormData, name: string) => {
@@ -22,7 +23,7 @@ export const useAction = () => {
 
       return true
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(messageOf(e))
 
       return false
     } finally {

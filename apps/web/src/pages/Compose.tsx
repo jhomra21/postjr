@@ -6,7 +6,7 @@ import { Array as Arr } from "effect"
 import { createEffect, createMemo, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js"
 import { createStore } from "solid-js"
 import { ulid } from "ulid"
-import { api, ApiError, getChannels, getGroups, getMedia, getPost } from "../api.ts"
+import { api, ApiError, getChannels, getGroups, getMedia, getPost, messageOf } from "../api.ts"
 import { attachItemDrag, dropTargetAt } from "../canvas/gestures.ts"
 import { AccountPicker } from "../components/AccountPicker.tsx"
 import { boundsOf } from "../canvas/camera.ts"
@@ -270,7 +270,7 @@ const Composer = (props: {
     try {
       setPicked(await pickMedia(file))
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(messageOf(e))
     }
   }
 
@@ -487,7 +487,7 @@ const Composer = (props: {
 
         if (!controller.signal.aborted) placeItem(media, at, i)
       } catch (e) {
-        if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e))
+        if (!controller.signal.aborted) setError(messageOf(e))
       }
     }))
   }

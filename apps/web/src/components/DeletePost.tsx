@@ -1,6 +1,6 @@
 import type { Post } from "@j-post/domain/api"
 import { createMemo, createSignal, Show } from "solid-js"
-import { api } from "../api.ts"
+import { api, messageOf } from "../api.ts"
 import { Button } from "../ui/button.tsx"
 
 /** Nothing of the post is on a network or headed there: what DELETE /v1/posts/:id accepts. */
@@ -37,7 +37,7 @@ export const BatchAction = (props: { label: string; question: string; run: () =>
     try {
       setProblems(await props.run())
     } catch (e) {
-      setProblems([e instanceof Error ? e.message : String(e)])
+      setProblems([messageOf(e)])
     } finally {
       setBusy(false)
       setConfirming(false)
@@ -74,7 +74,7 @@ export const DeletePost = (props: { postId: string; onDeleted?: () => void }) =>
       await api.deletePost(props.postId)
       props.onDeleted?.()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(messageOf(e))
       setConfirming(false)
     } finally {
       setBusy(false)

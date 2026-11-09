@@ -1,7 +1,7 @@
 import type { Channel, Post, Publication } from "@j-post/domain/api"
 import { useNavigate } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
-import { api, getChannels, getPublications, getUpcoming, type Pages, usePostPages } from "../api.ts"
+import { api, getChannels, getPublications, getUpcoming, messageOf, type Pages, usePostPages } from "../api.ts"
 import { BatchAction, createSelection, DeletePost, isDraft } from "../components/DeletePost.tsx"
 import { FirstRun } from "../components/FirstRun.tsx"
 import { Icon } from "../components/Icons.tsx"
@@ -61,7 +61,7 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; onDone: () =>
     const dueAt = when() ? new Date(when()).getTime() : undefined
     const failed: Array<string> = []
 
-    for (const id of props.postIds) await api.schedule(id, [...targets()], dueAt).catch((cause: unknown) => failed.push(cause instanceof Error ? cause.message : String(cause)))
+    for (const id of props.postIds) await api.schedule(id, [...targets()], dueAt).catch((cause: unknown) => failed.push(messageOf(cause)))
     setBusy(false)
     setProblems(failed)
 

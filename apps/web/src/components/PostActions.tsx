@@ -2,7 +2,7 @@ import type { Publication } from "@j-post/domain/api"
 import type { JSX } from "@solidjs/web"
 import { useNavigate } from "@solidjs/router"
 import { createSignal, For, Show } from "solid-js"
-import { api, ApiError } from "../api.ts"
+import { api, messageWithProblems } from "../api.ts"
 import { excerpt, toLocalInput } from "../format.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
@@ -10,10 +10,7 @@ import { Input } from "../ui/input.tsx"
 import { toast } from "../ui/toast.tsx"
 import { ActionMenu, byLabel, type MenuAction } from "./ActionMenu.tsx"
 
-/** A 422 names the channel's problem under problems; the message alone only says that some channel has one. */
-const messageOf = (cause: unknown) => (cause instanceof ApiError ? [cause.message, ...Object.values(cause.problems).flat()].join(" ") : cause instanceof Error ? cause.message : String(cause))
-
-const failedToast = (title: string) => (cause: unknown) => void toast({ title, description: messageOf(cause) })
+const failedToast = (title: string) => (cause: unknown) => void toast({ title, description: messageWithProblems(cause) })
 
 const MoveForm = (props: { postId: string; channelIds: ReadonlyArray<string>; dueAt: number; onDone: () => void }) => {
   const [at, setAt] = createSignal(toLocalInput(props.dueAt))
@@ -33,7 +30,7 @@ const MoveForm = (props: { postId: string; channelIds: ReadonlyArray<string>; du
       await api.schedule(props.postId, props.channelIds, dueAt)
       props.onDone()
     } catch (err) {
-      setError(messageOf(err))
+      setError(messageWithProblems(err))
     } finally {
       setBusy(false)
     }

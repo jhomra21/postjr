@@ -1,7 +1,7 @@
 import type { Publication } from "@j-post/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage } from "@j-post/domain/networks"
 import { createSignal, Show } from "solid-js"
-import { api } from "../api.ts"
+import { api, messageOf } from "../api.ts"
 import { channelName, excerpt, formatDateTime, NETWORK_LABELS, STATE_BADGES, STATE_LABELS } from "../format.ts"
 import { AccountMark } from "./Marks.tsx"
 import { Badge } from "../ui/badge.tsx"
@@ -33,7 +33,7 @@ export const MarkDeleted = (props: { publication: Publication }) => {
     setBusy(true)
     setError(null)
     api.markDeleted(props.publication.id)
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
+      .catch((cause: unknown) => setError(messageOf(cause)))
       .finally(() => setBusy(false))
   }
 
@@ -58,7 +58,7 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
     setBusy(true)
     setError(null)
     api.resolve(p().id, resolution)
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
+      .catch((cause: unknown) => setError(messageOf(cause)))
       .finally(() => setBusy(false))
   }
 
@@ -98,7 +98,7 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
     setBusy(true)
     setError(null)
     action()
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
+      .catch((cause: unknown) => setError(messageOf(cause)))
       .finally(() => setBusy(false))
   }
 

@@ -22,6 +22,12 @@ export class ApiError extends Error {
 /** No answer came back (the request may still have reached the server); Compose resends a save that carries its own id or revision. */
 export class NetworkError extends Error {}
 
+export const messageOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause))
+
+/** A 422 names the channel's problem under problems; the message alone only says that some channel has one. */
+export const messageWithProblems = (cause: unknown): string =>
+  cause instanceof ApiError ? [cause.message, ...Object.values(cause.problems).flat()].join(" ") : messageOf(cause)
+
 /**
  * The shared client (packages/client): every call is derived from the API
  * contract, so the web app sends what the CLI and the MCP tools send. Built on
@@ -182,6 +188,7 @@ const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => 
 }
 
 const CONTENT = ["publications", "post", "posts"]
+const LISTS = ["publications", "posts"]
 
 /**
  * What an autosave revalidates: the drafts rail lists posts. The open composer
@@ -198,7 +205,7 @@ export const api = {
     mutate(revalidates, () => run((c) => c.posts.create({ payload: input }), !!input.schedule && fitsKeepalive(input))),
   updatePost: (id: string, input: typeof UpdatePostInput.Type, revalidates = CONTENT) =>
     mutate(revalidates, () => run((c) => c.posts.update({ params: { id }, payload: input }), !!input.schedule && fitsKeepalive(input))),
-  // Queue enables Schedule only with a channel chosen; an empty list is refused here, in words, before any call.
+  // PublishButton enables Schedule only with a channel chosen; an empty list is refused here, in words, before any call.
   schedule: (id: string, channelIds: ReadonlyArray<string>, dueAt?: number) =>
     Arr.isReadonlyArrayNonEmpty(channelIds)
       ? mutate(CONTENT, () => run((c) => c.posts.schedule({ params: { id }, payload: { channelIds, dueAt } })))
@@ -211,7 +218,7 @@ export const api = {
    */
   deletePost: async (id: string) => {
     await run((c) => c.posts.delete({ params: { id } }))
-    revalidate(["publications", "posts"])
+    revalidate(LISTS)
   },
   resolve: (id: string, resolution: { url: string } | { retry: true } | { cancel: true }) =>
     mutate(CONTENT, () => run((c) => c.publications.resolve({ params: { id }, payload: resolution }))),
@@ -222,7 +229,7 @@ export const api = {
   /** Like deletePost, does not wait for lists to refresh, so an editor can leave first. */
   deletePosts: async (postIds: ReadonlyArray<string>, fromNetworks = false) => {
     const result = await run((c) => c.posts.deleteMany({ payload: { postIds, fromNetworks } }))
-    revalidate(["publications", "posts"])
+    revalidate(LISTS)
 
     return result
   },
