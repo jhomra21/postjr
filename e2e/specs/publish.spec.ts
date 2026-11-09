@@ -1,18 +1,23 @@
 import { Schema } from "effect"
 import { Publication } from "../../packages/domain/src/api.ts"
 import { addAccounts, scheduleAt, expect, test, ownerState } from "../support.ts"
-import { attachReceipts, connectFake, fakePosts, json, tick, unique, untilState } from "../support.ts"
+import { attachReceipts, connectFake, fakePosts, json, later, MINUTE, tick, unique, untilState } from "../support.ts"
 
 test("a post scheduled in the browser publishes after the tab is closed", async ({ browser, request, baseURL }) => {
   const handle = unique("ui")
   await connectFake(request, handle)
+  // A tick claims every due copy on the stack, oldest first, 25 at a time, and queues them behind one another. Other tests leave
+  // dozens scheduled in 2030, so a copy due then waits behind them under load. An hour ahead is before all of them and
+  // after nothing but copies the alarm publishes anyway, so the tick claims this copy alone.
+  const due = Math.floor(later(60) / MINUTE) * MINUTE
+  const berlin = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin", dateStyle: "short", timeStyle: "short" }).format(due).replace(" ", "T")
   const context = await browser.newContext({ baseURL, storageState: ownerState(), timezoneId: "Europe/Berlin" })
   const page = await context.newPage()
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Scheduled from the browser https://example.com #jpost")
   await addAccounts(page, handle)
   await expect(page.getByTestId("counter")).toHaveText("447 left")
-  await scheduleAt(page, "2030-06-01T09:30")
+  await scheduleAt(page, berlin)
   await page.screenshot({ path: test.info().outputPath("compose.png"), fullPage: true })
   await page.getByRole("button", { name: "Schedule" }).click()
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
@@ -23,8 +28,7 @@ test("a post scheduled in the browser publishes after the tab is closed", async 
 
   const list = await json(await request.get("/v1/publications?state=scheduled"), Schema.Array(Publication))
   const scheduled = list.find((p) => p.handle === handle)!
-  // 09:30 in Berlin in June is 07:30 UTC.
-  expect(scheduled.dueAt).toBe(Date.UTC(2030, 5, 1, 7, 30))
+  expect(scheduled.dueAt).toBe(due)
   await tick(request, scheduled.dueAt)
   const done = await untilState(request, scheduled.id, ["published"])
   expect(done.externalUrl).toContain("/p/")

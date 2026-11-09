@@ -32,7 +32,7 @@ import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } from "mediabunny"
 import { connectFake, createPost, fakeFor, fakePostsOf, schedule, unique, untilState } from "../support.ts"
-import { CLIP_MP4 as CLIP, LANDSCAPE_PNG as PNG, LARGE_SQUARE_WEBM, uploadImage, uploadRaw, uploadVideo } from "../fixtures.ts"
+import { CLIP_MP4 as CLIP, LANDSCAPE_PNG as PNG, LARGE_SQUARE_WEBM, uploadImage, uploadVideo } from "../fixtures.ts"
 
 const FACTS = { width: 640, height: 360, durationMs: 3000 }
 
@@ -82,10 +82,13 @@ test("a network that processes the video first creates the post once it is ready
 })
 
 test("files that are not usable video are refused", async ({ request }) => {
-  expect((await uploadRaw(request, CLIP, { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360" })).status()).toBe(422)
-  expect((await uploadRaw(request, CLIP, { "content-type": "video/mp4", "x-media-width": "-5", "x-media-height": "360", "x-media-duration-ms": "3000" })).status()).toBe(422)
-  expect((await uploadRaw(request, Buffer.from("x".repeat(64)), { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" })).status()).toBe(422)
-  const webm = await uploadRaw(request, CLIP, { "content-type": "video/webm", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" })
+  // A refusal from the headers is sent while the client still writes the unread body, and the connection resets about 1 in 25 times
+  // (see describe-frame.spec.ts). A refused upload stores nothing, so sending it again is safe.
+  const refuse = (data: Buffer, headers: Record<string, string>) => request.post("/v1/media", { data, headers, maxRetries: 3 })
+  expect((await refuse(CLIP, { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360" })).status()).toBe(422)
+  expect((await refuse(CLIP, { "content-type": "video/mp4", "x-media-width": "-5", "x-media-height": "360", "x-media-duration-ms": "3000" })).status()).toBe(422)
+  expect((await refuse(Buffer.from("x".repeat(64)), { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" })).status()).toBe(422)
+  const webm = await refuse(CLIP, { "content-type": "video/webm", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" })
   expect(webm.status()).toBe(422)
 })
 
