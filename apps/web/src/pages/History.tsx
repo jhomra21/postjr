@@ -25,7 +25,7 @@ type Tab = (typeof TABS)[number][0]
 const found = (needle: string, p: Publication) => [p.text, p.handle, NETWORK_LABELS[p.network]].some((s) => s.toLowerCase().includes(needle))
 
 export const History = () => {
-  const pages = usePages((offset) => getPublications("published,failed,cancelled", offset))
+  const pages = usePages((want) => getPublications("published,failed,cancelled", want))
   const all = () => pages.items()
   const [tab, setTab] = createSignal<Tab>("all")
   const [search, setSearch] = createSignal("")

@@ -70,11 +70,12 @@ const postMeta = (post: { readonly publications: ReadonlyArray<{ readonly state:
 
 const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) => {
   const navigate = useNavigate()
-  const posts = createMemo(() => getPosts(0))
+  const [query, setQuery] = createSignal("")
+  // The list opens on the recent posts; typing searches all of them, read once on the first keystroke.
+  const posts = createMemo(() => (query().trim() ? getPosts(Infinity) : getPosts()))
   const channels = createMemo(() => getChannels())
   const attention = useAttentionCount()
   const id = createUniqueId()
-  const [query, setQuery] = createSignal("")
   const [active, setActive] = createSignal(0)
   let input!: HTMLInputElement
   let list!: HTMLDivElement

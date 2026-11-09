@@ -1,4 +1,5 @@
 import type { PostInput } from "@j-post/domain/api"
+import { revalidate } from "@solidjs/router"
 import { createSignal } from "solid-js"
 import { api, ApiError, POST_LIST } from "../api.ts"
 
@@ -50,11 +51,6 @@ interface Options {
  */
 const sessions = new Map<string, Session>()
 
-/** The newest revision a save from this tab wrote, by post id: a cached copy of the post older than it is stale. */
-const written = new Map<string, number>()
-
-export const writtenRevision = (id: string) => written.get(id) ?? 0
-
 /** Resolves once every save a closed composer left for the post has landed. A reopened composer waits on it, or its next save is refused as edited elsewhere. */
 export const pendingSave = (id: string) => sessions.get(id)?.settle()
 
@@ -67,6 +63,8 @@ export const pendingSave = (id: string) => sessions.get(id)?.settle()
  * decides when to ask).
  */
 export const openSession = (id: string, options: Options): Session => {
+  /** The signal feeds the UI; a signal write can stay pending while a route change settles, so the next save reads this. */
+  let current = options.revision
   const [revision, setRevision] = createSignal(options.revision)
   const [state, setState] = createSignal<Autosave>("idle")
   const [problem, setProblem] = createSignal<string | null>(null)
@@ -75,21 +73,35 @@ export const openSession = (id: string, options: Options): Session => {
   let timer: ReturnType<typeof setTimeout> | undefined
   let tail: Promise<void> = Promise.resolve()
   let jobs = 0
-  /** An autosave is waiting its turn; it reads the draft when it starts, so asking again changes nothing. */
-  let queued = false
+  /**
+   * The autosave waiting its turn, if any; it reads the draft when it starts, so asking again changes
+   * nothing. An explicit save ends this one's claim on later edits: they need a save of their own after it.
+   */
+  let queued: number | null = null
+  let tickets = 0
 
-  const owed = () => timer !== undefined || queued
+  const owed = () => timer !== undefined || queued !== null
+
+  let wrote = false
 
   const landed = (next: number) => {
-    written.set(id, next)
+    wrote = true
+    current = next
     setRevision(next)
     setState(owed() ? "saving" : "saved")
+  }
+
+  /** Nothing is left to send: the session ends, and a cached copy of the post from before its saves is stale. */
+  const end = () => {
+    if (sessions.get(id) === session) sessions.delete(id)
+
+    if (wrote) revalidate(["post"])
   }
 
   const finish = () => {
     jobs -= 1
 
-    if (!attached && jobs === 0) sessions.delete(id)
+    if (!attached && jobs === 0) end()
   }
 
   const enqueue = <T>(job: () => Promise<T>) => {
@@ -114,13 +126,13 @@ export const openSession = (id: string, options: Options): Session => {
     timer = undefined
   }
 
-  const send = async () => {
-    queued = false
+  const send = async (ticket: number) => {
+    if (queued === ticket) queued = null
 
     if (state() === "conflict") return
 
     try {
-      const base = revision()
+      const base = current
       const content = options.read()
       const post = base === null ? await api.createPost({ ...content, id }, POST_LIST) : await api.updatePost(id, { ...content, expectedRevision: base }, POST_LIST)
       landed(post.revision)
@@ -136,14 +148,15 @@ export const openSession = (id: string, options: Options): Session => {
   const now = () => {
     clearTimer()
 
-    if (state() === "conflict" || queued) return
-    queued = true
+    if (state() === "conflict" || queued !== null) return
+    const ticket = ++tickets
+    queued = ticket
     setState("saving")
-    void enqueue(send)
+    void enqueue(() => send(ticket))
   }
 
   const session: Session = {
-    revision,
+    revision: () => (revision(), current),
     state,
     problem,
     soon: () => {
@@ -161,10 +174,13 @@ export const openSession = (id: string, options: Options): Session => {
       return state() !== "failed" && state() !== "conflict"
     },
     lock: () => {
-      // The explicit save carries the newest draft, so nothing waiting to autosave is owed.
+      // The explicit save carries the draft as it stands now; an edit after this point is owed a save after it.
       clearTimer()
 
-      return new Promise((unlock) => void enqueue(() => new Promise<void>((done) => unlock(done))))
+      return new Promise((unlock) => {
+        void enqueue(() => new Promise<void>((done) => unlock(done)))
+        queued = null
+      })
     },
     adopt: landed,
     release: () => {
@@ -173,7 +189,7 @@ export const openSession = (id: string, options: Options): Session => {
 
       if (timer !== undefined) now()
 
-      if (jobs === 0) sessions.delete(id)
+      if (jobs === 0) end()
     },
   }
 

@@ -1,7 +1,7 @@
 import type { Channel, Group } from "@j-post/domain/api"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
-import { api, getChannels, getGroups, getHealth, getPublications } from "../api.ts"
+import { api, getChannels, getGroups, getHealth, getUpcoming } from "../api.ts"
 import { AccountsBoard } from "../components/AccountsBoard.tsx"
 import { AddAccount } from "../components/AddAccount.tsx"
 import { Icon } from "../components/Icons.tsx"
@@ -49,7 +49,8 @@ const Row = (props: { channel: Channel }) => {
   const { busy, error, run } = useAction()
   const [bluesky, setBluesky] = createSignal(false)
   const c = () => props.channel
-  const allScheduled = createMemo(() => getPublications("scheduled"))
+  const upcoming = createMemo(() => getUpcoming())
+  const allScheduled = () => upcoming().filter((p) => p.state === "scheduled")
   const scheduled = createMemo(() => allScheduled().filter((p) => p.channelId === c().id).toSorted((a, b) => a.dueAt - b.dueAt))
   const broken = () => c().status === "needs_reconnect"
 
