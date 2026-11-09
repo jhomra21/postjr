@@ -71,7 +71,7 @@ export const describeAsset = (row: AssetRow, frame?: Uint8Array<ArrayBuffer>, la
           const response = await fetch(`${env.FAKE_PROVIDER_URL}/describe`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ image: `data:image/jpeg;base64,${base64(jpeg)}`, language, ...dimensions }),
+            body: JSON.stringify({ image: `data:image/jpeg;base64,${base64(jpeg)}`, language, assetId: row.id, ...dimensions }),
           })
 
           if (!response.ok) throw new Error("Description failed")

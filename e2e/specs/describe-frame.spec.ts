@@ -30,8 +30,10 @@ test("a non-JPEG body is ignored and the stored image is described", async ({ re
   const response = await describe(request, image.id, Buffer.from("not a frame"), { "content-type": "text/plain" })
   expect(response.status(), await response.text()).toBe(200)
   expect(await response.json()).toEqual({ alt: ALT })
-  const receipt = (await (await request.get(`${FAKE()}/__descriptions`)).json()).descriptions.at(-1)
-  expect(receipt).toMatchObject({ mime: "image/jpeg", width: 1024, height: 512, status: 200 })
+  // The fake's list is shared by every worker, so pick this asset's own call by id.
+  const own = (await (await request.get(`${FAKE()}/__descriptions`)).json()).descriptions.filter((d: { assetId: string }) => d.assetId === image.id)
+  expect(own).toHaveLength(1)
+  expect(own[0]).toMatchObject({ mime: "image/jpeg", width: 1024, height: 512, status: 200 })
 })
 
 test("a video with no JPEG frame is refused", async ({ request }) => {

@@ -126,7 +126,7 @@ type FakePost = Content & {
 const SentMail = Schema.Struct({ from: Schema.String, to: Schema.Union([Schema.String, Schema.Array(Schema.String)]), subject: Schema.String, text: Schema.String })
 
 /** What J-Post's alt text adapter asks to have described. */
-const DescribeInput = Schema.Struct({ image: Schema.String, language: Schema.String, width: Schema.Finite, height: Schema.Finite })
+const DescribeInput = Schema.Struct({ image: Schema.String, language: Schema.String, assetId: Schema.String, width: Schema.Finite, height: Schema.Finite })
 
 interface Container {
   readonly id: string
@@ -153,7 +153,7 @@ const DEFAULT: Behavior = {
 let fallback: Behavior = DEFAULT
 const perHandle = new Map<string, Behavior>()
 let posts: Array<FakePost> = []
-const descriptions: Array<{ imageBytes: number; mime: string; width: number; height: number; language: string; status: number }> = []
+const descriptions: Array<{ assetId: string; imageBytes: number; mime: string; width: number; height: number; language: string; status: number }> = []
 
 /** Describe calls parked by `describeHold`, per hold id: how many arrived and the resolvers that let them go. */
 const heldDescribes = new Map<string, { arrived: number; releases: Array<() => void> }>()
@@ -301,7 +301,7 @@ const server = Bun.serve({
       }
 
       if (fallback.describeDelayMs) await Bun.sleep(fallback.describeDelayMs)
-      const measured = { imageBytes: bytes.length, mime: bytes[0] === 0xff && bytes[1] === 0xd8 ? "image/jpeg" : "invalid", width: input.width, height: input.height, language: input.language, status: fallback.describe === "error" ? 503 : 200 }
+      const measured = { assetId: input.assetId, imageBytes: bytes.length, mime: bytes[0] === 0xff && bytes[1] === 0xd8 ? "image/jpeg" : "invalid", width: input.width, height: input.height, language: input.language, status: fallback.describe === "error" ? 503 : 200 }
       descriptions.push(measured)
       receipt({ method: req.method, path: url.pathname, ...measured })
 
