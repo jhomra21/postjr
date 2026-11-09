@@ -100,13 +100,16 @@ test("Load more shows a draft that moved to the top after the first page was rea
     await Promise.all(Array.from({ length: Math.min(20, 205 - start) }, (_, i) => createPost(request, start + i === 0 ? "Zebra needle" : `Moving draft ${start + i}`)))
   }
 
-  // A live event would refetch the first page at once; the refresh comes when the test asks for it.
-  await page.route("**/v1/events", (route) => route.abort())
+  // A live event would refetch the first page, and a refetch that lands while Load more is in flight drops that read; the refresh comes when the test asks for it.
+  // page.route does not intercept a WebSocket, so the socket must be mocked: the real one delivers the edit below as an event.
+  await page.routeWebSocket("**/v1/events", () => {})
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/compose")
   const rail = page.getByTestId("drafts-rail")
   await expect(rail.getByTestId("draft-row")).toHaveCount(200)
   await expect(rail.getByRole("button", { name: "Load more" })).toBeVisible()
+  // The mocked socket still opens, and opening refetches once; let that refetch finish before the click.
+  await page.waitForLoadState("networkidle")
 
   // Any of the five oldest drafts: edited now, it leaves the second page and the cached first page does not hold it.
   const [oldest] = await json(await request.get("/v1/posts?limit=200&offset=200"), Schema.Array(Post))
