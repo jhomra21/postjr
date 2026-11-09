@@ -9,8 +9,13 @@
  * - drafts older than the 200 newest posts are missing from the Agenda and the rail, with nothing to load them
  * - History stops at its 200 newest copies, with nothing to load the rest
  * - "Load more" lists a copy twice, or hides the button while rows remain, or shows it when everything is loaded
+ * - a draft edited after the first page was read moves to the top; "Load more" then reads from a shifted position and the draft is in neither page
+ * - the Agenda's second 500-row read starts after a row left the first, and skips the copy that slid into the gap
+ * - the sidebar's "Next departure" reads the newest 200 scheduled copies and names a later one than the nearest
+ * - the command palette searches only the 200 most recent posts, so an older one cannot be found
  */
-import { BulkCreateResult } from "../../packages/domain/src/api.ts"
+import type { APIResponse } from "@playwright/test"
+import { BulkCreateResult, Post } from "../../packages/domain/src/api.ts"
 import { connectFake, createPost, expect, freshUser, json, later, MINUTE, test, unique, type APIRequestContext } from "../support.ts"
 
 /** Schedules `count` posts, one minute apart from `first`, in bulk requests of up to 20; answers their ids. */
@@ -38,6 +43,7 @@ test("the Agenda lists the nearest departure and every draft with more than 200 
   // 211 copies, each its own post: the newest 200 by due time would leave out the nearest eleven.
   await expect(page.locator(`[data-testid=agenda-row][data-post="${nearest}"]`)).toBeVisible()
   await expect(page.getByTestId("agenda-row")).toHaveCount(211)
+  await expect(page.getByTestId("next-departure")).toContainText("Nearest copy")
 
   // The newest 200 posts are all scheduled: the drafts are on the second page.
   const section = page.getByRole("region", { name: "Drafts" })
@@ -84,3 +90,76 @@ test("History pages past 200 copies with Load more", async ({ browser, baseURL }
   await page.screenshot({ path: test.info().outputPath("history-over-200.png") })
   await context.close()
 })
+
+test("Load more shows a draft that moved to the top after the first page was read", async ({ browser, baseURL }) => {
+  test.setTimeout(180_000)
+  const { context, request, page } = await freshUser(browser, baseURL!)
+  const drafts: Array<typeof Post.Type> = []
+
+  for (let start = 0; start < 205; start += 20) {
+    drafts.push(...(await Promise.all(Array.from({ length: Math.min(20, 205 - start) }, (_, i) => createPost(request, start + i === 0 ? "Zebra needle" : `Moving draft ${start + i}`)))))
+  }
+
+  // A live event would refetch the first page and hide the gap.
+  await page.route("**/v1/events", (route) => route.abort())
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/compose")
+  const rail = page.getByTestId("drafts-rail")
+  await expect(rail.getByTestId("draft-row")).toHaveCount(200)
+  await expect(rail.getByRole("button", { name: "Load more" })).toBeVisible()
+
+  // Any of the five oldest drafts: edited now, it leaves the second page and the cached first page does not hold it.
+  const oldest = (await request.get("/v1/posts?limit=200&offset=200").then((r) => r.json()))[0] as typeof Post.Type
+  const edited = await request.patch(`/v1/posts/${oldest.id}`, { data: { body: "Moved to the top", expectedRevision: oldest.revision } })
+  expect(edited.ok()).toBe(true)
+
+  await rail.getByRole("button", { name: "Load more" }).click()
+  await expect(rail.getByTestId("draft-row")).toHaveCount(205)
+  await expect(rail.locator(`[data-post="${oldest.id}"]`)).toBeVisible()
+
+  // The oldest draft is past the 200 most recent posts; the palette still finds it by its text.
+  await page.keyboard.press("Control+k")
+  await page.getByRole("combobox", { name: "Search commands, posts and accounts" }).fill("zebra needle")
+  await expect(page.getByRole("option", { name: /Zebra needle/ })).toBeVisible()
+  await context.close()
+})
+
+test("the Agenda lists every copy when one leaves the first 500-row read before the second", async ({ browser, baseURL }) => {
+  test.setTimeout(240_000)
+  const { context, request, page } = await freshUser(browser, baseURL!)
+  const channel = await connectFake(request, unique("agenda-shift"))
+  const ids = await scheduleMany(request, channel.id, 510, later(600), "Shift copy")
+
+  // A live event would refetch the whole list and hide the gap; the shift must come from the cancel alone.
+  await page.route("**/v1/events", (route) => route.abort())
+  let secondReads = 0
+  // The Agenda reads again on its own; replaying the first answers keeps that second pass from mending the first.
+  const answers = new Map<string, APIResponse>()
+
+  await page.route("**/v1/publications*", async (route) => {
+    const url = new URL(route.request().url())
+
+    if (url.searchParams.get("limit") !== "500") return route.fallback()
+    const earlier = answers.get(url.search)
+
+    if (earlier) return route.fulfill({ response: earlier })
+
+    if (url.searchParams.get("offset") !== "0" && ++secondReads === 1) {
+      // The farthest copy sits on the first page; once it is gone every row after it slides up one place.
+      expect((await request.post(`/v1/posts/${ids.at(-1)}/cancel`)).ok()).toBe(true)
+    }
+
+    const response = await route.fetch()
+    answers.set(url.search, response)
+    await route.fulfill({ response })
+  })
+
+  await page.goto("/agenda")
+  await expect(page.locator(`[data-testid=agenda-row][data-post="${ids[9]}"]`)).toBeVisible()
+  await expect(page.locator(`[data-testid=agenda-row][data-post="${ids[0]}"]`)).toBeVisible()
+  expect(secondReads).toBeGreaterThan(0)
+  await context.close()
+})
+
+
+

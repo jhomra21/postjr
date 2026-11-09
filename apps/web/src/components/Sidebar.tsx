@@ -1,7 +1,7 @@
 import type { Channel, Publication } from "@j-post/domain/api"
 import type { JSX } from "@solidjs/web"
 import { type Accessor, createContext, createMemo, For, Loading, omit, Show, useContext } from "solid-js"
-import { getChannels, getHealth, getMe, getPublications, useAttentionCount } from "../api.ts"
+import { getChannels, getHealth, getMe, getUpcoming, useAttentionCount } from "../api.ts"
 import { excerpt, formatDeparture, NETWORK_LABELS, offeredNetworks } from "../format.ts"
 import { signOut } from "../session.ts"
 import { MOD } from "../shell.ts"
@@ -92,7 +92,8 @@ const Accounts = () => {
 
 /** The earliest scheduled copy still ahead, and the warning for an account that needs reconnecting. */
 const Departures = () => {
-  const scheduled = createMemo(() => getPublications("scheduled"))
+  const upcoming = createMemo(() => getUpcoming())
+  const scheduled = () => upcoming().filter((p) => p.state === "scheduled")
   const channels = createMemo(() => getChannels())
 
   const next = () => {

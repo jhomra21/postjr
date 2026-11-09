@@ -66,12 +66,56 @@ export const getChannels = query((): Promise<ReadonlyArray<Channel>> => run((c) 
 export const getPost = query((id: string): Promise<Post> => run((c) => c.posts.get({ params: { id } })), "post")
 export const getMedia = query((id: string): Promise<Media> => run((c) => c.media.get({ params: { id } })), "media")
 
-/** Rows per request of the lists that load more on demand (the API's cap for posts; publications allow more). */
+/** Rows per request of the lists that load more on demand (the API's cap for posts; publications allow more), and how many each "Load more" adds. */
 const LIST_PAGE = 200
+const PAGE = 500
+/** How many rows back from the end of what is held the next request starts, to find where the list moved. */
+const OVERLAP = 20
 
-/** One page of copies, newest due time first, from `offset`; more are read a page at a time (see usePages). */
+/**
+ * The first `want` rows of a list (all of them by default), read `size` at a
+ * time. A row edited between two requests moves, and a plain offset would then
+ * skip the row that slid into its place. Each request starts a few rows back
+ * and continues after the last row already held, wherever it now sits; if that
+ * row is gone from the window, the read starts over.
+ */
+const readPrefix = async <T extends { readonly id: string }>(read: (offset: number, limit: number) => Promise<ReadonlyArray<T>>, size: number, want = Infinity) => {
+  for (let attempt = 0; ; attempt += 1) {
+    const rows: Array<T> = []
+    const seen = new Set<string>()
+    let lost = false
+
+    while (rows.length < want) {
+      const back = Math.min(rows.length, OVERLAP)
+      const limit = Math.min(size, back + want - rows.length)
+      const page = await read(rows.length - back, limit)
+      const last = rows.at(-1)
+      const found = last ? page.findIndex((row) => row.id === last.id) : -1
+
+      // After three starts the list is moving too fast to follow; take what each request gives, as a plain offset would.
+      if (last && found < 0 && attempt < 3) {
+        lost = true
+        break
+      }
+
+      for (const row of page.slice(found + 1)) {
+        if (!seen.has(row.id)) {
+          seen.add(row.id)
+          rows.push(row)
+        }
+      }
+
+      if (page.length < limit) return rows
+    }
+
+    if (!lost) return rows
+  }
+}
+
+/** The first `want` copies in these states, newest due time first; more are read as the list grows (see usePages). */
 export const getPublications = query(
-  (states: string, offset = 0): Promise<ReadonlyArray<Publication>> => run((c) => c.publications.list({ query: { state: states, limit: LIST_PAGE, offset } })),
+  (states: string, want = LIST_PAGE): Promise<ReadonlyArray<Publication>> =>
+    readPrefix((offset, limit) => run((c) => c.publications.list({ query: { state: states, limit, offset } })), PAGE, want),
   "publications",
 )
 
@@ -85,19 +129,6 @@ export const useAttentionCount = () => {
 
 const CALENDAR_STATES = "scheduled,claimed,publishing,processing,published,failed,unconfirmed"
 const UPCOMING_STATES = "scheduled,claimed,publishing,processing"
-const PAGE = 500
-
-/** Every row of a list, read a page at a time past the API's 500 cap. */
-const everyPage = async (read: (offset: number, limit: number) => Promise<ReadonlyArray<Publication>>) => {
-  const all: Array<Publication> = []
-
-  for (;;) {
-    const page = await read(all.length, PAGE)
-    all.push(...page)
-
-    if (page.length < PAGE) return all
-  }
-}
 
 /**
  * Every copy due in [from, to) that a calendar draws. Cancelled copies are left
@@ -106,7 +137,7 @@ const everyPage = async (read: (offset: number, limit: number) => Promise<Readon
  */
 export const getPublicationsBetween = query(
   (from: number, to: number): Promise<ReadonlyArray<Publication>> =>
-    everyPage((offset, limit) => run((c) => c.publications.list({ query: { from, to, state: CALENDAR_STATES, limit, offset } }))),
+    readPrefix((offset, limit) => run((c) => c.publications.list({ query: { from, to, state: CALENDAR_STATES, limit, offset } })), PAGE),
   "publications",
 )
 
@@ -115,7 +146,7 @@ export const getPublicationsBetween = query(
  * first page would drop the nearest departures: the Agenda reads them all.
  */
 export const getUpcoming = query(
-  (): Promise<ReadonlyArray<Publication>> => everyPage((offset, limit) => run((c) => c.publications.list({ query: { state: UPCOMING_STATES, limit, offset } }))),
+  (): Promise<ReadonlyArray<Publication>> => readPrefix((offset, limit) => run((c) => c.publications.list({ query: { state: UPCOMING_STATES, limit, offset } })), PAGE),
   "publications",
 )
 
@@ -125,31 +156,26 @@ export const getGroups = query((): Promise<ReadonlyArray<Group>> => run((c) => c
 export const getTikTokCreator = query((channelId: string) => run((c) => c.channels.tiktok({ params: { id: channelId } })), "tiktok-creator")
 export const getApiKeys = query((): Promise<ReadonlyArray<ApiKey>> => run((c) => c.account.listKeys()), "api-keys")
 
-/** One page of posts, most recently edited first, from `offset`. */
-export const getPosts = query((offset: number): Promise<ReadonlyArray<Post>> => run((c) => c.posts.list({ query: { limit: LIST_PAGE, offset } })), "posts")
+/** The first `want` posts, most recently edited first. */
+export const getPosts = query((want = LIST_PAGE): Promise<ReadonlyArray<Post>> => readPrefix((offset, limit) => run((c) => c.posts.list({ query: { limit, offset } })), LIST_PAGE, want), "posts")
 
 export interface Pages<T> {
   readonly items: () => ReadonlyArray<T>
-  /** The last page was full, so there may be more. */
+  /** Everything asked for arrived, so there may be more. */
   readonly more: () => boolean
   readonly loadMore: () => void
 }
 
 /**
- * A list that grows by a page on request. Every page loaded refetches with its
- * key, so the list stays whole. Read `items` and `more` under a Loading boundary.
+ * A list that grows by a page on request. Each growth reads the whole list
+ * again from the top, so rows that moved in the meantime are not lost. Read
+ * `items` and `more` under a Loading boundary.
  */
-export const usePages = <T extends { readonly id: string }>(page: (offset: number) => Promise<ReadonlyArray<T>>): Pages<T> => {
-  const [pages, setPages] = createSignal(1)
+export const usePages = <T extends { readonly id: string }>(read: (want: number) => Promise<ReadonlyArray<T>>): Pages<T> => {
+  const [want, setWant] = createSignal(LIST_PAGE)
+  const items = createMemo(() => read(want()))
 
-  const loaded = createMemo(async () => {
-    const lists = await Promise.all(Array.from({ length: pages() }, (_, i) => page(i * LIST_PAGE)))
-
-    // A post edited between two page reads moves up the list and can arrive twice.
-    return { items: [...new Map(lists.flat().map((item) => [item.id, item] as const)).values()], more: lists.at(-1)!.length === LIST_PAGE }
-  })
-
-  return { items: () => loaded().items, more: () => loaded().more, loadMore: () => setPages((n) => n + 1) }
+  return { items, more: () => items().length >= want(), loadMore: () => setWant((n) => n + LIST_PAGE) }
 }
 
 const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => {

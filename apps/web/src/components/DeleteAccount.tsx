@@ -17,7 +17,7 @@ import { Input } from "../ui/input.tsx"
  * minutes (a passkey, GitHub or Google).
  */
 export const DeleteAccount = (props: { email: string; providers: ReadonlySet<string> }) => {
-  const published = createMemo(() => getPublications("published"))
+  const published = createMemo(() => getPublications("published", Infinity))
   const live = () => published().filter(isLive)
   /** Copies on networks that cannot delete through an app (TikTok): only the owner can remove them, on the network. */
   const stranded = () => published().filter(isMarkable)
