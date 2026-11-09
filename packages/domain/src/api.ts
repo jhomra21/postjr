@@ -575,7 +575,7 @@ export class Posts extends HttpApiGroup.make("posts")
       error: Invalid,
     }).annotateMerge(doc(
       "List posts",
-      `Most recently edited first (ties by id), 50 by default and at most 200 (\`limit\`), with their variants and publications. ${PAGING} \`q\` keeps posts whose text contains it, ignoring case (up to ${SEARCH_CHARS} characters).`,
+      `Most recently edited first (ties by id), 50 by default and at most 200 (\`limit\`), with their variants and publications. ${PAGING} \`q\` keeps posts whose text contains it, ignoring case for A to Z only: other letters must match exactly (up to ${SEARCH_CHARS} characters).`,
     )),
   )
   .add(

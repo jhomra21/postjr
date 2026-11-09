@@ -331,3 +331,14 @@ test("a post saved while Load more is in flight shows once, and Load more still 
   expect(new Set(shown)).toEqual(new Set([newest.id, ...ids]))
   await context.close()
 })
+
+test("posts search folds ASCII case in the query and the text alike, so a non-ASCII word is found as typed", async ({ browser, baseURL }) => {
+  const { context, request } = await freshUser(browser, baseURL!)
+  const accented = await createPost(request, "ÉCOLE")
+  const plain = await createPost(request, "Hello")
+  const found = async (q: string) => (await json(await request.get(`/v1/posts?q=${encodeURIComponent(q)}`), Schema.Array(Post))).map((p) => p.id)
+
+  expect(await found("ÉCOLE")).toEqual([accented.id])
+  expect(await found("hello")).toEqual([plain.id])
+  await context.close()
+})
