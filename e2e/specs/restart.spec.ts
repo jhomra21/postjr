@@ -1,5 +1,6 @@
 import { FAKE, type APIRequestContext, expect, test } from "../support.ts"
 import { connectFake, createPost, fake, fakePosts, OWNER, parallelIndex, passwordAccount, publication, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
+import type { ChildProcess } from "node:child_process"
 import { instance } from "../instance.ts"
 
 test("an attempt cut off by a restart is reconciled, then published once", async ({ playwright, request }) => {
@@ -14,10 +15,11 @@ test("an attempt cut off by a restart is reconciled, then published once", async
     env: { FAKE_PROVIDER_URL: FAKE(), FAKE_PROVIDER_TIMEOUT_MS: "60000", FAKE_CHANNEL_LEASE_MS: "15000" },
   }
 
-  let worker = await inst.start(options)
   const api: APIRequestContext = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })
+  let worker: ChildProcess | undefined
 
   try {
+    worker = await inst.start(options)
     expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
     const handle = unique("restart")
     const channel = await connectFake(api, handle)
@@ -47,8 +49,8 @@ test("an attempt cut off by a restart is reconciled, then published once", async
     await untilState(api, id, ["published"])
     expect(await fakePosts(request, handle)).toHaveLength(1)
   } finally {
-    await fake(request, "ok")
+    if (worker) await inst.stop(worker)
     await api.dispose()
-    await inst.stop(worker)
+    await fake(request, "ok")
   }
 })

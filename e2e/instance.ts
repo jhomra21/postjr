@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process"
 import { rmSync } from "node:fs"
-import { stopProcessTree } from "./process-tree.ts"
+import { killProcessTree } from "./process-tree.ts"
 import { parallelIndex, PORT_SHIFT, stackReady, startsLogged, workerTag } from "./support.ts"
 
 const e2eDir = import.meta.dirname
@@ -19,7 +19,7 @@ export interface Instance {
   readonly state: string
   /** Spawns start-worker.ts and waits for one more `Done:` than before. On a timeout the child is stopped and the error rethrown. */
   readonly start: (o: { stage: string; env?: Record<string, string>; keep?: boolean }) => Promise<ChildProcess>
-  /** SIGKILL for the instance and everything it started: a simulated crash. Resolves once the port is free. */
+  /** SIGKILL for the instance and everything it started, at once: a simulated crash. */
   readonly stop: (child: ChildProcess) => Promise<void>
   /** Starts without waiting for readiness: for a start that must fail (prod-guard). `log` is the dev.log path. */
   readonly spawnOnly: (o: { stage: string; env?: Record<string, string> }) => { child: ChildProcess; log: string }
@@ -28,11 +28,13 @@ export interface Instance {
 const MAX_WORKERS = 9
 
 export const instance = (label: string, slot: number): Instance => {
-  if (Number(process.env.E2E_WORKERS ?? 0) > MAX_WORKERS) {
-    throw new Error(`E2E_WORKERS above ${MAX_WORKERS} would overlap auxiliary instance ports (8900 + SHIFT + index * 10 + slot, see support.ts)`)
+  const index = parallelIndex()
+
+  // Checked on the worker's own index, so --workers cannot get past it the way E2E_WORKERS alone could.
+  if (index >= MAX_WORKERS) {
+    throw new Error(`more than ${MAX_WORKERS} workers would overlap auxiliary instance ports (8900 + SHIFT + index * 10 + slot, see support.ts)`)
   }
 
-  const index = parallelIndex()
   const port = 8900 + PORT_SHIFT + index * 10 + slot
   const state = `.state-${label}-${workerTag(index)}`
 
@@ -49,7 +51,7 @@ export const instance = (label: string, slot: number): Instance => {
   }
 
   const stop = async (child: ChildProcess) => {
-    if (child.pid) await stopProcessTree(child.pid)
+    if (child.pid) killProcessTree(child.pid)
   }
 
   return {

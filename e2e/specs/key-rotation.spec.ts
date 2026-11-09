@@ -9,6 +9,7 @@
  * - a re-seal writes something the current key cannot open, so the channel breaks after the daily run
  */
 import { FAKE, type APIRequestContext, expect, test } from "../support.ts"
+import type { ChildProcess } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { Channel } from "../../packages/domain/src/api.ts"
@@ -45,10 +46,11 @@ test("rotating the master key keeps every channel, and the old key can go after 
 
   const [oldKey, newKey] = [randomBytes(32).toString("base64"), randomBytes(32).toString("base64")]
   rmSync(dir, { recursive: true, force: true })
-  let worker = await start(oldKey)
   const api = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })
+  let worker: ChildProcess | undefined
 
   try {
+    worker = await start(oldKey)
     expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
     const handle = unique("rotate")
     const channel = await connectFake(api, handle)
@@ -77,7 +79,7 @@ test("rotating the master key keeps every channel, and the old key can go after 
     await publishes(api, channel.id, `After the rotation ${handle}`)
     expect((await fakePosts(request, handle)).map((p) => p.text)).toEqual([`During the rotation ${handle}`, `After the rotation ${handle}`])
   } finally {
+    if (worker) await inst.stop(worker)
     await api.dispose()
-    await inst.stop(worker)
   }
 })
