@@ -1,6 +1,6 @@
 import { derivePasswordKey } from "@j-post/domain/password"
 import { createMemo, createSignal, Show } from "solid-js"
-import { api, getAllPublications } from "../api.ts"
+import { api, getAllPublications, messageOf } from "../api.ts"
 import { NETWORK_LABELS } from "../format.ts"
 import { isLive, isMarkable } from "./PublicationItem.tsx"
 import { SignInAgain } from "./SignInAgain.tsx"
@@ -36,7 +36,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
     try {
       await work()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(messageOf(e))
     } finally {
       setBusy(null)
     }

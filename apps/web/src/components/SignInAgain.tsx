@@ -1,5 +1,6 @@
 import { derivePasswordKey } from "@j-post/domain/password"
 import { createSignal, For, Show } from "solid-js"
+import { messageOf } from "../api.ts"
 import { field } from "../form.ts"
 import { authClient } from "../session.ts"
 import { Button } from "../ui/button.tsx"
@@ -30,7 +31,7 @@ export const SignInAgain = (props: { email: string; providers: ReadonlySet<strin
       if (result.error) return setError(result.error.message ?? "That did not work. Try again.")
       await props.then()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(messageOf(e))
     } finally {
       setBusy(false)
     }

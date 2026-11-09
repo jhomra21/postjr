@@ -1,7 +1,7 @@
 import type { PostInput } from "@j-post/domain/api"
 import { revalidate } from "@solidjs/router"
 import { createSignal } from "solid-js"
-import { api, ApiError, POST_LIST } from "../api.ts"
+import { api, ApiError, messageOf, POST_LIST } from "../api.ts"
 
 /** Typing, or a key-driven canvas move, pauses this long before the draft autosaves. */
 const IDLE_MS = 800
@@ -131,7 +131,7 @@ export const openSession = (id: string, options: Options): Session => {
   const fail = (cause: unknown) => {
     const conflict = cause instanceof ApiError && cause.status === 409
     setState(conflict ? "conflict" : "failed")
-    setProblem(conflict ? EDITED_ELSEWHERE : cause instanceof Error ? cause.message : String(cause))
+    setProblem(conflict ? EDITED_ELSEWHERE : messageOf(cause))
   }
 
   const send = async (ticket: number) => {

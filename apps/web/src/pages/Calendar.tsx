@@ -1,7 +1,7 @@
 import type { Publication } from "@j-post/domain/api"
 import { useNavigate, useParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
-import { api, ApiError, getChannels, getGroups, getPublicationsBetween } from "../api.ts"
+import { api, getChannels, getGroups, getPublicationsBetween, messageWithProblems } from "../api.ts"
 import { type CalendarFilter, CalendarFilterMenu, loadFilter, matches, saveFilter } from "../components/CalendarFilter.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { CopyMark, NetworkDot } from "../components/Marks.tsx"
@@ -230,7 +230,7 @@ export const Calendar = () => {
     } catch (e) {
       setPending(null)
       // A 422 names the channel's problem under problems; the message alone only says that some channel has one.
-      setError(e instanceof ApiError ? [e.message, ...Object.values(e.problems).flat()].join(" ") : e instanceof Error ? e.message : String(e))
+      setError(messageWithProblems(e))
     }
   }
 

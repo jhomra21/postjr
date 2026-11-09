@@ -1,7 +1,7 @@
 import type { Channel } from "@j-post/domain/api"
 import { TIKTOK_PRIVACY_LABELS, type TikTokPrivacy, TikTokPrivacyLevels, tiktokProblems, type TikTokSettings } from "@j-post/domain/networks"
 import { createMemo, For, Loading, Show } from "solid-js"
-import { getTikTokCreator } from "../api.ts"
+import { getTikTokCreator, messageOf } from "../api.ts"
 import { inputClass } from "../ui/input.tsx"
 import { Separator } from "../ui/separator.tsx"
 
@@ -66,7 +66,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
     try {
       return { ok: true as const, creator: await getTikTokCreator(props.channel.id) }
     } catch (e) {
-      return { ok: false as const, error: e instanceof Error ? e.message : String(e) }
+      return { ok: false as const, error: messageOf(e) }
     }
   })
 

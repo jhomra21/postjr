@@ -1,7 +1,7 @@
 import { IMAGE_MIME_TYPES } from "@j-post/domain/networks"
 import { readImageCaption } from "@j-post/image/metadata"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
-import type { VideoFacts } from "../api.ts"
+import { messageOf, type VideoFacts } from "../api.ts"
 import { CROP_PRESETS, cropFor, type CropPreset } from "../media/crop.ts"
 import { prepareImage, probeImage } from "../media/image.ts"
 import { newCheckpoint, prepareVideo, probeVideo, videoFrame, type VideoProbe } from "../media/video.ts"
@@ -157,7 +157,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
         }
       }
     } catch (e) {
-      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e))
+      if (!controller.signal.aborted) setError(messageOf(e))
     } finally {
       document.removeEventListener("visibilitychange", onVisibilityChange)
       void wakeLock?.release()

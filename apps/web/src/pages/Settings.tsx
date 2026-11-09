@@ -1,6 +1,6 @@
 import { derivePasswordKey } from "@j-post/domain/password"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
-import { api, getApiKeys, getHealth, getMe } from "../api.ts"
+import { api, getApiKeys, getHealth, getMe, messageOf } from "../api.ts"
 import { DeleteAccount } from "../components/DeleteAccount.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { SignInAgain } from "../components/SignInAgain.tsx"
@@ -98,7 +98,7 @@ const VerifyEmail = (props: { email: string }) => {
   const send = async () => {
     setState("sending")
     setError(null)
-    const result = await authClient.sendVerificationEmail({ email: props.email, callbackURL: "/settings" }).catch((cause: unknown) => ({ error: { message: cause instanceof Error ? cause.message : String(cause) } }))
+    const result = await authClient.sendVerificationEmail({ email: props.email, callbackURL: "/settings" }).catch((cause: unknown) => ({ error: { message: messageOf(cause) } }))
 
     if (result.error) {
       setError(result.error.message ?? "The link was not sent. Try again.")
@@ -227,7 +227,7 @@ export const Settings = () => {
               setCreated(key.key)
               form.reset()
             } catch (err) {
-              setError(err instanceof Error ? err.message : String(err))
+              setError(messageOf(err))
             }
           }}
         >
