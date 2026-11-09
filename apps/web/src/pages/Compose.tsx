@@ -19,7 +19,7 @@ import { MediaEditor, pickMedia, type Picked, type Prepared } from "../component
 import { Preview } from "../components/previews/Preview.tsx"
 import { PublishButton } from "../components/PublishButton.tsx"
 import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx"
-import { tiktokDraft, type TikTokDraft, TikTokPanel, tiktokSettings } from "../components/TikTokSettings.tsx"
+import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel, tiktokSettings } from "../components/TikTokSettings.tsx"
 import { copyOf, type Draft, type DraftMedia, issuesOf, rulesOf, toDraft, toMedia } from "../compose/draft.ts"
 import { channelName, excerpt, formatDeparture, NETWORK_LABELS, toLocalInput } from "../format.ts"
 import { prepareImage } from "../media/image.ts"
@@ -32,7 +32,7 @@ import { revealFocusedField, useKeyboardInset, useNarrow } from "../viewport.ts"
 
 /** The long side of a freshly dropped canvas item, in world pixels. */
 const DROP_SIDE = 320
-/** A key-driven move pauses this long before the canvas autosaves. */
+/** Typing, or a key-driven canvas move, pauses this long before the draft autosaves. */
 const AUTOSAVE_IDLE_MS = 800
 
 const bodyClass = "block w-full min-h-[150px] resize-none bg-transparent px-4 pt-4 pb-3 text-base outline-none [field-sizing:content] placeholder:text-faint"
@@ -137,7 +137,7 @@ const Composer = (props: {
   media?: ReadonlyArray<DraftMedia>
   /** The canvas items' assets, loaded with the post. */
   assets?: ReadonlyArray<Media>
-  /** A new draft was saved for the first time (Save draft or the canvas autosave), so the page now has an id. */
+  /** A new draft was saved for the first time (Save draft or an autosave), so the page now has an id. */
   onCreated?: (id: string) => void
 }) => {
   const id = props.post?.id ?? ulid()
@@ -163,7 +163,8 @@ const Composer = (props: {
     canvas: [...(props.post?.canvas ?? [])],
     overrides: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.body === null ? [] : [[v.channelId, v.body]]))),
     tiktok: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.tiktok ? [[v.channelId, tiktokDraft(v.tiktok)]] : []))),
-    selected: [...new Set(scheduled.map((p) => p.channelId))],
+    // A scheduled copy's account is chosen whatever the saved selection says; a draft's accounts are the saved selection.
+    selected: [...new Set([...scheduled.map((p) => p.channelId), ...(props.post?.channelIds ?? [])])],
     when: scheduled[0] || planned ? "later" : "now",
     at: toLocalInput(scheduled[0]?.dueAt ?? (planned ? requested : Date.now() + 60 * 60_000)),
   })
@@ -174,7 +175,7 @@ const Composer = (props: {
   const [busy, setBusy] = createSignal(false)
   /** The post row as last saved from here; null until a new draft's first save. The next save edits this revision. */
   const [saved, setSaved] = createSignal(props.post ? { revision: props.post.revision } : null)
-  const [autosave, setAutosave] = createSignal<"idle" | "saving" | "saved" | "conflict">("idle")
+  const [autosave, setAutosave] = createSignal<"idle" | "saving" | "saved" | "failed" | "conflict">("idle")
   const [publishing, setPublishing] = createSignal(false)
   const [picked, setPicked] = createSignal<Picked | null>(null)
   /** The copy tab showing: a channel id, or "all" for the shared text. */
@@ -289,7 +290,7 @@ const Composer = (props: {
   /**
    * Puts a canvas item's asset in the post under the same limits as attaching
    * a file. The item stays on the canvas with a tick; the alt text is asked
-   * for as an attachment's is, and the draft saves once it arrives.
+   * for as an attachment's is, and the draft autosaves once it arrives.
    */
   const addToPost = async (assetId: string) => {
     const media = files[assetId]
@@ -304,7 +305,6 @@ const Composer = (props: {
     setDraft((d) => void d.media.push({ ...toDraft(media, ""), describing: canDescribe }))
     setAltOpen(assetId)
     if (canDescribe) await describe(assetId, undefined)
-    saveNow()
   }
 
   const move = (index: number, by: number) =>
@@ -317,6 +317,7 @@ const Composer = (props: {
     body: draft.body,
     media: draft.media.map(({ assetId, alt }) => ({ assetId, alt })),
     canvas: draft.canvas.map(({ assetId, x, y, w, h, z }) => ({ assetId, x, y, w, h, z })),
+    channelIds: [...draft.selected],
     variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
       const tiktok = tiktokSettings(draft.tiktok[channelId])
       return { channelId, body: draft.overrides[channelId] ?? null, ...(tiktok ? { tiktok } : {}) }
@@ -339,11 +340,16 @@ const Composer = (props: {
     }
     const payload = {
       ...input(),
-      ...(schedule ? { schedule: { channelIds: [...draft.selected] as [string, ...string[]], dueAt } } : {}),
+      // Only accounts that can publish now are scheduled; one that needs reconnecting stays chosen on the draft.
+      ...(schedule ? { schedule: { channelIds: selectedChannels().map((c) => c.id) as [string, ...string[]], dueAt } } : {}),
     }
+    // This save carries the newest draft, so nothing waiting to autosave is owed.
+    clearTimeout(idle)
+    idle = undefined
     try {
-      // A canvas autosave still in flight carries the revision the next save edits.
-      await inFlight?.catch(() => {})
+      // An autosave still in flight carries the revision this save edits.
+      await inFlight
+      again = false
       for (let attempt = 0; ; attempt += 1) {
         try {
           const revision = saved()
@@ -352,6 +358,7 @@ const Composer = (props: {
             : await api.createPost({ ...payload, id })
           if (controller.signal.aborted) break
           setSaved({ revision: post.revision })
+          setAutosave("saved")
           if (schedule) {
             toast({
               key: `post:${post.id}`,
@@ -363,7 +370,7 @@ const Composer = (props: {
             })
           } else toast({ title: "Draft saved", description: excerpt(draft.body, 60) })
           if (schedule) navigate("/agenda")
-          // A first save takes its id in the URL without remounting, as the canvas autosave does, so the chosen accounts stay.
+          // A first save takes its id in the URL without remounting, as an autosave does, so the chosen accounts stay.
           else if (!revision && props.onCreated) props.onCreated(post.id)
           else if (!revision) navigate(`/posts/${post.id}`)
           break
@@ -401,33 +408,27 @@ const Composer = (props: {
       } else setError(String(e))
     } finally {
       setBusy(false)
+      // An edit made while this save ran still needs saving.
       if (again) {
         again = false
-        saveNow()
+        if (controller.signal.aborted) send()
+        else saveNow()
       }
     }
   }
 
   /**
-   * Canvas edits save on their own: a dropped file needs a post row to belong
-   * to, and a moved item is an edit. One save at a time; the next carries the
-   * newest draft. Text, media and accounts still save through Save draft and
-   * Publish. A 409 means the post changed elsewhere: say so and stop.
+   * The draft saves on its own: text, copies, media and accounts once typing
+   * pauses, canvas edits as they happen (a dropped file needs a post row to
+   * belong to). One save at a time; the next carries the newest draft. A new
+   * composer creates its post on the first save, and nothing is created while
+   * the draft is empty. A 409 means the post changed elsewhere: say so and stop.
    */
   let idle: ReturnType<typeof setTimeout> | undefined
   let inFlight: Promise<void> | null = null
   let again = false
-  onCleanup(() => clearTimeout(idle))
-  const saveNow = () => {
-    clearTimeout(idle)
-    if (controller.signal.aborted || autosave() === "conflict") return
-    if (inFlight || busy()) {
-      again = true
-      return
-    }
-    setAutosave("saving")
-    // A store write made just before this call is still queued; apply it so the payload carries it.
-    flush()
+  /** Sends the draft as it stands. The composer may already be gone: then the answer only settles the request. */
+  const send = () => {
     const payload = input()
     const revision = saved()
     inFlight = (revision ? api.updatePost(id, { ...payload, expectedRevision: revision.revision }) : api.createPost({ ...payload, id }))
@@ -439,22 +440,55 @@ const Composer = (props: {
       })
       .catch((e: unknown) => {
         if (controller.signal.aborted) return
-        setAutosave(e instanceof ApiError && e.status === 409 ? "conflict" : "idle")
+        setAutosave(e instanceof ApiError && e.status === 409 ? "conflict" : "failed")
         setError(e instanceof ApiError && e.status === 409 ? "This post was edited elsewhere. Reload it to keep editing." : e instanceof Error ? e.message : String(e))
       })
       .finally(() => {
         inFlight = null
         if (again) {
           again = false
-          saveNow()
+          if (controller.signal.aborted) send()
+          else saveNow()
         }
       })
   }
-  /** Saves once the user pauses: a held arrow key is one save, not sixty. Cleared on cleanup. */
-  const saveSoon = () => {
+  const saveNow = () => {
     clearTimeout(idle)
+    idle = undefined
+    if (controller.signal.aborted || autosave() === "conflict") return
+    if (inFlight || busy()) {
+      again = true
+      return
+    }
+    setAutosave("saving")
+    // A store write made just before this call is still queued; apply it so the payload carries it.
+    flush()
+    send()
+  }
+  /** Saves once the user pauses: a held key is one save, not sixty. The indicator says Saving… from the first keystroke. */
+  const saveSoon = () => {
+    if (autosave() === "conflict") return
+    clearTimeout(idle)
+    setAutosave("saving")
     idle = setTimeout(saveNow, AUTOSAVE_IDLE_MS)
   }
+  // An edit still waiting goes out as the composer leaves; a save in flight carries it through `again`.
+  onCleanup(() => {
+    if (idle === undefined) return
+    clearTimeout(idle)
+    if (inFlight || busy()) again = true
+    else send()
+  })
+  /** Whether the draft has anything worth a post row: an empty composer never creates one. */
+  const hasContent = () => draft.body.trim() !== "" || draft.media.length > 0 || draft.canvas.length > 0
+  // The canvas saves through its own handlers, as each edit lands; everything else in the payload autosaves after a pause.
+  createEffect(
+    () => JSON.stringify(input(), (key, value: unknown) => (key === "canvas" ? undefined : value)),
+    () => {
+      if (saved() || hasContent()) saveSoon()
+    },
+    { defer: true },
+  )
 
   /** A new canvas item for `media`, centred on `at` and stepped down by `i` places when several land together. */
   const placeItem = (media: Media, at: { x: number; y: number }, i = 0) => {
@@ -522,10 +556,16 @@ const Composer = (props: {
       else d.overrides[channelId] = text
     })
   const shortcut = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !blocked() && draft.selected.length > 0) void save(true)
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !blocked() && selectedChannels().length > 0) void save(true)
   }
   const issues = () =>
     selectedChannels().flatMap((c) => [...issuesOf(c, draft), ...(problems()[c.id] ?? [])].map((issue) => ({ handle: c.handle, issue })))
+  /** Why Publish is off, in words, or undefined while it is on. */
+  const holdup = () => {
+    if (selectedChannels().length === 0) return "Choose an account to post to."
+    const first = issues()[0]
+    return first ? `${first.handle}: ${first.issue}` : undefined
+  }
   const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true
 
   let dock!: HTMLDivElement
@@ -643,6 +683,10 @@ const Composer = (props: {
                     <Show when={draft.overrides[c.id] !== undefined}>
                       <i class="size-1.5 rounded-full bg-ochre" aria-hidden="true" />
                       <span class="sr-only">own copy</span>
+                    </Show>
+                    <Show when={c.network === "tiktok" && tiktokIssues(draft.tiktok[c.id]).length > 0}>
+                      <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
+                      <span class="sr-only">needs choices</span>
                     </Show>
                   </button>
                 )}
@@ -779,7 +823,7 @@ const Composer = (props: {
             </div>
             <div class="ml-auto flex items-center gap-2 sm:ml-0">
               <Show when={autosave() !== "idle"}>
-                <span class="text-xs text-muted-foreground" data-testid="save-state">{autosave() === "saving" ? "Saving…" : autosave() === "saved" ? "Saved" : "Not saved"}</span>
+                <span class="text-xs text-muted-foreground" data-testid="save-state" data-state={autosave()}>{autosave() === "saving" ? "Saving…" : autosave() === "saved" ? "Saved" : "Not saved"}</span>
               </Show>
               <Button variant="ghost" type="button" disabled={busy()} onClick={() => void save(false)}>
                 Save draft
@@ -787,7 +831,8 @@ const Composer = (props: {
               <PublishButton
                 when={draft.when}
                 at={draft.at}
-                disabled={busy() || blocked() || draft.selected.length === 0}
+                disabled={busy() || blocked() || selectedChannels().length === 0}
+                reason={holdup()}
                 onWhen={(when) => setDraft((d) => void (d.when = when))}
                 onAt={(at) => setDraft((d) => void (d.at = at))}
                 onPublish={() => void save(true)}
@@ -798,9 +843,9 @@ const Composer = (props: {
 
         <Show when={error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
         <Show when={busy()}><p class="text-sm text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
-        <p class="px-1 text-xs text-muted-foreground">Ctrl or Cmd + Enter {draft.when === "now" ? "publishes" : "schedules"} · Save draft keeps it unpublished</p>
+        <p class="px-1 text-xs text-muted-foreground">Ctrl or Cmd + Enter {draft.when === "now" ? "publishes" : "schedules"} · drafts save as you write</p>
 
-        {/* A post row exists once saved, from here or before; a new draft gets one from its first canvas autosave. */}
+        {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
         <Show when={saved()}>
           <div class="space-y-3 border-t border-rule pt-4">
             {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
@@ -863,15 +908,15 @@ export const ComposePage = () => {
   const params = useParams<{ id?: string }>()
   const navigate = useNavigate()
   /** The new draft this page created; its id arriving in the URL is not a new post to open. */
-  let created: string | undefined
+  const [created, setCreated] = createSignal<string>()
   /** What the page shows: a post to edit, or a fresh composer. A new object on each change, so the keyed Show remounts. */
   const [view, setView] = createSignal<{ readonly id?: string }>({ id: params.id })
   createEffect(
     () => params.id,
     (id) => {
-      if (created !== undefined && id === created) return
-      if (created === undefined && id === view().id) return
-      created = undefined
+      if (created() !== undefined && id === created()) return
+      if (created() === undefined && id === view().id) return
+      setCreated(undefined)
       setView({ id })
     },
   )
@@ -883,7 +928,7 @@ export const ComposePage = () => {
         ) : (
           <Composer
             onCreated={(id) => {
-              created = id
+              setCreated(id)
               navigate(`/posts/${id}`, { replace: true })
             }}
           />

@@ -142,11 +142,14 @@ test("a thumbnail dragged onto the stage becomes one canvas item under the point
   await page.getByRole("button", { name: "Use image" }).click()
   const thumb = page.getByRole("button", { name: "Describe image 1" })
   await expect(thumb).toHaveAttribute("aria-pressed", "true")
+  // The text and the attachment autosave on their own; the drop is the save under test.
+  await expect(page.getByLabel("Alt text")).toHaveValue("A fake description of the image.")
+  await expect(page.getByTestId("save-state")).toHaveText("Saved")
   const stage = await box(page.getByTestId("stage"))
   // Beside the composer's column, where the stage shows whatever the composer's height.
   const target = { x: stage.x + 170, y: stage.y + stage.height / 2 }
 
-  const saved = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/posts")
+  const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && /^\/v1\/posts\/[0-9A-Z]{26}$/.test(new URL(r.url()).pathname))
   await dragTo(page, await centre(thumb), target)
   await expect(page.getByTestId("drag-ghost")).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("canvas-drag-to-stage.png") })

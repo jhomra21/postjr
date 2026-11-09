@@ -134,9 +134,8 @@ test("previews are folded cards; one opens to edit that account's own copy", asy
   await expect(card(first.id).getByText("has problems")).toBeAttached()
   await page.getByLabel("Text", { exact: true }).fill("Shared on the phone")
 
-  const saved = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/posts")
-  await page.getByRole("button", { name: "Save draft" }).click()
-  const post = (await (await saved).json()) as { variants: Array<{ channelId: string; body: string | null }> }
+  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  const post = (await (await request.get(`/v1/posts/${new URL(page.url()).pathname.split("/").pop()}`)).json()) as { variants: Array<{ channelId: string; body: string | null }> }
   expect(post.variants).toEqual([{ channelId: second.id, body: "Only for the second account" }])
   await context.close()
 })

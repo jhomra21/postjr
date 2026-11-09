@@ -1,11 +1,12 @@
-import { Show } from "solid-js"
-import { formatTime, formatWeekday } from "../format.ts"
+import { For, Show } from "solid-js"
+import { formatTime, formatWeekday, QUICK_TIMES, quickTime, toLocalInput } from "../format.ts"
 import { buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Icon } from "./Icons.tsx"
 
 const option = "flex cursor-pointer items-center gap-2 rounded-field px-2.5 py-1.5 text-sm hover:bg-accent/60"
+const chip = "inline-flex h-7 items-center rounded-full border border-control bg-card px-2.5 text-xs font-medium hover:bg-accent"
 
 /** "Tue 09:30", or a prompt while the field holds no valid time. */
 const slot = (at: string) => {
@@ -16,12 +17,14 @@ const slot = (at: string) => {
 /**
  * The composer's primary action as a split pill: the main part publishes (or
  * schedules, showing the time), the chevron picks between posting now and a
- * date and time.
+ * date and time, with quick times that fill the field.
  */
 export const PublishButton = (props: {
   when: "now" | "later"
   at: string
   disabled: boolean
+  /** Why the button is off, shown on hover while it is. */
+  reason?: string
   onWhen: (when: "now" | "later") => void
   onAt: (at: string) => void
   onPublish: () => void
@@ -32,7 +35,7 @@ export const PublishButton = (props: {
       type="button"
       disabled={props.disabled}
       aria-label={props.when === "now" ? "Publish" : "Schedule"}
-      title={props.when === "now" ? undefined : `Schedule for ${slot(props.at)}`}
+      title={props.disabled ? props.reason : props.when === "now" ? undefined : `Schedule for ${slot(props.at)}`}
       onClick={props.onPublish}
     >
       <Show when={props.when === "later"} fallback="Publish">
@@ -53,8 +56,24 @@ export const PublishButton = (props: {
           <input class="accent-primary" type="radio" name="when" checked={props.when === "later"} onChange={() => props.onWhen("later")} />
           Schedule…
         </label>
+        <div class="flex flex-wrap gap-1.5 px-2.5 pt-1 pb-1.5" role="group" aria-label="Quick times">
+          <For each={QUICK_TIMES}>
+            {(kind) => (
+              <button
+                class={chip}
+                type="button"
+                onClick={() => {
+                  props.onWhen("later")
+                  props.onAt(toLocalInput(quickTime(kind, new Date())))
+                }}
+              >
+                {kind}
+              </button>
+            )}
+          </For>
+        </div>
         <Show when={props.when === "later"}>
-          <Input class="mt-1.5" type="datetime-local" aria-label="Publish at" value={props.at} onInput={(e) => props.onAt(e.currentTarget.value)} />
+          <Input class="mt-0.5" type="datetime-local" aria-label="Publish at" value={props.at} onInput={(e) => props.onAt(e.currentTarget.value)} />
         </Show>
       </PopoverContent>
     </Popover>

@@ -10,6 +10,7 @@ import { Separator } from "../ui/separator.tsx"
  * account's nickname, a privacy choice with no default, interactions off
  * unless turned on (greyed when the account turned them off), the content
  * disclosure, the consent line, and a note that processing takes a while.
+ * The choices TikTok requires sit in one card, marked until privacy is chosen.
  */
 export interface TikTokDraft {
   readonly privacy: TikTokPrivacy | ""
@@ -78,43 +79,54 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
           {(r) => {
             if (!r.ok) return <p class="text-destructive" role="alert">TikTok did not answer: {r.error}</p>
             const c = r.creator
+            const chosen = () => d().privacy !== ""
             return (
               <>
                 <p>Posting to <span class="font-medium">{c.nickname || c.username}</span> on TikTok.</p>
-                <label class="block">
-                  <span class="label">Who can see this video</span>
-                  <select class={inputClass} aria-label="Who can see this video" value={d().privacy} onChange={(e) => props.onChange({ privacy: e.currentTarget.value as TikTokPrivacy })}>
-                    <option value="" disabled>Choose…</option>
-                    <For each={c.privacyOptions}>
-                      {(option) => (
-                        <option value={option} disabled={option === "SELF_ONLY" && branded()} title={option === "SELF_ONLY" && branded() ? "Branded content visibility cannot be set to private." : undefined}>
-                          {TIKTOK_PRIVACY_LABELS[option]}
-                        </option>
-                      )}
-                    </For>
-                  </select>
-                </label>
-                <p class="text-muted-foreground">Until TikTok approves J-Post, every post is Only me, and your TikTok account must be private.</p>
-                <fieldset class="flex flex-wrap gap-4">
-                  <legend class="sr-only">Let viewers</legend>
-                  <Toggle label="Allow comments" checked={d().allowComment} disabled={c.commentDisabled} note="off in TikTok" onChange={(v) => props.onChange({ allowComment: v })} />
-                  <Toggle label="Allow Duet" checked={d().allowDuet} disabled={c.duetDisabled} note="off in TikTok" onChange={(v) => props.onChange({ allowDuet: v })} />
-                  <Toggle label="Allow Stitch" checked={d().allowStitch} disabled={c.stitchDisabled} note="off in TikTok" onChange={(v) => props.onChange({ allowStitch: v })} />
-                </fieldset>
-                <Toggle label="Disclose video content" checked={d().disclose} onChange={(v) => props.onChange({ disclose: v })} />
-                <Show when={d().disclose}>
-                  <div class="space-y-2 rounded-field bg-background p-3">
-                    <p class="text-muted-foreground">Say whether this video promotes goods or services in exchange for something of value.</p>
-                    <Toggle label="Your brand: you are promoting yourself or your own business" checked={d().yourBrand} onChange={(v) => props.onChange({ yourBrand: v })} />
-                    <Toggle label="Branded content: you are promoting another brand or a third party" checked={d().brandedContent} onChange={(v) => props.onChange({ brandedContent: v })} />
-                    <Show when={d().yourBrand || d().brandedContent}>
-                      <p>Your video will be labeled "{d().brandedContent ? "Paid partnership" : "Promotional content"}".</p>
-                    </Show>
-                    <Show when={d().brandedContent}>
-                      <p class="text-muted-foreground">Branded content cannot be private, so it can be posted only once TikTok approves J-Post.</p>
-                    </Show>
-                  </div>
-                </Show>
+                {/* Privacy, interactions and the disclosure are what TikTok asks the person to decide; the card stays marked until privacy is picked. */}
+                <div
+                  class={["space-y-3 rounded-card border p-3", chosen() ? "border-border bg-background" : "border-notice-line bg-notice"]}
+                  role="group"
+                  aria-label="TikTok choices"
+                  data-testid="tiktok-required"
+                  data-state={chosen() ? "chosen" : "needed"}
+                >
+                  <p class={["font-semibold", chosen() ? "" : "text-notice-ink"]}>{chosen() ? "Your TikTok choices" : "TikTok needs your choices before this can go out"}</p>
+                  <label class="block">
+                    <span class="label">Who can see this video</span>
+                    <select class={inputClass} aria-label="Who can see this video" value={d().privacy} onChange={(e) => props.onChange({ privacy: e.currentTarget.value as TikTokPrivacy })}>
+                      <option value="" disabled>Choose…</option>
+                      <For each={c.privacyOptions}>
+                        {(option) => (
+                          <option value={option} disabled={option === "SELF_ONLY" && branded()} title={option === "SELF_ONLY" && branded() ? "Branded content visibility cannot be set to private." : undefined}>
+                            {TIKTOK_PRIVACY_LABELS[option]}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                  </label>
+                  <p class="text-muted-foreground">Until TikTok approves J-Post, every post is Only me, and your TikTok account must be private.</p>
+                  <fieldset class="flex flex-wrap gap-4">
+                    <legend class="sr-only">Let viewers</legend>
+                    <Toggle label="Allow comments" checked={d().allowComment} disabled={c.commentDisabled} note="off in TikTok" onChange={(v) => props.onChange({ allowComment: v })} />
+                    <Toggle label="Allow Duet" checked={d().allowDuet} disabled={c.duetDisabled} note="off in TikTok" onChange={(v) => props.onChange({ allowDuet: v })} />
+                    <Toggle label="Allow Stitch" checked={d().allowStitch} disabled={c.stitchDisabled} note="off in TikTok" onChange={(v) => props.onChange({ allowStitch: v })} />
+                  </fieldset>
+                  <Toggle label="Disclose video content" checked={d().disclose} onChange={(v) => props.onChange({ disclose: v })} />
+                  <Show when={d().disclose}>
+                    <div class="space-y-2 rounded-field bg-card p-3">
+                      <p class="text-muted-foreground">Say whether this video promotes goods or services in exchange for something of value.</p>
+                      <Toggle label="Your brand: you are promoting yourself or your own business" checked={d().yourBrand} onChange={(v) => props.onChange({ yourBrand: v })} />
+                      <Toggle label="Branded content: you are promoting another brand or a third party" checked={d().brandedContent} onChange={(v) => props.onChange({ brandedContent: v })} />
+                      <Show when={d().yourBrand || d().brandedContent}>
+                        <p>Your video will be labeled "{d().brandedContent ? "Paid partnership" : "Promotional content"}".</p>
+                      </Show>
+                      <Show when={d().brandedContent}>
+                        <p class="text-muted-foreground">Branded content cannot be private, so it can be posted only once TikTok approves J-Post.</p>
+                      </Show>
+                    </div>
+                  </Show>
+                </div>
                 <Toggle label="AI-generated content" checked={d().aiGenerated} onChange={(v) => props.onChange({ aiGenerated: v })} />
                 <p class={props.videoMs !== null && props.videoMs > c.maxDurationSec * 1000 ? "text-destructive" : "text-muted-foreground"}>
                   This account can post videos up to {Math.floor(c.maxDurationSec / 60)} minutes{c.maxDurationSec % 60 ? ` ${c.maxDurationSec % 60} seconds` : ""}.

@@ -1,4 +1,7 @@
 /**
+ * The composer autosaves a draft as it is written, so publishing from it is
+ * one revision-checked update that carries the schedule.
+ *
  * Failure modes guarded against:
  * - saving succeeds but a separate schedule request never reaches the server
  * - sequential or overlapping retries create duplicate posts/publications
@@ -22,10 +25,12 @@ const save = async (request: APIRequestContext, data: unknown, id?: string): Pro
   expect(response.status(), await response.text()).toBe(200)
   return response.json()
 }
+/** A written draft, autosaved, with its publish still to come. */
 const prepare = async (page: Page, handle: string) => {
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Atomic publish")
   await addAccounts(page, handle)
+  await expect(page.getByTestId("save-state")).toHaveText("Saved")
 }
 const visibility = (page: Page, state: string) => page.evaluate((state) => {
   Object.defineProperty(document, "visibilityState", { configurable: true, value: state })
@@ -38,26 +43,27 @@ test("composer publishes in one keepalive request without a schedule call", asyn
   // Before the page loads: the client keeps the fetch it finds first.
   await page.addInitScript(() => {
     const original = window.fetch
-    Object.defineProperty(window, "__publishRequests", { value: [] })
+    Object.defineProperty(window, "__postRequests", { value: [] })
     Object.defineProperty(window, "fetch", { value: (input: RequestInfo | URL, init?: RequestInit) => {
       // The client calls fetch with the whole URL.
-      if (init?.method === "POST" && new URL(input instanceof Request ? input.url : String(input), location.href).pathname === "/v1/posts") {
-        (window as unknown as { __publishRequests: unknown[] }).__publishRequests.push({ keepalive: init?.keepalive, body: init?.body })
+      const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname
+      if ((init?.method === "POST" || init?.method === "PATCH") && path.startsWith("/v1/posts")) {
+        (window as unknown as { __postRequests: unknown[] }).__postRequests.push({ method: init.method, path, keepalive: init?.keepalive ?? false })
       }
       return original(input, init)
     } })
   })
   await prepare(page, handle)
   const writes: string[] = []
-  page.on("request", (r) => { if (["POST", "PATCH"].includes(r.method()) && r.url().includes("/v1/posts")) writes.push(r.url()) })
+  page.on("request", (r) => { if (["POST", "PATCH"].includes(r.method()) && r.url().includes("/v1/posts")) writes.push(`${r.method()} ${new URL(r.url()).pathname}`) })
   await page.getByRole("button", { name: "Publish", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Agenda", exact: true })).toBeVisible()
   await expect.poll(() => fakePosts(request, handle)).toHaveLength(1)
   expect(writes).toHaveLength(1)
-  expect(writes[0]).toMatch(/\/v1\/posts$/)
-  const sent = await page.evaluate(() => (window as unknown as { __publishRequests: { keepalive: boolean }[] }).__publishRequests)
-  expect(sent).toHaveLength(1)
-  expect(sent[0]!.keepalive).toBe(true)
+  expect(writes[0]).toMatch(/^PATCH \/v1\/posts\/[0-9A-Z]{26}$/)
+  // The autosaves went out plainly; the publish alone asked to outlive the page.
+  const sent = await page.evaluate(() => (window as unknown as { __postRequests: { method: string; keepalive: boolean }[] }).__postRequests)
+  expect(sent.filter((s) => s.keepalive)).toEqual([{ method: "PATCH", path: expect.stringMatching(/^\/v1\/posts\/[0-9A-Z]{26}$/), keepalive: true }])
   await receipt("one-request", { writes, sent })
   await attachReceipts(handle)
 })
@@ -94,8 +100,8 @@ test("a dropped committed response retries the identical request after becoming 
   await prepare(page, handle)
   const bodies: string[] = []
   let committed: Post | undefined
-  await page.route("**/v1/posts", async (route) => {
-    if (route.request().method() !== "POST") return route.continue()
+  await page.route("**/v1/posts/*", async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue()
     bodies.push(route.request().postData()!)
     if (bodies.length > 1) return route.continue()
     const response = await route.fetch()
@@ -184,6 +190,10 @@ test("composer publishes an existing draft with one revision-checked update", as
   await page.goto(`/posts/${draft.id}`)
   await page.getByLabel("Text", { exact: true }).fill("Published edit")
   await addAccounts(page, handle)
+  // The edit autosaved; the publish edits the revision that left.
+  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  const current = await (await request.get(`/v1/posts/${draft.id}`)).json() as Post
+  expect(current).toMatchObject({ body: "Published edit", channelIds: expect.arrayContaining([expect.any(String)]) })
   const writes: { url: string; method: string; data: Record<string, unknown> }[] = []
   page.on("request", (r) => {
     if (["PATCH", "POST"].includes(r.method()) && r.url().includes("/v1/posts")) {
@@ -195,9 +205,9 @@ test("composer publishes an existing draft with one revision-checked update", as
   expect(writes).toHaveLength(1)
   expect(writes[0]!.method).toBe("PATCH")
   expect(writes[0]!.url).toMatch(new RegExp(`/v1/posts/${draft.id}$`))
-  expect(writes[0]!.data.expectedRevision).toBe(draft.revision)
+  expect(writes[0]!.data.expectedRevision).toBe(current.revision)
   const post = await (await request.get(`/v1/posts/${draft.id}`)).json() as Post
-  expect(post.revision).toBe(2)
+  expect(post.revision).toBe(current.revision + 1)
   expect(post.publications).toHaveLength(1)
   await untilState(request, post.publications[0]!.id, ["published"])
   const replay = await save(request, writes[0]!.data, draft.id)
@@ -234,7 +244,7 @@ for (const status of [422, 503]) {
     await connectFake(request, handle)
     await prepare(page, handle)
     let calls = 0
-    await page.route("**/v1/posts", (route) => {
+    await page.route("**/v1/posts/*", (route) => {
       calls++
       return route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ message: "Server refused" }) })
     })
@@ -250,7 +260,7 @@ test("composer stops after three network retries", async ({ page, request }) => 
   await connectFake(request, handle)
   await prepare(page, handle)
   const bodies: string[] = []
-  await page.route("**/v1/posts", (route) => {
+  await page.route("**/v1/posts/*", (route) => {
     bodies.push(route.request().postData()!)
     return route.abort("failed")
   })

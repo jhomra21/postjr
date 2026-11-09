@@ -5,7 +5,7 @@
  * Failure modes guarded against:
  * - a file dropped on the stage is ignored, lands in the post's media instead, or is not uploaded
  * - a file pasted outside the composer is ignored, or one pasted into the composer's text box goes to the canvas
- * - the first drop on a new draft creates no post row, or creating it remounts the composer and loses the selected accounts
+ * - the first drop on a new draft creates no post row, or creating it remounts the composer and loses the selected accounts (text autosaves too, so the drop comes first here)
  * - after that first save, "New post" (the same route with no id) keeps showing the draft instead of a fresh composer
  * - a reload shows the item elsewhere, or not at all (the position was not saved, or the camera does not fit the content)
  * - the same image attached to the post is not marked on the canvas, or removing an item leaves it in the saved canvas
@@ -49,7 +49,6 @@ test("a file dropped on the stage is kept with the draft, survives a reload, and
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/compose")
   await addAccounts(page, handle)
-  await page.getByLabel("Text", { exact: true }).fill("Three shots from the harbour walk")
   const stage = await box(page.getByTestId("stage"))
   const saved = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/posts")
   await dropOnStage(page, { x: stage.x + stage.width / 2, y: stage.y + 160 })
@@ -63,6 +62,8 @@ test("a file dropped on the stage is kept with the draft, survives a reload, and
   // The composer kept running through the first save: the account chosen before the drop is still chosen.
   await expect(page.getByTestId("to-row").getByRole("button", { name: `Remove ${handle}` })).toBeVisible()
   const postId = new URL(page.url()).pathname.split("/").pop()!
+  await page.getByLabel("Text", { exact: true }).fill("Three shots from the harbour walk")
+  await expect(page.getByTestId("save-state")).toHaveText("Saved")
   const position = await worldPosition(item)
   const stored = (await (await request.get(`/v1/posts/${postId}`)).json()) as { canvas: Array<{ assetId: string; x: number; y: number }> }
   expect(stored.canvas).toHaveLength(1)

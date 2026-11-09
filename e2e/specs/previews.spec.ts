@@ -106,15 +106,14 @@ test("editing a preview makes that account's own copy; the composer keeps updati
   await expect(textB).toHaveValue("Only for the second account")
   await page.screenshot({ path: test.info().outputPath("preview-edited.png") })
 
-  // Saved: the edited copy as a variant, nothing for the account on the shared text.
-  const saved = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/posts")
-  await page.getByRole("button", { name: "Save draft" }).click()
-  const post = (await (await saved).json()) as { body: string; variants: Array<{ channelId: string; body: string | null }> }
+  // Autosaved: the edited copy as a variant, nothing for the account on the shared text.
+  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page).toHaveURL(/\/posts\/[0-9A-Z]{26}$/)
+  const post = (await (await request.get(`/v1/posts/${new URL(page.url()).pathname.split("/").pop()}`)).json()) as { body: string; variants: Array<{ channelId: string; body: string | null }> }
   expect(post.body).toBe("Shared text, revised")
   expect(post.variants).toEqual([{ channelId: second.id, body: "Only for the second account" }])
 
-  // The draft takes its id in the URL and keeps the chosen accounts; Reset returns the edited copy to the shared text.
-  await expect(page).toHaveURL(/\/posts\/[0-9A-Z]{26}$/)
+  // The draft keeps the chosen accounts; Reset returns the edited copy to the shared text.
   await expect(page.getByRole("button", { name: `Remove ${a}` })).toBeVisible()
   await expect(page.getByRole("button", { name: `Remove ${b}` })).toBeVisible()
   await expect(textB).toHaveValue("Only for the second account")

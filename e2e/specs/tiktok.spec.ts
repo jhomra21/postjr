@@ -10,6 +10,7 @@
  * - a rotated refresh token is not saved, a used one is not taken as a reason to reconnect, or the 180-day sign-in runs out unannounced
  * - an access token that expires within the 2 hours is used anyway
  * - the composer picks a privacy for the owner, turns an interaction on, offers one the account turned off, or lets a post go without a privacy, with branded content kept private, or with the disclosure on and nothing chosen
+ * - the required choices are not one marked card, the tab does not say it needs choices, or Publish is off without saying why
  * - a privacy the account no longer offers, or a video longer than the account may post, reaches init
  * - an unaudited app posting from a public account, or the daily cap, is taken for anything but what it is
  * - a lost init answer posts nothing and is never retried, or is retried twice
@@ -191,9 +192,20 @@ test("the composer shows TikTok's settings with nothing chosen and publishes onl
   const publish = page.getByRole("button", { name: "Publish" })
   await expect(page.getByTestId("issues").getByText("Choose who can see this TikTok post.")).toBeVisible()
   await expect(publish).toBeDisabled()
+  // The choices TikTok requires are one marked card, named on the tab and on the button, until privacy is picked.
+  const required = panel.getByRole("group", { name: "TikTok choices" })
+  await expect(required).toHaveAttribute("data-state", "needed")
+  await expect(required.getByText("TikTok needs your choices before this can go out")).toBeVisible()
+  await expect(required.getByRole("checkbox", { name: "Allow comments" })).toBeVisible()
+  await expect(required.getByRole("checkbox", { name: "Disclose video content" })).toBeVisible()
+  await expect(page.getByRole("tab", { name: new RegExp(handle) })).toContainText("needs choices")
+  await expect(publish).toHaveAttribute("title", `@${handle}: Choose who can see this TikTok post.`)
+  await page.screenshot({ path: test.info().outputPath("tiktok-required.png"), fullPage: true })
 
   await privacy.selectOption({ label: "Only me" })
   await expect(publish).toBeEnabled()
+  await expect(required).toHaveAttribute("data-state", "chosen")
+  await expect(page.getByRole("tab", { name: new RegExp(handle) })).not.toContainText("needs choices")
   await panel.getByRole("checkbox", { name: "Disclose video content" }).check()
   await expect(page.getByTestId("issues").getByText("You need to indicate if your content promotes yourself, a third party, or both.")).toBeVisible()
   await expect(publish).toBeDisabled()

@@ -118,3 +118,18 @@ export const worstState = (copies: ReadonlyArray<Publication>) =>
 
 /** First words of a text, for a calendar cell or a chip. */
 export const excerpt = (text: string, length = 80) => text.trim().replace(/\s+/g, " ").slice(0, length) || "Untitled post"
+/** The times a Schedule chip offers, in the browser's zone. */
+export const QUICK_TIMES = ["In 1 hour", "Tomorrow 9:00", "Next Monday 9:00"] as const
+export type QuickTime = (typeof QUICK_TIMES)[number]
+/** A quick time as UTC milliseconds from `now`: an hour on, tomorrow at 09:00, or the Monday after today at 09:00 (a Monday offers the one a week on). */
+export const quickTime = (kind: QuickTime, now: Date) => {
+  const nine = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), 9).getTime()
+  switch (kind) {
+    case "In 1 hour":
+      return now.getTime() + 60 * 60_000
+    case "Tomorrow 9:00":
+      return nine(addDays(now, 1))
+    case "Next Monday 9:00":
+      return nine(addDays(now, (8 - now.getDay()) % 7 || 7))
+  }
+}
