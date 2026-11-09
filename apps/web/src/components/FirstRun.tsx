@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web"
 import { createMemo, createSignal, Show } from "solid-js"
 import { getChannels, getPosts, getPublications } from "../api.ts"
+import { readStored, writeStored } from "../storage.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
 import { AddAccount } from "./AddAccount.tsx"
@@ -10,26 +11,13 @@ const DISMISSED_KEY = "j-post.first-run-dismissed"
 
 /** Whether this browser dismissed the card. Storage that is blocked just means the dismissal lasts until the page reloads. */
 const createDismissed = () => {
-  const stored = () => {
-    try {
-      return localStorage.getItem(DISMISSED_KEY) === "1"
-    } catch {
-      return false
-    }
-  }
-
-  const [dismissed, setDismissed] = createSignal(stored())
+  const [dismissed, setDismissed] = createSignal(readStored(DISMISSED_KEY) === "1")
 
   return [
     dismissed,
     () => {
       setDismissed(true)
-
-      try {
-        localStorage.setItem(DISMISSED_KEY, "1")
-      } catch {
-        // The card stays hidden for this page.
-      }
+      writeStored(DISMISSED_KEY, "1")
     },
   ] as const
 }

@@ -2,6 +2,7 @@ import type { Channel, Post } from "@j-post/domain/api"
 import { createMemo, createSignal, For, Loading, Show } from "solid-js"
 import { getChannels, getPosts } from "../api.ts"
 import { dayLabel, excerpt, formatTime, sameDay, startOfDay } from "../format.ts"
+import { readStored, writeStored } from "../storage.ts"
 import { buttonVariants } from "../ui/button.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
 import { isDraft } from "./DeletePost.tsx"
@@ -11,39 +12,23 @@ import { AccountMark } from "./Marks.tsx"
 const OPEN_KEY = "j-post.drafts-rail"
 const LAST_KEY = "j-post.last-draft"
 
-const read = (key: string) => {
-  try {
-    return localStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-
-const write = (key: string, value: string) => {
-  try {
-    localStorage.setItem(key, value)
-  } catch {
-    // The choice still holds for this page.
-  }
-}
-
 /** Whether the drafts rail is open beside the composer. Open on a desktop until closed; folded on a phone until opened. Kept in this browser only. */
 export const useRailOpen = (narrow: () => boolean) => {
-  const stored = read(OPEN_KEY)
+  const stored = readStored(OPEN_KEY)
   const [open, setOpen] = createSignal(stored === null ? !narrow() : stored === "1")
 
   const toggle = () => {
     const next = !open()
     setOpen(next)
-    write(OPEN_KEY, next ? "1" : "0")
+    writeStored(OPEN_KEY, next ? "1" : "0")
   }
 
   return [open, toggle] as const
 }
 
 /** The draft last open in this browser, offered as "Continue last draft" by a fresh composer. */
-export const lastDraft = () => read(LAST_KEY) ?? undefined
-export const rememberDraft = (id: string) => write(LAST_KEY, id)
+export const lastDraft = () => readStored(LAST_KEY) ?? undefined
+export const rememberDraft = (id: string) => writeStored(LAST_KEY, id)
 
 /** "09:30" for today, else "Tomorrow" or "Sat 7 Nov". */
 const savedLabel = (ms: number, now: Date) => (sameDay(new Date(ms), now) ? formatTime(ms) : dayLabel(startOfDay(ms), now))
