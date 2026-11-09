@@ -39,14 +39,12 @@ export const listGroups = (workspaceId: string) =>
   Effect.gen(function* () {
     const rows = yield* all<GroupRow>("SELECT * FROM channel_group WHERE workspace_id = ?1 ORDER BY position, created_at", workspaceId)
     const members = yield* all<{ group_id: string; channel_id: string }>(`${MEMBERS} ORDER BY m.position`, workspaceId)
-    const byGroup = new Map<string, Array<string>>()
+    const byGroup = Map.groupBy(members, (m) => m.group_id)
 
-    for (const m of members) byGroup.set(m.group_id, [...(byGroup.get(m.group_id) ?? []), m.channel_id])
-
-    return rows.map((row) => toGroup(row, byGroup.get(row.id) ?? []))
+    return rows.map((row) => toGroup(row, (byGroup.get(row.id) ?? []).map((m) => m.channel_id)))
   })
 
-export const getGroup = (workspaceId: string, id: string) =>
+const getGroup = (workspaceId: string, id: string) =>
   Effect.gen(function* () {
     const row = yield* groupRow(workspaceId, id)
     const members = yield* all<{ channel_id: string }>(`${MEMBERS} AND m.group_id = ?2 ORDER BY m.position`, workspaceId, id)

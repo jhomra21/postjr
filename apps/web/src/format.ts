@@ -18,7 +18,7 @@ export const formatMonth = (date: Date) => monthYear.format(date)
 /** "7 Nov". */
 export const formatDayMonth = (date: Date) => dayMonth.format(date)
 
-/** Local calendar day, for grouping the queue. */
+/** Local calendar day, for grouping the agenda. */
 export const dayKey = (ms: number) => {
   const d = new Date(ms)
 

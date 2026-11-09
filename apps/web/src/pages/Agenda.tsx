@@ -10,6 +10,7 @@ import { AccountMark, CopyMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
 import { byId, ResolveUnconfirmed } from "../components/PublicationItem.tsx"
+import { type CopyGroup, groupCopies } from "../copies.ts"
 import { addDays, channelName, dayKey, dayLabel, excerpt, formatDateTime, formatDayMonth, formatTime, formatWeekday, startOfDay } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
@@ -17,30 +18,18 @@ import { Card, cardClass } from "../ui/card.tsx"
 import { Input } from "../ui/input.tsx"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../ui/sheet.tsx"
 
-/** A post's copies that go out together: one row of the agenda. */
-interface Row {
-  readonly key: string
-  readonly postId: string
-  readonly dueAt: number
-  readonly text: string
-  readonly copies: ReadonlyArray<Publication>
-}
+const toRows = (items: ReadonlyArray<Publication>) => groupCopies([...items].sort((a, b) => a.dueAt - b.dueAt))
 
-const toRows = (items: ReadonlyArray<Publication>) => {
-  const rows = new Map<string, Array<Publication>>()
+const byDay = (rows: ReadonlyArray<CopyGroup>) => {
+  const days = new Map<string, Array<CopyGroup>>()
 
-  for (const p of [...items].sort((a, b) => a.dueAt - b.dueAt)) {
-    const key = `${p.postId}:${p.dueAt}`
-    rows.set(key, [...(rows.get(key) ?? []), p])
+  for (const row of rows) {
+    const key = dayKey(row.dueAt)
+    const day = days.get(key)
+
+    if (day) day.push(row)
+    else days.set(key, [row])
   }
-
-  return [...rows].map(([key, copies]): Row => ({ key, postId: copies[0]!.postId, dueAt: copies[0]!.dueAt, text: copies[0]!.text, copies }))
-}
-
-const byDay = (rows: ReadonlyArray<Row>) => {
-  const days = new Map<string, Array<Row>>()
-
-  for (const row of rows) days.set(dayKey(row.dueAt), [...(days.get(dayKey(row.dueAt)) ?? []), row])
 
   return [...days.values()]
 }
@@ -142,7 +131,7 @@ const Chip = (props: { publication: Publication; channel?: Channel }) => {
   )
 }
 
-const AgendaRow = (props: { row: Row; channels: ReadonlyArray<Channel> }) => (
+const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyArray<Channel> }) => (
   <div class="grid grid-cols-[52px_1fr] gap-x-3 gap-y-1 border-t border-rule py-2.5 pb-3 sm:grid-cols-[52px_1fr_auto]" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
     <div class="pt-px text-muted-foreground">{formatTime(props.row.dueAt)}</div>
     <div class="min-w-0">
