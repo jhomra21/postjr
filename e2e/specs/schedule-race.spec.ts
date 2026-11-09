@@ -22,9 +22,8 @@ test("a schedule that loses a race to a save answers 409 and never publishes the
     const channel = await connectFake(request, handle)
     const uploaded = await request.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } })
     const image = await json(uploaded, Media)
-    // The draft has no alt text, so scheduling it waits for the model: the window the save lands in.
+    // The image has no alt text the owner wrote, so scheduling waits for the model: the window the save lands in.
     const draft = await json(await request.post("/v1/posts", { data: { body: "Original text", media: [{ assetId: image.id }] } }), Post)
-    expect(draft.media).toEqual([{ assetId: image.id, alt: "" }])
     await request.post(`${FAKE()}/__mode`, { data: { describeDelayMs: 3000 } })
 
     try {

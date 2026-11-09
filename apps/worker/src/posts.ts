@@ -23,6 +23,8 @@ interface PostRow {
   readonly created_at: number
   readonly updated_at: number
   readonly mutation_key: string | null
+  /** Changes with every save, schedule and cancel; a change that read an older one loses its commit. */
+  readonly mutation_token: string | null
   readonly delete_requested_at: number | null
 }
 
@@ -355,7 +357,8 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     const dueAt = yield* scheduleDueAt(schedule)
     const channelIds = schedule.channelIds
     const now = Date.now()
-    const post = yield* getPost(workspaceId, postId)
+    const row = yield* postRow(workspaceId, postId)
+    const post = (yield* hydrate([row]))[0]!
     const unique = [...new Set(channelIds)]
     const inFlight = busy(post.publications, new Set(unique))
 
@@ -363,8 +366,8 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     const targets = yield* loadTargets(workspaceId, unique)
     const due = Math.max(dueAt ?? now, now)
     const media = yield* checkMedia(workspaceId, post.media, [], true)
-    // Validation took time: a save may have committed another revision since the read. The copies are
-    // planned for the revision read, so they must be no-ops unless this batch's update still wins it.
+    // Validation took time: a save, schedule or cancel may have committed since the read. The copies are
+    // planned for the post as read, so they must be no-ops unless this batch's update still wins its token.
     const token = ulid()
     const { ids, statements } = yield* planPublications({ workspaceId, postId, revision: post.revision, content: post, media, targets, dueAt: due, token })
     yield* armBefore(workspaceId, due)
@@ -372,8 +375,8 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     const [won] = yield* batch([
       // Scheduling again means the owner no longer wants a pending "delete everywhere". Alt text found on the way is kept with the post.
       stmt(
-        "UPDATE post SET media_json = ?4, mutation_key = NULL, mutation_token = ?5, delete_requested_at = NULL WHERE id = ?1 AND workspace_id = ?2 AND revision = ?3",
-        postId, workspaceId, post.revision, JSON.stringify(media.resolved), token,
+        "UPDATE post SET media_json = ?4, mutation_key = NULL, mutation_token = ?5, delete_requested_at = NULL WHERE id = ?1 AND workspace_id = ?2 AND revision = ?3 AND mutation_token IS ?6",
+        postId, workspaceId, post.revision, JSON.stringify(media.resolved), token, row.mutation_token,
       ),
       ...statements,
     ])
@@ -434,9 +437,9 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))
     yield* batch([
       stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL
-            WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9
+            WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9 AND mutation_token IS ?12
             AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND state IN ('claimed', 'publishing', 'processing', 'unconfirmed'))`,
-        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content))),
+        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token),
       ...variantStatements(postId, content.variants, token),
       // Replacing a schedule also cancels targets removed by the edit.
       ...(content.schedule ? [stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'
@@ -460,7 +463,8 @@ export const cancelPost = (workspaceId: string, postId: string) =>
   Effect.gen(function* () {
     yield* postRow(workspaceId, postId)
     yield* batch([
-      stmt("UPDATE post SET mutation_key = NULL WHERE id = ?1 AND workspace_id = ?2", postId, workspaceId),
+      // A new token makes a save or schedule that read the post before this cancel lose its commit.
+      stmt("UPDATE post SET mutation_key = NULL, mutation_token = ?3 WHERE id = ?1 AND workspace_id = ?2", postId, workspaceId, ulid()),
       stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'", postId, Date.now()),
     ])
 
@@ -583,7 +587,7 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
 
       const [, cancelled] = yield* Effect.promise(() =>
         env.DB.batch<{ id: string }>([
-          stmt("UPDATE post SET mutation_key = NULL, delete_requested_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))", waitingList, now),
+          stmt("UPDATE post SET mutation_key = NULL, mutation_token = ?3, delete_requested_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))", waitingList, now, ulid()),
           stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id IN (SELECT value FROM json_each(?1)) AND state = 'scheduled' RETURNING id", waitingList, now),
         ]),
       )
