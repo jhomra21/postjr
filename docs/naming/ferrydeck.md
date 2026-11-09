@@ -99,3 +99,69 @@ All three avoid the word "ferry" and keep the crossing theme. Each has an unregi
 | **WherryPost** | a wherry is a light boat that ferries passengers | wherrypost.com unregistered ([RDAP](https://rdap.verisign.com/com/v1/domain/wherrypost.com)); wherry.com is taken | no record for WHERRY or WHERRYPOST ([tmsearch](https://tmsearch.uspto.gov/)) | wherrypost is free on Bluesky, mastodon.social, npm, X, YouTube and Discord. Bare "wherry" is taken on X ([x.com/Wherry](https://x.com/Wherry)), Bluesky and mastodon.social | Keeps the ferry meaning without the word, but "wherry" is unfamiliar and sounds like "very" or "wary". |
 
 The shortlist leads with Crosspier: clean on every check run, distinctive, and still in the crossing theme. Before buying any of them, run the same browser checks listed under the verdict.
+
+## 7. More options in the SkiffPost direction (round 2)
+
+The owner liked the SkiffPost direction: a small boat plus a word for sending. Every name below passed the same automated checks on 2026-11-08:
+- the .com is unregistered (Verisign RDAP returns 404, e.g. [skiffrelay.com](https://rdap.verisign.com/com/v1/domain/skiffrelay.com));
+- the USPTO search backend has no record of the name in any class ([tmsearch](https://tmsearch.uspto.gov/));
+- the handle is free on Bluesky, mastodon.social, npm, X and YouTube, using the same endpoints as section 3 (e.g. [Bluesky](https://bsky.social/xrpc/com.atproto.identity.resolveHandle?handle=skiffrelay.bsky.social), [Mastodon](https://mastodon.social/api/v1/accounts/lookup?acct=skiffrelay), [npm](https://registry.npmjs.org/skiffrelay)).
+
+Web searches found no product using any of these names ([Skiff names](https://cyberinsider.com/skiff-shutting-down-alternatives-to-skiff-mail/), which returned only the old Skiff email service; [Sloop, Yawl and Oar names](https://www.firgelliauto.com/blogs/mechanisms/sloop-yawl), which returned only sailing pages). As before, EUIPO, WIPO, Instagram, Threads, TikTok and GitHub were not verified.
+
+| Name | Idea |
+| --- | --- |
+| SkiffRelay | a skiff relays a post onward |
+| SkiffHop | the post hops from network to network |
+| SkiffPort | one port that every network sails from |
+| SkiffDrop | drop a post in, the skiff delivers it |
+| SkiffWake | each post leaves a wake across networks |
+| SkiffHand | a deckhand that carries posts for you; fits the agent/MCP angle |
+| PacketSkiff | packet boats carried the mail |
+| SkiffWise | calmer, less literal |
+| SloopPost | a sloop is a small single-masted boat |
+| SloopSend | the same, with "send" |
+| SloopRelay | the same, with "relay" |
+| YawlPost | a yawl is a small two-masted boat; short, unusual |
+| OarCast | rowing plus broadcasting |
+
+All Skiff names share two points:
+- **Old brand:** "Skiff" is still known as the encrypted email and workspace brand that Notion bought and shut down in 2024 ([TechCrunch](https://techcrunch.com/2024/02/09/notion-acquires-privacy-focused-productivity-platform-skiff/amp/)). SkiffNote sits closest to that brand's old notes product, so it is left out.
+- **Corsair's mark:** Corsair holds a live SKIFF mark in class 9, for keyboards. The goods are different. ([tmsearch](https://tmsearch.uspto.gov/))
+
+Dropped after checking:
+- **DoryPost, DoryCast, DorySend, DoryDrop:** live DORY software marks, including Fluxon's Q&A and meeting SaaS (serials 99395763 and 88871643) and DoorDash's chatbot (98361363).
+- **KetchPost, KetchCast:** Ketch Kloud holds live KETCH SaaS marks (97435320, 90385761).
+- **TillerPost:** TILLER is held for finance SaaS (86614617).
+- **PostSkiff:** the YouTube handle is taken.
+- **SloopCast:** Bluesky and YouTube are taken.
+- **SkiffRun:** the X handle appears taken. ([tmsearch](https://tmsearch.uspto.gov/))
+
+## 8. Names for the action, not the boat (round 3)
+
+The owner wanted names that say "one post sent across many accounts", without boats.
+- **How the list was made:** two rounds of generated candidates, 257 names in all.
+- **Domains:** 206 had their .com already registered (Verisign RDAP).
+- **Remaining checks:** the rest went through the same checks as section 7: USPTO search backend, Bluesky, mastodon.social, npm, X and YouTube.
+- **Ranking:** three independent judges ranked the 32 survivors (clarity of the action, sound and spelling, brand feel).
+- **Final checks:** the top 8 were searched on the web for existing products and for awkward meanings in English, Spanish, Portuguese, French and German.
+
+Clean on every automated check (unregistered .com, no USPTO record, free handles):
+
+| Name | Says | Catch |
+| --- | --- | --- |
+| UnisonPost | every account says the same thing at the same moment | "Unison" alone is a crowded brand: the UK union UNISON, the Unison programming language and cloud, the Unison file-sync tool, Unison.io messaging. No awkward reading in five languages. ([Wikipedia](https://en.wikipedia.org/wiki/Unison_(trade_union)), [unison-lang.org](https://unison-lang.org/), [Priberam](https://dicionario.priberam.org/uníssono)) |
+| ChorusPost | many voices, one message; French "faire chorus" means "say the same thing together" | SocialChorus (now Firstup) and Chorus.ai are software brands. Searches collide with the music term "post-chorus". ([Larousse](https://www.larousse.fr/dictionnaires/francais/chorus/15710), [Firstup](https://en.wikipedia.org/wiki/Firstup), [post-chorus](https://en.wikipedia.org/wiki/Post-chorus)) |
+| SalvoPost | many shots fired at once | Military, attack-flavoured tone. In Portuguese "post salvo" means "saved post", Instagram's term for bookmarks. Salvo is also a Rust web framework. ([Merriam-Webster](https://www.merriam-webster.com/dictionary/salvo), [Canaltech](https://canaltech.com.br/redes-sociais/como-ver-posts-salvos-e-colecoes-do-instagram-pelo-computador/), [salvo.rs](https://salvo.rs/)) |
+| StampWide | one stamp, many copies | No conflicts found. Reads like a phrase rather than a name. ([Urban Dictionary: no entry](https://www.urbandictionary.com/define.php?term=stampwide)) |
+| SplayPost | spread outward | "Splay" also means awkward or ungainly. Splay One is a creator and influencer network. ([Merriam-Webster](https://www.merriam-webster.com/dictionary/splay), [Wikipedia](https://en.wikipedia.org/wiki/Splay)) |
+
+Short names whose .com is taken but whose .app and/or .social is free. The registry RDAP returned 404, with controls mastodon.social and google.app returning 200 ([.social RDAP](https://rdap.identitydigital.services/rdap/domain/oncepost.social), [.app RDAP](https://pubapi.registry.google/rdap/domain/oncepost.app)). Handles and trademarks for these were not checked:
+
+- OncePost: .app and .social free
+- ManyCast: .app and .social free
+- SpokeCast: .app and .social free
+- CastWide: .app and .social free
+- EchoPost, FanLine, AllCast, SendWide, PostWide, FanWise, EveryCast, RipplePost: .social free
+
+Found along the way: Refract (refract.social) is another live competitor, "Publish once. Native everywhere.", with the same networks, an MCP server and a CLI. Avoid refraction or prism names. ([refract.social](https://refract.social))
