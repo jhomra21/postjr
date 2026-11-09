@@ -1,7 +1,7 @@
 import { type Client, makeClient, toProblem } from "@j-post/client"
 import type { ApiKey, Channel, CreateGroupInput, CreatePostInput, DeleteFromNetworksInput, Group, Health as HealthSchema, Me, Media, OAuthNetwork, Post, Publication, UpdateGroupInput, UpdatePostInput } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
-import { Effect } from "effect"
+import { Array as Arr, Effect } from "effect"
 import { createMemo } from "solid-js"
 import { FetchHttpClient } from "effect/http"
 
@@ -49,7 +49,7 @@ const run = async <A, E>(call: (client: Client) => Effect.Effect<A, E>, keepaliv
 }
 
 /** A save is sent with keepalive when its body fits the browser's limit. */
-const fitsKeepalive = (payload: unknown) => new TextEncoder().encode(JSON.stringify(payload)).byteLength < 60_000
+const fitsKeepalive = <A>(payload: A) => new TextEncoder().encode(JSON.stringify(payload)).byteLength < 60_000
 
 type Health = typeof HealthSchema.Type
 
@@ -124,9 +124,11 @@ export const api = {
     mutate(CONTENT, () => run((c) => c.posts.create({ payload: input }), !!input.schedule && fitsKeepalive(input))),
   updatePost: (id: string, input: typeof UpdatePostInput.Type) =>
     mutate(CONTENT, () => run((c) => c.posts.update({ params: { id }, payload: input }), !!input.schedule && fitsKeepalive(input))),
-  // Queue enables Schedule only with a channel chosen; the client would refuse an empty list before sending.
+  // Queue enables Schedule only with a channel chosen; an empty list is refused here, in words, before any call.
   schedule: (id: string, channelIds: ReadonlyArray<string>, dueAt?: number) =>
-    mutate(CONTENT, () => run((c) => c.posts.schedule({ params: { id }, payload: { channelIds: channelIds as readonly [string, ...Array<string>], dueAt } }))),
+    Arr.isReadonlyArrayNonEmpty(channelIds)
+      ? mutate(CONTENT, () => run((c) => c.posts.schedule({ params: { id }, payload: { channelIds, dueAt } })))
+      : Promise.reject(new ApiError(422, "Choose an account to publish to.", {})),
   cancel: (id: string) => mutate(CONTENT, () => run((c) => c.posts.cancel({ params: { id } }))),
   /**
    * Returns once the server has deleted the post, without waiting for lists to

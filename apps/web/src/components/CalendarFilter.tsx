@@ -1,4 +1,5 @@
 import type { Channel, Group, Publication } from "@j-post/domain/api"
+import { Option, Schema } from "effect"
 import { For, Show } from "solid-js"
 import { NETWORK_LABELS } from "../format.ts"
 import { readStored, writeStored } from "../storage.ts"
@@ -34,16 +35,19 @@ const STORAGE_KEY = "j-post.calendar-filter"
  * plain, and the choice follows the person, not the address. Unreadable or
  * unknown contents read as no filter.
  */
-export const loadFilter = (): CalendarFilter => {
-  try {
-    const saved = JSON.parse(readStored(STORAGE_KEY) ?? "{}") as { channels?: unknown; states?: unknown }
-    const list = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [])
+/** The stored filter: channel ids and state groups, each list optional and unknown entries dropped. */
+const StoredFilter = Schema.fromJsonString(Schema.Struct({
+  channels: Schema.optional(Schema.Array(Schema.String)),
+  states: Schema.optional(Schema.Array(Schema.String)),
+}))
 
-    return { channels: new Set(list(saved.channels)), states: new Set(list(saved.states).filter((s): s is StateGroup => Object.hasOwn(STATE_GROUPS, s))) }
-  } catch {
-    return NO_FILTER
-  }
-}
+const isStateGroup = (s: string): s is StateGroup => Object.hasOwn(STATE_GROUPS, s)
+
+export const loadFilter = (): CalendarFilter =>
+  Option.match(Schema.decodeOption(StoredFilter)(readStored(STORAGE_KEY) ?? "{}"), {
+    onNone: () => NO_FILTER,
+    onSome: (saved) => ({ channels: new Set(saved.channels), states: new Set((saved.states ?? []).filter(isStateGroup)) }),
+  })
 
 export const saveFilter = (filter: CalendarFilter) => writeStored(STORAGE_KEY, JSON.stringify({ channels: [...filter.channels], states: [...filter.states] }))
 

@@ -180,8 +180,8 @@ export const Calendar = () => {
     return first.getMonth() === last.getMonth() ? `${first.getDate()} to ${formatDayMonth(last)}` : `${formatDayMonth(first)} to ${formatDayMonth(last)}`
   }
 
-  const step = (by: number) => setAnchor((a) => (view() === "month" ? new Date(a.getFullYear(), a.getMonth() + by, 1) : addDays(a, 7 * by)))
-  const today = () => setAnchor(startOfDay(Date.now()))
+  const step = (by: number) => void setAnchor((a) => (view() === "month" ? new Date(a.getFullYear(), a.getMonth() + by, 1) : addDays(a, 7 * by)))
+  const today = () => void setAnchor(startOfDay(Date.now()))
   const navigate = useNavigate()
   usePageKeys({
     ArrowLeft: () => step(-1),
@@ -293,7 +293,7 @@ export const Calendar = () => {
 
   const observeRows = (el: HTMLElement) => {
     // One row's own height: once rows reach their minimum the grid scrolls, and its visible height no longer divides into them.
-    const observer = new ResizeObserver(() => setRowHeight((el.firstElementChild as HTMLElement | null)?.offsetHeight ?? Infinity))
+    const observer = new ResizeObserver(() => setRowHeight(el.firstElementChild instanceof HTMLElement ? el.firstElementChild.offsetHeight : Infinity))
     observer.observe(el)
     onCleanup(() => observer.disconnect())
   }

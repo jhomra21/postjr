@@ -24,6 +24,9 @@ export const resetLink = () => {
 
 type Mode = "sign-in" | "sign-up" | "forgot" | "reset"
 
+/** What the link under the form offers from each mode. */
+const SWITCH_LABELS: Record<Mode, string> = { "sign-in": "No account yet? Create one", "sign-up": "Already have an account? Sign in", forgot: "Back to sign in", reset: "Back to sign in" }
+
 const INTROS: Record<Mode, string> = {
   "sign-in": "Sign in to J-Post.",
   "sign-up": "Create your J-Post account.",
@@ -51,7 +54,9 @@ export const SignIn = () => {
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault()
-    const form = new FormData(event.currentTarget as HTMLFormElement)
+
+    if (!(event.currentTarget instanceof HTMLFormElement)) return
+    const form = new FormData(event.currentTarget)
     const email = reset && mode() === "reset" ? reset.email : field(form, "email").trim().toLowerCase()
     setBusy(true)
     setError(null)
@@ -166,7 +171,7 @@ export const SignIn = () => {
         </Show>
       </form>
       <button class="mt-4 text-sm text-muted-foreground underline" type="button" disabled={busy()} onClick={() => switchTo(mode() === "sign-in" ? "sign-up" : "sign-in")}>
-        {mode() === "sign-in" ? "No account yet? Create one" : mode() === "sign-up" ? "Already have an account? Sign in" : "Back to sign in"}
+        {SWITCH_LABELS[mode()]}
       </button>
       <p class="mt-8 text-xs text-muted-foreground">
         <a class="underline" href="/privacy">Privacy</a> · <a class="underline" href="/terms">Terms</a> · <a class="underline" href="/data-deletion">Deleting your data</a>

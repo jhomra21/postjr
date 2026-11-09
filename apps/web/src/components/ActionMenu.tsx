@@ -22,12 +22,15 @@ export const byLabel = (action: MenuAction) => action.label
 
 const closeMenu = (el: HTMLElement) => el.closest<HTMLElement>("[popover]")?.hidePopover()
 
+/** Where each key moves the focus from the item at `at`: End wraps to the last item through `at()`. */
+const MENU_STEPS = new Map<string, (at: number) => number>([["ArrowDown", (at) => at + 1], ["ArrowUp", (at) => at - 1], ["Home", () => 0], ["End", () => -1]])
+
 /** Up, Down, Home and End move between the items; the first item takes focus when the menu opens (`autofocus`). */
 const moveFocus = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
   if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return
   const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-  const at = items.indexOf(document.activeElement as HTMLElement)
-  const step = e.key === "ArrowDown" ? at + 1 : e.key === "ArrowUp" ? at - 1 : e.key === "Home" ? 0 : -1
+  const at = items.findIndex((item) => item === document.activeElement)
+  const step = MENU_STEPS.get(e.key)?.(at) ?? -1
   e.preventDefault()
   items.at(step % items.length)?.focus()
 }

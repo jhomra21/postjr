@@ -9,7 +9,7 @@ const isField = (target: EventTarget | null) => target instanceof HTMLElement &&
  * dialog or an open menu keeps its keys. A binding that returns `false` did
  * not use the key, which then keeps its default.
  */
-export const usePageKeys = (bindings: Readonly<Record<string, () => unknown>>) => {
+export const usePageKeys = (bindings: Readonly<Record<string, () => boolean | void>>) => {
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.repeat || event.defaultPrevented) return
 

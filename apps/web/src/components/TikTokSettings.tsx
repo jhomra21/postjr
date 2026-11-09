@@ -1,5 +1,5 @@
 import type { Channel } from "@j-post/domain/api"
-import { TIKTOK_PRIVACY_LABELS, type TikTokPrivacy, tiktokProblems, type TikTokSettings } from "@j-post/domain/networks"
+import { TIKTOK_PRIVACY_LABELS, type TikTokPrivacy, TikTokPrivacyLevels, tiktokProblems, type TikTokSettings } from "@j-post/domain/networks"
 import { createMemo, For, Loading, Show } from "solid-js"
 import { getTikTokCreator } from "../api.ts"
 import { inputClass } from "../ui/input.tsx"
@@ -97,7 +97,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                   <p class={["font-semibold", chosen() ? "" : "text-notice-ink"]}>{chosen() ? "Your TikTok choices" : "TikTok needs your choices before this can go out"}</p>
                   <label class="block">
                     <span class="label">Who can see this video</span>
-                    <select class={inputClass} aria-label="Who can see this video" value={d().privacy} onChange={(e) => props.onChange({ privacy: e.currentTarget.value as TikTokPrivacy })}>
+                    <select class={inputClass} aria-label="Who can see this video" value={d().privacy} onChange={(e) => props.onChange({ privacy: TikTokPrivacyLevels.find((p) => p === e.currentTarget.value) ?? "" })}>
                       <option value="" disabled>Choose…</option>
                       <For each={c.privacyOptions}>
                         {(option) => (

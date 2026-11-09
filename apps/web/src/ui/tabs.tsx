@@ -3,12 +3,15 @@
 import type { JSX } from "@solidjs/web"
 import { omit } from "solid-js"
 
+/** Where each key moves the selection from the tab at `at`: End wraps to the last tab through `at()`. */
+const TAB_STEPS = new Map<string, (at: number) => number>([["ArrowRight", (at) => at + 1], ["ArrowLeft", (at) => at - 1], ["Home", () => 0], ["End", () => -1]])
+
 const moveTab = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
   const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')]
-  const at = tabs.indexOf(document.activeElement as HTMLElement)
-  const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? -1 : null
+  const at = tabs.findIndex((tab) => tab === document.activeElement)
+  const to = TAB_STEPS.get(e.key)?.(at)
 
-  if (at < 0 || to === null) return
+  if (at < 0 || to === undefined) return
   e.preventDefault()
   const next = tabs.at(to % tabs.length)
   next?.focus()

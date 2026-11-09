@@ -202,7 +202,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
             class={inputClass}
             value={preset()}
             disabled={status() !== null || !editable()}
-            onChange={(e) => setPreset(e.currentTarget.value as CropPreset)}
+            onChange={(e) => setPreset(CROP_PRESETS.find((p) => p.id === e.currentTarget.value)?.id ?? "original")}
           >
             <For each={CROP_PRESETS}>{(p) => <option value={p.id}>{p.label}</option>}</For>
           </select>
@@ -215,7 +215,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
               class={inputClass}
               value={frameRate()}
               disabled={status() !== null || !editable()}
-              onChange={(e) => setFrameRate(e.currentTarget.value as "original" | "30")}
+              onChange={(e) => setFrameRate(e.currentTarget.value === "30" ? "30" : "original")}
             >
               <option value="original">Original</option>
               <option value="30">30 fps (faster)</option>

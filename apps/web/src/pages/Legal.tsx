@@ -62,7 +62,7 @@ const DataDeletion = () => (
   </Page>
 )
 
-const PAGES: Readonly<Record<string, () => JSX.Element>> = { "/privacy": Privacy, "/terms": Terms, "/data-deletion": DataDeletion }
+const PAGES = new Map<string, () => JSX.Element>([["/privacy", Privacy], ["/terms", Terms], ["/data-deletion", DataDeletion]])
 
 /** The public page for this path, if it is one. */
-export const legalPage = (pathname: string) => PAGES[pathname]
+export const legalPage = (pathname: string) => PAGES.get(pathname)

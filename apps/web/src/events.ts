@@ -1,4 +1,5 @@
 import { revalidate } from "@solidjs/router"
+import { Option, Schema } from "effect"
 import { onCleanup } from "solid-js"
 import { api } from "./api.ts"
 import { departed } from "./ui/toast.tsx"
@@ -12,24 +13,15 @@ const COALESCE_MS = 100
 const PING_MS = 30_000
 const MAX_BACKOFF_MS = 30_000
 
-/** What the server sends (apps/worker/src/events.ts, WorkspaceEvent): a JSON array; only a copy's "published" matters here. */
-const publishedIds = (data: unknown): ReadonlyArray<string> => {
-  if (typeof data !== "string") return []
+/** The one event this page acts on (apps/worker/src/events.ts, WorkspaceEvent): a copy that was published. */
+const Published = Schema.Struct({ type: Schema.Literal("publication"), state: Schema.Literal("published"), publicationId: Schema.String })
+const isPublished = Schema.is(Published)
 
-  try {
-    const events: unknown = JSON.parse(data)
+/** The server sends a JSON array of events in each message; anything else reads as none. */
+const eventsOf = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.Unknown)))
 
-    if (!Array.isArray(events)) return []
-
-    return events.flatMap((e: unknown) =>
-      typeof e === "object" && e !== null && "type" in e && e.type === "publication" && "state" in e && e.state === "published" && "publicationId" in e && typeof e.publicationId === "string"
-        ? [e.publicationId]
-        : [],
-    )
-  } catch {
-    return []
-  }
-}
+const publishedIds = (data: string | ArrayBuffer | Blob): ReadonlyArray<string> =>
+  Option.getOrElse(eventsOf(data), () => []).flatMap((e) => (isPublished(e) ? [e.publicationId] : []))
 
 /** The departure toast is a courtesy: if the copy cannot be read, the refetch still shows it. */
 const announce = (id: string) => api.publication(id).then(departed, () => undefined)

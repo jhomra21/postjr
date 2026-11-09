@@ -1,6 +1,7 @@
 // Dialog from shadcn/ui (MIT, https://ui.shadcn.com/docs/components/dialog), ported to Solid 2 on the platform's <dialog>:
 // showModal() traps focus and makes the page inert, Escape closes, and focus returns to the element that opened it.
 import type { JSX } from "@solidjs/web"
+import { Predicate } from "effect"
 import { type Accessor, createContext, createEffect, createSignal, createUniqueId, omit, Show, useContext } from "solid-js"
 import { Icon } from "../components/Icons.tsx"
 import { Button, type ButtonProps } from "./button.tsx"
@@ -67,7 +68,7 @@ export const DialogTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>
       onClick={(e) => {
         dialog.setOpen(true)
 
-        if (typeof props.onClick === "function") props.onClick(e)
+        if (Predicate.isFunction(props.onClick)) props.onClick(e)
       }}
     />
   )
@@ -172,7 +173,7 @@ export const DialogClose = (props: ButtonProps) => {
       onClick={(e) => {
         dialog.setOpen(false)
 
-        if (typeof props.onClick === "function") props.onClick(e)
+        if (Predicate.isFunction(props.onClick)) props.onClick(e)
       }}
     />
   )

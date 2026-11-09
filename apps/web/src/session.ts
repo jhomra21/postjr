@@ -28,11 +28,11 @@ export const useSession = () => {
 }
 
 /** Codes that auth links (OAuth, email verification) send back as ?error=, in words. */
-export const LINK_ERRORS: Record<string, string> = {
-  SIGN_IN_TO_VERIFY: "Open the verification link in a browser where you are signed in to the account it was sent for.",
-  TOKEN_EXPIRED: "That verification link has expired. Send another from Settings.",
-  INVALID_TOKEN: "That verification link is not valid. Send another from Settings.",
-}
+export const LINK_ERRORS = new Map([
+  ["SIGN_IN_TO_VERIFY", "Open the verification link in a browser where you are signed in to the account it was sent for."],
+  ["TOKEN_EXPIRED", "That verification link has expired. Send another from Settings."],
+  ["INVALID_TOKEN", "That verification link is not valid. Send another from Settings."],
+])
 
 /** Reads ?error= once and drops it from the address bar, so a reload does not show it again. */
 export const takeLinkError = () => {
@@ -42,5 +42,5 @@ export const takeLinkError = () => {
   if (!code) return null
   history.replaceState(null, "", location.pathname)
 
-  return LINK_ERRORS[code] ?? params.get("error_description") ?? `Sign-in did not finish (${code}). Try again.`
+  return LINK_ERRORS.get(code) ?? params.get("error_description") ?? `Sign-in did not finish (${code}). Try again.`
 }

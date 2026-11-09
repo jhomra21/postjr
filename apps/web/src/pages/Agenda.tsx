@@ -60,7 +60,7 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; onDone: () =>
     const dueAt = when() ? new Date(when()).getTime() : undefined
     const failed: Array<string> = []
 
-    for (const id of props.postIds) await api.schedule(id, [...targets()], dueAt).catch((e: unknown) => failed.push(e instanceof Error ? e.message : String(e)))
+    for (const id of props.postIds) await api.schedule(id, [...targets()], dueAt).catch((cause: unknown) => failed.push(cause instanceof Error ? cause.message : String(cause)))
     setBusy(false)
     setProblems(failed)
 

@@ -2,6 +2,7 @@ import { type Channel, MAX_CANVAS_ITEMS, type Media, type Post } from "@j-post/d
 import type { Network } from "@j-post/domain/networks"
 import { xCostCents } from "@j-post/domain/text"
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
+import { Array as Arr } from "effect"
 import { createEffect, createMemo, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js"
 import { createStore } from "solid-js"
 import { ulid } from "ulid"
@@ -36,6 +37,10 @@ const DROP_SIDE = 320
 
 /** Typing, or a key-driven canvas move, pauses this long before the draft autosaves. */
 const AUTOSAVE_IDLE_MS = 800
+
+type Autosave = "idle" | "saving" | "saved" | "failed" | "conflict"
+
+const AUTOSAVE_LABELS: Record<Autosave, string> = { idle: "", saving: "Saving…", saved: "Saved", failed: "Not saved", conflict: "Not saved" }
 
 /** What the page holds of a mounted composer. */
 export interface ComposerHandle {
@@ -192,7 +197,7 @@ const Composer = (props: {
   const [busy, setBusy] = createSignal(false)
   /** The post row as last saved from here; null until a new draft's first save. The next save edits this revision. */
   const [saved, setSaved] = createSignal(props.post ? { revision: props.post.revision } : null)
-  const [autosave, setAutosave] = createSignal<"idle" | "saving" | "saved" | "failed" | "conflict">("idle")
+  const [autosave, setAutosave] = createSignal<Autosave>("idle")
   const [publishing, setPublishing] = createSignal(false)
   const [picked, setPicked] = createSignal<Picked | null>(null)
   /** The copy tab showing: a channel id, or "all" for the shared text. */
@@ -359,7 +364,8 @@ const Composer = (props: {
     variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
       const tiktok = tiktokSettings(draft.tiktok[channelId])
 
-      return { channelId, body: draft.overrides[channelId] ?? null, ...(tiktok ? { tiktok } : {}) }
+      // The client's JSON codec would send an explicit undefined as null, so a variant without settings has no tiktok key.
+      return { channelId, body: draft.overrides[channelId] ?? null, ...(tiktok && { tiktok }) }
     }),
   })
 
@@ -380,11 +386,18 @@ const Composer = (props: {
       return
     }
 
-    const payload = {
-      ...input(),
-      // Only accounts that can publish now are scheduled; one that needs reconnecting stays chosen on the draft.
-      ...(schedule ? { schedule: { channelIds: selectedChannels().map((c) => c.id) as [string, ...string[]], dueAt } } : {}),
+    // Only accounts that can publish now are scheduled; one that needs reconnecting stays chosen on the draft.
+    const channelIds = selectedChannels().map((c) => c.id)
+
+    if (schedule && !Arr.isReadonlyArrayNonEmpty(channelIds)) {
+      setError("Choose an account to publish to.")
+      setBusy(false)
+      setPublishing(false)
+
+      return
     }
+
+    const payload = { ...input(), ...(schedule && Arr.isReadonlyArrayNonEmpty(channelIds) && { schedule: { channelIds, dueAt } }) }
 
     // This save carries the newest draft, so nothing waiting to autosave is owed.
     clearTimeout(idle)
@@ -496,10 +509,10 @@ const Composer = (props: {
 
         if (!revision) props.onCreated?.(post.id)
       })
-      .catch((e: unknown) => {
+      .catch((cause: unknown) => {
         if (controller.signal.aborted) return
-        setAutosave(e instanceof ApiError && e.status === 409 ? "conflict" : "failed")
-        setError(e instanceof ApiError && e.status === 409 ? "This post was edited elsewhere. Reload it to keep editing." : e instanceof Error ? e.message : String(e))
+        setAutosave(cause instanceof ApiError && cause.status === 409 ? "conflict" : "failed")
+        setError(cause instanceof ApiError && cause.status === 409 ? "This post was edited elsewhere. Reload it to keep editing." : cause instanceof Error ? cause.message : String(cause))
       })
       .finally(() => {
         inFlight = null
@@ -551,7 +564,7 @@ const Composer = (props: {
   const hasContent = () => draft.body.trim() !== "" || draft.media.length > 0 || draft.canvas.length > 0
   // The canvas saves through its own handlers, as each edit lands; everything else in the payload autosaves after a pause.
   createEffect(
-    () => JSON.stringify(input(), (key, value: unknown) => (key === "canvas" ? undefined : value)),
+    () => JSON.stringify(input(), (key, value) => (key === "canvas" ? undefined : value)),
     () => {
       if (saved() || hasContent()) saveSoon()
     },
@@ -750,7 +763,7 @@ const Composer = (props: {
           data-over={dropping() === "post" ? "true" : "false"}
           onDragOver={(e) => hasFiles(e) && e.preventDefault()}
           onDragEnter={(e) => hasFiles(e) && setDragging(true)}
-          onDragLeave={(e) => e.currentTarget.contains(e.relatedTarget as Node | null) || setDragging(false)}
+          onDragLeave={(e) => (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) || setDragging(false)}
           onDrop={(e) => {
             if (!hasFiles(e)) return
             e.preventDefault()
@@ -919,7 +932,7 @@ const Composer = (props: {
             </div>
             <div class="ml-auto flex items-center gap-2 sm:ml-0">
               <Show when={autosave() !== "idle"}>
-                <span class="text-xs text-muted-foreground" data-testid="save-state" data-state={autosave()}>{autosave() === "saving" ? "Saving…" : autosave() === "saved" ? "Saved" : "Not saved"}</span>
+                <span class="text-xs text-muted-foreground" data-testid="save-state" data-state={autosave()}>{AUTOSAVE_LABELS[autosave()]}</span>
               </Show>
               <Button variant="ghost" type="button" disabled={busy()} onClick={() => void save(false)}>
                 Save draft

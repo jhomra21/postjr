@@ -11,9 +11,9 @@ import { toast } from "../ui/toast.tsx"
 import { ActionMenu, byLabel, type MenuAction } from "./ActionMenu.tsx"
 
 /** A 422 names the channel's problem under problems; the message alone only says that some channel has one. */
-const messageOf = (e: unknown) => (e instanceof ApiError ? [e.message, ...Object.values(e.problems).flat()].join(" ") : e instanceof Error ? e.message : String(e))
+const messageOf = (cause: unknown) => (cause instanceof ApiError ? [cause.message, ...Object.values(cause.problems).flat()].join(" ") : cause instanceof Error ? cause.message : String(cause))
 
-const failedToast = (title: string) => (e: unknown) => void toast({ title, description: messageOf(e) })
+const failedToast = (title: string) => (cause: unknown) => void toast({ title, description: messageOf(cause) })
 
 const MoveForm = (props: { postId: string; channelIds: ReadonlyArray<string>; dueAt: number; onDone: () => void }) => {
   const [at, setAt] = createSignal(toLocalInput(props.dueAt))

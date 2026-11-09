@@ -105,7 +105,7 @@ export const Stage = (props: {
       data-zoom={camera().z}
       onDragOver={(e) => hasFiles(e) && e.preventDefault()}
       onDragEnter={(e) => hasFiles(e) && setDragging(true)}
-      onDragLeave={(e) => e.currentTarget.contains(e.relatedTarget as Node | null) || setDragging(false)}
+      onDragLeave={(e) => (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) || setDragging(false)}
       onDrop={(e) => {
         if (!hasFiles(e)) return
         e.preventDefault()

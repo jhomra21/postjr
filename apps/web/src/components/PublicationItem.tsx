@@ -33,7 +33,7 @@ export const MarkDeleted = (props: { publication: Publication }) => {
     setBusy(true)
     setError(null)
     api.markDeleted(props.publication.id)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
       .finally(() => setBusy(false))
   }
 
@@ -58,7 +58,7 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
     setBusy(true)
     setError(null)
     api.resolve(p().id, resolution)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
       .finally(() => setBusy(false))
   }
 
@@ -93,12 +93,12 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
   const deletable = () => !busy() && isLive(p())
   const deleteAction = (): ReadonlyArray<MenuAction> => (deletable() && !confirming() ? [{ label: `Delete from ${network()}`, destructive: true, onSelect: () => setConfirming(true) }] : [])
 
-  const run = (action: () => Promise<unknown>) => {
+  const run = <A,>(action: () => Promise<A>) => {
     if (busy()) return
     setBusy(true)
     setError(null)
     action()
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
       .finally(() => setBusy(false))
   }
 

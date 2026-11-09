@@ -16,6 +16,8 @@ export const FerryMark = (props: { size?: number }) => (
 export const AccountMark = (props: { network: Network; size?: number; off?: boolean }) => {
   const size = () => props.size ?? 20
   const colour = () => NETWORK_COLORS[props.network]
+  /** An "off" mark (an account not connected) keeps the dashed outline alone, without the network's colour. */
+  const tint = () => (props.off ? undefined : { background: `color-mix(in srgb, ${colour()} 16%, var(--color-card))`, color: `color-mix(in srgb, ${colour()} 70%, var(--color-foreground))` })
 
   return (
     <span
@@ -24,7 +26,7 @@ export const AccountMark = (props: { network: Network; size?: number; off?: bool
         width: `${size()}px`,
         height: `${size()}px`,
         "font-size": `${size() * 0.5}px`,
-        ...(props.off ? {} : { background: `color-mix(in srgb, ${colour()} 16%, var(--color-card))`, color: `color-mix(in srgb, ${colour()} 70%, var(--color-foreground))` }),
+        ...tint(),
       }}
       title={NETWORK_LABELS[props.network]}
     >

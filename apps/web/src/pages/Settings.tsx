@@ -98,7 +98,7 @@ const VerifyEmail = (props: { email: string }) => {
   const send = async () => {
     setState("sending")
     setError(null)
-    const result = await authClient.sendVerificationEmail({ email: props.email, callbackURL: "/settings" }).catch((e: unknown) => ({ error: { message: e instanceof Error ? e.message : String(e) } }))
+    const result = await authClient.sendVerificationEmail({ email: props.email, callbackURL: "/settings" }).catch((cause: unknown) => ({ error: { message: cause instanceof Error ? cause.message : String(cause) } }))
 
     if (result.error) {
       setError(result.error.message ?? "The link was not sent. Try again.")
@@ -126,7 +126,9 @@ const PasswordChange = (props: { email: string }) => {
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault()
-    const form = event.currentTarget as HTMLFormElement
+
+    if (!(event.currentTarget instanceof HTMLFormElement)) return
+    const form = event.currentTarget
     const data = new FormData(form)
     const next = field(data, "new-password")
 

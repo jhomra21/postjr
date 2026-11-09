@@ -102,9 +102,9 @@ const ensureAac = () =>
     const { canEncodeAudio } = await mediabunny()
 
     if (!(await canEncodeAudio("aac"))) (await import("@mediabunny/aac-encoder")).registerAacEncoder()
-  })().catch((error: unknown) => {
+  })().catch((cause: unknown) => {
     aac = undefined
-    throw error
+    throw cause
   }))
 
 /** Transcode: video and audio re-encoded at explicit bitrates. Remux: packets copied as they are. */
@@ -196,14 +196,19 @@ const remux = async (file: Blob, onProgress: (fraction: number) => void, signal:
   }
 }
 
+/** An audio part is muxed as recorded; only a video part carries a rotation. */
+const UPRIGHT: Rotation = 0
+
+type PartOptions = Pick<ConversionOptions, "trim" | "video" | "audio">
+
+type Progress = (fraction: number) => void
+
+const noUsableOutput = () => new Error("The browser's encoder produced no usable output.")
+
 /** Runs one conversion into a scratch MP4 and returns the packets it wrote. */
-const encodePart = async (
-  input: Input,
-  kind: "video" | "audio",
-  options: Pick<ConversionOptions, "trim" | "video" | "audio">,
-  onProgress: (fraction: number) => void,
-  signal: AbortSignal,
-) => {
+async function encodePart(input: Input, kind: "video", options: PartOptions, onProgress: Progress, signal: AbortSignal): Promise<Part<VideoDecoderConfig>>
+async function encodePart(input: Input, kind: "audio", options: PartOptions, onProgress: Progress, signal: AbortSignal): Promise<Part<AudioDecoderConfig>>
+async function encodePart(input: Input, kind: "video" | "audio", options: PartOptions, onProgress: Progress, signal: AbortSignal): Promise<Part<VideoDecoderConfig> | Part<AudioDecoderConfig>> {
   const { Conversion, Output, Mp4OutputFormat, BufferTarget, EncodedPacketSink } = await mediabunny()
   const target = new BufferTarget()
   const conversion = await Conversion.init({ ...options, input, output: new Output({ format: new Mp4OutputFormat(), target }), tracks: "primary", copy: false, tags: {}, showWarnings: false })
@@ -215,14 +220,25 @@ const encodePart = async (
 
   try {
     const track = kind === "video" ? await scratch.getPrimaryVideoTrack() : await scratch.getPrimaryAudioTrack()
-    const config = await track?.getDecoderConfig()
 
-    if (!track || !config) throw new Error("The browser's encoder produced no usable output.")
+    if (!track) throw noUsableOutput()
     const packets: EncodedPacket[] = []
 
     for await (const packet of new EncodedPacketSink(track).packets()) packets.push(packet)
 
-    return { config, packets, rotation: track.isVideoTrack() ? await track.getRotation() : (0 as Rotation), flip: track.isVideoTrack() ? await track.getFlip() : false }
+    if (track.isVideoTrack()) {
+      const config = await track.getDecoderConfig()
+
+      if (!config) throw noUsableOutput()
+
+      return { config, packets, rotation: await track.getRotation(), flip: await track.getFlip() }
+    }
+
+    const config = await track.getDecoderConfig()
+
+    if (!config) throw noUsableOutput()
+
+    return { config, packets, rotation: UPRIGHT, flip: false }
   } finally {
     scratch.dispose()
   }
@@ -307,7 +323,7 @@ const transcode = async (file: Blob, plan: Transcode, checkpoint: VideoCheckpoin
     }
 
     const bounds = (checkpoint.bounds ??= await segmentBounds(track, start, end, plan.frameRate))
-    const videoOptions = { ...plan.size, fit: "fill", crop: plan.edits.crop, ...(plan.frameRate ? { frameRate: plan.frameRate } : {}), codec: "avc", quality: new Quality({ bitrate: plan.videoBps }) } as const
+    const videoOptions = { ...plan.size, fit: "fill", crop: plan.edits.crop, frameRate: plan.frameRate, codec: "avc", quality: new Quality({ bitrate: plan.videoBps }) } as const
 
     let restarted = false
 
@@ -326,7 +342,7 @@ const transcode = async (file: Blob, plan: Transcode, checkpoint: VideoCheckpoin
       const first = checkpoint.segments[0]
 
       // One MP4 holds one avcC. A resumed encoder that picks different settings cannot join the earlier parts, so start over once.
-      if (first && !sameConfig(first.config as VideoDecoderConfig, part.config as VideoDecoderConfig)) {
+      if (first && !sameConfig(first.config, part.config)) {
         if (restarted) throw new Error("This browser's video encoder changed settings between parts. Try again.")
         restarted = true
         checkpoint.segments = []
@@ -336,19 +352,19 @@ const transcode = async (file: Blob, plan: Transcode, checkpoint: VideoCheckpoin
         continue
       }
 
-      checkpoint.segments.push(part as Part<VideoDecoderConfig>)
+      checkpoint.segments.push(part)
       checkpoint.finished += 1
       checkpoint.saved = (videoShare * (to - start)) / (end - start)
     }
 
     if (audio && !checkpoint.audio) {
-      checkpoint.audio = (await encodePart(
+      checkpoint.audio = await encodePart(
         input,
         "audio",
         { trim: { start, end: trim?.end }, video: { discard: true }, audio: { codec: "aac", quality: new Quality({ bitrate: AUDIO_BPS }) } },
         (fraction) => report(videoShare + (1 - videoShare) * fraction),
         signal,
-      )) as Part<AudioDecoderConfig>
+      )
       checkpoint.finished += 1
       checkpoint.saved = 1
     }
@@ -358,7 +374,7 @@ const transcode = async (file: Blob, plan: Transcode, checkpoint: VideoCheckpoin
     output.setMetadataTags({})
     const videoSource = new EncodedVideoPacketSource("avc")
     const { rotation, flip, config } = checkpoint.segments[0]!
-    output.addVideoTrack(videoSource, { rotation, flip, ...(plan.frameRate ? { frameRate: plan.frameRate } : {}) })
+    output.addVideoTrack(videoSource, { rotation, flip, frameRate: plan.frameRate })
     const audioSource = checkpoint.audio ? new EncodedAudioPacketSource("aac") : undefined
 
     if (audioSource) output.addAudioTrack(audioSource)
