@@ -91,11 +91,13 @@ export const listPosts = (workspaceId: string, limit = 50, offset = 0) =>
 
 /**
  * Checks the post's media and its canvas against the workspace's assets in
- * one query. Media gets its alt text resolved (what is published needs it);
- * canvas items only need to exist, and may repeat media: the canvas is the
+ * one query. Media gets its alt text resolved when `publishing` (what is
+ * published needs it, and a missing one is described by the model); a draft
+ * keeps the alt text as sent, or the asset's own caption, and calls no model.
+ * Canvas items only need to exist, and may repeat media: the canvas is the
  * draft's scratch space, the post is the selection.
  */
-const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas: ReadonlyArray<CanvasItem> = []) =>
+const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas: ReadonlyArray<CanvasItem>, publishing: boolean) =>
   Effect.gen(function* () {
     const assets = yield* findAssets(workspaceId, [...new Set([...media, ...canvas].map((m) => m.assetId))])
     const problems: Record<string, Array<string>> = {}
@@ -116,9 +118,10 @@ const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas:
         continue
       }
 
-      const alt = m.alt?.trim() || asset.description?.trim() || (yield* describeAsset(asset).pipe(Effect.orElseSucceed(() => "")))
+      const known = m.alt?.trim() || asset.description?.trim()
+      const alt = known || (publishing ? yield* describeAsset(asset).pipe(Effect.orElseSucceed(() => "")) : "")
 
-      if (!alt) problem("media", "Every image and video needs alt text.")
+      if (!alt && publishing) problem("media", "Every image and video needs alt text.")
       else resolved.push({ assetId: m.assetId, alt })
     }
 
@@ -226,7 +229,7 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
       return yield* getPost(workspaceId, id)
     }
 
-    const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas)
+    const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas ?? [], content.schedule !== undefined)
     yield* checkChannels(workspaceId, content)
     const now = Date.now()
     const token = ulid()
@@ -346,7 +349,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     if (inFlight) return yield* new Invalid({ message: `${inFlight.handle} is already publishing this post.` })
     const targets = yield* loadTargets(workspaceId, unique)
     const due = Math.max(dueAt ?? now, now)
-    const media = yield* checkMedia(workspaceId, post.media)
+    const media = yield* checkMedia(workspaceId, post.media, [], true)
     const { ids, statements } = yield* planPublications({ workspaceId, postId, revision: post.revision, content: post, media, targets, dueAt: due })
     yield* armBefore(workspaceId, due)
     yield* batch([
@@ -381,9 +384,10 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     const inFlight = busy(post.publications)
 
     if (inFlight) return yield* new Invalid({ message: `Wait for ${inFlight.handle} to finish publishing, or resolve it, before editing.` })
-    const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas)
-    yield* checkChannels(workspaceId, content)
     const scheduled = post.publications.filter((p) => p.state === "scheduled")
+    // Scheduled copies are replanned from this save's media, so they need alt text like a schedule does.
+    const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas ?? [], content.schedule !== undefined || scheduled.length > 0)
+    yield* checkChannels(workspaceId, content)
     const revision = post.revision + 1
     const now = Date.now()
     const token = ulid()

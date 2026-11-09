@@ -511,7 +511,7 @@ export class MediaGroup extends HttpApiGroup.make("media")
   )
   .add(
     HttpApiEndpoint.post("describe", "/media/:id/describe", { params: Id, success: Schema.Struct({ alt: Schema.String }), error: [Invalid, NotFound] })
-      .annotateMerge(doc("Suggest alt text", "From the image's own caption, else from Workers AI. Scheduling fills missing alt text the same way.")),
+      .annotateMerge(doc("Suggest alt text", "From the image's own caption, else from Workers AI. Scheduling fills missing alt text the same way; a draft save does not call the model.")),
   )
   .middleware(Authenticated) {}
 
@@ -522,6 +522,11 @@ const WHEN = "`dueAt` (UTC milliseconds) or `at` (ISO 8601 with an offset or Z),
 const CANVAS = `\`canvas\` lists media kept with the draft but not posted, with where each sits on the compose canvas (up to ${MAX_CANVAS_ITEMS}); omitted means none.`
 
 /** What `channelIds` holds, for the endpoints that save a post. */
+/** When alt text is required, for the endpoints that save or schedule a post. */
+const ALT = "A draft save keeps each media item's `alt` as sent (an image's own caption fills a blank one) and calls no model, so it never fails for missing alt text. "
+  + "A save that schedules, and a save of a post that has scheduled copies, needs alt text on every image and video: a blank one is taken from the asset's stored description, "
+  + "else written by Workers AI for an image, and the call answers 422 when none can be had (describe a video first with POST /v1/media/:id/describe and a frame)."
+
 const CHANNELS = "`channelIds` lists the channels the draft is addressed to, in the order chosen, so another device opens it with the same accounts; they must be this workspace's channels (otherwise 422, with the ids under `problems`), and one that needs reconnecting may be kept but not scheduled. Omitted means none; a schedule names its own channels."
 
 export class Posts extends HttpApiGroup.make("posts")
@@ -534,7 +539,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.post("create", "/posts", { payload: CreatePostInput, success: Post, error: [Invalid, Conflict] }).annotateMerge(doc(
       "Create a post",
-      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). J-Post uses the photo caption or generates missing image alt text. ${CANVAS} ${CHANNELS} Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.`,
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} ${CHANNELS} Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.`,
     )),
   )
   .add(
@@ -556,13 +561,13 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict] }).annotateMerge(doc(
       "Edit a post",
-      `Replaces its body, media, canvas, variants and channelIds. ${CANVAS} ${CHANNELS} With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409.`,
+      `Replaces its body, media, canvas, variants and channelIds. ${ALT} ${CANVAS} ${CHANNELS} With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409.`,
     )),
   )
   .add(
     HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: ScheduleInput, success: Post, error: [NotFound, Invalid] }).annotateMerge(doc(
       "Schedule a post",
-      `Schedules the post to \`channelIds\` at ${WHEN} Missing image alt text is filled from its caption or Workers AI before publishing.`,
+      `Schedules the post to \`channelIds\` at ${WHEN} Missing alt text is filled from the asset's stored description or Workers AI first, and refused (422) when none can be had.`,
     )),
   )
   .add(
