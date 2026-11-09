@@ -1,0 +1,183 @@
+import type { PostInput } from "@j-post/domain/api"
+import { createSignal } from "solid-js"
+import { api, ApiError, POST_LIST } from "../api.ts"
+
+/** Typing, or a key-driven canvas move, pauses this long before the draft autosaves. */
+const IDLE_MS = 800
+
+export type Autosave = "idle" | "saving" | "saved" | "failed" | "conflict"
+
+export const AUTOSAVE_LABELS: Record<Autosave, string> = { idle: "", saving: "Saving…", saved: "Saved", failed: "Not saved", conflict: "Not saved" }
+
+const EDITED_ELSEWHERE = "This post was edited elsewhere. Reload it to keep editing."
+
+/** What a save carries: everything a post holds except its schedule. */
+export type Content = Omit<typeof PostInput.Type, "schedule">
+
+export interface Session {
+  /** The revision last saved from here, or the one the post was opened at; null until a new draft's first save. The next save edits it. */
+  readonly revision: () => number | null
+  readonly state: () => Autosave
+  /** Why the last autosave failed, in words; null until one does. */
+  readonly problem: () => string | null
+  /** The draft changed: save once the user pauses, so a held key is one save, not sixty. */
+  readonly soon: () => void
+  /** Save now, as the canvas does for each edit (a dropped file needs a post row to belong to). */
+  readonly now: () => void
+  /** Sends what is owed and answers once the session is idle; false when the last save failed or the post was edited elsewhere. */
+  readonly settle: () => Promise<boolean>
+  /** Waits for the autosave in flight, which carries the revision an explicit save edits; none starts until the returned function is called. */
+  readonly lock: () => Promise<() => void>
+  /** Records a revision an explicit save wrote. */
+  readonly adopt: (revision: number) => void
+  /** The composer is gone; an edit still owed is sent and the session ends once it is. */
+  readonly release: () => void
+}
+
+interface Options {
+  /** The revision the post was opened at; null for a new draft, which the first save creates. */
+  readonly revision: number | null
+  /** The draft as it stands, read when a save starts so the latest wins. */
+  readonly read: () => Content
+  /** A new draft was saved for the first time, while its composer is still here. */
+  readonly onCreated?: (id: string) => void
+}
+
+/**
+ * Sessions still alive by post id: those of a mounted composer, and those of a
+ * closed one that has saves left to send. A session outlives its composer on
+ * purpose, so an edit made just before leaving still lands.
+ */
+const sessions = new Map<string, Session>()
+
+/** The newest revision a save from this tab wrote, by post id: a cached copy of the post older than it is stale. */
+const written = new Map<string, number>()
+
+export const writtenRevision = (id: string) => written.get(id) ?? 0
+
+/** Resolves once every save a closed composer left for the post has landed. A reopened composer waits on it, or its next save is refused as edited elsewhere. */
+export const pendingSave = (id: string) => sessions.get(id)?.settle()
+
+/**
+ * The one owner of a post's autosave, whether or not a composer is mounted: it
+ * holds the revision, runs one request at a time, and lets the latest draft
+ * win (each save reads the draft when it starts). A 409 means the post
+ * changed elsewhere: say so and stop. A new draft is created by its first
+ * save, and nothing is created while the composer is empty (the composer
+ * decides when to ask).
+ */
+export const openSession = (id: string, options: Options): Session => {
+  const [revision, setRevision] = createSignal(options.revision)
+  const [state, setState] = createSignal<Autosave>("idle")
+  const [problem, setProblem] = createSignal<string | null>(null)
+  let created = options.onCreated
+  let attached = true
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let tail: Promise<void> = Promise.resolve()
+  let jobs = 0
+  /** An autosave is waiting its turn; it reads the draft when it starts, so asking again changes nothing. */
+  let queued = false
+
+  const owed = () => timer !== undefined || queued
+
+  const landed = (next: number) => {
+    written.set(id, next)
+    setRevision(next)
+    setState(owed() ? "saving" : "saved")
+  }
+
+  const finish = () => {
+    jobs -= 1
+
+    if (!attached && jobs === 0) sessions.delete(id)
+  }
+
+  const enqueue = <T>(job: () => Promise<T>) => {
+    jobs += 1
+    const result = tail.then(job)
+    tail = result.then(finish, finish)
+
+    return result
+  }
+
+  const idle = async () => {
+    let seen: Promise<void>
+
+    do {
+      seen = tail
+      await seen
+    } while (seen !== tail)
+  }
+
+  const clearTimer = () => {
+    clearTimeout(timer)
+    timer = undefined
+  }
+
+  const send = async () => {
+    queued = false
+
+    if (state() === "conflict") return
+
+    try {
+      const base = revision()
+      const content = options.read()
+      const post = base === null ? await api.createPost({ ...content, id }, POST_LIST) : await api.updatePost(id, { ...content, expectedRevision: base }, POST_LIST)
+      landed(post.revision)
+
+      if (base === null) created?.(post.id)
+    } catch (cause) {
+      const conflict = cause instanceof ApiError && cause.status === 409
+      setState(conflict ? "conflict" : "failed")
+      setProblem(conflict ? EDITED_ELSEWHERE : cause instanceof Error ? cause.message : String(cause))
+    }
+  }
+
+  const now = () => {
+    clearTimer()
+
+    if (state() === "conflict" || queued) return
+    queued = true
+    setState("saving")
+    void enqueue(send)
+  }
+
+  const session: Session = {
+    revision,
+    state,
+    problem,
+    soon: () => {
+      if (state() === "conflict") return
+      clearTimer()
+      setState("saving")
+      // Timer justified: the pause that ends a burst of typing; cleared when a save starts and when the composer leaves.
+      timer = setTimeout(now, IDLE_MS)
+    },
+    now,
+    settle: async () => {
+      if (timer !== undefined) now()
+      await idle()
+
+      return state() !== "failed" && state() !== "conflict"
+    },
+    lock: () => {
+      // The explicit save carries the newest draft, so nothing waiting to autosave is owed.
+      clearTimer()
+
+      return new Promise((unlock) => void enqueue(() => new Promise<void>((done) => unlock(done))))
+    },
+    adopt: landed,
+    release: () => {
+      attached = false
+      created = undefined
+
+      if (timer !== undefined) now()
+
+      if (jobs === 0) sessions.delete(id)
+    },
+  }
+
+  sessions.set(id, session)
+
+  return session
+}

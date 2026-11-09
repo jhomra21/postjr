@@ -13,10 +13,17 @@
  * - a post edited elsewhere is overwritten instead of stopping with "edited elsewhere", or typing after that keeps sending
  * - Save draft no longer answers with its toast
  * - leaving a draft with an edit still pending and coming straight back opens it at the old revision, so the next save is refused as edited elsewhere
+ * - leaving while a save is in flight and another edit waits: the follow-up save reads the revision from before the first landed and is refused (409), so the newest edit is lost without a word
+ * - the same for a new draft: its second save creates the post again under the same id
+ * - opening a draft from the rail while a save is in flight and another edit waits does nothing, because the wait ends at the first save
+ * - an autosave refetches the open post, the publications and the posts list, three or four requests per pause, where only the drafts list changed
+ * - a draft autosaved, left and reopened within moments shows the text from before the save
  */
+import type { Request } from "@playwright/test"
+import { Schema } from "effect"
 import { readFileSync } from "node:fs"
 import { Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, connectFake, expect, json, ownerState, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { addAccounts, connectFake, createPost, expect, json, ownerState, test, unique, type APIRequestContext, type Page } from "../support.ts"
 
 const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
 
@@ -31,6 +38,25 @@ const writes = (page: Page) => {
   })
 
   return seen
+}
+
+/** Holds the first write matching `url` and `method` until released; `started` answers with that request once it is held. */
+const holdFirst = async (page: Page, url: string, method: string) => {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  let started!: (request: Request) => void
+  const first = new Promise<Request>((resolve) => (started = resolve))
+  let taken = false
+
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method || taken) return route.fallback()
+    taken = true
+    started(route.request())
+    await gate
+    await route.fallback()
+  })
+
+  return { started: first, release }
 }
 
 test("typing, copies, media and accounts autosave; the first save gives the draft its id in place", async ({ page, request, browser, baseURL }) => {
@@ -148,4 +174,124 @@ test("leaving a draft with an edit pending and coming straight back keeps saving
   await expect(state(page)).toHaveText("Saved")
   await expect(page.getByText("edited elsewhere")).toHaveCount(0)
   await expect.poll(async () => (await saved(request, id)).body).toBe("Third words")
+})
+
+test("leaving while a save is in flight and another edit waits: the newer text still lands, and reopening shows it", async ({ page, request }) => {
+  const handle = unique("auto-race")
+  await connectFake(request, handle)
+  await page.goto("/compose")
+  await addAccounts(page, handle)
+  const text = page.getByLabel("Text", { exact: true })
+  await text.fill("First words")
+  await expect(state(page)).toHaveText("Saved")
+  const id = new URL(page.url()).pathname.split("/").pop()!
+
+  const hold = await holdFirst(page, `**/v1/posts/${id}`, "PATCH")
+  await text.fill("Second words")
+  await hold.started
+  // The second save is on its way and held; this edit waits behind it, and the composer goes before either lands.
+  await text.fill("Third words")
+  await page.getByRole("link", { name: "New post" }).click()
+  await expect(page).toHaveURL(/\/compose$/)
+  hold.release()
+  await page.unrouteAll({ behavior: "wait" })
+
+  await expect.poll(async () => (await saved(request, id)).body).toBe("Third words")
+  expect((await saved(request, id)).revision).toBe(3)
+  await page.goBack()
+  await expect(text).toHaveValue("Third words")
+  await text.fill("Fourth words")
+  await expect(state(page)).toHaveText("Saved")
+  await expect(page.getByText("edited elsewhere")).toHaveCount(0)
+  await expect.poll(async () => (await saved(request, id)).body).toBe("Fourth words")
+  await page.screenshot({ path: test.info().outputPath("autosave-race.png") })
+})
+
+test("a new draft leaves while its first save is in flight: the newer text lands on that post, not a second one", async ({ page, request }) => {
+  const handle = unique("auto-new")
+  await connectFake(request, handle)
+  await page.goto("/compose")
+  await addAccounts(page, handle)
+  const text = page.getByLabel("Text", { exact: true })
+
+  const hold = await holdFirst(page, "**/v1/posts", "POST")
+  await text.fill("First words")
+  const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))((await hold.started).postDataJSON())
+  await text.fill("Second words")
+  await page.getByRole("link", { name: "Calendar" }).click()
+  await expect(page).toHaveURL(/\/calendar/)
+  hold.release()
+  await page.unrouteAll({ behavior: "wait" })
+
+  await expect.poll(async () => (await saved(request, id)).body).toBe("Second words")
+  await page.goto(`/posts/${id}`)
+  await expect(text).toHaveValue("Second words")
+  await text.fill("Third words")
+  await expect(state(page)).toHaveText("Saved")
+  await expect(page.getByText("edited elsewhere")).toHaveCount(0)
+  await expect.poll(async () => (await saved(request, id)).body).toBe("Third words")
+})
+
+test("opening a draft from the rail while a save is in flight and another edit waits saves both first", async ({ page, request }) => {
+  const marker = unique("Rail race")
+  const mine = await createPost(request, `${marker} mine`)
+  const other = await createPost(request, `${marker} other`)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/posts/${mine.id}`)
+  const text = page.getByLabel("Text", { exact: true })
+  await expect(text).toHaveValue(`${marker} mine`)
+
+  const hold = await holdFirst(page, `**/v1/posts/${mine.id}`, "PATCH")
+  await text.fill(`${marker} mine, second`)
+  await hold.started
+  await text.fill(`${marker} mine, third`)
+  await page.getByTestId("drafts-rail").locator(`[data-post="${other.id}"]`).click()
+  hold.release()
+  await page.unrouteAll({ behavior: "wait" })
+
+  await expect(page).toHaveURL(new RegExp(`/posts/${other.id}$`))
+  await expect(text).toHaveValue(`${marker} other`)
+  expect((await saved(request, mine.id)).body).toBe(`${marker} mine, third`)
+})
+
+test("an autosave refetches the drafts list, and no other list or the open post", async ({ page, request }) => {
+  const draft = await createPost(request, unique("Quiet save"))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/posts/${draft.id}`)
+  const text = page.getByLabel("Text", { exact: true })
+  await expect(text).not.toHaveValue("")
+  await expect(page.getByTestId("drafts-rail").locator(`[data-post="${draft.id}"]`)).toBeVisible()
+  await page.waitForLoadState("networkidle")
+
+  const reads: Array<string> = []
+  page.on("request", (r) => {
+    if (r.method() === "GET" && new URL(r.url()).pathname.startsWith("/v1/")) reads.push(new URL(r.url()).pathname)
+  })
+
+  await text.fill("Quiet save, revised")
+  await expect(state(page)).toHaveText("Saved")
+  await expect.poll(() => reads.filter((p) => p === "/v1/posts")).toHaveLength(1)
+  await page.waitForTimeout(500)
+  expect(reads).toEqual(["/v1/posts"])
+})
+
+test("a draft autosaved, left and reopened at once shows what was saved, and keeps saving", async ({ page, request }) => {
+  const marker = unique("Reopen")
+  const mine = await createPost(request, `${marker} mine`)
+  const other = await createPost(request, `${marker} other`)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/posts/${mine.id}`)
+  const text = page.getByLabel("Text", { exact: true })
+  const rail = page.getByTestId("drafts-rail")
+  await text.fill(`${marker} mine, saved`)
+  await expect(state(page)).toHaveText("Saved")
+
+  await rail.locator(`[data-post="${other.id}"]`).click()
+  await expect(text).toHaveValue(`${marker} other`)
+  await rail.locator(`[data-post="${mine.id}"]`).click()
+  await expect(text).toHaveValue(`${marker} mine, saved`)
+  await text.fill(`${marker} mine, saved again`)
+  await expect(state(page)).toHaveText("Saved")
+  await expect(page.getByText("edited elsewhere")).toHaveCount(0)
+  await expect.poll(async () => (await saved(request, mine.id)).body).toBe(`${marker} mine, saved again`)
 })

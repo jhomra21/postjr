@@ -115,15 +115,21 @@ const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => 
 
 const CONTENT = ["publications", "post", "posts"]
 
+/**
+ * What an autosave revalidates: the drafts rail lists posts. The open composer
+ * holds its own copy of the post, and an autosave writes no publication.
+ */
+export const POST_LIST = ["posts"]
+
 export const api = {
   /** One copy as it stands now; read when a live event names it, so not cached. */
   publication: (id: string) => run((c) => c.publications.get({ params: { id } })),
   /** One post as it stands now; read by Duplicate, which must copy what is saved, not a cached earlier version. */
   post: (id: string) => run((c) => c.posts.get({ params: { id } })),
-  createPost: (input: typeof CreatePostInput.Type) =>
-    mutate(CONTENT, () => run((c) => c.posts.create({ payload: input }), !!input.schedule && fitsKeepalive(input))),
-  updatePost: (id: string, input: typeof UpdatePostInput.Type) =>
-    mutate(CONTENT, () => run((c) => c.posts.update({ params: { id }, payload: input }), !!input.schedule && fitsKeepalive(input))),
+  createPost: (input: typeof CreatePostInput.Type, revalidates = CONTENT) =>
+    mutate(revalidates, () => run((c) => c.posts.create({ payload: input }), !!input.schedule && fitsKeepalive(input))),
+  updatePost: (id: string, input: typeof UpdatePostInput.Type, revalidates = CONTENT) =>
+    mutate(revalidates, () => run((c) => c.posts.update({ params: { id }, payload: input }), !!input.schedule && fitsKeepalive(input))),
   // Queue enables Schedule only with a channel chosen; an empty list is refused here, in words, before any call.
   schedule: (id: string, channelIds: ReadonlyArray<string>, dueAt?: number) =>
     Arr.isReadonlyArrayNonEmpty(channelIds)

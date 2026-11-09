@@ -22,6 +22,7 @@ import { Preview } from "../components/previews/Preview.tsx"
 import { PublishButton } from "../components/PublishButton.tsx"
 import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx"
 import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel, tiktokSettings } from "../components/TikTokSettings.tsx"
+import { AUTOSAVE_LABELS, openSession, pendingSave, writtenRevision } from "../compose/autosave.ts"
 import { copyOf, type Draft, type DraftMedia, issuesOf, rulesOf, toDraft, toMedia } from "../compose/draft.ts"
 import { channelName, excerpt, formatDeparture, NETWORK_LABELS, toLocalInput } from "../format.ts"
 import { prepareImage } from "../media/image.ts"
@@ -35,24 +36,9 @@ import { revealFocusedField, useKeyboardInset, useNarrow } from "../viewport.ts"
 /** The long side of a freshly dropped canvas item, in world pixels. */
 const DROP_SIDE = 320
 
-/** Typing, or a key-driven canvas move, pauses this long before the draft autosaves. */
-const AUTOSAVE_IDLE_MS = 800
-
-type Autosave = "idle" | "saving" | "saved" | "failed" | "conflict"
-
-const AUTOSAVE_LABELS: Record<Autosave, string> = { idle: "", saving: "Saving…", saved: "Saved", failed: "Not saved", conflict: "Not saved" }
-
-/**
- * Autosaves still on their way, by post id, kept past the composer that sent
- * them (shared by every composer on purpose). A composer closed with an edit
- * pending sends it as it goes; reopening that post waits here so it reads the
- * revision that save writes, or its next save is refused as edited elsewhere.
- */
-const pendingSaves = new Map<string, Promise<void>>()
-
 /** What the page holds of a mounted composer. */
 export interface ComposerHandle {
-  /** Finishes a pending autosave before the page moves on; false when it failed, so the move waits. */
+  /** Finishes every save the draft owes before the page moves on; false when the last one failed, so the move waits. */
   readonly settle: () => Promise<boolean>
 }
 
@@ -203,9 +189,6 @@ const Composer = (props: {
   const [error, setError] = createSignal<string | null>(null)
   const [problems, setProblems] = createSignal<Record<string, ReadonlyArray<string>>>({})
   const [busy, setBusy] = createSignal(false)
-  /** The post row as last saved from here; null until a new draft's first save. The next save edits this revision. */
-  const [saved, setSaved] = createSignal(props.post ? { revision: props.post.revision } : null)
-  const [autosave, setAutosave] = createSignal<Autosave>("idle")
   const [publishing, setPublishing] = createSignal(false)
   const [picked, setPicked] = createSignal<Picked | null>(null)
   /** The copy tab showing: a channel id, or "all" for the shared text. */
@@ -377,6 +360,24 @@ const Composer = (props: {
     }),
   })
 
+  /**
+   * The draft saves on its own: text, copies, media and accounts once typing
+   * pauses, canvas edits as they happen (a dropped file needs a post row to
+   * belong to). The session owns the saving and outlives this composer, so an
+   * edit made just before leaving still lands.
+   */
+  const session = openSession(id, {
+    revision: props.post?.revision ?? null,
+    // A store write made just before a save starts is still queued; apply it so the payload carries it.
+    read: () => (flush(), input()),
+    onCreated: props.onCreated,
+  })
+
+  onCleanup(session.release)
+  createEffect(session.problem, (message) => {
+    if (message) setError(message)
+  })
+
   const save = async (schedule: boolean) => {
     if (busy()) return
     setBusy(true)
@@ -407,26 +408,22 @@ const Composer = (props: {
 
     const payload = { ...input(), ...(schedule && Arr.isReadonlyArrayNonEmpty(channelIds) && { schedule: { channelIds, dueAt } }) }
 
-    // This save carries the newest draft, so nothing waiting to autosave is owed.
-    clearTimeout(idle)
-    idle = undefined
+    // An autosave in flight carries the revision this save edits; none starts until this save is done.
+    const unlock = await session.lock()
 
     try {
-      // An autosave still in flight carries the revision this save edits.
-      await inFlight
-      again = false
-
       for (let attempt = 0; ; attempt += 1) {
         try {
-          const revision = saved()
+          const revision = session.revision()
 
-          const post = revision
-            ? await api.updatePost(id, { ...payload, expectedRevision: revision.revision })
+          const post = revision !== null
+            ? await api.updatePost(id, { ...payload, expectedRevision: revision })
             : await api.createPost({ ...payload, id })
 
+          // Recorded even when the composer is gone, or the next save reads the old revision.
+          session.adopt(post.revision)
+
           if (controller.signal.aborted) break
-          setSaved({ revision: post.revision })
-          setAutosave("saved")
 
           if (schedule) {
             toast({
@@ -441,8 +438,8 @@ const Composer = (props: {
 
           if (schedule) navigate("/agenda")
           // A first save takes its id in the URL without remounting, as an autosave does, so the chosen accounts stay.
-          else if (!revision && props.onCreated) props.onCreated(post.id)
-          else if (!revision) navigate(`/posts/${post.id}`)
+          else if (revision === null && props.onCreated) props.onCreated(post.id)
+          else if (revision === null) navigate(`/posts/${post.id}`)
           break
         } catch (e) {
           if (!schedule || !(e instanceof NetworkError) || attempt >= 3 || controller.signal.aborted) throw e
@@ -482,116 +479,22 @@ const Composer = (props: {
         setProblems(e.problems)
       } else setError(String(e))
     } finally {
+      unlock()
       setBusy(false)
-
-      // An edit made while this save ran still needs saving.
-      if (again) {
-        again = false
-
-        if (controller.signal.aborted) send()
-        else saveNow()
-      }
     }
   }
 
-  /**
-   * The draft saves on its own: text, copies, media and accounts once typing
-   * pauses, canvas edits as they happen (a dropped file needs a post row to
-   * belong to). One save at a time; the next carries the newest draft. A new
-   * composer creates its post on the first save, and nothing is created while
-   * the draft is empty. A 409 means the post changed elsewhere: say so and stop.
-   */
-  let idle: ReturnType<typeof setTimeout> | undefined
-  let inFlight: Promise<void> | null = null
-  let again = false
-
-  /** Sends the draft as it stands. The composer may already be gone: then the answer only settles the request. */
-  const send = () => {
-    const payload = input()
-    const revision = saved()
-
-    const request: Promise<void> = (revision ? api.updatePost(id, { ...payload, expectedRevision: revision.revision }) : api.createPost({ ...payload, id }))
-      .then((post) => {
-        if (controller.signal.aborted) return
-        setSaved({ revision: post.revision })
-        setAutosave("saved")
-
-        if (!revision) props.onCreated?.(post.id)
-      })
-      .catch((cause: unknown) => {
-        if (controller.signal.aborted) return
-        setAutosave(cause instanceof ApiError && cause.status === 409 ? "conflict" : "failed")
-        setError(cause instanceof ApiError && cause.status === 409 ? "This post was edited elsewhere. Reload it to keep editing." : cause instanceof Error ? cause.message : String(cause))
-      })
-      .finally(() => {
-        inFlight = null
-
-        if (pendingSaves.get(id) === request) pendingSaves.delete(id)
-
-        if (again) {
-          again = false
-
-          if (controller.signal.aborted) send()
-          else saveNow()
-        }
-      })
-
-    inFlight = request
-    pendingSaves.set(id, request)
-  }
-
-  const saveNow = () => {
-    clearTimeout(idle)
-    idle = undefined
-
-    if (controller.signal.aborted || autosave() === "conflict") return
-
-    if (inFlight || busy()) {
-      again = true
-
-      return
-    }
-
-    setAutosave("saving")
-    // A store write made just before this call is still queued; apply it so the payload carries it.
-    flush()
-    send()
-  }
-
-  /** Saves once the user pauses: a held key is one save, not sixty. The indicator says Saving… from the first keystroke. */
-  const saveSoon = () => {
-    if (autosave() === "conflict") return
-    clearTimeout(idle)
-    setAutosave("saving")
-    idle = setTimeout(saveNow, AUTOSAVE_IDLE_MS)
-  }
-
-  // An edit still waiting goes out as the composer leaves; a save in flight carries it through `again`.
-  onCleanup(() => {
-    if (idle === undefined) return
-    clearTimeout(idle)
-
-    if (inFlight || busy()) again = true
-    else send()
-  })
   /** Whether the draft has anything worth a post row: an empty composer never creates one. */
   const hasContent = () => draft.body.trim() !== "" || draft.media.length > 0 || draft.canvas.length > 0
   // The canvas saves through its own handlers, as each edit lands; everything else in the payload autosaves after a pause.
   createEffect(
     () => JSON.stringify(input(), (key, value) => (key === "canvas" ? undefined : value)),
     () => {
-      if (saved() || hasContent()) saveSoon()
+      if (session.revision() !== null || hasContent()) session.soon()
     },
     { defer: true },
   )
-  props.ref?.({
-    settle: async () => {
-      if (idle !== undefined) saveNow()
-      await inFlight
-
-      return autosave() === "saved" || autosave() === "idle"
-    },
-  })
+  props.ref?.({ settle: session.settle })
 
   /** A new canvas item for `media`, centred on `at` and stepped down by `i` places when several land together. */
   const placeItem = (media: Media, at: { x: number; y: number }, i = 0) => {
@@ -602,7 +505,7 @@ const Composer = (props: {
     setDraft((d) => {
       d.canvas.push({ assetId: media.id, x: Math.round(at.x - w / 2 + i * 24), y: Math.round(at.y - h / 2 + i * 24), w, h, z: d.canvas.length })
     })
-    saveNow()
+    session.now()
   }
 
   /** A thumbnail dropped on the stage: the asset becomes a canvas item, unless it is one already. */
@@ -649,7 +552,7 @@ const Composer = (props: {
 
   const removeItem = (index: number) => {
     setDraft((d) => void d.canvas.splice(index, 1))
-    saveNow()
+    session.now()
   }
 
   /** The strip's new files land to the right of everything already on the canvas. */
@@ -716,7 +619,7 @@ const Composer = (props: {
                   inPost={inPost(item.assetId)}
                   zoom={() => camera().z}
                   onMove={(x, y) => moveItem(index(), x, y)}
-                  onMoved={(now) => (now ? saveNow() : saveSoon())}
+                  onMoved={(now) => (now ? session.now() : session.soon())}
                   onDragAt={(e) => setDropping(e && dropTargetAt(e) === "post" ? "post" : null)}
                   onDrop={(e) => {
                     if (dropTargetAt(e) !== "post") return false
@@ -945,8 +848,8 @@ const Composer = (props: {
               </For>
             </div>
             <div class="ml-auto flex items-center gap-2 sm:ml-0">
-              <Show when={autosave() !== "idle"}>
-                <span class="text-xs text-muted-foreground" data-testid="save-state" data-state={autosave()}>{AUTOSAVE_LABELS[autosave()]}</span>
+              <Show when={session.state() !== "idle"}>
+                <span class="text-xs text-muted-foreground" data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
               </Show>
               <Button variant="ghost" type="button" disabled={busy()} onClick={() => void save(false)}>
                 Save draft
@@ -969,7 +872,7 @@ const Composer = (props: {
         <p class="px-1 text-xs text-muted-foreground">Ctrl or Cmd + Enter {draft.when === "now" ? "publishes" : "schedules"} · drafts save as you write</p>
 
         {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
-        <Show when={saved()}>
+        <Show when={session.revision() !== null}>
           <div class="space-y-3 border-t border-rule pt-4">
             {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
             <For each={props.post?.publications.filter(isMarkable) ?? []} keyed={byId}>{(p) => <MarkDeleted publication={p()} />}</For>
@@ -1011,9 +914,11 @@ const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void }) 
     >
       {(postId) => {
         const loaded = createMemo(async () => {
+          const cached = untrack(post)!
           // A save its last composer sent as it closed may still be landing: open at the revision it writes.
-          const pending = pendingSaves.get(postId)
-          const initial = pending ? (await pending, await api.post(postId)) : untrack(post)!
+          await pendingSave(postId)
+          // The cached copy predates any save made here; a save of this tab's reads the newer one, or the next save is refused as edited elsewhere.
+          const initial = cached.revision < writtenRevision(postId) ? await api.post(postId) : cached
 
           const [media, assets] = await Promise.all([
             Promise.all(initial.media.map(async (ref) => toDraft(await getMedia(ref.assetId), ref.alt ?? ""))),
