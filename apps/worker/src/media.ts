@@ -72,6 +72,29 @@ const insert = (row: AssetRow, sha256: string | null) =>
     row.id, row.workspace_id, row.kind, row.r2_key, row.mime, row.bytes, row.width, row.height, row.duration_ms, sha256, row.description, Date.now(),
   )
 
+const OVER_LIMIT = new Error("The upload is over the size limit.")
+
+/**
+ * An image upload's body, counted as it streams in: a request with no
+ * Content-Length, or one that understates it, is stopped at the limit instead
+ * of being buffered whole first.
+ */
+export const readImageBody = (request: Request) =>
+  Effect.promise(async () => {
+    let received = 0
+
+    const limit = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        received += chunk.length
+
+        if (received > MAX_IMAGE_BYTES) controller.error(OVER_LIMIT)
+        else controller.enqueue(chunk)
+      },
+    })
+
+    return new Uint8Array(await new Response(request.body?.pipeThrough(limit)).arrayBuffer())
+  }).pipe(Effect.catchDefect((defect) => (defect === OVER_LIMIT ? problem("TooLarge", "Images must be 20 MB or smaller.") : Effect.die(defect))))
+
 /** Stores an uploaded image once per workspace (deduplicated by SHA-256). Only reads its header; never resizes. */
 export const storeImage = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>) =>
   Effect.gen(function* () {
