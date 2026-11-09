@@ -19,7 +19,6 @@ export interface Rect {
 export const ZOOM = { min: 0.25, max: 4 } as const
 
 export const toWorld = (c: Camera, sx: number, sy: number) => ({ x: (sx - c.x) / c.z, y: (sy - c.y) / c.z })
-export const toScreen = (c: Camera, wx: number, wy: number) => ({ x: wx * c.z + c.x, y: wy * c.z + c.y })
 export const pan = (c: Camera, dx: number, dy: number): Camera => ({ ...c, x: c.x + dx, y: c.y + dy })
 
 /**

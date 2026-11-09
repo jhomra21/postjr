@@ -1,0 +1,98 @@
+import type { Channel } from "@j-post/domain/api"
+import { For, Show } from "solid-js"
+import type { Draft } from "../../compose/draft.ts"
+import { channelName } from "../../format.ts"
+import { Button } from "../../ui/button.tsx"
+import { AccountMark } from "../Marks.tsx"
+import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel } from "../TikTokSettings.tsx"
+
+export const bodyClass = "block w-full min-h-[150px] resize-none bg-transparent px-4 pt-4 pb-3 text-base outline-none [field-sizing:content] placeholder:text-faint"
+
+const tabClass = (on: boolean) =>
+  `inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
+
+/** One tab per chosen account, after All accounts; a dot marks an own copy and TikTok choices still missing. */
+export const CopyTabs = (props: {
+  channels: ReadonlyArray<Channel>
+  /** The tab's account; undefined while All accounts shows. */
+  copyId: () => string | undefined
+  onTab: (id: string) => void
+  overrides: Draft["overrides"]
+  tiktok: Draft["tiktok"]
+}) => (
+  // Tabs pad 10px inside, so 6px here puts their labels on the text's 16px inset.
+  <div role="tablist" aria-label="Copy" class="flex flex-wrap gap-1.5 px-1.5 pt-3">
+    <button class={tabClass(props.copyId() === undefined)} type="button" role="tab" aria-selected={props.copyId() === undefined ? "true" : "false"} onClick={() => props.onTab("all")}>
+      All accounts
+    </button>
+    <For each={props.channels}>
+      {(c) => (
+        <button class={tabClass(props.copyId() === c.id)} type="button" role="tab" aria-selected={props.copyId() === c.id ? "true" : "false"} onClick={() => props.onTab(c.id)}>
+          <AccountMark network={c.network} size={16} />
+          {c.handle}
+          <Show when={props.overrides[c.id] !== undefined}>
+            <i class="size-1.5 rounded-full bg-ochre" aria-hidden="true" />
+            <span class="sr-only">own copy</span>
+          </Show>
+          <Show when={c.network === "tiktok" && tiktokIssues(props.tiktok[c.id]).length > 0}>
+            <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
+            <span class="sr-only">needs choices</span>
+          </Show>
+        </button>
+      )}
+    </For>
+  </div>
+)
+
+/** One account's tab: its own text once customized (the shared text until then), and the settings that belong to its network. */
+export const ChannelCopy = (props: {
+  channel: Channel
+  draft: Draft
+  onOverride: (text: string | null) => void
+  onTikTok: (patch: Partial<TikTokDraft>) => void
+  onKeyDown: (e: KeyboardEvent) => void
+}) => {
+  const override = () => props.draft.overrides[props.channel.id]
+
+  return (
+    <div data-testid={`variant-${props.channel.id}`}>
+      <Show
+        when={override() !== undefined}
+        fallback={
+          <div class="min-h-[150px] px-4 pt-4 pb-3">
+            <p class="whitespace-pre-wrap text-base">{props.draft.body || <span class="text-faint">Nothing yet</span>}</p>
+            <div class="mt-3 flex items-center gap-3">
+              <Button variant="secondary" type="button" onClick={() => props.onOverride(props.draft.body)}>
+                Customize
+              </Button>
+              <span class="text-sm text-muted-foreground">Posts the text from All accounts.</span>
+            </div>
+          </div>
+        }
+      >
+        <textarea
+          class={bodyClass}
+          aria-label={`Text for ${channelName(props.channel)}`}
+          value={override()}
+          onInput={(e) => props.onOverride(e.currentTarget.value)}
+          onKeyDown={props.onKeyDown}
+        />
+        <div class="px-4 pb-2">
+          <button class="text-sm text-muted-foreground underline" type="button" onClick={() => props.onOverride(null)}>
+            Use shared text
+          </button>
+        </div>
+      </Show>
+      <Show when={props.channel.network === "tiktok"}>
+        <div class="px-4 pb-3">
+          <TikTokPanel
+            channel={props.channel}
+            draft={props.draft.tiktok[props.channel.id] ?? tiktokDraft()}
+            videoMs={props.draft.media.find((m) => m.kind === "video")?.durationMs ?? null}
+            onChange={props.onTikTok}
+          />
+        </div>
+      </Show>
+    </div>
+  )
+}
