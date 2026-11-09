@@ -37,7 +37,7 @@ export const stopProcessTree = async (pid: number) => {
   if (process.platform === "win32") return killProcessTree(pid)
   const pids = [...descendants(pid), pid]
   signalAll(pids, "SIGTERM")
-  // One-shot grace period before SIGKILL, as the old shell launcher did.
+  // One-shot grace period before SIGKILL.
   await new Promise((resolve) => setTimeout(resolve, 1000))
   signalAll(pids, "SIGKILL")
 }

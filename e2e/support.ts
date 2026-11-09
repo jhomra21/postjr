@@ -14,16 +14,26 @@ export type { APIRequestContext, APIResponse, Browser, Locator, Page } from "@pl
 /** The `playwright` fixture: the library itself, for opening request contexts outside the owner's session. */
 export type Playwright = PlaywrightWorkerArgs["playwright"]
 
-const parallelIndex = () => playwrightTest.info().parallelIndex
+export const parallelIndex = () => playwrightTest.info().parallelIndex
 
-/** Moves every port the suite listens on, so two checkouts can run it at once: `E2E_PORT_SHIFT=200 bun run e2e`. */
-const PORT_SHIFT = Number(process.env.E2E_PORT_SHIFT ?? 0)
+/**
+ * Moves every port the suite listens on, so two checkouts can run it at once: `E2E_PORT_SHIFT=200 bun run e2e`.
+ *
+ * Port layout, for worker `index` (at most 9 workers, so index 0–8):
+ * - main stack: Worker `8800 + SHIFT + index`, fake network `4320 + SHIFT + index`.
+ * - auxiliary instances (e2e/instance.ts): `8900 + SHIFT + index * 10 + slot`, slot 0–9.
+ * One run occupies Worker ports [8800 + SHIFT, 8990 + SHIFT). Two runs need shifts at least 200 apart.
+ */
+export const PORT_SHIFT = Number(process.env.E2E_PORT_SHIFT ?? 0)
+
+/** Names a worker's files, so two runs from one checkout (different shifts) keep separate state. */
+export const workerTag = (index: number) => (PORT_SHIFT ? `s${PORT_SHIFT}-${index}` : `${index}`)
 
 const workerPaths = (index: number) => ({
   fake: `http://127.0.0.1:${4320 + PORT_SHIFT + index}`,
-  receipts: `${import.meta.dirname}/results/receipts-${index}.jsonl`,
-  owner: `results/owner-${index}.json`,
-  state: `.state-${index}`,
+  receipts: `${import.meta.dirname}/results/receipts-${workerTag(index)}.jsonl`,
+  owner: `results/owner-${workerTag(index)}.json`,
+  state: `.state-${workerTag(index)}`,
   port: 8800 + PORT_SHIFT + index,
   providerPort: 4320 + PORT_SHIFT + index,
 })

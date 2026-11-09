@@ -8,18 +8,20 @@ import { availableParallelism, totalmem } from "node:os"
 const memory = Math.min(totalmem(), process.constrainedMemory?.() || Infinity)
 const defaultWorkers = Math.max(1, Math.min(8, availableParallelism(), Math.floor(memory / 3 / 1024 ** 3)))
 
+// Playwright empties its output folder at the start of a run, so a run with a port shift keeps its own.
+const suffix = process.env.E2E_PORT_SHIFT ? `-s${process.env.E2E_PORT_SHIFT}` : ""
+
 export default defineConfig({
   testDir: "specs",
   testMatch: /(?:\.spec\.ts|setup\.ts)$/,
-  outputDir: "results/artifacts",
+  outputDir: `results/artifacts${suffix}`,
   workers: Number(process.env.E2E_WORKERS ?? defaultWorkers),
   fullyParallel: true,
   retries: 0,
   timeout: 90_000,
   expect: { timeout: 15_000 },
-  reporter: [["list"], ["html", { open: "never", outputFolder: "report" }], ["json", { outputFile: "results/run.json" }]],
+  reporter: [["list"], ["html", { open: "never", outputFolder: `report${suffix}` }], ["json", { outputFile: `results/run${suffix}.json` }]],
   use: {
-    baseURL: "http://localhost:8800",
     trace: "on",
     screenshot: "on",
     launchOptions: process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {},

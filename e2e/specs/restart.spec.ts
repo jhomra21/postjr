@@ -1,46 +1,24 @@
 import { FAKE, type APIRequestContext, expect, test } from "../support.ts"
-import { type ChildProcess, spawn } from "node:child_process"
-import { rmSync } from "node:fs"
-import { connectFake, createPost, fake, fakePosts, OWNER, passwordAccount, publication, schedule, SIGNED_OUT, stackReady, startsLogged, tick, unique, untilState } from "../support.ts"
-import { killProcessTree } from "../process-tree.ts"
-
-const PORT = 8791
-const BASE = `http://localhost:${PORT}`
-
-/** A second instance this test can kill and restart, keeping its D1 state. */
-const start = async (keep: boolean) => {
-  const before = keep ? startsLogged(".state-restart") : 0
-
-  if (!keep) rmSync(`${import.meta.dirname}/../.state-restart`, { recursive: true, force: true })
-
-  const child = spawn("bun", ["start-worker.ts", ".state-restart", String(PORT), ...(keep ? ["keep"] : [])], {
-    cwd: `${import.meta.dirname}/..`,
-    // Its own stage, so its local queue is not shared with the main e2e instance.
-    // A long provider timeout, so the kill always lands while the request is open.
-    // A short channel lease, so the one the killed instance leaves behind expires in seconds, not minutes.
-    env: { ...process.env, STAGE: "e2e-restart", FAKE_PROVIDER_URL: FAKE(), FAKE_PROVIDER_TIMEOUT_MS: "60000", FAKE_CHANNEL_LEASE_MS: "15000" },
-    detached: true,
-    windowsHide: true,
-    stdio: "ignore",
-  })
-
-  await stackReady(".state-restart", before + 1)
-
-  return child
-}
-
-/** Simulates a crash: SIGKILL for the instance and everything it started. */
-const kill = (child: ChildProcess) => {
-  if (child.pid) killProcessTree(child.pid)
-}
+import { connectFake, createPost, fake, fakePosts, OWNER, parallelIndex, passwordAccount, publication, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
+import { instance } from "../instance.ts"
 
 test("an attempt cut off by a restart is reconciled, then published once", async ({ playwright, request }) => {
   test.setTimeout(120_000)
-  let worker = await start(false)
-  const api: APIRequestContext = await playwright.request.newContext({ baseURL: BASE, storageState: SIGNED_OUT })
+  const inst = instance("restart", 0)
+
+  // Its own stage, so its local queue is not shared with the main e2e instance.
+  // A long provider timeout, so the kill always lands while the request is open.
+  // A short channel lease, so the one the killed instance leaves behind expires in seconds, not minutes.
+  const options = {
+    stage: `e2e-restart-${parallelIndex()}`,
+    env: { FAKE_PROVIDER_URL: FAKE(), FAKE_PROVIDER_TIMEOUT_MS: "60000", FAKE_CHANNEL_LEASE_MS: "15000" },
+  }
+
+  let worker = await inst.start(options)
+  const api: APIRequestContext = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })
 
   try {
-    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, BASE), headers: { origin: BASE } })).ok()).toBe(true)
+    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
     const handle = unique("restart")
     const channel = await connectFake(api, handle)
     const post = await createPost(api, "Survives a restart")
@@ -52,9 +30,9 @@ test("an attempt cut off by a restart is reconciled, then published once", async
     await fake(request, "timeout-before")
     await tick(api, due)
     await expect.poll(async () => (await publication(api, id)).state).toBe("publishing")
-    kill(worker)
+    await inst.stop(worker)
 
-    worker = await start(true)
+    worker = await inst.start({ ...options, keep: true })
     expect((await publication(api, id)).state).toBe("publishing")
     // After the publication's lease the sweep marks it unconfirmed and queues a
     // reconcile. The killed instance also left its channel lease behind, which
@@ -71,6 +49,6 @@ test("an attempt cut off by a restart is reconciled, then published once", async
   } finally {
     await fake(request, "ok")
     await api.dispose()
-    kill(worker)
+    await inst.stop(worker)
   }
 })

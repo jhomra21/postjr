@@ -9,45 +9,12 @@
  * - a re-seal writes something the current key cannot open, so the channel breaks after the daily run
  */
 import { FAKE, type APIRequestContext, expect, test } from "../support.ts"
-import { type ChildProcess, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { Channel } from "../../packages/domain/src/api.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
-import { killProcessTree } from "../process-tree.ts"
-import { connectFake, createPost, fakePosts, json, OWNER, passwordAccount, schedule, SIGNED_OUT, stackReady, startsLogged, tick, unique, untilState } from "../support.ts"
-
-const PORT = 8792
-const BASE = `http://localhost:${PORT}`
-const STATE = ".state-rotation"
-const dir = `${import.meta.dirname}/../${STATE}`
-
-/** Starts the instance with these keys, keeping its D1 state. */
-const start = async (current: string, previous?: string) => {
-  const before = startsLogged(STATE)
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(`${dir}/.master-key`, current)
-
-  if (previous) writeFileSync(`${dir}/.previous-master-key`, previous)
-  else rmSync(`${dir}/.previous-master-key`, { force: true })
-
-  const child = spawn("bun", ["start-worker.ts", STATE, String(PORT), "keep"], {
-    cwd: `${import.meta.dirname}/..`,
-    // Its own stage, so its local queue is not shared with the main e2e instance.
-    env: { ...process.env, STAGE: "e2e-rotation", FAKE_PROVIDER_URL: FAKE() },
-    detached: true,
-    windowsHide: true,
-    stdio: "ignore",
-  })
-
-  await stackReady(STATE, before + 1)
-
-  return child
-}
-
-const stop = (child: ChildProcess) => {
-  if (child.pid) killProcessTree(child.pid)
-}
+import { instance } from "../instance.ts"
+import { connectFake, createPost, fakePosts, json, OWNER, parallelIndex, passwordAccount, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
 const check = (api: APIRequestContext, channelId: string) => api.post(`/v1/channels/${channelId}/check`)
 
@@ -61,23 +28,38 @@ const publishes = async (api: APIRequestContext, channelId: string, text: string
 
 test("rotating the master key keeps every channel, and the old key can go after the daily run", async ({ playwright, request }) => {
   test.setTimeout(420_000)
+  const inst = instance("rotation", 1)
+  const dir = `${import.meta.dirname}/../${inst.state}`
+
+  /** Starts the instance with these keys, keeping its D1 state. */
+  const start = (current: string, previous?: string) => {
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(`${dir}/.master-key`, current)
+
+    if (previous) writeFileSync(`${dir}/.previous-master-key`, previous)
+    else rmSync(`${dir}/.previous-master-key`, { force: true })
+
+    // Its own stage, so its local queue is not shared with the main e2e instance.
+    return inst.start({ stage: `e2e-rotation-${parallelIndex()}`, env: { FAKE_PROVIDER_URL: FAKE() }, keep: true })
+  }
+
   const [oldKey, newKey] = [randomBytes(32).toString("base64"), randomBytes(32).toString("base64")]
   rmSync(dir, { recursive: true, force: true })
   let worker = await start(oldKey)
-  const api = await playwright.request.newContext({ baseURL: BASE, storageState: SIGNED_OUT })
+  const api = await playwright.request.newContext({ baseURL: inst.base, storageState: SIGNED_OUT })
 
   try {
-    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, BASE), headers: { origin: BASE } })).ok()).toBe(true)
+    expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(OWNER, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
     const handle = unique("rotate")
     const channel = await connectFake(api, handle)
 
     // The new key alone cannot open what the old key sealed.
-    stop(worker)
+    await inst.stop(worker)
     worker = await start(newKey)
     expect((await check(api, channel.id)).status()).toBe(500)
 
     // With the old key as the previous one, the channel works before anything is re-sealed.
-    stop(worker)
+    await inst.stop(worker)
     worker = await start(newKey, oldKey)
     const during = await check(api, channel.id)
     expect(during.ok(), await during.text()).toBe(true)
@@ -87,7 +69,7 @@ test("rotating the master key keeps every channel, and the old key can go after 
     await expect.poll(() => existsSync(`${dir}/dev.log`) && readFileSync(`${dir}/dev.log`, "utf8").includes("Master key rotation: re-sealed 1, 0 left.")).toBe(true)
 
     // After the daily run, the old key can go.
-    stop(worker)
+    await inst.stop(worker)
     worker = await start(newKey)
     const after = await check(api, channel.id)
     expect(after.ok(), await after.text()).toBe(true)
@@ -96,6 +78,6 @@ test("rotating the master key keeps every channel, and the old key can go after 
     expect((await fakePosts(request, handle)).map((p) => p.text)).toEqual([`During the rotation ${handle}`, `After the rotation ${handle}`])
   } finally {
     await api.dispose()
-    stop(worker)
+    await inst.stop(worker)
   }
 })
