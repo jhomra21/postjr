@@ -184,13 +184,13 @@ export interface Pages<T> {
  * revalidation refreshes it; `next` reads the page after a cursor. "Load more"
  * reads one page and appends it. When the first page is refreshed, the loaded
  * pages are read again from its new end, so an edited row shows once, at its
- * new place, and a deleted one is gone. Read `items` and `more` under a Loading boundary.
+ * new place, and a deleted one is gone. A "Load more" read still in flight when the first page is refreshed is dropped. Read `items` and `more` under a Loading boundary.
  */
 const usePages = <T extends { readonly id: string }>(first: () => Promise<Page<T>>, next: (cursor: string) => Promise<Page<T>>): Pages<T> => {
   // Called without the memo's previous value, which would become part of the cache key.
   const head = createMemo(() => first())
   const [tail, setTail] = createSignal<ReadonlyArray<Page<T>>>([])
-  // A read that finishes after a newer one started is dropped.
+  // A read that finishes after a head refresh started is dropped. Every refresh starts one, even with no pages loaded.
   let generation = 0
   let loading = false
 
@@ -210,12 +210,20 @@ const usePages = <T extends { readonly id: string }>(first: () => Promise<Page<T
 
   createEffect(head, (page) => {
     const pages = untrack(tail).length
+    const mine = ++generation
+    // A Load more read in flight came from the list before this refresh: it is dropped, and the next click reads from the new end.
+    loading = pages > 0
 
     if (pages === 0) return
-    const mine = ++generation
 
     // On failure the pages already loaded stay until the next revalidation.
-    void readAfter(page.next, pages).then((read) => mine === generation && setTail(read), () => undefined)
+    void readAfter(page.next, pages)
+      .then((read) => {
+        if (mine === generation) setTail(read)
+      }, () => undefined)
+      .finally(() => {
+        if (mine === generation) loading = false
+      })
   })
 
   const items = createMemo(() => {
@@ -244,7 +252,7 @@ const usePages = <T extends { readonly id: string }>(first: () => Promise<Page<T
       .then((page) => mine === generation && setTail((pages) => [...pages, page]))
       .catch(() => undefined)
       .finally(() => {
-        loading = false
+        if (mine === generation) loading = false
       })
   }
 

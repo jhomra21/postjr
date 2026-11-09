@@ -281,3 +281,53 @@ test("Delete account counts every published copy, not only the first page the Ag
   expect(errors).toEqual([])
   await context.close()
 })
+
+test("a post saved while Load more is in flight shows once, and Load more still continues from the refreshed list", async ({ browser, baseURL }) => {
+  test.setTimeout(180_000)
+  const { context, request, page } = await freshUser(browser, baseURL!)
+  const ids = await postsIn(request, 205, "Held read")
+
+  await page.route("**/v1/events", (route) => route.abort())
+  // The first Load more read is held until a newer post has refreshed the first page.
+  let arrived = () => {}
+  const heldRead = new Promise<void>((resolve) => (arrived = resolve))
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  let holding = true
+
+  await page.route("**/v1/posts?*", async (route) => {
+    if (holding && new URL(route.request().url()).searchParams.has("cursor")) {
+      holding = false
+      arrived()
+      await released
+    }
+
+    await route.fallback()
+  })
+
+  await page.goto("/compose")
+  const rail = page.getByTestId("drafts-rail")
+  await expect(rail.getByTestId("draft-row")).toHaveCount(200)
+  await page.waitForLoadState("networkidle")
+
+  await rail.getByRole("button", { name: "Load more" }).click()
+  await heldRead
+
+  const newest = await createPost(request, "Newest while paging")
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await expect(rail.locator(`[data-post="${newest.id}"]`)).toHaveCount(1)
+
+  const answered = page.waitForResponse((r) => r.url().includes("cursor="))
+  release()
+  await answered
+
+  const more = rail.getByRole("button", { name: "Load more" })
+  await expect(more).toBeVisible()
+  await more.click()
+  await expect(more).toHaveCount(0)
+
+  const shown = await rail.getByTestId("draft-row").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-post")))
+  expect(shown).toHaveLength(206)
+  expect(new Set(shown)).toEqual(new Set([newest.id, ...ids]))
+  await context.close()
+})
