@@ -38,7 +38,7 @@ test("attachment badges, keyboard reorder, removal, and note editing", async ({ 
   await expect(badge).toBeFocused()
 
   await badge.focus()
-  await page.keyboard.press("Alt+ArrowRight")
+  await badge.press("Alt+ArrowRight")
   await expect(page.getByRole("button", { name: "Alt text for image 2" })).toBeFocused()
 
   await input.setInputFiles({ name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("Original note text") })

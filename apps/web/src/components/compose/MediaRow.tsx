@@ -39,9 +39,19 @@ const Thumbnail = (props: {
       <video src={props.item.url} preload="metadata" muted class="size-full rounded-field border border-border object-cover" />
     </Show>
     <button class={`absolute bottom-1 left-1 rounded px-1 text-[10px] font-semibold ${props.item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`} type="button" aria-label={`Alt text for ${props.item.kind} ${props.index + 1}`} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
-      if (!event.altKey || !["ArrowLeft", "ArrowRight"].includes(event.key)) return
+      if (!event.altKey || !["ArrowLeft", "ArrowRight"].includes(event.key)) {
+        if (!event.altKey && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+          event.preventDefault()
+          const badges = [...(el.parentElement?.querySelectorAll<HTMLButtonElement>('button[aria-label^="Alt text for"]') ?? [])]
+          badges[badges.indexOf(event.currentTarget) + (event.key === "ArrowLeft" ? -1 : 1)]?.focus()
+        }
+
+        return
+      }
+
       event.preventDefault()
-      props.onMove(event.key === "ArrowLeft" ? -1 : 1)
+      const direction = event.key === "ArrowLeft" ? -1 : 1
+      props.onMove(direction)
     }}>{props.item.describing ? "…" : "ALT"}</button>
     <button class="absolute right-0 top-0 hidden size-5 rounded-full bg-card text-xs group-hover:block group-focus-within:block [@media(hover:none)]:block" type="button" aria-label={`Remove ${props.item.kind} ${props.index + 1}`} onClick={props.onRemove}>×</button>
   </li>
@@ -164,18 +174,26 @@ const NoteTile = (props: {
     },
   })))
 
-  return <li ref={(node) => (el = node)} class={`group relative size-16 touch-none ${props.insert ? "border-l-2 border-primary" : ""} ${props.insertEnd ? "border-r-2 border-primary" : ""}`} data-testid="note-tile" data-attachment-index={props.index}>
-    <button type="button" class="flex size-full flex-col items-center justify-center overflow-hidden rounded-field border border-border bg-background p-1" aria-label={props.note.name} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
+  return <li ref={(node) => (el = node)} class={`group relative size-16 touch-none ${props.insert ? "border-l-2 border-primary" : ""} ${props.insertEnd ? "border-r-2 border-primary" : ""}`} data-testid="note-tile" data-attachment-index={props.index} onClick={(event) => {
+    if (!(event.target instanceof Element) || !event.target.closest("button")) props.onToggle()
+  }}>
+    <div class="flex size-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-field border border-border bg-background p-1" role="button" tabindex={0} aria-label={props.note.name} aria-pressed={props.open ? "true" : "false"} onKeyDown={(event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault()
         props.onToggle()
       }
 
-      if (event.altKey && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+      if (["ArrowLeft", "ArrowRight"].includes(event.key)) {
         event.preventDefault()
-        props.onMove(event.key === "ArrowLeft" ? -1 : 1)
+        const direction = event.key === "ArrowLeft" ? -1 : 1
+
+        if (event.altKey) props.onMove(direction)
+        else {
+          const tiles = [...(el.parentElement?.querySelectorAll<HTMLDivElement>('[data-testid="note-tile"] > [role="button"]') ?? [])]
+          tiles[tiles.indexOf(event.currentTarget) + direction]?.focus()
+        }
       }
-    }}><span class="text-xl" aria-hidden="true">▤</span><span class="text-[9px] font-bold">{/\.md$/i.test(props.note.name) ? "MD" : "TXT"}</span><span class="max-w-full truncate text-[9px]">{props.note.name}</span></button>
+    }}><span class="text-xl" aria-hidden="true">▤</span><span class="text-[9px] font-bold">{/\.md$/i.test(props.note.name) ? "MD" : "TXT"}</span><span class="max-w-full truncate text-[9px]">{props.note.name}</span></div>
     <button class="absolute right-0 top-0 hidden size-5 rounded-full bg-card text-xs group-hover:block group-focus-within:block [@media(hover:none)]:block" type="button" aria-label={`Remove ${props.note.name}`} onClick={props.onRemove}>×</button>
   </li>
 }
