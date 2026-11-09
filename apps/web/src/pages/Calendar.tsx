@@ -7,6 +7,7 @@ import { Icon } from "../components/Icons.tsx"
 import { CopyMark, NetworkDot } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
+import { type CopyGroup, groupCopies } from "../copies.ts"
 import { addDays, dayLabel, excerpt, formatDayMonth, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { readStored, writeStored } from "../storage.ts"
@@ -15,36 +16,19 @@ import { Button, buttonVariants } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
 import { toast } from "../ui/toast.tsx"
 
-/** A post's copies that go out together: one block on the calendar. */
-interface Block {
-  readonly key: string
-  readonly postId: string
-  readonly dueAt: number
-  readonly text: string
-  readonly copies: ReadonlyArray<Publication>
+/** A post's copies that go out together, as one block on the calendar. */
+interface Block extends CopyGroup {
   readonly state: Publication["state"]
   /** Only copies still waiting can move; a published or failed copy stays where it happened. */
   readonly draggable: boolean
 }
 
-const toBlocks = (publications: ReadonlyArray<Publication>) => {
-  const groups = new Map<string, Array<Publication>>()
-
-  for (const p of publications) {
-    const key = `${p.postId}:${p.dueAt}`
-    groups.set(key, [...(groups.get(key) ?? []), p])
-  }
-
-  return [...groups].map(([key, copies]): Block => ({
-    key,
-    postId: copies[0]!.postId,
-    dueAt: copies[0]!.dueAt,
-    text: copies[0]!.text,
-    copies,
-    state: worstState(copies),
-    draggable: copies.every((c) => c.state === "scheduled"),
+const toBlocks = (publications: ReadonlyArray<Publication>) =>
+  groupCopies(publications).map((group): Block => ({
+    ...group,
+    state: worstState(group.copies),
+    draggable: group.copies.every((c) => c.state === "scheduled"),
   }))
-}
 
 const FLAG: Partial<Record<Publication["state"], string>> = { failed: "!", unconfirmed: "!", processing: "…", claimed: "…", publishing: "…", published: "✓" }
 
