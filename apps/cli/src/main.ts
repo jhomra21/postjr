@@ -2,7 +2,7 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { type Client, makeClient, toProblem } from "@j-post/client"
 import { OAuthNetwork, type ScheduleInput } from "@j-post/domain/api"
-import { Data, Effect, Option } from "effect"
+import { Array as Arr, Data, Effect, Option, Predicate } from "effect"
 import { Argument, CliError, CliOutput, Command, Flag } from "effect/cli"
 import { readFileSync, writeFileSync } from "node:fs"
 import { extname } from "node:path"
@@ -23,22 +23,22 @@ class BadUsage extends Data.TaggedError("BadUsage")<{ readonly message: string }
 const client = Effect.suspend(() => {
   const config = readConfig()
 
-  return typeof config === "string" ? Effect.fail(new BadUsage({ message: config })) : makeClient({ baseUrl: config.url, apiKey: config.apiKey })
+  return Predicate.isString(config) ? Effect.fail(new BadUsage({ message: config })) : makeClient({ baseUrl: config.url, apiKey: config.apiKey })
 })
 
 /** A local file operation, failing as BadUsage with the system's own reason. */
-const local = <A>(what: string, run: () => A) => Effect.try({ try: run, catch: (error) => new BadUsage({ message: `${what}: ${(error as Error).message}` }) })
+const local = <A>(what: string, run: () => A) => Effect.try({ try: run, catch: (cause) => new BadUsage({ message: `${what}: ${Predicate.isError(cause) ? cause.message : String(cause)}` }) })
 
 /**
  * Writes one JSON line. Not console.log or console.error: Bun colors those
  * when FORCE_COLOR is set (as in CI), and scripts parse this output.
  */
-const print = (stream: NodeJS.WriteStream, value: unknown) => Effect.sync(() => void stream.write(`${JSON.stringify(value ?? null)}\n`))
+const print = <A>(stream: NodeJS.WriteStream, value: A) => Effect.sync(() => void stream.write(`${JSON.stringify(value ?? null)}\n`))
 
 /** Prints a failure's problem on stderr and exits 1, so scripts can tell. */
-const failed = (error: unknown) =>
+const failed = (cause: unknown) =>
   Effect.flatMap(
-    error instanceof BadUsage ? Effect.succeed({ kind: "usage", message: error.message }) : toProblem(error),
+    cause instanceof BadUsage ? Effect.succeed({ kind: "usage", message: cause.message }) : toProblem(cause),
     (problem) => print(process.stderr, problem).pipe(Effect.andThen(Effect.sync(() => void (process.exitCode = 1)))),
   )
 
@@ -52,7 +52,6 @@ const out = <A, E>(call: (client: Client) => Effect.Effect<A, E>) =>
 const id = Argument.String("id")
 const channels = Flag.String("channel").pipe(Flag.atLeast(0), Flag.withDescription("A channel id; repeat for several"))
 const at = Flag.String("at").pipe(Flag.optional, Flag.withDescription("When to publish, ISO 8601 with an offset or Z; leave out to publish now"))
-const nonEmpty = (ids: ReadonlyArray<string>) => ids as unknown as readonly [string, ...Array<string>]
 const opt = <A>(o: Option.Option<A>) => Option.getOrUndefined(o)
 
 /** The whole of stdin, trimmed: how secrets reach the CLI without a flag. */
@@ -102,7 +101,7 @@ const secret = (message: string) => (process.stdin.isTTY ? typed(message) : stdi
 
 /** A schedule from --channel and --at; --at alone is a mistake, not a draft. */
 const scheduleOf = (channel: ReadonlyArray<string>, at: Option.Option<string>): Effect.Effect<typeof ScheduleInput.Type | undefined, BadUsage> =>
-  channel.length ? Effect.succeed({ channelIds: nonEmpty(channel), at: opt(at) }) : Option.isSome(at) ? Effect.fail(new BadUsage({ message: "--at needs at least one --channel." })) : Effect.undefined
+  Arr.isReadonlyArrayNonEmpty(channel) ? Effect.succeed({ channelIds: channel, at: opt(at) }) : Option.isSome(at) ? Effect.fail(new BadUsage({ message: "--at needs at least one --channel." })) : Effect.undefined
 
 // ---------------------------------------------------------------- account
 
@@ -198,7 +197,7 @@ const groups = Command.make("groups").pipe(
 
 // ---------------------------------------------------------------- media
 
-const MIME: Readonly<Record<string, string>> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".mov": "video/quicktime" }
+const MIME = new Map([[".jpg", "image/jpeg"], [".jpeg", "image/jpeg"], [".png", "image/png"], [".webp", "image/webp"], [".gif", "image/gif"], [".mp4", "video/mp4"], [".mov", "video/quicktime"]])
 
 const media = Command.make("media").pipe(
   Command.withDescription("Uploaded images and videos"),
@@ -211,7 +210,7 @@ const media = Command.make("media").pipe(
           Effect.flatMap((bytes) =>
             out((c) =>
               c.media.upload(new Blob([bytes]), {
-                contentType: MIME[extname(file).toLowerCase()] ?? "application/octet-stream",
+                contentType: MIME.get(extname(file).toLowerCase()) ?? "application/octet-stream",
                 width: opt(width),
                 height: opt(height),
                 durationMs: opt(durationMs),
@@ -254,9 +253,9 @@ const posts = Command.make("posts").pipe(
         ),
     ).pipe(Command.withDescription("Create a post; with --channel it is scheduled in the same save")),
     Command.make("create-many", { file: Argument.String("file") }, ({ file }) =>
-      local(`${file} is not JSON`, () => JSON.parse(readFileSync(file, "utf8")) as unknown).pipe(
+      local(`${file} is not JSON`, () => JSON.parse(readFileSync(file, "utf8"))).pipe(
         Effect.flatMap((json) => {
-          const list = Array.isArray(json) ? json : typeof json === "object" && json !== null && "posts" in json && Array.isArray(json.posts) ? json.posts : undefined
+          const list = Array.isArray(json) ? json : Predicate.hasProperty(json, "posts") && Array.isArray(json.posts) ? json.posts : undefined
 
           // Each post is checked against the contract when the call encodes it.
           return list ? out((c) => c.posts.bulk({ payload: { posts: list } })) : Effect.fail(new BadUsage({ message: `${file} needs an array of posts, or { "posts": [...] }.` }))
@@ -281,7 +280,8 @@ const posts = Command.make("posts").pipe(
         ),
     ).pipe(Command.withDescription("Change a post's text, keeping its media, canvas, variants and chosen channels; a post edited since --expected-revision (by default, the one just read) is refused")),
     Command.make("schedule", { id, channel: Flag.String("channel").pipe(Flag.atLeast(1)), at }, ({ id, channel, at }) =>
-      out((c) => c.posts.schedule({ params: { id }, payload: { channelIds: nonEmpty(channel), at: opt(at) } })),
+      // The parser took at least one --channel, which is what the contract wants of a schedule's channels.
+      Arr.isReadonlyArrayNonEmpty(channel) ? out((c) => c.posts.schedule({ params: { id }, payload: { channelIds: channel, at: opt(at) } })) : failed(new BadUsage({ message: "--channel is needed at least once." })),
     ),
     Command.make("cancel", { id }, ({ id }) => out((c) => c.posts.cancel({ params: { id } }))),
     Command.make("delete", { ids: Argument.String("id").pipe(Argument.variadic({ min: 1 })), fromNetworks: Flag.Boolean("from-networks").pipe(Flag.withDefault(false)) }, ({ ids, fromNetworks }) =>
@@ -334,7 +334,7 @@ const jpost = Command.make("j-post").pipe(
 
 /** --help and --version print as usual on stdout; a mistyped command is reported below instead, as JSON. */
 const presenter: CliOutput.Presenter = {
-  present: (event) => (event._tag === "Help" && event.reason === "Implicit" ? Effect.void : CliOutput.defaultPresenter.present(event)),
+  present: (event) => (Predicate.isTagged(event, "Help") && event.reason === "Implicit" ? Effect.void : CliOutput.defaultPresenter.present(event)),
 }
 
 /** A command the parser refused, as a usage problem. */
@@ -349,7 +349,7 @@ const usage = (error: CliError.ShowHelp) =>
 
 jpost.pipe(
   Command.run({ version: "0.1.0", renderErrors: false }),
-  Effect.catch((error) => (CliError.isCliError(error) && error._tag === "ShowHelp" ? usage(error) : failed(error))),
+  Effect.catch((cause) => (cause instanceof CliError.ShowHelp ? usage(cause) : failed(cause))),
   Effect.provide([BunServices.layer, CliOutput.layerPresenter(presenter)]),
   BunRuntime.runMain,
 )

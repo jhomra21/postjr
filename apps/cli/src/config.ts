@@ -1,3 +1,4 @@
+import { Option, Predicate, Schema } from "effect"
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
@@ -17,6 +18,9 @@ const configPath = () => {
   return join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "j-post", "config.json")
 }
 
+/** The file's fields, each optional: a file written by an older version may lack some. */
+const SavedConfig = Schema.fromJsonString(Schema.Struct({ url: Schema.optional(Schema.String), apiKey: Schema.optional(Schema.String) }))
+
 /** The saved config: undefined when there is no file, a message when the file cannot be used. */
 const readFile = (): Partial<Config> | string | undefined => {
   const path = configPath()
@@ -24,19 +28,13 @@ const readFile = (): Partial<Config> | string | undefined => {
 
   try {
     text = readFileSync(path, "utf8")
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined
+  } catch (cause) {
+    if (Predicate.hasProperty(cause, "code") && cause.code === "ENOENT") return undefined
 
-    return `${path} could not be read: ${(error as Error).message}`
+    return `${path} could not be read: ${Predicate.isError(cause) ? cause.message : String(cause)}`
   }
 
-  try {
-    const json = JSON.parse(text) as unknown
-
-    if (typeof json === "object" && json !== null && !Array.isArray(json)) return json as Partial<Config>
-  } catch {}
-
-  return `${path} is not a J-Post config: run \`j-post login --url <url>\` to write it again.`
+  return Option.getOrElse(Schema.decodeOption(SavedConfig)(text), () => `${path} is not a J-Post config: run \`j-post login --url <url>\` to write it again.`)
 }
 
 /**
@@ -53,7 +51,7 @@ export const readConfig = (): Config | string => {
   if (url) return "JPOST_URL needs JPOST_API_KEY: a saved key is only sent to the instance it was saved with."
   const file = readFile()
 
-  if (typeof file === "string") return file
+  if (Predicate.isString(file)) return file
   const saved = file?.url && file.apiKey ? { url: file.url, apiKey: file.apiKey } : undefined
 
   if (!saved) return "No J-Post configured: run `j-post login --url <url>`, or set JPOST_URL and JPOST_API_KEY."
