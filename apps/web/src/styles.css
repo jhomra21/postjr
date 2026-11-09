@@ -122,13 +122,6 @@
 @utility seg-item {
   @apply flex items-center px-3 text-sm font-medium text-muted-foreground;
 }
-/* A filter chip; `chip-on` is the chosen one. */
-@utility chip {
-  @apply inline-flex h-[26px] items-center gap-1.5 rounded-full border border-control bg-card px-2.5 text-xs font-medium whitespace-nowrap;
-}
-@utility chip-on {
-  @apply border-foreground bg-foreground text-white;
-}
 
 nav a[data-active] {
   @apply bg-accent text-foreground;
@@ -139,6 +132,13 @@ nav a[data-active] svg {
 /* The router marks an exact match with aria-current, so Month is not lit while Week is open. */
 .seg a[aria-current="page"] {
   @apply bg-foreground text-white;
+}
+
+/* A row's actions wait until the row is hovered or holds focus, or one of them is open. Without hover (touch) they stay shown. */
+@media (hover: hover) {
+  [data-row]:not(:hover, :focus-within) [data-slot="row-actions"]:not(:has([aria-expanded="true"])) {
+    opacity: 0;
+  }
 }
 
 /*

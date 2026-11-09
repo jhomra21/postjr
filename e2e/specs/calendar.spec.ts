@@ -44,6 +44,13 @@ const drag = async (page: Page, source: Locator, target: Locator) => {
   await page.mouse.up()
 }
 
+/** Limits the calendar to one account through the Filter popover, then closes it. */
+const onlyAccount = async (page: Page, handle: string) => {
+  await page.getByRole("button", { name: /^Filter/ }).click()
+  await page.getByRole("checkbox", { name: handle }).check()
+  await page.keyboard.press("Escape")
+}
+
 const block = (page: Page, postId: string) => page.locator(`[data-testid=calendar-post][data-post="${postId}"]`)
 const day = (page: Page, ms: number) => page.locator(`[data-testid=calendar-day][data-date="${dateKey(ms)}"]`)
 
@@ -57,7 +64,7 @@ test("a scheduled post sits on its day in Month and Week, and the week starts on
   await schedule(request, post.id, [channel.id], due)
 
   await page.goto("/calendar")
-  await page.getByRole("button", { name: handle }).click()
+  await onlyAccount(page, handle)
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(new Date()))
   const monthDays = page.locator("[data-testid=calendar-month] [data-testid=calendar-day]")
   expect(new Date((await monthDays.first().getAttribute("data-date"))!).getUTCDay()).toBe(1)
@@ -79,10 +86,13 @@ test("a scheduled post sits on its day in Month and Week, and the week starts on
   await expect(page.locator(`[data-testid=calendar-column][data-date="${dateKey(due)}"]`).filter({ has: block(page, post.id) })).toHaveCount(1)
   await page.screenshot({ path: test.info().outputPath("calendar-week.png") })
 
-  // Only this account's posts stay when its chip is chosen.
-  await page.getByRole("button", { name: handle }).click()
+  // Only this account's posts stay when it is chosen in the filter; clearing the filter brings the rest back.
+  await onlyAccount(page, handle)
   await expect(block(page, post.id)).toBeVisible()
-  await page.getByRole("button", { name: "All accounts" }).click()
+  await expect(page.getByTestId("filter-count")).toHaveText("1")
+  await page.getByRole("button", { name: /^Filter/ }).click()
+  await page.getByRole("button", { name: "Clear filter" }).click()
+  await expect(page.getByTestId("filter-count")).toHaveCount(0)
 })
 
 test("a Month cell shows the posts that fit, counts the rest, and the count opens that day's week", async ({ page, request }) => {
@@ -129,7 +139,7 @@ test("dragging a post to another day reschedules it through the API, and the fak
 
   await page.goto("/calendar")
   // Only this account's posts: other specs share the calendar, and a day with more posts than fit hides some behind "+N more".
-  await page.getByRole("button", { name: handle }).click()
+  await onlyAccount(page, handle)
   await expect(block(page, post.id)).toBeVisible()
   if ((await day(page, target).count()) === 0) await page.getByRole("button", { name: "Next" }).click()
   const rescheduled = page.waitForResponse((r) => new URL(r.url()).pathname === `/v1/posts/${post.id}/schedule` && r.request().method() === "POST")
@@ -163,7 +173,7 @@ test("a refused move snaps back and shows the API's reason; a day already past i
   const target = dayStart(2)
 
   await page.goto("/calendar")
-  await page.getByRole("button", { name: handle }).click()
+  await onlyAccount(page, handle)
   await expect(block(page, post.id)).toBeVisible()
   if ((await day(page, target).count()) === 0) await page.getByRole("button", { name: "Next" }).click()
   const alert = page.getByRole("alert")

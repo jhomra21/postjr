@@ -1,11 +1,14 @@
 import type { Publication } from "@j-post/domain/api"
-import { useParams } from "@solidjs/router"
+import { useNavigate, useParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
-import { api, ApiError, getChannels, getPublicationsBetween } from "../api.ts"
+import { api, ApiError, getChannels, getGroups, getPublicationsBetween } from "../api.ts"
+import { CalendarFilterMenu, matches, NO_FILTER } from "../components/CalendarFilter.tsx"
 import { Icon } from "../components/Icons.tsx"
-import { AccountMark, CopyMark, NetworkDot } from "../components/Marks.tsx"
+import { CopyMark, NetworkDot } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
+import { PostActions } from "../components/PostActions.tsx"
 import { addDays, dayLabel, excerpt, formatDayMonth, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
+import { usePageKeys } from "../keys.ts"
 import { useNarrow } from "../viewport.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
@@ -71,6 +74,19 @@ const DRAG_TYPE = "application/x-jpost-block"
 const byKey = (b: Block) => b.key
 const byId = (p: Publication) => p.id
 
+/**
+ * The time a "+" on `day` hands to Compose: 09:00, or the next full hour when
+ * that has passed. None for a day with no such time left (it is past, or today
+ * after 23:00), since a time that has passed would publish at once.
+ */
+const suggestedTime = (day: Date, now: number) => {
+  const morning = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9)
+  if (morning.getTime() > now) return morning
+  const next = new Date(now)
+  next.setHours(next.getHours() + 1, 0, 0, 0)
+  return sameDay(next, day) ? next : undefined
+}
+
 export const Calendar = () => {
   const params = useParams<{ view?: string }>()
   const view = () => (params.view === "week" ? "week" : "month")
@@ -80,7 +96,8 @@ export const Calendar = () => {
   const to = () => addDays(cells().at(-1)!, 1).getTime()
   const publications = createMemo(() => getPublicationsBetween(from(), to()))
   const channels = createMemo(() => getChannels())
-  const [filter, setFilter] = createSignal<string | null>(null)
+  const groups = createMemo(() => getGroups())
+  const [filter, setFilter] = createSignal(NO_FILTER)
   const [pending, setPending] = createSignal<{ key: string; dueAt: number } | null>(null)
   const [dragging, setDragging] = createSignal<string | null>(null)
   const [error, setError] = createSignal<string | null>(null)
@@ -101,9 +118,9 @@ export const Calendar = () => {
   )
   const blocks = createMemo(() => {
     const move = pending()
-    const channel = filter()
+    const shown = filter()
     return all()
-      .filter((b) => !channel || b.copies.some((c) => c.channelId === channel))
+      .filter((b) => b.copies.some((c) => matches(shown, c)))
       .map((b) => (move && b.key === move.key ? { ...b, dueAt: move.dueAt } : b))
       .sort((a, b) => a.dueAt - b.dueAt)
   })
@@ -128,6 +145,37 @@ export const Calendar = () => {
     return first.getMonth() === last.getMonth() ? `${first.getDate()} to ${formatDayMonth(last)}` : `${formatDayMonth(first)} to ${formatDayMonth(last)}`
   }
   const step = (by: number) => setAnchor((a) => (view() === "month" ? new Date(a.getFullYear(), a.getMonth() + by, 1) : addDays(a, 7 * by)))
+  const today = () => setAnchor(startOfDay(Date.now()))
+  const navigate = useNavigate()
+  usePageKeys({
+    ArrowLeft: () => step(-1),
+    ArrowRight: () => step(1),
+    t: today,
+    m: () => navigate("/calendar"),
+    w: () => navigate("/calendar/week"),
+    a: () => navigate("/agenda"),
+    n: () => navigate("/compose"),
+  })
+
+  /** "+" on a day: Compose with that day's time prefilled. Shown while the row or cell is hovered or focused. */
+  const AddOnDay = (props: { day: Date }) => {
+    const at = () => suggestedTime(props.day, now().getTime())
+    return (
+      <Show when={at()}>
+        {(time) => (
+          <a
+            data-slot="row-actions"
+            data-testid="calendar-add"
+            class="inline-flex size-[22px] items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+            href={`/compose?at=${encodeURIComponent(time().toISOString())}`}
+            aria-label={`New post on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`}
+          >
+            <Icon name="plus" class="size-3.5" />
+          </a>
+        )}
+      </Show>
+    )
+  }
 
   const drop = async (key: string, dueAt: number) => {
     const block = all().find((b) => b.key === key)
@@ -162,29 +210,33 @@ export const Calendar = () => {
     if (key) void drop(key, dueAt)
   }
 
+  // The wrapper is not draggable: the menu and its dialog sit beside the block, so a text field in the dialog is not inside a drag source.
   const Event = (props: { block: Block; compact?: boolean }) => (
-    <div
-      class={[
-        "grid grid-cols-[1fr_auto] items-center gap-x-1.5 rounded-lg border-l-[3px] px-1.5 py-1 text-xs leading-[1.3]",
-        EDGE[props.block.state],
-        { "cursor-grab active:cursor-grabbing": props.block.draggable, "opacity-60": pending()?.key === props.block.key || dragging() === props.block.key },
-      ]}
-      title={props.block.text}
-      draggable={props.block.draggable ? "true" : "false"}
-      onDragStart={(e) => dragStart(e, props.block)}
-      onDragEnd={() => setDragging(null)}
-      data-testid="calendar-post"
-      data-post={props.block.postId}
-      data-due={props.block.dueAt}
-      data-state={props.block.state}
-      data-pending={pending()?.key === props.block.key || undefined}
-    >
-      <span class={props.block.state === "failed" || props.block.state === "unconfirmed" ? "" : "text-muted-foreground"}>{formatTime(props.block.dueAt)}</span>
-      <span class="flex items-center justify-self-end gap-[3px]">
-        <For each={props.block.copies} keyed={byId}>{(c) => <NetworkDot network={c().network} />}</For>
-        {FLAG[props.block.state] && <span class="ml-0.5 font-semibold">{FLAG[props.block.state]}</span>}
-      </span>
-      <a class="col-span-2 truncate font-medium" href={`/posts/${props.block.postId}`} draggable={false}>{excerpt(props.block.text, props.compact ? 40 : 60)}</a>
+    <div class="relative" data-row>
+      <div
+        class={[
+          "grid grid-cols-[1fr_auto] items-center gap-x-1.5 rounded-lg border-l-[3px] px-1.5 py-1 text-xs leading-[1.3]",
+          EDGE[props.block.state],
+          { "cursor-grab active:cursor-grabbing": props.block.draggable, "opacity-60": pending()?.key === props.block.key || dragging() === props.block.key },
+        ]}
+        title={props.block.text}
+        draggable={props.block.draggable ? "true" : "false"}
+        onDragStart={(e) => dragStart(e, props.block)}
+        onDragEnd={() => setDragging(null)}
+        data-testid="calendar-post"
+        data-post={props.block.postId}
+        data-due={props.block.dueAt}
+        data-state={props.block.state}
+        data-pending={pending()?.key === props.block.key || undefined}
+      >
+        <span class={props.block.state === "failed" || props.block.state === "unconfirmed" ? "" : "text-muted-foreground"}>{formatTime(props.block.dueAt)}</span>
+        <span class="flex items-center justify-self-end gap-[3px]">
+          <For each={props.block.copies} keyed={byId}>{(c) => <NetworkDot network={c().network} />}</For>
+          {FLAG[props.block.state] && <span class="ml-0.5 font-semibold">{FLAG[props.block.state]}</span>}
+        </span>
+        <a class="col-span-2 truncate font-medium [@media(hover:none)]:pr-6" href={`/posts/${props.block.postId}`} draggable={false}>{excerpt(props.block.text, props.compact ? 40 : 60)}</a>
+      </div>
+      <PostActions copies={props.block.copies} dueAt={props.block.dueAt} class="absolute right-0.5 bottom-0.5 z-10 rounded-full bg-card shadow-[0_0_0_1px_var(--color-border)]" />
     </div>
   )
 
@@ -216,6 +268,7 @@ export const Calendar = () => {
                       "flex min-w-0 flex-col gap-0.5 overflow-y-auto border-r border-rule p-1.5 pb-1 last:border-r-0",
                       { "bg-weekend": isWeekend(day), "bg-sea-soft/40": dragging() !== null && day.getTime() >= startOfDay(now().getTime()).getTime() },
                     ]}
+                    data-row
                     data-testid="calendar-day"
                     data-date={`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`}
                     onDragOver={accept}
@@ -232,11 +285,14 @@ export const Calendar = () => {
                       >
                         {day.getDate()}
                       </span>
-                      <Show when={on(day).length > fits()}>
-                        <a class="rounded px-1 text-xs font-medium text-primary hover:underline" href="/calendar/week" onClick={() => setAnchor(day)} data-testid="calendar-more">
-                          +{on(day).length - fits()} more
-                        </a>
-                      </Show>
+                      <span class="flex items-center gap-1">
+                        <Show when={on(day).length > fits()}>
+                          <a class="rounded px-1 text-xs font-medium text-primary hover:underline" href="/calendar/week" onClick={() => setAnchor(day)} data-testid="calendar-more">
+                            +{on(day).length - fits()} more
+                          </a>
+                        </Show>
+                        <AddOnDay day={day} />
+                      </span>
                     </div>
                     <For each={on(day).slice(0, fits())} keyed={byKey}>{(b) => <Event block={b()} compact />}</For>
                   </div>
@@ -266,10 +322,13 @@ export const Calendar = () => {
           <div />
           <For each={cells()}>
             {(d) => (
-              <div class="flex items-baseline gap-2 border-l border-rule px-3 pt-2.5 pb-2">
+              <div class="flex items-baseline gap-2 border-l border-rule px-3 pt-2.5 pb-2" data-row>
                 <span class="text-xs text-muted-foreground">{formatWeekday(d)}</span>
                 <span class={`font-display text-lg font-semibold ${sameDay(d, now()) ? "text-primary" : ""}`}>{d.getDate()}</span>
-                <Show when={on(d).reduce((n, b) => n + b.copies.length, 0)}>{(n) => <span class="ml-auto text-xs text-muted-foreground">{n()} {n() === 1 ? "copy" : "copies"}</span>}</Show>
+                <span class="ml-auto flex items-center gap-1.5 self-center">
+                  <Show when={on(d).reduce((n, b) => n + b.copies.length, 0)}>{(n) => <span class="text-xs text-muted-foreground">{n()} {n() === 1 ? "copy" : "copies"}</span>}</Show>
+                  <AddOnDay day={d} />
+                </span>
               </div>
             )}
           </For>
@@ -339,29 +398,18 @@ export const Calendar = () => {
   return (
     <div class={["flex flex-col", { "h-screen": !narrow() }]}>
       <PageHeader title={title()} finding={facts()}>
-        <Button variant="secondary" size="icon" class="text-base" type="button" aria-label="Previous" onClick={() => step(-1)}>‹</Button>
-        <Button variant="secondary" type="button" onClick={() => setAnchor(startOfDay(Date.now()))}>Today</Button>
-        <Button variant="secondary" size="icon" class="text-base" type="button" aria-label="Next" onClick={() => step(1)}>›</Button>
+        <Button variant="secondary" size="icon" class="text-base" type="button" aria-label="Previous" aria-keyshortcuts="ArrowLeft" title="Previous (←)" onClick={() => step(-1)}>‹</Button>
+        <Button variant="secondary" type="button" aria-keyshortcuts="T" title="Today (T)" onClick={today}>Today</Button>
+        <Button variant="secondary" size="icon" class="text-base" type="button" aria-label="Next" aria-keyshortcuts="ArrowRight" title="Next (→)" onClick={() => step(1)}>›</Button>
         <nav class="seg" aria-label="View">
-          <a class="seg-item" href="/calendar">Month</a>
-          <a class="seg-item" href="/calendar/week">Week</a>
-          <a class="seg-item" href="/agenda">Agenda</a>
+          <a class="seg-item" href="/calendar" aria-keyshortcuts="M" title="Month (M)">Month</a>
+          <a class="seg-item" href="/calendar/week" aria-keyshortcuts="W" title="Week (W)">Week</a>
+          <a class="seg-item" href="/agenda" aria-keyshortcuts="A" title="Agenda (A)">Agenda</a>
         </nav>
-        <a class={buttonVariants()} href="/compose"><Icon name="compose" />New post</a>
+        <CalendarFilterMenu channels={channels()} groups={groups()} value={filter()} onChange={setFilter} />
+        <a class={buttonVariants()} href="/compose" aria-keyshortcuts="N" title="New post (N)"><Icon name="compose" />New post</a>
       </PageHeader>
       <PageBody class="flex min-h-0 flex-1 flex-col gap-3">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="mr-1.5 text-xs text-muted-foreground">Show</span>
-          <button class={["chip", { "chip-on": filter() === null }]} type="button" onClick={() => setFilter(null)}>All accounts</button>
-          <For each={channels()}>
-            {(c) => (
-              <button class={["chip pl-1", { "chip-on": filter() === c.id }]} type="button" aria-pressed={filter() === c.id ? "true" : "false"} onClick={() => setFilter(filter() === c.id ? null : c.id)}>
-                <AccountMark network={c.network} size={16} />
-                {c.handle}
-              </button>
-            )}
-          </For>
-        </div>
         <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
         <Show when={narrow()} fallback={<Show when={view() === "month"} fallback={<WeekGrid />}><MonthGrid /></Show>}>
           <DayList />

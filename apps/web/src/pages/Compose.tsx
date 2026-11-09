@@ -1,7 +1,7 @@
 import { type Channel, MAX_CANVAS_ITEMS, type Media, type Post } from "@j-post/domain/api"
 import type { Network } from "@j-post/domain/networks"
 import { xCostCents } from "@j-post/domain/text"
-import { useNavigate, useParams } from "@solidjs/router"
+import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js"
 import { createStore } from "solid-js"
 import { ulid } from "ulid"
@@ -153,6 +153,10 @@ const Composer = (props: {
     return g.publishTarget && members.length > 0 ? [{ group: g, members }] : []
   })
   const scheduled = props.post?.publications.filter((p) => p.state === "scheduled") ?? []
+  // A "+" on a calendar day opens /compose?at=<ISO time>; a time that has passed would publish at once, so it is ignored.
+  const [search] = useSearchParams<{ at?: string }>()
+  const requested = props.post ? NaN : Date.parse(untrack(() => search.at) ?? "")
+  const planned = requested > Date.now()
   const [draft, setDraft] = createStore<Draft>({
     body: props.post?.body ?? "",
     media: [...(props.media ?? [])],
@@ -160,8 +164,8 @@ const Composer = (props: {
     overrides: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.body === null ? [] : [[v.channelId, v.body]]))),
     tiktok: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.tiktok ? [[v.channelId, tiktokDraft(v.tiktok)]] : []))),
     selected: [...new Set(scheduled.map((p) => p.channelId))],
-    when: scheduled[0] ? "later" : "now",
-    at: toLocalInput(scheduled[0]?.dueAt ?? Date.now() + 60 * 60_000),
+    when: scheduled[0] || planned ? "later" : "now",
+    at: toLocalInput(scheduled[0]?.dueAt ?? (planned ? requested : Date.now() + 60 * 60_000)),
   })
   /** Every asset the draft can draw or attach, by id: the post's media, the canvas assets, and whatever is attached or dropped later. */
   const [files, setFiles] = createStore<Record<string, Media>>(Object.fromEntries([...(props.media ?? []).map(toMedia), ...(props.assets ?? [])].map((m) => [m.id, m])))
