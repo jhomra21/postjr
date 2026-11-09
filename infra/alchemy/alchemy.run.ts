@@ -35,9 +35,12 @@ export default Alchemy.Stack(
     })
 
     const leaked = Object.entries(fake).filter(([, value]) => value !== "").map(([name]) => name)
+    const stage = yield* Alchemy.Stage
+    // Only `alchemy dev` sets ALCHEMY_DEV=true (Cli/commands/dev.js:98). deploy and plan leave it unset (Phase.d.ts:30-36).
+    const localOnly = (yield* Alchemy.ALCHEMY_DEV) && stage !== "prod"
 
-    if ((yield* Alchemy.Stage) === "prod" && leaked.length > 0) {
-      return yield* Effect.die(new Error(`Refusing to deploy prod with the fake network's settings: ${leaked.join(", ")}. Unset them and deploy again.`))
+    if (!localOnly && leaked.length > 0) {
+      return yield* Effect.die(new Error(`Refusing stage ${stage} with the fake network's settings: ${leaked.join(", ")}. They are for alchemy dev on a non-prod stage only. Unset them and try again.`))
     }
 
     const db = yield* Cloudflare.D1.Database("Db", { migrations: path.join(root, "apps/worker/migrations") })
