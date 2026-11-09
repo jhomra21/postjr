@@ -503,6 +503,9 @@ const refusal = (pubs: ReadonlyArray<{ readonly state: string; readonly network:
   return undefined
 }
 
+/** What D1 throws when a batch deletes a post a publication still references. Any other failure is not that conflict. */
+const isForeignKeyFailure = (e: Error) => e.message.includes("FOREIGN KEY constraint failed")
+
 /**
  * Deletes the posts with their variants and their scheduled, failed,
  * cancelled and network-deleted publications, in one batch. If the publisher
@@ -515,16 +518,14 @@ const removePosts = (workspaceId: string, postIds: ReadonlyArray<string>, onlyRe
   Effect.gen(function* () {
     const posts = `SELECT id FROM post WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))${onlyRequested ? " AND delete_requested_at IS NOT NULL" : ""}`
     const list = JSON.stringify(postIds)
-    yield* Effect.tryPromise({
-      try: () =>
-        env.DB.batch([
-          stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST})`, workspaceId, list),
-          stmt(`DELETE FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST}`, workspaceId, list),
-          stmt(`DELETE FROM post_variant WHERE post_id IN (${posts})`, workspaceId, list),
-          stmt(`DELETE FROM post WHERE id IN (${posts})`, workspaceId, list),
-        ]),
-      catch: publishing,
-    })
+    yield* Effect.promise(() =>
+      env.DB.batch([
+        stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST})`, workspaceId, list),
+        stmt(`DELETE FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST}`, workspaceId, list),
+        stmt(`DELETE FROM post_variant WHERE post_id IN (${posts})`, workspaceId, list),
+        stmt(`DELETE FROM post WHERE id IN (${posts})`, workspaceId, list),
+      ]),
+    ).pipe(Effect.catchDefect((defect) => (defect instanceof Error && isForeignKeyFailure(defect) ? Effect.fail(publishing()) : Effect.die(defect))))
     yield* announceRemoved(workspaceId, postIds)
   })
 

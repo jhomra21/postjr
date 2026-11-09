@@ -8,9 +8,11 @@
  * - drafts never show in the web app, so they cannot be found or deleted there
  * - a post deleted elsewhere stays on an open queue
  * - a copy marked published by its link alone, which J-Post cannot delete from its network, keeps the post forever
+ * - any storage failure while deleting is reported as 409 "publishing", so the owner waits for a publish that is not happening
  */
+import { execFileSync } from "node:child_process"
 import { DeletePostsResult, Post } from "../../packages/domain/src/api.ts"
-import { expect, test } from "../support.ts"
+import { expect, stateDir, test } from "../support.ts"
 import { connectFake, createPost, fakeFor, fakePosts, json, later, OWNER, passwordAccount, publication, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
 test("a draft or a scheduled post is deleted with its publications, and never publishes", async ({ request }) => {
@@ -51,6 +53,28 @@ test("a post stays while it is live on a network or still publishing", async ({ 
   await expect.poll(async () => (await publication(request, id)).deletion, { timeout: 20_000 }).toBe("deleted")
   expect((await request.delete(`/v1/posts/${post.id}`)).status()).toBe(200)
   expect((await request.get(`/v1/posts/${post.id}`)).status()).toBe(404)
+})
+
+test("a storage failure while deleting is an error, not a post that is publishing", async ({ request }) => {
+  const channel = await connectFake(request, unique("del-fail"))
+  const created = await json(await request.post("/v1/posts", { data: { body: "Draft whose delete fails", variants: [{ channelId: channel.id, body: "A variant" }] } }), Post)
+
+  const localState = (mode: "on" | "off") =>
+    execFileSync("bun", ["--no-env-file", "local-state.ts", "fail-variant-deletes", mode], { cwd: `${import.meta.dirname}/..`, env: { ...process.env, E2E_STATE_DIR: stateDir() } })
+
+  localState("on")
+
+  try {
+    const single = await request.delete(`/v1/posts/${created.id}`)
+    expect(single.status()).toBe(500)
+    const bulk = await request.post("/v1/posts/delete", { data: { postIds: [created.id] } })
+    expect(bulk.status()).toBe(500)
+  } finally {
+    localState("off")
+  }
+
+  expect((await request.get(`/v1/posts/${created.id}`)).status()).toBe(200)
+  expect((await request.delete(`/v1/posts/${created.id}`)).status()).toBe(200)
 })
 
 test("another workspace cannot delete a post", async ({ request, playwright, baseURL }) => {
