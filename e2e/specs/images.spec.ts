@@ -1,12 +1,10 @@
 import { addAccounts, expect, test } from "../support.ts"
-import { readFileSync } from "node:fs"
 import { Media } from "../../packages/domain/src/api.ts"
 import { connectFake, createPost, fakePosts, json, schedule, unique, untilState } from "../support.ts"
-
-const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
+import { LANDSCAPE_PNG } from "../fixtures.ts"
 
 const upload = async (request: Parameters<typeof connectFake>[0]) => {
-  const response = await request.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } })
+  const response = await request.post("/v1/media", { data: LANDSCAPE_PNG, headers: { "content-type": "image/png" } })
   expect(response.ok(), await response.text()).toBe(true)
 
   return json(response, Media)
@@ -22,7 +20,7 @@ test("an uploaded image reaches the network unchanged with its alt text", async 
   const { publications } = await schedule(request, post.id, [channel.id])
   await untilState(request, publications[0]!.id, ["published"])
   const [sent] = await fakePosts(request, handle)
-  expect(sent?.images).toEqual([{ alt: "A colour gradient", mime: "image/png", width: 2400, height: 1200, bytes: PNG.length }])
+  expect(sent?.images).toEqual([{ alt: "A colour gradient", mime: "image/png", width: 2400, height: 1200, bytes: LANDSCAPE_PNG.length }])
 })
 
 test("an image without alt text gets a server description when the post is scheduled", async ({ request }) => {
@@ -44,7 +42,7 @@ test("the composer resizes an image and fills an empty alt field automatically",
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Picture post")
   await addAccounts(page, handle)
-  await page.locator('input[type="file"]').setInputFiles({ name: "landscape.png", mimeType: "image/png", buffer: PNG })
+  await page.locator('input[type="file"]').setInputFiles({ name: "landscape.png", mimeType: "image/png", buffer: LANDSCAPE_PNG })
   await page.getByRole("button", { name: "Use image" }).click()
   await expect(page.locator("li img")).toHaveCount(1)
   await expect(page.getByLabel("Alt text")).toHaveValue("A fake description of the image.")

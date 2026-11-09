@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process"
 import { Media } from "../../packages/domain/src/api.ts"
 import { hasLocation } from "../../packages/image/src/metadata.ts"
 import { connectFake, CreatedKey, createPost, json, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
+import { CLIP_MP4 } from "../fixtures.ts"
 import { locationVideo } from "../location-video-fixtures.ts"
 
 /** The window of a page whose init script below captures the upload's body. */
@@ -75,7 +76,6 @@ for (const variant of ["tail", "large", "©xyz", "loci"] as const) {
 }
 
 test("malformed and oversized metadata keep uploads usable and preserve their byte count", async ({ request }) => {
-  const clip = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
   const oversized = Buffer.alloc(16 * 1024 * 1024 + 1)
   oversized.writeUInt32BE(oversized.length)
   oversized.write("udta", 4)
@@ -86,7 +86,7 @@ test("malformed and oversized metadata keep uploads usable and preserve their by
   broken.write("moov", 4)
 
   for (const metadata of [oversized, oversizedEof, broken, Buffer.from([0, 0, 0, 1, 109, 111, 111])]) {
-    const input = Buffer.concat([clip, metadata])
+    const input = Buffer.concat([CLIP_MP4, metadata])
     const response = await request.post("/v1/media", { data: input, headers: { "content-type": "video/mp4", ...META } })
     expect(response.ok(), await response.text()).toBe(true)
     const asset = await json(response, Media)

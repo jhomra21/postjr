@@ -4,9 +4,9 @@
  */
 import { expect, test } from "../support.ts"
 import { Schema } from "effect"
-import { readFileSync } from "node:fs"
 import { Channel, Invalid, Media, Post } from "../../packages/domain/src/api.ts"
 import { attachReceipts, connectFake, createPost, fake, fakePosts, json, later, publication, schedule, tick, unique, untilState } from "../support.ts"
+import { LANDSCAPE_PNG } from "../fixtures.ts"
 
 test.afterEach(async ({ request }) => fake(request, "ok"))
 
@@ -144,7 +144,7 @@ test("editing a scheduled post replaces every due-time group with the new conten
   const second = await schedule(request, post.id, [otherChannel.id], otherDue)
 
   const image = await request.post("/v1/media", {
-    data: readFileSync(new URL("../fixtures/landscape.png", import.meta.url)),
+    data: LANDSCAPE_PNG,
     headers: { "content-type": "image/png" },
   })
 

@@ -26,11 +26,9 @@
  */
 import type { Request } from "@playwright/test"
 import { Schema } from "effect"
-import { readFileSync } from "node:fs"
 import { Post } from "../../packages/domain/src/api.ts"
 import { addAccounts, connectFake, createPost, expect, json, ownerState, scheduleAt, test, unique, type APIRequestContext, type Page } from "../support.ts"
-
-const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
+import { SQUARE_JPG as JPG } from "../fixtures.ts"
 
 const saved = (request: APIRequestContext, id: string) => request.get(`/v1/posts/${id}`).then((r) => json(r, Post))
 const state = (page: Page) => page.getByTestId("save-state")

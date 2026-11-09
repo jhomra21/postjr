@@ -13,22 +13,7 @@
 import { Conflict, Post } from "../../packages/domain/src/api.ts"
 import { expect, type Locator, test, type Page } from "../support.ts"
 import { connectFake, createPost, fake, fakePosts, json, publication, schedule, tick, unique, untilState } from "../support.ts"
-
-const DAY = 86_400_000
-const pad = (n: number) => String(n).padStart(2, "0")
-
-const dateKey = (ms: number) => {
-  const d = new Date(ms)
-
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
-
-/** Local midnight of the day `days` after today. */
-const dayStart = (days: number) => {
-  const d = new Date()
-
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime()
-}
+import { DAY, dateKey, dayStart } from "../dates.ts"
 
 /** The Monday of the week holding `ms`, local midnight. */
 const weekStart = (ms: number) => {

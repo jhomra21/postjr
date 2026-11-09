@@ -18,8 +18,7 @@ import { readFileSync } from "node:fs"
 import { Channel, Media, Post } from "../../packages/domain/src/api.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { chooseNetwork, ConsentUrl, createPost, fakeFor, fakePosts, fakePostsOf, json, publication, schedule, tick, unique, untilState } from "../support.ts"
-
-const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
+import { LANDSCAPE_PNG, LOCATION_GIF } from "../fixtures.ts"
 
 /** Connects a Threads account through the consent page's quick path and returns the channel id. */
 const connectThreads = async (request: APIRequestContext, handle: string) => {
@@ -38,7 +37,7 @@ const connectThreads = async (request: APIRequestContext, handle: string) => {
 }
 
 const upload = async (request: APIRequestContext) => {
-  const response = await request.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } })
+  const response = await request.post("/v1/media", { data: LANDSCAPE_PNG, headers: { "content-type": "image/png" } })
   expect(response.ok(), await response.text()).toBe(true)
 
   return (await json(response, Media)).id
@@ -176,7 +175,7 @@ test("deleting from Threads removes the post, and the rules refuse what Threads 
 
   expect(await refused("x".repeat(501))).toContain("Threads allows 500 characters")
   expect(await refused(Array.from({ length: 6 }, (_, i) => `https://example.com/${i}`).join(" "))).toContain("at most 5 links")
-  const gif = await request.post("/v1/media", { data: readFileSync(new URL("../fixtures/location.gif", import.meta.url)), headers: { "content-type": "image/gif" } })
+  const gif = await request.post("/v1/media", { data: LOCATION_GIF, headers: { "content-type": "image/gif" } })
   expect(gif.ok(), await gif.text()).toBe(true)
   expect(await refused("A GIF", [{ assetId: (await json(gif, Media)).id, alt: "Animated" }])).toContain("Threads takes JPEG or PNG images")
 })

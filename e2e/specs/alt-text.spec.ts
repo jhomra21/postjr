@@ -12,12 +12,9 @@ import { addAccounts, expect, test, FAKE } from "../support.ts"
 import { Schema } from "effect"
 import { Media, Post } from "../../packages/domain/src/api.ts"
 import { readImageCaption, hasLocation } from "../../packages/image/src/metadata.ts"
-import { readFileSync } from "node:fs"
 import { connectFake, CreatedKey, createPost, fakePosts, json, jsonLine, schedule, unique } from "../support.ts"
+import { CLIP_MP4 as CLIP, LANDSCAPE_PNG as PNG, LOCATION_JPG as JPEG, LOCATION_PNG as WITHOUT_CAPTION } from "../fixtures.ts"
 
-const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
-const JPEG = readFileSync(new URL("../fixtures/location.jpg", import.meta.url))
-const WITHOUT_CAPTION = readFileSync(new URL("../fixtures/location.png", import.meta.url))
 const CAPTION = "A caption written by the photographer"
 
 const withXmpCaption = (source: Buffer) => {
@@ -164,7 +161,6 @@ test("typing before the model responds is preserved", async ({ page, request }) 
 test("video composer sends a JPEG frame; API video without a frame returns 422", async ({ page, request }) => {
   const handle = unique("video-frame")
   await connectFake(request, handle)
-  const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Video with an automatic description")
   await addAccounts(page, handle)

@@ -30,9 +30,9 @@ import { Channel, DeleteFromNetworksResult, DeletePostsResult, Health, Media, Po
 import type { TikTokSettings } from "../../packages/domain/src/networks.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { chooseNetwork, connectFake, createPost, fakeFor, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
+import { CLIP_MP4 as CLIP, SQUARE_JPG } from "../fixtures.ts"
 
 const MESSAGE = "TikTok doesn't let apps delete posts. Delete it in TikTok, then mark it deleted here."
-const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
 
 /** A top-level `free` box makes the clip larger and leaves it a valid MP4. */
 const freeBox = (size: number) => {
@@ -475,7 +475,7 @@ test("the rules refuse what TikTok would, and the settings are kept with the pos
     return JSON.stringify(await response.json())
   }
 
-  const square = await request.post("/v1/media", { data: readFileSync(new URL("../fixtures/square.jpg", import.meta.url)), headers: { "content-type": "image/jpeg" } })
+  const square = await request.post("/v1/media", { data: SQUARE_JPG, headers: { "content-type": "image/jpeg" } })
   expect(await refused("Only words", [])).toContain("TikTok needs a video.")
   expect(await refused("A photo", [(await json(square, Media)).id])).toContain("TikTok takes video only.")
   expect(await refused("No settings", [clip], null)).toContain("Choose who can see this TikTok post.")

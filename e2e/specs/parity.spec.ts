@@ -28,6 +28,7 @@ import { execFile } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { clientId, connectFake, CreatedKey, expect, fakePosts, json, jsonLine, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { SQUARE_JPG as JPG } from "../fixtures.ts"
 
 type PostInput = {
   readonly id: string
@@ -103,7 +104,6 @@ const mcp = async (baseURL: string, key: string): Promise<Surface> => {
 }
 
 const CLI = fileURLToPath(new URL("../../apps/cli/src/main.ts", import.meta.url))
-const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
 
 /** Runs `j-post` as a script would; failures come back as `{ error: tag }` from the JSON on stderr, with a non-zero exit. */
 const runCli = (args: ReadonlyArray<string>, env: Record<string, string>, input?: string) =>

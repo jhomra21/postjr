@@ -1,6 +1,6 @@
 /**
  * Row and block actions, Select mode and its bulk bar, the Calendar's Filter
- * popover, "+" on a day, and the page keys (round 2, phase 5).
+ * popover, "+" on a day, and the page keys.
  *
  * Failure modes, listed before the checks were written:
  * - Retry sends a time or other accounts, so it moves the post's healthy copies or publishes later than now
@@ -15,32 +15,10 @@
  * - "+" prefills a day that has passed (the post would go out at once), opens Compose without the day's time, or Compose accepts a past time from the URL
  * - a page key fires while a field, dialog, menu or the command palette has the keyboard, or with Ctrl/Cmd/Alt held
  */
-import { fileURLToPath } from "node:url"
 import { Post } from "../../packages/domain/src/api.ts"
-import { connectFake, createPost, expect, fake, fakeFor, fakePosts, json, keysFree, later, ownerState, publication, schedule, test, unique, untilState } from "../support.ts"
+import { connectFake, createPost, designShot, expect, fake, fakeFor, fakePosts, json, keysFree, later, ownerState, publication, schedule, test, unique, untilState } from "../support.ts"
 import type { APIRequestContext, Locator, Page } from "../support.ts"
-
-const HOUR = 3_600_000
-const pad = (n: number) => String(n).padStart(2, "0")
-
-const dateKey = (ms: number) => {
-  const d = new Date(ms)
-
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
-
-/** Local midnight of the day `days` after today. */
-const dayStart = (days: number) => {
-  const d = new Date()
-
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime()
-}
-
-/** The UTC time of a local date and time such as "2030-06-01T09:30". */
-const local = (value: string) => new Date(value).getTime()
-
-const SHOTS = new URL("../../docs/design/round-2/built/phase-5/", import.meta.url)
-const shot = (page: Page, name: string, fullPage = false) => page.screenshot({ path: fileURLToPath(new URL(name, SHOTS)), fullPage })
+import { HOUR, dateKey, dayStart, local } from "../dates.ts"
 
 const block = (page: Page, postId: string) => page.locator(`[data-testid=calendar-post][data-post="${postId}"]`)
 const day = (page: Page, ms: number) => page.locator(`[data-testid=calendar-day][data-date="${dateKey(ms)}"]`)
@@ -103,7 +81,7 @@ test("Retry plans a new copy now for that account only and keeps the failed one,
   await expect(actions).toHaveCSS("opacity", "0")
   await row.getByRole("button", { name: "Retry", exact: true }).focus()
   await expect(actions).toHaveCSS("opacity", "1")
-  await shot(page, "agenda-row-actions.png")
+  await designShot(page, "phase-5", "agenda-row-actions.png")
 
   const sent = scheduleRequest(page, post.id)
   await page.keyboard.press("Enter")
@@ -126,7 +104,7 @@ test("Retry plans a new copy now for that account only and keeps the failed one,
   await trigger.click()
   const menu = page.getByRole("menu", { name: /^Actions for/ })
   await expect(menu.getByRole("menuitem")).toHaveText(["Open", "Retry", "Duplicate"])
-  await shot(page, "calendar-block-menu-failed.png")
+  await designShot(page, "phase-5", "calendar-block-menu-failed.png")
   const calendarSent = scheduleRequest(page, second.postId)
   await menu.getByRole("menuitem", { name: "Retry" }).click()
   expectRetry((await calendarSent).postDataJSON(), [chC.id])
@@ -194,7 +172,7 @@ test("a block's menu opens from the keyboard, Move to moves only that block's co
     .toEqual([`a:cancelled:${dueA}`, `a:scheduled:${local(moved)}`, `b:scheduled:${dueB}`])
   expect((await publication(request, copyB!.id)).state).toBe("scheduled")
   expect((await publication(request, copyA!.id)).state).toBe("cancelled")
-  await shot(page, "calendar-rescheduled.png")
+  await designShot(page, "phase-5", "calendar-rescheduled.png")
 
   // Cancel, by mouse, on the other post.
   await blockActions(page, cancelled.id).click()
@@ -228,13 +206,13 @@ test("Select mode shows the checkboxes, the bar appears with the first draft cho
   await checkbox(1).check()
   await checkbox(2).check()
   await expect(bar).toContainText("2 selected")
-  await shot(page, "agenda-select-bar.png")
+  await designShot(page, "phase-5", "agenda-select-bar.png")
   await bar.getByRole("button", { name: "Schedule selected" }).click()
   const sheet = page.getByRole("dialog", { name: "Schedule 2 drafts" })
   await sheet.getByRole("checkbox", { name: target }).check()
   const when = `${dateKey(dayStart(5))}T10:00`
   await sheet.getByLabel("Schedule selected at").fill(when)
-  await shot(page, "agenda-schedule-sheet.png")
+  await designShot(page, "phase-5", "agenda-schedule-sheet.png")
   await sheet.getByRole("button", { name: "Schedule 2" }).click()
 
   for (const draft of drafts) {
@@ -280,7 +258,7 @@ test("the Filter popover limits the calendar by group, account and state, counts
   await popover.getByRole("checkbox", { name: a }).check()
   await popover.getByRole("checkbox", { name: b }).check()
   await expect(count).toHaveText("2")
-  await shot(page, "calendar-filter.png")
+  await designShot(page, "phase-5", "calendar-filter.png")
   await page.keyboard.press("Escape")
 
   // Other specs share this calendar; with only these two accounts on, their posts do not crowd the cells.
@@ -328,7 +306,7 @@ test("\"+\" on a day opens Compose with that day at 09:00, a day that has passed
   await expect(add).toHaveCSS("opacity", "0")
   await cell.hover()
   await expect(add).toHaveCSS("opacity", "1")
-  await shot(page, "calendar-add-day.png")
+  await designShot(page, "phase-5", "calendar-add-day.png")
   await add.click()
   await expect(page).toHaveURL(/\/compose\?at=/)
   expect(new URL(page.url()).searchParams.get("at")).toBe(new Date(local(`${dateKey(target)}T09:00`)).toISOString())
@@ -336,7 +314,7 @@ test("\"+\" on a day opens Compose with that day at 09:00, a day that has passed
   await page.getByRole("button", { name: "Choose when to post" }).click()
   await expect(page.getByRole("radio", { name: "Schedule…" })).toBeChecked()
   await expect(page.getByLabel("Publish at")).toHaveValue(`${dateKey(target)}T09:00`)
-  await shot(page, "compose-from-day.png")
+  await designShot(page, "phase-5", "compose-from-day.png")
 
   // Nothing before now: yesterday has no "+", and a past time in the URL leaves Compose on "Post now".
   await page.goto("/calendar")
@@ -419,7 +397,7 @@ test("on a touch screen the actions are always shown, and the phone's calendar, 
   await actionsOf(row).tap()
   const menu = page.getByRole("menu", { name: /^Actions for/ })
   await expect(menu.getByRole("menuitem")).toHaveText(["Open", "Move to…", "Duplicate", "Cancel"])
-  await shot(page, "phone-agenda-menu.png")
+  await designShot(page, "phase-5", "phone-agenda-menu.png")
   await page.keyboard.press("Escape")
 
   const list = page.getByRole("region", { name: "Drafts" })
@@ -430,13 +408,13 @@ test("on a touch screen the actions are always shown, and the phone's calendar, 
   const box = (await bar.boundingBox())!
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(390)
-  await shot(page, "phone-agenda-select-bar.png")
+  await designShot(page, "phase-5", "phone-agenda-select-bar.png")
   expect((await request.get(`/v1/posts/${draft.id}`)).ok()).toBe(true)
 
   await page.goto("/calendar")
   await expect(page.locator(`[data-testid=calendar-post][data-post="${post.id}"]`)).toBeVisible()
   await expect(actionsOf(page.locator(`[data-testid=calendar-post][data-post="${post.id}"]`).locator(".."))).toBeVisible()
-  await shot(page, "phone-calendar.png", true)
+  await designShot(page, "phase-5", "phone-calendar.png", true)
   await context.close()
 })
 

@@ -6,16 +6,14 @@
  * - the tip does not hide when the pointer leaves
  * - the trigger is not linked to the tip (no aria-describedby)
  */
-import { readFileSync } from "node:fs"
 import { connectFake, expect, test, unique } from "../support.ts"
-
-const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
+import { SQUARE_JPG } from "../fixtures.ts"
 
 test("the media buttons' tooltips show on hover and on keyboard focus", async ({ page, request }) => {
   const handle = unique("tip")
   await connectFake(request, handle)
   await page.goto("/compose")
-  await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: JPG })
+  await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
   await page.getByRole("button", { name: "Use image" }).click()
   const remove = page.getByRole("button", { name: "Remove image" })
   await expect(remove).toBeVisible()

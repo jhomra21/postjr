@@ -28,9 +28,7 @@ import { readFileSync } from "node:fs"
 import { Channel, Health, Media } from "../../packages/domain/src/api.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { chooseNetwork, createPost, fakeFor, fakePosts, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
-
-const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url))
-const CLIP = fixture("clip.mp4")
+import { CLIP_MP4 as CLIP, fixture } from "../fixtures.ts"
 
 const startUrl = async (request: APIRequestContext) => {
   const start = await request.post("/v1/channels/oauth/instagram/connect")

@@ -15,11 +15,9 @@
  * - the saved post carries variants for accounts on the shared text, or lacks the edited one
  * (A phone shows them as folded cards; canvas-phone.spec.ts covers that.)
  */
-import { readFileSync } from "node:fs"
 import { Media, Post } from "../../packages/domain/src/api.ts"
 import { addAccounts, connectFake, ConsentUrl, expect, json, test, unique, type APIRequestContext, type Page } from "../support.ts"
-
-const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
+import { SQUARE_JPG } from "../fixtures.ts"
 
 /** Connects an account on a network the fake provider serves through its consent page's quick path. */
 const connectVia = async (request: APIRequestContext, network: "x" | "tiktok" | "threads" | "instagram", handle: string) => {
@@ -62,7 +60,7 @@ test("one preview per selected account, counted like the composer, marking text 
   await expect(previews(page)).toHaveCount(1)
   await expect(previewFor(page, second.id)).toHaveCount(0)
 
-  await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: JPG })
+  await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
   await page.getByRole("button", { name: "Use image" }).click()
   await expect(previewFor(page, first.id).locator("img")).toHaveCount(1)
   await page.screenshot({ path: test.info().outputPath("preview-fake.png") })
@@ -131,7 +129,7 @@ test("each network frames the post its own way, from the same rules", async ({ p
   const ids: Record<string, string> = {}
 
   for (const network of ["x", "tiktok", "threads", "instagram"] as const) ids[network] = await connectVia(request, network, handles[network])
-  const upload = await request.post("/v1/media", { data: JPG, headers: { "content-type": "image/jpeg" } })
+  const upload = await request.post("/v1/media", { data: SQUARE_JPG, headers: { "content-type": "image/jpeg" } })
   expect(upload.ok(), await upload.text()).toBe(true)
   const { id: asset } = await json(upload, Media)
   const created = await request.post("/v1/posts", { data: { body: "Harbour walk, first light.\nhttps://example.com/walk", media: [{ assetId: asset, alt: "The harbour at dawn" }] } })

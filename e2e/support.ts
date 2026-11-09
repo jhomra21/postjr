@@ -3,6 +3,7 @@ import { Schema } from "effect"
 import { spawn, type ChildProcess } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { mkdir, rm } from "node:fs/promises"
+import { fileURLToPath } from "node:url"
 import { stopProcessTree } from "./process-tree.ts"
 import { ApiKey, Channel, Post, PublicationDetail } from "../packages/domain/src/api.ts"
 import { derivePasswordKey } from "../packages/domain/src/password.ts"
@@ -260,6 +261,12 @@ export const later = (minutes = 120) => Date.now() + minutes * MINUTE
  * test acts. A wait for an observable state polls it instead (expect.poll, untilState).
  */
 export const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const DESIGN_SHOTS = new URL("../docs/design/round-2/built/", import.meta.url)
+
+/** Saves a design-review screenshot under docs/design/round-2/built/<folder>/. */
+export const designShot = (page: Page, folder: string, name: string, fullPage = false) =>
+  page.screenshot({ path: fileURLToPath(new URL(`${folder}/${name}`, DESIGN_SHOTS)), fullPage })
 
 /** Resolves once no dialog or popover is open: keys.ts drops a key pressed while one is (selector from apps/web/src/keys.ts:16). */
 export const keysFree = (page: Page) => expect(page.locator("[popover=auto]:popover-open, dialog[open]")).toHaveCount(0)

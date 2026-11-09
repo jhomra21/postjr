@@ -10,12 +10,9 @@
  */
 import { expect, test, type APIRequestContext, type Browser, type Playwright, stateDir } from "../support.ts"
 import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
 import { Me, Media } from "../../packages/domain/src/api.ts"
 import { connectFake, CreatedKey, createPost, fakeFor, fakePosts, json, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
-
-const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
-const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
+import { CLIP_MP4, LANDSCAPE_PNG } from "../fixtures.ts"
 
 const localState = (...args: Array<string>) =>
   JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", ...args], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } }))
@@ -43,10 +40,10 @@ const signUp = async (playwright: Pick<Playwright, "request">, baseURL: string, 
 const fill = async (account: Account) => {
   const handle = unique("gone")
   const channel = await connectFake(account.api, handle)
-  const image = await json(await account.api.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } }), Media)
+  const image = await json(await account.api.post("/v1/media", { data: LANDSCAPE_PNG, headers: { "content-type": "image/png" } }), Media)
 
   const video = await account.api.post("/v1/media", {
-    data: CLIP,
+    data: CLIP_MP4,
     headers: { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" },
   })
 

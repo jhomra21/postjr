@@ -9,13 +9,10 @@
  * - a file dropped or pasted on the card is ignored, or an attachment has no way to open its alt text
  * - on a phone the primary action falls outside the screen, or the page scrolls sideways
  */
-import { readFileSync } from "node:fs"
 import { addAccounts, connectFake, createPost, expect, ownerState, scheduleAt, test, unique } from "../support.ts"
-
-const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
+import { SQUARE_JPG, TALL_JPG } from "../fixtures.ts"
 
 // A different picture: the same bytes upload as the same asset, which the composer attaches once.
-const TALL = readFileSync(new URL("../fixtures/tall.jpg", import.meta.url))
 
 test("a new post and an edit share one composer with no page heading", async ({ page, request }) => {
   const handle = unique("layout")
@@ -53,7 +50,7 @@ test("a new post and an edit share one composer with no page heading", async ({ 
     data.items.add(new File([new Uint8Array(bytes)], "dropped.jpg", { type: "image/jpeg" }))
 
     return data
-  }, [...JPG])
+  }, [...SQUARE_JPG])
 
   await page.getByRole("tabpanel").dispatchEvent("drop", { dataTransfer: dropped })
   await page.getByRole("button", { name: "Use image" }).click()
@@ -63,7 +60,7 @@ test("a new post and an edit share one composer with no page heading", async ({ 
     const data = new DataTransfer()
     data.items.add(new File([new Uint8Array(bytes)], "pasted.jpg", { type: "image/jpeg" }))
     el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
-  }, [...TALL])
+  }, [...TALL_JPG])
   await page.getByRole("button", { name: "Use image" }).click()
   await expect(page.getByRole("button", { name: "Describe image 2" })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("compose-desktop.png"), fullPage: true })

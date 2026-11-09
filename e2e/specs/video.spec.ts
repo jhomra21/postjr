@@ -33,9 +33,8 @@ import { readFileSync } from "node:fs"
 import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } from "mediabunny"
 import { Media } from "../../packages/domain/src/api.ts"
 import { connectFake, createPost, fakeFor, fakePostsOf, json, schedule, unique, untilState } from "../support.ts"
+import { CLIP_MP4 as CLIP, LANDSCAPE_PNG as PNG, LARGE_SQUARE_WEBM } from "../fixtures.ts"
 
-const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
-const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 const META = { "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" }
 
 /** The window of a page once fakeVisibility() and recordStatus() have run on it. */
@@ -167,7 +166,7 @@ test("a square transcode from a large source is limited to 1080 pixels", async (
   // machine with MediaRecorder from a canvas (captureStream(0), a frame every
   // 150 ms, then one more after 800 ms): recording it during the run made a clip
   // as short as 0.1 s whenever parallel workers kept the software encoder busy.
-  const bytes = readFileSync(new URL("../fixtures/large-square.webm", import.meta.url))
+  const bytes = LARGE_SQUARE_WEBM
   await page.locator('input[type="file"]').setInputFiles({ name: "large-square.webm", mimeType: "video/webm", buffer: bytes })
   const editor = page.getByTestId("media-editor")
   await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })

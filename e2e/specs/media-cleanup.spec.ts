@@ -16,15 +16,14 @@ import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { Media, Post } from "../../packages/domain/src/api.ts"
 import { connectFake, expect, freshUser, json, schedule, stateDir, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { CLIP_MP4, LOCATION_PNG } from "../fixtures.ts"
 
-const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
-const PNG = readFileSync(new URL("../fixtures/location.png", import.meta.url))
 const META = { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" }
 const DAY = 24 * 60 * 60_000
 
 /** Videos are never deduplicated, so each upload is its own asset with its own R2 object. */
 const uploadVideo = async (request: APIRequestContext) => {
-  const response = await request.post("/v1/media", { data: CLIP, headers: META })
+  const response = await request.post("/v1/media", { data: CLIP_MP4, headers: META })
   expect(response.ok(), await response.text()).toBe(true)
 
   return json(response, Media)
@@ -82,7 +81,7 @@ test("an image uploaded again after the sweep removed it is stored under a new k
   const { context, request: user } = await freshUser(browser, baseURL!)
 
   try {
-    const upload = async () => json(await user.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } }), Media)
+    const upload = async () => json(await user.post("/v1/media", { data: LOCATION_PNG, headers: { "content-type": "image/png" } }), Media)
     const first = await upload()
     const firstKey = keyOf(first.id)
     expect(firstKey).not.toBeNull()
