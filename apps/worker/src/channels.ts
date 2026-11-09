@@ -110,13 +110,15 @@ const saveCredentials = (row: Pick<ChannelRow, "workspace_id" | "id">, stored: S
   Effect.gen(function* () {
     const ct = yield* encrypt(JSON.stringify(stored.data), credentialsScope(row))
 
+    const version = Date.now()
+
     const changed = yield* run(
       `UPDATE channel SET credentials_ct = ?1, access_expires_at = ?2, status = 'active', last_error = NULL, updated_at = ?3
        WHERE id = ?4 AND lock_token = ?5 AND status != 'disconnected'`,
-      ct, stored.accessExpiresAt, Date.now(), row.id, lease,
+      ct, stored.accessExpiresAt, version, row.id, lease,
     )
 
-    if (changed === 1) return
+    if (changed === 1) return { credentials: stored.data, version } satisfies Fresh
     const now = yield* first<{ status: string }>("SELECT status FROM channel WHERE id = ?1", row.id)
 
     if (now?.status === "disconnected") return yield* new Unauthorized({ message: "The channel was disconnected." })
@@ -126,14 +128,15 @@ const saveCredentials = (row: Pick<ChannelRow, "workspace_id" | "id">, stored: S
 
 /**
  * Records a status. A disconnected channel stays disconnected (it would
- * reappear in the list with no credentials). With `readAt`, the `updated_at`
- * of the row the verdict was about, nothing is written if the channel changed
- * since: a reconnect made the verdict about credentials that are gone.
+ * reappear in the list with no credentials). `readAt` is the `updated_at` of
+ * the row whose credentials the verdict is about, and nothing is written if
+ * the channel changed since: a reconnect made the verdict about credentials
+ * that are gone. It is required, so no caller can judge credentials blindly.
  */
-export const markChannel = (id: string, status: Channel["status"], error: string | null, readAt?: number) =>
+export const markChannel = (id: string, status: Channel["status"], error: string | null, readAt: number) =>
   run(
-    "UPDATE channel SET status = ?1, last_error = ?2, last_checked_at = ?3, updated_at = ?3 WHERE id = ?4 AND status != 'disconnected' AND (?5 IS NULL OR updated_at = ?5)",
-    status, error, Date.now(), id, readAt ?? null,
+    "UPDATE channel SET status = ?1, last_error = ?2, last_checked_at = ?3, updated_at = ?3 WHERE id = ?4 AND status != 'disconnected' AND updated_at = ?5",
+    status, error, Date.now(), id, readAt,
   )
 
 /**
@@ -192,23 +195,30 @@ const checkChannel = (row: ChannelRow) =>
 /** A token this close to expiry is refreshed before use. */
 const REFRESH_MARGIN_MS = 10 * 60 * 1000
 
+/** Credentials with the channel `updated_at` they were read at: the version any verdict about them must name. */
+export interface Fresh {
+  readonly credentials: Credentials
+  readonly version: number
+}
+
 /**
  * The channel's credentials, refreshed first when near expiry (or always with
- * `force`). Needs the channel lease: refresh tokens are single-use, and the
- * lease keeps two refreshes from racing. Unauthorized marks the channel.
+ * `force`), with the version of the stored row they match. Needs the channel
+ * lease: refresh tokens are single-use, and the lease keeps two refreshes from
+ * racing. Unauthorized marks the channel.
  */
 export const freshCredentials = (adapter: Adapter, channel: ChannelRow, lease: string, force = false) =>
   Effect.gen(function* () {
     const current = yield* credentialsOf(channel)
     const due = channel.access_expires_at !== null && channel.access_expires_at < Date.now() + REFRESH_MARGIN_MS
 
-    if (!adapter.refresh || !(force || due)) return Result.succeed(current)
+    if (!adapter.refresh || !(force || due)) return Result.succeed<Fresh>({ credentials: current, version: channel.updated_at })
     const refreshed = yield* Effect.result(adapter.refresh(current))
 
     if (Result.isSuccess(refreshed)) {
       const saved = yield* Effect.result(saveCredentials(channel, refreshed.success, lease))
 
-      return Result.isSuccess(saved) ? Result.succeed(refreshed.success.data) : Result.fail(saved.failure)
+      return Result.isSuccess(saved) ? Result.succeed(saved.success) : Result.fail(saved.failure)
     }
 
     if (refreshed.failure instanceof Unauthorized) yield* markChannel(channel.id, "needs_reconnect", refreshed.failure.message, channel.updated_at)
@@ -246,10 +256,10 @@ export const tiktokCreator = (workspaceId: string, channelId: string) =>
     if (!row || !adapter || !creatorInfo) return yield* new NotFound({ message: "TikTok channel not found." })
 
     const credentials = yield* withChannelLease(row.id, (lease) => Effect.flatMap(channelById(row.id), (current) => freshCredentials(adapter, current!, lease))).pipe(
-      Effect.catchTag("ChannelBusy", () => Effect.map(credentialsOf(row), Result.succeed)),
+      Effect.catchTag("ChannelBusy", () => Effect.map(credentialsOf(row), (current) => Result.succeed<Fresh>({ credentials: current, version: row.updated_at }))),
     )
 
     if (Result.isFailure(credentials)) return yield* new ConnectFailed({ message: credentials.failure.message })
 
-    return yield* creatorInfo(credentials.success).pipe(Effect.mapError((e) => new ConnectFailed({ message: e.message })))
+    return yield* creatorInfo(credentials.success.credentials).pipe(Effect.mapError((e) => new ConnectFailed({ message: e.message })))
   })
