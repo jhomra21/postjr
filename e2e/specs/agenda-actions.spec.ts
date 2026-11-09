@@ -7,7 +7,7 @@
  * - Retry overwrites or deletes the failed copy instead of keeping it as history
  * - the actions exist only on hover: a keyboard user cannot reach them, or the "…" menu does not open from Enter, move with the arrow keys or return focus on Escape
  * - on a touch screen (no hover) the actions stay hidden
- * - Reschedule sends the post's other copies as well as the block's, accepts a time that has passed (the API would publish it at once), or reaches the API without the dialog
+ * - Move to sends the post's other copies as well as the block's, accepts a time that has passed (the API would publish it at once), or reaches the API without the dialog
  * - Cancel on a block leaves its copies scheduled
  * - the checkboxes show outside Select mode, the bar shows with nothing selected, or Done leaves the selection behind
  * - bulk schedule from the bar schedules only some of the selected drafts, or at another time
@@ -117,7 +117,7 @@ test("Retry plans a new copy now for that account only and keeps the failed one,
   const trigger = blockActions(page, second.postId)
   await trigger.click()
   const menu = page.getByRole("menu", { name: /^Actions for/ })
-  await expect(menu.getByRole("menuitem")).toHaveText(["Open", "Retry"])
+  await expect(menu.getByRole("menuitem")).toHaveText(["Open", "Retry", "Duplicate"])
   await shot(page, "calendar-block-menu-failed.png")
   const calendarSent = scheduleRequest(page, second.postId)
   await menu.getByRole("menuitem", { name: "Retry" }).click()
@@ -126,7 +126,7 @@ test("Retry plans a new copy now for that account only and keeps the failed one,
   expect((await publication(request, second.copyId)).state).toBe("failed")
 })
 
-test("a block's menu opens from the keyboard, Reschedule moves only that block's copies and refuses a past time, Cancel cancels the post", async ({ page, request }) => {
+test("a block's menu opens from the keyboard, Move to moves only that block's copies and refuses a past time, Cancel cancels the post", async ({ page, request }) => {
   const [a, b] = [unique("menu-a"), unique("menu-b")]
   const [chA, chB] = await Promise.all([connectFake(request, a), connectFake(request, b)])
   const post = await createPost(request, `Moved from the menu ${a}`)
@@ -148,10 +148,10 @@ test("a block's menu opens from the keyboard, Reschedule moves only that block's
   const menu = page.getByRole("menu", { name: /^Actions for/ })
   await trigger.focus()
   await page.keyboard.press("Enter")
-  await expect(menu.getByRole("menuitem")).toHaveText(["Open", "Reschedule", "Cancel"])
+  await expect(menu.getByRole("menuitem")).toHaveText(["Open", "Move to…", "Duplicate", "Cancel"])
   await expect(menu.getByRole("menuitem", { name: "Open" })).toBeFocused()
   await page.keyboard.press("ArrowDown")
-  await expect(menu.getByRole("menuitem", { name: "Reschedule" })).toBeFocused()
+  await expect(menu.getByRole("menuitem", { name: "Move to…" })).toBeFocused()
   await page.keyboard.press("ArrowUp")
   await page.keyboard.press("ArrowUp")
   await expect(menu.getByRole("menuitem", { name: "Cancel" })).toBeFocused()
@@ -162,7 +162,7 @@ test("a block's menu opens from the keyboard, Reschedule moves only that block's
   await page.keyboard.press("Enter")
   await page.keyboard.press("ArrowDown")
   await page.keyboard.press("Enter")
-  const dialog = page.getByRole("dialog", { name: "Reschedule" })
+  const dialog = page.getByRole("dialog", { name: "Move to" })
   await expect(dialog).toBeVisible()
   // A page key never fires from inside the dialog.
   await page.keyboard.press("n")
@@ -171,14 +171,14 @@ test("a block's menu opens from the keyboard, Reschedule moves only that block's
   let writes = 0
   page.on("request", (r) => void (r.url().includes("/schedule") && r.method() === "POST" && writes++))
   await dialog.getByLabel("New time").fill("2020-01-01T09:00")
-  await dialog.getByRole("button", { name: "Reschedule" }).click()
+  await dialog.getByRole("button", { name: "Move", exact: true }).click()
   await expect(dialog.getByRole("alert")).toContainText("already passed")
   expect(writes).toBe(0)
 
   const moved = `${dateKey(target)}T15:30`
   const sent = scheduleRequest(page, post.id)
   await dialog.getByLabel("New time").fill(moved)
-  await dialog.getByRole("button", { name: "Reschedule" }).click()
+  await dialog.getByRole("button", { name: "Move", exact: true }).click()
   // Only the copy of this block: the other account's copy is not in the request.
   expect((await sent).postDataJSON()).toEqual({ channelIds: [chA.id], dueAt: local(moved) })
   await expect(dialog).toBeHidden()
@@ -402,7 +402,7 @@ test("on a touch screen the actions are always shown, and the phone's calendar, 
   await expect(row.locator("[data-slot=row-actions]")).toHaveCSS("opacity", "1")
   await actionsOf(row).tap()
   const menu = page.getByRole("menu", { name: /^Actions for/ })
-  await expect(menu.getByRole("menuitem")).toHaveText(["Open", "Reschedule", "Cancel"])
+  await expect(menu.getByRole("menuitem")).toHaveText(["Open", "Move to…", "Duplicate", "Cancel"])
   await shot(page, "phone-agenda-menu.png")
   await page.keyboard.press("Escape")
 

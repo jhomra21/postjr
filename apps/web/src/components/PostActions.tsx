@@ -1,5 +1,6 @@
 import type { Publication } from "@j-post/domain/api"
 import type { JSX } from "@solidjs/web"
+import { useNavigate } from "@solidjs/router"
 import { createSignal, For, Show } from "solid-js"
 import { api, ApiError } from "../api.ts"
 import { excerpt, toLocalInput } from "../format.ts"
@@ -14,7 +15,7 @@ const messageOf = (e: unknown) => (e instanceof ApiError ? [e.message, ...Object
 
 const failedToast = (title: string) => (e: unknown) => void toast({ title, description: messageOf(e) })
 
-const RescheduleForm = (props: { postId: string; channelIds: ReadonlyArray<string>; dueAt: number; onDone: () => void }) => {
+const MoveForm = (props: { postId: string; channelIds: ReadonlyArray<string>; dueAt: number; onDone: () => void }) => {
   const [at, setAt] = createSignal(toLocalInput(props.dueAt))
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
@@ -43,7 +44,7 @@ const RescheduleForm = (props: { postId: string; channelIds: ReadonlyArray<strin
       <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
       <DialogFooter>
         <DialogClose variant="secondary" disabled={busy()}>Keep</DialogClose>
-        <Button type="submit" disabled={busy()}>Reschedule</Button>
+        <Button type="submit" disabled={busy()}>Move</Button>
       </DialogFooter>
     </form>
   )
@@ -51,10 +52,12 @@ const RescheduleForm = (props: { postId: string; channelIds: ReadonlyArray<strin
 
 /**
  * What can be done to the copies of one post that go out together, on an Agenda
- * row or a Calendar block: Open, View post, Retry a failed copy, Reschedule and
- * Cancel what is still scheduled. Every action is in the "…" menu; the `quick`
- * ones also show beside it while the row is hovered or focused. Retry plans a
- * new copy now and keeps the failed one as history.
+ * row or a Calendar block: Open, View post, Retry a failed copy, Move to a new
+ * time and Cancel what is still scheduled, and Duplicate. Every action is in the
+ * "…" menu; the `quick` ones also show beside it while the row is hovered or
+ * focused. Retry plans a new copy now and keeps the failed one as history.
+ * Duplicate saves the post's body, media, canvas and per-account copies as a new
+ * draft and opens it.
  */
 export const PostActions = (props: {
   copies: ReadonlyArray<Publication>
@@ -65,10 +68,19 @@ export const PostActions = (props: {
   inline?: boolean
   class?: JSX.ClassValue
 }) => {
-  const [rescheduling, setRescheduling] = createSignal(false)
+  const [moving, setMoving] = createSignal(false)
+  const navigate = useNavigate()
   const first = () => props.copies[0]!
   const scheduled = () => props.copies.filter((c) => c.state === "scheduled")
   const failed = () => props.copies.filter((c) => c.state === "failed")
+  const duplicate = async () => {
+    try {
+      const { body, media, canvas, variants } = await api.post(first().postId)
+      navigate(`/posts/${(await api.createPost({ body, media, canvas, variants })).id}`)
+    } catch (e) {
+      failedToast("Could not duplicate")(e)
+    }
+  }
   const actions = (): ReadonlyArray<MenuAction> => {
     const live = props.copies.find((c) => c.state === "published" && c.deletion !== "deleted" && c.externalUrl)
     return [
@@ -79,11 +91,10 @@ export const PostActions = (props: {
         quick: true,
         onSelect: () => void api.schedule(c.postId, [c.channelId]).catch(failedToast("Could not retry")),
       })),
+      ...(scheduled().length > 0 ? [{ label: "Move to…", quick: true, onSelect: () => setMoving(true) }] : []),
+      { label: "Duplicate", onSelect: () => void duplicate() },
       ...(scheduled().length > 0
-        ? [
-            { label: "Reschedule", quick: true, onSelect: () => setRescheduling(true) },
-            { label: "Cancel", quick: true, destructive: true, onSelect: () => void api.cancel(first().postId).catch(failedToast("Could not cancel")) },
-          ]
+        ? [{ label: "Cancel", quick: true, destructive: true, onSelect: () => void api.cancel(first().postId).catch(failedToast("Could not cancel")) }]
         : []),
       ...(props.extra ?? []),
     ]
@@ -104,14 +115,14 @@ export const PostActions = (props: {
         <ActionMenu class={{ "size-5!": !props.inline }} label={`Actions for ${excerpt(first().text, 40)}`} actions={actions()} />
       </div>
       <Show when={scheduled().length > 0}>
-        <Dialog open={rescheduling()} onOpenChange={setRescheduling}>
+        <Dialog open={moving()} onOpenChange={setMoving}>
           <DialogContent class="w-[min(380px,calc(100vw-2rem))]">
             <DialogHeader>
-              <DialogTitle>Reschedule</DialogTitle>
+              <DialogTitle>Move to</DialogTitle>
               <DialogDescription>{excerpt(first().text, 80)}</DialogDescription>
             </DialogHeader>
-            <Show when={rescheduling()}>
-              <RescheduleForm postId={first().postId} channelIds={scheduled().map((c) => c.channelId)} dueAt={props.dueAt} onDone={() => setRescheduling(false)} />
+            <Show when={moving()}>
+              <MoveForm postId={first().postId} channelIds={scheduled().map((c) => c.channelId)} dueAt={props.dueAt} onDone={() => setMoving(false)} />
             </Show>
           </DialogContent>
         </Dialog>
