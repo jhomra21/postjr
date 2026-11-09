@@ -7,7 +7,7 @@
  * - the save replans a copy that was claimed, published or failed since it read it, so a new scheduled copy publishes the same post to the channel again
  * - the losing save answers 200, so its client believes the edit took
  * - the post is left inconsistent: a published copy lost from the post, or a stray scheduled copy
- * - the save that lost cannot be retried from the reloaded post (the web composer reloads on 409)
+ * - the save that lost cannot be retried from the reloaded post (on 409 the web composer stops autosaving and asks for a reload)
  */
 import { Media, Post } from "../../packages/domain/src/api.ts"
 import { readFileSync } from "node:fs"
