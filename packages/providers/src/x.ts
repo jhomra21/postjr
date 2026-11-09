@@ -1,5 +1,5 @@
 import { xWithoutLinks } from "@j-post/domain/text"
-import { Effect, Result } from "effect"
+import { Effect, Predicate, Result } from "effect"
 import {
   ABSENT,
   type Adapter,
@@ -9,6 +9,7 @@ import {
   found,
   healthy,
   type Image,
+  type JsonValue,
   type Profile,
   type PublishError,
   type Published,
@@ -22,7 +23,7 @@ import {
   type Video,
   wait,
 } from "./adapter.ts"
-import { multipartFile, send, UPLOAD_TIMEOUT_MS } from "./http.ts"
+import { multipartFile, parse, send, UPLOAD_TIMEOUT_MS } from "./http.ts"
 import { withQuery } from "./meta.ts"
 
 /**
@@ -81,14 +82,15 @@ const DUPLICATE = "X refused this as a duplicate of an earlier post: "
 /** X takes alt text of up to 1000 characters. */
 const ALT_MAX = 1000
 
-interface XCredentials {
+type XCredentials = {
   readonly accessToken: string
   readonly refreshToken: string
   /** The account as of the last sign-in, shown while X rate-limits the profile read. */
   readonly user: XUser
 }
 
-const credentialsOf = (c: Credentials) => c as unknown as XCredentials
+// SAFETY: the worker hands back what `stored` below wrote for this channel, encrypted and unchanged.
+const credentialsOf = (c: Credentials) => c as XCredentials
 
 /**
  * What the publisher keeps between calls: the uploaded media, and for a
@@ -111,7 +113,7 @@ interface TokenAnswer {
   readonly scope: string
 }
 
-interface XUser {
+type XUser = {
   readonly id: string
   readonly username: string
   readonly name?: string
@@ -128,16 +130,6 @@ interface XPost {
   readonly id: string
   readonly text: string
   readonly attachments?: { readonly media_keys?: ReadonlyArray<string> }
-}
-
-const parse = (text: string): Record<string, unknown> | null => {
-  try {
-    const value: unknown = JSON.parse(text)
-
-    return value && typeof value === "object" ? (value as Record<string, unknown>) : null
-  } catch {
-    return null
-  }
 }
 
 /** When a rate limit ends: the 24-hour cap's reset when it is used up, else the window's (Unix seconds). */
@@ -157,8 +149,8 @@ const retryAtOf = (headers: Headers) => {
  */
 export const xError = (status: number, text: string, headers: Headers): PublishError => {
   const body = parse(text)
-  const first = Array.isArray(body?.errors) ? (body.errors[0] as { message?: string; detail?: string } | undefined) : undefined
-  const pick = (...values: ReadonlyArray<unknown>) => values.find((v): v is string => typeof v === "string" && v.length > 0)
+  const first = Array.isArray(body?.errors) && Predicate.isObject(body.errors[0]) ? body.errors[0] : undefined
+  const pick = (...values: ReadonlyArray<unknown>) => values.find((v): v is string => Predicate.isString(v) && v.length > 0)
   const message = pick(body?.detail, first?.detail, first?.message, body?.error_description, body?.title, body?.message, text) ?? `X error ${status}`
 
   if (status === 401) return new Unauthorized({ message })
@@ -198,7 +190,10 @@ export const xAdapter = (config: XConfig): Adapter => {
 
   const api = (path: string) => `${config.apiHost}${path}`
 
-  /** One call to X; a success with a body that cannot be read is Ambiguous, since X did act. */
+  /**
+   * One call to X; a success with a body that cannot be read is Ambiguous, since X did act.
+   * T is the shape X documents for the endpoint, named by the caller; the e2e fake answers the same shapes.
+   */
   const call = <T>(url: string, init: RequestInit = {}, timeoutMs?: number) =>
     Effect.gen(function* () {
       const response = yield* send(url, init, config.timeoutMs ?? timeoutMs)
@@ -213,12 +208,13 @@ export const xAdapter = (config: XConfig): Adapter => {
 
       if (!body) return yield* new Ambiguous({ message: `Unreadable answer from X (${response.status})`, status: response.status })
 
+      // SAFETY: the caller names X's documented answer for this endpoint; nothing else reads the body.
       return body as T
     })
 
   const bearer = (c: XCredentials) => ({ authorization: `Bearer ${c.accessToken}` })
 
-  const postJson = (c: XCredentials, body: unknown): RequestInit => ({
+  const postJson = (c: XCredentials, body: Readonly<Record<string, JsonValue>>): RequestInit => ({
     method: "POST",
     headers: { ...bearer(c), "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -262,15 +258,16 @@ export const xAdapter = (config: XConfig): Adapter => {
   /** The post call. A lost answer waits a little and then looks for the post, since X's timeline may lag behind the post. */
   const post = (c: XCredentials, text: string, ref: Ref): Effect.Effect<Step, PublishError> =>
     Effect.gen(function* () {
-      const body = { ...(text ? { text } : {}), ...(ref.mediaIds.length > 0 ? { media: { media_ids: ref.mediaIds } } : {}) }
+      // X refuses an empty text field and an empty media list, so each is left out when there is none.
+      const body = { text: text || undefined, media: ref.mediaIds.length > 0 ? { media_ids: ref.mediaIds } : undefined }
       const sent = yield* Effect.result(call<{ data: { id: string } }>(api("/2/tweets"), postJson(c, body), UPLOAD_TIMEOUT_MS))
 
       if (Result.isSuccess(sent)) return done(publishedOf(c.user.username, sent.success.data.id))
 
-      if (sent.failure._tag !== "Ambiguous") return yield* sent.failure
+      if (!(sent.failure instanceof Ambiguous)) return yield* sent.failure
       const duplicate = sent.failure.message.startsWith(DUPLICATE) ? sent.failure.message : undefined
 
-      return later({ ...ref, stage: "sent", ...(duplicate ? { duplicate } : {}) }, "post", checkMs)
+      return later({ ...ref, stage: "sent", duplicate }, "post", checkMs)
     })
 
   /** Sends the next segment: a fresh R2 range piped into a multipart body. */
@@ -320,7 +317,7 @@ export const xAdapter = (config: XConfig): Adapter => {
       if (Result.isSuccess(answer)) return yield* processed(c, text, video, ref, answer.success.data.processing_info)
 
       // A lost answer may have finalized the upload: the next check asks STATUS before finalizing again.
-      if (answer.failure._tag === "Ambiguous" || answer.failure._tag === "RateLimited") return later({ ...ref, stage: "processing" }, "media", checkMs)
+      if (answer.failure instanceof Ambiguous || answer.failure instanceof RateLimited) return later({ ...ref, stage: "processing" }, "media", checkMs)
 
       return yield* answer.failure
     })
@@ -334,10 +331,10 @@ export const xAdapter = (config: XConfig): Adapter => {
       if (Result.isSuccess(answer)) return yield* processed(c, text, video, ref, answer.success.data.processing_info)
 
       // Reading the status changes nothing, so a failed read only means asking again later.
-      if (answer.failure._tag === "Ambiguous" || answer.failure._tag === "RateLimited") return later(ref, "media", checkMs)
+      if (answer.failure instanceof Ambiguous || answer.failure instanceof RateLimited) return later(ref, "media", checkMs)
 
       // X does not know the upload as finalized: the finalize call never arrived.
-      if (answer.failure._tag === "Rejected") return later({ ...ref, stage: "finalize" }, "media", 0)
+      if (answer.failure instanceof Rejected) return later({ ...ref, stage: "finalize" }, "media", 0)
 
       return yield* answer.failure
     })
@@ -348,9 +345,9 @@ export const xAdapter = (config: XConfig): Adapter => {
         const described = yield* Effect.result(describe(c, ref.mediaIds[0]!, video.alt))
 
         if (Result.isFailure(described)) {
-          if (described.failure._tag === "Ambiguous" || described.failure._tag === "RateLimited") return later(ref, "media", checkMs)
+          if (described.failure instanceof Ambiguous || described.failure instanceof RateLimited) return later(ref, "media", checkMs)
 
-          if (described.failure._tag === "Unauthorized") return yield* described.failure
+          if (described.failure instanceof Unauthorized) return yield* described.failure
           // X documents alt text for images; if it refuses it for a video, the video posts without it.
         }
       }
@@ -418,6 +415,7 @@ export const xAdapter = (config: XConfig): Adapter => {
 
     resume: (input) => {
       const c = credentialsOf(input.credentials)
+      // SAFETY: the ref is what `later` wrote for this attempt with JSON.stringify(ref).
       const ref = JSON.parse(input.ref) as Ref
       const video = input.video!
 
@@ -441,6 +439,7 @@ export const xAdapter = (config: XConfig): Adapter => {
         // Without a ref, nothing reached X's post call.
         if (!input.providerRef) return ABSENT
         const c = credentialsOf(input.credentials)
+        // SAFETY: the ref is what publish or `later` wrote for this attempt with JSON.stringify(ref).
         const ref = JSON.parse(input.providerRef) as Ref
         // The stage is not trusted: a resume cut off by the time limit leaves an older ref saved.
         const page = yield* recent(c, input.firstStartedAt - SKEW_MS)
@@ -473,7 +472,7 @@ export const xAdapter = (config: XConfig): Adapter => {
         if (answer.data?.deleted !== true) return yield* new Rejected({ code: "not_deleted", message: "X did not delete the post." })
       }).pipe(
         // X answers 404 for a post that "doesn't exist or has been deleted".
-        Effect.catchIf((e) => e._tag === "Rejected" && e.status === 404, () => Effect.void),
+        Effect.catchIf((e) => e instanceof Rejected && e.status === 404, () => Effect.void),
       ),
 
     // The refresh token is single-use: once X answers, the old one is dead, so the lease-fenced save must keep the new pair.

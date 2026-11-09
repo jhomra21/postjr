@@ -1,5 +1,5 @@
 import { Api } from "@j-post/domain/api"
-import { Context, Effect } from "effect"
+import { Context, Effect, Predicate } from "effect"
 import { FetchHttpClient, HttpClient, type HttpClientError, HttpClientRequest } from "effect/http"
 import { type HttpApi, HttpApiClient } from "effect/http-api"
 import { describe, download, upload } from "./media.ts"
@@ -44,6 +44,7 @@ export const makeClient = (options: ClientOptions) =>
   Effect.gen(function* () {
     const base = yield* HttpClient.HttpClient
     // FetchHttpClient reads Fetch from the calling fiber when a request runs, so a replacement is provided around each request, not once here.
+    // SAFETY: FetchHttpClient only calls the function; Bun's `fetch.preconnect`, the one thing a Fetch lacks, is never used.
     const fetched = options.fetch ? HttpClient.transformResponse(base, Effect.provideService(FetchHttpClient.Fetch, options.fetch as typeof globalThis.fetch)) : base
 
     const httpClient = HttpClient.mapRequestEffect(fetched, (request) =>
@@ -60,7 +61,8 @@ export const makeClient = (options: ClientOptions) =>
     // Each call is built on first access, then kept: building them all cost a
     // cold Worker about 6 ms, and an MCP call needs one. Building does no I/O,
     // so a server can access the calls it will need at startup.
-    type Call = (request?: unknown) => Effect.Effect<unknown, HttpClientError.HttpClientError>
+    /** A built call: one of the contract's derived endpoint methods, held by name. */
+    type Call = { [G in keyof Derived]: Derived[G][keyof Derived[G]] }[keyof Derived]
 
     const built = new Map<string, Call>()
 
@@ -70,15 +72,16 @@ export const makeClient = (options: ClientOptions) =>
 
       if (ready) return ready
       // Undefined for a name the contract does not have, such as `then` when a group is awaited.
-      const fn = Effect.runSyncWith(context)(HttpApiClient.endpoint(Api, { group, endpoint: name as never, httpClient, baseUrl })) as unknown as Call | undefined
+      // SAFETY: `name` is whatever property was read off the group; HttpApiClient.endpoint answers undefined for a name the contract lacks, and Derived[G] restores the call's precise type.
+      const fn = Effect.runSyncWith(context)(HttpApiClient.endpoint(Api, { group, endpoint: name as never, httpClient, baseUrl })) as Call | undefined
 
       if (fn) built.set(key, fn)
 
       return fn
     }
 
-    const group = <G extends GroupName>(name: G) =>
-      new Proxy({}, { get: (_, key) => (typeof key === "string" ? endpoint(name, key) : undefined) }) as Derived[G]
+    // SAFETY: the Proxy answers each endpoint name of the group with its derived call, which is what Derived[G] describes.
+    const group = <G extends GroupName>(name: G) => new Proxy({}, { get: (_, key) => (Predicate.isString(key) ? endpoint(name, key) : undefined) }) as Derived[G]
 
     return {
       system: group("system"),
@@ -89,6 +92,7 @@ export const makeClient = (options: ClientOptions) =>
       publications: group("publications"),
       media: {
         get get() {
+          // SAFETY: "get" is an endpoint of the media group, so the built call has Derived's type for it.
           return endpoint("media", "get") as Derived["media"]["get"]
         },
         upload: upload(httpClient, baseUrl),

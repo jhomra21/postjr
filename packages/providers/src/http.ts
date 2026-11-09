@@ -1,4 +1,4 @@
-import { Effect } from "effect"
+import { Effect, Predicate } from "effect"
 import { Ambiguous, RateLimited, Rejected, Unauthorized } from "./adapter.ts"
 
 const DEFAULT_TIMEOUT_MS = 20_000
@@ -27,9 +27,13 @@ export const send = (url: string, init: RequestInit, timeoutMs = DEFAULT_TIMEOUT
 export const bodyText = (response: Response) =>
   Effect.promise(() => response.text().then((t) => t.slice(0, 1000), () => ""))
 
-/** Parses a JSON body; an unreadable success body is Ambiguous because the provider did act. */
+/**
+ * Parses a JSON body; an unreadable success body is Ambiguous because the provider did act.
+ * T is the shape the network documents for the endpoint, named by the caller; the e2e fakes answer the same shapes.
+ */
 export const json = <T>(response: Response): Effect.Effect<T, Ambiguous> =>
   Effect.tryPromise({
+    // SAFETY: the caller names the network's documented answer; nothing else ever reads this body.
     try: () => response.json() as Promise<T>,
     catch: () => new Ambiguous({ message: `Unreadable response from provider (${response.status})`, status: response.status }),
   })
@@ -56,11 +60,12 @@ const classify = (response: Response, text: string, retryAt: (response: Response
   return new Rejected({ code: errorCode(text) ?? String(status), message: errorMessage(text) ?? `Rejected (${status})`, status })
 }
 
-const parse = (text: string): Record<string, unknown> | null => {
+/** A JSON object body, or null for anything else. */
+export const parse = (text: string) => {
   try {
-    const value = JSON.parse(text)
+    const value: unknown = JSON.parse(text)
 
-    return value && typeof value === "object" ? value : null
+    return Predicate.isObject(value) ? value : null
   } catch {
     return null
   }
@@ -69,14 +74,14 @@ const parse = (text: string): Record<string, unknown> | null => {
 const errorCode = (text: string) => {
   const v = parse(text)?.error
 
-  return typeof v === "string" ? v : undefined
+  return Predicate.isString(v) ? v : undefined
 }
 
 const errorMessage = (text: string) => {
   const body = parse(text)
   const v = body?.message ?? body?.error_description ?? body?.error
 
-  return typeof v === "string" ? v : text || undefined
+  return Predicate.isString(v) ? v : text || undefined
 }
 
 /**

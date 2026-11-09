@@ -1,5 +1,5 @@
-import { Effect } from "effect"
-import { Ambiguous, RateLimited, Rejected, Unauthorized } from "./adapter.ts"
+import { Effect, Option, Schema } from "effect"
+import { Ambiguous, type PublishError, RateLimited, Rejected, Unauthorized } from "./adapter.ts"
 import { bodyText, json, send } from "./http.ts"
 
 /**
@@ -12,14 +12,17 @@ import { bodyText, json, send } from "./http.ts"
  * may not exist. Instagram's -1 and -2 are the same kind of trouble, and
  * its error-code table gives some subcodes a meaning of their own.
  */
-interface GraphError {
-  readonly code?: number
-  readonly error_subcode?: number
-  readonly type?: string
-  readonly message?: string
-  readonly error_user_msg?: string
-  readonly is_transient?: boolean
-}
+const GraphError = Schema.Struct({
+  code: Schema.optional(Schema.Finite),
+  error_subcode: Schema.optional(Schema.Finite),
+  type: Schema.optional(Schema.String),
+  message: Schema.optional(Schema.String),
+  error_user_msg: Schema.optional(Schema.String),
+  is_transient: Schema.optional(Schema.Boolean),
+})
+
+/** Graph's error envelope, read from the body text; anything else reads as an empty error, judged by the status. */
+const graphErrorOf = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ error: Schema.optional(GraphError) })))
 
 const RATE_LIMITED = new Set([4, 17, 32, 613, 80002])
 const UNAUTHORIZED_SUBCODES = new Set([458, 460, 463, 467])
@@ -41,14 +44,7 @@ const HOUR = 60 * 60 * 1000
 export const withoutLinks = (text: string) => text.replace(/https?:\/\/\S+/g, "[link]")
 
 export const graphError = (status: number, text: string): Rejected | RateLimited | Unauthorized | Ambiguous => {
-  let error: GraphError = {}
-
-  try {
-    error = (JSON.parse(text) as { error?: GraphError }).error ?? {}
-  } catch {
-    // Not Graph's envelope; judged by the status below.
-  }
-
+  const error = Option.getOrElse(Option.flatMapNullishOr(graphErrorOf(text), (body) => body.error), (): typeof GraphError.Type => ({}))
   const message = withoutLinks(error.error_user_msg ?? error.message ?? (text || `Meta error ${status}`))
   const code = error.code ?? 0
   const subcode = error.error_subcode ?? 0
@@ -81,7 +77,7 @@ export const quotaUsedUp = (limit: PublishingLimit) => {
 }
 
 /** Is this Graph's "the object does not exist" (code 100, subcode 33)? */
-export const isGone = (error: unknown) => error instanceof Rejected && error.code === "33"
+export const isGone = (error: PublishError) => error instanceof Rejected && error.code === "33"
 
 export const metaFailure = (response: Response) => Effect.flatMap(bodyText(response), (text) => Effect.fail(graphError(response.status, text)))
 

@@ -58,7 +58,7 @@ const RECONCILE_SLACK_MS = 60_000
 /** media_publish's "the media is not ready for publishing" (code 9007): check again later. */
 const NOT_READY = "2207027"
 
-interface InstagramCredentials {
+type InstagramCredentials = {
   readonly token: string
   readonly igUserId: string
   readonly username: string
@@ -66,7 +66,8 @@ interface InstagramCredentials {
   readonly pageId: string
 }
 
-const credentialsOf = (c: Credentials) => c as unknown as InstagramCredentials
+// SAFETY: the worker hands back what `stored` below wrote for this channel, encrypted and unchanged.
+const credentialsOf = (c: Credentials) => c as InstagramCredentials
 
 /** What the publisher keeps between calls: the container to publish. */
 interface Ref {
@@ -137,7 +138,7 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
       switch (status.status_code) {
         case "FINISHED": {
           const published = yield* call<{ id: string }>(`${api}/${c.igUserId}/media_publish`, form({ creation_id: ref.container, access_token: c.token }), UPLOAD_TIMEOUT_MS).pipe(
-            Effect.catchIf((e) => e._tag === "Rejected" && e.code === NOT_READY, () => Effect.succeed(null)),
+            Effect.catchIf((e) => e instanceof Rejected && e.code === NOT_READY, () => Effect.succeed(null)),
           )
 
           // Meta may add config_issue (a caption or tag that did not attach); the post is live, so it is done.
@@ -232,12 +233,14 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
       }),
 
     // The give-up time is set by the first Wait; later ones only need a value.
+    // SAFETY: the ref is what publish wrote for this attempt with JSON.stringify(ref).
     resume: (input) => publishWhenReady(credentialsOf(input.credentials), JSON.parse(input.ref) as Ref, Date.now() + VIDEO_GIVE_UP_MS),
 
     reconcile: (input) =>
       Effect.gen(function* () {
         if (!input.providerRef) return ABSENT
         const c = credentialsOf(input.credentials)
+        // SAFETY: the ref is what publish wrote for this attempt with JSON.stringify(ref).
         const ref = JSON.parse(input.providerRef) as Ref
         const status = yield* call<{ status_code?: string }>(withQuery(`${api}/${ref.container}`, { fields: "status_code", access_token: c.token }))
 

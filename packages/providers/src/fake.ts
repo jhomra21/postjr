@@ -6,9 +6,14 @@ import { failure, json, send, sized, UPLOAD_TIMEOUT_MS } from "./http.ts"
  * Adapter for the end-to-end fake provider (e2e/fake-provider.ts). Only
  * registered when FAKE_PROVIDER_URL is set, which production never does.
  */
+type FakeCredentials = { readonly token: string }
+
+// SAFETY: the worker hands back what fakeCredentials below wrote for this channel, encrypted and unchanged.
+const creds = (c: Credentials) => c as FakeCredentials
+
 export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
   const headers = (credentials: Credentials) => ({
-    authorization: `Bearer ${String(credentials.token)}`,
+    authorization: `Bearer ${creds(credentials).token}`,
     "content-type": "application/json",
   })
 
@@ -37,7 +42,7 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
           }),
         )
 
-        let video: Record<string, unknown> | undefined
+        let video: { readonly mediaId: string; readonly alt: string; readonly mime: string; readonly width: number; readonly height: number; readonly durationMs: number; readonly bytes: number } | undefined
 
         if (input.video) {
           const v = input.video
@@ -58,11 +63,7 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
           {
             method: "POST",
             headers: { ...headers(input.credentials), "idempotency-key": input.idempotencyKey },
-            body: JSON.stringify({
-              text: input.text,
-              images,
-              ...(video ? { video } : {}),
-            }),
+            body: JSON.stringify({ text: input.text, images, video }),
           },
           timeoutMs,
         )
@@ -133,4 +134,4 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
   }
 }
 
-export const fakeCredentials = (handle: string): Credentials => ({ token: handle })
+export const fakeCredentials = (handle: string): Credentials => ({ token: handle } satisfies FakeCredentials)

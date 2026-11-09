@@ -1,5 +1,5 @@
 import { bskyFacets } from "@j-post/domain/text"
-import { Effect } from "effect"
+import { Effect, Predicate } from "effect"
 import {
   ABSENT,
   type Adapter,
@@ -36,7 +36,7 @@ interface Session {
   readonly didDoc?: { readonly service?: ReadonlyArray<{ readonly id: string; readonly serviceEndpoint: string }> }
 }
 
-interface BskyCredentials {
+type BskyCredentials = {
   readonly did: string
   readonly handle: string
   readonly pds: string
@@ -44,7 +44,28 @@ interface BskyCredentials {
   readonly refreshJwt: string
 }
 
-const creds = (c: Credentials) => c as unknown as BskyCredentials
+// SAFETY: the worker hands back what `stored` below wrote for this channel, encrypted and unchanged.
+const creds = (c: Credentials) => c as BskyCredentials
+
+/** A blob as the PDS answers uploadBlob and the video service answers a finished job: the record embeds it as is. */
+interface BlobRef {
+  readonly $type: "blob"
+  readonly ref: { readonly $link: string }
+  readonly mimeType: string
+  readonly size: number
+}
+
+interface ImageEmbed {
+  readonly $type: "app.bsky.embed.images"
+  readonly images: ReadonlyArray<{ readonly alt: string; readonly image: BlobRef; readonly aspectRatio: { readonly width: number; readonly height: number } }>
+}
+
+interface VideoEmbed {
+  readonly $type: "app.bsky.embed.video"
+  readonly video: BlobRef
+  readonly alt: string
+  readonly aspectRatio: { readonly width: number; readonly height: number }
+}
 
 /** Bluesky sends RateLimit-Reset in epoch seconds. */
 const retryAt = (r: Response) => {
@@ -57,7 +78,7 @@ const jwtExpiry = (jwt: string): number | null => {
   try {
     const payload = JSON.parse(atob(jwt.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/")))
 
-    return typeof payload.exp === "number" ? payload.exp * 1000 : null
+    return Predicate.isNumber(payload.exp) ? payload.exp * 1000 : null
   } catch {
     return null
   }
@@ -98,7 +119,7 @@ const tid = (nowMs: number): string => {
 
 const profile = (did: string, handle: string): Effect.Effect<Profile> =>
   send(`${APPVIEW}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(did)}`, {}).pipe(
-    Effect.flatMap((r) => (r.ok ? json<{ displayName?: string; avatar?: string }>(r) : Effect.succeed({} as { displayName?: string; avatar?: string }))),
+    Effect.flatMap((r) => (r.ok ? json<{ displayName?: string; avatar?: string }>(r) : Effect.succeed<{ displayName?: string; avatar?: string }>({}))),
     Effect.map((p) => ({ externalId: did, handle, displayName: p.displayName ?? null, avatarUrl: p.avatar ?? null })),
     Effect.orElseSucceed(() => ({ externalId: did, handle, displayName: null, avatarUrl: null })),
   )
@@ -170,7 +191,7 @@ const uploadImage = (c: BskyCredentials, image: Image) =>
     })
 
     if (!response.ok) return yield* failure(response, retryAt)
-    const { blob } = yield* json<{ blob: unknown }>(response)
+    const { blob } = yield* json<{ blob: BlobRef }>(response)
 
     return { alt: image.alt, image: blob, aspectRatio: { width: image.width, height: image.height } }
   })
@@ -178,7 +199,7 @@ const uploadImage = (c: BskyCredentials, image: Image) =>
 const postUrl = (c: BskyCredentials, rkey: string) => `https://bsky.app/profile/${c.handle}/post/${rkey}`
 
 /** Creates the post under a record key saved beforehand, so a repeat cannot duplicate it. */
-const createPost = (c: BskyCredentials, text: string, rkey: string, embed: Record<string, unknown> | undefined) =>
+const createPost = (c: BskyCredentials, text: string, rkey: string, embed: ImageEmbed | VideoEmbed | undefined) =>
   Effect.gen(function* () {
     const record = {
       $type: COLLECTION,
@@ -186,7 +207,7 @@ const createPost = (c: BskyCredentials, text: string, rkey: string, embed: Recor
       // The publish time, not the scheduled time: the AppView orders by the earlier of createdAt and indexedAt.
       createdAt: new Date().toISOString(),
       facets: yield* facets(text),
-      ...(embed ? { embed } : {}),
+      embed,
     }
 
     const response = yield* xrpc(c.pds, "com.atproto.repo.createRecord", {
@@ -209,17 +230,18 @@ interface VideoRef {
   readonly jobId?: string
 }
 
+// SAFETY: a ref starting with "{" is what afterJob or publish wrote with JSON.stringify of a VideoRef.
 const refOf = (providerRef: string): VideoRef => (providerRef.startsWith("{") ? (JSON.parse(providerRef) as VideoRef) : { rkey: providerRef })
 
 interface JobStatus {
   readonly jobId: string
   readonly state: string
-  readonly blob?: unknown
+  readonly blob?: BlobRef
   readonly error?: string
   readonly failureCode?: string
 }
 
-const videoEmbed = (video: Video, blob: unknown) => ({
+const videoEmbed = (video: Video, blob: BlobRef): VideoEmbed => ({
   $type: "app.bsky.embed.video",
   video: blob,
   alt: video.alt,
@@ -250,7 +272,8 @@ const afterJob = (c: BskyCredentials, text: string, video: Video, rkey: string, 
  */
 const videoRefusal = (response: Response) =>
   Effect.gen(function* () {
-    const body = yield* Effect.promise(() => response.clone().json().then((b) => b as { jobStatus?: Partial<JobStatus> }, () => null))
+    // SAFETY: the video service answers a job error inside jobStatus; an unreadable body reads as none.
+    const body = yield* Effect.promise(() => response.clone().json().then((b) => b as { jobStatus?: Partial<JobStatus> } | null, () => null))
     const code = body?.jobStatus?.error
 
     if (response.status !== 401 || !code) return yield* failure(response, retryAt)
@@ -291,6 +314,7 @@ const uploadVideo = (c: BskyCredentials, video: Video, rkey: string) =>
     if (!response.ok && response.status !== 409) return yield* videoRefusal(response)
     const body = yield* json<{ jobStatus?: JobStatus } & Partial<JobStatus>>(response)
 
+    // SAFETY: uploadVideo answers the job either wrapped in jobStatus or, on 409 already_exists, as the body itself.
     return body.jobStatus ?? (body as JobStatus)
   })
 

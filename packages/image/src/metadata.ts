@@ -317,6 +317,15 @@ export const MAX_VIDEO_METADATA_BYTES = 16 * 1024 * 1024
 export const VIDEO_METADATA_BOXES: ReadonlySet<string> = new Set(["moov", "meta", "udta", "uuid", "©xyz", "loci"])
 const XMP_UUID = "be7acfcb97a942e89c71999491e3afac"
 
+/** An MP4 box's size field: 1 means a 64-bit size follows the type, 0 means the box runs to the end. */
+const boxSize = (d: DataView, short: number, p: number, end: number) => {
+  if (short === 1) return Number(d.getBigUint64(p + 8))
+
+  if (short === 0) return end - p
+
+  return short
+}
+
 const box = (b: Uint8Array, p: number, end: number) => {
   if (p + 8 > end) throw new Error("Truncated video box")
   const d = view(b)
@@ -324,7 +333,7 @@ const box = (b: Uint8Array, p: number, end: number) => {
   const header = short === 1 ? 16 : 8
 
   if (p + header > end) throw new Error("Truncated video size")
-  const size = short === 1 ? Number(d.getBigUint64(p + 8)) : short === 0 ? end - p : short
+  const size = boxSize(d, short, p, end)
 
   if (!Number.isSafeInteger(size) || size < header) throw new Error("Invalid video size")
 

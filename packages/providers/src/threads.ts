@@ -50,13 +50,14 @@ const VIDEO_GIVE_UP_MS = 30 * 60_000
 /** A post is looked up in the account's recent posts this far back from the attempt. */
 const RECONCILE_SLACK_MS = 60_000
 
-interface ThreadsCredentials {
+type ThreadsCredentials = {
   readonly token: string
   readonly userId: string
   readonly username: string
 }
 
-const credentialsOf = (c: Credentials) => c as unknown as ThreadsCredentials
+// SAFETY: the worker hands back what `stored` below wrote for this channel, encrypted and unchanged.
+const credentialsOf = (c: Credentials) => c as ThreadsCredentials
 
 /** What the publisher keeps between calls: the container to publish. */
 interface Ref {
@@ -183,12 +184,14 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
       }),
 
     // The give-up time is set by the first Wait; later ones only need a value.
+    // SAFETY: the ref is what publish wrote for this attempt with JSON.stringify(ref).
     resume: (input) => publishWhenReady(credentialsOf(input.credentials), JSON.parse(input.ref) as Ref, Date.now() + VIDEO_GIVE_UP_MS),
 
     reconcile: (input) =>
       Effect.gen(function* () {
         if (!input.providerRef) return ABSENT
         const c = credentialsOf(input.credentials)
+        // SAFETY: the ref is what publish wrote for this attempt with JSON.stringify(ref).
         const ref = JSON.parse(input.providerRef) as Ref
         const status = yield* call<{ status?: string }>(withQuery(`${api}/${ref.container}`, { fields: "status", access_token: c.token }))
 

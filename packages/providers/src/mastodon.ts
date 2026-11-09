@@ -16,7 +16,7 @@ const REPLAY_WINDOW_MS = 55 * 60 * 1000
 const MEDIA_CHECK_MS = { image: 3000, video: 10_000 } as const
 const MEDIA_GIVE_UP_MS = { image: 10 * 60 * 1000, video: 30 * 60 * 1000 } as const
 
-interface MastoCredentials {
+type MastoCredentials = {
   readonly domain: string
   readonly token: string
   readonly accountId: string
@@ -29,7 +29,8 @@ interface MastoAccount {
   readonly avatar: string
 }
 
-const creds = (c: Credentials) => c as unknown as MastoCredentials
+// SAFETY: the worker hands back what connect wrote for this channel, encrypted and unchanged.
+const creds = (c: Credentials) => c as MastoCredentials
 const auth = (c: MastoCredentials) => ({ authorization: `Bearer ${c.token}` })
 
 /** Mastodon sends X-RateLimit-Reset as an ISO 8601 time. */
@@ -100,8 +101,8 @@ export const registerApp = (domain: string, redirectUri: string, website: string
  * `force_login`, which shows the consent screen again instead of approving at
  * once, but does not sign the browser out.
  */
-export const authorizeUrl = (o: { domain: string; clientId: string; redirectUri: string; state: string; codeChallenge: string; promptLogin?: boolean }) =>
-  `https://${o.domain}/oauth/authorize?${new URLSearchParams({
+export const authorizeUrl = (o: { domain: string; clientId: string; redirectUri: string; state: string; codeChallenge: string; promptLogin?: boolean }) => {
+  const params = new URLSearchParams({
     response_type: "code",
     client_id: o.clientId,
     redirect_uri: o.redirectUri,
@@ -109,8 +110,15 @@ export const authorizeUrl = (o: { domain: string; clientId: string; redirectUri:
     state: o.state,
     code_challenge: o.codeChallenge,
     code_challenge_method: "S256",
-    ...(o.promptLogin ? { prompt: "login", force_login: "true" } : {}),
-  })}`
+  })
+
+  if (o.promptLogin) {
+    params.set("prompt", "login")
+    params.set("force_login", "true")
+  }
+
+  return `https://${o.domain}/oauth/authorize?${params}`
+}
 
 const verify = (domain: string, token: string) =>
   Effect.gen(function* () {
@@ -223,6 +231,7 @@ const postStatus = (c: MastoCredentials, text: string, mediaIds: ReadonlyArray<s
 
 const postWhenReady = (c: MastoCredentials, text: string, ref: string, idempotencyKey: string) =>
   Effect.gen(function* () {
+    // SAFETY: the ref is what this adapter wrote for the attempt with JSON.stringify of a MediaRef.
     const { mediaIds, kind = "image" } = JSON.parse(ref) as MediaRef
     const ready = yield* Effect.forEach(mediaIds, (id) => mediaReady(c, id), { concurrency: "unbounded" })
 
@@ -273,6 +282,7 @@ export const mastodonAdapter: Adapter = {
       const c = creds(input.credentials)
 
       if (!input.providerRef) return ABSENT
+      // SAFETY: the ref is what this adapter wrote for the attempt with JSON.stringify of a MediaRef.
       const { mediaIds } = JSON.parse(input.providerRef) as MediaRef
 
       if (input.now - input.startedAt < REPLAY_WINDOW_MS) {

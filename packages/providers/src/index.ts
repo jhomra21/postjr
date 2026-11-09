@@ -31,6 +31,8 @@ export interface AdapterConfig {
 export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> => {
   const all: Array<Adapter> = [blueskyAdapter, mastodonAdapter]
   const fake = config.fakeProviderUrl
+  /** Against the fake network, checks come fast and calls time out early. */
+  const quick = fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000 } : undefined
 
   if (fake) all.push(fakeAdapter(fake, config.fakeTimeoutMs ?? 3000))
 
@@ -40,7 +42,7 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       appSecret: config.threads.secret,
       graphHost: fake ? `${fake}/threads` : "https://graph.threads.net",
       authHost: fake ? `${fake}/threads` : "https://threads.net",
-      ...(fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000 } : {}),
+      ...quick,
     }))
   }
 
@@ -51,7 +53,7 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       configId: config.instagram.configId,
       graphHost: fake ? `${fake}/instagram` : "https://graph.facebook.com",
       authHost: fake ? `${fake}/instagram` : "https://www.facebook.com",
-      ...(fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000 } : {}),
+      ...quick,
     }))
   }
 
@@ -61,8 +63,9 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       clientSecret: config.tiktok.secret,
       apiHost: fake ? `${fake}/tiktok` : "https://open.tiktokapis.com",
       authHost: fake ? `${fake}/tiktok` : "https://www.tiktok.com",
+      ...quick,
       // The fake network scales TikTok's MB down to 6,250 bytes (e2e/fake/tiktok.ts), so its 64 MB is 400,000 bytes.
-      ...(fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000, singleChunkMaxBytes: 400_000 } : {}),
+      singleChunkMaxBytes: fake ? 400_000 : undefined,
     }))
   }
 
@@ -72,8 +75,9 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       clientSecret: config.x.secret,
       apiHost: fake ? `${fake}/x` : "https://api.x.com",
       authHost: fake ? `${fake}/x` : "https://x.com",
+      ...quick,
       // Segments of 100,000 bytes give the e2e clip (338,802 bytes) four.
-      ...(fake ? { checkMs: 1000, timeoutMs: config.fakeTimeoutMs ?? 3000, segmentBytes: 100_000 } : {}),
+      segmentBytes: fake ? 100_000 : undefined,
     }))
   }
 

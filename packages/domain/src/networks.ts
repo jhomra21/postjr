@@ -325,9 +325,9 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
 
   if (tooBig) problems.push(`${rules.label} does not take a ${tooBig.width}×${tooBig.height} ${tooBig.mime === "image/gif" ? "GIF" : "image"}; make it smaller.`)
   const aspect = rules.imageAspect
-  const misshapen = aspect && images.find((i) => i.width / i.height < aspect.min || i.width / i.height > aspect.max)
+  const outsideAspect = aspect && images.find((i) => i.width / i.height < aspect.min || i.width / i.height > aspect.max)
 
-  if (aspect && misshapen) problems.push(`${rules.label} takes images from ${aspect.label}; one is ${misshapen.width}×${misshapen.height}.`)
+  if (aspect && outsideAspect) problems.push(`${rules.label} takes images from ${aspect.label}; one is ${outsideAspect.width}×${outsideAspect.height}.`)
 
   if (videos.length > 0) {
     const v = rules.video

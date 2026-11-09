@@ -1,8 +1,11 @@
 import type { Network, PostSettings, TikTokCreator } from "@j-post/domain/networks"
 import { Data, Effect } from "effect"
 
-/** Opaque per-network credential data. The worker encrypts it; adapters read and return it. */
-export type Credentials = Readonly<Record<string, unknown>>
+/** A JSON value as JSON.stringify writes it: `undefined` fields are dropped. */
+export type JsonValue = string | number | boolean | null | undefined | ReadonlyArray<JsonValue> | { readonly [key: string]: JsonValue }
+
+/** Per-network credential data, JSON the worker encrypts and hands back unchanged; each adapter reads its own shape out of it. */
+export type Credentials = Readonly<Record<string, JsonValue>>
 
 export interface StoredCredentials {
   readonly data: Credentials
@@ -96,20 +99,24 @@ export interface Published {
  * Mastodon media processing, video jobs). The publisher stores `ref`, frees
  * the worker, and calls `resume` after `checkAfterMs`. No adapter sleeps.
  */
-export interface Wait {
-  readonly _tag: "Wait"
-  readonly ref: string
-  /** "media": nothing is public yet. "post": the provider has committed the post. */
-  readonly phase: "media" | "post"
-  readonly checkAfterMs: number
-  /** Absolute time after which the publisher stops checking. Only the first Wait of an attempt sets it. */
-  readonly giveUpAt: number
-}
+export type Step = Data.TaggedEnum<{
+  Done: { readonly published: Published }
+  Wait: {
+    readonly ref: string
+    /** "media": nothing is public yet. "post": the provider has committed the post. */
+    readonly phase: "media" | "post"
+    readonly checkAfterMs: number
+    /** Absolute time after which the publisher stops checking. Only the first Wait of an attempt sets it. */
+    readonly giveUpAt: number
+  }
+}>
 
-export type Step = { readonly _tag: "Done"; readonly published: Published } | Wait
+export const Step = Data.taggedEnum<Step>()
 
-export const done = (published: Published): Step => ({ _tag: "Done", published })
-export const wait = (w: Omit<Wait, "_tag">): Step => ({ _tag: "Wait", ...w })
+export type Wait = Data.TaggedEnum.Value<Step, "Wait">
+
+export const done = (published: Published): Step => Step.Done({ published })
+export const wait = (w: Omit<Wait, "_tag">): Step => Step.Wait(w)
 
 export interface ResumeInput {
   readonly text: string
@@ -134,16 +141,19 @@ export class Ambiguous extends Data.TaggedError("Ambiguous")<{ readonly message:
 
 export type PublishError = Rejected | RateLimited | Unauthorized | Ambiguous
 
-export type Reconciled =
-  | { readonly _tag: "Found"; readonly published: Published }
-  | { readonly _tag: "Absent" }
-  | { readonly _tag: "Unknown"; readonly reason: string }
+export type Reconciled = Data.TaggedEnum<{
+  Found: { readonly published: Published }
+  Absent: {}
+  Unknown: { readonly reason: string }
+}>
+
+export const Reconciled = Data.taggedEnum<Reconciled>()
 
 export type HealthResult = { readonly ok: true; readonly profile: Profile } | { readonly ok: false; readonly reason: string }
 
-export const found = (published: Published): Reconciled => ({ _tag: "Found", published })
-export const ABSENT: Reconciled = { _tag: "Absent" }
-export const unknown = (reason: string): Reconciled => ({ _tag: "Unknown", reason })
+export const found = (published: Published): Reconciled => Reconciled.Found({ published })
+export const ABSENT: Reconciled = Reconciled.Absent()
+export const unknown = (reason: string): Reconciled => Reconciled.Unknown({ reason })
 export const healthy = (profile: Profile): HealthResult => ({ ok: true, profile })
 export const unhealthy = (reason: string): HealthResult => ({ ok: false, reason })
 
