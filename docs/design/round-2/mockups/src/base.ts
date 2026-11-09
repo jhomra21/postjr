@@ -19,7 +19,7 @@ export const ferryMark = (size = 26) => `<svg viewBox="0 0 28 28" width="${size}
   <path d="M1.5 24c2.1 0 2.1-2 4.2-2s2.1 2 4.2 2 2.1-2 4.2-2 2.1 2 4.2 2 2.1-2 4.2-2 2.1 2 4.2 2" fill="none" stroke="#2b6c9c" stroke-width="1.5" stroke-linecap="round"/>
 </svg>`
 
-const PATHS: Record<string, string> = {
+const PATHS = new Map(Object.entries({
   calendar: `<rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 7h11M5.5 2v3M10.5 2v3"/>`,
   agenda: `<path d="M3 4h10M3 8h10M3 12h7"/><circle cx="1.8" cy="4" r=".6"/><circle cx="1.8" cy="8" r=".6"/><circle cx="1.8" cy="12" r=".6"/>`,
   canvas: `<circle cx="4" cy="4" r="1.8"/><circle cx="12" cy="4" r="1.8"/><circle cx="8" cy="12" r="1.8"/><path d="M5.3 5.2 6.9 10.4M10.7 5.2 9.1 10.4"/>`,
@@ -44,9 +44,9 @@ const PATHS: Record<string, string> = {
   split: `<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M8 3v10"/>`,
   warn: `<path d="M8 2.5l6 11H2z"/><path d="M8 7v3M8 11.5v.5"/>`,
   key: `<circle cx="5.5" cy="8" r="2.5"/><path d="M8 8h6M12 8v2.5"/>`,
-}
+}))
 
-export const icon = (name: string, cls = "") => `<svg viewBox="0 0 16 16" aria-hidden="true" class="icon ${cls}">${PATHS[name] ?? ""}</svg>`
+export const icon = (name: string, cls = "") => `<svg viewBox="0 0 16 16" aria-hidden="true" class="icon ${cls}">${PATHS.get(name) ?? ""}</svg>`
 
 export type Network = "bluesky" | "mastodon" | "tiktok" | "threads" | "x"
 

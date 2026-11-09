@@ -48,8 +48,7 @@ export const monthScreen = (style: Style, callouts = false) =>
     controls: calendarControls("Month", callouts),
     main: `<div class="content">${accountFilters()}${monthGrid()}</div>`,
     callouts,
-    ...(callouts
-      ? {
+    ...(callouts && {
           css: `.legend{position:absolute;right:24px;bottom:24px;z-index:6;background:var(--text);color:var(--ground);padding:12px 14px;border-radius:8px;font-size:12px;line-height:1.5;max-width:300px}
 .legend b{display:inline-block;width:18px;height:18px;border-radius:999px;background:var(--ground);color:var(--text);text-align:center;line-height:18px;font-weight:600;margin-right:8px}
 .legend p{display:flex;align-items:flex-start}`,
@@ -61,6 +60,5 @@ export const monthScreen = (style: Style, callouts = false) =>
 <p><b>5</b>The reconnect warning lives here, not in a banner.</p>
 <p><b>6</b>Month, Week and Agenda are one Calendar with three views.</p>
 </div>`,
-        }
-      : {}),
+        }),
   })

@@ -12,8 +12,15 @@ interface Box { x: number; y: number; w: number; h: number }
 
 const NODE = { w: 232, h: 56 }
 
+/** The status line under a node's handle; a connected account shows its network instead. */
+const STATUS_LINE: Record<Account["status"], (a: Account) => string> = {
+  needs_reconnect: () => `<span class="st warn">Needs reconnect</span>`,
+  not_connected: () => `<span class="st off">Not connected yet · <u>Connect</u></span>`,
+  active: (a) => `<span class="st">${NETWORK_LABEL[a.network]}</span>`,
+}
+
 const accountNode = (a: Account, b: Box, extra = "") => {
-  const status = a.status === "needs_reconnect" ? `<span class="st warn">Needs reconnect</span>` : a.status === "not_connected" ? `<span class="st off">Not connected yet · <u>Connect</u></span>` : `<span class="st">${NETWORK_LABEL[a.network]}</span>`
+  const status = STATUS_LINE[a.status](a)
 
   return `<div class="node${a.status === "not_connected" ? " off" : ""}${extra}" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px">${accountMark(a, 28)}<div class="nt"><span class="nh">${esc(a.handle)}</span>${status}</div></div>`
 }
@@ -100,7 +107,7 @@ const CANVAS_CSS = `
 export const canvasGraph = (style: Style) => {
   const post: Box = { x: 468, y: 344, w: 300, h: 118 }
 
-  const nodes: Record<string, Box> = {
+  const nodes = {
     masto: { x: 920, y: 178, ...NODE },
     bsky: { x: 920, y: 372, ...NODE },
     tt1: { x: 124, y: 232, ...NODE },

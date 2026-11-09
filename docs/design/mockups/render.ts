@@ -13,6 +13,8 @@ import { canvasBoard, canvasBoth, canvasGraph } from "./src/canvas.ts"
 import { neutral } from "./src/styles.ts"
 
 const require = createRequire(new URL("../../../e2e/", import.meta.url))
+
+// SAFETY: the require resolves from e2e/, whose Playwright this names; CommonJS require gives it no type.
 const { chromium } = require("@playwright/test") as typeof import("@playwright/test")
 
 const here = new URL("./", import.meta.url)
@@ -20,7 +22,7 @@ const htmlDir = new URL("html/", here)
 
 await mkdir(htmlDir, { recursive: true })
 
-const screens: Record<string, string> = {
+const screens = {
   "canvas-a-graph": canvasGraph(neutral),
   "canvas-b-board": canvasBoard(neutral),
   "canvas-c-both": canvasBoth(neutral, true),
@@ -42,7 +44,7 @@ for (const [name, html] of Object.entries(screens)) {
   await Bun.write(file, html)
   await page.goto(file.href)
   await page.evaluate(() => document.fonts.ready)
-  const loaded = await page.evaluate(() => [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family))
+  const loaded = await page.evaluate(() => [...document.fonts].flatMap((f) => (f.status === "loaded" ? [f.family] : [])))
   const overflow = await page.evaluate(() => ({ x: document.documentElement.scrollWidth, y: document.documentElement.scrollHeight }))
   await page.screenshot({ path: new URL(`${name}.png`, here).pathname.slice(1), fullPage: false })
   console.log(name, "fonts:", [...new Set(loaded)].join(", ") || "none", "scroll:", overflow.x, overflow.y)

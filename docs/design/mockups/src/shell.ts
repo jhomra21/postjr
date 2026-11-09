@@ -1,5 +1,8 @@
 import { type Account, accounts, hm, NETWORK_COLOR, NETWORK_GLYPH, NETWORK_LABEL, NOW, posts } from "./data.ts"
 
+/** What the sidebar adds after an account that is not simply connected. */
+const STATE_MARK: Record<Account["status"], string> = { needs_reconnect: `<i class="warn-dot" title="Needs reconnecting"></i>`, not_connected: `<span class="meta">Connect</span>`, active: "" }
+
 export interface Style {
   id: string
   /** Google Fonts stylesheet; the CSS names fallbacks so a missing network degrades, not breaks. */
@@ -47,7 +50,7 @@ const sidebar = (s: Style, active: NavItem, callouts: boolean) => {
     <div class="group-title">Accounts${co(4)}</div>
     ${accounts
       .map((a) => {
-        const state = a.status === "needs_reconnect" ? `<i class="warn-dot" title="Needs reconnecting"></i>` : a.status === "not_connected" ? `<span class="meta">Connect</span>` : ""
+        const state = STATE_MARK[a.status]
 
         return `<a href="#" class="acct${a.status === "not_connected" ? " off" : ""}">${accountMark(a)}<span class="h">${esc(a.handle)}</span>${state}</a>`
       })

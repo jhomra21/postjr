@@ -8,12 +8,14 @@
  * Alchemy names the database JPost-Db-<stage>-<suffix>; the script finds it
  * by that prefix, so it needs no Alchemy state.
  */
+import { Schema } from "effect"
 import { mkdirSync } from "node:fs"
 import { homedir } from "node:os"
 import { join, relative, resolve } from "node:path"
 
 const root = resolve(import.meta.dirname, "../..")
-const catalog = (await Bun.file(join(root, "package.json")).json()) as { workspaces: { catalog: Record<string, string> } }
+const Catalog = Schema.Struct({ workspaces: Schema.Struct({ catalog: Schema.Record(Schema.String, Schema.String) }) })
+const catalog = Schema.decodeUnknownSync(Catalog)(await Bun.file(join(root, "package.json")).json())
 const wrangler = ["bunx", `wrangler@${catalog.workspaces.catalog.wrangler}`]
 const [stage = "prod", directory = join(homedir(), "j-post-backups")] = Bun.argv.slice(2)
 
@@ -34,7 +36,7 @@ const capture = (args: ReadonlyArray<string>) => {
 capture(["whoami"])
 
 const prefix = `JPost-Db-${stage}-`
-const databases = (JSON.parse(capture(["d1", "list", "--json"])) as Array<{ name: string }>).filter((d) => d.name.startsWith(prefix))
+const databases = Schema.decodeSync(Schema.fromJsonString(Schema.Array(Schema.Struct({ name: Schema.String }))))(capture(["d1", "list", "--json"])).filter((d) => d.name.startsWith(prefix))
 
 if (databases.length !== 1) throw new Error(`Expected one D1 database named ${prefix}…, found ${databases.length}.`)
 

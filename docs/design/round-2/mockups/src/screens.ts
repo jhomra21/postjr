@@ -41,7 +41,7 @@ const cells = () => Array.from({ length: 42 }, (_, i) => new Date(2026, 9, 26 + 
 const event = (p: Post, hover = false) => `<div class="ev st-${worst(p)}${hover ? " hover" : ""}" draggable="true">
   ${hover ? `<span class="grip">${icon("grip")}</span>` : ""}
   <span class="et">${hm(p.at)}</span>
-  <span class="ed">${p.copies.map(([id]) => `<i class="dot" style="--c:${NET_COLOR[byId[id]!.network]}"></i>`).join("")}${FLAG[worst(p)] ? `<span class="flag">${FLAG[worst(p)]}</span>` : ""}</span>
+  <span class="ed">${p.copies.map(([id]) => `<i class="dot" style="--c:${NET_COLOR[byId.get(id)!.network]}"></i>`).join("")}${FLAG[worst(p)] ? `<span class="flag">${FLAG[worst(p)]}</span>` : ""}</span>
   <span class="es">${esc(p.short)}</span>
   ${hover ? `<span class="open" title="Open">${icon("arrow")}</span>` : ""}
 </div>`
@@ -78,21 +78,26 @@ export const shellScreen = () =>
   page({ active: "Calendar" }, { title: "November 2026", finding: monthFacts(), controls: calendarControls(), main: monthGrid("Walkthrough: per-account copies", 11) })
 
 /* Agenda */
+/** The chip's colour by the copy's state; a scheduled or processing copy keeps the plain chip. */
+const CHIP_CLASS: Record<State, string> = { published: "ok", failed: "bad", scheduled: "", processing: "" }
+
 const chip = (id: string, state: State, reconnect = false) => {
-  const a = byId[id]!
+  const a = byId.get(id)!
   const note = state === "published" ? `<em class="ok">✓</em>` : state === "failed" ? `<em class="bad">did not go out</em>` : state === "processing" ? `<em class="wait">boarding</em>` : reconnect ? `<em class="wait">needs reconnect</em>` : ""
 
-  return `<span class="chip ${state === "published" ? "ok" : state === "failed" ? "bad" : ""}">${mark(a.network, 16)}${esc(a.handle)}${note}</span>`
+  return `<span class="chip ${CHIP_CLASS[state]}">${mark(a.network, 16)}${esc(a.handle)}${note}</span>`
 }
 
 const agendaRow = (p: Post, hover = false) => `<div class="arow${hover ? " hover" : ""}">
   <div class="t">${hm(p.at)}</div>
-  <div><a class="x" href="#">${esc(p.short)}</a><div class="chips">${p.copies.map(([id, s]) => chip(id, s, byId[id]!.status === "needs_reconnect")).join("")}</div></div>
+  <div><a class="x" href="#">${esc(p.short)}</a><div class="chips">${p.copies.map(([id, s]) => chip(id, s, byId.get(id)!.status === "needs_reconnect")).join("")}</div></div>
   <div class="acts">${button(icon("arrow"), "ghost", 'aria-label="Open"', "icon-sm")}${button(icon("more"), "ghost", 'aria-label="More"', "icon-sm")}</div>
 </div>`
 
 export const agendaMain = (o: { hoverRow?: string; published?: string } = {}) => {
-  const rows = posts.filter((p) => p.at > new Date(2026, 10, 8) && p.at < new Date(2026, 10, 22)).map((p) => (p.short === o.published ? { ...p, copies: p.copies.map(([id]) => [id, "published"] as [string, State]) } : p))
+  const published = (id: string): [string, State] => [id, "published"]
+  const inRange = (p: Post) => p.at > new Date(2026, 10, 8) && p.at < new Date(2026, 10, 22)
+  const rows = posts.flatMap((p) => (inRange(p) ? [p.short === o.published ? { ...p, copies: p.copies.map(([id]) => published(id)) } : p] : []))
   const days = [...new Set(rows.map((p) => p.at.toDateString()))]
   const label = (x: Date) => (same(x, NOW) ? `Today <span>Sun 8 Nov</span>` : same(x, d(9, 0)) ? `Tomorrow <span>Mon 9 Nov</span>` : `${WD[(x.getDay() + 6) % 7]} ${x.getDate()} Nov`)
 
@@ -105,7 +110,7 @@ export const agendaMain = (o: { hoverRow?: string; published?: string } = {}) =>
     ${days.map((key) => {
       const day = new Date(key)
 
-      return `<section data-slot="card" class="daycard"><h2>${label(day)}</h2>${rows.filter((p) => p.at.toDateString() === key).map((p) => agendaRow(p, p.short === o.hoverRow)).join("")}</section>`
+      return `<section data-slot="card" class="daycard"><h2>${label(day)}</h2>${rows.flatMap((p) => (p.at.toDateString() === key ? [agendaRow(p, p.short === o.hoverRow)] : [])).join("")}</section>`
     }).join("")}
   </div>
   <aside style="display:flex;flex-direction:column;gap:12px">
@@ -300,18 +305,22 @@ export const firstRunScreen = () =>
   page({ active: "Agenda", firstRun: true, attention: 0 }, { title: "Agenda", finding: "Nothing scheduled yet.", controls: `${viewSwitch("Agenda")}${button(icon("compose") + "New post", "default")}`, main: steps() })
 
 /* Accounts */
+/** The letter and the name an account card shows for its network. */
+const NET_INITIAL: Record<Network, string> = { tiktok: "T", bluesky: "B", mastodon: "M", threads: "M", x: "M" }
+const NET_NAME: Record<Network, string> = { tiktok: "TikTok", bluesky: "Bluesky", mastodon: "Mastodon", threads: "Mastodon", x: "Mastodon" }
+
 export const accountsScreen = () => {
   const card = (a: typeof accounts[number]) => {
     const bad = a.status === "needs_reconnect"
 
     return `<li data-slot="card" class="acct">
-      <span class="av" style="background:color-mix(in srgb,${NET_COLOR[a.network]} 16%,var(--card));color:color-mix(in srgb,${NET_COLOR[a.network]} 70%,var(--foreground))">${a.network === "tiktok" ? "T" : a.network === "bluesky" ? "B" : "M"}</span>
-      <div><div class="nm">${esc(a.handle)}</div><div class="sub">${a.network === "tiktok" ? "TikTok" : a.network === "bluesky" ? "Bluesky" : "Mastodon"} · ${bad ? `<span style="color:var(--ochre-ink);font-weight:500">Needs reconnecting</span> · TikTok asks every 6 months; 2 scheduled copies will not go out` : "connected · checked 09:12"}</div></div>
+      <span class="av" style="background:color-mix(in srgb,${NET_COLOR[a.network]} 16%,var(--card));color:color-mix(in srgb,${NET_COLOR[a.network]} 70%,var(--foreground))">${NET_INITIAL[a.network]}</span>
+      <div><div class="nm">${esc(a.handle)}</div><div class="sub">${NET_NAME[a.network]} · ${bad ? `<span style="color:var(--ochre-ink);font-weight:500">Needs reconnecting</span> · TikTok asks every 6 months; 2 scheduled copies will not go out` : "connected · checked 09:12"}</div></div>
       <div class="row">${bad ? button("Reconnect", "default") : ""}${button(icon("more"), "ghost", 'aria-label="More"', "icon")}</div>
     </li>`
   }
 
-  const member = (id: string, on: boolean) => `<label class="row" style="height:30px;padding:0 8px;font-size:13px;gap:8px"><span data-slot="checkbox" data-state="${on ? "checked" : ""}">${on ? icon("check") : ""}</span>${mark(byId[id]!.network, 16)}${esc(byId[id]!.handle)}</label>`
+  const member = (id: string, on: boolean) => `<label class="row" style="height:30px;padding:0 8px;font-size:13px;gap:8px"><span data-slot="checkbox" data-state="${on ? "checked" : ""}">${on ? icon("check") : ""}</span>${mark(byId.get(id)!.network, 16)}${esc(byId.get(id)!.handle)}</label>`
 
   return page({ active: "Settings" }, {
     title: "Accounts",

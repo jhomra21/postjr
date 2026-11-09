@@ -10,7 +10,7 @@ export const accounts: Array<Account> = [
   { id: "tt2", network: "tiktok", handle: "@jess.icaa18", status: "needs_reconnect" },
 ]
 
-export const byId = Object.fromEntries(accounts.map((a) => [a.id, a])) as Record<string, Account>
+export const byId = new Map(accounts.map((a) => [a.id, a]))
 
 export type Nav = "Calendar" | "Agenda" | "Canvas" | "Compose" | "History" | "Settings"
 

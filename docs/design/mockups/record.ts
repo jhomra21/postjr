@@ -8,6 +8,8 @@ import { readdir, rename, rm } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 
 const require = createRequire(new URL("../../../e2e/", import.meta.url))
+
+// SAFETY: the require resolves from e2e/, whose Playwright this names; CommonJS require gives it no type.
 const { chromium } = require("@playwright/test") as typeof import("@playwright/test")
 
 const here = new URL("./", import.meta.url)
