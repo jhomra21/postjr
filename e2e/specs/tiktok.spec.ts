@@ -28,9 +28,9 @@ import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { Channel, DeleteFromNetworksResult, DeletePostsResult, Health, Media, Post } from "../../packages/domain/src/api.ts"
 import type { TikTokSettings } from "../../packages/domain/src/networks.ts"
-import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { chooseNetwork, connectFake, createPost, fakeFor, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
 import { CLIP_MP4 as CLIP, SQUARE_JPG, uploadVideo as uploadVideoMedia } from "../fixtures.ts"
+import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 
 const MESSAGE = "TikTok doesn't let apps delete posts. Delete it in TikTok, then mark it deleted here."
 
@@ -47,32 +47,6 @@ const LONG_CLIP = Buffer.concat([CLIP, freeBox(300_000)])
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 
 const PRIVATE: TikTokSettings = { privacy: "SELF_ONLY" }
-
-const startUrl = async (request: APIRequestContext) => {
-  const start = await request.post("/v1/channels/oauth/tiktok/connect")
-  expect(start.ok(), await start.text()).toBe(true)
-
-  return new URL((await json(start, Schema.Struct({ url: Schema.String }))).url)
-}
-
-/** Goes through the consent page's quick path and answers where J-Post sent the browser back to. */
-const consentAs = async (request: APIRequestContext, handle: string) => {
-  const consent = await startUrl(request)
-  consent.searchParams.set("__handle", handle)
-  const approved = await request.get(consent.toString(), { maxRedirects: 0 })
-  expect(approved.status()).toBe(302)
-  const callback = new URL(approved.headers().location!)
-  const done = await request.get(callback.pathname + callback.search, { maxRedirects: 0 })
-
-  return new URL(done.headers().location!, "http://x").searchParams
-}
-
-const connectTikTok = async (request: APIRequestContext, handle: string) => {
-  const back = await consentAs(request, handle)
-  expect(back.get("error")).toBeNull()
-
-  return back.get("connected")!
-}
 
 const uploadVideo = async (request: APIRequestContext, data: Buffer = CLIP, size = { width: 640, height: 360 }, durationMs = 3000) =>
   (await uploadVideoMedia(request, data, { ...size, durationMs })).id
@@ -111,10 +85,6 @@ const TikTokPost = Schema.Struct({
 
 const tiktokPosts = (request: APIRequestContext, handle: string) => fakePostsOf(request, handle, TikTokPost)
 
-/** Fires the daily maintenance run (token refresh, health checks) as if the clock read `time`. */
-const maintain = async (request: APIRequestContext, time: number) =>
-  expect((await request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(MAINTENANCE_CRON)}&time=${time}`)).ok()).toBe(true)
-
 /** Waits until the first attempt is over and the publication waits for another. A new one is "scheduled" too. */
 const untilRetried = async (request: APIRequestContext, id: string) => {
   await expect.poll(async () => {
@@ -130,7 +100,7 @@ const channelOf = async (request: APIRequestContext, id: string) =>
   (await json(await request.get("/v1/channels"), Schema.Array(Channel))).find((c) => c.id === id)!
 
 test("a TikTok account connects through its consent page; a denied, replayed or permission-less consent does not", async ({ page, request }) => {
-  const consent = await startUrl(request)
+  const consent = await startUrl(request, "tiktok")
   expect(consent.pathname).toBe("/tiktok/v2/auth/authorize/")
   expect(consent.searchParams.get("client_key")).toBe("fake-tiktok-key")
   expect(consent.searchParams.get("scope")).toBe("user.info.basic,video.publish")
@@ -162,11 +132,11 @@ test("a TikTok account connects through its consent page; a denied, replayed or 
 
   const scopeless = unique("tt-scope")
   await fakeFor(request, scopeless, { scopes: "user.info.basic" })
-  expect((await consentAs(request, scopeless)).get("error")).toContain("needs permission to post videos")
+  expect((await consentAs(request, "tiktok", scopeless)).get("error")).toContain("needs permission to post videos")
   expect((await json(await request.get("/v1/channels"), Schema.Array(Channel))).map((c) => c.handle)).not.toContain(`@${scopeless}`)
 
   // A consent answer can be used once.
-  const again = await startUrl(request)
+  const again = await startUrl(request, "tiktok")
   again.searchParams.set("__handle", unique("tt-replay"))
   const callback = new URL((await request.get(again.toString(), { maxRedirects: 0 })).headers().location!)
   expect((await request.get(callback.pathname + callback.search, { maxRedirects: 0 })).headers().location).toContain("connected=")
@@ -175,7 +145,7 @@ test("a TikTok account connects through its consent page; a denied, replayed or 
 
 test("the composer shows TikTok's settings with nothing chosen and publishes only what the owner picked", async ({ page, request }) => {
   const handle = unique("tt-compose")
-  await connectTikTok(request, handle)
+  await connectVia(request, "tiktok", handle)
   const video = await uploadVideo(request)
   const draft = await createPost(request, `Composed for ${handle}`, [{ assetId: video, alt: "A test pattern" }])
   await page.goto(`/posts/${draft.id}`)
@@ -238,7 +208,7 @@ test("the composer shows TikTok's settings with nothing chosen and publishes onl
 
 test("one-chunk and two-chunk videos publish once each, intact, and a public post links to its 19-digit id", async ({ request }) => {
   const handle = unique("tt-pub")
-  const channelId = await connectTikTok(request, handle)
+  const channelId = await connectVia(request, "tiktok", handle)
   const single = await untilState(request, await publishNow(request, channelId, "One chunk", await uploadVideo(request)), ["published"], 30_000)
   const double = await untilState(request, await publishNow(request, channelId, "Two chunks", await uploadVideo(request, LONG_CLIP)), ["published"], 30_000)
   // A private post never gets a post id: the publish id names it, and the link goes to the profile.
@@ -261,7 +231,7 @@ test("one-chunk and two-chunk videos publish once each, intact, and a public pos
   // Once TikTok has audited the app, a public account's public post gets an id past 2^53.
   const open = unique("tt-public")
   await fakeFor(request, open, { account: "public", audited: true })
-  const publicId = await publishNow(request, await connectTikTok(request, open), "Public", await uploadVideo(request), { privacy: "PUBLIC_TO_EVERYONE" })
+  const publicId = await publishNow(request, await connectVia(request, "tiktok", open), "Public", await uploadVideo(request), { privacy: "PUBLIC_TO_EVERYONE" })
   const published = await untilState(request, publicId, ["published"], 30_000)
   const [publicPost] = await tiktokPosts(request, open)
   expect(publicPost!.postId).toMatch(/^\d{19}$/)
@@ -270,7 +240,7 @@ test("one-chunk and two-chunk videos publish once each, intact, and a public pos
 
 test("lost answers settle without posting twice: init, a chunk, the final chunk, an expired link and a status outage", async ({ request }) => {
   const handle = unique("tt-lost")
-  const channelId = await connectTikTok(request, handle)
+  const channelId = await connectVia(request, "tiktok", handle)
   const clip = await uploadVideo(request)
   const long = await uploadVideo(request, LONG_CLIP)
   const inits = () => receipts(handle).filter((r) => r.path === "/tiktok/init" && r.status === 200).length
@@ -317,7 +287,7 @@ test("lost answers settle without posting twice: init, a chunk, the final chunk,
 
 test("TikTok's refusals: a privacy no longer offered, a video too long, a public account while unaudited, the daily caps and FAILED", async ({ request }) => {
   const handle = unique("tt-refuse")
-  const channelId = await connectTikTok(request, handle)
+  const channelId = await connectVia(request, "tiktok", handle)
   const clip = await uploadVideo(request)
 
   // Checked against creator_info before init.
@@ -358,7 +328,7 @@ test("refresh tokens rotate and are saved, a used one asks to reconnect, and so 
   const handle = unique("tt-tokens")
   // Access tokens that expire within J-Post's refresh margin are refreshed before each use.
   await fakeFor(request, handle, { tokenTtlS: 60 })
-  const channelId = await connectTikTok(request, handle)
+  const channelId = await connectVia(request, "tiktok", handle)
   const refreshes = () => receipts(handle).filter((r) => r.grant === "refresh_token")
   await untilState(request, await publishNow(request, channelId, "Fresh token", await uploadVideo(request)), ["published"], 30_000)
   const before = refreshes().length
@@ -383,7 +353,7 @@ test("refresh tokens rotate and are saved, a used one asks to reconnect, and so 
 
   const aging = unique("tt-aging")
   await fakeFor(request, aging, { refreshTtlS: 3 * 24 * 60 * 60 })
-  const agingId = await connectTikTok(request, aging)
+  const agingId = await connectVia(request, "tiktok", aging)
   expect((await json(await request.post(`/v1/channels/${agingId}/check`), Channel)).status).toBe("needs_reconnect")
   expect((await channelOf(request, agingId)).lastError).toContain("every 180 days")
 })
@@ -392,7 +362,7 @@ test("a refresh that fails while TikTok processes a finished upload waits for re
   const handle = unique("tt-midway")
   // Every check refreshes the 60-second token; TikTok takes 20 s to process the upload.
   await fakeFor(request, handle, { tokenTtlS: 60, processMs: 20_000 })
-  const channelId = await connectTikTok(request, handle)
+  const channelId = await connectVia(request, "tiktok", handle)
   const id = await publishNow(request, channelId, "Refresh fails mid-processing", await uploadVideo(request))
   await expect.poll(() => receipts(handle).some((r) => r.path === "/tiktok/upload" && r.status === 201), { timeout: 30_000 }).toBe(true)
   // The upload is complete, so TikTok will post it. Using the refresh token elsewhere makes J-Post's next refresh fail.
@@ -407,7 +377,7 @@ test("a refresh that fails while TikTok processes a finished upload waits for re
 
 test("a TikTok copy is deleted in TikTok and marked deleted here; until then its post stays", async ({ page, request }) => {
   const handle = unique("tt-del")
-  const channelId = await connectTikTok(request, handle)
+  const channelId = await connectVia(request, "tiktok", handle)
   const id = await publishNow(request, channelId, `Delete me by hand ${handle}`, await uploadVideo(request))
   const { postId } = await untilState(request, id, ["published"], 30_000)
 
@@ -454,7 +424,7 @@ test("a TikTok copy is deleted in TikTok and marked deleted here; until then its
 
 test("the rules refuse what TikTok would, and the settings are kept with the post", async ({ request }) => {
   const handle = unique("tt-rules")
-  const channelId = await connectTikTok(request, handle)
+  const channelId = await connectVia(request, "tiktok", handle)
   const clip = await uploadVideo(request)
 
   /** `tiktok` null leaves the settings out. */

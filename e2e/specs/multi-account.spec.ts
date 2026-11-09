@@ -16,29 +16,9 @@ import { expect, test, type APIRequestContext } from "../support.ts"
 import { Schema } from "effect"
 import { Channel } from "../../packages/domain/src/api.ts"
 import { chooseNetwork, connectFake, ConsentUrl, createPost, fakePosts, json, schedule, tick, unique, untilState } from "../support.ts"
+import { approveAs, connectVia, startUrl } from "../oauth.ts"
 
 const channels = (request: APIRequestContext) => request.get("/v1/channels").then((r) => json(r, Schema.Array(Channel)))
-
-/** Follows a consent URL with the fake's quick approval as `handle`, then J-Post's callback; answers where J-Post sent the browser. */
-const approveAs = async (request: APIRequestContext, consentUrl: string, handle: string) => {
-  const consent = new URL(consentUrl)
-  consent.searchParams.set("__handle", handle)
-  const approved = await request.get(consent.toString(), { maxRedirects: 0 })
-  expect(approved.status()).toBe(302)
-  const callback = new URL(approved.headers().location!)
-  const done = await request.get(callback.pathname + callback.search, { maxRedirects: 0 })
-
-  return new URL(done.headers().location!, "http://x").searchParams
-}
-
-const connectX = async (request: APIRequestContext, handle: string) => {
-  const start = await request.post("/v1/channels/oauth/x/connect")
-  expect(start.ok(), await start.text()).toBe(true)
-  const back = await approveAs(request, (await json(start, ConsentUrl)).url, handle)
-  expect(back.get("error")).toBeNull()
-
-  return back.get("connected")!
-}
 
 const reconnectUrl = async (request: APIRequestContext, channelId: string) => {
   const start = await request.post(`/v1/channels/${channelId}/reconnect`)
@@ -50,7 +30,7 @@ const reconnectUrl = async (request: APIRequestContext, channelId: string) => {
 test("two accounts on one network are two channels, and one post publishes once to each", async ({ request }) => {
   const [fa, fb, xa, xb] = [unique("fa"), unique("fb"), unique("xa"), unique("xb")]
   const fakeIds = [(await connectFake(request, fa)).id, (await connectFake(request, fb)).id]
-  const xIds = [await connectX(request, xa), await connectX(request, xb)]
+  const xIds = [await connectVia(request, "x", xa), await connectVia(request, "x", xb)]
   const ids = [...fakeIds, ...xIds]
   expect(new Set(ids).size).toBe(4)
   const listed = await channels(request)
@@ -70,7 +50,7 @@ test("two accounts on one network are two channels, and one post publishes once 
 
 test("a reconnect that signs in as another account changes nothing; the same account reconnects in place", async ({ request }) => {
   const [mine, other] = [unique("xmine"), unique("xother")]
-  const id = await connectX(request, mine)
+  const id = await connectVia(request, "x", mine)
   const ours = async () => (await channels(request)).filter((c) => c.handle === `@${mine}` || c.handle === `@${other}`)
   const before = await ours()
   expect(before.map((c) => c.id)).toEqual([id])
@@ -99,8 +79,8 @@ test("a reconnect that signs in as another account changes nothing; the same acc
 
 test("the Channels page tells two accounts apart and says which account came back", async ({ page, request }) => {
   const [first, second] = [unique("xpage1"), unique("xpage2")]
-  await connectX(request, first)
-  await connectX(request, second)
+  await connectVia(request, "x", first)
+  await connectVia(request, "x", second)
   await page.goto("/channels")
   const row = (handle: string) => page.getByTestId("channel").filter({ hasText: `@${handle}` })
   await expect(page.getByTestId("channel").filter({ hasText: /@xpage/ })).toHaveCount(2)
@@ -129,7 +109,5 @@ test("the Channels page tells two accounts apart and says which account came bac
 })
 
 test("TikTok always shows its consent screen, where Switch account is", async ({ request }) => {
-  const start = await request.post("/v1/channels/oauth/tiktok/connect")
-  expect(start.ok(), await start.text()).toBe(true)
-  expect(new URL((await json(start, ConsentUrl)).url).searchParams.get("disable_auto_auth")).toBe("1")
+  expect((await startUrl(request, "tiktok")).searchParams.get("disable_auto_auth")).toBe("1")
 })
