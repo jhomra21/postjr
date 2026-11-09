@@ -42,6 +42,14 @@ type Autosave = "idle" | "saving" | "saved" | "failed" | "conflict"
 
 const AUTOSAVE_LABELS: Record<Autosave, string> = { idle: "", saving: "Saving…", saved: "Saved", failed: "Not saved", conflict: "Not saved" }
 
+/**
+ * Autosaves still on their way, by post id, kept past the composer that sent
+ * them (shared by every composer on purpose). A composer closed with an edit
+ * pending sends it as it goes; reopening that post waits here so it reads the
+ * revision that save writes, or its next save is refused as edited elsewhere.
+ */
+const pendingSaves = new Map<string, Promise<void>>()
+
 /** What the page holds of a mounted composer. */
 export interface ComposerHandle {
   /** Finishes a pending autosave before the page moves on; false when it failed, so the move waits. */
@@ -501,7 +509,8 @@ const Composer = (props: {
   const send = () => {
     const payload = input()
     const revision = saved()
-    inFlight = (revision ? api.updatePost(id, { ...payload, expectedRevision: revision.revision }) : api.createPost({ ...payload, id }))
+
+    const request: Promise<void> = (revision ? api.updatePost(id, { ...payload, expectedRevision: revision.revision }) : api.createPost({ ...payload, id }))
       .then((post) => {
         if (controller.signal.aborted) return
         setSaved({ revision: post.revision })
@@ -517,6 +526,8 @@ const Composer = (props: {
       .finally(() => {
         inFlight = null
 
+        if (pendingSaves.get(id) === request) pendingSaves.delete(id)
+
         if (again) {
           again = false
 
@@ -524,6 +535,9 @@ const Composer = (props: {
           else saveNow()
         }
       })
+
+    inFlight = request
+    pendingSaves.set(id, request)
   }
 
   const saveNow = () => {
@@ -995,17 +1009,21 @@ const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void }) 
       keyed
       fallback={<p class="p-7 text-sm text-muted-foreground">This post was deleted. <a class="link" href="/agenda">Back to the agenda</a></p>}
     >
-      {(_id) => {
-        const initial = untrack(post)!
+      {(postId) => {
+        const loaded = createMemo(async () => {
+          // A save its last composer sent as it closed may still be landing: open at the revision it writes.
+          const pending = pendingSaves.get(postId)
+          const initial = pending ? (await pending, await api.post(postId)) : untrack(post)!
 
-        const loaded = createMemo(() =>
-          Promise.all([
+          const [media, assets] = await Promise.all([
             Promise.all(initial.media.map(async (ref) => toDraft(await getMedia(ref.assetId), ref.alt ?? ""))),
             Promise.all([...new Set(initial.canvas.map((c) => c.assetId))].map((assetId) => getMedia(assetId))),
-          ]),
-        )
+          ])
 
-        return <Show when={loaded()}>{(lists) => <Composer post={initial} media={untrack(lists)[0]} assets={untrack(lists)[1]} ref={props.ref} />}</Show>
+          return { initial, media, assets }
+        })
+
+        return <Show when={loaded()}>{(ready) => <Composer post={untrack(ready).initial} media={untrack(ready).media} assets={untrack(ready).assets} ref={props.ref} />}</Show>
       }}
     </Show>
   )

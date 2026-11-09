@@ -12,6 +12,7 @@
  * - a draft reopened in another browser shows other accounts than the ones chosen
  * - a post edited elsewhere is overwritten instead of stopping with "edited elsewhere", or typing after that keeps sending
  * - Save draft no longer answers with its toast
+ * - leaving a draft with an edit still pending and coming straight back opens it at the old revision, so the next save is refused as edited elsewhere
  */
 import { readFileSync } from "node:fs"
 import { Post } from "../../packages/domain/src/api.ts"
@@ -114,4 +115,37 @@ test("a post edited elsewhere stops the autosave with a message, and typing afte
   expect(sent).toEqual([`PATCH /v1/posts/${post.id}`])
   expect((await saved(request, post.id)).body).toBe("Theirs")
   await page.screenshot({ path: test.info().outputPath("autosave-conflict.png") })
+})
+
+test("leaving a draft with an edit pending and coming straight back keeps saving", async ({ page, request }) => {
+  const handle = unique("auto-back")
+  await connectFake(request, handle)
+  await page.goto("/compose")
+  await addAccounts(page, handle)
+  const text = page.getByLabel("Text", { exact: true })
+  await text.fill("First words")
+  await expect(state(page)).toHaveText("Saved")
+  const id = new URL(page.url()).pathname.split("/").pop()!
+
+  // The save sent as the composer closes is slow, so the reopened composer loads before it lands.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(`**/v1/posts/${id}`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback()
+    await held
+    await route.fallback()
+  })
+  await text.fill("Second words")
+  await page.getByRole("link", { name: "New post" }).click()
+  await expect(page).toHaveURL(/\/compose$/)
+  await page.goBack()
+  setTimeout(release, 500)
+  await page.unrouteAll({ behavior: "wait" }).catch(() => {})
+
+  // The reopened composer waited for that save: it shows it, and its own next save is not refused.
+  await expect(text).toHaveValue("Second words")
+  await text.fill("Third words")
+  await expect(state(page)).toHaveText("Saved")
+  await expect(page.getByText("edited elsewhere")).toHaveCount(0)
+  await expect.poll(async () => (await saved(request, id)).body).toBe("Third words")
 })
