@@ -2,10 +2,10 @@ import { Invalid, type MediaRef, TooLarge } from "@j-post/domain/api"
 import { IMAGE_MIME_TYPES, VIDEO_MIME_TYPES, VIDEO_TARGET, type MediaFacts } from "@j-post/domain/networks"
 import type { Image, Video } from "@j-post/providers/adapter"
 import { MAX_VIDEO_METADATA_BYTES, VIDEO_METADATA_BOXES, hasLocation, readImageCaption, stripImageLocation, stripVideoLocation } from "@j-post/image/metadata"
-import { Effect, Schema } from "effect"
+import { Effect } from "effect"
 import { ulid } from "ulid"
 import { sha256Hex } from "./crypto.ts"
-import { first, run, stmt } from "./db.ts"
+import { all, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { ORPHAN_ASSETS_SQL } from "./media-sweep.ts"
 import { publicMediaUrl } from "./public-media.ts"
@@ -50,7 +50,7 @@ export interface SnapshotVideo extends SnapshotImage {
 }
 
 /** The bytes as a one-chunk stream; a Blob stream would hand the Images binding 4 KiB pieces. */
-const streamOf = (bytes: Uint8Array<ArrayBuffer>) =>
+export const streamOf = (bytes: Uint8Array<ArrayBuffer>) =>
   new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(bytes)
@@ -58,12 +58,7 @@ const streamOf = (bytes: Uint8Array<ArrayBuffer>) =>
     },
   })
 
-/** What an upload or a description can fail with: the contract's own errors, answered as they are. */
-export type UploadProblem = TooLarge | Invalid
-
-const problem = (kind: "TooLarge" | "Invalid", message: string) => Effect.fail(kind === "TooLarge" ? new TooLarge({ message }) : new Invalid({ message }))
-
-const noAltText = () => new Invalid({ message: "Every image and video needs alt text." })
+export const problem = (kind: "TooLarge" | "Invalid", message: string) => Effect.fail(kind === "TooLarge" ? new TooLarge({ message }) : new Invalid({ message }))
 
 const insert = (row: AssetRow, sha256: string | null) =>
   run(
@@ -135,118 +130,6 @@ export const storeImage = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>) 
     else if (description && !existing.description) yield* run("UPDATE media_asset SET description = ?1 WHERE id = ?2", description, existing.id)
 
     return row
-  })
-
-const base64 = (bytes: Uint8Array) => {
-  let binary = ""
-
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-
-  return btoa(binary)
-}
-
-export const MAX_FRAME_BYTES = 2 * 1024 * 1024
-
-/**
- * The JPEG frame a describe request carries, or undefined when its body is not
- * declared image/jpeg (such a body is ignored, not refused). Checked in this
- * order, as the handler always has: declared length, actual length, JPEG magic.
- */
-export const readFrame = (request: Request) =>
-  Effect.gen(function* () {
-    if (Number(request.headers.get("content-length")) > MAX_FRAME_BYTES) return yield* new Invalid({ message: "Description frames must be 2 MB or smaller." })
-
-    const input = request.headers.get("content-type")?.split(";")[0] === "image/jpeg"
-      ? new Uint8Array(yield* Effect.promise(() => request.arrayBuffer()))
-      : undefined
-
-    if (input && input.length > MAX_FRAME_BYTES) return yield* new Invalid({ message: "Description frames must be 2 MB or smaller." })
-
-    if (input && (input.length < 4 || input[0] !== 0xff || input[1] !== 0xd8)) return yield* new Invalid({ message: "Send a JPEG frame." })
-
-    return input
-  })
-
-export const describeAsset = (row: AssetRow, frame?: Uint8Array<ArrayBuffer>, language = "en") =>
-  Effect.gen(function* () {
-    if (row.description?.trim()) return row.description
-
-    if (row.kind === "video" && !frame) return yield* problem("Invalid", "Every image and video needs alt text.")
-
-    const jpegInfo = yield* Effect.tryPromise({
-      try: async () => env.IMAGES.info(frame ? streamOf(frame) : (await fetchObject(row.r2_key)).body),
-      catch: noAltText,
-    })
-
-    if (!("width" in jpegInfo)) return yield* problem("Invalid", "Every image and video needs alt text.")
-    const scale = Math.min(1, 1024 / Math.max(jpegInfo.width, jpegInfo.height))
-    const width = Math.max(1, Math.round(jpegInfo.width * scale))
-    const height = Math.max(1, Math.round(jpegInfo.height * scale))
-
-    const jpeg = yield* Effect.tryPromise({
-      try: async () => {
-        const input = env.IMAGES.input(frame ? streamOf(frame) : (await fetchObject(row.r2_key)).body)
-        const output = await input.transform({ width, height, fit: "scale-down" }).output({ format: "image/jpeg" })
-
-        return new Uint8Array(await output.response().arrayBuffer())
-      },
-      catch: noAltText,
-    })
-
-    const dimensions = { width, height }
-    let alt: string
-
-    if (env.FAKE_PROVIDER_URL) {
-      alt = yield* Effect.tryPromise({
-        try: async () => {
-          const response = await fetch(`${env.FAKE_PROVIDER_URL}/describe`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ image: `data:image/jpeg;base64,${base64(jpeg)}`, language, ...dimensions }),
-          })
-
-          if (!response.ok) throw new Error("Description failed")
-
-          return (await Schema.decodeUnknownPromise(Schema.Struct({ alt: Schema.String }))(await response.json())).alt
-        },
-        catch: noAltText,
-      })
-    } else {
-      alt = yield* Effect.tryPromise({
-        try: async () => {
-          const result = await env.AI.run("@cf/google/gemma-4-26b-a4b-it", {
-            messages: [{
-              role: "user",
-              content: [
-                { type: "text", text: `Write one plain sentence of alt text describing what matters to someone who cannot see this image. Do not say "image of". Use ${language}. Keep it under 150 characters.` },
-                { type: "image_url", image_url: { url: `data:image/jpeg;base64,${base64(jpeg)}`, detail: "low" } },
-              ],
-            }],
-            max_completion_tokens: 100,
-            chat_template_kwargs: { enable_thinking: false, clear_thinking: true },
-            temperature: 0.2,
-            store: false,
-          })
-
-          // SAFETY: the model answers in the OpenAI chat shape (Workers AI docs); workers-types gives the call no answer type.
-          const choices = (result as { choices?: Array<{ message?: { content?: string | null } }> }).choices
-
-          const answer = choices?.[0]?.message?.content?.trim().replace(/^["']|["']$/g, "").slice(0, 150)
-
-          if (!answer) throw new Error("No description")
-
-          return answer
-        },
-        catch: noAltText,
-      })
-    }
-
-    alt = alt.trim().slice(0, 150)
-
-    if (!alt) return yield* problem("Invalid", "Every image and video needs alt text.")
-    yield* run("UPDATE media_asset SET description = ?1 WHERE workspace_id = ?2 AND id = ?3", alt, row.workspace_id, row.id)
-
-    return alt
   })
 
 const wholeNumber = (value: string | null, max: number) => {
@@ -365,11 +248,9 @@ export const storeVideo = (workspaceId: string, request: Request) =>
   })
 
 export const findAssets = (workspaceId: string, ids: ReadonlyArray<string>) =>
-  Effect.promise(() =>
-    env.DB.prepare("SELECT * FROM media_asset WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))")
-      .bind(workspaceId, JSON.stringify(ids))
-      .all<AssetRow>(),
-  ).pipe(Effect.map((r) => new Map(r.results.map((a) => [a.id, a]))))
+  all<AssetRow>("SELECT * FROM media_asset WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))", workspaceId, JSON.stringify(ids)).pipe(
+    Effect.map((rows) => new Map(rows.map((a) => [a.id, a]))),
+  )
 
 export const snapshotMedia = (assets: ReadonlyMap<string, AssetRow>, media: ReadonlyArray<MediaRef>) => {
   const images: Array<SnapshotImage> = []
@@ -413,7 +294,7 @@ export const sweepOrphanMedia = (now: number) =>
     return results.length
   })
 
-const fetchObject = async (key: string, range?: R2Range) => {
+export const fetchObject = async (key: string, range?: R2Range) => {
   const object = await env.MEDIA.get(key, range ? { range } : {})
 
   if (!object) throw new Error(`Missing media object ${key}`)
@@ -436,6 +317,7 @@ export const imagesOf = (images: ReadonlyArray<SnapshotImage>) =>
             width: i.width,
             height: i.height,
             read: Effect.promise(async () => stripImageLocation(new Uint8Array(await (await fetchObject(i.key)).arrayBuffer()), i.mime)),
+            // Images are streamed whole; only video links carry a size, for the Range answer.
             publicUrl: publicMediaUrl({ key: i.key, mime: i.mime, kind: "image", bytes: 0 }),
           }))
         : null,
