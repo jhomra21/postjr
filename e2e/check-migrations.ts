@@ -111,3 +111,36 @@ if (removed.join() !== "originals/w1/abc,originals/w1/orphan") {
 }
 
 console.log("the orphan sweep removes only what nothing names")
+
+// A claim must replace its post's mutation token in the same statement; no other transition may.
+db.exec(`
+  UPDATE post SET mutation_token = 'before' WHERE id = 'p1';
+  INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, created_at, updated_at)
+    VALUES ('pub4', 'w1', 'p1', 'c1', 1, '{"text":"t","images":[]}', 0, 'scheduled', 0, 0);`)
+
+const tokenOf = () => db.query<{ t: string }, []>("SELECT mutation_token AS t FROM post WHERE id = 'p1'").get()?.t
+
+db.exec("UPDATE publication SET state = 'cancelled' WHERE id = 'pub4'")
+
+const afterCancel = tokenOf()
+
+db.exec("UPDATE publication SET state = 'scheduled' WHERE id = 'pub4'; UPDATE publication SET state = 'claimed' WHERE id = 'pub4'")
+
+const afterClaim = tokenOf()
+
+if (afterCancel !== "before" || afterClaim === "before") {
+  console.error("a claim must replace the post's mutation token, and nothing else may", { afterCancel, afterClaim })
+  process.exit(1)
+}
+
+console.log("a claim fences its post")
+
+// Channels that existed before the credential version start at 0, and a new one cannot omit it.
+const versions = db.query<{ v: number }, []>("SELECT credential_version AS v FROM channel ORDER BY id").all().map((r) => r.v)
+
+if (versions.join() !== "0,0") {
+  console.error("channels that predate the credential version must start at 0", versions)
+  process.exit(1)
+}
+
+console.log("existing channels start at credential version 0")
