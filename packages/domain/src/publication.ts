@@ -10,6 +10,9 @@ export type DeletionState = (typeof DeletionStates)[number]
 /** States that still hold the post/channel slot (see the publication_live index). */
 export const LiveStates: ReadonlySet<PublicationState> = new Set(["scheduled", "claimed", "publishing", "processing", "unconfirmed"])
 
+/** Live and not merely waiting: a post with one of these cannot be edited or deleted. */
+export const InFlightStates: ReadonlySet<PublicationState> = new Set(["claimed", "publishing", "processing", "unconfirmed"])
+
 /**
  * How long a claim or an in-flight attempt owns its row. A queue message gives
  * up after MESSAGE_BUDGET_MS, so a live consumer never outlasts its lease; a
