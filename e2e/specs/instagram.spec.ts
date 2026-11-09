@@ -26,35 +26,9 @@ import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { Channel, Health } from "../../packages/domain/src/api.ts"
-import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { chooseNetwork, createPost, fakeFor, fakePosts, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
 import { CLIP_MP4 as CLIP, fixture, uploadImage, uploadVideo } from "../fixtures.ts"
-
-const startUrl = async (request: APIRequestContext) => {
-  const start = await request.post("/v1/channels/oauth/instagram/connect")
-  expect(start.ok(), await start.text()).toBe(true)
-
-  return new URL((await json(start, Schema.Struct({ url: Schema.String }))).url)
-}
-
-/** Goes through the consent page's quick path and answers where J-Post sent the browser back to. */
-const consentAs = async (request: APIRequestContext, handle: string) => {
-  const consent = await startUrl(request)
-  consent.searchParams.set("__handle", handle)
-  const approved = await request.get(consent.toString(), { maxRedirects: 0 })
-  expect(approved.status()).toBe(302)
-  const callback = new URL(approved.headers().location!)
-  const done = await request.get(callback.pathname + callback.search, { maxRedirects: 0 })
-
-  return new URL(done.headers().location!, "http://x").searchParams
-}
-
-const connectInstagram = async (request: APIRequestContext, handle: string) => {
-  const back = await consentAs(request, handle)
-  expect(back.get("error")).toBeNull()
-
-  return back.get("connected")!
-}
+import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 
 const upload = async (request: APIRequestContext, name: string, mime: string) => (await uploadImage(request, fixture(name), mime)).id
 
@@ -79,10 +53,6 @@ const FetchedMedia = Schema.Struct({ kind: Schema.String, sha256: Schema.String,
 const fakeMedia = async (request: APIRequestContext, handle: string) =>
   (await fakePostsOf(request, handle, Schema.Struct({ handle: Schema.String, media: Schema.Array(FetchedMedia) }))).flatMap((p) => p.media)
 
-/** Fires the daily maintenance run (token refresh, health checks) as if the clock read `time`. */
-const maintain = async (request: APIRequestContext, time: number) =>
-  expect((await request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(MAINTENANCE_CRON)}&time=${time}`)).ok()).toBe(true)
-
 const publishNow = async (request: APIRequestContext, channelId: string, body: string, media: Array<{ assetId: string; alt: string }>) => {
   const post = await createPost(request, body, media)
 
@@ -101,7 +71,7 @@ const untilRetried = async (request: APIRequestContext, id: string) => {
 }
 
 test("an Instagram account connects through Facebook's dialog, and only one shared account connects", async ({ page, request }) => {
-  const consent = await startUrl(request)
+  const consent = await startUrl(request, "instagram")
   expect(consent.pathname).toBe("/instagram/v27.0/dialog/oauth")
   expect(consent.searchParams.get("config_id")).toBe("fake-instagram-config")
   expect(consent.searchParams.get("response_type")).toBe("code")
@@ -128,7 +98,7 @@ test("an Instagram account connects through Facebook's dialog, and only one shar
   await expect(page.getByRole("alert")).toHaveText("Instagram did not grant access.")
 
   // A consent answer can be used once.
-  const again = await startUrl(request)
+  const again = await startUrl(request, "instagram")
   again.searchParams.set("__handle", unique("ig-replay"))
   const callback = new URL((await request.get(again.toString(), { maxRedirects: 0 })).headers().location!)
   expect((await request.get(callback.pathname + callback.search, { maxRedirects: 0 })).headers().location).toContain("connected=")
@@ -136,17 +106,17 @@ test("an Instagram account connects through Facebook's dialog, and only one shar
 
   const none = unique("ig-none")
   await fakeFor(request, none, { igAccounts: 0 })
-  expect((await consentAs(request, none)).get("error")).toContain("No Instagram professional account is linked")
+  expect((await consentAs(request, "instagram", none)).get("error")).toContain("No Instagram professional account is linked")
   const several = unique("ig-several")
   await fakeFor(request, several, { igAccounts: 2 })
-  expect((await consentAs(request, several)).get("error")).toContain("You shared 2 Instagram accounts")
+  expect((await consentAs(request, "instagram", several)).get("error")).toContain("You shared 2 Instagram accounts")
   const after = await json(await request.get("/v1/channels"), Schema.Array(Channel))
   expect(after.map((c) => c.handle)).not.toContain(`@${several}`)
 })
 
 test("an image, a carousel and a Reel publish once each, with the media Instagram fetched intact", async ({ request }) => {
   const handle = unique("ig-pub")
-  const channelId = await connectInstagram(request, handle)
+  const channelId = await connectVia(request, "instagram", handle)
   const square = await upload(request, "square.jpg", "image/jpeg")
   const single = await publishNow(request, channelId, "One square", [{ assetId: square, alt: "A square" }])
   const singleDone = await untilState(request, single, ["published"])
@@ -191,7 +161,7 @@ test("an image, a carousel and a Reel publish once each, with the media Instagra
 
 test("a lost answer is found, one that never arrived is retried, code -1 is retried and a processing error is refused", async ({ request }) => {
   const handle = unique("ig-lost")
-  const channelId = await connectInstagram(request, handle)
+  const channelId = await connectVia(request, "instagram", handle)
   const image = [{ assetId: await upload(request, "square.jpg", "image/jpeg"), alt: "A square" }]
 
   await fakeFor(request, handle, { publish: "timeout-after" })
@@ -221,7 +191,7 @@ test("a lost answer is found, one that never arrived is retried, code -1 is retr
 
 test("a full quota and the daily limit wait, spam is refused once, a token close to expiry is refreshed and a revoked one asks to reconnect", async ({ request }) => {
   const handle = unique("ig-limits")
-  const channelId = await connectInstagram(request, handle)
+  const channelId = await connectVia(request, "instagram", handle)
   const image = [{ assetId: await upload(request, "square.jpg", "image/jpeg"), alt: "A square" }]
 
   await fakeFor(request, handle, { quotaTotal: 0 })
@@ -241,7 +211,7 @@ test("a full quota and the daily limit wait, spam is refused once, a token close
   // A token with three days left is refreshed by the daily run.
   const soon = unique("ig-soon")
   await fakeFor(request, soon, { tokenTtlS: 3 * 24 * 60 * 60 })
-  await connectInstagram(request, soon)
+  await connectVia(request, "instagram", soon)
   await maintain(request, Date.now())
   await expect.poll(() => receipts(soon).some((r) => r.from === "long-lived" && r.status === 200)).toBe(true)
 
@@ -252,7 +222,7 @@ test("a full quota and the daily limit wait, spam is refused once, a token close
 
 test("the rules refuse what Instagram would, and deleting removes posts or asks to reconnect for permission", async ({ request }) => {
   const handle = unique("ig-del")
-  const channelId = await connectInstagram(request, handle)
+  const channelId = await connectVia(request, "instagram", handle)
   const square = { assetId: await upload(request, "square.jpg", "image/jpeg"), alt: "A square" }
 
   const refused = async (body: string, media: Array<{ assetId: string; alt: string }>) => {
@@ -299,7 +269,7 @@ test("the rules refuse what Instagram would, and deleting removes posts or asks 
   expect(channels.find((c) => c.id === channelId)!.status).toBe("needs_reconnect")
   expect((await fakePosts(request, handle)).map((p) => p.text)).toContain("Keep me for now")
   await fakeFor(request, handle, { canDelete: true })
-  expect(await connectInstagram(request, handle)).toBe(channelId)
+  expect(await connectVia(request, "instagram", handle)).toBe(channelId)
   expect((await request.post(`/v1/publications/${kept}/delete`)).ok()).toBe(true)
   await expect.poll(async () => (await publication(request, kept)).deletion).toBe("deleted")
   expect((await fakePosts(request, handle)).map((p) => p.text)).toEqual([expect.stringContaining("me0@example.com")])
@@ -307,7 +277,7 @@ test("the rules refuse what Instagram would, and deleting removes posts or asks 
 
 test("a photo cropped to Portrait (4:5) in the composer stays within Instagram's aspect range and publishes", async ({ page, request }) => {
   const handle = unique("ig-portrait")
-  await connectInstagram(request, handle)
+  await connectVia(request, "instagram", handle)
   await page.goto("/compose")
   await addAccounts(page, handle)
 

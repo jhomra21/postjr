@@ -23,42 +23,22 @@ import { readFileSync } from "node:fs"
 import twitterText from "twitter-text"
 import { stripImageLocation } from "../../packages/image/src/metadata.ts"
 import { Channel, Health } from "../../packages/domain/src/api.ts"
-import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { attachReceipts, chooseNetwork, createPost, fakeFor, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
 import { CLIP_MP4 as CLIP, fixture, uploadImage, uploadVideo } from "../fixtures.ts"
+import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 
 const SCOPES = "tweet.read tweet.write users.read offline.access media.write"
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 
-const startUrl = async (request: APIRequestContext) => {
-  const start = await request.post("/v1/channels/oauth/x/connect")
-  expect(start.ok(), await start.text()).toBe(true)
-
-  return new URL((await json(start, Schema.Struct({ url: Schema.String }))).url)
-}
-
 /** Approves on the consent page's quick path and answers the callback J-Post's browser would follow. */
 const approvedCallback = async (request: APIRequestContext, handle: string) => {
-  const consent = await startUrl(request)
+  const consent = await startUrl(request, "x")
   consent.searchParams.set("__handle", handle)
   const approved = await request.get(consent.toString(), { maxRedirects: 0 })
   expect(approved.status()).toBe(302)
   const callback = new URL(approved.headers().location!)
 
   return callback.pathname + callback.search
-}
-
-const consentAs = async (request: APIRequestContext, handle: string) => {
-  const done = await request.get(await approvedCallback(request, handle), { maxRedirects: 0 })
-
-  return new URL(done.headers().location!, "http://x").searchParams
-}
-
-const connectX = async (request: APIRequestContext, handle: string) => {
-  const back = await consentAs(request, handle)
-  expect(back.get("error")).toBeNull()
-
-  return back.get("connected")!
 }
 
 const uploadMedia = async (request: APIRequestContext, data: Buffer, mime: string) => {
@@ -99,10 +79,6 @@ const XPost = Schema.Struct({
 
 const xPosts = (request: APIRequestContext, handle: string) => fakePostsOf(request, handle, XPost)
 
-/** Fires the daily maintenance run (token refresh, health checks) as if the clock read `time`. */
-const maintain = async (request: APIRequestContext, time: number) =>
-  expect((await request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(MAINTENANCE_CRON)}&time=${time}`)).ok()).toBe(true)
-
 /** Waits until the first attempt is over and the publication waits for another. A new one is "scheduled" too. */
 const untilRetried = async (request: APIRequestContext, id: string) => {
   await expect.poll(async () => {
@@ -139,7 +115,7 @@ const at280 = (tag: string) => {
 }
 
 test("an X account connects with PKCE; a denied, replayed or permission-less consent does not", async ({ page, request }) => {
-  const consent = await startUrl(request)
+  const consent = await startUrl(request, "x")
   expect(consent.pathname).toBe("/x/i/oauth2/authorize")
   expect(consent.searchParams.get("client_id")).toBe("fake-x-client")
   expect(consent.searchParams.get("response_type")).toBe("code")
@@ -175,7 +151,7 @@ test("an X account connects with PKCE; a denied, replayed or permission-less con
   // Without media.write and offline.access, J-Post could neither upload nor stay connected.
   const narrow = unique("x-scope")
   await fakeFor(request, narrow, { scopes: "tweet.read tweet.write users.read" })
-  expect((await consentAs(request, narrow)).get("error")).toContain("needs permission to post, upload media and stay connected")
+  expect((await consentAs(request, "x", narrow)).get("error")).toContain("needs permission to post, upload media and stay connected")
   expect((await json(await request.get("/v1/channels"), Schema.Array(Channel))).map((c) => c.handle)).not.toContain(`@${narrow}`)
 
   // A consent answer can be used once.
@@ -197,7 +173,7 @@ test("an X account connects with PKCE; a denied, replayed or permission-less con
 
 test("the composer counts as X does and shows each post's cost; the rules refuse what X would", async ({ page, request }) => {
   const handle = unique("x-count")
-  const channelId = await connectX(request, handle)
+  const channelId = await connectVia(request, "x", handle)
   const exact = at280(handle)
   const draft = await createPost(request, exact)
   await page.goto(`/posts/${draft.id}`)
@@ -248,7 +224,7 @@ test("the composer counts as X does and shows each post's cost; the rules refuse
 
 test("four images publish once, in order, with their alt text and without location", async ({ request }) => {
   const handle = unique("x-img")
-  const channelId = await connectX(request, handle)
+  const channelId = await connectVia(request, "x", handle)
   const files: Array<[string, string]> = [["location.jpg", "image/jpeg"], ["location.png", "image/png"], ["location.webp", "image/webp"], ["square.jpg", "image/jpeg"]]
   const ids = await Promise.all(files.map(([name, mime]) => uploadMedia(request, fixture(name), mime)))
   const alts = ["First, with GPS", "Second, with GPS", "Third, with GPS", "Fourth"]
@@ -270,7 +246,7 @@ test("four images publish once, in order, with their alt text and without locati
 
 test("a video goes up in segments, intact, and posts once processed; lost append and finalize answers do not break it", async ({ request }) => {
   const handle = unique("x-video")
-  const channelId = await connectX(request, handle)
+  const channelId = await connectVia(request, "x", handle)
   const video = await uploadMedia(request, CLIP, "video/mp4")
   const segments = () => receipts(handle).filter((r) => r.path === "/x/media/append").map((r) => [r.segment, r.bytes])
   const finalizes = () => receipts(handle).filter((r) => r.path === "/x/media/finalize").length
@@ -311,7 +287,7 @@ test("a video goes up in segments, intact, and posts once processed; lost append
 
 test("lost post answers settle without posting twice", async ({ request }) => {
   const handle = unique("x-lost")
-  const channelId = await connectX(request, handle)
+  const channelId = await connectVia(request, "x", handle)
 
   // The answer is lost after X posted: the account's recent posts show it.
   await fakeFor(request, handle, { publish: "timeout-after" })
@@ -355,7 +331,7 @@ test("lost post answers settle without posting twice", async ({ request }) => {
 
 test("X's refusals: a rate limit waits for its reset, spent credits fail with the reason, a revoked token asks to reconnect", async ({ request }) => {
   const handle = unique("x-refuse")
-  const channelId = await connectX(request, handle)
+  const channelId = await connectVia(request, "x", handle)
 
   await fakeFor(request, handle, { publish: "rate-limit", retryInMs: 10 * 60_000 })
   const limited = await untilRetried(request, await publishNow(request, channelId, `Rate limited ${handle}`))
@@ -386,7 +362,7 @@ test("a 2-hour token is refreshed before use and each rotated refresh token is s
   const handle = unique("x-tokens")
   // Tokens that expire within J-Post's refresh margin are refreshed before each use.
   await fakeFor(request, handle, { tokenTtlS: 60 })
-  const channelId = await connectX(request, handle)
+  const channelId = await connectVia(request, "x", handle)
   const refreshes = () => receipts(handle).filter((r) => r.grant === "refresh_token")
   await untilState(request, await publishNow(request, channelId, `Fresh token ${handle}`), ["published"])
   const before = refreshes().length
@@ -405,7 +381,7 @@ test("a 2-hour token is refreshed before use and each rotated refresh token is s
 
 test("deleting from X removes the post, and a post already gone counts as deleted", async ({ request }) => {
   const handle = unique("x-del")
-  const channelId = await connectX(request, handle)
+  const channelId = await connectVia(request, "x", handle)
   const first = await publishNow(request, channelId, `Delete me ${handle}`)
   await untilState(request, first, ["published"])
   expect((await request.post(`/v1/publications/${first}/delete`)).ok()).toBe(true)
@@ -425,7 +401,7 @@ test("deleting from X removes the post, and a post already gone counts as delete
 
 test("a lost photo-only post is never mistaken for an earlier photo-only post", async ({ request }) => {
   const handle = unique("x-photos")
-  const channelId = await connectX(request, handle)
+  const channelId = await connectVia(request, "x", handle)
   const photo = async () => [{ assetId: await uploadMedia(request, fixture("landscape.png"), "image/png"), alt: "A gradient" }]
   const first = await untilState(request, await publishNow(request, channelId, "", await photo()), ["published"])
   // The second never reaches X. Its text is empty like the first one's, so matching by text would claim the first post.
@@ -441,7 +417,7 @@ test("a lost photo-only post is never mistaken for an earlier photo-only post", 
 
 test("text X refuses as a duplicate of an older post waits for review with X's reason, without retries", async ({ request }) => {
   const handle = unique("x-repeat")
-  const channelId = await connectX(request, handle)
+  const channelId = await connectVia(request, "x", handle)
   const text = `Weekly reminder ${handle}`
   // Stamped more than a minute old, so it is not one of the repeat's own attempts.
   await fakeFor(request, handle, { backdateMs: 61_000 })

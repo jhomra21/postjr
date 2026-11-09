@@ -16,34 +16,14 @@ import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { Channel, Media, Post } from "../../packages/domain/src/api.ts"
-import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
-import { chooseNetwork, ConsentUrl, createPost, fakeFor, fakePosts, fakePostsOf, json, publication, schedule, tick, unique, untilState } from "../support.ts"
+import { chooseNetwork, createPost, fakeFor, fakePosts, fakePostsOf, json, publication, schedule, tick, unique, untilState } from "../support.ts"
 import { LANDSCAPE_PNG, LOCATION_GIF, uploadImage } from "../fixtures.ts"
-
-/** Connects a Threads account through the consent page's quick path and returns the channel id. */
-const connectThreads = async (request: APIRequestContext, handle: string) => {
-  const start = await request.post("/v1/channels/oauth/threads/connect")
-  expect(start.ok(), await start.text()).toBe(true)
-  const consent = new URL((await json(start, ConsentUrl)).url)
-  consent.searchParams.set("__handle", handle)
-  const approved = await request.get(consent.toString(), { maxRedirects: 0 })
-  expect(approved.status()).toBe(302)
-  const callback = new URL(approved.headers().location!)
-  const done = await request.get(callback.pathname + callback.search, { maxRedirects: 0 })
-  const back = new URL(done.headers().location!, "http://x")
-  expect(back.searchParams.get("error")).toBeNull()
-
-  return back.searchParams.get("connected")!
-}
+import { connectVia, maintain, startUrl } from "../oauth.ts"
 
 const upload = async (request: APIRequestContext) => (await uploadImage(request, LANDSCAPE_PNG, "image/png")).id
 
 /** Every receipt the fake network wrote, one JSON line each. */
 const receiptLines = () => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean)
-
-/** Fires the daily maintenance run (token refresh, health checks) as if the clock read `time`. */
-const maintain = async (request: APIRequestContext, time: number) =>
-  expect((await request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(MAINTENANCE_CRON)}&time=${time}`)).ok()).toBe(true)
 
 test("a Threads account connects through its consent page, and a denied or replayed consent does not", async ({ page, request }) => {
   const handle = unique("th-ui")
@@ -66,7 +46,7 @@ test("a Threads account connects through its consent page, and a denied or repla
   await expect(page.getByRole("alert")).toHaveText("Threads did not grant access.")
 
   // A consent answer can be used once.
-  const start = (await json(await request.post("/v1/channels/oauth/threads/connect"), ConsentUrl)).url
+  const start = (await startUrl(request, "threads")).toString()
   const approved = await request.get(`${start}&__handle=${unique("th-replay")}`, { maxRedirects: 0 })
   const callback = new URL(approved.headers().location!)
   const first = await request.get(callback.pathname + callback.search, { maxRedirects: 0 })
@@ -77,7 +57,7 @@ test("a Threads account connects through its consent page, and a denied or repla
 
 test("text, an image and a carousel publish once each, with the media Threads fetched intact", async ({ request }) => {
   const handle = unique("th-pub")
-  const channelId = await connectThreads(request, handle)
+  const channelId = await connectVia(request, "threads", handle)
   const text = await createPost(request, `Hello Threads ${handle}`)
   const textPub = (await schedule(request, text.id, [channelId])).publications[0]!.id
   const textDone = await untilState(request, textPub, ["published"])
@@ -110,7 +90,7 @@ test("text, an image and a carousel publish once each, with the media Threads fe
 
 test("a publish whose answer is lost is found, not posted twice; one that never arrived is retried", async ({ request }) => {
   const handle = unique("th-lost")
-  const channelId = await connectThreads(request, handle)
+  const channelId = await connectVia(request, "threads", handle)
   await fakeFor(request, handle, { publish: "timeout-after", readback: "ok" })
   const lost = await createPost(request, `Lost answer ${handle}`)
   const lostPub = (await schedule(request, lost.id, [channelId])).publications[0]!.id
@@ -130,7 +110,7 @@ test("a publish whose answer is lost is found, not posted twice; one that never 
 
 test("a full quota waits, a revoked token asks to reconnect, and a token close to expiry is refreshed", async ({ request }) => {
   const handle = unique("th-limits")
-  const channelId = await connectThreads(request, handle)
+  const channelId = await connectVia(request, "threads", handle)
   await fakeFor(request, handle, { quotaTotal: 0 })
   const post = await createPost(request, `Over quota ${handle}`)
   const limited = await untilState(request, (await schedule(request, post.id, [channelId])).publications[0]!.id, ["scheduled"], 30_000)
@@ -140,7 +120,7 @@ test("a full quota waits, a revoked token asks to reconnect, and a token close t
   // A token with three days left is refreshed by the daily run; a fresh one is not.
   const soon = unique("th-soon")
   await fakeFor(request, soon, { tokenTtlS: 3 * 24 * 60 * 60 })
-  await connectThreads(request, soon)
+  await connectVia(request, "threads", soon)
   const before = receiptLines().length
   await maintain(request, Date.now())
   await expect.poll(() => receiptLines().slice(before).some((l) => l.includes("/threads/refresh_access_token"))).toBe(true)
@@ -152,7 +132,7 @@ test("a full quota waits, a revoked token asks to reconnect, and a token close t
 
 test("deleting from Threads removes the post, and the rules refuse what Threads would", async ({ request }) => {
   const handle = unique("th-del")
-  const channelId = await connectThreads(request, handle)
+  const channelId = await connectVia(request, "threads", handle)
   const post = await createPost(request, `Delete me ${handle}`)
   const id = (await schedule(request, post.id, [channelId])).publications[0]!.id
   await untilState(request, id, ["published"])

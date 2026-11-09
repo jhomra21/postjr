@@ -16,20 +16,9 @@
  */
 import { Schema } from "effect"
 import { Channel, Group } from "../../packages/domain/src/api.ts"
-import { connectFake, ConsentUrl, createPost, expect, fakeFor, freshUser, json, later, publication, schedule, settled, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { connectFake, createPost, expect, fakeFor, freshUser, json, later, publication, schedule, settled, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { connectVia } from "../oauth.ts"
 import { CLIP_MP4 as CLIP, uploadVideo } from "../fixtures.ts"
-
-const connectTikTok = async (request: APIRequestContext, handle: string) => {
-  const start = await request.post("/v1/channels/oauth/tiktok/connect")
-  expect(start.ok(), await start.text()).toBe(true)
-  const consent = new URL((await json(start, ConsentUrl)).url)
-  consent.searchParams.set("__handle", handle)
-  const approved = await request.get(consent.toString(), { maxRedirects: 0 })
-  const callback = new URL(approved.headers().location!)
-  const done = await request.get(callback.pathname + callback.search, { maxRedirects: 0 })
-
-  return new URL(done.headers().location!, "http://x").searchParams.get("connected")!
-}
 
 const scheduleVideo = async (request: APIRequestContext, channelId: string, body: string) => {
   const assetId = (await uploadVideo(request, CLIP, { width: 640, height: 360, durationMs: 3000 })).id
@@ -52,10 +41,10 @@ const makeGroup = async (request: APIRequestContext, name: string, channelIds: A
 const scenario = async (request: APIRequestContext) => {
   const [fakeHandle, healthy, aging] = [unique("acc-test"), unique("acc-ok"), unique("acc-old")]
   const testId = (await connectFake(request, fakeHandle)).id
-  const healthyId = await connectTikTok(request, healthy)
+  const healthyId = await connectVia(request, "tiktok", healthy)
   // A refresh token that lapses within days is what TikTok's six-month limit looks like; a check marks the account.
   await fakeFor(request, aging, { refreshTtlS: 3 * 24 * 60 * 60 })
-  const agingId = await connectTikTok(request, aging)
+  const agingId = await connectVia(request, "tiktok", aging)
 
   for (const body of ["Waiting one", "Waiting two"]) await scheduleVideo(request, agingId, `${body} ${aging}`)
   expect((await json(await request.post(`/v1/channels/${agingId}/check`), Channel)).status).toBe("needs_reconnect")
