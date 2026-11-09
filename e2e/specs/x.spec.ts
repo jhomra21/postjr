@@ -25,11 +25,10 @@ import { stripImageLocation } from "../../packages/image/src/metadata.ts"
 import { Channel, Health, Media } from "../../packages/domain/src/api.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { attachReceipts, chooseNetwork, createPost, fakeFor, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
+import { CLIP_MP4 as CLIP, fixture } from "../fixtures.ts"
 
-const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
 const SCOPES = "tweet.read tweet.write users.read offline.access media.write"
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
-const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url))
 
 const startUrl = async (request: APIRequestContext) => {
   const start = await request.post("/v1/channels/oauth/x/connect")

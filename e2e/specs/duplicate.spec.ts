@@ -1,5 +1,5 @@
 /**
- * Duplicate in a post's "…" menu (round 2, phase 5).
+ * Duplicate in a post's "…" menu.
  *
  * Failure modes, listed before the checks were written:
  * - the copy loses the shared text, the media or its alt text, or the per-account copy, or keeps the original's schedule and goes out twice
@@ -7,30 +7,18 @@
  * - it saves a second post but stays on the list, so the person does not know where it went
  * - the menu offers it only on some surfaces (Agenda, Calendar, History must all have it)
  */
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 import { Media, Post } from "../../packages/domain/src/api.ts"
-import { connectFake, createPost, expect, json, schedule, test, unique, untilState } from "../support.ts"
+import { connectFake, createPost, designShot, expect, json, schedule, test, unique, untilState } from "../support.ts"
 import type { APIRequestContext, Page } from "../support.ts"
-
-const HOUR = 3_600_000
-const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
-
-const dayStart = (days: number) => {
-  const d = new Date()
-
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime()
-}
-
-const SHOTS = new URL("../../docs/design/round-2/built/duplicate/", import.meta.url)
-const shot = (page: Page, name: string) => page.screenshot({ path: fileURLToPath(new URL(name, SHOTS)) })
+import { HOUR, dayStart } from "../dates.ts"
+import { LANDSCAPE_PNG } from "../fixtures.ts"
 
 const get = (request: APIRequestContext, id: string) => request.get(`/v1/posts/${id}`).then((r) => json(r, Post))
 
 /** A post with text, a picture with alt text and its own copy for one account, scheduled tomorrow on that account. */
 const original = async (request: APIRequestContext, handle: string) => {
   const channel = await connectFake(request, handle)
-  const upload = await request.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } })
+  const upload = await request.post("/v1/media", { data: LANDSCAPE_PNG, headers: { "content-type": "image/png" } })
   expect(upload.ok(), await upload.text()).toBe(true)
   const assetId = (await json(upload, Media)).id
 
@@ -74,11 +62,11 @@ test("Duplicate from an Agenda row saves a draft with the same text, picture and
   const row = page.locator(`[data-testid=agenda-row][data-post="${source.post.id}"]`)
   await expect(row).toBeVisible()
   await row.getByRole("button", { name: /^Actions for/ }).click()
-  await shot(page, "menu.png")
+  await designShot(page, "duplicate", "menu.png")
   await page.getByRole("menuitem", { name: "Duplicate" }).click()
   const id = await expectDuplicate(page, request, source, handle)
   await expect(page.locator("textarea").first()).toHaveValue(`Shared text ${handle}`)
-  await shot(page, "duplicate-opened.png")
+  await designShot(page, "duplicate", "duplicate-opened.png")
 
   // It is a draft of its own: the Agenda lists it among the drafts, beside the original's scheduled row.
   await page.goto("/agenda")

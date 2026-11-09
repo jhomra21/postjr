@@ -1,5 +1,5 @@
 /**
- * Agenda page keys: J and K between rows, X to choose, Enter to open (round 2, phase 5).
+ * Agenda page keys: J and K between rows, X to choose, Enter to open.
  *
  * Failure modes, listed before the checks were written:
  * - J or K skips a row, wraps past an end, or starts from the wrong row after the mouse put focus inside one
@@ -10,20 +10,9 @@
  * - "/" is swallowed on a page that has no search, so the browser's quick find (Firefox) or a typed slash is lost
  * - the new keys break N, which still opens Compose
  */
-import { fileURLToPath } from "node:url"
-import { connectFake, createPost, expect, schedule, test, unique } from "../support.ts"
+import { connectFake, createPost, designShot, expect, schedule, test, unique } from "../support.ts"
 import type { Page } from "../support.ts"
-
-const HOUR = 3_600_000
-
-const dayStart = (days: number) => {
-  const d = new Date()
-
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime()
-}
-
-const SHOTS = new URL("../../docs/design/round-2/built/agenda-keys/", import.meta.url)
-const shot = (page: Page, name: string) => page.screenshot({ path: fileURLToPath(new URL(name, SHOTS)) })
+import { HOUR, dayStart } from "../dates.ts"
 
 /** Where the focus is among the page's rows, -1 when it is on none. */
 const at = (page: Page) =>
@@ -52,7 +41,7 @@ test("J and K move the focus ring between rows and stop at the ends, Enter opens
   await page.keyboard.press("j")
   expect(await at(page)).toBe(start + 1)
   await expect(row(two.id)).toBeFocused()
-  await shot(page, "agenda-focus-ring.png")
+  await designShot(page, "agenda-keys", "agenda-focus-ring.png")
   await page.keyboard.press("k")
   await expect(row(one.id)).toBeFocused()
   // The mouse can leave focus on something inside a row; the keys go on from that row.
@@ -121,7 +110,7 @@ test("X chooses the focused draft only in Select mode, and N still opens Compose
   await draft(2).focus()
   await page.keyboard.press("x")
   await expect(bar).toContainText("2 selected")
-  await shot(page, "agenda-keys-selected.png")
+  await designShot(page, "agenda-keys", "agenda-keys-selected.png")
   await page.keyboard.press("x")
   await expect(bar).toContainText("1 selected")
   await draft(1).focus()

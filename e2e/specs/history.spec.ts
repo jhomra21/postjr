@@ -1,5 +1,5 @@
 /**
- * History: tabs with counts, search, row actions and page keys (round 2, phase 5).
+ * History: tabs with counts, search, row actions and page keys.
  *
  * Failure modes, listed before the checks were written:
  * - a tab lists copies of another state, or its count differs from the rows it lists
@@ -13,12 +13,8 @@
  * - "/" types a slash into the search, or does nothing from the page
  * - an open menu loses its arrow keys or its focus to the page keys
  */
-import { fileURLToPath } from "node:url"
-import { connectFake, createPost, expect, fake, fakeFor, later, schedule, test, unique, untilState } from "../support.ts"
+import { connectFake, createPost, designShot, expect, fake, fakeFor, later, schedule, test, unique, untilState } from "../support.ts"
 import type { APIRequestContext, Page } from "../support.ts"
-
-const SHOTS = new URL("../../docs/design/round-2/built/history/", import.meta.url)
-const shot = (page: Page, name: string) => page.screenshot({ path: fileURLToPath(new URL(name, SHOTS)) })
 
 const search = (page: Page) => page.getByRole("searchbox", { name: "Search history" })
 const rows = (page: Page) => page.getByTestId("publication")
@@ -52,7 +48,7 @@ test("tabs count what they list, the search narrows the counts by text and accou
   await search(page).fill(marker)
   await expect(rows(page)).toHaveCount(3)
   expect(await counts(page)).toEqual(["3", "1", "1", "1"])
-  await shot(page, "history-tabs.png")
+  await designShot(page, "history", "history-tabs.png")
 
   const tab = (name: string) => page.getByRole("tab", { name: new RegExp(`^${name}`) })
   await tab("Failed").click()
@@ -120,7 +116,7 @@ test("the row menu offers what each copy can take, and a search that hides a sel
   await published.getByRole("checkbox").check()
   const bulk = page.getByRole("button", { name: /^Delete selected from networks/ })
   await expect(bulk).toHaveText("Delete selected from networks (1)")
-  await shot(page, "history-selected.png")
+  await designShot(page, "history", "history-selected.png")
   await search(page).fill(b)
   await expect(rows(page)).toHaveCount(1)
   await expect(bulk).toHaveCount(0)
@@ -157,7 +153,7 @@ test("page keys: / finds the search, J and K move the focus ring, X ticks a row 
   await expect(rows(page).nth(1)).toBeFocused()
   await page.keyboard.press("k")
   await expect(rows(page).nth(0)).toBeFocused()
-  await shot(page, "history-focus-ring.png")
+  await designShot(page, "history", "history-focus-ring.png")
 
   // X: a copy that cannot be deleted from its network has no checkbox, and X leaves it alone.
   await rows(page).nth(dead).focus()

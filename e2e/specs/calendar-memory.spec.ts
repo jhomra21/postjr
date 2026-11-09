@@ -1,5 +1,5 @@
 /**
- * What the Calendar remembers: the Filter choice, and that the drag hint was seen (round 2, phase 5).
+ * What the Calendar remembers: the Filter choice, and that the drag hint was seen.
  *
  * Failure modes, listed before the checks were written:
  * - the filter resets when the view changes (Month, Week, Agenda and back) or on reload, so the person narrows it again each time
@@ -9,23 +9,12 @@
  * - the drag hint shows on an empty calendar, shows again on every visit, or shows on a phone where nothing can be dragged
  * - the hint is never shown, because it waits for something that never happens
  */
-import { fileURLToPath } from "node:url"
-import { connectFake, createPost, expect, freshUser, ownerState, schedule, settled, test, unique } from "../support.ts"
+import { connectFake, createPost, designShot, expect, freshUser, ownerState, schedule, settled, test, unique } from "../support.ts"
 import type { Page } from "../support.ts"
-
-const HOUR = 3_600_000
-
-const dayStart = (days: number) => {
-  const d = new Date()
-
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime()
-}
+import { HOUR, dayStart } from "../dates.ts"
 
 const FILTER_KEY = "j-post.calendar-filter"
 const HINT_KEY = "j-post.drag-hint-seen"
-
-const SHOTS = new URL("../../docs/design/round-2/built/calendar-memory/", import.meta.url)
-const shot = (page: Page, name: string) => page.screenshot({ path: fileURLToPath(new URL(name, SHOTS)) })
 
 const block = (page: Page, postId: string) => page.locator(`[data-testid=calendar-post][data-post="${postId}"]`)
 const stored = (page: Page, key: string) => page.evaluate((k) => localStorage.getItem(k), key)
@@ -61,7 +50,7 @@ test("the Filter choice holds across Month, Week and Agenda and a reload, drops 
   await expect(count).toHaveText("1")
   await expect(block(page, one.id)).toBeVisible()
   await expect(block(page, two.id)).toHaveCount(0)
-  await shot(page, "calendar-filter-kept.png")
+  await designShot(page, "calendar-memory", "calendar-filter-kept.png")
 
   await page.reload()
   await expect(count).toHaveText("1")
@@ -110,7 +99,7 @@ test("the drag hint shows once, when the first draggable block shows, and not on
   await expect(block(page, post.id)).toBeVisible()
   await expect(hint(page)).toBeVisible()
   await settled(hint(page))
-  await shot(page, "drag-hint.png")
+  await designShot(page, "calendar-memory", "drag-hint.png")
   expect(await stored(page, HINT_KEY)).toBe("1")
 
   await page.getByRole("button", { name: "Dismiss" }).click()

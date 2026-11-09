@@ -10,8 +10,8 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Schema } from "effect"
 import { type APIRequestContext, type APIResponse, expect, test } from "../support.ts"
-import { readFileSync } from "node:fs"
 import { connectFake, createPost, later, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
+import { LANDSCAPE_PNG } from "../fixtures.ts"
 
 /** The window of the page below, once its script opened the events socket. */
 type Instrumented = Window & { tenantEvents?: Array<{ publicationId: string }> }
@@ -50,10 +50,9 @@ test("each account has a private workspace across REST, MCP and live events", as
     expect(b.userId).not.toBe(a.userId)
 
     const channel = await connectFake(request, unique("tenant-a"))
-    const png = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 
     const media = await (await checked("A", "POST /v1/media", await request.post("/v1/media", {
-      data: png, headers: { "content-type": "image/png" },
+      data: LANDSCAPE_PNG, headers: { "content-type": "image/png" },
     }), 200)).json()
 
     const post = await createPost(request, "Private tenant A", [{ assetId: media.id, alt: "Private image" }])
@@ -126,7 +125,7 @@ test("each account has a private workspace across REST, MCP and live events", as
     await checked("B", "POST /v1/posts/:id/schedule (foreign channel)", await userB.post(`/v1/posts/${ownPost.id}/schedule`, {
       data: { channelIds: [channel.id], dueAt: later() },
     }), 422)
-    const ownMedia = await (await userB.post("/v1/media", { data: png, headers: { "content-type": "image/png" } })).json()
+    const ownMedia = await (await userB.post("/v1/media", { data: LANDSCAPE_PNG, headers: { "content-type": "image/png" } })).json()
     expect(ownMedia.id).not.toBe(media.id)
     await checked("B", "GET /v1/media/:id/file (own)", await userB.get(`/v1/media/${ownMedia.id}/file`), 200)
 

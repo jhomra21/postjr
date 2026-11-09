@@ -15,10 +15,10 @@
  *   an account that needs reconnecting cannot stay chosen on a draft, or one can be scheduled to
  */
 import { Schema } from "effect"
-import { readFileSync } from "node:fs"
 import { BulkCreateResult, Invalid, Media, Post } from "@j-post/domain/api"
 import { expect, test, type APIRequestContext } from "../support.ts"
 import { clientId, connectFake, createPost, fake, json, unique, untilState } from "../support.ts"
+import { LANDSCAPE_PNG as PNG, SQUARE_JPG as JPG } from "../fixtures.ts"
 
 const HOUR = 60 * 60_000
 
@@ -120,9 +120,6 @@ test("every endpoint in the OpenAPI document has a summary", async ({ request })
   expect(spec.paths["/v1/posts"]!.post!.description).toContain("`channelIds` lists")
   expect(spec.paths["/v1/posts/{id}"]!.patch!.description).toContain("`channelIds` lists")
 })
-
-const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
-const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
 
 const upload = async (request: APIRequestContext, bytes: Buffer, type: string) => {
   const response = await request.post("/v1/media", { data: bytes, headers: { "content-type": type } })

@@ -16,14 +16,12 @@
  * - double-clicking the background does not fit the content back into view
  * - the composer's own buttons leave the screen on a desktop viewport once it is docked
  */
-import { readFileSync } from "node:fs"
 import { Media, Post } from "../../packages/domain/src/api.ts"
 import { addAccounts, connectFake, expect, json, test, unique, type APIRequestContext, type Locator, type Page } from "../support.ts"
-
-const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
+import { SQUARE_JPG } from "../fixtures.ts"
 
 const upload = async (request: APIRequestContext) => {
-  const response = await request.post("/v1/media", { data: JPG, headers: { "content-type": "image/jpeg" } })
+  const response = await request.post("/v1/media", { data: SQUARE_JPG, headers: { "content-type": "image/jpeg" } })
   expect(response.ok(), await response.text()).toBe(true)
 
   return json(response, Media)
@@ -38,7 +36,7 @@ const dropOnStage = async (page: Page, at: { x: number; y: number }) => {
     transfer.items.add(new File([new Uint8Array(bytes)], "dropped.jpg", { type: "image/jpeg" }))
 
     return transfer
-  }, [...JPG])
+  }, [...SQUARE_JPG])
 
   await page.getByTestId("stage").dispatchEvent("drop", { dataTransfer: data, clientX: at.x, clientY: at.y })
 }
@@ -85,14 +83,14 @@ test("a file dropped on the stage is kept with the draft, survives a reload, and
     const data = new DataTransfer()
     data.items.add(new File([new Uint8Array(bytes)], "pasted.jpg", { type: "image/jpeg" }))
     document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
-  }, [...JPG])
+  }, [...SQUARE_JPG])
   await expect(item).toHaveCount(2)
   await expect(page.getByTestId("save-state")).toHaveText("Saved")
   await page.getByRole("button", { name: "Remove image 2 from the canvas" }).click()
   await expect(item).toHaveCount(1)
 
   // Attaching the same picture to the post marks the canvas item as in the post.
-  await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: JPG })
+  await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
   await page.getByRole("button", { name: "Use image" }).click()
   await expect(page.locator("li img")).toHaveCount(1)
   await expect(item).toHaveAccessibleName("Image 1 on the canvas, in the post")

@@ -8,14 +8,12 @@
  * - any channel gets the post twice
  */
 import { expect, test } from "../support.ts"
-import { readFileSync } from "node:fs"
 import { Media } from "../../packages/domain/src/api.ts"
 import { connectFake, createPost, fake, fakeFor, json, receiptsFor, unique } from "../support.ts"
+import { LANDSCAPE_PNG } from "../fixtures.ts"
 
 /** The window of the agenda page, once the script below starts logging publication states. */
 type Instrumented = Window & { stateLog?: Array<{ handle: string; state: string; t: number }> }
-
-const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 
 test.afterEach(async ({ request }) => fake(request, "ok"))
 
@@ -32,7 +30,7 @@ test("ten channels finish independently in the browser", async ({ page, request 
 
   // Three channels get a post with an image, seven get text only.
   const withImage = new Set(handles.filter((_, i) => i === 1 || i === 4 || i === 7))
-  const media = await json(await request.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } }), Media)
+  const media = await json(await request.post("/v1/media", { data: LANDSCAPE_PNG, headers: { "content-type": "image/png" } }), Media)
   const imagePost = await createPost(request, "Fan-out with an image", [{ assetId: media.id, alt: "A colour gradient" }])
   const textPost = await createPost(request, "Fan-out text")
 

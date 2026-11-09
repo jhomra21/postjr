@@ -9,10 +9,8 @@
  * - the loser leaves the post unschedulable: a retry after reloading must publish the new text
  */
 import { Media, Post } from "../../packages/domain/src/api.ts"
-import { readFileSync } from "node:fs"
 import { connectFake, describeArrived, expect, fakePosts, freshUser, holdDescribe, json, releaseDescribe, test, unique } from "../support.ts"
-
-const PNG = readFileSync(new URL("../fixtures/location.png", import.meta.url))
+import { LOCATION_PNG } from "../fixtures.ts"
 
 test("a schedule that loses a race to a save answers 409 and never publishes the old text", async ({ browser, baseURL }) => {
   const { context, request } = await freshUser(browser, baseURL!)
@@ -20,7 +18,7 @@ test("a schedule that loses a race to a save answers 409 and never publishes the
 
   try {
     const channel = await connectFake(request, handle)
-    const uploaded = await request.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } })
+    const uploaded = await request.post("/v1/media", { data: LOCATION_PNG, headers: { "content-type": "image/png" } })
     const image = await json(uploaded, Media)
     // The image has no alt text the owner wrote, so scheduling waits for the model: the window the save lands in.
     const draft = await json(await request.post("/v1/posts", { data: { body: "Original text", media: [{ assetId: image.id }] } }), Post)

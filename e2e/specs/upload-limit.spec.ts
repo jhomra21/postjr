@@ -8,11 +8,10 @@
  * - a streamed upload over the limit is accepted, or answered with a defect (500) instead of 413
  * - a streamed upload under the limit is refused, or stored differently from one sent with a length
  */
-import { readFileSync } from "node:fs"
 import { Media } from "@j-post/domain/api"
 import { CreatedKey, expect, json, test, unique } from "../support.ts"
+import { LANDSCAPE_PNG } from "../fixtures.ts"
 
-const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 const MB = 1024 * 1024
 
 /** Sends a body with no Content-Length (chunked), pulling `chunks` pieces of `size` bytes as the server reads. Counts the pieces the server asked for. */
@@ -43,9 +42,9 @@ test("an image streamed without a Content-Length is stopped at the limit, and on
   // The server stopped reading near the limit; a buffered body would have taken all 400 MB.
   expect(over.pulled()).toBeLessThan(80)
 
-  const fits = await streamed(baseURL!, key, 1, PNG.length, new Uint8Array(PNG))
+  const fits = await streamed(baseURL!, key, 1, LANDSCAPE_PNG.length, new Uint8Array(LANDSCAPE_PNG))
   expect(fits.response?.status).toBe(200)
-  expect((await json(fits.response!, Media)).bytes).toBe(PNG.length)
+  expect((await json(fits.response!, Media)).bytes).toBe(LANDSCAPE_PNG.length)
 
   // With a length, the header refuses it before any byte is read.
   const declared = await request.post("/v1/media", { data: Buffer.alloc(21 * MB), headers: { "content-type": "image/png" } })

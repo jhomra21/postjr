@@ -13,14 +13,9 @@
  * - with the keyboard open the focused text box or the Publish button sits behind it
  * - changing the window width across 768px loses what was typed
  */
-import { readFileSync } from "node:fs"
 import { Media, Post } from "../../packages/domain/src/api.ts"
 import { addAccounts, connectFake, expect, json, ownerState, test, unique, type APIRequestContext, type Browser } from "../support.ts"
-
-const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url))
-const JPG = fixture("square.jpg")
-const TALL = fixture("tall.jpg")
-const PNG = fixture("landscape.png")
+import { LANDSCAPE_PNG as PNG, SQUARE_JPG as JPG, TALL_JPG as TALL } from "../fixtures.ts"
 
 const upload = async (request: APIRequestContext, data: Buffer, mime: string) => {
   const response = await request.post("/v1/media", { data, headers: { "content-type": mime } })

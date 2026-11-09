@@ -15,12 +15,9 @@
  * - a thumbnail dragged onto the stage creates no item, lands elsewhere than under the pointer, or creates a second item for an asset already there
  * - the pointer lifting after a thumbnail drag also counts as a click that toggles its alt text
  */
-import { readFileSync } from "node:fs"
 import { Media, Post } from "../../packages/domain/src/api.ts"
 import { addAccounts, connectFake, expect, json, test, unique, type APIRequestContext, type Locator, type Page } from "../support.ts"
-
-const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url))
-const JPG = fixture("square.jpg")
+import { fixture, SQUARE_JPG } from "../fixtures.ts"
 
 const upload = async (request: APIRequestContext, data: Buffer, mime: string) => {
   const response = await request.post("/v1/media", { data, headers: { "content-type": mime } })
@@ -50,7 +47,7 @@ const stored = (request: APIRequestContext, id: string) => request.get(`/v1/post
 test("a canvas item dragged onto the media row joins the post and keeps its place on the canvas; Enter and Add to post do the same", async ({ page, request }) => {
   const handle = unique("drag")
   await connectFake(request, handle)
-  const asset = await upload(request, JPG, "image/jpeg")
+  const asset = await upload(request, SQUARE_JPG, "image/jpeg")
   const created = await request.post("/v1/posts", { data: { body: "From the canvas", canvas: [{ assetId: asset, x: 100, y: 100, w: 320, h: 320, z: 0 }] } })
   expect(created.ok(), await created.text()).toBe(true)
   const { id } = await json(created, Post)
@@ -145,7 +142,7 @@ test("a thumbnail dragged onto the stage becomes one canvas item under the point
   await page.goto("/compose")
   await addAccounts(page, handle)
   await page.getByLabel("Text", { exact: true }).fill("Out to the canvas")
-  await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: JPG })
+  await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
   await page.getByRole("button", { name: "Use image" }).click()
   const thumb = page.getByRole("button", { name: "Describe image 1" })
   await expect(thumb).toHaveAttribute("aria-pressed", "true")

@@ -15,11 +15,9 @@
  * - on a phone the page runs past the screen edge
  */
 import { Schema } from "effect"
-import { readFileSync } from "node:fs"
 import { Channel, Group, Media } from "../../packages/domain/src/api.ts"
 import { connectFake, ConsentUrl, createPost, expect, fakeFor, freshUser, json, later, publication, schedule, settled, test, unique, type APIRequestContext, type Page } from "../support.ts"
-
-const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
+import { CLIP_MP4 as CLIP } from "../fixtures.ts"
 
 const connectTikTok = async (request: APIRequestContext, handle: string) => {
   const start = await request.post("/v1/channels/oauth/tiktok/connect")

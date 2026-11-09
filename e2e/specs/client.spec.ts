@@ -11,12 +11,10 @@
  * - an upload loses its raw body or its media headers, or its errors do not decode as the contract declares
  * - an API key may manage API keys (the owner's rule: only a signed-in session can)
  */
-import { readFileSync } from "node:fs"
 import { Effect } from "effect"
 import { CallerAuthorization, type Fetch, makeClient, type Problem, toProblem } from "@j-post/client"
 import { connectFake, CreatedKey, expect, json, test, unique, type APIRequestContext } from "../support.ts"
-
-const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
+import { LANDSCAPE_PNG } from "../fixtures.ts"
 
 const newKey = async (request: APIRequestContext) => json(await request.post("/v1/api-keys", { data: { name: unique("client") } }), CreatedKey)
 
@@ -45,7 +43,7 @@ test("derived calls reach the server as the contract says, with the API key or a
   expect(listed.map((p) => p.postId)).toContain(post.id)
   const me = await Effect.runPromise(client.account.me())
   expect(me.workspaceId).toBeTruthy()
-  await Effect.runPromise(client.media.upload(new Blob([PNG]), { contentType: "image/png" }))
+  await Effect.runPromise(client.media.upload(new Blob([LANDSCAPE_PNG]), { contentType: "image/png" }))
   // Every call went through the replacement fetch, the upload included.
   expect(sent).toEqual(["POST /v1/posts", "GET /v1/publications", "GET /v1/me", "POST /v1/media"])
   // The client's own key may not manage keys.
@@ -82,8 +80,8 @@ test("errors keep their status and problems; undeclared statuses and unanswered 
 
 test("an upload sends the raw file and decodes Media, or the contract's errors", async ({ request, baseURL }) => {
   const client = await Effect.runPromise(makeClient({ baseUrl: baseURL, apiKey: (await newKey(request)).key }))
-  const media = await Effect.runPromise(client.media.upload(new Blob([PNG]), { contentType: "image/png" }))
-  expect(media).toMatchObject({ kind: "image", mime: "image/png", bytes: PNG.byteLength })
+  const media = await Effect.runPromise(client.media.upload(new Blob([LANDSCAPE_PNG]), { contentType: "image/png" }))
+  expect(media).toMatchObject({ kind: "image", mime: "image/png", bytes: LANDSCAPE_PNG.byteLength })
   expect(await Effect.runPromise(client.media.get({ params: { id: media.id } }))).toMatchObject({ id: media.id })
   // With its size and length the upload reaches the file check, so the body and the headers both arrived: these bytes are no video.
   expect(await problemOf(client.media.upload(new Uint8Array(1000), { contentType: "video/mp4", width: 1080, height: 1920, durationMs: 5000 }))).toEqual({
