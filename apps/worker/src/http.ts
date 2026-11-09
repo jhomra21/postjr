@@ -367,7 +367,7 @@ const ChannelsLive = HttpApiBuilder.group(Api, "channels", (h) =>
         // Mastodon reuses one token per app and account, so revoking it could
         // cut off another connection. Disconnect forgets the token instead.
         yield* batch([
-          stmt("UPDATE channel SET status = 'disconnected', credentials_ct = x'', updated_at = ?2 WHERE id = ?1", params.id, now),
+          stmt("UPDATE channel SET status = 'disconnected', credentials_ct = x'', updated_at = ?2, credential_version = credential_version + 1 WHERE id = ?1", params.id, now),
           stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE channel_id = ?1 AND state = 'scheduled'", params.id, now),
           stmt("DELETE FROM channel_group_member WHERE channel_id = ?1", params.id),
           // Parked work with nothing public yet stops too; a later reconnect must not publish it.

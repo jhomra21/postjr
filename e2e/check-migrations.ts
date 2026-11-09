@@ -133,3 +133,12 @@ if (afterCancel !== "before" || afterClaim === "before") {
 
 console.log("a claim fences its post")
 
+// Channels that existed before the credential version start at 0, and a new one cannot omit it.
+const versions = db.query<{ v: number }, []>("SELECT credential_version AS v FROM channel ORDER BY id").all().map((r) => r.v)
+
+if (versions.join() !== "0,0") {
+  console.error("channels that predate the credential version must start at 0", versions)
+  process.exit(1)
+}
+
+console.log("existing channels start at credential version 0")
