@@ -49,6 +49,18 @@ const retryAt = (r: Response) => {
   return Number.isNaN(reset) ? null : reset
 }
 
+/**
+ * Set once by `adapters` when FAKE_PROVIDER_URL is set (local e2e runs, never production):
+ * the fake network then serves every Mastodon server under `<fake>/mastodon/<domain>`.
+ */
+let fakeOrigin: string | undefined
+
+export const useFakeMastodon = (base: string | undefined) => {
+  fakeOrigin = base
+}
+
+const origin = (domain: string) => (fakeOrigin ? `${fakeOrigin}/${domain}` : `https://${domain}`)
+
 /** Accepts "mastodon.social", "https://mastodon.social/", or "@me@mastodon.social". */
 export const normalizeInstance = (input: string): string | null => {
   const raw = input.trim().toLowerCase().replace(/^@?[^@\s]+@/, "")
@@ -64,7 +76,7 @@ export const normalizeInstance = (input: string): string | null => {
 
 export const fetchInstanceLimits = (domain: string): Effect.Effect<MastodonInstanceLimits, Rejected | Ambiguous | RateLimited> =>
   Effect.gen(function* () {
-    const response = yield* send(`https://${domain}/api/v2/instance`, {})
+    const response = yield* send(`${origin(domain)}/api/v2/instance`, {})
 
     if (!response.ok) return yield* new Rejected({ code: "instance", message: `${domain} did not answer as a Mastodon server (${response.status}).` })
 
@@ -83,7 +95,7 @@ export const fetchInstanceLimits = (domain: string): Effect.Effect<MastodonInsta
 
 export const registerApp = (domain: string, redirectUri: string, website: string) =>
   Effect.gen(function* () {
-    const response = yield* send(`https://${domain}/api/v1/apps`, {
+    const response = yield* send(`${origin(domain)}/api/v1/apps`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ client_name: "J-Post", redirect_uris: redirectUri, scopes: MASTODON_SCOPES, website }),
@@ -119,12 +131,12 @@ export const authorizeUrl = (o: { domain: string; clientId: string; redirectUri:
     params.set("force_login", "true")
   }
 
-  return `https://${o.domain}/oauth/authorize?${params}`
+  return `${origin(o.domain)}/oauth/authorize?${params}`
 }
 
 const verify = (domain: string, token: string) =>
   Effect.gen(function* () {
-    const response = yield* send(`https://${domain}/api/v1/accounts/verify_credentials`, { headers: { authorization: `Bearer ${token}` } })
+    const response = yield* send(`${origin(domain)}/api/v1/accounts/verify_credentials`, { headers: { authorization: `Bearer ${token}` } })
 
     if (!response.ok) return yield* failure(response, retryAt)
 
@@ -142,7 +154,7 @@ const toProfile = (domain: string, a: typeof MastoAccount.Type): Profile => ({
 /** Exchanges the authorization code. Mastodon user tokens do not expire and have no refresh token. */
 export const exchangeCode = (o: { domain: string; clientId: string; clientSecret: string; redirectUri: string; code: string; verifier: string }) =>
   Effect.gen(function* () {
-    const response = yield* send(`https://${o.domain}/oauth/token`, {
+    const response = yield* send(`${origin(o.domain)}/oauth/token`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -179,7 +191,7 @@ const uploadImage = (c: MastoCredentials, image: Image) =>
     form.append("file", new Blob([yield* image.read], { type: image.mime }), `image.${image.mime.split("/")[1] ?? "jpg"}`)
     form.append("description", image.alt)
 
-    return yield* mediaId(yield* send(`https://${c.domain}/api/v2/media`, { method: "POST", headers: auth(c), body: form }))
+    return yield* mediaId(yield* send(`${origin(c.domain)}/api/v2/media`, { method: "POST", headers: auth(c), body: form }))
   })
 
 /** Streams the video from storage into the request; it is never held in memory. */
@@ -189,7 +201,7 @@ const uploadVideo = (c: MastoCredentials, video: Video) =>
     const { body, contentType } = multipartFile({ description: video.alt }, file)
     const init = { method: "POST", headers: { ...auth(c), "content-type": contentType }, body }
 
-    return yield* mediaId(yield* send(`https://${c.domain}/api/v2/media`, init, UPLOAD_TIMEOUT_MS))
+    return yield* mediaId(yield* send(`${origin(c.domain)}/api/v2/media`, init, UPLOAD_TIMEOUT_MS))
   })
 
 interface MediaRef {
@@ -205,7 +217,7 @@ interface MediaRef {
  */
 const mediaReady = (c: MastoCredentials, id: string) =>
   Effect.gen(function* () {
-    const check = yield* send(`https://${c.domain}/api/v1/media/${id}`, { headers: auth(c) })
+    const check = yield* send(`${origin(c.domain)}/api/v1/media/${id}`, { headers: auth(c) })
 
     if (check.status === 200) return true
 
@@ -219,7 +231,7 @@ const waitForMedia = (ref: string, kind: "image" | "video") =>
 
 const postStatus = (c: MastoCredentials, text: string, mediaIds: ReadonlyArray<string>, idempotencyKey: string) =>
   Effect.gen(function* () {
-    const response = yield* send(`https://${c.domain}/api/v1/statuses`, {
+    const response = yield* send(`${origin(c.domain)}/api/v1/statuses`, {
       method: "POST",
       headers: { ...auth(c), "content-type": "application/json", "idempotency-key": idempotencyKey },
       body: JSON.stringify({ status: text, media_ids: mediaIds, visibility: "public" }),
@@ -294,7 +306,7 @@ export const mastodonAdapter: Adapter = {
         )
       }
 
-      const response = yield* send(`https://${c.domain}/api/v1/accounts/${c.accountId}/statuses?limit=40&exclude_reblogs=true`, { headers: auth(c) })
+      const response = yield* send(`${origin(c.domain)}/api/v1/accounts/${c.accountId}/statuses?limit=40&exclude_reblogs=true`, { headers: auth(c) })
 
       if (!response.ok) return unknown(`Listing statuses returned ${response.status}`)
       const statuses = yield* json(response, Schema.Array(Schema.Struct({ ...Status.fields, content: Schema.String, created_at: Schema.String })))
@@ -316,7 +328,7 @@ export const mastodonAdapter: Adapter = {
   delete: (input) =>
     Effect.gen(function* () {
       const c = creds(input.credentials)
-      const url = `https://${c.domain}/api/v1/statuses/${encodeURIComponent(input.externalId)}?delete_media=true`
+      const url = `${origin(c.domain)}/api/v1/statuses/${encodeURIComponent(input.externalId)}?delete_media=true`
       const response = yield* send(url, { method: "DELETE", headers: auth(c) })
 
       if (!response.ok && response.status !== 404) return yield* failure(response, retryAt)
