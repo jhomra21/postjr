@@ -1,6 +1,6 @@
 import { stripImageLocation } from "@j-post/image/metadata"
 import { Effect, Exit, Option, Schema } from "effect"
-import { decrypt, encrypt } from "./crypto.ts"
+import { base64url, decrypt, encrypt, fromBase64url } from "./crypto.ts"
 import { env } from "./env.ts"
 import { objectResponse } from "./stored-file.ts"
 
@@ -28,14 +28,11 @@ const Item = Schema.Struct({
 
 const decodeItem = Schema.decodeUnknownOption(Schema.fromJsonString(Item))
 
-const toBase64Url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "")
-const fromBase64Url = (text: string) => Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0))
-
 /** A public, expiring link to one stored file. `bytes` is the stored size; images may pass 0. */
 export const publicMediaUrl = (file: { readonly key: string; readonly mime: string; readonly kind: "image" | "video"; readonly bytes: number }) =>
   Effect.map(
     encrypt(JSON.stringify({ k: file.key, m: file.mime, t: file.kind, b: file.bytes, e: Date.now() + PUBLIC_MEDIA_TTL_MS }), SCOPE),
-    (sealed) => `${env.APP_URL}${PUBLIC_MEDIA_PATH}${toBase64Url(sealed)}`,
+    (sealed) => `${env.APP_URL}${PUBLIC_MEDIA_PATH}${base64url(sealed)}`,
   )
 
 const notFound = () => new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } })
@@ -45,7 +42,7 @@ export const servePublicMedia = (request: Request) =>
   Effect.gen(function* () {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } })
     const token = new URL(request.url).pathname.slice(PUBLIC_MEDIA_PATH.length)
-    const opened = yield* Effect.exit(Effect.suspend(() => decrypt(fromBase64Url(token), SCOPE)))
+    const opened = yield* Effect.exit(Effect.suspend(() => decrypt(fromBase64url(token), SCOPE)))
     const item = Exit.isSuccess(opened) ? decodeItem(opened.value) : undefined
 
     if (!item || Option.isNone(item) || item.value.e < Date.now()) return notFound()

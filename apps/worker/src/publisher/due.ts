@@ -4,7 +4,7 @@ import { Array as Arr, Effect } from "effect"
 import { ulid } from "ulid"
 import { stmt } from "../db.ts"
 import { env } from "../env.ts"
-import type { Message } from "./messages.ts"
+import { type Message, QUEUE_BATCH } from "./messages.ts"
 
 /**
  * What is due and when. Every publication deadline lives in D1; the
@@ -12,7 +12,7 @@ import type { Message } from "./messages.ts"
  * the cron runs the same work for every workspace as a backstop (cron.ts).
  */
 
-export const CLAIM_LIMIT = 25
+const CLAIM_LIMIT = 25
 
 /** A check this overdue lost its queue message; the sweep sends it again. */
 export const CHECK_GRACE_MS = 60_000
@@ -51,10 +51,9 @@ export interface DeadlineRow {
 
 const RETURNED = "id, workspace_id, channel_id, post_id, state, updated_at"
 
-/** Queue batches take at most 100 messages. */
 export const send = (messages: ReadonlyArray<Message>) =>
   Effect.forEach(
-    Arr.chunksOf(messages, 100),
+    Arr.chunksOf(messages, QUEUE_BATCH),
     (chunk) => Effect.promise(() => env.PUBLISH_QUEUE.sendBatch(chunk.map((body) => ({ body })))),
     { discard: true },
   )

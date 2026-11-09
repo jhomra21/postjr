@@ -1,19 +1,20 @@
 import { BadRequest, NEXT_CURSOR } from "@j-post/domain/api"
 import { Effect } from "effect"
 import { HttpEffect, HttpServerResponse } from "effect/http"
+import { base64url, fromBase64url } from "./crypto.ts"
 
 /** Where a page ended: the last row's sort time and id. Opaque to clients. */
-export interface Cursor {
+interface Cursor {
   readonly time: number
   readonly id: string
 }
 
-export const encodeCursor = (c: Cursor) => btoa(`${c.time}:${c.id}`).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")
+const encodeCursor = (c: Cursor) => base64url(new TextEncoder().encode(`${c.time}:${c.id}`))
 
 export const decodeCursor = (cursor: string | undefined): Effect.Effect<Cursor | undefined, BadRequest> => {
   if (cursor === undefined) return Effect.undefined
 
-  const text = Effect.try(() => atob(cursor.replaceAll("-", "+").replaceAll("_", "/"))).pipe(Effect.orElseSucceed(() => ""))
+  const text = Effect.try(() => new TextDecoder().decode(fromBase64url(cursor))).pipe(Effect.orElseSucceed(() => ""))
 
   return Effect.flatMap(text, (decoded) => {
     const match = /^(\d{1,16}):([0-9A-Za-z]{1,40})$/.exec(decoded)

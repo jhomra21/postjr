@@ -1,12 +1,12 @@
 import { Conflict, Invalid, NotFound, type Publication, PUBLICATIONS_PAGE } from "@j-post/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage, type Network, type PostSettings } from "@j-post/domain/networks"
 import { type DeletionState, InFlightStates } from "@j-post/domain/publication"
-import { Array as Arr, Effect } from "effect"
+import { Effect } from "effect"
 import { decodeCursor, pageOf } from "./cursor.ts"
 import { all, first, run } from "./db.ts"
-import { env } from "./env.ts"
 import { announce, armBefore } from "./events.ts"
-import { DELETION_GRACE_MS } from "./publisher/due.ts"
+import { DELETION_GRACE_MS, send } from "./publisher/due.ts"
+import { QUEUE_BATCH } from "./publisher/messages.ts"
 import type { SnapshotImage, SnapshotVideo } from "./media.ts"
 
 export interface PublicationRow {
@@ -149,8 +149,8 @@ const networksOf = (workspaceId: string, ids: ReadonlyArray<string>) =>
     (rows) => new Map(rows.map((r) => [r.id, r.network])),
   )
 
-/** Most ids one request may name: a queue sendBatch takes 100 messages. */
-export const MAX_BATCH = 100
+/** Most ids one request may name: one queue batch. */
+export const MAX_BATCH = QUEUE_BATCH
 
 /**
  * Asks the networks to delete these publications, however many: one guarded
@@ -172,12 +172,7 @@ export const requestDeletions = (workspaceId: string, publicationIds: ReadonlyAr
     )
 
     if (rows.length > 0) {
-      const messages = rows.map((r) => ({ body: { kind: "delete" as const, channelId: r.channel_id, publicationId: r.id } }))
-      yield* Effect.forEach(
-        Arr.chunksOf(messages, MAX_BATCH),
-        (chunk) => Effect.promise(() => env.PUBLISH_QUEUE.sendBatch(chunk)),
-        { discard: true },
-      )
+      yield* send(rows.map((r) => ({ kind: "delete" as const, channelId: r.channel_id, publicationId: r.id })))
       yield* announce(rows.map((r) => r.id))
     }
 

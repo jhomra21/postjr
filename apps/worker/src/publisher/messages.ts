@@ -14,6 +14,9 @@ export type Message =
   | { readonly kind: "refresh"; readonly channelId: string }
   | { readonly kind: "health"; readonly channelId: string }
 
+/** A Queue sendBatch takes at most this many messages. */
+export const QUEUE_BATCH = 100
+
 /** Queues accept a delay of up to 12 hours; J-Post keeps it short and lets the sweep cover longer waits. */
 const MAX_DELAY_SECONDS = 900
 
