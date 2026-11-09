@@ -1,0 +1,94 @@
+import { createEffect, createMemo, createSignal, untrack } from "solid-js"
+
+/** One page of a list, and where the next starts; null on the last page. */
+export interface Page<T> {
+  readonly rows: ReadonlyArray<T>
+  readonly next: string | null
+}
+
+export interface Pages<T> {
+  readonly items: () => ReadonlyArray<T>
+  /** Rows follow the ones loaded. */
+  readonly more: () => boolean
+  readonly loadMore: () => void
+}
+
+/**
+ * A list that grows by a page on request. `first` is a cached query, so a
+ * revalidation refreshes it; `next` reads the page after a cursor. "Load more"
+ * reads one page and appends it. When the first page is refreshed, the loaded
+ * pages are read again from its new end, so an edited row shows once, at its
+ * new place, and a deleted one is gone. A "Load more" read still in flight when the first page is refreshed is dropped. Read `items` and `more` under a Loading boundary.
+ */
+export const usePages = <T extends { readonly id: string }>(first: () => Promise<Page<T>>, next: (cursor: string) => Promise<Page<T>>): Pages<T> => {
+  // Called without the memo's previous value, which would become part of the cache key.
+  const head = createMemo(() => first())
+  const [tail, setTail] = createSignal<ReadonlyArray<Page<T>>>([])
+  // A read that finishes after a head refresh started is dropped. Every refresh starts one, even with no pages loaded.
+  let generation = 0
+  let loading = false
+
+  const readAfter = async (start: string | null, pages: number) => {
+    const read: Array<Page<T>> = []
+    let cursor = start
+
+    while (cursor !== null && read.length < pages) {
+      const page = await next(cursor)
+
+      read.push(page)
+      cursor = page.next === cursor ? null : page.next
+    }
+
+    return read
+  }
+
+  createEffect(head, (page) => {
+    const pages = untrack(tail).length
+    const mine = ++generation
+    // A Load more read in flight came from the list before this refresh: it is dropped, and the next click reads from the new end.
+    loading = pages > 0
+
+    if (pages === 0) return
+
+    // On failure the pages already loaded stay until the next revalidation.
+    void readAfter(page.next, pages)
+      .then((read) => {
+        if (mine === generation) setTail(read)
+      }, () => undefined)
+      .finally(() => {
+        if (mine === generation) loading = false
+      })
+  })
+
+  const items = createMemo(() => {
+    const rows = new Map<string, T>()
+
+    for (const row of [head(), ...tail()].flatMap((page) => page.rows)) if (!rows.has(row.id)) rows.set(row.id, row)
+
+    return [...rows.values()]
+  })
+
+  const cursor = () => {
+    const last = tail().at(-1)
+
+    return last ? last.next : head().next
+  }
+
+  const loadMore = () => {
+    const from = cursor()
+
+    if (from === null || loading) return
+    const mine = generation
+    loading = true
+
+    // A failed read leaves the button, so a click tries again.
+    void next(from)
+      .then((page) => mine === generation && setTail((pages) => [...pages, page]))
+      .catch(() => undefined)
+      .finally(() => {
+        if (mine === generation) loading = false
+      })
+  }
+
+  return { items, more: () => cursor() !== null, loadMore }
+}
