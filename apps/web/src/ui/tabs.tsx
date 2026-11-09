@@ -1,0 +1,35 @@
+// Tabs from shadcn/ui (MIT, https://ui.shadcn.com/docs/components/tabs), ported to Solid 2 as a controlled list: the page owns the selected value and
+// renders the panel. Only the selected tab is in the Tab order; Left and Right move the selection, Home and End jump to the ends.
+import type { JSX } from "@solidjs/web"
+import { omit } from "solid-js"
+
+const moveTab = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
+  const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')]
+  const at = tabs.indexOf(document.activeElement as HTMLElement)
+  const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? -1 : null
+  if (at < 0 || to === null) return
+  e.preventDefault()
+  const next = tabs.at(to % tabs.length)
+  next?.focus()
+  next?.click()
+}
+
+export const TabsList = (props: JSX.HTMLAttributes<HTMLDivElement>) => (
+  <div data-slot="tabs-list" role="tablist" onKeyDown={moveTab} {...omit(props, "class")} class={["flex flex-wrap gap-1.5", props.class]} />
+)
+
+export const TabsTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { readonly selected: boolean }) => (
+  <button
+    data-slot="tabs-trigger"
+    type="button"
+    role="tab"
+    aria-selected={props.selected ? "true" : "false"}
+    tabindex={props.selected ? 0 : -1}
+    {...omit(props, "class", "selected")}
+    class={[
+      "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium",
+      props.selected ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+      props.class,
+    ]}
+  />
+)

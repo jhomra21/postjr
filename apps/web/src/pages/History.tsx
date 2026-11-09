@@ -1,47 +1,88 @@
+import type { Publication } from "@j-post/domain/api"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getPublications } from "../api.ts"
 import { BatchAction, createSelection } from "../components/DeletePost.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId, isLive, PublicationItem } from "../components/PublicationItem.tsx"
-import { inputClass } from "../ui/input.tsx"
+import { NETWORK_LABELS } from "../format.ts"
+import { rowKeys, usePageKeys } from "../keys.ts"
+import { Badge } from "../ui/badge.tsx"
+import { cardClass } from "../ui/card.tsx"
+import { Input } from "../ui/input.tsx"
+import { TabsList, TabsTrigger } from "../ui/tabs.tsx"
 
-const FILTERS = [
-  ["published,failed,cancelled", "All"],
+const TABS = [
+  ["all", "All"],
   ["published", "Published"],
   ["failed", "Failed"],
   ["cancelled", "Cancelled"],
 ] as const
 
+type Tab = (typeof TABS)[number][0]
+
+/** Whether the copy's text, account handle or network name holds what was typed. */
+const found = (needle: string, p: Publication) => [p.text, p.handle, NETWORK_LABELS[p.network]].some((s) => s.toLowerCase().includes(needle))
+
 export const History = () => {
-  const [filter, setFilter] = createSignal<string>(FILTERS[0][0])
-  const items = createMemo(() => getPublications(filter()))
+  const all = createMemo(() => getPublications("published,failed,cancelled"))
+  const [tab, setTab] = createSignal<Tab>("all")
+  const [search, setSearch] = createSignal("")
+  // Counts follow the search, so a tab's number is what it would list.
+  const matching = createMemo(() => {
+    const needle = search().trim().toLowerCase()
+    return needle ? all().filter((p) => found(needle, p)) : all()
+  })
+  const count = (id: Tab) => (id === "all" ? matching().length : matching().filter((p) => p.state === id).length)
+  const items = createMemo(() => (tab() === "all" ? matching() : matching().filter((p) => p.state === tab())))
   const selection = createSelection(() => items().filter(isLive).map(byId))
+  usePageKeys(rowKeys)
   const removeSelected = async () => {
     const { results } = await api.deleteFromNetworks({ publicationIds: [...selection.ids()] })
     return results.flatMap((r) => (r.status === "skipped" ? [r.message ?? "Skipped."] : []))
   }
   return (
     <>
-      <PageHeader title="History" finding={`${items().length} ${items().length === 1 ? "copy" : "copies"}`}>
-        <select class={[inputClass, "w-auto rounded-full"]} aria-label="Filter" value={filter()} onChange={(e) => setFilter(e.currentTarget.value)}>
-          <For each={FILTERS}>{([value, label]) => <option value={value}>{label}</option>}</For>
-        </select>
-      </PageHeader>
+      <PageHeader title="History" finding={`${items().length} ${items().length === 1 ? "copy" : "copies"}`} />
       <PageBody class="max-w-4xl space-y-4">
-      <Show when={selection.ids().size > 0}>
-        <BatchAction
-          label={`Delete selected from networks (${selection.ids().size})`}
-          question={`Delete ${selection.ids().size === 1 ? "this post" : `these ${selection.ids().size} posts`} from their networks? J-Post keeps them here.`}
-          run={removeSelected}
-        />
-      </Show>
-      <Show when={items().length > 0} fallback={<p class="text-sm text-muted-foreground">Nothing here yet.</p>}>
-        <ul class="space-y-3">
-          <For each={items()} keyed={byId}>
-            {(p) => <PublicationItem publication={p()} selection={{ selected: selection.has(p().id), toggle: () => selection.toggle(p().id) }} />}
-          </For>
-        </ul>
-      </Show>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <TabsList aria-label="State">
+            <For each={TABS}>
+              {([id, label]) => (
+                <TabsTrigger selected={tab() === id} onClick={() => setTab(id)}>
+                  {label}
+                  <Badge variant="secondary" data-testid={`count-${id}`}>{count(id)}</Badge>
+                </TabsTrigger>
+              )}
+            </For>
+          </TabsList>
+          <Input
+            class="max-w-64"
+            type="search"
+            data-search
+            aria-label="Search history"
+            aria-keyshortcuts="/"
+            title="Search (/)"
+            placeholder="Search text or account"
+            value={search()}
+            onInput={(e) => setSearch(e.currentTarget.value)}
+          />
+        </div>
+        <Show when={selection.ids().size > 0}>
+          <BatchAction
+            label={`Delete selected from networks (${selection.ids().size})`}
+            question={`Delete ${selection.ids().size === 1 ? "this post" : `these ${selection.ids().size} posts`} from their networks? J-Post keeps them here.`}
+            run={removeSelected}
+          />
+        </Show>
+        <Show when={items().length > 0} fallback={<p class="text-sm text-muted-foreground">{all().length > 0 ? "No copies match." : "Nothing here yet."}</p>}>
+          <div role="tabpanel" aria-label={TABS.find(([id]) => id === tab())![1]} class={[cardClass, "px-4"]}>
+            <ul>
+              <For each={items()} keyed={byId}>
+                {(p) => <PublicationItem publication={p()} selection={{ selected: selection.has(p().id), toggle: () => selection.toggle(p().id) }} />}
+              </For>
+            </ul>
+          </div>
+        </Show>
       </PageBody>
     </>
   )

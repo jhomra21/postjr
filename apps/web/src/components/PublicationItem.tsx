@@ -6,8 +6,9 @@ import { channelName, excerpt, formatDateTime, NETWORK_LABELS, STATE_BADGES, STA
 import { AccountMark } from "./Marks.tsx"
 import { Badge } from "../ui/badge.tsx"
 import { Button } from "../ui/button.tsx"
-import { cardClass } from "../ui/card.tsx"
 import { Input } from "../ui/input.tsx"
+import type { MenuAction } from "./ActionMenu.tsx"
+import { PostActions } from "./PostActions.tsx"
 
 /**
  * List key for publications. Refetches return new objects, and keying on them
@@ -86,6 +87,7 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
   const [confirming, setConfirming] = createSignal(false)
   const network = () => NETWORK_LABELS[p().network]
   const deletable = () => !busy() && isLive(p())
+  const deleteAction = (): ReadonlyArray<MenuAction> => (deletable() && !confirming() ? [{ label: `Delete from ${network()}`, destructive: true, onSelect: () => setConfirming(true) }] : [])
   const run = (action: () => Promise<unknown>) => {
     if (busy()) return
     setBusy(true)
@@ -96,7 +98,7 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
   }
 
   return (
-    <li class={[cardClass, "p-4"]} data-testid="publication" data-state={p().state} data-handle={p().handle}>
+    <li class="border-t border-rule py-3 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
       <div class="flex flex-wrap items-center gap-2 text-sm">
         <Show when={props.selection && isLive(p())}>
           <input type="checkbox" aria-label={`Select publication: ${excerpt(p().text)} (${channelName(p())})`}
@@ -107,24 +109,13 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
         <span class="font-medium">{p().handle}</span>
         <span class="text-muted-foreground">{NETWORK_LABELS[p().network]}</span>
         <span class="ml-auto text-muted-foreground">{formatDateTime(p().dueAt)}</span>
+        <PostActions copies={[p()]} dueAt={p().dueAt} inline extra={deleteAction()} class="min-w-24 justify-end" />
       </div>
       <p class="mt-2 line-clamp-3 whitespace-pre-wrap text-sm">{p().text}</p>
-      <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
-        <Show when={p().deletion !== "deleted" && p().externalUrl}>
-          {(href) => <a class="link" href={href()} target="_blank" rel="noreferrer">View post</a>}
-        </Show>
-        <a class="text-muted-foreground underline" href={`/posts/${p().postId}`}>Open</a>
-        <Show when={p().state === "scheduled"}>
-          <button class="text-muted-foreground underline" type="button" onClick={() => run(() => api.cancel(p().postId))}>Cancel</button>
-        </Show>
-        <Show when={p().deletion === "pending"}><span class="text-muted-foreground">Deleting from {network()}…</span></Show>
-        <Show when={p().deletion === "deleted"}>
-          <span class="text-muted-foreground">{CANNOT_DELETE.has(p().network) ? "Marked deleted" : `Deleted from ${network()}`}</span>
-        </Show>
-        <Show when={deletable() && !confirming()}>
-          <button class="text-destructive underline" type="button" onClick={() => setConfirming(true)}>Delete from {network()}</button>
-        </Show>
-      </div>
+      <Show when={p().deletion === "pending"}><p class="mt-2 text-sm text-muted-foreground">Deleting from {network()}…</p></Show>
+      <Show when={p().deletion === "deleted"}>
+        <p class="mt-2 text-sm text-muted-foreground">{CANNOT_DELETE.has(p().network) ? "Marked deleted" : `Deleted from ${network()}`}</p>
+      </Show>
       <Show when={isMarkable(p())}><MarkDeleted publication={p()} /></Show>
       <Show when={deletable() && confirming()}>
         <div class="mt-3 flex flex-wrap items-center gap-2 rounded-field bg-rust-soft p-3 text-sm text-rust-ink">
