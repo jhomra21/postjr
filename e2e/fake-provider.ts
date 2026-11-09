@@ -231,6 +231,13 @@ const server = Bun.serve({
 
     if (url.pathname.startsWith("/x/")) return x.handle(req, url)
 
+    // A Bluesky server that answers 200 with a body that is no session: `null`, or one with no tokens.
+    if (route === "POST /xrpc/com.atproto.server.createSession") {
+      const { identifier } = Schema.decodeUnknownSync(Schema.Struct({ identifier: Schema.String }))(await req.json())
+
+      return Response.json(identifier === "null-session" ? null : { did: "did:plc:partial" })
+    }
+
     if (route === "GET /__descriptions") return Response.json({ descriptions })
 
     if (route === "POST /emails") {

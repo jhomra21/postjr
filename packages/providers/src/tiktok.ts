@@ -1,5 +1,5 @@
 import { cannotDeleteMessage, TIKTOK_PRIVACY_LABELS, type TikTokCreator, type TikTokPrivacy, TikTokPrivacyLevels } from "@j-post/domain/networks"
-import { Effect, Predicate, Result } from "effect"
+import { Effect, Predicate, Result, Schema } from "effect"
 import {
   ABSENT,
   type Adapter,
@@ -22,7 +22,7 @@ import {
   type Video,
   wait,
 } from "./adapter.ts"
-import { parse, send, sized, UPLOAD_TIMEOUT_MS } from "./http.ts"
+import { decoded, parse, send, sized, UPLOAD_TIMEOUT_MS } from "./http.ts"
 import { form, withQuery } from "./meta.ts"
 
 /**
@@ -99,31 +99,33 @@ interface Ref {
   readonly giveUpAt: number
 }
 
-interface TokenAnswer {
-  readonly access_token: string
-  readonly expires_in: number
-  readonly refresh_token: string
-  readonly refresh_expires_in: number
-  readonly open_id: string
-  readonly scope: string
-}
+/** What TikTok answers, as far as this adapter reads it. */
+const TokenAnswer = Schema.Struct({
+  access_token: Schema.String,
+  expires_in: Schema.Finite,
+  refresh_token: Schema.String,
+  refresh_expires_in: Schema.Finite,
+  open_id: Schema.String,
+  scope: Schema.String,
+})
 
-interface CreatorAnswer {
-  readonly creator_username: string
-  readonly creator_nickname?: string
-  readonly privacy_level_options?: ReadonlyArray<string>
-  readonly comment_disabled?: boolean
-  readonly duet_disabled?: boolean
-  readonly stitch_disabled?: boolean
-  readonly max_video_post_duration_sec?: number
-}
+const CreatorAnswer = Schema.Struct({
+  creator_username: Schema.String,
+  creator_nickname: Schema.optional(Schema.String),
+  privacy_level_options: Schema.optional(Schema.Array(Schema.String)),
+  comment_disabled: Schema.optional(Schema.Boolean),
+  duet_disabled: Schema.optional(Schema.Boolean),
+  stitch_disabled: Schema.optional(Schema.Boolean),
+  max_video_post_duration_sec: Schema.optional(Schema.Finite),
+})
 
-interface Status {
-  readonly status?: string
-  readonly fail_reason?: string
-  readonly uploaded_bytes?: number
-  readonly postId: string | undefined
-}
+const StatusAnswer = Schema.Struct({
+  status: Schema.optional(Schema.String),
+  fail_reason: Schema.optional(Schema.String),
+  uploaded_bytes: Schema.optional(Schema.Finite),
+})
+
+type Status = typeof StatusAnswer.Type & { readonly postId: string | undefined }
 
 /** Codes whose own message is less helpful than this one. */
 const MESSAGES = new Map([
@@ -187,7 +189,7 @@ const failed = (reason = "unknown"): PublishError => {
 const PRIVACIES: ReadonlySet<string> = new Set(TikTokPrivacyLevels)
 const isPrivacy = (value: string): value is TikTokPrivacy => PRIVACIES.has(value)
 
-const toCreator = (d: CreatorAnswer): TikTokCreator => ({
+const toCreator = (d: typeof CreatorAnswer.Type): TikTokCreator => ({
   nickname: d.creator_nickname ?? "",
   username: d.creator_username,
   privacyOptions: (d.privacy_level_options ?? []).filter(isPrivacy),
@@ -223,10 +225,10 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
   const singleChunkMax = config.singleChunkMaxBytes ?? SINGLE_CHUNK_MAX_BYTES
 
   /**
-   * One call to TikTok's API, judged by its body as well as its status.
-   * T is the shape TikTok documents for the endpoint, named by the caller; the e2e fake answers the same shapes.
+   * One call to TikTok's API, judged by its body as well as its status. A success whose body is not the
+   * schema's shape (the answer TikTok documents for the endpoint, which the e2e fake repeats) is Ambiguous.
    */
-  const call = <T>(path: string, init: RequestInit) =>
+  const call = <S extends Schema.Decoder<unknown>>(schema: S, path: string, init: RequestInit) =>
     Effect.gen(function* () {
       const response = yield* send(`${config.apiHost}${path}`, init, config.timeoutMs)
 
@@ -238,12 +240,8 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
       const error = tiktokError(response.status, text)
 
       if (error) return yield* error
-      const body = parse(text)
 
-      if (!body) return yield* new Ambiguous({ message: `Unreadable answer from TikTok (${response.status})`, status: response.status })
-
-      // SAFETY: the caller names TikTok's documented answer for this endpoint; nothing else reads the body.
-      return { body: body as T, text }
+      return { body: yield* decoded(response, schema, text), text }
     })
 
   const authed = (token: string, body?: Readonly<Record<string, JsonValue>>): RequestInit => ({
@@ -253,9 +251,9 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
   })
 
   const tokens = (params: Readonly<Record<string, string>>) =>
-    Effect.map(call<TokenAnswer>("/v2/oauth/token/", form({ client_key: config.clientKey, client_secret: config.clientSecret, ...params })), (r) => r.body)
+    Effect.map(call(TokenAnswer, "/v2/oauth/token/", form({ client_key: config.clientKey, client_secret: config.clientSecret, ...params })), (r) => r.body)
 
-  const stored = (token: TokenAnswer, account: { readonly username: string; readonly nickname: string }): StoredCredentials => ({
+  const stored = (token: typeof TokenAnswer.Type, account: { readonly username: string; readonly nickname: string }): StoredCredentials => ({
     data: {
       accessToken: token.access_token,
       refreshToken: token.refresh_token,
@@ -270,10 +268,10 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
 
   /** creator_info takes no body. TikTok asks apps to read it fresh before each post. */
   const creator = (token: string) =>
-    Effect.map(call<{ data: CreatorAnswer }>("/v2/post/publish/creator_info/query/", authed(token)), (r) => toCreator(r.body.data))
+    Effect.map(call(Schema.Struct({ data: CreatorAnswer }), "/v2/post/publish/creator_info/query/", authed(token)), (r) => toCreator(r.body.data))
 
   const status = (token: string, publishId: string) =>
-    Effect.map(call<{ data?: Omit<Status, "postId"> }>("/v2/post/publish/status/fetch/", authed(token, { publish_id: publishId })), ({ body, text }): Status => ({
+    Effect.map(call(Schema.Struct({ data: Schema.optional(StatusAnswer) }), "/v2/post/publish/status/fetch/", authed(token, { publish_id: publishId })), ({ body, text }): Status => ({
       ...body.data,
       // Post ids pass 2^53, which JSON.parse rounds, so the first is read from the text.
       postId: /"publicaly_available_post_id"\s*:\s*\[\s*"?(\d+)/.exec(text)?.[1],
@@ -391,7 +389,8 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
         const chunkSize = video.bytes <= singleChunkMax ? video.bytes : Math.floor(video.bytes / 2)
         const total = Math.floor(video.bytes / chunkSize)
 
-        const init = yield* call<{ data: { publish_id: string; upload_url: string } }>(
+        const init = yield* call(
+          Schema.Struct({ data: Schema.Struct({ publish_id: Schema.String, upload_url: Schema.String }) }),
           "/v2/post/publish/video/init/",
           authed(c.accessToken, {
             post_info: {

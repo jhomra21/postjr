@@ -1,7 +1,7 @@
 import { MASTODON_DEFAULTS, type MastodonInstanceLimits } from "@j-post/domain/networks"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { ABSENT, type Adapter, Ambiguous, type Credentials, done, found, healthy, type Image, type Profile, RateLimited, Rejected, unhealthy, unknown, type Video, wait } from "./adapter.ts"
-import { failure, json, multipartFile, send, UPLOAD_TIMEOUT_MS } from "./http.ts"
+import { failure, json, maybe, multipartFile, send, UPLOAD_TIMEOUT_MS } from "./http.ts"
 
 const MASTODON_SCOPES = "read:accounts read:statuses write:statuses write:media"
 
@@ -22,12 +22,21 @@ type MastoCredentials = {
   readonly accountId: string
 }
 
-interface MastoAccount {
-  readonly id: string
-  readonly acct: string
-  readonly display_name: string
-  readonly avatar: string
-}
+/** What Mastodon answers, as far as this adapter reads it. */
+const MastoAccount = Schema.Struct({ id: Schema.String, acct: Schema.String, display_name: Schema.String, avatar: Schema.String })
+const Id = Schema.Struct({ id: Schema.String })
+const Status = Schema.Struct({ id: Schema.String, url: Schema.String })
+
+const Instance = Schema.Struct({
+  configuration: maybe(
+    Schema.Struct({
+      statuses: maybe(Schema.Struct({ max_characters: maybe(Schema.Finite), max_media_attachments: maybe(Schema.Finite), characters_reserved_per_url: maybe(Schema.Finite) })),
+      media_attachments: maybe(
+        Schema.Struct({ image_size_limit: maybe(Schema.Finite), image_matrix_limit: maybe(Schema.Finite), video_size_limit: maybe(Schema.Finite), video_matrix_limit: maybe(Schema.Finite) }),
+      ),
+    }),
+  ),
+})
 
 // SAFETY: the worker hands back what connect wrote for this channel, encrypted and unchanged.
 const creds = (c: Credentials) => c as MastoCredentials
@@ -59,14 +68,7 @@ export const fetchInstanceLimits = (domain: string): Effect.Effect<MastodonInsta
 
     if (!response.ok) return yield* new Rejected({ code: "instance", message: `${domain} did not answer as a Mastodon server (${response.status}).` })
 
-    const body = yield* json<{
-      configuration?: {
-        statuses?: { max_characters?: number; max_media_attachments?: number; characters_reserved_per_url?: number }
-        media_attachments?: { image_size_limit?: number; image_matrix_limit?: number; video_size_limit?: number; video_matrix_limit?: number }
-      }
-    }>(response)
-
-    const c = body.configuration
+    const c = (yield* json(response, Instance)).configuration
 
     return {
       maxChars: c?.statuses?.max_characters ?? MASTODON_DEFAULTS.maxChars,
@@ -88,7 +90,7 @@ export const registerApp = (domain: string, redirectUri: string, website: string
     })
 
     if (!response.ok) return yield* failure(response, retryAt)
-    const app = yield* json<{ client_id: string; client_secret: string }>(response)
+    const app = yield* json(response, Schema.Struct({ client_id: Schema.String, client_secret: Schema.String }))
 
     return { clientId: app.client_id, clientSecret: app.client_secret }
   })
@@ -126,10 +128,10 @@ const verify = (domain: string, token: string) =>
 
     if (!response.ok) return yield* failure(response, retryAt)
 
-    return yield* json<MastoAccount>(response)
+    return yield* json(response, MastoAccount)
   })
 
-const toProfile = (domain: string, a: MastoAccount): Profile => ({
+const toProfile = (domain: string, a: typeof MastoAccount.Type): Profile => ({
   // Account ids are unique per server only.
   externalId: `${a.id}@${domain}`,
   handle: a.acct.includes("@") ? `@${a.acct}` : `@${a.acct}@${domain}`,
@@ -155,7 +157,7 @@ export const exchangeCode = (o: { domain: string; clientId: string; clientSecret
     })
 
     if (!response.ok) return yield* failure(response, retryAt)
-    const { access_token } = yield* json<{ access_token: string }>(response)
+    const { access_token } = yield* json(response, Schema.Struct({ access_token: Schema.String }))
     const account = yield* verify(o.domain, access_token)
 
     return {
@@ -168,7 +170,7 @@ const mediaId = (response: Response) =>
   Effect.gen(function* () {
     if (!response.ok && response.status !== 202) return yield* failure(response, retryAt)
 
-    return (yield* json<{ id: string }>(response)).id
+    return (yield* json(response, Id)).id
   })
 
 const uploadImage = (c: MastoCredentials, image: Image) =>
@@ -224,7 +226,7 @@ const postStatus = (c: MastoCredentials, text: string, mediaIds: ReadonlyArray<s
     })
 
     if (!response.ok) return yield* failure(response, retryAt)
-    const status = yield* json<{ id: string; url: string }>(response)
+    const status = yield* json(response, Status)
 
     return { externalId: status.id, url: status.url }
   })
@@ -295,7 +297,7 @@ export const mastodonAdapter: Adapter = {
       const response = yield* send(`https://${c.domain}/api/v1/accounts/${c.accountId}/statuses?limit=40&exclude_reblogs=true`, { headers: auth(c) })
 
       if (!response.ok) return unknown(`Listing statuses returned ${response.status}`)
-      const statuses = yield* json<Array<{ id: string; url: string; content: string; created_at: string }>>(response)
+      const statuses = yield* json(response, Schema.Array(Schema.Struct({ ...Status.fields, content: Schema.String, created_at: Schema.String })))
       const since = input.startedAt - 60_000
       const target = plain(input.text.replace(/\s+/g, " "))
       const match = statuses.find((s) => Date.parse(s.created_at) >= since && plain(s.content) === target)

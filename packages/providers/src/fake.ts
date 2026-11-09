@@ -1,5 +1,5 @@
-import { Effect } from "effect"
-import { ABSENT, type Adapter, type Credentials, done, found, healthy, type Profile, Rejected, unhealthy, unknown, wait } from "./adapter.ts"
+import { Effect, Schema } from "effect"
+import { ABSENT, type Adapter, type Credentials, done, found, healthy, Rejected, unhealthy, unknown, wait } from "./adapter.ts"
 import { failure, json, send, sized, UPLOAD_TIMEOUT_MS } from "./http.ts"
 
 /**
@@ -10,6 +10,10 @@ type FakeCredentials = { readonly token: string }
 
 // SAFETY: the worker hands back what fakeCredentials below wrote for this channel, encrypted and unchanged.
 const creds = (c: Credentials) => c as FakeCredentials
+
+const Id = Schema.Struct({ id: Schema.String })
+const Post = Schema.Struct({ id: Schema.String, url: Schema.String })
+const FakeProfile = Schema.Struct({ externalId: Schema.String, handle: Schema.String, displayName: Schema.NullOr(Schema.String), avatarUrl: Schema.NullOr(Schema.String) })
 
 export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
   const headers = (credentials: Credentials) => ({
@@ -36,7 +40,7 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
             }, UPLOAD_TIMEOUT_MS)
 
             if (!response.ok) return yield* failure(response, retryAt)
-            const { id } = yield* json<{ id: string }>(response)
+            const { id } = yield* json(response, Id)
 
             return { alt, mime, width, height, bytes: data.length, mediaId: id }
           }),
@@ -54,7 +58,7 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
           )
 
           if (!upload.ok) return yield* failure(upload, retryAt)
-          const { id } = yield* json<{ id: string }>(upload)
+          const { id } = yield* json(upload, Id)
           video = { mediaId: id, alt: v.alt, mime: v.mime, width: v.width, height: v.height, durationMs: v.durationMs, bytes: v.bytes }
         }
 
@@ -71,13 +75,13 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
         if (!response.ok) return yield* failure(response, retryAt)
 
         if (response.status === 202) {
-          const { containerId } = yield* json<{ containerId: string }>(response)
+          const { containerId } = yield* json(response, Schema.Struct({ containerId: Schema.String }))
           yield* input.saveProviderRef(containerId)
 
           return waitFor(containerId)
         }
 
-        const post = yield* json<{ id: string; url: string }>(response)
+        const post = yield* json(response, Post)
 
         return done({ externalId: post.id, url: post.url })
       }),
@@ -87,7 +91,7 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
         const check = yield* send(`${baseUrl}/containers/${input.ref}`, { headers: headers(input.credentials) }, timeoutMs)
 
         if (!check.ok) return yield* failure(check, retryAt)
-        const { status } = yield* json<{ status: string }>(check)
+        const { status } = yield* json(check, Schema.Struct({ status: Schema.String }))
 
         if (status === "IN_PROGRESS") return waitFor(input.ref)
 
@@ -100,7 +104,7 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
         )
 
         if (!response.ok) return yield* failure(response, retryAt)
-        const post = yield* json<{ id: string; url: string }>(response)
+        const post = yield* json(response, Post)
 
         return done({ externalId: post.id, url: post.url })
       }),
@@ -110,7 +114,7 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
         const response = yield* send(`${baseUrl}/posts?key=${encodeURIComponent(input.idempotencyKey)}`, { headers: headers(input.credentials) }, timeoutMs)
 
         if (!response.ok) return unknown(`Read-back failed with ${response.status}`)
-        const { posts } = yield* json<{ posts: Array<{ id: string; url: string }> }>(response)
+        const { posts } = yield* json(response, Schema.Struct({ posts: Schema.Array(Post) }))
         const post = posts[0]
 
         return post ? found({ externalId: post.id, url: post.url }) : ABSENT
@@ -129,7 +133,7 @@ export const fakeAdapter = (baseUrl: string, timeoutMs: number): Adapter => {
 
         if (!response.ok) return unhealthy(`Health check failed with ${response.status}`)
 
-        return healthy(yield* json<Profile>(response))
+        return healthy(yield* json(response, FakeProfile))
       }).pipe(Effect.catch((e) => Effect.succeed(unhealthy(e.message)))),
   }
 }
