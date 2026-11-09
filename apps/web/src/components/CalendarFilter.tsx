@@ -1,6 +1,7 @@
 import type { Channel, Group, Publication } from "@j-post/domain/api"
 import { For, Show } from "solid-js"
 import { NETWORK_LABELS } from "../format.ts"
+import { readStored, writeStored } from "../storage.ts"
 import { buttonVariants } from "../ui/button.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Icon } from "./Icons.tsx"
@@ -24,6 +25,26 @@ export interface CalendarFilter {
 }
 
 export const NO_FILTER: CalendarFilter = { channels: new Set(), states: new Set() }
+
+const STORAGE_KEY = "j-post.calendar-filter"
+
+/**
+ * The filter this browser last chose, so it holds across Month, Week and Agenda
+ * and a reload. Kept in localStorage rather than the URL: the view links stay
+ * plain, and the choice follows the person, not the address. Unreadable or
+ * unknown contents read as no filter.
+ */
+export const loadFilter = (): CalendarFilter => {
+  try {
+    const saved = JSON.parse(readStored(STORAGE_KEY) ?? "{}") as { channels?: unknown; states?: unknown }
+    const list = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [])
+    return { channels: new Set(list(saved.channels)), states: new Set(list(saved.states).filter((s): s is StateGroup => Object.hasOwn(STATE_GROUPS, s))) }
+  } catch {
+    return NO_FILTER
+  }
+}
+
+export const saveFilter = (filter: CalendarFilter) => writeStored(STORAGE_KEY, JSON.stringify({ channels: [...filter.channels], states: [...filter.states] }))
 
 export const filterCount = (filter: CalendarFilter) => filter.channels.size + filter.states.size
 

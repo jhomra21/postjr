@@ -1,4 +1,5 @@
 import { createSignal, onCleanup } from "solid-js"
+import { readStored, writeStored } from "./storage.ts"
 
 const COLLAPSED_KEY = "j-post.sidebar-collapsed"
 
@@ -7,22 +8,11 @@ export const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"
 
 /** Whether the desktop sidebar is the icon rail. Kept in this browser only; storage that is blocked just means it forgets. */
 export const createSidebarState = () => {
-  const stored = () => {
-    try {
-      return localStorage.getItem(COLLAPSED_KEY) === "1"
-    } catch {
-      return false
-    }
-  }
-  const [collapsed, setCollapsed] = createSignal(stored())
+  const [collapsed, setCollapsed] = createSignal(readStored(COLLAPSED_KEY) === "1")
   const toggle = () => {
     const next = !collapsed()
     setCollapsed(next)
-    try {
-      localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0")
-    } catch {
-      // The choice still holds for this page.
-    }
+    writeStored(COLLAPSED_KEY, next ? "1" : "0")
   }
   return [collapsed, toggle] as const
 }

@@ -2,16 +2,18 @@ import type { Publication } from "@j-post/domain/api"
 import { useNavigate, useParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, ApiError, getChannels, getGroups, getPublicationsBetween } from "../api.ts"
-import { CalendarFilterMenu, matches, NO_FILTER } from "../components/CalendarFilter.tsx"
+import { type CalendarFilter, CalendarFilterMenu, loadFilter, matches, saveFilter } from "../components/CalendarFilter.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { CopyMark, NetworkDot } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
 import { addDays, dayLabel, excerpt, formatDayMonth, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
+import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
+import { toast } from "../ui/toast.tsx"
 
 /** A post's copies that go out together: one block on the calendar. */
 interface Block {
@@ -63,6 +65,8 @@ const SNAP_MS = 15 * 60_000
 const MONTH_CELL_CHROME = 34
 const MONTH_EVENT = 42
 
+const DRAG_HINT_KEY = "j-post.drag-hint-seen"
+
 /** The event's data when the block being dragged is one of ours. */
 const DRAG_TYPE = "application/x-jpost-block"
 
@@ -97,7 +101,13 @@ export const Calendar = () => {
   const publications = createMemo(() => getPublicationsBetween(from(), to()))
   const channels = createMemo(() => getChannels())
   const groups = createMemo(() => getGroups())
-  const [filter, setFilter] = createSignal(NO_FILTER)
+  const [chosen, setChosen] = createSignal(loadFilter())
+  // An account disconnected since the choice was saved no longer limits (or counts toward) the filter.
+  const filter = createMemo(() => ({ ...chosen(), channels: new Set([...chosen().channels].filter((id) => channels().some((c) => c.id === id))) }))
+  const setFilter = (next: CalendarFilter) => {
+    setChosen(next)
+    saveFilter(next)
+  }
   const [pending, setPending] = createSignal<{ key: string; dueAt: number } | null>(null)
   const [dragging, setDragging] = createSignal<string | null>(null)
   const [error, setError] = createSignal<string | null>(null)
@@ -124,6 +134,15 @@ export const Calendar = () => {
       .map((b) => (move && b.key === move.key ? { ...b, dueAt: move.dueAt } : b))
       .sort((a, b) => a.dueAt - b.dueAt)
   })
+  // The first draggable block this browser shows says that it can be dragged; a phone's day list has no drag.
+  createEffect(
+    () => !narrow() && blocks().some((b) => b.draggable),
+    (draggable) => {
+      if (!draggable || readStored(DRAG_HINT_KEY)) return
+      writeStored(DRAG_HINT_KEY, "1")
+      toast({ key: "drag-hint", title: "Drag a post to move it" })
+    },
+  )
   const on = (day: Date) => blocks().filter((b) => sameDay(new Date(b.dueAt), day))
 
   const facts = () => {
