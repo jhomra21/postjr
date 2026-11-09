@@ -27,6 +27,19 @@ export default Alchemy.Stack(
   "JPost",
   { providers: Cloudflare.providers(), state },
   Effect.gen(function* () {
+    // Settings for the e2e fake network. Read from the shell like the rest, so a leftover export would reach prod.
+    const fake = yield* Config.all({
+      FAKE_PROVIDER_URL: optional("FAKE_PROVIDER_URL"),
+      FAKE_PROVIDER_TIMEOUT_MS: optional("FAKE_PROVIDER_TIMEOUT_MS"),
+      FAKE_CHANNEL_LEASE_MS: optional("FAKE_CHANNEL_LEASE_MS"),
+    })
+
+    const leaked = Object.entries(fake).filter(([, value]) => value !== "").map(([name]) => name)
+
+    if ((yield* Alchemy.Stage) === "prod" && leaked.length > 0) {
+      return yield* Effect.die(new Error(`Refusing to deploy prod with the fake network's settings: ${leaked.join(", ")}. Unset them and deploy again.`))
+    }
+
     const db = yield* Cloudflare.D1.Database("Db", { migrations: path.join(root, "apps/worker/migrations") })
     const media = yield* Cloudflare.R2.Bucket("Media")
     const queue = yield* Cloudflare.Queues.Queue("PublishQueue")
@@ -68,9 +81,7 @@ export default Alchemy.Stack(
         X_CLIENT_SECRET: optional("X_CLIENT_SECRET"),
         MAIL_FROM: optional("MAIL_FROM"),
         RESEND_API_KEY: optional("RESEND_API_KEY"),
-        FAKE_PROVIDER_URL: optional("FAKE_PROVIDER_URL"),
-        FAKE_PROVIDER_TIMEOUT_MS: optional("FAKE_PROVIDER_TIMEOUT_MS"),
-        FAKE_CHANNEL_LEASE_MS: optional("FAKE_CHANNEL_LEASE_MS"),
+        ...fake,
       },
     })
 
