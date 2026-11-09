@@ -31,6 +31,8 @@ export interface Session {
   readonly lock: () => Promise<() => void>
   /** Records a revision an explicit save wrote. */
   readonly adopt: (revision: number) => void
+  /** Records an explicit save that failed: the indicator stops saying "Saved" while the server holds an older draft, and the next autosave or save sends the edit again. */
+  readonly fail: (cause: unknown) => void
   /** The composer is gone; an edit still owed is sent and the session ends once it is. */
   readonly release: () => void
 }
@@ -126,6 +128,12 @@ export const openSession = (id: string, options: Options): Session => {
     timer = undefined
   }
 
+  const fail = (cause: unknown) => {
+    const conflict = cause instanceof ApiError && cause.status === 409
+    setState(conflict ? "conflict" : "failed")
+    setProblem(conflict ? EDITED_ELSEWHERE : cause instanceof Error ? cause.message : String(cause))
+  }
+
   const send = async (ticket: number) => {
     if (queued === ticket) queued = null
 
@@ -139,9 +147,7 @@ export const openSession = (id: string, options: Options): Session => {
 
       if (base === null) created?.(post.id)
     } catch (cause) {
-      const conflict = cause instanceof ApiError && cause.status === 409
-      setState(conflict ? "conflict" : "failed")
-      setProblem(conflict ? EDITED_ELSEWHERE : cause instanceof Error ? cause.message : String(cause))
+      fail(cause)
     }
   }
 
@@ -183,6 +189,7 @@ export const openSession = (id: string, options: Options): Session => {
       })
     },
     adopt: landed,
+    fail,
     release: () => {
       attached = false
       created = undefined
