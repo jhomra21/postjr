@@ -24,7 +24,8 @@ test("a failed copy needs attention, and an account that needs reconnecting gets
   await untilState(request, failed.publications[0]!.id, ["failed"])
   await fake(request, "ok")
   const upcoming = await createPost(request, `Still to go ${handle}`)
-  await schedule(request, upcoming.id, [channel.id], later())
+  // Sooner than the two hours other specs of this worker plan for, so it is the sidebar's next departure.
+  await schedule(request, upcoming.id, [channel.id], later(30))
 
   await page.goto("/")
   await expect(page).toHaveURL(/\/agenda$/)
