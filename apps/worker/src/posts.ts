@@ -127,8 +127,6 @@ const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas:
       else resolved.push({ assetId: m.assetId, alt })
     }
 
-    if (canvas.length > MAX_CANVAS_ITEMS) problem("canvas", `The canvas holds ${MAX_CANVAS_ITEMS} items.`)
-
     for (const item of canvas) if (!assets.has(item.assetId)) problem("canvas", `Unknown media ${item.assetId}.`)
     const messages = Object.values(problems).flat()
 
@@ -136,6 +134,13 @@ const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas:
 
     return { resolved, assets }
   })
+
+/** Refuses a canvas over its bound (422) before a save copies, hashes or looks up any of it. */
+const checkCanvasSize = (content: PostContent) => {
+  const message = `The canvas holds ${MAX_CANVAS_ITEMS} items.`
+
+  return (content.canvas?.length ?? 0) > MAX_CANVAS_ITEMS ? Effect.fail(new Invalid({ message, problems: { canvas: [message] } })) : Effect.void
+}
 
 /** Variants that change anything: their own text, or settings. */
 const kept = (variants: PostContent["variants"]) => (variants ?? []).filter((v) => v.body !== null || v.tiktok)
@@ -215,6 +220,7 @@ const conflict = () => new Conflict({ message: "The post changed or this request
 
 export const createPost = (workspaceId: string, input: typeof CreatePostInput.Type) =>
   Effect.gen(function* () {
+    yield* checkCanvasSize(input)
     const content = yield* withDueAt(input)
 
     if (content.id !== undefined && !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(content.id)) {
@@ -390,6 +396,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
 
 export const updatePost = (workspaceId: string, postId: string, input: typeof UpdatePostInput.Type) =>
   Effect.gen(function* () {
+    yield* checkCanvasSize(input)
     const content = yield* withDueAt(input)
 
     if (content.schedule && content.expectedRevision === undefined) {
