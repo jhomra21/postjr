@@ -86,6 +86,7 @@ interface Behavior {
   readonly refreshTtlS: number
   /** X: how long a new post stays out of the timeline, an upload answer to lose, and whether the app's credits ran out. */
   readonly lagMs: number
+  readonly backdateMs: number
   readonly xUpload: "ok" | "lose-append-answer" | "lose-finalize-answer"
   readonly credits: "ok" | "depleted"
 }
@@ -145,7 +146,7 @@ const DEFAULT: Behavior = {
   tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250, igAccounts: 1, canDelete: true,
   scopes: null, account: "private", audited: false, maxDurationSec: 600, creatorError: null, dailyCap: 15,
   upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60,
-  lagMs: 0, xUpload: "ok", credits: "ok",
+  lagMs: 0, backdateMs: 0, xUpload: "ok", credits: "ok",
 }
 
 let fallback: Behavior = DEFAULT

@@ -27,6 +27,8 @@
  *   the end.
  * - The account's timeline honors start_time, max_results and exclude.
  *   `readback: "down"` answers 503, and `lagMs` hides posts younger than that.
+ *   `backdateMs` stamps new posts that much older. Its receipt carries the
+ *   `startTime` asked for, and a post's receipt its `createdAt`.
  * - DELETE /2/tweets/:id deletes the account's post, then answers 404.
  */
 import { createHash, type Hash } from "node:crypto"
@@ -39,6 +41,8 @@ export interface XBehavior {
   readonly publish: "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
   readonly readback: "ok" | "down"
   readonly lagMs: number
+  /** Stamp each new post this much older than it is. */
+  readonly backdateMs: number
   readonly retryInMs: number
   readonly delayMs: number
   readonly processMs: number
@@ -393,12 +397,13 @@ export const xFake = (deps: Deps) => {
 
     if (text && posts.some((p) => p.handle === handle && p.text === text)) return refuse(403, "Forbidden", "You are not allowed to create a Tweet with duplicate content.")
     const id = nextId()
+    const createdAt = Date.now() - b.backdateMs
     posts.push({
       id, url: `https://x.com/${handle}/status/${id}`, key: null, handle, text, xText: stored(text, items.length > 0), images: [],
       media: items.map((m) => ({ id: m.id, kind: m.kind, mime: m.mime, bytes: m.totalBytes, sha256: m.sha256 ?? "", hasLocation: m.hasLocation, alt: m.alt })),
-      createdAt: Date.now(),
+      createdAt,
     })
-    record(201, { postId: id })
+    record(201, { postId: id, createdAt })
 
     if (b.publish === "timeout-after") return deps.hang(req)
 
@@ -407,13 +412,13 @@ export const xFake = (deps: Deps) => {
 
   const timeline = (url: URL, handle: string) => {
     const b = deps.behaviorOf(handle)
-    deps.receipt({ method: "GET", path: "/x/timeline", handle, status: b.readback === "down" ? 503 : 200 })
+    const since = url.searchParams.has("start_time") ? Date.parse(url.searchParams.get("start_time")!) : 0
+    deps.receipt({ method: "GET", path: "/x/timeline", handle, status: b.readback === "down" ? 503 : 200, startTime: since })
 
     if (b.readback === "down") return problem(503, "Service Unavailable", "Service Unavailable")
     const max = Number(url.searchParams.get("max_results") ?? 10)
 
     if (max < 5 || max > 100) return problem(400, "Invalid Request", "max_results is 5 to 100.")
-    const since = url.searchParams.has("start_time") ? Date.parse(url.searchParams.get("start_time")!) : 0
     const mine = posts.filter((p) => p.handle === handle && p.createdAt >= since && p.createdAt + b.lagMs <= Date.now()).reverse()
     const page = mine.slice(0, max)
 
