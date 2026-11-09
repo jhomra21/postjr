@@ -583,13 +583,13 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict] }).annotateMerge(doc(
       "Edit a post",
-      `Replaces its body, media, canvas, variants and channelIds. ${ALT} ${CANVAS} ${CHANNELS} With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409.`,
+      `Replaces its body, media, canvas, variants and channelIds. ${ALT} ${CANVAS} ${CHANNELS} With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409, and so does a schedule, cancel or other save that lands while this one validates: reload the post and save again.`,
     )),
   )
   .add(
     HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: ScheduleInput, success: Post, error: [NotFound, Invalid, Conflict] }).annotateMerge(doc(
       "Schedule a post",
-      `Schedules the post to \`channelIds\` at ${WHEN} Missing alt text is filled from the asset's stored description or Workers AI first, and refused (422) when none can be had. A save that lands while it validates answers 409: reload the post and schedule again.`,
+      `Schedules the post to \`channelIds\` at ${WHEN} Missing alt text is filled from the asset's stored description or Workers AI first, and refused (422) when none can be had. A save, schedule or cancel that lands while it validates answers 409: reload the post and schedule again. The post's revision does not change when it is scheduled.`,
     )),
   )
   .add(

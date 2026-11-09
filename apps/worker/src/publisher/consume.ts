@@ -2,7 +2,7 @@ import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS } from "@j-post/do
 import { type Adapter, Ambiguous, type Credentials, type PublishError, Reconciled, Rejected, Step, Unauthorized, type Wait } from "@j-post/providers/adapter"
 import { Effect, Match, Result } from "effect"
 import { ulid } from "ulid"
-import { adapterFor, channelById, type ChannelRow, checkWithFreshCredentials, freshCredentials, markChannel } from "../channels.ts"
+import { adapterFor, channelById, type ChannelRow, checkWithFreshCredentials, type Fresh, freshCredentials, markChannel } from "../channels.ts"
 import { batch, first, run, stmt } from "../db.ts"
 import { env } from "../env.ts"
 import { announce, armBefore } from "../events.ts"
@@ -48,15 +48,19 @@ const bounded = <A>(effect: Effect.Effect<A, PublishError>) =>
 /**
  * Runs one provider call. An expired token means the provider did nothing, so
  * on Unauthorized the credentials are refreshed once and the call repeated.
+ * The version is that of the credentials the answer came from, which a verdict
+ * on the channel must name.
  */
-const withTokenRetry = <A>(adapter: Adapter, channelId: string, lease: string, credentials: Credentials, call: (c: Credentials) => Effect.Effect<A, PublishError>) =>
+const withTokenRetry = <A>(adapter: Adapter, channelId: string, lease: string, fresh: Fresh, call: (c: Credentials) => Effect.Effect<A, PublishError>) =>
   Effect.gen(function* () {
-    const result = yield* Effect.result(call(credentials))
+    const result = yield* Effect.result(call(fresh.credentials))
 
-    if (Result.isSuccess(result) || !(result.failure instanceof Unauthorized) || !adapter.refresh) return result
+    if (Result.isSuccess(result) || !(result.failure instanceof Unauthorized) || !adapter.refresh) return { result, version: fresh.version }
     const retried = yield* freshCredentials(adapter, (yield* channelById(channelId))!, lease, true)
 
-    return Result.isSuccess(retried) ? yield* Effect.result(call(retried.success)) : result
+    return Result.isSuccess(retried)
+      ? { result: yield* Effect.result(call(retried.success.credentials)), version: retried.success.version }
+      : { result, version: fresh.version }
   })
 
 const retryOrFail = (row: PublicationRow, fromState: string, retryAt: number | null, message: string) => {
@@ -121,7 +125,7 @@ const park = (row: PublicationRow, channelId: string, attemptId: string, w: Wait
     }
   })
 
-const record = (row: PublicationRow, channel: ChannelRow, attemptId: string, result: Result.Result<Step, PublishError>): Effect.Effect<void> =>
+const record = (row: PublicationRow, channel: ChannelRow, version: number, attemptId: string, result: Result.Result<Step, PublishError>): Effect.Effect<void> =>
   Effect.gen(function* () {
     if (Result.isSuccess(result)) {
       const step = result.success
@@ -145,7 +149,7 @@ const record = (row: PublicationRow, channel: ChannelRow, attemptId: string, res
         Unauthorized: (e) =>
           Effect.andThen(
             batch([finishAttempt(attemptId, "rejected", { status: 401, code: "unauthorized", detail: e.message }), failPublication(row.id, "publishing", "unauthorized", e.message)]),
-            markChannel(channel.id, "needs_reconnect", e.message),
+            markChannel(channel.id, "needs_reconnect", e.message, version),
           ),
         RateLimited: (e) => batch([finishAttempt(attemptId, "retryable", { status: 429, code: "rate_limited", detail: e.message }), retryOrFail(row, "publishing", e.retryAt, e.message)]),
         Ambiguous: (e) => batch([finishAttempt(attemptId, "ambiguous", { status: e.status, detail: e.message }), toUnconfirmed(row.id, "publishing", e.message)]),
@@ -226,8 +230,8 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
     const credentials = yield* freshCredentials(adapter, channel, lease)
 
     if (Result.isFailure(credentials)) return yield* refreshFailed(current, attemptId, credentials.failure)
-    const result = yield* withTokenRetry(adapter, row.channel_id, lease, credentials.success, attemptPublish)
-    yield* record(current, channel, attemptId, result)
+    const { result, version } = yield* withTokenRetry(adapter, row.channel_id, lease, credentials.success, attemptPublish)
+    yield* record(current, channel, version, attemptId, result)
 
     if (Result.isFailure(result) && result.failure instanceof Ambiguous) yield* reconcile(row.id, lease)
   })
@@ -287,14 +291,14 @@ const check = (publicationId: string, checkCount: number, lease: string) =>
         adapter.resume({
           text: snapshot.text,
           video: snapshot.video ? videoOf(snapshot.video) : null,
-          credentials: credentials.success,
+          credentials: credentials.success.credentials,
           idempotencyKey: attempt.idempotency_key,
           ref: attempt.provider_ref,
         }),
       ),
     )
 
-    yield* record(current, channel, attempt.id, result)
+    yield* record(current, channel, credentials.success.version, attempt.id, result)
 
     if (Result.isFailure(result) && result.failure instanceof Ambiguous) yield* reconcile(row.id, lease)
   })
@@ -328,7 +332,7 @@ const reconcile = (publicationId: string, lease: string) =>
 
     const outcome = yield* adapter.reconcile({
       text: snapshot.text,
-      credentials: credentials.success,
+      credentials: credentials.success.credentials,
       idempotencyKey: attempt.idempotency_key,
       providerRef: attempt.provider_ref,
       startedAt: attempt.started_at,
@@ -381,7 +385,7 @@ const deletePost = (publicationId: string, lease: string) =>
 
     if (Result.isFailure(credentials)) return yield* finish("refresh_failed", credentials.failure.message)
     const externalId = row.external_id
-    const result = yield* withTokenRetry(adapter, channel.id, lease, credentials.success, (c) => bounded(adapter.delete({ credentials: c, externalId })))
+    const { result, version } = yield* withTokenRetry(adapter, channel.id, lease, credentials.success, (c) => bounded(adapter.delete({ credentials: c, externalId })))
 
     if (Result.isSuccess(result)) {
       yield* finish(null, null)
@@ -393,7 +397,7 @@ const deletePost = (publicationId: string, lease: string) =>
     const e = result.failure
 
     // As with publishing: a token the network refuses even after a refresh needs the owner to reconnect.
-    if (e instanceof Unauthorized) yield* markChannel(channel.id, "needs_reconnect", e.message)
+    if (e instanceof Unauthorized) yield* markChannel(channel.id, "needs_reconnect", e.message, version)
     yield* finish(e instanceof Rejected ? e.code : FAILURE_CODES[e._tag], e.message)
   })
 
