@@ -94,6 +94,38 @@ export const wrongAccount = (workspaceId: string, channelId: string | null | und
 /** What a connect callback answers: the account it connected, or why it did not. The router turns it into a redirect to /accounts. */
 export type Outcome = { readonly connected: string } | { readonly reconnected: string } | { readonly error: string }
 
+type Exchanged = Pick<Parameters<typeof upsertChannel>[0], "profile" | "stored">
+
+/**
+ * What the callbacks share once the state is taken: refuse denial, check the
+ * network can connect, exchange, refuse a wrong account, upsert. An
+ * `exchange` of undefined means this J-Post is not set up for the network.
+ */
+const finishConnect = <R>(o: {
+  readonly workspaceId: string
+  readonly network: Network
+  readonly saved: { readonly channelId: string | null; readonly verifier: string }
+  readonly query: { readonly code?: string | undefined; readonly error?: string | undefined }
+  readonly exchange: ((code: string) => Effect.Effect<Exchanged, { readonly message: string }, R>) | undefined
+  readonly instanceDomain?: string | undefined
+}): Effect.Effect<Outcome, never, R> =>
+  Effect.gen(function* () {
+    const label = rulesFor(o.network).label
+
+    if (o.query.error || !o.query.code) return { error: `${label} did not grant access.` }
+
+    if (!o.exchange) return { error: `This J-Post is not set up for ${label}.` }
+    const result = yield* Effect.result(o.exchange(o.query.code))
+
+    if (Result.isFailure(result)) return { error: `${label} refused the connection: ${result.failure.message}` }
+    const wrong = yield* wrongAccount(o.workspaceId, o.saved.channelId, o.network, result.success.profile)
+
+    if (wrong) return { error: wrong }
+    const row = yield* upsertChannel({ workspaceId: o.workspaceId, network: o.network, ...result.success, instanceDomain: o.instanceDomain })
+
+    return o.saved.channelId ? { reconnected: row.id } : { connected: row.id }
+  })
+
 export const finishMastodonConnect = (workspaceId: string, query: { state: string; code?: string; error?: string }): Effect.Effect<Outcome> =>
   Effect.gen(function* () {
     const saved = yield* takeState(workspaceId, "mastodon", query.state)
@@ -101,51 +133,43 @@ export const finishMastodonConnect = (workspaceId: string, query: { state: strin
     if (!saved?.instanceDomain) return { error: "The sign-in link expired. Try connecting again." }
     const domain = saved.instanceDomain
 
-    if (query.error || !query.code) return { error: "Mastodon did not grant access." }
+    return yield* finishConnect({
+      workspaceId,
+      network: "mastodon",
+      saved,
+      query,
+      instanceDomain: domain,
+      exchange: (code) =>
+        Effect.gen(function* () {
+          const app = (yield* first<{ client_id: string; client_secret_ct: ArrayBuffer; redirect_uri: string }>(
+            "SELECT client_id, client_secret_ct, redirect_uri FROM mastodon_instance WHERE domain = ?1",
+            domain,
+          ))!
 
-    const app = (yield* first<{ client_id: string; client_secret_ct: ArrayBuffer; redirect_uri: string }>(
-      "SELECT client_id, client_secret_ct, redirect_uri FROM mastodon_instance WHERE domain = ?1",
-      domain,
-    ))!
-
-    const result = yield* Effect.result(
-      exchangeCode({
-        domain,
-        clientId: app.client_id,
-        clientSecret: yield* decrypt(app.client_secret_ct, mastodonSecretScope(domain)),
-        redirectUri: app.redirect_uri,
-        code: query.code,
-        verifier: saved.verifier,
-      }),
-    )
-
-    if (Result.isFailure(result)) return { error: `Mastodon refused the connection: ${result.failure.message}` }
-    const wrong = yield* wrongAccount(workspaceId, saved.channelId, "mastodon", result.success.profile)
-
-    if (wrong) return { error: wrong }
-    const row = yield* upsertChannel({ workspaceId, network: "mastodon", ...result.success, instanceDomain: domain })
-
-    return saved.channelId ? { reconnected: row.id } : { connected: row.id }
+          return yield* exchangeCode({
+            domain,
+            clientId: app.client_id,
+            clientSecret: yield* decrypt(app.client_secret_ct, mastodonSecretScope(domain)),
+            redirectUri: app.redirect_uri,
+            code,
+            verifier: saved.verifier,
+          })
+        }),
+    })
   })
 
 export const finishOAuthConnect = (workspaceId: string, network: typeof OAuthNetwork.Type, query: { state: string; code?: string; error?: string }): Effect.Effect<Outcome> =>
   Effect.gen(function* () {
-    const label = rulesFor(network).label
     const saved = yield* takeState(workspaceId, network, query.state)
 
     if (!saved) return { error: "The sign-in link expired. Try connecting again." }
-
-    if (query.error || !query.code) return { error: `${label} did not grant access.` }
     const oauth = registry.get(network)?.oauth
 
-    if (!oauth) return { error: `This J-Post is not set up for ${label}.` }
-    const result = yield* Effect.result(oauth.exchange({ code: query.code, redirectUri: oauthRedirect(network), verifier: saved.verifier }))
-
-    if (Result.isFailure(result)) return { error: `${label} refused the connection: ${result.failure.message}` }
-    const wrong = yield* wrongAccount(workspaceId, saved.channelId, network, result.success.profile)
-
-    if (wrong) return { error: wrong }
-    const row = yield* upsertChannel({ workspaceId, network, ...result.success })
-
-    return saved.channelId ? { reconnected: row.id } : { connected: row.id }
+    return yield* finishConnect({
+      workspaceId,
+      network,
+      saved,
+      query,
+      exchange: oauth && ((code) => oauth.exchange({ code, redirectUri: oauthRedirect(network), verifier: saved.verifier })),
+    })
   })
