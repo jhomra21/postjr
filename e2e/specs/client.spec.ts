@@ -13,13 +13,12 @@
  */
 import { readFileSync } from "node:fs"
 import { Effect } from "effect"
-import { CallerAuthorization, makeClient, type Problem, toProblem } from "@j-post/client"
-import { connectFake, expect, test, unique, type APIRequestContext } from "../support.ts"
+import { CallerAuthorization, type Fetch, makeClient, type Problem, toProblem } from "@j-post/client"
+import { connectFake, CreatedKey, expect, json, test, unique, type APIRequestContext } from "../support.ts"
 
 const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 
-const newKey = async (request: APIRequestContext) =>
-  (await (await request.post("/v1/api-keys", { data: { name: unique("client") } })).json()) as { id: string; key: string }
+const newKey = async (request: APIRequestContext) => json(await request.post("/v1/api-keys", { data: { name: unique("client") } }), CreatedKey)
 
 /** Runs a call and answers its Problem when it fails, or null when it succeeds. */
 const problemOf = <A, E>(effect: Effect.Effect<A, E>): Promise<Problem | null> =>
@@ -29,12 +28,12 @@ test("derived calls reach the server as the contract says, with the API key or a
   const { key } = await newKey(request)
   const sent: Array<string> = []
 
-  const fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+  const fetch: Fetch = (input, init) => {
     const url = input instanceof Request ? input.url : String(input)
     sent.push(`${init?.method ?? (input instanceof Request ? input.method : "GET")} ${new URL(url).pathname}`)
 
     return globalThis.fetch(input, init)
-  }) as typeof globalThis.fetch
+  }
 
   const client = await Effect.runPromise(makeClient({ baseUrl: baseURL, apiKey: key, fetch }))
 
@@ -71,13 +70,13 @@ test("errors keep their status and problems; undeclared statuses and unanswered 
   const anonymous = await Effect.runPromise(makeClient({ baseUrl: baseURL }))
   expect(await problemOf(anonymous.account.me())).toMatchObject({ kind: "api", status: 401 })
   // An HTML error page from in front of the Worker is not shown as a message.
-  const html = await Effect.runPromise(makeClient({ baseUrl: baseURL, fetch: (async () => new Response("<!doctype html><title>503</title>", { status: 503, headers: { "content-type": "text/html" } })) as unknown as typeof globalThis.fetch }))
+  const html = await Effect.runPromise(makeClient({ baseUrl: baseURL, fetch: async () => new Response("<!doctype html><title>503</title>", { status: 503, headers: { "content-type": "text/html" } }) }))
   expect(await problemOf(html.system.health())).toEqual({ kind: "api", status: 503, tag: "HttpError", message: "Request failed (503)" })
   // A status no endpoint declares keeps its status and the body's text.
-  const down = await Effect.runPromise(makeClient({ baseUrl: baseURL, fetch: (async () => new Response("Down for maintenance", { status: 503 })) as unknown as typeof globalThis.fetch }))
+  const down = await Effect.runPromise(makeClient({ baseUrl: baseURL, fetch: async () => new Response("Down for maintenance", { status: 503 }) }))
   expect(await problemOf(down.system.health())).toEqual({ kind: "api", status: 503, tag: "HttpError", message: "Down for maintenance" })
   // A request that gets no answer, as fetch reports a refused connection.
-  const nowhere = await Effect.runPromise(makeClient({ baseUrl: baseURL, fetch: (() => Promise.reject(new TypeError("fetch failed"))) as unknown as typeof globalThis.fetch }))
+  const nowhere = await Effect.runPromise(makeClient({ baseUrl: baseURL, fetch: () => Promise.reject(new TypeError("fetch failed")) }))
   expect(await problemOf(nowhere.system.health())).toMatchObject({ kind: "network" })
 })
 

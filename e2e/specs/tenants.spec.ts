@@ -8,9 +8,13 @@
  * - duplicate email sign-up replaces an existing account
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
+import { Schema } from "effect"
 import { type APIRequestContext, type APIResponse, expect, test } from "../support.ts"
 import { readFileSync } from "node:fs"
 import { connectFake, createPost, later, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
+
+/** The window of the page below, once its script opened the events socket. */
+type Instrumented = Window & { tenantEvents?: Array<{ publicationId: string }> }
 
 test("each account has a private workspace across REST, MCP and live events", async ({ request, playwright, browser, baseURL }) => {
   const checks: Array<{ caller: string; endpoint: string; status?: number; isError?: boolean }> = []
@@ -91,8 +95,10 @@ test("each account has a private workspace across REST, MCP and live events", as
 
     await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${activeKey.key}` } } }))
 
-    const call = async (name: string, args: Record<string, unknown>) => {
-      const result = await client.callTool({ name, arguments: args }) as { isError?: boolean; content: Array<{ text: string }> }
+    const ToolResult = Schema.Struct({ isError: Schema.optional(Schema.Boolean), content: Schema.Array(Schema.Struct({ text: Schema.String })) })
+
+    const call = async (name: string, args: Record<string, string | ReadonlyArray<string> | ReadonlyArray<{ channelId: string; body: string }>>) => {
+      const result = Schema.decodeUnknownSync(ToolResult)(await client.callTool({ name, arguments: args }))
       checks.push({ caller: "B key", endpoint: `MCP ${name}`, isError: Boolean(result.isError) })
 
       return { ...result, value: JSON.parse(result.content[0]!.text) }
@@ -128,13 +134,14 @@ test("each account has a private workspace across REST, MCP and live events", as
     const page = await sockets.newPage()
     await page.goto("/")
     await page.evaluate(async () => {
-      const state = window as unknown as { tenantEvents: Array<{ publicationId: string }>; tenantSocket: WebSocket }
-      state.tenantEvents = []
-      state.tenantSocket = new WebSocket(`${location.origin.replace(/^http/, "ws")}/v1/events`)
-      state.tenantSocket.onmessage = (event) => state.tenantEvents.push(...JSON.parse(event.data))
+      const state: Instrumented = window
+      const events: Array<{ publicationId: string }> = []
+      state.tenantEvents = events
+      const socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}/v1/events`)
+      socket.onmessage = (event) => events.push(...JSON.parse(event.data))
       await new Promise<void>((resolve, reject) => {
-        state.tenantSocket.onopen = () => resolve()
-        state.tenantSocket.onerror = () => reject(new Error("Tenant socket failed"))
+        socket.onopen = () => resolve()
+        socket.onerror = () => reject(new Error("Tenant socket failed"))
       })
     })
     // Exercise the publisher too, then use B's own event as a positive delivery check.
@@ -143,7 +150,15 @@ test("each account has a private workspace across REST, MCP and live events", as
     const ownChannel = await connectFake(userB, unique("tenant-b"))
     const ownSchedule = await schedule(userB, ownPost.id, [ownChannel.id], later())
     await userB.post(`/v1/posts/${ownPost.id}/cancel`)
-    const events = () => page.evaluate(() => (window as unknown as { tenantEvents: Array<{ publicationId: string }> }).tenantEvents)
+
+    const events = () =>
+      page.evaluate(() => {
+        const state: Instrumented = window
+
+        return state.tenantEvents!
+      })
+
+
     await expect.poll(async () => (await events()).map((e) => e.publicationId)).toContain(ownSchedule.publications[0]!.id)
     expect((await events()).every((e) => e.publicationId === ownSchedule.publications[0]!.id)).toBe(true)
     checks.push({ caller: "B socket", endpoint: "GET /v1/events (only own publication updates)", status: 101 })

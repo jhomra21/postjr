@@ -11,11 +11,13 @@
  * - deleting from Threads does not delete, or a post Threads already removed blocks deletion
  * - posts Threads refuses (over 500 characters, more than 5 links, a GIF) are accepted
  */
-import { expect, test, type APIRequestContext, receiptsFile, FAKE } from "../support.ts"
+import { expect, test, type APIRequestContext, receiptsFile } from "../support.ts"
+import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
+import { Channel, Media, Post } from "../../packages/domain/src/api.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
-import { chooseNetwork, createPost, fakeFor, fakePosts, publication, schedule, tick, unique, untilState } from "../support.ts"
+import { chooseNetwork, ConsentUrl, createPost, fakeFor, fakePosts, fakePostsOf, json, publication, schedule, tick, unique, untilState } from "../support.ts"
 
 const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 
@@ -23,7 +25,7 @@ const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 const connectThreads = async (request: APIRequestContext, handle: string) => {
   const start = await request.post("/v1/channels/oauth/threads/connect")
   expect(start.ok(), await start.text()).toBe(true)
-  const consent = new URL(((await start.json()) as { url: string }).url)
+  const consent = new URL((await json(start, ConsentUrl)).url)
   consent.searchParams.set("__handle", handle)
   const approved = await request.get(consent.toString(), { maxRedirects: 0 })
   expect(approved.status()).toBe(302)
@@ -39,7 +41,7 @@ const upload = async (request: APIRequestContext) => {
   const response = await request.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } })
   expect(response.ok(), await response.text()).toBe(true)
 
-  return ((await response.json()) as { id: string }).id
+  return (await json(response, Media)).id
 }
 
 /** Every receipt the fake network wrote, one JSON line each. */
@@ -59,7 +61,7 @@ test("a Threads account connects through its consent page, and a denied or repla
   await expect(page.getByRole("status").filter({ hasText: "Connected" })).toHaveText(`Connected @${handle} on Threads.`)
   await expect(page.getByTestId("channel").filter({ hasText: `@${handle}` })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("threads-connected.png"), fullPage: true })
-  const channels = (await (await request.get("/v1/channels")).json()) as Array<{ network: string; handle: string }>
+  const channels = await json(await request.get("/v1/channels"), Schema.Array(Channel))
   expect(channels).toContainEqual(expect.objectContaining({ network: "threads", handle: `@${handle}` }))
   expect(JSON.stringify(await page.context().storageState())).not.toContain("tok-")
 
@@ -70,7 +72,7 @@ test("a Threads account connects through its consent page, and a denied or repla
   await expect(page.getByRole("alert")).toHaveText("Threads did not grant access.")
 
   // A consent answer can be used once.
-  const start = ((await (await request.post("/v1/channels/oauth/threads/connect")).json()) as { url: string }).url
+  const start = (await json(await request.post("/v1/channels/oauth/threads/connect"), ConsentUrl)).url
   const approved = await request.get(`${start}&__handle=${unique("th-replay")}`, { maxRedirects: 0 })
   const callback = new URL(approved.headers().location!)
   const first = await request.get(callback.pathname + callback.search, { maxRedirects: 0 })
@@ -92,15 +94,16 @@ test("text, an image and a carousel publish once each, with the media Threads fe
   const carousel = await request.post("/v1/posts", { data: { body: "Two pictures", media: [{ assetId: one, alt: "First" }, { assetId: two, alt: "Second" }] } })
 
   for (const created of [single, carousel]) {
-    const post = (await created.json()) as { id: string }
+    const post = await json(created, Post)
     await untilState(request, (await schedule(request, post.id, [channelId])).publications[0]!.id, ["published"])
   }
 
   const posted = await fakePosts(request, handle)
   expect(posted.map((p) => p.text)).toEqual([`Hello Threads ${handle}`, "One picture", "Two pictures"])
   const stored = createHash("sha256").update(new Uint8Array(await (await request.get(`/v1/media/${one}/file`)).body())).digest("hex")
-  const all = ((await (await request.get(`${FAKE()}/__posts`)).json()) as { posts: Array<{ handle: string; media?: Array<{ sha256: string; hasLocation: boolean; status: number; alt: string }> }> }).posts
-  const media = all.filter((p) => p.handle === handle).flatMap((p) => p.media ?? [])
+  const FetchedMedia = Schema.Struct({ sha256: Schema.String, hasLocation: Schema.Boolean, status: Schema.Finite, alt: Schema.String })
+  const all = await fakePostsOf(request, handle, Schema.Struct({ handle: Schema.String, media: Schema.optional(Schema.Array(FetchedMedia)) }))
+  const media = all.flatMap((p) => p.media ?? [])
   expect(media).toHaveLength(3)
   expect(media.every((m) => m.status === 200 && !m.hasLocation)).toBe(true)
   expect(media.map((m) => m.sha256)).toContain(stored)
@@ -150,7 +153,7 @@ test("a full quota waits, a revoked token asks to reconnect, and a token close t
 
   await fakeFor(request, handle, { publish: "unauthorized" })
   const check = await request.post(`/v1/channels/${channelId}/check`)
-  expect(((await check.json()) as { status: string }).status).toBe("needs_reconnect")
+  expect((await json(check, Channel)).status).toBe("needs_reconnect")
 })
 
 test("deleting from Threads removes the post, and the rules refuse what Threads would", async ({ request }) => {
@@ -164,7 +167,7 @@ test("deleting from Threads removes the post, and the rules refuse what Threads 
   expect(await fakePosts(request, handle)).toHaveLength(0)
 
   const refused = async (body: string, media: Array<{ assetId: string; alt: string }> = []) => {
-    const created = (await (await request.post("/v1/posts", { data: { body, media } })).json()) as { id: string }
+    const created = await json(await request.post("/v1/posts", { data: { body, media } }), Post)
     const response = await request.post(`/v1/posts/${created.id}/schedule`, { data: { channelIds: [channelId] } })
     expect(response.status()).toBe(422)
 
@@ -175,5 +178,5 @@ test("deleting from Threads removes the post, and the rules refuse what Threads 
   expect(await refused(Array.from({ length: 6 }, (_, i) => `https://example.com/${i}`).join(" "))).toContain("at most 5 links")
   const gif = await request.post("/v1/media", { data: readFileSync(new URL("../fixtures/location.gif", import.meta.url)), headers: { "content-type": "image/gif" } })
   expect(gif.ok(), await gif.text()).toBe(true)
-  expect(await refused("A GIF", [{ assetId: ((await gif.json()) as { id: string }).id, alt: "Animated" }])).toContain("Threads takes JPEG or PNG images")
+  expect(await refused("A GIF", [{ assetId: (await json(gif, Media)).id, alt: "Animated" }])).toContain("Threads takes JPEG or PNG images")
 })

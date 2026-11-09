@@ -14,15 +14,17 @@
  * - a group card shows the wrong members, Edit members or the switch does not save, or Delete leaves the card
  * - on a phone the page runs past the screen edge
  */
+import { Schema } from "effect"
 import { readFileSync } from "node:fs"
-import { connectFake, createPost, expect, fakeFor, freshUser, later, publication, schedule, settled, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { Channel, Group, Media } from "../../packages/domain/src/api.ts"
+import { connectFake, ConsentUrl, createPost, expect, fakeFor, freshUser, json, later, publication, schedule, settled, test, unique, type APIRequestContext, type Page } from "../support.ts"
 
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
 
 const connectTikTok = async (request: APIRequestContext, handle: string) => {
   const start = await request.post("/v1/channels/oauth/tiktok/connect")
   expect(start.ok(), await start.text()).toBe(true)
-  const consent = new URL(((await start.json()) as { url: string }).url)
+  const consent = new URL((await json(start, ConsentUrl)).url)
   consent.searchParams.set("__handle", handle)
   const approved = await request.get(consent.toString(), { maxRedirects: 0 })
   const callback = new URL(approved.headers().location!)
@@ -34,7 +36,7 @@ const connectTikTok = async (request: APIRequestContext, handle: string) => {
 const scheduleVideo = async (request: APIRequestContext, channelId: string, body: string) => {
   const media = await request.post("/v1/media", { data: CLIP, headers: { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" } })
   expect(media.ok(), await media.text()).toBe(true)
-  const assetId = ((await media.json()) as { id: string }).id
+  const assetId = (await json(media, Media)).id
 
   const response = await request.post("/v1/posts", {
     data: { body, media: [{ assetId, alt: "A test pattern" }], variants: [{ channelId, body: null, tiktok: { privacy: "SELF_ONLY" } }], schedule: { channelIds: [channelId], dueAt: later() } },
@@ -47,7 +49,7 @@ const makeGroup = async (request: APIRequestContext, name: string, channelIds: A
   const response = await request.post("/v1/groups", { data: { name, channelIds, publishTarget } })
   expect(response.ok(), await response.text()).toBe(true)
 
-  return ((await response.json()) as { id: string }).id
+  return (await json(response, Group)).id
 }
 
 /** One test account, a healthy TikTok account, and a TikTok account that needs reconnecting with two copies waiting; two groups. */
@@ -60,7 +62,7 @@ const scenario = async (request: APIRequestContext) => {
   const agingId = await connectTikTok(request, aging)
 
   for (const body of ["Waiting one", "Waiting two"]) await scheduleVideo(request, agingId, `${body} ${aging}`)
-  expect(((await (await request.post(`/v1/channels/${agingId}/check`)).json()) as { status: string }).status).toBe("needs_reconnect")
+  expect((await json(await request.post(`/v1/channels/${agingId}/check`), Channel)).status).toBe("needs_reconnect")
   await makeGroup(request, "Personal", [testId], true)
   await makeGroup(request, "Video", [healthyId, agingId], false)
 
@@ -189,7 +191,7 @@ test("a group is a card: members, Edit members and the Offered switch save, and 
   await expect(video.getByRole("switch", { name: "Offered when composing" })).not.toBeChecked()
   await page.screenshot({ path: test.info().outputPath("accounts-groups.png"), fullPage: true })
 
-  const saved = async () => ((await (await request.get("/v1/groups")).json()) as Array<{ name: string; publishTarget: boolean; channelIds: Array<string> }>).find((g) => g.name === "Video")!
+  const saved = async () => (await json(await request.get("/v1/groups"), Schema.Array(Group))).find((g) => g.name === "Video")!
   await video.getByRole("switch", { name: "Offered when composing" }).check()
   await expect.poll(async () => (await saved()).publishTarget).toBe(true)
   await video.getByRole("button", { name: "Edit members" }).click()

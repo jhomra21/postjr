@@ -3,8 +3,10 @@
  * Each test uses its own fake channel, so posts and receipts never mix.
  */
 import { expect, test } from "../support.ts"
+import { Schema } from "effect"
 import { readFileSync } from "node:fs"
-import { attachReceipts, connectFake, createPost, fake, fakePosts, later, publication, schedule, tick, unique, untilState } from "../support.ts"
+import { Channel, Invalid, Media, Post } from "../../packages/domain/src/api.ts"
+import { attachReceipts, connectFake, createPost, fake, fakePosts, json, later, publication, schedule, tick, unique, untilState } from "../support.ts"
 
 test.afterEach(async ({ request }) => fake(request, "ok"))
 
@@ -59,7 +61,7 @@ test("a 401 fails the publication and marks the channel for reconnecting", async
   const { publications } = await schedule(request, post.id, [channel.id])
   const p = await untilState(request, publications[0]!.id, ["failed"])
   expect(p.errorCode).toBe("unauthorized")
-  const channels = (await (await request.get("/v1/channels")).json()) as Array<{ id: string; status: string }>
+  const channels = await json(await request.get("/v1/channels"), Schema.Array(Channel))
   expect(channels.find((c) => c.id === channel.id)?.status).toBe("needs_reconnect")
   await page.goto("/")
   await expect(page.getByRole("complementary").getByRole("status")).toContainText(`${handle}`)
@@ -147,7 +149,7 @@ test("editing a scheduled post replaces every due-time group with the new conten
   })
 
   expect(image.ok(), await image.text()).toBe(true)
-  const media = await image.json() as { id: string }
+  const media = await json(image, Media)
 
   const edited = await request.patch(`/v1/posts/${post.id}`, {
     data: { body: "edited text", media: [{ assetId: media.id, alt: "" }], variants: [{ channelId: otherChannel.id, body: "edited variant" }] },
@@ -155,11 +157,7 @@ test("editing a scheduled post replaces every due-time group with the new conten
 
   expect(edited.ok(), await edited.text()).toBe(true)
 
-  const body = (await edited.json()) as {
-    revision: number
-    media: Array<{ assetId: string; alt: string }>
-    publications: Array<{ id: string; channelId: string; state: string; dueAt: number }>
-  }
+  const body = await json(edited, Post)
 
   expect(body.revision).toBe(2)
   expect(body.media).toEqual([{ assetId: media.id, alt: "A fake description of the image." }])
@@ -196,6 +194,6 @@ test("text over a network's limit is refused before scheduling", async ({ reques
   const post = await createPost(request, "x".repeat(501))
   const response = await request.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channel.id] } })
   expect(response.status()).toBe(422)
-  const body = (await response.json()) as { problems: Record<string, Array<string>> }
-  expect(body.problems[channel.id]?.[0]).toContain("500 characters")
+  const body = await json(response, Invalid)
+  expect(body.problems?.[channel.id]?.[0]).toContain("500 characters")
 })

@@ -8,11 +8,16 @@
  * - A sanitizer-only assertion misses metadata recognized by ExifTool.
  */
 import { expect, test, FAKE, stateDir } from "../support.ts"
+import { Schema } from "effect"
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs"
 import { execFileSync } from "node:child_process"
+import { Media } from "../../packages/domain/src/api.ts"
 import { hasLocation } from "../../packages/image/src/metadata.ts"
-import { connectFake, createPost, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
+import { connectFake, CreatedKey, createPost, json, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
 import { locationVideo } from "../location-video-fixtures.ts"
+
+/** The window of a page whose init script below captures the upload's body. */
+type Instrumented = Window & { captured?: { bytes: number[]; mime: string } }
 
 const fixtures = [
   ["jpg", "image/jpeg"], ["png", "image/png"], ["webp", "image/webp"],
@@ -47,7 +52,7 @@ for (const variant of ["tail", "large", "©xyz", "loci"] as const) {
     expect(hasLocation(bytes, "video/mp4")).toBe(true)
     const response = await request.post("/v1/media", { data: bytes, headers: { "content-type": "video/mp4", ...META } })
     expect(response.ok(), await response.text()).toBe(true)
-    const asset = await response.json() as { url: string }
+    const asset = await json(response, Media)
     const clean = await (await request.get(asset.url)).body()
     expect(clean.length).toBe(bytes.length)
     expect(hasLocation(clean, "video/mp4")).toBe(false)
@@ -84,7 +89,7 @@ test("malformed and oversized metadata keep uploads usable and preserve their by
     const input = Buffer.concat([clip, metadata])
     const response = await request.post("/v1/media", { data: input, headers: { "content-type": "video/mp4", ...META } })
     expect(response.ok(), await response.text()).toBe(true)
-    const asset = await response.json() as { url: string }
+    const asset = await json(response, Media)
     const received = await (await request.get(asset.url)).body()
     expect(received.length).toBe(input.length)
     expect(Buffer.compare(received, input)).toBe(0)
@@ -96,15 +101,16 @@ for (const [extension, mime] of fixtures) {
     const bytes = source(extension)
     expect(hasLocation(bytes, mime)).toBe(true)
     const created = await request.post("/v1/api-keys", { data: { name: unique("location") } })
-    const { key } = await created.json() as { key: string }
+    const { key } = await json(created, CreatedKey)
     const client = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { authorization: `Bearer ${key}` } })
 
     try {
       const handle = unique(`location-${extension}`)
       const channel = await connectFake(client, handle)
-      const response = await client.post("/v1/media", { data: bytes, headers: { "content-type": mime, ...(mime.startsWith("video/") ? META : {}) } })
+      const headers = mime.startsWith("video/") ? { "content-type": mime, ...META } : { "content-type": mime }
+      const response = await client.post("/v1/media", { data: bytes, headers })
       expect(response.ok(), await response.text()).toBe(true)
-      const asset = await response.json() as { id: string; url: string }
+      const asset = await json(response, Media)
       const fetched = await client.get(asset.url)
       expect(fetched.ok()).toBe(true)
       const clean = await fetched.body()
@@ -147,7 +153,7 @@ for (const [extension, mime] of fixtures) {
         const post = await createPost(client, `Clean ${extension}`, [{ assetId: asset.id, alt: "Synthetic public landmark coordinates" }])
         const { publications } = await schedule(client, post.id, [channel.id])
         await untilState(client, publications[0]!.id, ["published"])
-        const { uploads } = await (await request.get(`${FAKE()}/__media?handle=${handle}`)).json() as { uploads: Array<{ id: string }> }
+        const { uploads } = await json(await request.get(`${FAKE()}/__media?handle=${handle}`), Schema.Struct({ uploads: Schema.Array(Schema.Struct({ id: Schema.String })) }))
         expect(uploads).toHaveLength(1)
         const received = await (await request.get(`${FAKE()}/__media/${uploads[0]!.id}`)).body()
         expect(hasLocation(received, mime)).toBe(false)
@@ -172,9 +178,8 @@ for (const [extension, mime] of [fixtures[0], fixtures[3], fixtures[4]]) {
       window.fetch = Object.assign(async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
         // The client calls fetch with the whole URL.
         if (new URL(input instanceof Request ? input.url : String(input), location.href).pathname === "/v1/media" && init?.body instanceof Blob) {
-          ;(window as unknown as { captured: { bytes: number[]; mime: string } }).captured = {
-            bytes: Array.from(new Uint8Array(await init.body.arrayBuffer())), mime: init.body.type,
-          }
+          const instrumented: Instrumented = window
+          instrumented.captured = { bytes: Array.from(new Uint8Array(await init.body.arrayBuffer())), mime: init.body.type }
         }
 
         return original(input, init)
@@ -186,11 +191,17 @@ for (const [extension, mime] of [fixtures[0], fixtures[3], fixtures[4]]) {
     await page.getByRole("button", { name: mime.startsWith("video/") ? "Use video" : "Use image" }).click()
     const sent = await upload
     expect(sent.ok()).toBe(true)
-    const captured = await page.evaluate(() => (window as unknown as { captured: { bytes: number[]; mime: string } }).captured)
+
+    const captured = await page.evaluate(() => {
+      const instrumented: Instrumented = window
+
+      return instrumented.captured!
+    })
+
     const bytes = Buffer.from(captured.bytes)
     expect(bytes.length).toBeGreaterThan(0)
     expect(hasLocation(bytes, captured.mime)).toBe(false)
-    const asset = await sent.json() as { url: string }
+    const asset = await json(sent, Media)
     expect(hasLocation(await (await request.get(asset.url)).body(), captured.mime)).toBe(false)
     await expect(page.locator(mime.startsWith("video/") ? "li video" : "li img")).toHaveCount(1)
 

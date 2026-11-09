@@ -11,7 +11,8 @@
  */
 import { CLEANUP_CRON } from "@j-post/domain/publication"
 import { readFileSync } from "node:fs"
-import { connectFake, expect, schedule, stateDir, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { Media, Post } from "../../packages/domain/src/api.ts"
+import { connectFake, expect, json, schedule, stateDir, test, unique, untilState, type APIRequestContext } from "../support.ts"
 
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
 const META = { "content-type": "video/mp4", "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" }
@@ -22,7 +23,7 @@ const uploadVideo = async (request: APIRequestContext) => {
   const response = await request.post("/v1/media", { data: CLIP, headers: META })
   expect(response.ok(), await response.text()).toBe(true)
 
-  return (await response.json()) as { id: string; url: string }
+  return json(response, Media)
 }
 
 const sweep = async (request: APIRequestContext, time: number) =>
@@ -43,7 +44,7 @@ test("the weekly sweep deletes week-old media nothing names and keeps the rest",
   expect((await request.post("/v1/posts", { data: { body: "Attached", media: [{ assetId: inMedia.id, alt: "A clip" }] } })).ok()).toBe(true)
   expect((await request.post("/v1/posts", { data: { body: "Scratch", canvas: [{ assetId: onCanvas.id, x: 0, y: 0, w: 320, h: 180, z: 0 }] } })).ok()).toBe(true)
   // Published, then taken out of the post: only the publication's snapshot still names the file.
-  const published = (await (await request.post("/v1/posts", { data: { body: "Went out", media: [{ assetId: inSnapshot.id, alt: "A clip" }] } })).json()) as { id: string; revision: number }
+  const published = await json(await request.post("/v1/posts", { data: { body: "Went out", media: [{ assetId: inSnapshot.id, alt: "A clip" }] } }), Post)
   const { publications } = await schedule(request, published.id, [channel.id])
   await untilState(request, publications[0]!.id, ["published"])
   const removed = await request.patch(`/v1/posts/${published.id}`, { data: { body: "Went out", media: [], expectedRevision: published.revision } })

@@ -1,5 +1,7 @@
+import { Schema } from "effect"
+import { Publication } from "../../packages/domain/src/api.ts"
 import { addAccounts, scheduleAt, expect, test, ownerState } from "../support.ts"
-import { attachReceipts, connectFake, fakePosts, tick, unique, untilState } from "../support.ts"
+import { attachReceipts, connectFake, fakePosts, json, tick, unique, untilState } from "../support.ts"
 
 test("a post scheduled in the browser publishes after the tab is closed", async ({ browser, request, baseURL }) => {
   const handle = unique("ui")
@@ -19,7 +21,7 @@ test("a post scheduled in the browser publishes after the tab is closed", async 
   await page.screenshot({ path: test.info().outputPath("queue.png"), fullPage: true })
   await context.close()
 
-  const list = (await (await request.get("/v1/publications?state=scheduled")).json()) as Array<{ id: string; handle: string; dueAt: number }>
+  const list = await json(await request.get("/v1/publications?state=scheduled"), Schema.Array(Publication))
   const scheduled = list.find((p) => p.handle === handle)!
   // 09:30 in Berlin in June is 07:30 UTC.
   expect(scheduled.dueAt).toBe(Date.UTC(2030, 5, 1, 7, 30))
@@ -46,7 +48,7 @@ test("schedule times follow the browser's zone across daylight saving changes", 
     await scheduleAt(page, local)
     await page.getByRole("button", { name: "Schedule" }).click()
     await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
-    const list = (await (await request.get("/v1/publications?state=scheduled")).json()) as Array<{ handle: string; text: string; dueAt: number }>
+    const list = await json(await request.get("/v1/publications?state=scheduled"), Schema.Array(Publication))
     expect(list.find((p) => p.handle === handle && p.text === `DST check ${local}`)?.dueAt).toBe(utc)
   }
 

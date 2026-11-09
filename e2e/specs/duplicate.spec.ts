@@ -9,7 +9,8 @@
  */
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { connectFake, createPost, expect, schedule, test, unique, untilState } from "../support.ts"
+import { Media, Post } from "../../packages/domain/src/api.ts"
+import { connectFake, createPost, expect, json, schedule, test, unique, untilState } from "../support.ts"
 import type { APIRequestContext, Page } from "../support.ts"
 
 const HOUR = 3_600_000
@@ -24,30 +25,21 @@ const dayStart = (days: number) => {
 const SHOTS = new URL("../../docs/design/round-2/built/duplicate/", import.meta.url)
 const shot = (page: Page, name: string) => page.screenshot({ path: fileURLToPath(new URL(name, SHOTS)) })
 
-interface SavedPost {
-  id: string
-  body: string
-  revision: number
-  media: Array<{ assetId: string; alt?: string }>
-  variants: Array<{ channelId: string; body: string | null }>
-  publications: Array<{ channelId: string; state: string; dueAt: number }>
-}
-
-const get = async (request: APIRequestContext, id: string) => (await (await request.get(`/v1/posts/${id}`)).json()) as SavedPost
+const get = (request: APIRequestContext, id: string) => request.get(`/v1/posts/${id}`).then((r) => json(r, Post))
 
 /** A post with text, a picture with alt text and its own copy for one account, scheduled tomorrow on that account. */
 const original = async (request: APIRequestContext, handle: string) => {
   const channel = await connectFake(request, handle)
   const upload = await request.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } })
   expect(upload.ok(), await upload.text()).toBe(true)
-  const assetId = ((await upload.json()) as { id: string }).id
+  const assetId = (await json(upload, Media)).id
 
   const created = await request.post("/v1/posts", {
     data: { body: `Shared text ${handle}`, media: [{ assetId, alt: "A landscape" }], variants: [{ channelId: channel.id, body: `Own text ${handle}` }] },
   })
 
   expect(created.ok(), await created.text()).toBe(true)
-  const post = (await created.json()) as { id: string }
+  const post = await json(created, Post)
   const dueAt = dayStart(1) + 10 * HOUR
   await schedule(request, post.id, [channel.id], dueAt)
 

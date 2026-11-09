@@ -21,11 +21,13 @@
  * - deleting does not delete, or a missing delete permission looks like anything but a reason to reconnect
  * - posts Instagram refuses (text only, over 2200 characters, 31 hashtags, 21 mentions, PNG, outside 4:5 to 1.91:1, 5 images, a video under 3 s) are accepted
  */
-import { addAccounts, expect, test, type APIRequestContext, receiptsFile, FAKE } from "../support.ts"
+import { addAccounts, expect, test, type APIRequestContext, receiptsFile } from "../support.ts"
+import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
+import { Channel, Health, Media } from "../../packages/domain/src/api.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
-import { chooseNetwork, createPost, fakeFor, fakePosts, publication, schedule, tick, unique, untilState } from "../support.ts"
+import { chooseNetwork, createPost, fakeFor, fakePosts, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
 
 const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url))
 const CLIP = fixture("clip.mp4")
@@ -34,7 +36,7 @@ const startUrl = async (request: APIRequestContext) => {
   const start = await request.post("/v1/channels/oauth/instagram/connect")
   expect(start.ok(), await start.text()).toBe(true)
 
-  return new URL(((await start.json()) as { url: string }).url)
+  return new URL((await json(start, Schema.Struct({ url: Schema.String }))).url)
 }
 
 /** Goes through the consent page's quick path and answers where J-Post sent the browser back to. */
@@ -60,7 +62,7 @@ const upload = async (request: APIRequestContext, name: string, mime: string) =>
   const response = await request.post("/v1/media", { data: fixture(name), headers: { "content-type": mime } })
   expect(response.ok(), await response.text()).toBe(true)
 
-  return ((await response.json()) as { id: string }).id
+  return (await json(response, Media)).id
 }
 
 const uploadClip = async (request: APIRequestContext, durationMs: number) => {
@@ -70,29 +72,27 @@ const uploadClip = async (request: APIRequestContext, durationMs: number) => {
 
   expect(response.ok(), await response.text()).toBe(true)
 
-  return ((await response.json()) as { id: string }).id
+  return (await json(response, Media)).id
 }
 
-interface Sent {
-  readonly path: string
-  readonly handle: string
-  readonly status: number
-  readonly mediaType?: string | null
-  readonly carouselItem?: boolean
-  readonly caption?: boolean
-  readonly altText?: string | null
-  readonly shareToFeed?: string | null
-  readonly from?: string
-}
+/** What the fake Instagram adds to a receipt (e2e/fake/instagram.ts). */
+const Sent = Schema.Struct({
+  ...Receipt.fields,
+  mediaType: Schema.optional(Schema.NullOr(Schema.String)),
+  carouselItem: Schema.optional(Schema.Boolean),
+  caption: Schema.optional(Schema.Boolean),
+  altText: Schema.optional(Schema.NullOr(Schema.String)),
+  shareToFeed: Schema.optional(Schema.NullOr(Schema.String)),
+  from: Schema.optional(Schema.String),
+})
 
 /** The fake network's receipts for one handle. */
-const receipts = (handle: string) =>
-  readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Sent).filter((r) => r.handle === handle)
+const receipts = (handle: string) => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Sent)).filter((r) => r.handle === handle)
+
+const FetchedMedia = Schema.Struct({ kind: Schema.String, sha256: Schema.String, hasLocation: Schema.Boolean, status: Schema.Finite, alt: Schema.String })
 
 const fakeMedia = async (request: APIRequestContext, handle: string) =>
-  ((await (await request.get(`${FAKE()}/__posts`)).json()) as { posts: Array<{ handle: string; media: Array<{ kind: string; sha256: string; hasLocation: boolean; status: number; alt: string }> }> }).posts
-    .filter((p) => p.handle === handle)
-    .flatMap((p) => p.media)
+  (await fakePostsOf(request, handle, Schema.Struct({ handle: Schema.String, media: Schema.Array(FetchedMedia) }))).flatMap((p) => p.media)
 
 /** Fires the daily maintenance run (token refresh, health checks) as if the clock read `time`. */
 const maintain = async (request: APIRequestContext, time: number) =>
@@ -121,7 +121,7 @@ test("an Instagram account connects through Facebook's dialog, and only one shar
   expect(consent.searchParams.get("config_id")).toBe("fake-instagram-config")
   expect(consent.searchParams.get("response_type")).toBe("code")
   expect(consent.searchParams.has("scope")).toBe(false)
-  expect(((await (await request.get("/v1/health")).json()) as { networks: { instagram: boolean } }).networks.instagram).toBe(true)
+  expect((await json(await request.get("/v1/health"), Health)).networks.instagram).toBe(true)
 
   const handle = unique("ig-ui")
   await page.goto("/channels")
@@ -132,7 +132,7 @@ test("an Instagram account connects through Facebook's dialog, and only one shar
   await expect(page.getByRole("status").filter({ hasText: "Connected" })).toHaveText(`Connected @${handle} on Instagram.`)
   await expect(page.getByTestId("channel").filter({ hasText: `@${handle}` })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("instagram-connected.png"), fullPage: true })
-  const channels = (await (await request.get("/v1/channels")).json()) as Array<{ network: string; handle: string }>
+  const channels = await json(await request.get("/v1/channels"), Schema.Array(Channel))
   expect(channels).toContainEqual(expect.objectContaining({ network: "instagram", handle: `@${handle}` }))
   expect(JSON.stringify(await page.context().storageState())).not.toContain("tok-")
 
@@ -155,7 +155,7 @@ test("an Instagram account connects through Facebook's dialog, and only one shar
   const several = unique("ig-several")
   await fakeFor(request, several, { igAccounts: 2 })
   expect((await consentAs(request, several)).get("error")).toContain("You shared 2 Instagram accounts")
-  const after = (await (await request.get("/v1/channels")).json()) as Array<{ handle: string }>
+  const after = await json(await request.get("/v1/channels"), Schema.Array(Channel))
   expect(after.map((c) => c.handle)).not.toContain(`@${several}`)
 })
 
@@ -262,7 +262,7 @@ test("a full quota and the daily limit wait, spam is refused once, a token close
 
   await fakeFor(request, handle, { publish: "unauthorized" })
   const check = await request.post(`/v1/channels/${channelId}/check`)
-  expect(((await check.json()) as { status: string }).status).toBe("needs_reconnect")
+  expect((await json(check, Channel)).status).toBe("needs_reconnect")
 })
 
 test("the rules refuse what Instagram would, and deleting removes posts or asks to reconnect for permission", async ({ request }) => {
@@ -310,7 +310,7 @@ test("the rules refuse what Instagram would, and deleting removes posts or asks 
   await fakeFor(request, handle, { canDelete: false })
   expect((await request.post(`/v1/publications/${kept}/delete`)).ok()).toBe(true)
   await expect.poll(async () => (await publication(request, kept)).deletion).toBe("failed")
-  const channels = (await (await request.get("/v1/channels")).json()) as Array<{ id: string; status: string }>
+  const channels = await json(await request.get("/v1/channels"), Schema.Array(Channel))
   expect(channels.find((c) => c.id === channelId)!.status).toBe("needs_reconnect")
   expect((await fakePosts(request, handle)).map((p) => p.text)).toContain("Keep me for now")
   await fakeFor(request, handle, { canDelete: true })

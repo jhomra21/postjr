@@ -8,8 +8,10 @@
  * - a network that refuses the token leaves the channel looking healthy
  * - a deleted post stays under the queue's "Published in the last hour"
  */
+import { Schema } from "effect"
+import { Channel } from "../../packages/domain/src/api.ts"
 import { expect, test } from "../support.ts"
-import { connectFake, createPost, fakeFor, fakePosts, passwordAccount, OWNER, publication, receiptsFor, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
+import { connectFake, createPost, fakeFor, fakePosts, json, passwordAccount, OWNER, publication, receiptsFor, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
 
 const untilDeletion = async (request: Parameters<typeof publication>[0], id: string, deletion: string) => {
   await expect.poll(async () => (await publication(request, id)).deletion, { timeout: 20_000 }).toBe(deletion)
@@ -91,7 +93,7 @@ test("a token the network refuses marks the channel for reconnecting, and delete
   expect((await request.post(`/v1/publications/${id}/delete`)).ok()).toBe(true)
   const refused = await untilDeletion(request, id, "failed")
   expect(refused.errorCode).toBe("unauthorized")
-  const channels = (await (await request.get("/v1/channels")).json()) as Array<{ id: string; status: string }>
+  const channels = await json(await request.get("/v1/channels"), Schema.Array(Channel))
   expect(channels.find((c) => c.id === channel.id)?.status).toBe("needs_reconnect")
 
   // The retry now explains what to do instead of sending the refused token again.

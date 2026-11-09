@@ -9,9 +9,11 @@
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { addAccounts, expect, test, FAKE } from "../support.ts"
+import { Schema } from "effect"
+import { Media, Post } from "../../packages/domain/src/api.ts"
 import { readImageCaption, hasLocation } from "../../packages/image/src/metadata.ts"
 import { readFileSync } from "node:fs"
-import { connectFake, createPost, schedule, unique } from "../support.ts"
+import { connectFake, CreatedKey, createPost, json, jsonLine, schedule, unique } from "../support.ts"
 
 const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 const JPEG = readFileSync(new URL("../fixtures/location.jpg", import.meta.url))
@@ -56,7 +58,7 @@ const upload = async (request: Parameters<typeof connectFake>[0], bytes: Buffer,
   const response = await request.post("/v1/media", { data: bytes, headers: { "content-type": mime } })
   expect(response.ok(), await response.text()).toBe(true)
 
-  return (await response.json()) as { id: string; url: string }
+  return json(response, Media)
 }
 
 const attachDescriptions = async (request: Parameters<typeof connectFake>[0]) => {
@@ -178,7 +180,7 @@ test("video composer sends a JPEG frame; API video without a frame returns 422",
   })
 
   expect(uploadedVideo.ok(), await uploadedVideo.text()).toBe(true)
-  const video = await uploadedVideo.json() as { id: string }
+  const video = await json(uploadedVideo, Media)
   const missing = await request.post("/v1/posts", { data: { body: "Video without frame", media: [{ assetId: video.id }] } })
   expect(missing.status()).toBe(422)
   await attachDescriptions(request)
@@ -186,13 +188,16 @@ test("video composer sends a JPEG frame; API video without a frame returns 422",
 
 test("MCP create_post accepts image media without alt text", async ({ request, baseURL }) => {
   const media = await upload(request, PNG, "image/png")
-  const { key } = await (await request.post("/v1/api-keys", { data: { name: "alt text MCP" } })).json() as { key: string }
+  const { key } = await json(await request.post("/v1/api-keys", { data: { name: "alt text MCP" } }), CreatedKey)
   const client = new Client({ name: "alt-text-e2e", version: "1" })
   await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${key}` } } }))
 
   try {
-    const created = await client.callTool({ name: "create_post", arguments: { body: "MCP description", media: [{ assetId: media.id }] } }) as { content: Array<{ text: string }> }
-    expect(JSON.parse(created.content[0]!.text).media).toEqual([{ assetId: media.id, alt: "A fake description of the image." }])
+    const created = Schema.decodeUnknownSync(Schema.Struct({ content: Schema.Array(Schema.Struct({ text: Schema.String })) }))(
+      await client.callTool({ name: "create_post", arguments: { body: "MCP description", media: [{ assetId: media.id }] } }),
+    )
+
+    expect(jsonLine(Post)(created.content[0]!.text).media).toEqual([{ assetId: media.id, alt: "A fake description of the image." }])
     await attachDescriptions(request)
   } finally {
     await client.close()

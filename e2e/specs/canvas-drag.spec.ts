@@ -16,7 +16,8 @@
  * - the pointer lifting after a thumbnail drag also counts as a click that toggles its alt text
  */
 import { readFileSync } from "node:fs"
-import { addAccounts, connectFake, expect, test, unique, type APIRequestContext, type Locator, type Page } from "../support.ts"
+import { Media, Post } from "../../packages/domain/src/api.ts"
+import { addAccounts, connectFake, expect, json, test, unique, type APIRequestContext, type Locator, type Page } from "../support.ts"
 
 const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url))
 const JPG = fixture("square.jpg")
@@ -25,7 +26,7 @@ const upload = async (request: APIRequestContext, data: Buffer, mime: string) =>
   const response = await request.post("/v1/media", { data, headers: { "content-type": mime } })
   expect(response.ok(), await response.text()).toBe(true)
 
-  return ((await response.json()) as { id: string }).id
+  return (await json(response, Media)).id
 }
 
 const box = async (locator: Locator) => (await locator.boundingBox())!
@@ -44,8 +45,7 @@ const dragTo = async (page: Page, from: { x: number; y: number }, to: { x: numbe
   await page.mouse.move(to.x, to.y, { steps: 5 })
 }
 
-const stored = async (request: APIRequestContext, id: string) =>
-  (await (await request.get(`/v1/posts/${id}`)).json()) as { media: Array<{ assetId: string }>; canvas: Array<{ assetId: string; x: number; y: number }> }
+const stored = (request: APIRequestContext, id: string) => request.get(`/v1/posts/${id}`).then((r) => json(r, Post))
 
 test("a canvas item dragged onto the media row joins the post and keeps its place on the canvas; Enter and Add to post do the same", async ({ page, request }) => {
   const handle = unique("drag")
@@ -53,7 +53,7 @@ test("a canvas item dragged onto the media row joins the post and keeps its plac
   const asset = await upload(request, JPG, "image/jpeg")
   const created = await request.post("/v1/posts", { data: { body: "From the canvas", canvas: [{ assetId: asset, x: 100, y: 100, w: 320, h: 320, z: 0 }] } })
   expect(created.ok(), await created.text()).toBe(true)
-  const { id } = (await created.json()) as { id: string }
+  const { id } = await json(created, Post)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/posts/${id}`)
   await addAccounts(page, handle)
@@ -125,7 +125,7 @@ test("the post's media limit holds for the canvas path", async ({ page, request 
   })
 
   expect(created.ok(), await created.text()).toBe(true)
-  const { id } = (await created.json()) as { id: string }
+  const { id } = await json(created, Post)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/posts/${id}`)
   await addAccounts(page, handle)

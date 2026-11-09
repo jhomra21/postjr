@@ -23,10 +23,13 @@
  * - posts TikTok refuses (text only, images, no settings, branded and private, over 2200 characters, under 360 px) are accepted
  */
 import { addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
+import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
+import { Channel, DeleteFromNetworksResult, DeletePostsResult, Health, Media, Post } from "../../packages/domain/src/api.ts"
+import type { TikTokSettings } from "../../packages/domain/src/networks.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
-import { chooseNetwork, connectFake, createPost, fakeFor, publication, schedule, tick, unique, untilState } from "../support.ts"
+import { chooseNetwork, connectFake, createPost, fakeFor, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
 
 const MESSAGE = "TikTok doesn't let apps delete posts. Delete it in TikTok, then mark it deleted here."
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
@@ -43,13 +46,13 @@ const freeBox = (size: number) => {
 const LONG_CLIP = Buffer.concat([CLIP, freeBox(300_000)])
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 
-const PRIVATE = { privacy: "SELF_ONLY" }
+const PRIVATE: TikTokSettings = { privacy: "SELF_ONLY" }
 
 const startUrl = async (request: APIRequestContext) => {
   const start = await request.post("/v1/channels/oauth/tiktok/connect")
   expect(start.ok(), await start.text()).toBe(true)
 
-  return new URL(((await start.json()) as { url: string }).url)
+  return new URL((await json(start, Schema.Struct({ url: Schema.String }))).url)
 }
 
 /** Goes through the consent page's quick path and answers where J-Post sent the browser back to. */
@@ -78,45 +81,42 @@ const uploadVideo = async (request: APIRequestContext, data: Buffer = CLIP, size
 
   expect(response.ok(), await response.text()).toBe(true)
 
-  return ((await response.json()) as { id: string }).id
+  return (await json(response, Media)).id
 }
 
 /** Creates a post for one TikTok channel and publishes it now; answers the publication id. */
-const publishNow = async (request: APIRequestContext, channelId: string, body: string, assetId: string, tiktok: Record<string, unknown> = PRIVATE) => {
+const publishNow = async (request: APIRequestContext, channelId: string, body: string, assetId: string, tiktok: TikTokSettings = PRIVATE) => {
   const response = await request.post("/v1/posts", {
     data: { body, media: [{ assetId, alt: "A test pattern" }], variants: [{ channelId, body: null, tiktok }], schedule: { channelIds: [channelId] } },
   })
 
   expect(response.ok(), await response.text()).toBe(true)
 
-  return ((await response.json()) as { publications: Array<{ id: string }> }).publications[0]!.id
+  return (await json(response, Post)).publications[0]!.id
 }
 
-interface Sent {
-  readonly path: string
-  readonly handle: string | null
-  readonly status: number
-  readonly range?: string
-  readonly grant?: string
-  readonly refreshToken?: string
-  readonly code?: string
-}
+/** What the fake TikTok adds to a receipt (e2e/fake/tiktok.ts). */
+const Sent = Schema.Struct({
+  ...Receipt.fields,
+  range: Schema.optional(Schema.String),
+  grant: Schema.optional(Schema.String),
+  refreshToken: Schema.optional(Schema.String),
+  code: Schema.optional(Schema.String),
+})
 
 /** The fake network's receipts for one handle. */
-const receipts = (handle: string) =>
-  readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Sent).filter((r) => r.handle === handle)
+const receipts = (handle: string) => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Sent)).filter((r) => r.handle === handle)
 
-interface TikTokPost {
-  readonly id: string
-  readonly handle: string
-  readonly text: string
-  readonly postInfo: Record<string, unknown>
-  readonly video: { bytes: number; sha256: string; chunks: number }
-  readonly postId: string | null
-}
+const TikTokPost = Schema.Struct({
+  id: Schema.String,
+  handle: Schema.String,
+  text: Schema.String,
+  postInfo: Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Boolean])),
+  video: Schema.Struct({ bytes: Schema.Finite, sha256: Schema.String, chunks: Schema.Finite }),
+  postId: Schema.NullOr(Schema.String),
+})
 
-const tiktokPosts = async (request: APIRequestContext, handle: string) =>
-  ((await (await request.get(`${FAKE()}/__posts`)).json()) as { posts: Array<TikTokPost> }).posts.filter((p) => p.handle === handle && "postInfo" in p)
+const tiktokPosts = (request: APIRequestContext, handle: string) => fakePostsOf(request, handle, TikTokPost)
 
 /** Fires the daily maintenance run (token refresh, health checks) as if the clock read `time`. */
 const maintain = async (request: APIRequestContext, time: number) =>
@@ -134,7 +134,7 @@ const untilRetried = async (request: APIRequestContext, id: string) => {
 }
 
 const channelOf = async (request: APIRequestContext, id: string) =>
-  ((await (await request.get("/v1/channels")).json()) as Array<{ id: string; status: string; displayName: string | null; lastError: string | null }>).find((c) => c.id === id)!
+  (await json(await request.get("/v1/channels"), Schema.Array(Channel))).find((c) => c.id === id)!
 
 test("a TikTok account connects through its consent page; a denied, replayed or permission-less consent does not", async ({ page, request }) => {
   const consent = await startUrl(request)
@@ -144,7 +144,7 @@ test("a TikTok account connects through its consent page; a denied, replayed or 
   expect(consent.searchParams.get("response_type")).toBe("code")
   expect(consent.searchParams.get("redirect_uri")).toMatch(/\/v1\/channels\/oauth\/tiktok\/callback$/)
   expect(consent.searchParams.has("code_challenge")).toBe(false)
-  expect(((await (await request.get("/v1/health")).json()) as { networks: { tiktok: boolean } }).networks.tiktok).toBe(true)
+  expect((await json(await request.get("/v1/health"), Health)).networks.tiktok).toBe(true)
 
   const handle = unique("tt-ui")
   await page.goto("/channels")
@@ -155,7 +155,7 @@ test("a TikTok account connects through its consent page; a denied, replayed or 
   await page.getByRole("button", { name: "Approve" }).click()
   await expect(page.getByText(`Fake ${handle}`)).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("tiktok-connected.png"), fullPage: true })
-  const channels = (await (await request.get("/v1/channels")).json()) as Array<{ network: string; handle: string; displayName: string | null; avatarUrl: string | null }>
+  const channels = await json(await request.get("/v1/channels"), Schema.Array(Channel))
   expect(channels).toContainEqual(expect.objectContaining({ network: "tiktok", handle: `@${handle}`, displayName: `Fake ${handle}`, avatarUrl: null }))
   const state = JSON.stringify(await page.context().storageState())
   expect(state).not.toContain("act.")
@@ -170,7 +170,7 @@ test("a TikTok account connects through its consent page; a denied, replayed or 
   const scopeless = unique("tt-scope")
   await fakeFor(request, scopeless, { scopes: "user.info.basic" })
   expect((await consentAs(request, scopeless)).get("error")).toContain("needs permission to post videos")
-  expect(((await (await request.get("/v1/channels")).json()) as Array<{ handle: string }>).map((c) => c.handle)).not.toContain(`@${scopeless}`)
+  expect((await json(await request.get("/v1/channels"), Schema.Array(Channel))).map((c) => c.handle)).not.toContain(`@${scopeless}`)
 
   // A consent answer can be used once.
   const again = await startUrl(request)
@@ -378,20 +378,20 @@ test("refresh tokens rotate and are saved, a used one asks to reconnect, and so 
   expect(new Set(used.map(([token]) => token)).size).toBe(used.length)
 
   // Someone else uses the current refresh token, as a refresh whose answer was lost would: TikTok refuses J-Post's copy.
-  const { refreshToken } = (await (await request.get(`${FAKE()}/__tiktok/refresh-token?handle=${handle}`)).json()) as { refreshToken: string }
+  const { refreshToken } = await json(await request.get(`${FAKE()}/__tiktok/refresh-token?handle=${handle}`), Schema.Struct({ refreshToken: Schema.String }))
 
   const stolen = await request.post(`${FAKE()}/tiktok/v2/oauth/token/`, {
     form: { client_key: "fake-tiktok-key", client_secret: "fake-tiktok-secret", grant_type: "refresh_token", refresh_token: refreshToken },
   })
 
-  expect(((await stolen.json()) as { access_token?: string }).access_token).toBeTruthy()
-  expect(((await (await request.post(`/v1/channels/${channelId}/check`)).json()) as { status: string }).status).toBe("needs_reconnect")
+  expect((await json(stolen, Schema.Struct({ access_token: Schema.optional(Schema.String) }))).access_token).toBeTruthy()
+  expect((await json(await request.post(`/v1/channels/${channelId}/check`), Channel)).status).toBe("needs_reconnect")
   expect(refreshes().at(-1)).toMatchObject({ refreshToken, status: 400 })
 
   const aging = unique("tt-aging")
   await fakeFor(request, aging, { refreshTtlS: 3 * 24 * 60 * 60 })
   const agingId = await connectTikTok(request, aging)
-  expect(((await (await request.post(`/v1/channels/${agingId}/check`)).json()) as { status: string }).status).toBe("needs_reconnect")
+  expect((await json(await request.post(`/v1/channels/${agingId}/check`), Channel)).status).toBe("needs_reconnect")
   expect((await channelOf(request, agingId)).lastError).toContain("every 180 days")
 })
 
@@ -403,7 +403,7 @@ test("a refresh that fails while TikTok processes a finished upload waits for re
   const id = await publishNow(request, channelId, "Refresh fails mid-processing", await uploadVideo(request))
   await expect.poll(() => receipts(handle).some((r) => r.path === "/tiktok/upload" && r.status === 201), { timeout: 30_000 }).toBe(true)
   // The upload is complete, so TikTok will post it. Using the refresh token elsewhere makes J-Post's next refresh fail.
-  const { refreshToken } = (await (await request.get(`${FAKE()}/__tiktok/refresh-token?handle=${handle}`)).json()) as { refreshToken: string }
+  const { refreshToken } = await json(await request.get(`${FAKE()}/__tiktok/refresh-token?handle=${handle}`), Schema.Struct({ refreshToken: Schema.String }))
   await request.post(`${FAKE()}/tiktok/v2/oauth/token/`, {
     form: { client_key: "fake-tiktok-key", client_secret: "fake-tiktok-secret", grant_type: "refresh_token", refresh_token: refreshToken },
   })
@@ -427,11 +427,11 @@ test("a TikTok copy is deleted in TikTok and marked deleted here; until then its
 
   for (const fromNetworks of [true, false]) {
     const many = await request.post("/v1/posts/delete", { data: { postIds: [postId], fromNetworks } })
-    expect(((await many.json()) as { results: unknown }).results).toEqual([{ postId, status: "refused", message: MESSAGE }])
+    expect((await json(many, DeletePostsResult)).results).toEqual([{ postId, status: "refused", message: MESSAGE }])
   }
 
   const skipped = await request.post("/v1/publications/delete", { data: { publicationIds: [id], postIds: [postId] } })
-  expect(((await skipped.json()) as { results: unknown }).results).toEqual([{ publicationId: id, status: "skipped", message: MESSAGE }])
+  expect((await json(skipped, DeleteFromNetworksResult)).results).toEqual([{ publicationId: id, status: "skipped", message: MESSAGE }])
   expect((await publication(request, id)).deletion).toBeNull()
 
   await page.goto("/history")
@@ -465,9 +465,9 @@ test("the rules refuse what TikTok would, and the settings are kept with the pos
   const clip = await uploadVideo(request)
 
   /** `tiktok` null leaves the settings out. */
-  const refused = async (body: string, media: Array<string>, tiktok: Record<string, unknown> | null = PRIVATE) => {
+  const refused = async (body: string, media: Array<string>, tiktok: TikTokSettings | null = PRIVATE) => {
     const response = await request.post("/v1/posts", {
-      data: { body, media: media.map((assetId) => ({ assetId, alt: "Alt" })), variants: [{ channelId, body: null, ...(tiktok ? { tiktok } : {}) }], schedule: { channelIds: [channelId] } },
+      data: { body, media: media.map((assetId) => ({ assetId, alt: "Alt" })), variants: [{ channelId, body: null, tiktok: tiktok ?? undefined }], schedule: { channelIds: [channelId] } },
     })
 
     expect(response.status()).toBe(422)
@@ -477,14 +477,14 @@ test("the rules refuse what TikTok would, and the settings are kept with the pos
 
   const square = await request.post("/v1/media", { data: readFileSync(new URL("../fixtures/square.jpg", import.meta.url)), headers: { "content-type": "image/jpeg" } })
   expect(await refused("Only words", [])).toContain("TikTok needs a video.")
-  expect(await refused("A photo", [((await square.json()) as { id: string }).id])).toContain("TikTok takes video only.")
+  expect(await refused("A photo", [(await json(square, Media)).id])).toContain("TikTok takes video only.")
   expect(await refused("No settings", [clip], null)).toContain("Choose who can see this TikTok post.")
   expect(await refused("Branded and private", [clip], { privacy: "SELF_ONLY", brandedContent: true })).toContain("Branded content visibility cannot be set to private.")
   expect(await refused("x".repeat(2201), [clip])).toContain("TikTok allows 2200 characters")
   expect(await refused("Small", [await uploadVideo(request, CLIP, { width: 320, height: 240 })])).toContain("at least 360 pixels on each side")
 
   const draft = await request.post("/v1/posts", { data: { body: "Kept", media: [{ assetId: clip, alt: "Alt" }], variants: [{ channelId, body: null, tiktok: { privacy: "FOLLOWER_OF_CREATOR", aiGenerated: true } }] } })
-  const saved = (await draft.json()) as { id: string; variants: unknown }
+  const saved = await json(draft, Post)
   expect(saved.variants).toEqual([{ channelId, body: null, tiktok: { privacy: "FOLLOWER_OF_CREATOR", aiGenerated: true } }])
-  expect(((await (await request.get(`/v1/posts/${saved.id}`)).json()) as { variants: unknown }).variants).toEqual(saved.variants)
+  expect((await json(await request.get(`/v1/posts/${saved.id}`), Post)).variants).toEqual(saved.variants)
 })

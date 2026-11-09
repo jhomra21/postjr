@@ -1,6 +1,8 @@
 import { expect, test } from "../support.ts"
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
-import { connectFake, fakeFor, fakePosts, SIGNED_OUT, unique, untilState } from "../support.ts"
+import { Schema } from "effect"
+import { ApiKey, Invalid, Post } from "../../packages/domain/src/api.ts"
+import { connectFake, CreatedKey, fakeFor, fakePosts, json, jsonLine, SIGNED_OUT, unique, untilState } from "../support.ts"
 
 test("an API key works from a client with no session, until it is revoked", async ({ page, request, playwright, baseURL }) => {
   const handle = unique("key")
@@ -13,16 +15,12 @@ test("an API key works from a client with no session, until it is revoked", asyn
   await page.screenshot({ path: test.info().outputPath("api-key.png"), fullPage: true })
 
   const script = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { authorization: `Bearer ${key}` } })
-  const post = (await (await script.post("/v1/posts", { data: { body: "Posted with an API key" } })).json()) as { id: string }
-
-  const scheduled = (await (await script.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channel.id] } })).json()) as {
-    publications: Array<{ id: string }>
-  }
-
+  const post = await json(await script.post("/v1/posts", { data: { body: "Posted with an API key" } }), Post)
+  const scheduled = await json(await script.post(`/v1/posts/${post.id}/schedule`, { data: { channelIds: [channel.id] } }), Post)
   await untilState(script, scheduled.publications[0]!.id, ["published"])
   expect(await fakePosts(request, handle)).toHaveLength(1)
 
-  const keys = (await (await request.get("/v1/api-keys")).json()) as Array<{ id: string; name: string }>
+  const keys = await json(await request.get("/v1/api-keys"), Schema.Array(ApiKey))
   expect((await request.delete(`/v1/api-keys/${keys.find((k) => k.name === "e2e script")!.id}`)).ok()).toBe(true)
   expect((await script.get("/v1/me")).status()).toBe(401)
   await script.dispose()
@@ -39,12 +37,13 @@ for (const mode of ["legacy", "auto"] as const) {
     const handles = [unique("mcpa"), unique("mcpb"), unique("mcpc")]
     const channels = await Promise.all(handles.map((h) => connectFake(request, h)))
     await Promise.all(handles.map((h, i) => fakeFor(request, h, { delayMs: 300 + i * 700 })))
-    const created = (await (await request.post("/v1/api-keys", { data: { name: `mcp ${mode}` } })).json()) as { key: string }
-    const client = new Client({ name: "e2e", version: "1" }, { versionNegotiation: { mode } } as never)
+    const created = await json(await request.post("/v1/api-keys", { data: { name: `mcp ${mode}` } }), CreatedKey)
+    const client = new Client({ name: "e2e", version: "1" }, { versionNegotiation: { mode } })
     await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${created.key}` } } }))
+    const ToolResult = Schema.Struct({ isError: Schema.optional(Schema.Boolean), content: Schema.Array(Schema.Struct({ text: Schema.String })) })
 
-    const call = async (name: string, args: Record<string, unknown>) => {
-      const result = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: Array<{ text: string }> }
+    const call = async (name: string, args: Record<string, string | ReadonlyArray<string> | ReadonlyArray<{ body: string }>>) => {
+      const result = Schema.decodeUnknownSync(ToolResult)(await client.callTool({ name, arguments: args }))
 
       return { isError: Boolean(result.isError), value: result.isError ? result.content[0]!.text : JSON.parse(result.content[0]!.text) }
     }
@@ -64,7 +63,7 @@ for (const mode of ["legacy", "auto"] as const) {
     await expect
       .poll(
         async () => {
-          for (const p of scheduled.publications as Array<{ id: string; handle: string }>) {
+          for (const p of scheduled.publications) {
             if (finishedOrder.includes(p.handle)) continue
 
             if ((await call("get_publication", { id: p.id })).value.state === "published") finishedOrder.push(p.handle)
@@ -82,7 +81,7 @@ for (const mode of ["legacy", "auto"] as const) {
     expect((await call("schedule_post", { postId: post.id })).isError).toBe(true)
     expect((await call("schedule_post", { postId: post.id, channelIds: [channels[0]!.id], at: "not a time" })).value).toContain("Cannot read the time")
     // A choice the contract's union cannot refuse cleanly is refused by the tool, as Invalid.
-    expect(JSON.parse((await call("resolve_publication", { id: scheduled.publications[0].id })).value)).toEqual({ _tag: "Invalid", message: "Send exactly one of url, retry or cancel." })
+    expect(jsonLine(Invalid)((await call("resolve_publication", { id: scheduled.publications[0].id })).value).message).toBe("Send exactly one of url, retry or cancel.")
 
     // Batch: two drafts in one call, then a post still on the networks is refused,
     // removed from the networks, and deleted with the drafts.
@@ -101,7 +100,7 @@ for (const mode of ["legacy", "auto"] as const) {
 }
 
 test("the MCP endpoint refuses cookies, other sites and anonymous callers", async ({ request, playwright, baseURL }) => {
-  const created = (await (await request.post("/v1/api-keys", { data: { name: "mcp guard" } })).json()) as { key: string }
+  const created = await json(await request.post("/v1/api-keys", { data: { name: "mcp guard" } }), CreatedKey)
   const initialize = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } } }
   const headers = { accept: "application/json, text/event-stream", "content-type": "application/json" }
   // The owner's session cookie is not enough.

@@ -10,7 +10,8 @@
  * - the rail covers the stage's working area, or folding it does not survive a reload
  * - on a phone the list hides the composer, or a draft cannot be opened from it
  */
-import { connectFake, createPost, expect, later, ownerState, schedule, test, unique, type Page } from "../support.ts"
+import { Post } from "../../packages/domain/src/api.ts"
+import { connectFake, createPost, expect, json, later, ownerState, schedule, test, unique, type Page } from "../support.ts"
 
 const rail = (page: Page) => page.getByTestId("drafts-rail")
 const row = (page: Page, id: string) => rail(page).locator(`[data-testid=draft-row][data-post="${id}"]`)
@@ -19,7 +20,7 @@ test("the rail lists drafts with their accounts, marks the open one, and switchi
   const handle = unique("rail")
   const channel = await connectFake(request, handle)
   const marker = unique("Rail draft")
-  const addressed = (await (await request.post("/v1/posts", { data: { body: `${marker} addressed`, channelIds: [channel.id] } })).json()) as { id: string }
+  const addressed = await json(await request.post("/v1/posts", { data: { body: `${marker} addressed`, channelIds: [channel.id] } }), Post)
   const plain = await createPost(request, `${marker} plain`)
   const scheduled = await createPost(request, `${marker} scheduled`)
   await schedule(request, scheduled.id, [channel.id], later())
@@ -46,7 +47,7 @@ test("the rail lists drafts with their accounts, marks the open one, and switchi
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue(`${marker} addressed`)
   await expect(page.getByTestId("to-row").getByRole("button", { name: `Remove ${handle}` })).toBeVisible()
   await expect(row(page, addressed.id)).toHaveAttribute("aria-current", "page")
-  expect(((await (await request.get(`/v1/posts/${plain.id}`)).json()) as { body: string }).body).toBe(`${marker} plain, revised`)
+  expect((await json(await request.get(`/v1/posts/${plain.id}`), Post)).body).toBe(`${marker} plain, revised`)
 
   // New post is a fresh composer; the rail offers the draft just left.
   await page.getByRole("link", { name: "New post" }).click()

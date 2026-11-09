@@ -1,13 +1,18 @@
-import { type APIRequestContext, type Browser, expect, type Locator, type Page, test as playwrightTest } from "@playwright/test"
+import { type APIRequestContext, type APIResponse, type Browser, expect, type Locator, type Page, type PlaywrightWorkerArgs, test as playwrightTest } from "@playwright/test"
+import { Schema } from "effect"
 import { spawn, type ChildProcess } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { mkdir, rm } from "node:fs/promises"
 import { stopProcessTree } from "./process-tree.ts"
+import { ApiKey, Channel, Post, PublicationDetail } from "../packages/domain/src/api.ts"
 import { derivePasswordKey } from "../packages/domain/src/password.ts"
 
 export { expect } from "@playwright/test"
 
 export type { APIRequestContext, APIResponse, Browser, Locator, Page } from "@playwright/test"
+
+/** The `playwright` fixture: the library itself, for opening request contexts outside the owner's session. */
+export type Playwright = PlaywrightWorkerArgs["playwright"]
 
 const parallelIndex = () => playwrightTest.info().parallelIndex
 
@@ -96,15 +101,39 @@ export const passwordAccount = async (account: typeof OWNER, origin: string) => 
 
 export const MINUTE = 60_000
 
+/** Reads a JSON body (an API or a page response) through its schema: a body off the contract fails here, naming the field, not at a later assertion. */
+export const json = async <S extends Schema.ConstraintDecoder<unknown>>(response: Pick<APIResponse, "json">, schema: S): Promise<S["Type"]> =>
+  Schema.decodeUnknownSync(schema)(await response.json())
+
+/** One JSON line, read through its schema. */
+export const jsonLine = <S extends Schema.ConstraintDecoder<unknown>>(schema: S): ((line: string) => S["Type"]) => Schema.decodeUnknownSync(Schema.fromJsonString(schema))
+
+/** What a connect endpoint answers: the consent page to send the browser to. */
+export const ConsentUrl = Schema.Struct({ url: Schema.String })
+
+/** What POST /v1/api-keys answers: the key, with its secret this once. */
+export const CreatedKey = Schema.Struct({ ...ApiKey.fields, key: Schema.String })
+
+/** What the fake network records of a published post (e2e/fake-provider.ts). */
+export const FakePost = Schema.Struct({
+  handle: Schema.String,
+  text: Schema.String,
+  images: Schema.Array(Schema.Struct({ width: Schema.Finite, height: Schema.Finite, mime: Schema.String, alt: Schema.String, bytes: Schema.Finite })),
+})
+
 type PublishMode = "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
 
 export const fake = async (request: APIRequestContext, publish: PublishMode, options: { readback?: "ok" | "down"; retryInMs?: number } = {}) =>
   expect((await request.post(`${FAKE()}/__mode`, { data: { publish, ...options } })).ok()).toBe(true)
 
-export const fakePosts = async (request: APIRequestContext, handle: string) =>
-  ((await (await request.get(`${FAKE()}/__posts`)).json()) as { posts: Array<{ handle: string; text: string; images: Array<{ width: number; height: number; mime: string; alt: string }> }> }).posts.filter(
-    (p) => p.handle === handle,
-  )
+/** The fake network's posts for one handle that fit `schema`: each fake (Threads, TikTok, X...) records its own shape. */
+export const fakePostsOf = async <S extends Schema.ConstraintDecoder<{ readonly handle: string }>>(request: APIRequestContext, handle: string, schema: S): Promise<Array<S["Type"]>> => {
+  const { posts } = await json(await request.get(`${FAKE()}/__posts`), Schema.Struct({ posts: Schema.Array(Schema.Unknown) }))
+
+  return posts.filter(Schema.is(schema)).filter((p) => p.handle === handle)
+}
+
+export const fakePosts = (request: APIRequestContext, handle: string) => fakePostsOf(request, handle, FakePost)
 
 export interface FakeBehavior {
   readonly publish?: PublishMode
@@ -141,22 +170,21 @@ export interface FakeBehavior {
 export const fakeFor = async (request: APIRequestContext, handle: string, behavior: FakeBehavior) =>
   expect((await request.post(`${FAKE()}/__mode`, { data: { handle, ...behavior } })).ok()).toBe(true)
 
-export interface Receipt {
-  readonly receivedAt: number
-  readonly path: string
-  readonly status: number
-  readonly handle: string
-  readonly idempotencyKey: string | null
-}
+/** One line of the receipts file: a call the fake network took. Each fake adds its own fields; mail and describe calls name no handle. */
+export const Receipt = Schema.Struct({
+  receivedAt: Schema.Finite,
+  path: Schema.String,
+  status: Schema.Finite,
+  handle: Schema.optional(Schema.NullOr(Schema.String)),
+  idempotencyKey: Schema.optional(Schema.NullOr(Schema.String)),
+})
+
+export type Receipt = typeof Receipt.Type
 
 export const receiptsFor = (handles: ReadonlyArray<string>): Array<Receipt> => {
   const wanted = new Set(handles)
 
-  return readFileSync(receiptsFile(), "utf8")
-    .split("\n")
-    .filter(Boolean)
-    .map((l) => JSON.parse(l) as Receipt)
-    .filter((r) => wanted.has(r.handle))
+  return readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Receipt)).filter((r) => wanted.has(r.handle ?? ""))
 }
 
 /** Fires a catch-up run (sweep and claim, no maintenance) as if the clock read `time`. */
@@ -168,38 +196,26 @@ export const connectFake = async (request: APIRequestContext, handle: string) =>
   const response = await request.post("/v1/channels/fake", { data: { handle } })
   expect(response.ok(), await response.text()).toBe(true)
 
-  return (await response.json()) as { id: string }
+  return json(response, Channel)
 }
 
 export const createPost = async (request: APIRequestContext, body: string, media: Array<{ assetId: string; alt: string }> = []) => {
   const response = await request.post("/v1/posts", { data: { body, media } })
   expect(response.ok(), await response.text()).toBe(true)
 
-  return (await response.json()) as { id: string }
+  return json(response, Post)
 }
 
 export const schedule = async (request: APIRequestContext, postId: string, channelIds: Array<string>, dueAt?: number) => {
   const response = await request.post(`/v1/posts/${postId}/schedule`, { data: { channelIds, dueAt } })
   expect(response.ok(), await response.text()).toBe(true)
 
-  return (await response.json()) as { publications: Array<{ id: string; channelId: string; state: string; dueAt: number }> }
+  return json(response, Post)
 }
 
-export interface PublicationView {
-  id: string
-  postId: string
-  state: string
-  attemptCount: number
-  dueAt: number
-  externalUrl: string | null
-  deletion: "pending" | "deleted" | "failed" | null
-  errorCode: string | null
-  errorMessage: string | null
-  attempts: Array<{ outcome: string | null }>
-}
+export type PublicationView = typeof PublicationDetail.Type
 
-export const publication = async (request: APIRequestContext, id: string) =>
-  (await (await request.get(`/v1/publications/${id}`)).json()) as PublicationView
+export const publication = (request: APIRequestContext, id: string) => request.get(`/v1/publications/${id}`).then((r) => json(r, PublicationDetail))
 
 export const untilState = async (request: APIRequestContext, id: string, states: Array<string>, timeout = 20_000) => {
   await expect.poll(async () => (await publication(request, id)).state, { timeout }).toMatch(new RegExp(`^(${states.join("|")})$`))
@@ -210,12 +226,13 @@ export const untilState = async (request: APIRequestContext, id: string, states:
 /** Far enough ahead that the workspace alarm, which runs on the real clock, never claims it during a test. */
 export const later = (minutes = 120) => Date.now() + minutes * MINUTE
 
+/** Attaches the handle's receipts whole, every field the fake wrote, and returns them typed. */
 export const attachReceipts = async (handle: string) => {
   const lines = readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean)
-  const mine = lines.map((l) => JSON.parse(l)).filter((r) => r.handle === handle)
-  await test.info().attach(`receipts-${handle}.json`, { body: JSON.stringify(mine, null, 2), contentType: "application/json" })
+  const mine = lines.filter((l) => jsonLine(Receipt)(l).handle === handle)
+  await test.info().attach(`receipts-${handle}.json`, { body: JSON.stringify(mine.map((l) => JSON.parse(l)), null, 2), contentType: "application/json" })
 
-  return mine as Array<{ status: number; idempotencyKey: string }>
+  return mine.map(jsonLine(Receipt))
 }
 
 /**

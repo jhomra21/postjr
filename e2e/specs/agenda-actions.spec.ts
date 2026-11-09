@@ -16,7 +16,8 @@
  * - a page key fires while a field, dialog, menu or the command palette has the keyboard, or with Ctrl/Cmd/Alt held
  */
 import { fileURLToPath } from "node:url"
-import { connectFake, createPost, expect, fake, fakeFor, fakePosts, later, ownerState, publication, schedule, test, unique, untilState } from "../support.ts"
+import { Post } from "../../packages/domain/src/api.ts"
+import { connectFake, createPost, expect, fake, fakeFor, fakePosts, json, later, ownerState, publication, schedule, test, unique, untilState } from "../support.ts"
 import type { APIRequestContext, Locator, Page } from "../support.ts"
 
 const HOUR = 3_600_000
@@ -68,8 +69,7 @@ const failedPost = async (request: APIRequestContext, text: string, handle: stri
   return { postId: post.id, copyId: copy!.id }
 }
 
-const copiesOf = async (request: APIRequestContext, postId: string) =>
-  ((await (await request.get(`/v1/posts/${postId}`)).json()) as { publications: Array<{ id: string; channelId: string; state: string; dueAt: number }> }).publications
+const copiesOf = async (request: APIRequestContext, postId: string) => (await json(await request.get(`/v1/posts/${postId}`), Post)).publications
 
 /** A retry names the failed accounts and no time: the API plans the new copy for now. */
 const expectRetry = (body: { channelIds: Array<string>; dueAt?: number | null; at?: string }, channelIds: Array<string>) => {

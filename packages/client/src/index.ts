@@ -17,6 +17,9 @@ export { type Problem, toProblem } from "./errors.ts"
 /** Per-call credentials, as a whole Authorization value. Overrides the client's API key: the MCP adapter forwards each request's own bearer token. */
 export const CallerAuthorization = Context.Reference<string | undefined>("@j-post/client/CallerAuthorization", { defaultValue: () => undefined })
 
+/** What a call needs of fetch: the function alone, without Bun's `preconnect`. */
+export type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+
 export interface ClientOptions {
   /** The instance's origin, such as https://j-post.example.workers.dev. In the browser, the page's own origin. */
   readonly baseUrl: string
@@ -27,7 +30,7 @@ export interface ClientOptions {
    */
   readonly apiKey?: string | undefined
   /** Replaces fetch for every call, as the MCP adapter does to reach the API handler in process. */
-  readonly fetch?: ((input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) | undefined
+  readonly fetch?: Fetch | undefined
 }
 
 type Groups = typeof Api extends HttpApi.HttpApi<string, infer G> ? G : never

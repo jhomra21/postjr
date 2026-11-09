@@ -8,10 +8,11 @@
  * - the account goes while those deletions are still queued, so the posts stay on the networks
  * - the password check on deletion can be guessed faster than sign-in allows
  */
-import { expect, test, type APIRequestContext, type Browser, stateDir } from "../support.ts"
+import { expect, test, type APIRequestContext, type Browser, type Playwright, stateDir } from "../support.ts"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
-import { connectFake, createPost, fakeFor, fakePosts, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
+import { Me, Media } from "../../packages/domain/src/api.ts"
+import { connectFake, CreatedKey, createPost, fakeFor, fakePosts, json, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
 
 const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
@@ -28,21 +29,21 @@ interface Account {
 }
 
 /** A fresh password account with its own client address (Better Auth rate-limits sign-ups per IP). */
-const signUp = async (playwright: { request: { newContext: (o: object) => Promise<APIRequestContext> } }, baseURL: string, ip: string): Promise<Account> => {
+const signUp = async (playwright: Pick<Playwright, "request">, baseURL: string, ip: string): Promise<Account> => {
   const email = `${unique("gone")}@example.com`
   const password = "a password for a short-lived account"
   const api = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL, "cf-connecting-ip": ip } })
   expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email, password }, baseURL) })).status()).toBe(200)
-  const me = (await (await api.get("/v1/me")).json()) as { userId: string; workspaceId: string }
+  const me = await json(await api.get("/v1/me"), Me)
 
-  return { email, password, api, ...me }
+  return { email, password, api, userId: me.userId, workspaceId: me.workspaceId }
 }
 
 /** Gives the account a channel, an image, a video, a published post and an API key. */
 const fill = async (account: Account) => {
   const handle = unique("gone")
   const channel = await connectFake(account.api, handle)
-  const image = (await (await account.api.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } })).json()) as { id: string }
+  const image = await json(await account.api.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } }), Media)
 
   const video = await account.api.post("/v1/media", {
     data: CLIP,
@@ -53,7 +54,7 @@ const fill = async (account: Account) => {
   const post = await createPost(account.api, "Published, then the account goes", [{ assetId: image.id, alt: "A colour gradient" }])
   const { publications } = await schedule(account.api, post.id, [channel.id])
   await untilState(account.api, publications[0]!.id, ["published"])
-  const key = (await (await account.api.post("/v1/api-keys", { data: { name: "deleted with the account" } })).json()) as { key: string }
+  const key = await json(await account.api.post("/v1/api-keys", { data: { name: "deleted with the account" } }), CreatedKey)
 
   return { handle, key: key.key }
 }

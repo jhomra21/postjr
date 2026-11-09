@@ -16,7 +16,8 @@
  * (A phone shows them as folded cards; canvas-phone.spec.ts covers that.)
  */
 import { readFileSync } from "node:fs"
-import { addAccounts, connectFake, expect, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { Media, Post } from "../../packages/domain/src/api.ts"
+import { addAccounts, connectFake, ConsentUrl, expect, json, test, unique, type APIRequestContext, type Page } from "../support.ts"
 
 const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
 
@@ -24,7 +25,7 @@ const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
 const connectVia = async (request: APIRequestContext, network: "x" | "tiktok" | "threads" | "instagram", handle: string) => {
   const start = await request.post(`/v1/channels/oauth/${network}/connect`)
   expect(start.ok(), await start.text()).toBe(true)
-  const consent = new URL(((await start.json()) as { url: string }).url)
+  const consent = new URL((await json(start, ConsentUrl)).url)
   consent.searchParams.set("__handle", handle)
   const approved = await request.get(consent.toString(), { maxRedirects: 0 })
   expect(approved.status()).toBe(302)
@@ -110,7 +111,7 @@ test("editing a preview makes that account's own copy; the composer keeps updati
   // Autosaved: the edited copy as a variant, nothing for the account on the shared text.
   await expect(page.getByTestId("save-state")).toHaveText("Saved")
   await expect(page).toHaveURL(/\/posts\/[0-9A-Z]{26}$/)
-  const post = (await (await request.get(`/v1/posts/${new URL(page.url()).pathname.split("/").pop()}`)).json()) as { body: string; variants: Array<{ channelId: string; body: string | null }> }
+  const post = await json(await request.get(`/v1/posts/${new URL(page.url()).pathname.split("/").pop()}`), Post)
   expect(post.body).toBe("Shared text, revised")
   expect(post.variants).toEqual([{ channelId: second.id, body: "Only for the second account" }])
 
@@ -132,10 +133,10 @@ test("each network frames the post its own way, from the same rules", async ({ p
   for (const network of ["x", "tiktok", "threads", "instagram"] as const) ids[network] = await connectVia(request, network, handles[network])
   const upload = await request.post("/v1/media", { data: JPG, headers: { "content-type": "image/jpeg" } })
   expect(upload.ok(), await upload.text()).toBe(true)
-  const { id: asset } = (await upload.json()) as { id: string }
+  const { id: asset } = await json(upload, Media)
   const created = await request.post("/v1/posts", { data: { body: "Harbour walk, first light.\nhttps://example.com/walk", media: [{ assetId: asset, alt: "The harbour at dawn" }] } })
   expect(created.ok(), await created.text()).toBe(true)
-  const { id } = (await created.json()) as { id: string }
+  const { id } = await json(created, Post)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/posts/${id}`)
   await addAccounts(page, handles.x, handles.tiktok, handles.threads, handles.instagram)

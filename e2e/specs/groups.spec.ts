@@ -12,26 +12,19 @@
  * - two edits that read the same revision both replace the members: the loser's members must never land, even though it answers 409
  * - a create leaves a group with only some of its members
  */
+import { Schema } from "effect"
+import { Conflict, Group, Invalid } from "../../packages/domain/src/api.ts"
 import { expect, test, type APIRequestContext } from "../support.ts"
-import { connectFake, OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
+import { connectFake, json, OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
 
-interface GroupView {
-  readonly id: string
-  readonly name: string
-  readonly publishTarget: boolean
-  readonly position: number
-  readonly channelIds: ReadonlyArray<string>
-  readonly revision: number
-}
-
-const groups = async (request: APIRequestContext) => (await (await request.get("/v1/groups")).json()) as Array<GroupView>
+const groups = (request: APIRequestContext) => request.get("/v1/groups").then((r) => json(r, Schema.Array(Group)))
 
 test("a group is created, renamed, re-membered and deleted within its own workspace", async ({ request, playwright, baseURL }) => {
   const [a, b] = await Promise.all([connectFake(request, unique("group-a")), connectFake(request, unique("group-b"))])
   const name = unique("Personal")
   const created = await request.post("/v1/groups", { data: { name, publishTarget: true, channelIds: [a.id, b.id] } })
   expect(created.ok(), await created.text()).toBe(true)
-  const group = (await created.json()) as GroupView
+  const group = await json(created, Group)
   expect(group).toMatchObject({ name, publishTarget: true, channelIds: [a.id, b.id], revision: 1 })
   expect((await groups(request)).find((g) => g.id === group.id)).toEqual(group)
   await test.info().attach("group-created.json", { body: JSON.stringify(group, null, 2), contentType: "application/json" })
@@ -42,7 +35,7 @@ test("a group is created, renamed, re-membered and deleted within its own worksp
   expect(await renamed.json()).toMatchObject({ name: `${name} renamed`, channelIds: [a.id, b.id], revision: 2 })
   const stale = await request.patch(`/v1/groups/${group.id}`, { data: { name: "Too late", expectedRevision: 1 } })
   expect(stale.status()).toBe(409)
-  expect(((await stale.json()) as { message: string }).message).toContain("edited since")
+  expect((await json(stale, Conflict)).message).toContain("edited since")
 
   // Members are replaced in the order given; the flag and the order survive an edit that does not name them.
   const reordered = await request.patch(`/v1/groups/${group.id}`, { data: { channelIds: [b.id, a.id] } })
@@ -58,8 +51,8 @@ test("a group is created, renamed, re-membered and deleted within its own worksp
     const foreign = await connectFake(other, unique("group-foreign"))
     const refused = await request.patch(`/v1/groups/${group.id}`, { data: { channelIds: [a.id, foreign.id] } })
     expect(refused.status()).toBe(422)
-    expect(await refused.json()).toMatchObject({ _tag: "Invalid", problems: { [foreign.id]: [expect.stringContaining("this workspace")] } })
-    expect(((await (await request.get("/v1/groups")).json()) as Array<GroupView>).find((g) => g.id === group.id)?.channelIds).toEqual([b.id, a.id])
+    expect((await json(refused, Invalid)).problems).toEqual({ [foreign.id]: [expect.stringContaining("this workspace")] })
+    expect((await groups(request)).find((g) => g.id === group.id)?.channelIds).toEqual([b.id, a.id])
     const refusedCreate = await other.post("/v1/groups", { data: { name: "Theirs", channelIds: [a.id] } })
     expect(refusedCreate.status()).toBe(422)
     expect(await groups(other)).toEqual([])
@@ -84,7 +77,7 @@ test("two edits that read the same revision: one wins, and only its members are 
   const ids = (await Promise.all(Array.from({ length: 40 }, (_, i) => connectFake(request, unique(`race-${i}`))))).map((c) => c.id)
   const created = await request.post("/v1/groups", { data: { name: unique("Race"), channelIds: ids } })
   expect(created.ok(), await created.text()).toBe(true)
-  const group = (await created.json()) as GroupView
+  const group = await json(created, Group)
   const rounds: Array<unknown> = []
   let revision = group.revision
 
@@ -96,7 +89,7 @@ test("two edits that read the same revision: one wins, and only its members are 
 
     const statuses = [first.status(), second.status()].sort((a, b) => a - b)
     expect(statuses, `round ${round}`).toEqual([200, 409])
-    const won = (await (first.status() === 200 ? first : second).json()) as GroupView
+    const won = await json(first.status() === 200 ? first : second, Group)
     const stored = (await groups(request)).find((g) => g.id === group.id)
     expect(stored?.channelIds, `round ${round}`).toEqual(won.channelIds)
     expect(stored?.revision, `round ${round}`).toBe(revision + 1)
@@ -112,7 +105,7 @@ test("groups keep their order, and a new one lands after the last", async ({ req
   const marker = unique("order")
 
   const make = async (name: string, position?: number) =>
-    (await (await request.post("/v1/groups", { data: { name: `${marker} ${name}`, position } })).json()) as GroupView
+    json(await request.post("/v1/groups", { data: { name: `${marker} ${name}`, position } }), Group)
 
   const first = await make("first")
   const second = await make("second")

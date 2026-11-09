@@ -12,7 +12,9 @@
  * - Dismiss hides the card only until the next load
  * - on a phone the card or the Sheet runs past the screen edge
  */
-import { chooseNetwork, connectFake, createPost, expect, freshUser, later, schedule, settled, test, type Page } from "../support.ts"
+import { Schema } from "effect"
+import { Channel } from "../../packages/domain/src/api.ts"
+import { chooseNetwork, connectFake, createPost, expect, freshUser, json, later, schedule, settled, test, type Page } from "../support.ts"
 
 /** Each step as "done", "now" (the live one) or "later". */
 const state = (page: Page) => page.getByTestId("first-run-step").evaluateAll((items) => items.map((el) => el.getAttribute("data-state")))
@@ -60,7 +62,7 @@ test("the steps tick as an account, a post and a scheduled copy arrive, and the 
   await page.screenshot({ path: test.info().outputPath("first-run-two-done.png") })
 
   // Step 3: a scheduled copy ends the card, and the agenda shows the copy.
-  const [channel] = (await (await request.get("/v1/channels")).json()) as Array<{ id: string }>
+  const [channel] = await json(await request.get("/v1/channels"), Schema.Array(Channel))
   await schedule(request, post.id, [channel!.id], later())
   await page.reload()
   await expect(page.getByTestId("agenda-row")).toHaveCount(1)

@@ -11,20 +11,22 @@
  * - deleting posts with more network copies than one queue batch takes fails halfway and strands them
  * - the web app has no way to select and act on several posts at once, to delete or to publish them
  */
+import { BulkCreateResult, DeleteFromNetworksResult, DeletePostsResult } from "../../packages/domain/src/api.ts"
 import { expect, test, type APIRequestContext } from "../support.ts"
-import { clientId, connectFake, createPost, fakeFor, fakePosts, later, MINUTE, publication, schedule, tick, unique, untilState } from "../support.ts"
+import { clientId, connectFake, createPost, fakeFor, fakePosts, json, later, MINUTE, publication, schedule, tick, unique, untilState } from "../support.ts"
 
-interface BulkResult {
-  readonly index: number
-  readonly post?: { readonly id: string; readonly publications: ReadonlyArray<{ readonly id: string; readonly state: string }> }
-  readonly error?: { readonly code: string; readonly message: string; readonly problems?: Record<string, ReadonlyArray<string>> }
+/** One item of POST /v1/posts/bulk as these tests write it, with the schedule's channels as a plain list. */
+interface BulkInput {
+  readonly id: string
+  readonly body: string
+  readonly schedule?: { readonly channelIds: ReadonlyArray<string>; readonly dueAt?: number }
 }
 
-const bulk = async (request: APIRequestContext, posts: ReadonlyArray<Record<string, unknown>>) => {
+const bulk = async (request: APIRequestContext, posts: ReadonlyArray<BulkInput>) => {
   const response = await request.post("/v1/posts/bulk", { data: { posts } })
   expect(response.ok(), await response.text()).toBe(true)
 
-  return ((await response.json()) as { results: ReadonlyArray<BulkResult> }).results
+  return (await json(response, BulkCreateResult)).results
 }
 
 /** Publishes one post to every given channel and waits until each copy is live. */
@@ -69,7 +71,7 @@ test("deleting from the networks removes every copy of a post and keeps the post
   const draft = await createPost(request, "Never published")
   const response = await request.post("/v1/publications/delete", { data: { postIds: [live.postId, draft.id] } })
   expect(response.ok(), await response.text()).toBe(true)
-  const { results } = (await response.json()) as { results: ReadonlyArray<{ publicationId: string; status: string }> }
+  const { results } = await json(response, DeleteFromNetworksResult)
   expect(results.map((r) => r.publicationId).sort()).toEqual([...live.publicationIds].sort())
   expect(results.every((r) => r.status === "pending")).toBe(true)
 
@@ -79,7 +81,7 @@ test("deleting from the networks removes every copy of a post and keeps the post
   expect((await request.get(`/v1/posts/${live.postId}`)).ok()).toBe(true)
 
   const skipped = await request.post("/v1/publications/delete", { data: { publicationIds: [live.publicationIds[0], "01NOTAREALPUBLICATIONID000"] } })
-  const second = ((await skipped.json()) as { results: ReadonlyArray<{ publicationId: string; status: string; message?: string }> }).results
+  const second = (await json(skipped, DeleteFromNetworksResult)).results
   expect(second.map((r) => r.status)).toEqual(["skipped", "skipped"])
 })
 
@@ -94,11 +96,11 @@ test("deleting posts everywhere waits for the networks, refuses what is still pu
   await untilState(request, inFlight, ["processing"])
 
   const strict = await request.post("/v1/posts/delete", { data: { postIds: [live.postId] } })
-  expect(((await strict.json()) as { results: ReadonlyArray<{ status: string }> }).results[0]!.status).toBe("refused")
+  expect((await json(strict, DeletePostsResult)).results[0]!.status).toBe("refused")
 
   const response = await request.post("/v1/posts/delete", { data: { postIds: [live.postId, draft.id, publishing.id], fromNetworks: true } })
   expect(response.ok(), await response.text()).toBe(true)
-  const { results } = (await response.json()) as { results: ReadonlyArray<{ postId: string; status: string; message?: string }> }
+  const { results } = await json(response, DeletePostsResult)
   expect(results).toEqual([
     { postId: live.postId, status: "deleting" },
     { postId: draft.id, status: "deleted" },
@@ -120,7 +122,7 @@ test("deleting a post everywhere cancels its scheduled copies, so a lagging netw
   await fakeFor(request, live, { publish: "error" })
 
   const response = await request.post("/v1/posts/delete", { data: { postIds: [post.postId], fromNetworks: true } })
-  expect(((await response.json()) as { results: ReadonlyArray<{ status: string }> }).results).toEqual([{ postId: post.postId, status: "deleting" }])
+  expect((await json(response, DeletePostsResult)).results).toEqual([{ postId: post.postId, status: "deleting" }])
   expect((await publication(request, scheduled)).state).toBe("cancelled")
   await tick(request, due + MINUTE)
   expect((await publication(request, scheduled)).state).toBe("cancelled")

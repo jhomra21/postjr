@@ -14,17 +14,26 @@
  * - the channels a draft is addressed to are not read back as sent, a stale revision still writes them, another workspace's channel is accepted,
  *   an account that needs reconnecting cannot stay chosen on a draft, or one can be scheduled to
  */
+import { Schema } from "effect"
 import { readFileSync } from "node:fs"
+import { BulkCreateResult, Invalid, Media, Post } from "@j-post/domain/api"
 import { expect, test, type APIRequestContext } from "../support.ts"
-import { clientId, connectFake, createPost, fake, unique, untilState } from "../support.ts"
+import { clientId, connectFake, createPost, fake, json, unique, untilState } from "../support.ts"
 
 const HOUR = 60 * 60_000
 
-const dueOf = (post: { publications: Array<{ dueAt: number }> }) => post.publications.map((p) => p.dueAt)
+const dueOf = (post: { publications: ReadonlyArray<{ dueAt: number }> }) => post.publications.map((p) => p.dueAt)
 
 const invalid = async (response: Awaited<ReturnType<APIRequestContext["post"]>>, message: string) => {
   expect(response.status()).toBe(422)
-  expect(((await response.json()) as { _tag: string; message: string })).toMatchObject({ _tag: "Invalid", message })
+  expect((await json(response, Invalid)).message).toBe(message)
+}
+
+/** The problems a 422 lists, by field. */
+const problemsOf = async (response: Awaited<ReturnType<APIRequestContext["post"]>>) => {
+  expect(response.status()).toBe(422)
+
+  return (await json(response, Invalid)).problems
 }
 
 test("a schedule takes dueAt or at, never both, and an unreadable at is refused", async ({ request }) => {
@@ -50,7 +59,7 @@ test("a schedule takes dueAt or at, never both, and an unreadable at is refused"
     )
   }
 
-  const revision = ((await (await request.get(`/v1/posts/${post.id}`)).json()) as { revision: number }).revision
+  const revision = (await json(await request.get(`/v1/posts/${post.id}`), Post)).revision
   await invalid(
     await request.patch(`/v1/posts/${post.id}`, { data: { body: "Edited", expectedRevision: revision, schedule: { channelIds: [channel.id], dueAt: due, at } } }),
     "Send dueAt or at, not both.",
@@ -65,9 +74,9 @@ test("a schedule takes dueAt or at, never both, and an unreadable at is refused"
   expect(dueOf(await edited.json()).filter((d) => d !== due + HOUR)).toEqual([due + 2 * HOUR])
 
   // In bulk, each item reads its own time; a bad one fails alone.
-  const bulk = (await (await request.post("/v1/posts/bulk", {
+  const bulk = await json(await request.post("/v1/posts/bulk", {
     data: { posts: [{ body: "Bulk at", schedule: { channelIds: [channel.id], at } }, { body: "Bulk bad", schedule: { channelIds: [channel.id], at: "1" } }] },
-  })).json()) as { results: Array<{ index: number; post?: { publications: Array<{ dueAt: number }> }; error?: { code: string } }> }
+  }), BulkCreateResult)
 
   expect(dueOf(bulk.results[0]!.post!)).toEqual([due])
   expect(bulk.results[1]!.error?.code).toBe("Invalid")
@@ -81,7 +90,7 @@ test("a create retried with the same time written as at replays instead of confl
   expect(first.ok(), await first.text()).toBe(true)
   const again = await request.post("/v1/posts", { data: { id, body: "Same save", schedule: { channelIds: [channel.id], at: new Date(due).toISOString() } } })
   expect(again.status(), await again.text()).toBe(200)
-  expect(((await again.json()) as { id: string; revision: number })).toMatchObject({ id, revision: 1 })
+  expect(await json(again, Post)).toMatchObject({ id, revision: 1 })
   const later = await request.post("/v1/posts", { data: { id, body: "Same save", schedule: { channelIds: [channel.id], at: new Date(due + HOUR).toISOString() } } })
   expect(later.status()).toBe(409)
 })
@@ -95,12 +104,13 @@ test("a negative limit answers one row, not every row", async ({ request }) => {
   }
 
   // SQLite reads LIMIT -1 as no limit.
-  expect(((await (await request.get(`/v1/publications?channelId=${channel.id}&limit=-1`)).json()) as Array<unknown>)).toHaveLength(1)
-  expect(((await (await request.get("/v1/posts?limit=-1")).json()) as Array<unknown>)).toHaveLength(1)
+  expect(await json(await request.get(`/v1/publications?channelId=${channel.id}&limit=-1`), Schema.Array(Schema.Unknown))).toHaveLength(1)
+  expect(await json(await request.get("/v1/posts?limit=-1"), Schema.Array(Schema.Unknown))).toHaveLength(1)
 })
 
 test("every endpoint in the OpenAPI document has a summary", async ({ request }) => {
-  const spec = (await (await request.get("/v1/openapi.json")).json()) as { paths: Record<string, Record<string, { summary?: string; description?: string }>> }
+  const Operation = Schema.Struct({ summary: Schema.optional(Schema.String), description: Schema.optional(Schema.String) })
+  const spec = await json(await request.get("/v1/openapi.json"), Schema.Struct({ paths: Schema.Record(Schema.String, Schema.Record(Schema.String, Operation)) }))
   const operations = Object.entries(spec.paths).flatMap(([path, methods]) => Object.entries(methods).map(([method, op]) => ({ at: `${method.toUpperCase()} ${path}`, ...op })))
   expect(operations.length).toBeGreaterThanOrEqual(35)
   expect(operations.filter((op) => !op.summary || !op.description).map((op) => op.at)).toEqual([])
@@ -118,7 +128,7 @@ const upload = async (request: APIRequestContext, bytes: Buffer, type: string) =
   const response = await request.post("/v1/media", { data: bytes, headers: { "content-type": type } })
   expect(response.ok(), await response.text()).toBe(true)
 
-  return ((await response.json()) as { id: string }).id
+  return (await json(response, Media)).id
 }
 
 test("a post's canvas round-trips, moves with the revision fence, and refuses foreign assets and more than 24 items", async ({ request }) => {
@@ -133,28 +143,26 @@ test("a post's canvas round-trips, moves with the revision fence, and refuses fo
   // The same image may sit on the canvas and in the post: the canvas is scratch space, the post is the selection.
   const created = await request.post("/v1/posts", { data: { body: "With a canvas", media: [{ assetId: first, alt: "A gradient" }], canvas: items } })
   expect(created.ok(), await created.text()).toBe(true)
-  const post = (await created.json()) as { id: string; revision: number; canvas: Array<unknown> }
+  const post = await json(created, Post)
   expect(post.canvas).toEqual(items)
-  expect(((await (await request.get(`/v1/posts/${post.id}`)).json()) as { canvas: unknown }).canvas).toEqual(items)
+  expect((await json(await request.get(`/v1/posts/${post.id}`), Post)).canvas).toEqual(items)
 
   const moved = [{ ...items[0]!, x: 50, y: 60 }, items[1]!]
   const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "With a canvas", media: [{ assetId: first, alt: "A gradient" }], canvas: moved, expectedRevision: post.revision } })
   expect(edited.ok(), await edited.text()).toBe(true)
-  expect(((await edited.json()) as { revision: number; canvas: unknown })).toMatchObject({ revision: post.revision + 1, canvas: moved })
+  expect(await json(edited, Post)).toMatchObject({ revision: post.revision + 1, canvas: moved })
   // A stale revision loses, and the canvas it carried is not written.
   expect((await request.patch(`/v1/posts/${post.id}`, { data: { body: "With a canvas", canvas: [], expectedRevision: post.revision } })).status()).toBe(409)
-  expect(((await (await request.get(`/v1/posts/${post.id}`)).json()) as { canvas: unknown }).canvas).toEqual(moved)
+  expect((await json(await request.get(`/v1/posts/${post.id}`), Post)).canvas).toEqual(moved)
   // Omitting the canvas clears it, like media.
   const cleared = await request.patch(`/v1/posts/${post.id}`, { data: { body: "With a canvas", expectedRevision: post.revision + 1 } })
   expect(cleared.ok(), await cleared.text()).toBe(true)
-  expect(((await cleared.json()) as { canvas: unknown }).canvas).toEqual([])
+  expect((await json(cleared, Post)).canvas).toEqual([])
 
   const foreign = await request.post("/v1/posts", { data: { body: "Foreign", canvas: [{ assetId: "01ARZ3NDEKTSV4RRFFQ69G5FAV", x: 0, y: 0, w: 1, h: 1, z: 0 }] } })
-  expect(foreign.status()).toBe(422)
-  expect((await foreign.json()) as unknown).toMatchObject({ _tag: "Invalid", problems: { canvas: ["Unknown media 01ARZ3NDEKTSV4RRFFQ69G5FAV."] } })
+  expect(await problemsOf(foreign)).toEqual({ canvas: ["Unknown media 01ARZ3NDEKTSV4RRFFQ69G5FAV."] })
   const crowded = await request.post("/v1/posts", { data: { body: "Crowded", canvas: Array.from({ length: 25 }, (_, i) => ({ assetId: first, x: i, y: 0, w: 1, h: 1, z: i })) } })
-  expect(crowded.status()).toBe(422)
-  expect((await crowded.json()) as unknown).toMatchObject({ _tag: "Invalid", problems: { canvas: ["The canvas holds 24 items."] } })
+  expect(await problemsOf(crowded)).toEqual({ canvas: ["The canvas holds 24 items."] })
   // Shape errors are the contract's: a missing size is refused before the handler runs.
   expect((await request.post("/v1/posts", { data: { body: "Short", canvas: [{ assetId: first, x: 0, y: 0 }] } })).status()).toBe(400)
 })
@@ -166,37 +174,35 @@ test("a post keeps the channels it is addressed to, refuses another workspace's,
   const chosen = [second.id, first.id].sort().reverse()
   const created = await request.post("/v1/posts", { data: { body: "Addressed", channelIds: chosen } })
   expect(created.ok(), await created.text()).toBe(true)
-  const post = (await created.json()) as { id: string; revision: number; channelIds: Array<string> }
+  const post = await json(created, Post)
   expect(post.channelIds).toEqual(chosen)
-  expect(((await (await request.get(`/v1/posts/${post.id}`)).json()) as { channelIds: unknown }).channelIds).toEqual(chosen)
-  expect(((await (await request.get("/v1/posts")).json()) as Array<{ id: string; channelIds: unknown }>).find((p) => p.id === post.id)!.channelIds).toEqual(chosen)
+  expect((await json(await request.get(`/v1/posts/${post.id}`), Post)).channelIds).toEqual(chosen)
+  expect((await json(await request.get("/v1/posts"), Schema.Array(Post))).find((p) => p.id === post.id)!.channelIds).toEqual(chosen)
 
   // The revision fence: a stale save does not write its selection, and a repeated id is stored once.
   const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "Addressed", channelIds: [first.id, first.id], expectedRevision: post.revision } })
   expect(edited.ok(), await edited.text()).toBe(true)
-  expect(((await edited.json()) as { revision: number; channelIds: unknown })).toMatchObject({ revision: post.revision + 1, channelIds: [first.id] })
+  expect(await json(edited, Post)).toMatchObject({ revision: post.revision + 1, channelIds: [first.id] })
   expect((await request.patch(`/v1/posts/${post.id}`, { data: { body: "Addressed", channelIds: chosen, expectedRevision: post.revision } })).status()).toBe(409)
-  expect(((await (await request.get(`/v1/posts/${post.id}`)).json()) as { channelIds: unknown }).channelIds).toEqual([first.id])
+  expect((await json(await request.get(`/v1/posts/${post.id}`), Post)).channelIds).toEqual([first.id])
   // Omitting the selection clears it, like media and the canvas.
   const cleared = await request.patch(`/v1/posts/${post.id}`, { data: { body: "Addressed", expectedRevision: post.revision + 1 } })
   expect(cleared.ok(), await cleared.text()).toBe(true)
-  expect(((await cleared.json()) as { channelIds: unknown }).channelIds).toEqual([])
+  expect((await json(cleared, Post)).channelIds).toEqual([])
 
   const foreign = await request.post("/v1/posts", { data: { body: "Foreign", channelIds: [first.id, "01ARZ3NDEKTSV4RRFFQ69G5FAV"] } })
-  expect(foreign.status()).toBe(422)
-  expect((await foreign.json()) as unknown).toMatchObject({ _tag: "Invalid", problems: { channelIds: ["Unknown channel 01ARZ3NDEKTSV4RRFFQ69G5FAV."] } })
+  expect(await problemsOf(foreign)).toEqual({ channelIds: ["Unknown channel 01ARZ3NDEKTSV4RRFFQ69G5FAV."] })
 
   // A 401 from the network marks the account; a draft may still be addressed to it, but it cannot be scheduled until it is reconnected.
   const breaking = await createPost(request, "Breaks the account")
   await fake(request, "unauthorized")
-  const broken = (await (await request.post(`/v1/posts/${breaking.id}/schedule`, { data: { channelIds: [second.id] } })).json()) as { publications: Array<{ id: string }> }
+  const broken = await json(await request.post(`/v1/posts/${breaking.id}/schedule`, { data: { channelIds: [second.id] } }), Post)
   await untilState(request, broken.publications[0]!.id, ["failed"])
   await fake(request, "ok")
   const kept = await request.post("/v1/posts", { data: { body: "Kept while reconnecting", channelIds: [second.id] } })
   expect(kept.ok(), await kept.text()).toBe(true)
-  const keptPost = (await kept.json()) as { id: string; revision: number; channelIds: Array<string> }
+  const keptPost = await json(kept, Post)
   expect(keptPost.channelIds).toEqual([second.id])
   const scheduled = await request.patch(`/v1/posts/${keptPost.id}`, { data: { body: "Kept while reconnecting", channelIds: [second.id], expectedRevision: keptPost.revision, schedule: { channelIds: [second.id], dueAt: Date.now() + 2 * HOUR } } })
-  expect(scheduled.status()).toBe(422)
-  expect((await scheduled.json()) as unknown).toMatchObject({ _tag: "Invalid", problems: { [second.id]: [expect.stringContaining("needs reconnecting")] } })
+  expect(await problemsOf(scheduled)).toEqual({ [second.id]: [expect.stringContaining("needs reconnecting")] })
 })

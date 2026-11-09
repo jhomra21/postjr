@@ -13,16 +13,11 @@
  * - TikTok's consent screen, where Switch account is, is skipped for a returning owner
  */
 import { expect, test, type APIRequestContext } from "../support.ts"
-import { chooseNetwork, connectFake, createPost, fakePosts, schedule, tick, unique, untilState } from "../support.ts"
+import { Schema } from "effect"
+import { Channel } from "../../packages/domain/src/api.ts"
+import { chooseNetwork, connectFake, ConsentUrl, createPost, fakePosts, json, schedule, tick, unique, untilState } from "../support.ts"
 
-interface ChannelView {
-  readonly id: string
-  readonly network: string
-  readonly handle: string
-  readonly status: string
-}
-
-const channels = async (request: APIRequestContext) => (await (await request.get("/v1/channels")).json()) as Array<ChannelView>
+const channels = (request: APIRequestContext) => request.get("/v1/channels").then((r) => json(r, Schema.Array(Channel)))
 
 /** Follows a consent URL with the fake's quick approval as `handle`, then J-Post's callback; answers where J-Post sent the browser. */
 const approveAs = async (request: APIRequestContext, consentUrl: string, handle: string) => {
@@ -39,7 +34,7 @@ const approveAs = async (request: APIRequestContext, consentUrl: string, handle:
 const connectX = async (request: APIRequestContext, handle: string) => {
   const start = await request.post("/v1/channels/oauth/x/connect")
   expect(start.ok(), await start.text()).toBe(true)
-  const back = await approveAs(request, ((await start.json()) as { url: string }).url, handle)
+  const back = await approveAs(request, (await json(start, ConsentUrl)).url, handle)
   expect(back.get("error")).toBeNull()
 
   return back.get("connected")!
@@ -49,7 +44,7 @@ const reconnectUrl = async (request: APIRequestContext, channelId: string) => {
   const start = await request.post(`/v1/channels/${channelId}/reconnect`)
   expect(start.ok(), await start.text()).toBe(true)
 
-  return ((await start.json()) as { url: string }).url
+  return (await json(start, ConsentUrl)).url
 }
 
 test("two accounts on one network are two channels, and one post publishes once to each", async ({ request }) => {
@@ -136,5 +131,5 @@ test("the Channels page tells two accounts apart and says which account came bac
 test("TikTok always shows its consent screen, where Switch account is", async ({ request }) => {
   const start = await request.post("/v1/channels/oauth/tiktok/connect")
   expect(start.ok(), await start.text()).toBe(true)
-  expect(new URL(((await start.json()) as { url: string }).url).searchParams.get("disable_auto_auth")).toBe("1")
+  expect(new URL((await json(start, ConsentUrl)).url).searchParams.get("disable_auto_auth")).toBe("1")
 })

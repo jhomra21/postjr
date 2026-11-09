@@ -10,8 +10,9 @@
  * - a drop on a day already past publishes the post at once
  * - a Month cell with more posts than fit cuts them off without a word, or scrolls inside the cell
  */
+import { Conflict, Post } from "../../packages/domain/src/api.ts"
 import { expect, type Locator, test, type Page } from "../support.ts"
-import { connectFake, createPost, fake, fakePosts, publication, schedule, tick, unique, untilState } from "../support.ts"
+import { connectFake, createPost, fake, fakePosts, json, publication, schedule, tick, unique, untilState } from "../support.ts"
 
 const DAY = 86_400_000
 const pad = (n: number) => String(n).padStart(2, "0")
@@ -159,7 +160,7 @@ test("dragging a post to another day reschedules it through the API, and the fak
   await expect(block(page, post.id)).not.toHaveAttribute("data-pending", "")
   await page.screenshot({ path: test.info().outputPath("calendar-dragged.png") })
 
-  const moved = (await (await request.get(`/v1/posts/${post.id}`)).json()) as { publications: Array<{ id: string; state: string; dueAt: number }> }
+  const moved = await json(await request.get(`/v1/posts/${post.id}`), Post)
   const byState = (a: Array<unknown>, b: Array<unknown>) => String(a[0]).localeCompare(String(b[0]))
   expect(moved.publications.map((p) => [p.state, p.dueAt]).sort(byState)).toEqual([["cancelled", due], ["scheduled", expected]])
   expect((await publication(request, publications[0]!.id)).state).toBe("cancelled")
@@ -191,7 +192,7 @@ test("a refused move snaps back and shows the API's reason; a day already past i
 
   // 409 from the API: the block goes back where it was, with the message.
   await page.route(`**/v1/posts/${post.id}/schedule`, (route) =>
-    route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ _tag: "Conflict", message: "Someone else moved this post." }) }),
+    route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify(new Conflict({ message: "Someone else moved this post." })) }),
   )
   await drag(page, block(page, post.id), day(page, target))
   await expect(alert).toHaveText("Someone else moved this post.")
@@ -222,6 +223,6 @@ test("a refused move snaps back and shows the API's reason; a day already past i
   await drag(page, block(page, post.id), day(page, dayStart(-1)))
   await expect(alert).toContainText("already passed")
   expect(requests).toBe(0)
-  const unchanged = (await (await request.get(`/v1/posts/${post.id}`)).json()) as { publications: Array<{ state: string; dueAt: number }> }
+  const unchanged = await json(await request.get(`/v1/posts/${post.id}`), Post)
   expect(unchanged.publications).toEqual([expect.objectContaining({ state: "scheduled", dueAt: due })])
 })

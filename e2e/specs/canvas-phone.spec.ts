@@ -14,7 +14,8 @@
  * - changing the window width across 768px loses what was typed
  */
 import { readFileSync } from "node:fs"
-import { addAccounts, connectFake, expect, ownerState, test, unique, type APIRequestContext, type Browser } from "../support.ts"
+import { Media, Post } from "../../packages/domain/src/api.ts"
+import { addAccounts, connectFake, expect, json, ownerState, test, unique, type APIRequestContext, type Browser } from "../support.ts"
 
 const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url))
 const JPG = fixture("square.jpg")
@@ -25,11 +26,10 @@ const upload = async (request: APIRequestContext, data: Buffer, mime: string) =>
   const response = await request.post("/v1/media", { data, headers: { "content-type": mime } })
   expect(response.ok(), await response.text()).toBe(true)
 
-  return ((await response.json()) as { id: string }).id
+  return (await json(response, Media)).id
 }
 
-const stored = async (request: APIRequestContext, id: string) =>
-  (await (await request.get(`/v1/posts/${id}`)).json()) as { media: Array<{ assetId: string }>; canvas: Array<{ assetId: string; x: number }>; variants: Array<{ channelId: string; body: string | null }> }
+const stored = (request: APIRequestContext, id: string) => request.get(`/v1/posts/${id}`).then((r) => json(r, Post))
 
 /** A phone with touch, and a stand-in for the visual viewport the keyboard shrinks (headless Chromium has no keyboard). */
 const phone = async (browser: Browser, baseURL: string | undefined) => {
@@ -44,7 +44,9 @@ const phone = async (browser: Browser, baseURL: string | undefined) => {
 
 /** The post with three canvas items saved right to left, so the strip has to reorder them. */
 const seeded = async (request: APIRequestContext) => {
-  const [a, b, c] = [await upload(request, JPG, "image/jpeg"), await upload(request, TALL, "image/jpeg"), await upload(request, PNG, "image/png")] as [string, string, string]
+  const a = await upload(request, JPG, "image/jpeg")
+  const b = await upload(request, TALL, "image/jpeg")
+  const c = await upload(request, PNG, "image/png")
 
   const created = await request.post("/v1/posts", {
     data: {
@@ -59,7 +61,7 @@ const seeded = async (request: APIRequestContext) => {
 
   expect(created.ok(), await created.text()).toBe(true)
 
-  return { id: ((await created.json()) as { id: string }).id, a, b, c }
+  return { id: (await json(created, Post)).id, a, b, c }
 }
 
 test("the strip lists the canvas left to right and snaps; a tap puts an item in the post and a second tap takes it out; Add uploads to the canvas", async ({ browser, baseURL, request }) => {
@@ -141,7 +143,7 @@ test("previews are folded cards; one opens to edit that account's own copy", asy
   await page.getByLabel("Text", { exact: true }).fill("Shared on the phone")
 
   await expect(page.getByTestId("save-state")).toHaveText("Saved")
-  const post = (await (await request.get(`/v1/posts/${new URL(page.url()).pathname.split("/").pop()}`)).json()) as { variants: Array<{ channelId: string; body: string | null }> }
+  const post = await json(await request.get(`/v1/posts/${new URL(page.url()).pathname.split("/").pop()}`), Post)
   expect(post.variants).toEqual([{ channelId: second.id, body: "Only for the second account" }])
   await context.close()
 })
@@ -171,9 +173,10 @@ test("with the keyboard open the focused text box and the Publish button stay ab
     return viewport.offsetTop + viewport.height - button.getBoundingClientRect().bottom
   })
 
+  // The stand-in from phone() is a plain object, so its height can be set.
   await page.evaluate((covered) => {
-    const viewport = window.visualViewport as unknown as EventTarget & { height: number }
-    viewport.height = innerHeight - covered
+    const viewport = window.visualViewport!
+    Object.assign(viewport, { height: innerHeight - covered })
     viewport.dispatchEvent(new Event("resize"))
   }, keyboard)
   // The focused text box scrolled up above the keyboard.
@@ -185,8 +188,8 @@ test("with the keyboard open the focused text box and the Publish button stay ab
 
   // Keyboard closed: the extra room goes away.
   await page.evaluate(() => {
-    const viewport = window.visualViewport as unknown as EventTarget & { height: number }
-    viewport.height = innerHeight
+    const viewport = window.visualViewport!
+    Object.assign(viewport, { height: innerHeight })
     viewport.dispatchEvent(new Event("resize"))
   })
   await expect(page.locator("[data-composer]")).toHaveCSS("padding-bottom", "28px")

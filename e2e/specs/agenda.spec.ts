@@ -10,8 +10,10 @@
  * - a group made on the Accounts page does not reach the composer, or choosing it does not choose its accounts
  * - on a phone the sidebar covers the page, or the menu does not open it
  */
+import { Schema } from "effect"
+import { Group } from "../../packages/domain/src/api.ts"
 import { expect, ownerState, test } from "../support.ts"
-import { connectFake, createPost, fake, later, schedule, unique, untilState } from "../support.ts"
+import { connectFake, createPost, fake, json, later, schedule, unique, untilState } from "../support.ts"
 
 test.afterEach(async ({ request }) => fake(request, "ok"))
 
@@ -54,8 +56,8 @@ test("a failed copy needs attention, and an account that needs reconnecting gets
 })
 
 test("groups are made on the Accounts page, and a group is one choice in the composer", async ({ page, request }) => {
-  const handles = [unique("grp-a"), unique("grp-b")]
-  const [a, b] = (await Promise.all(handles.map(async (handle) => ({ handle, id: (await connectFake(request, handle)).id })))) as [{ handle: string; id: string }, { handle: string; id: string }]
+  const connect = async (handle: string) => ({ handle, id: (await connectFake(request, handle)).id })
+  const [a, b] = await Promise.all([connect(unique("grp-a")), connect(unique("grp-b"))])
   const name = unique("Personal")
   await page.goto("/accounts")
   await expect(page.getByRole("heading", { name: "Accounts" })).toBeVisible()
@@ -73,7 +75,7 @@ test("groups are made on the Accounts page, and a group is one choice in the com
   await group.getByRole("checkbox", { name: `${name}: ${b.handle} on Test network` }).check()
   await page.keyboard.press("Escape")
   await group.getByRole("switch", { name: "Offered when composing" }).check()
-  await expect.poll(async () => ((await (await request.get("/v1/groups")).json()) as Array<{ name: string; channelIds: Array<string>; publishTarget: boolean }>).find((g) => g.name === name))
+  await expect.poll(async () => (await json(await request.get("/v1/groups"), Schema.Array(Group))).find((g) => g.name === name))
     .toEqual(expect.objectContaining({ channelIds: [a.id, b.id], publishTarget: true }))
   await page.screenshot({ path: test.info().outputPath("accounts-groups.png"), fullPage: true })
 

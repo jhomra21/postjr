@@ -13,21 +13,36 @@
  * - HTTP errors are retried, or network failures retry without a bound
  * - keepalive is omitted or the retry changes the captured payload
  */
-import type { Post } from "../../packages/domain/src/api.ts"
+import { Schema } from "effect"
+import { Post, Publication } from "../../packages/domain/src/api.ts"
 import { addAccounts, expect, test, type APIRequestContext, type Page } from "../support.ts"
-import { attachReceipts, clientId, connectFake, fakePosts, later, OWNER, passwordAccount, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
+import { attachReceipts, clientId, connectFake, fakePosts, json, later, OWNER, passwordAccount, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
 const postId = clientId
 
-const receipt = (name: string, value: unknown) =>
+const receipt = <A>(name: string, value: A) =>
   test.info().attach(`${name}.json`, { body: JSON.stringify(value, null, 2), contentType: "application/json" })
 
-const save = async (request: APIRequestContext, data: unknown, id?: string): Promise<Post> => {
+/** A post as these tests write it: what POST and PATCH /v1/posts take, with the schedule's channels as a plain list. */
+interface SaveInput {
+  readonly id?: string
+  readonly body: string
+  readonly media?: ReadonlyArray<{ readonly assetId: string; readonly alt?: string }>
+  readonly variants?: ReadonlyArray<{ readonly channelId: string; readonly body: string | null }>
+  readonly channelIds?: ReadonlyArray<string>
+  readonly schedule?: { readonly channelIds: ReadonlyArray<string>; readonly dueAt?: number }
+  readonly expectedRevision?: number
+}
+
+const save = async (request: APIRequestContext, data: SaveInput, id?: string): Promise<Post> => {
   const response = id ? await request.patch(`/v1/posts/${id}`, { data }) : await request.post("/v1/posts", { data })
   expect(response.status(), await response.text()).toBe(200)
 
-  return response.json()
+  return json(response, Post)
 }
+
+/** The window of a page whose init script in the first test records the writes the client makes. */
+type Instrumented = Window & { __postRequests?: Array<{ method: string; path: string; keepalive: boolean }> }
 
 /** A written draft, autosaved, with its publish still to come. */
 const prepare = async (page: Page, handle: string) => {
@@ -48,13 +63,14 @@ test("composer publishes in one keepalive request without a schedule call", asyn
   // Before the page loads: the client keeps the fetch it finds first.
   await page.addInitScript(() => {
     const original = window.fetch
-    Object.defineProperty(window, "__postRequests", { value: [] })
+    const requests: Array<{ method: string; path: string; keepalive: boolean }> = []
+    Object.defineProperty(window, "__postRequests", { value: requests })
     Object.defineProperty(window, "fetch", { value: (input: RequestInfo | URL, init?: RequestInit) => {
       // The client calls fetch with the whole URL.
       const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname
 
       if ((init?.method === "POST" || init?.method === "PATCH") && path.startsWith("/v1/posts")) {
-        (window as unknown as { __postRequests: unknown[] }).__postRequests.push({ method: init.method, path, keepalive: init?.keepalive ?? false })
+        requests.push({ method: init.method, path, keepalive: init?.keepalive ?? false })
       }
 
       return original(input, init)
@@ -69,7 +85,13 @@ test("composer publishes in one keepalive request without a schedule call", asyn
   expect(writes).toHaveLength(1)
   expect(writes[0]).toMatch(/^PATCH \/v1\/posts\/[0-9A-Z]{26}$/)
   // The autosaves went out plainly; the publish alone asked to outlive the page.
-  const sent = await page.evaluate(() => (window as unknown as { __postRequests: { method: string; keepalive: boolean }[] }).__postRequests)
+
+  const sent = await page.evaluate(() => {
+    const instrumented: Instrumented = window
+
+    return instrumented.__postRequests!
+  })
+
   expect(sent.filter((s) => s.keepalive)).toEqual([{ method: "PATCH", path: expect.stringMatching(/^\/v1\/posts\/[0-9A-Z]{26}$/), keepalive: true }])
   await receipt("one-request", { writes, sent })
   await attachReceipts(handle)
@@ -96,9 +118,9 @@ test("identical create retries, including overlapping requests, publish once per
     await attachReceipts(handle)
   }
 
-  const rows = await (await request.get("/v1/posts?limit=200")).json() as Post[]
+  const rows = await json(await request.get("/v1/posts?limit=200"), Schema.Array(Post))
   expect(rows.filter((p) => p.id === data.id)).toHaveLength(1)
-  const pubs = await (await request.get("/v1/publications?limit=500")).json() as Post["publications"]
+  const pubs = await json(await request.get("/v1/publications?limit=500"), Schema.Array(Publication))
   expect(pubs.filter((p) => p.postId === data.id)).toHaveLength(2)
   expect((await request.post("/v1/posts", { data: { ...data, body: "Different intent" } })).status()).toBe(409)
   await receipt("create-replays", { a, b, c, publishedReplay })
@@ -133,7 +155,7 @@ test("a dropped committed response retries the identical request after becoming 
   expect(bodies[1]).toBe(bodies[0])
   await untilState(request, committed!.publications[0]!.id, ["published"])
   expect(await fakePosts(request, handle)).toHaveLength(1)
-  const saved = await (await request.get(`/v1/posts/${committed!.id}`)).json() as Post
+  const saved = await json(await request.get(`/v1/posts/${committed!.id}`), Post)
   expect(saved.publications.map((p) => p.id)).toEqual(committed!.publications.map((p) => p.id))
   await receipt("dropped-response", { bodies, committed, saved })
   await attachReceipts(handle)
@@ -154,7 +176,7 @@ test("invalid create and update schedules write nothing", async ({ request }) =>
     const response = await request.post("/v1/posts", { data: { ...input, id } })
     expect(response.status()).toBe(422)
     expect((await request.get(`/v1/posts/${id}`)).status()).toBe(404)
-    const pubs = await (await request.get("/v1/publications?limit=500")).json() as Post["publications"]
+    const pubs = await json(await request.get("/v1/publications?limit=500"), Schema.Array(Publication))
     expect(pubs.filter((p) => p.postId === id)).toEqual([])
     checks.push({ id, status: response.status(), error: await response.json() })
   }
@@ -184,7 +206,7 @@ test("edit and reschedule retries keep one current revision and cancel removed t
   expect(c.publications).toHaveLength(1)
 
   for (const pub of original.publications) expect((await (await request.get(`/v1/publications/${pub.id}`)).json()).state).toBe("cancelled")
-  const all = await (await request.get("/v1/publications?limit=500")).json() as Post["publications"]
+  const all = await json(await request.get("/v1/publications?limit=500"), Schema.Array(Publication))
   expect(all.filter((p) => p.postId === original.id)).toHaveLength(3)
   expect((await request.patch(`/v1/posts/${original.id}`, { data: { ...data, body: "Stale edit" } })).status()).toBe(409)
   expect((await request.patch(`/v1/posts/${original.id}`, { data: { ...data, expectedRevision: undefined } })).status()).toBe(422)
@@ -208,9 +230,9 @@ test("composer publishes an existing draft with one revision-checked update", as
   await addAccounts(page, handle)
   // The edit autosaved; the publish edits the revision that left.
   await expect(page.getByTestId("save-state")).toHaveText("Saved")
-  const current = await (await request.get(`/v1/posts/${draft.id}`)).json() as Post
+  const current = await json(await request.get(`/v1/posts/${draft.id}`), Post)
   expect(current).toMatchObject({ body: "Published edit", channelIds: expect.arrayContaining([expect.any(String)]) })
-  const writes: { url: string; method: string; data: Record<string, unknown> }[] = []
+  const writes: { url: string; method: string; data: SaveInput }[] = []
   page.on("request", (r) => {
     if (["PATCH", "POST"].includes(r.method()) && r.url().includes("/v1/posts")) {
       writes.push({ url: r.url(), method: r.method(), data: r.postDataJSON() })
@@ -222,7 +244,7 @@ test("composer publishes an existing draft with one revision-checked update", as
   expect(writes[0]!.method).toBe("PATCH")
   expect(writes[0]!.url).toMatch(new RegExp(`/v1/posts/${draft.id}$`))
   expect(writes[0]!.data.expectedRevision).toBe(current.revision)
-  const post = await (await request.get(`/v1/posts/${draft.id}`)).json() as Post
+  const post = await json(await request.get(`/v1/posts/${draft.id}`), Post)
   expect(post.revision).toBe(current.revision + 1)
   expect(post.publications).toHaveLength(1)
   await untilState(request, post.publications[0]!.id, ["published"])

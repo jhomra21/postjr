@@ -20,19 +20,26 @@
  * - an endpoint is added to the contract with no decision about MCP, or a tool calls an endpoint it should not
  */
 import { makeClient, toProblem } from "@j-post/client"
-import { Api, type CanvasItem } from "@j-post/domain/api"
+import { Api, type CanvasItem, Media } from "@j-post/domain/api"
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
-import { Effect } from "effect"
+import { Effect, Predicate, Schema } from "effect"
 import { HttpApi } from "effect/http-api"
 import { execFile } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { clientId, connectFake, expect, fakePosts, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { clientId, connectFake, CreatedKey, expect, fakePosts, json, jsonLine, test, unique, untilState, type APIRequestContext } from "../support.ts"
+
+type PostInput = {
+  readonly id: string
+  readonly body: string
+  readonly canvas: Array<CanvasItem>
+  readonly channelIds: Array<string>
+}
 
 /** The same operations on each surface; failures come back as `{ error: tag }`. */
 interface Surface {
-  readonly createPost: (input: { id: string; body: string; canvas: Array<CanvasItem>; channelIds: Array<string> }) => Promise<any>
-  readonly schedule: (postId: string, channelIds: Array<string>, at: string) => Promise<any>
+  readonly createPost: (input: PostInput) => Promise<any>
+  readonly schedule: (postId: string, channelIds: readonly [string, ...Array<string>], at: string) => Promise<any>
   readonly listPublications: (query: { state: string; channelId: string }) => Promise<any>
   readonly getPublication: (id: string) => Promise<any>
   readonly updatePost: (postId: string, body: string, expectedRevision: number) => Promise<any>
@@ -46,11 +53,11 @@ const rest = async (baseURL: string, key: string): Promise<Surface> => {
   const client = await Effect.runPromise(makeClient({ baseUrl: baseURL, apiKey: key }))
 
   const run = <A, E>(effect: Effect.Effect<A, E>) =>
-    Effect.runPromise(Effect.matchEffect(effect, { onSuccess: (value) => Effect.succeed(value as any), onFailure: (e) => Effect.map(toProblem(e), (p) => ({ error: p.kind === "api" ? p.tag : p.kind })) }))
+    Effect.runPromise(Effect.matchEffect(effect, { onSuccess: (value) => Effect.succeed(value), onFailure: (e) => Effect.map(toProblem(e), (p) => ({ error: p.kind === "api" ? p.tag : p.kind })) }))
 
   return {
     createPost: (payload) => run(client.posts.create({ payload })),
-    schedule: (id, channelIds, at) => run(client.posts.schedule({ params: { id }, payload: { channelIds: channelIds as [string, ...Array<string>], at } })),
+    schedule: (id, channelIds, at) => run(client.posts.schedule({ params: { id }, payload: { channelIds, at } })),
     listPublications: (query) => run(client.publications.list({ query })),
     getPublication: (id) => run(client.publications.get({ params: { id } })),
     updatePost: (id, body, expectedRevision) => run(client.posts.update({ params: { id }, payload: { body, expectedRevision } })),
@@ -65,17 +72,21 @@ const mcp = async (baseURL: string, key: string): Promise<Surface> => {
   const client = new McpClient({ name: "parity", version: "1" })
   await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${key}` } } }))
 
-  const call = async (name: string, args: Record<string, unknown>) => {
+  const ToolResult = Schema.Struct({ isError: Schema.optional(Schema.Boolean), content: Schema.Array(Schema.Struct({ text: Schema.String })) })
+  const Tagged = Schema.Struct({ _tag: Schema.optional(Schema.String) })
+
+  const call = async (name: string, args: PostInput | Record<string, string | number | ReadonlyArray<string>>) => {
     // A refused key fails the HTTP request itself (the client throws an error with status 401); anything else must surface.
-    const result = await client.callTool({ name, arguments: args }).catch((error: unknown) => {
-      if ((error as { status?: number }).status === 401) return { isError: true, content: [{ text: JSON.stringify({ _tag: "Unauthorized" }) }] }
-      throw error
+    const answer = await client.callTool({ name, arguments: args }).catch((cause: unknown) => {
+      if (Predicate.hasProperty(cause, "status") && cause.status === 401) return null
+      throw cause
     })
 
-    const text = (result as { content: Array<{ text: string }> }).content[0]!.text
-    const value = JSON.parse(text) as { _tag?: string }
+    if (answer === null) return { error: "Unauthorized" }
+    const result = Schema.decodeUnknownSync(ToolResult)(answer)
+    const value = JSON.parse(result.content[0]!.text)
 
-    return (result as { isError?: boolean }).isError ? { error: value._tag ?? "unexpected" } : value
+    return result.isError ? { error: Schema.decodeUnknownSync(Tagged)(value)._tag ?? "unexpected" } : value
   }
 
   return {
@@ -98,7 +109,7 @@ const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
 const runCli = (args: ReadonlyArray<string>, env: Record<string, string>, input?: string) =>
   new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
     const child = execFile("bun", [CLI, ...args], { env: { ...process.env, ...env } }, (error, stdout, stderr) =>
-      resolve({ code: error ? ((error as { code?: number }).code ?? 1) : 0, stdout, stderr }),
+      resolve({ code: error ? (Predicate.isNumber(error.code) ? error.code : 1) : 0, stdout, stderr }),
     )
 
     child.stdin?.end(input ?? "")
@@ -114,21 +125,21 @@ const cli = async (baseURL: string, key: string, configDir: string): Promise<Sur
     if (code === 0) return JSON.parse(stdout)
     expect(code).toBe(1)
     expect(stdout).toBe("")
-    const problem = JSON.parse(stderr) as { kind: string; tag?: string }
+    const problem = jsonLine(Schema.Struct({ kind: Schema.String, tag: Schema.optional(Schema.String) }))(stderr)
 
     return { error: problem.kind === "api" ? problem.tag : problem.kind }
   }
 
   /** `posts create` takes text and media; the whole input, canvas included, goes through `create-many` as a JSON file, one post at a time. */
-  const createOne = async (input: unknown) => {
+  const createOne = async (input: PostInput) => {
     const file = `${configDir}/post-${unique("input")}.json`
     writeFileSync(file, JSON.stringify([input]))
     const result = await run("posts", "create-many", file)
 
     if (result.error) return result
-    const [first] = result.results as Array<{ post?: unknown; error?: { code: string } }>
+    const [first] = result.results
 
-    return first!.post ?? { error: first!.error!.code }
+    return first.post ?? { error: first.error.code }
   }
 
   return {
@@ -151,7 +162,7 @@ const flow = async (request: APIRequestContext, surface: Surface, keyId: string,
   const id = clientId()
   const seen: Array<unknown> = []
   // Uploaded once here: the surfaces differ in how media goes up (MCP has no upload), not in what a post holds.
-  const media = (await (await request.post("/v1/media", { data: JPG, headers: { "content-type": "image/jpeg" } })).json()) as { id: string }
+  const media = await json(await request.post("/v1/media", { data: JPG, headers: { "content-type": "image/jpeg" } }), Media)
   const canvas = [{ assetId: media.id, x: 12, y: 34, w: 200, h: 200, z: 0 }]
   const post = await surface.createPost({ id, body: `Parity ${label}`, canvas, channelIds: [channel.id] })
   const replay = await surface.createPost({ id, body: `Parity ${label}`, canvas, channelIds: [channel.id] })
@@ -162,7 +173,7 @@ const flow = async (request: APIRequestContext, surface: Surface, keyId: string,
   })
   // A time already past publishes now, on every surface the same way.
   const scheduled = await surface.schedule(post.id, [channel.id], new Date(Date.now() - 60_000).toISOString())
-  const publicationId = scheduled.publications[0].id as string
+  const publicationId: string = scheduled.publications[0].id
   seen.push({ scheduled: scheduled.publications.map((p: { channelId: string }) => p.channelId === channel.id) })
   await untilState(request, publicationId, ["published"])
   const listed = await surface.listPublications({ state: "published,failed", channelId: channel.id })
@@ -188,7 +199,7 @@ test("the same flow through REST, MCP and the CLI gives the same results", async
   const surfaces = [["rest", rest], ["mcp", mcp], ["cli", (url: string, key: string) => cli(url, key, test.info().outputDir)]] as const
 
   for (const [label, open] of surfaces) {
-    const key = (await (await request.post("/v1/api-keys", { data: { name: unique(`parity ${label}`) } })).json()) as { id: string; key: string }
+    const key = await json(await request.post("/v1/api-keys", { data: { name: unique(`parity ${label}`) } }), CreatedKey)
     const surface = await open(baseURL, key.key)
 
     try {
@@ -219,7 +230,7 @@ test("the same flow through REST, MCP and the CLI gives the same results", async
  * Each endpoint, and the surfaces that present it. A new endpoint fails this
  * test until someone decides; the MCP column must match what the tools call.
  */
-const SURFACES: Record<string, ReadonlyArray<"web" | "mcp" | "cli">> = {
+const SURFACES = {
   "system.health": ["web", "cli"],
   "account.me": ["web", "cli"],
   "account.listKeys": ["web"],
@@ -259,7 +270,7 @@ const SURFACES: Record<string, ReadonlyArray<"web" | "mcp" | "cli">> = {
   "publications.delete": ["web", "mcp", "cli"],
   "publications.markDeleted": ["web", "mcp", "cli"],
   "publications.deleteMany": ["web", "mcp", "cli"],
-}
+} satisfies Record<string, ReadonlyArray<"web" | "mcp" | "cli">>
 
 test("every endpoint has a decision about each surface, and the MCP tools call exactly the endpoints marked for MCP", async ({ request, baseURL }) => {
   const endpoints: Array<string> = []
@@ -267,15 +278,14 @@ test("every endpoint has a decision about each surface, and the MCP tools call e
   const byName = (a: string, b: string) => a.localeCompare(b)
   expect(endpoints.sort(byName)).toEqual(Object.keys(SURFACES).sort(byName))
 
-  const key = (await (await request.post("/v1/api-keys", { data: { name: unique("parity tools") } })).json()) as { id: string; key: string }
+  const key = await json(await request.post("/v1/api-keys", { data: { name: unique("parity tools") } }), CreatedKey)
   const client = new McpClient({ name: "parity", version: "1" })
   await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${key.key}` } } }))
 
   try {
     const { tools } = await client.listTools()
-    const called = tools.map((t) => (t._meta as Record<string, string> | undefined)?.["j-post/endpoint"])
-    expect(called.every((e) => typeof e === "string")).toBe(true)
-    expect([...new Set(called as Array<string>)].sort(byName)).toEqual(Object.entries(SURFACES).filter(([, s]) => s.includes("mcp")).map(([e]) => e).sort(byName))
+    const called = tools.map((t) => Schema.decodeUnknownSync(Schema.Struct({ "j-post/endpoint": Schema.String }))(t._meta)["j-post/endpoint"])
+    expect([...new Set(called)].sort(byName)).toEqual(Object.entries<ReadonlyArray<string>>(SURFACES).filter(([, s]) => s.includes("mcp")).map(([e]) => e).sort(byName))
 
     // Each tool's description is its endpoint's, from the contract.
     for (const t of tools) expect(t.description?.length ?? 0).toBeGreaterThan(20)
@@ -297,7 +307,7 @@ test("j-post login keeps only a key the server accepts, in a file only its owner
   mkdirSync(test.info().outputDir, { recursive: true })
   writeFileSync(config, "{}\n")
   chmodSync(config, 0o644)
-  const key = (await (await request.post("/v1/api-keys", { data: { name: unique("cli login") } })).json()) as { id: string; key: string }
+  const key = await json(await request.post("/v1/api-keys", { data: { name: unique("cli login") } }), CreatedKey)
 
   try {
     const login = await runCli(["login", "--url", baseURL], env, `${key.key}\n`)
@@ -323,7 +333,7 @@ test("j-post login keeps only a key the server accepts, in a file only its owner
 test("the CLI moves files unchanged, and posts update keeps the media, canvas, variants and chosen channels it does not change", async ({ request, baseURL }) => {
   const dir = test.info().outputDir
   mkdirSync(dir, { recursive: true })
-  const key = (await (await request.post("/v1/api-keys", { data: { name: unique("cli files") } })).json()) as { id: string; key: string }
+  const key = await json(await request.post("/v1/api-keys", { data: { name: unique("cli files") } }), CreatedKey)
   const env = { JPOST_URL: baseURL, JPOST_API_KEY: key.key, JPOST_CONFIG: `${dir}/absent.json` }
 
   const ok = async (...args: Array<string>) => {
@@ -335,7 +345,7 @@ test("the CLI moves files unchanged, and posts update keeps the media, canvas, v
 
   try {
     const fixture = fileURLToPath(new URL("../fixtures/square.jpg", import.meta.url))
-    const media = (await ok("media", "upload", fixture)) as { id: string }
+    const media: Media = await ok("media", "upload", fixture)
     await ok("media", "download", media.id, `${dir}/copy.jpg`)
     expect(readFileSync(`${dir}/copy.jpg`).equals(readFileSync(fixture))).toBe(true)
     const missing = await runCli(["media", "download", "no-such-media", `${dir}/missing.jpg`], env)

@@ -12,9 +12,10 @@ import { FAKE, type APIRequestContext, expect, test } from "../support.ts"
 import { type ChildProcess, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { Channel } from "../../packages/domain/src/api.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { killProcessTree } from "../process-tree.ts"
-import { connectFake, createPost, fakePosts, OWNER, passwordAccount, schedule, SIGNED_OUT, stackReady, startsLogged, tick, unique, untilState } from "../support.ts"
+import { connectFake, createPost, fakePosts, json, OWNER, passwordAccount, schedule, SIGNED_OUT, stackReady, startsLogged, tick, unique, untilState } from "../support.ts"
 
 const PORT = 8792
 const BASE = `http://localhost:${PORT}`
@@ -80,7 +81,7 @@ test("rotating the master key keeps every channel, and the old key can go after 
     worker = await start(newKey, oldKey)
     const during = await check(api, channel.id)
     expect(during.ok(), await during.text()).toBe(true)
-    expect(((await during.json()) as { status: string }).status).toBe("active")
+    expect((await json(during, Channel)).status).toBe("active")
     await publishes(api, channel.id, `During the rotation ${handle}`)
     expect((await api.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(MAINTENANCE_CRON)}&time=${Date.now()}`)).ok()).toBe(true)
     await expect.poll(() => existsSync(`${dir}/dev.log`) && readFileSync(`${dir}/dev.log`, "utf8").includes("Master key rotation: re-sealed 1, 0 left.")).toBe(true)
@@ -90,7 +91,7 @@ test("rotating the master key keeps every channel, and the old key can go after 
     worker = await start(newKey)
     const after = await check(api, channel.id)
     expect(after.ok(), await after.text()).toBe(true)
-    expect(((await after.json()) as { status: string }).status).toBe("active")
+    expect((await json(after, Channel)).status).toBe("active")
     await publishes(api, channel.id, `After the rotation ${handle}`)
     expect((await fakePosts(request, handle)).map((p) => p.text)).toEqual([`During the rotation ${handle}`, `After the rotation ${handle}`])
   } finally {

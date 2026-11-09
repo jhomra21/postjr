@@ -14,20 +14,12 @@
  * - Save draft no longer answers with its toast
  */
 import { readFileSync } from "node:fs"
-import { addAccounts, connectFake, expect, ownerState, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { Post } from "../../packages/domain/src/api.ts"
+import { addAccounts, connectFake, expect, json, ownerState, test, unique, type APIRequestContext, type Page } from "../support.ts"
 
 const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
 
-interface Saved {
-  id: string
-  body: string
-  revision: number
-  channelIds: Array<string>
-  media: Array<{ assetId: string }>
-  variants: Array<{ channelId: string; body: string | null }>
-}
-
-const saved = async (request: APIRequestContext, id: string) => (await (await request.get(`/v1/posts/${id}`)).json()) as Saved
+const saved = (request: APIRequestContext, id: string) => request.get(`/v1/posts/${id}`).then((r) => json(r, Post))
 const state = (page: Page) => page.getByTestId("save-state")
 
 /** Collects every write the composer sends from now on. */
@@ -107,7 +99,7 @@ test("a post edited elsewhere stops the autosave with a message, and typing afte
   const handle = unique("auto-conflict")
   const channel = await connectFake(request, handle)
   const created = await request.post("/v1/posts", { data: { body: "Mine", channelIds: [channel.id] } })
-  const post = (await created.json()) as Saved
+  const post = await json(created, Post)
   await page.goto(`/posts/${post.id}`)
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue("Mine")
   // Edited elsewhere: the revision the page holds is stale.

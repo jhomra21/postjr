@@ -17,7 +17,8 @@
  * - the composer's own buttons leave the screen on a desktop viewport once it is docked
  */
 import { readFileSync } from "node:fs"
-import { addAccounts, connectFake, expect, test, unique, type APIRequestContext, type Locator, type Page } from "../support.ts"
+import { Media, Post } from "../../packages/domain/src/api.ts"
+import { addAccounts, connectFake, expect, json, test, unique, type APIRequestContext, type Locator, type Page } from "../support.ts"
 
 const JPG = readFileSync(new URL("../fixtures/square.jpg", import.meta.url))
 
@@ -25,7 +26,7 @@ const upload = async (request: APIRequestContext) => {
   const response = await request.post("/v1/media", { data: JPG, headers: { "content-type": "image/jpeg" } })
   expect(response.ok(), await response.text()).toBe(true)
 
-  return (await response.json()) as { id: string }
+  return json(response, Media)
 }
 
 const box = async (locator: Locator) => (await locator.boundingBox())!
@@ -68,7 +69,7 @@ test("a file dropped on the stage is kept with the draft, survives a reload, and
   await page.getByLabel("Text", { exact: true }).fill("Three shots from the harbour walk")
   await expect(page.getByTestId("save-state")).toHaveText("Saved")
   const position = await worldPosition(item)
-  const stored = (await (await request.get(`/v1/posts/${postId}`)).json()) as { canvas: Array<{ assetId: string; x: number; y: number }> }
+  const stored = await json(await request.get(`/v1/posts/${postId}`), Post)
   expect(stored.canvas).toHaveLength(1)
   expect(position).toEqual([`${stored.canvas[0]!.x}px`, `${stored.canvas[0]!.y}px`])
   await page.screenshot({ path: test.info().outputPath("canvas-dropped.png") })
@@ -109,14 +110,14 @@ test("a file dropped on the stage is kept with the draft, survives a reload, and
   await item.hover()
   await page.getByRole("button", { name: "Remove image 1 from the canvas" }).click()
   await expect(item).toHaveCount(0)
-  await expect.poll(async () => ((await (await request.get(`/v1/posts/${postId}`)).json()) as { canvas: unknown }).canvas).toEqual([])
+  await expect.poll(async () => (await json(await request.get(`/v1/posts/${postId}`), Post)).canvas).toEqual([])
 })
 
 test("Ctrl+wheel zooms around the pointer, dragging the background pans, a double-click fits again, and dragging an item saves it", async ({ page, request }) => {
   const media = await upload(request)
   const created = await request.post("/v1/posts", { data: { body: "Stage", canvas: [{ assetId: media.id, x: 100, y: 100, w: 320, h: 320, z: 0 }] } })
   expect(created.ok(), await created.text()).toBe(true)
-  const { id } = (await created.json()) as { id: string }
+  const { id } = await json(created, Post)
   await page.goto(`/posts/${id}`)
   const item = page.getByTestId("canvas-item")
   await expect(item).toBeVisible()
@@ -150,7 +151,7 @@ test("Ctrl+wheel zooms around the pointer, dragging the background pans, a doubl
   await expect.poll(async () => Math.abs((await box(item)).x - before.x)).toBeLessThanOrEqual(1)
   expect(Math.abs((await box(item)).y - before.y)).toBeLessThanOrEqual(1)
   // Moving the view never touched the saved position.
-  const canvasOf = async () => ((await (await request.get(`/v1/posts/${id}`)).json()) as { canvas: Array<{ x: number; y: number }> }).canvas[0]
+  const canvasOf = async () => (await json(await request.get(`/v1/posts/${id}`), Post)).canvas[0]
   expect(await canvasOf()).toMatchObject({ x: 100, y: 100 })
 
   // Dragging the item itself moves it in world pixels (screen pixels over the fitted zoom) and saves once the pointer lifts.

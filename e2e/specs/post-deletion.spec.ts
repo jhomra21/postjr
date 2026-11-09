@@ -9,14 +9,15 @@
  * - a post deleted elsewhere stays on an open queue
  * - a copy marked published by its link alone, which J-Post cannot delete from its network, keeps the post forever
  */
+import { DeletePostsResult, Post } from "../../packages/domain/src/api.ts"
 import { expect, test } from "../support.ts"
-import { connectFake, createPost, fakeFor, fakePosts, later, OWNER, passwordAccount, publication, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
+import { connectFake, createPost, fakeFor, fakePosts, json, later, OWNER, passwordAccount, publication, schedule, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
 test("a draft or a scheduled post is deleted with its publications, and never publishes", async ({ request }) => {
   const handle = unique("del-post")
   const channel = await connectFake(request, handle)
   const draft = await request.post("/v1/posts", { data: { body: "A draft", variants: [{ channelId: channel.id, body: "Its variant" }] } })
-  const draftId = ((await draft.json()) as { id: string }).id
+  const draftId = (await json(draft, Post)).id
   expect((await request.delete(`/v1/posts/${draftId}`)).status()).toBe(200)
   expect((await request.get(`/v1/posts/${draftId}`)).status()).toBe(404)
   expect((await request.delete(`/v1/posts/${draftId}`)).status()).toBe(404)
@@ -100,6 +101,6 @@ test("a copy marked published by its link does not keep its post", async ({ requ
   expect(await publication(request, publications[0]!.id)).toMatchObject({ state: "published", externalId: null })
 
   const response = await request.post("/v1/posts/delete", { data: { postIds: [post.id], fromNetworks: true } })
-  expect(((await response.json()) as { results: ReadonlyArray<{ status: string }> }).results).toEqual([{ postId: post.id, status: "deleted" }])
+  expect((await json(response, DeletePostsResult)).results).toEqual([{ postId: post.id, status: "deleted" }])
   expect((await request.get(`/v1/posts/${post.id}`)).status()).toBe(404)
 })

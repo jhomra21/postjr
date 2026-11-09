@@ -6,7 +6,7 @@
  * - two posts to the same channel call the provider at the same time
  */
 import { expect, test } from "../support.ts"
-import { connectFake, createPost, fake, fakeFor, publication, type PublicationView, receiptsFor, schedule, unique, untilState } from "../support.ts"
+import { connectFake, createPost, fake, fakeFor, publication, receiptsFor, schedule, unique, untilState } from "../support.ts"
 
 test.afterEach(async ({ request }) => fake(request, "ok"))
 
@@ -19,7 +19,7 @@ test("a slow network does not hold up the others", async ({ request }) => {
   const { publications } = await schedule(request, post.id, channels.map((c) => c.id))
   const byChannel = new Map(publications.map((p) => [p.channelId, p.id]))
   // When each publication was saved as published (the API's updatedAt, on the Worker's clock).
-  const saved = await Promise.all(channels.map(async (c) => ((await untilState(request, byChannel.get(c.id)!, ["published"])) as PublicationView & { updatedAt: number }).updatedAt))
+  const saved = await Promise.all(channels.map(async (c) => (await untilState(request, byChannel.get(c.id)!, ["published"])).updatedAt))
   const receipts = receiptsFor([slow, fastA, fastB])
   expect(receipts).toHaveLength(3)
   // The fake writes a receipt when it answers, so the slow call ended at its receipt (the fake's clock).

@@ -16,13 +16,15 @@
  * - deleting leaves the post on X, or a post already gone fails to count as deleted
  */
 import { addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
+import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 // twitter-text is CommonJS, so Node offers it only as a default export.
 import twitterText from "twitter-text"
 import { stripImageLocation } from "../../packages/image/src/metadata.ts"
+import { Channel, Health, Media } from "../../packages/domain/src/api.ts"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
-import { attachReceipts, chooseNetwork, createPost, fakeFor, publication, schedule, tick, unique, untilState } from "../support.ts"
+import { attachReceipts, chooseNetwork, createPost, fakeFor, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
 
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
 const SCOPES = "tweet.read tweet.write users.read offline.access media.write"
@@ -33,7 +35,7 @@ const startUrl = async (request: APIRequestContext) => {
   const start = await request.post("/v1/channels/oauth/x/connect")
   expect(start.ok(), await start.text()).toBe(true)
 
-  return new URL(((await start.json()) as { url: string }).url)
+  return new URL((await json(start, Schema.Struct({ url: Schema.String }))).url)
 }
 
 /** Approves on the consent page's quick path and answers the callback J-Post's browser would follow. */
@@ -65,7 +67,7 @@ const uploadMedia = async (request: APIRequestContext, data: Buffer, mime: strin
   const response = await request.post("/v1/media", { data, headers: { "content-type": mime, ...video } })
   expect(response.ok(), await response.text()).toBe(true)
 
-  return ((await response.json()) as { id: string }).id
+  return (await json(response, Media)).id
 }
 
 const publishNow = async (request: APIRequestContext, channelId: string, body: string, media: Array<{ assetId: string; alt: string }> = []) => {
@@ -74,32 +76,29 @@ const publishNow = async (request: APIRequestContext, channelId: string, body: s
   return (await schedule(request, post.id, [channelId])).publications[0]!.id
 }
 
-interface Sent {
-  readonly path: string
-  readonly handle: string | null
-  readonly status: number
-  readonly grant?: string
-  readonly refreshToken?: string
-  readonly segment?: number
-  readonly bytes?: number
-  readonly detail?: string
-}
+/** What the fake X adds to a receipt (e2e/fake/x.ts). */
+const Sent = Schema.Struct({
+  ...Receipt.fields,
+  grant: Schema.optional(Schema.String),
+  refreshToken: Schema.optional(Schema.String),
+  segment: Schema.optional(Schema.Finite),
+  bytes: Schema.optional(Schema.Finite),
+  detail: Schema.optional(Schema.String),
+})
 
-const receipts = (handle: string) =>
-  readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Sent).filter((r) => r.handle === handle)
+const receipts = (handle: string) => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Sent)).filter((r) => r.handle === handle)
 
 const postCalls = (handle: string) => receipts(handle).filter((r) => r.path === "/x/tweets").map((r) => r.status)
 
-interface XPost {
-  readonly id: string
-  readonly handle: string
-  readonly text: string
-  readonly xText: string
-  readonly media: ReadonlyArray<{ kind: string; mime: string; bytes: number; sha256: string; hasLocation: boolean; alt: string }>
-}
+const XPost = Schema.Struct({
+  id: Schema.String,
+  handle: Schema.String,
+  text: Schema.String,
+  xText: Schema.String,
+  media: Schema.Array(Schema.Struct({ kind: Schema.String, mime: Schema.String, bytes: Schema.Finite, sha256: Schema.String, hasLocation: Schema.Boolean, alt: Schema.String })),
+})
 
-const xPosts = async (request: APIRequestContext, handle: string) =>
-  ((await (await request.get(`${FAKE()}/__posts`)).json()) as { posts: Array<XPost> }).posts.filter((p) => p.handle === handle && "xText" in p)
+const xPosts = (request: APIRequestContext, handle: string) => fakePostsOf(request, handle, XPost)
 
 /** Fires the daily maintenance run (token refresh, health checks) as if the clock read `time`. */
 const maintain = async (request: APIRequestContext, time: number) =>
@@ -117,11 +116,11 @@ const untilRetried = async (request: APIRequestContext, id: string) => {
 }
 
 const channelStatus = async (request: APIRequestContext, id: string) =>
-  ((await (await request.post(`/v1/channels/${id}/check`)).json()) as { status: string }).status
+  (await json(await request.post(`/v1/channels/${id}/check`), Channel)).status
 
 /** Gets a working token pair from the fake with the channel's newest refresh token, which uses that token up, as a refresh whose answer was lost would. */
 const stealTokens = async (request: APIRequestContext, handle: string) => {
-  const { refreshToken } = (await (await request.get(`${FAKE()}/__x/refresh-token?handle=${handle}`)).json()) as { refreshToken: string }
+  const { refreshToken } = await json(await request.get(`${FAKE()}/__x/refresh-token?handle=${handle}`), Schema.Struct({ refreshToken: Schema.String }))
 
   const answer = await request.post(`${FAKE()}/x/2/oauth2/token`, {
     headers: { authorization: `Basic ${btoa("fake-x-client:fake-x-secret")}` },
@@ -130,7 +129,7 @@ const stealTokens = async (request: APIRequestContext, handle: string) => {
 
   expect(answer.ok()).toBe(true)
 
-  return { refreshToken, ...((await answer.json()) as { access_token: string }) }
+  return { refreshToken, ...(await json(answer, Schema.Struct({ access_token: Schema.String }))) }
 }
 
 /** A text of exactly 280 weighted characters by X's own count, with emoji, CJK, flags, keycaps, a URL and a bare domain. */
@@ -149,7 +148,7 @@ test("an X account connects with PKCE; a denied, replayed or permission-less con
   expect(consent.searchParams.get("code_challenge_method")).toBe("S256")
   expect(consent.searchParams.get("code_challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/)
   expect(consent.searchParams.get("redirect_uri")).toMatch(/\/v1\/channels\/oauth\/x\/callback$/)
-  expect(((await (await request.get("/v1/health")).json()) as { networks: { x: boolean } }).networks.x).toBe(true)
+  expect((await json(await request.get("/v1/health"), Health)).networks.x).toBe(true)
 
   const handle = unique("x-ui")
   await page.goto("/channels")
@@ -160,7 +159,7 @@ test("an X account connects with PKCE; a denied, replayed or permission-less con
   await page.getByRole("button", { name: "Approve" }).click()
   await expect(page.getByText(`Fake ${handle}`)).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("x-connected.png"), fullPage: true })
-  const channels = (await (await request.get("/v1/channels")).json()) as Array<{ network: string; handle: string; displayName: string | null; avatarUrl: string | null }>
+  const channels = await json(await request.get("/v1/channels"), Schema.Array(Channel))
   expect(channels).toContainEqual(expect.objectContaining({ network: "x", handle: `@${handle}`, displayName: `Fake ${handle}`, avatarUrl: expect.stringContaining(handle) }))
   const state = JSON.stringify(await page.context().storageState())
   expect(state).not.toContain("xat-")
@@ -178,7 +177,7 @@ test("an X account connects with PKCE; a denied, replayed or permission-less con
   const narrow = unique("x-scope")
   await fakeFor(request, narrow, { scopes: "tweet.read tweet.write users.read" })
   expect((await consentAs(request, narrow)).get("error")).toContain("needs permission to post, upload media and stay connected")
-  expect(((await (await request.get("/v1/channels")).json()) as Array<{ handle: string }>).map((c) => c.handle)).not.toContain(`@${narrow}`)
+  expect((await json(await request.get("/v1/channels"), Schema.Array(Channel))).map((c) => c.handle)).not.toContain(`@${narrow}`)
 
   // A consent answer can be used once.
   const callback = await approvedCallback(request, unique("x-replay"))

@@ -12,18 +12,17 @@
  * - resetting an account someone else signed up with your address leaves them a passkey or API key to get back in
  * - a reset link opened in a browser signed in to some account shows nothing
  */
-import { expect, openAccountMenu, test, type APIRequestContext, FAKE } from "../support.ts"
-import { OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
+import { Schema } from "effect"
+import { Me } from "../../packages/domain/src/api.ts"
+import { expect, openAccountMenu, test, type APIRequestContext, type Playwright, FAKE } from "../support.ts"
+import { CreatedKey, json, OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
 
 
-interface Mail {
-  readonly from: string
-  readonly subject: string
-  readonly text: string
-}
+/** A mail the fake network received (e2e/fake-provider.ts, POST /emails). */
+const Mail = Schema.Struct({ from: Schema.String, subject: Schema.String, text: Schema.String })
 
 const inbox = async (request: APIRequestContext, to: string) =>
-  ((await (await request.get(`${FAKE()}/__emails?to=${encodeURIComponent(to)}`)).json()) as { emails: Array<Mail> }).emails
+  (await json(await request.get(`${FAKE()}/__emails?to=${encodeURIComponent(to)}`), Schema.Struct({ emails: Schema.Array(Mail) }))).emails
 
 /** Waits for the next mail whose subject matches and returns its link. */
 const linkFrom = async (request: APIRequestContext, to: string, subject: RegExp, skip = 0) => {
@@ -33,7 +32,7 @@ const linkFrom = async (request: APIRequestContext, to: string, subject: RegExp,
   return new URL(mail.text.match(/https?:\/\/\S+/)![0])
 }
 
-const signUp = async (playwright: { request: { newContext: (o: object) => Promise<APIRequestContext> } }, baseURL: string, ip: string) => {
+const signUp = async (playwright: Pick<Playwright, "request">, baseURL: string, ip: string) => {
   const email = `${unique("reset")}@example.com`
   const password = "the password before the reset"
   const api = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL, "cf-connecting-ip": ip } })
@@ -114,7 +113,7 @@ test("a reset answers the same for unknown addresses and refuses a raw password"
 test("sign-up emails a verification link, and Settings can send another", async ({ browser, playwright, baseURL, request }) => {
   const account = await signUp(playwright, baseURL!, "192.0.2.76")
   const first = await linkFrom(request, account.email, /verify/i)
-  expect(((await (await account.api.get("/v1/me")).json()) as { emailVerified: boolean }).emailVerified).toBe(false)
+  expect((await json(await account.api.get("/v1/me"), Me)).emailVerified).toBe(false)
 
   const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.77" } })
   const page = await context.newPage()
@@ -132,7 +131,7 @@ test("sign-up emails a verification link, and Settings can send another", async 
   await page.goto(second.pathname + second.search)
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible()
   await expect(page.getByText("This address is not verified.")).toHaveCount(0)
-  expect(((await (await account.api.get("/v1/me")).json()) as { emailVerified: boolean }).emailVerified).toBe(true)
+  expect((await json(await account.api.get("/v1/me"), Me)).emailVerified).toBe(true)
   expect(first.searchParams.get("token")).toBeTruthy()
   await context.close()
   await account.api.dispose()
@@ -150,7 +149,7 @@ test("a verification link verifies only for whoever is signed in to its account"
     expect(response.headers().location).toBe("/settings?error=SIGN_IN_TO_VERIFY")
   }
 
-  const verified = async () => ((await (await account.api.get("/v1/me")).json()) as { emailVerified: boolean }).emailVerified
+  const verified = async () => (await json(await account.api.get("/v1/me"), Me)).emailVerified
   expect(await verified()).toBe(false)
   expect((await account.api.get(link.pathname + link.search, { maxRedirects: 0 })).status()).toBe(302)
   expect(await verified()).toBe(true)
@@ -160,7 +159,7 @@ test("a verification link verifies only for whoever is signed in to its account"
 
 test("resetting an account someone else signed up with your address shuts them out", async ({ playwright, baseURL, request }) => {
   const squatter = await signUp(playwright, baseURL!, "192.0.2.79")
-  const key = ((await (await squatter.api.post("/v1/api-keys", { data: { name: "left behind" } })).json()) as { key: string }).key
+  const key = (await json(await squatter.api.post("/v1/api-keys", { data: { name: "left behind" } }), CreatedKey)).key
   const owner = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.80" } })
   expect((await owner.post("/api/auth/request-password-reset", { data: { email: squatter.email } })).ok()).toBe(true)
   const link = await linkFrom(request, squatter.email, /password/i)
@@ -171,7 +170,7 @@ test("resetting an account someone else signed up with your address shuts them o
   const byKey = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { authorization: `Bearer ${key}` } })
   expect((await byKey.get("/v1/posts")).status()).toBe(401)
   expect((await owner.post("/api/auth/sign-in/email", { data: { email: squatter.email, password: newKey } })).status()).toBe(200)
-  expect(((await (await owner.get("/v1/me")).json()) as { emailVerified: boolean }).emailVerified).toBe(true)
+  expect((await json(await owner.get("/v1/me"), Me)).emailVerified).toBe(true)
 
   for (const c of [squatter.api, owner, byKey]) await c.dispose()
 })

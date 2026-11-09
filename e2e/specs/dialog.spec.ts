@@ -11,9 +11,11 @@
  * - the dialog has no accessible name or description (title and sentence not linked by aria-labelledby and aria-describedby)
  * - Keep disconnects, or Disconnect keeps, or disconnecting leaves the account's scheduled copy in place
  */
-import { connectFake, createPost, expect, later, publication, schedule, test, unique } from "../support.ts"
+import { Schema } from "effect"
+import { Channel } from "../../packages/domain/src/api.ts"
+import { connectFake, createPost, expect, json, later, publication, schedule, test, unique, type APIRequestContext } from "../support.ts"
 
-const handles = async (request: Parameters<typeof connectFake>[0]) => ((await (await request.get("/v1/channels")).json()) as Array<{ handle: string }>).map((c) => c.handle)
+const handles = async (request: APIRequestContext) => (await json(await request.get("/v1/channels"), Schema.Array(Channel))).map((c) => c.handle)
 
 test("Disconnect asks in a dialog that traps focus, closes on Escape and gives focus back", async ({ page, request }) => {
   const handle = unique("dlg")

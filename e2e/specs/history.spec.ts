@@ -142,7 +142,7 @@ test("page keys: / finds the search, J and K move the focus ring, X ticks a row 
   await expect(rows(page)).toHaveCount(2)
   await search(page).blur()
 
-  const states = await rows(page).evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.state))
+  const states = await rows(page).evaluateAll((els: Array<HTMLElement>) => els.map((el) => el.dataset.state))
   const live = states.indexOf("published")
   const dead = states.indexOf("cancelled")
   expect(live).toBeGreaterThanOrEqual(0)

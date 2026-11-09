@@ -26,15 +26,20 @@
  * The 22 s clip is made in the page with Mediabunny's CanvasSource and AudioBufferSource (H.264 and Opus
  * in MP4), because Chromium is the only encoder available to the suite and Node has no WebCodecs.
  */
-import { addAccounts, expect, test, type APIRequestContext, type Page, FAKE } from "../support.ts"
+import { addAccounts, expect, test, type APIRequestContext, type Page } from "../support.ts"
+import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { ALL_FORMATS, BlobSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output } from "mediabunny"
-import { connectFake, createPost, fakeFor, schedule, unique, untilState } from "../support.ts"
+import { Media } from "../../packages/domain/src/api.ts"
+import { connectFake, createPost, fakeFor, fakePostsOf, json, schedule, unique, untilState } from "../support.ts"
 
 const CLIP = readFileSync(new URL("../fixtures/clip.mp4", import.meta.url))
 const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 const META = { "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" }
+
+/** The window of a page once fakeVisibility() and recordStatus() have run on it. */
+type Instrumented = Window & { __setVisibility?: (next: "hidden" | "visible") => void; __status?: string[] }
 
 const uploadVideo = async (request: APIRequestContext, headers: Record<string, string> = META, data: Buffer = CLIP) =>
   request.post("/v1/media", { data, headers: { "content-type": "video/mp4", ...headers } })
@@ -43,24 +48,22 @@ const video = async (request: APIRequestContext, headers: Record<string, string>
   const response = await uploadVideo(request, headers)
   expect(response.ok(), await response.text()).toBe(true)
 
-  return (await response.json()) as { id: string; kind: string; bytes: number; width: number; height: number; durationMs: number; url: string }
+  return json(response, Media)
 }
 
-interface SentVideo {
-  mime: string
-  alt: string
-  width: number
-  height: number
-  durationMs: number
-  bytes: number
-  received: { bytes: number; sha256: string; contentLength: number | null }
-}
+/** What the fake network received of a video (e2e/fake-provider.ts, FakeVideo). */
+const SentVideo = Schema.Struct({
+  mime: Schema.String,
+  alt: Schema.String,
+  width: Schema.Finite,
+  height: Schema.Finite,
+  durationMs: Schema.Finite,
+  bytes: Schema.Finite,
+  received: Schema.Struct({ bytes: Schema.Finite, sha256: Schema.String, contentLength: Schema.NullOr(Schema.Finite) }),
+})
 
-const sentVideo = async (request: APIRequestContext, handle: string) => {
-  const { posts } = (await (await request.get(`${FAKE()}/__posts`)).json()) as { posts: Array<{ handle: string; video?: SentVideo }> }
-
-  return posts.find((p) => p.handle === handle)?.video
-}
+const sentVideo = async (request: APIRequestContext, handle: string) =>
+  (await fakePostsOf(request, handle, Schema.Struct({ handle: Schema.String, video: Schema.optional(SentVideo) })))[0]?.video
 
 test("a video streams to the network unchanged, with its size, duration and alt text", async ({ request }) => {
   const handle = unique("video")
@@ -100,7 +103,7 @@ test("files that are not usable video are refused", async ({ request }) => {
 test("a video on its own and within the network's limits is the only video that schedules", async ({ request }) => {
   const channel = await connectFake(request, unique("video-rules"))
   const clip = await video(request)
-  const image = (await (await request.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } })).json()) as { id: string }
+  const image = await json(await request.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } }), Media)
 
   const mixed = await createPost(request, "Clip and picture", [{ assetId: clip.id, alt: "Clip" }, { assetId: image.id, alt: "Picture" }])
   const refused = await request.post(`/v1/posts/${mixed.id}/schedule`, { data: { channelIds: [channel.id] } })
@@ -277,7 +280,11 @@ test("a failed transcode hidden in the background restarts after the page is vis
   await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
   await editor.getByRole("button", { name: "Use video" }).click()
   await expect(editor.getByRole("status")).toContainText("J-Post was in the background")
-  await page.evaluate(() => (window as unknown as { __setVisibility: (next: string) => void }).__setVisibility("visible"))
+
+  await page.evaluate(() => {
+    const instrumented: Instrumented = window
+    instrumented.__setVisibility!("visible")
+  })
   await expect(page.locator("li video")).toHaveCount(1, { timeout: 60_000 })
   await expect(page.getByRole("alert")).toHaveCount(0)
   await test.info().attach("video-background-restart.json", {
@@ -358,11 +365,12 @@ const generateClip = async (page: Page, fps: number) => {
       audio.close()
       await output.finalize()
 
-      return await new Promise<string>((resolve) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve((reader.result as string).split(",")[1]!)
-        reader.readAsDataURL(new Blob([target.buffer!]))
-      })
+      const bytes = new Uint8Array(target.buffer!)
+      let binary = ""
+
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+
+      return btoa(binary)
     },
     { source: MEDIABUNNY_ESM, seconds: SECONDS, fps },
   )
@@ -402,19 +410,22 @@ const analyze = async (bytes: Buffer): Promise<Analysis> => {
 /** Fakes a hidden page; the composer treats a failure after this as a background failure. */
 const fakeVisibility = (page: Page, initial: "hidden" | "visible") =>
   page.evaluate((initial) => {
-    let state = initial
+    let state: "hidden" | "visible" = initial
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state })
     Object.defineProperty(window, "__setVisibility", {
       configurable: true,
-      value: (next: string) => {
-        state = next as typeof initial
+      value: (next: "hidden" | "visible") => {
+        state = next
         document.dispatchEvent(new Event("visibilitychange"))
       },
     })
   }, initial)
 
 const setVisibility = (page: Page, next: "hidden" | "visible") =>
-  page.evaluate((next) => (window as unknown as { __setVisibility: (next: string) => void }).__setVisibility(next), next)
+  page.evaluate((next) => {
+    const instrumented: Instrumented = window
+    instrumented.__setVisibility!(next)
+  }, next)
 
 /** Throws from VideoEncoder.encode on the numbered calls (counted from page load), or on every call. */
 const failEncoder = (page: Page, calls: number[] | "always") =>
@@ -435,8 +446,8 @@ const failEncoder = (page: Page, calls: number[] | "always") =>
 const recordStatus = (page: Page) =>
   page.evaluate(() => {
     const seen: string[] = []
-
-    ;(window as unknown as { __status: string[] }).__status = seen
+    const instrumented: Instrumented = window
+    instrumented.__status = seen
     new MutationObserver(() => {
       const text = document.querySelector('[data-testid="media-editor"] [role="status"]')?.textContent
 
@@ -444,7 +455,13 @@ const recordStatus = (page: Page) =>
     }).observe(document.body, { subtree: true, childList: true, characterData: true })
   })
 
-const statusLog = (page: Page) => page.evaluate(() => (window as unknown as { __status: string[] }).__status.slice())
+const statusLog = (page: Page) =>
+  page.evaluate(() => {
+    const instrumented: Instrumented = window
+
+    return instrumented.__status!.slice()
+  })
+
 const percentOf = (text: string) => Number(/(\d+)%/.exec(text)?.[1])
 
 interface LongRun {
@@ -493,13 +510,12 @@ const processLong = async (
 
   const base64 = await attached.evaluate(
     async (element: HTMLVideoElement) => {
-      const blob = await (await fetch(element.src)).blob()
+      const bytes = new Uint8Array(await (await fetch(element.src)).arrayBuffer())
+      let binary = ""
 
-      return new Promise<string>((resolve) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve((reader.result as string).split(",")[1]!)
-        reader.readAsDataURL(blob)
-      })
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+
+      return btoa(binary)
     },
   )
 

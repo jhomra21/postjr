@@ -26,7 +26,13 @@ const SHOTS = new URL("../../docs/design/round-2/built/agenda-keys/", import.met
 const shot = (page: Page, name: string) => page.screenshot({ path: fileURLToPath(new URL(name, SHOTS)) })
 
 /** Where the focus is among the page's rows, -1 when it is on none. */
-const at = (page: Page) => page.evaluate(() => [...document.querySelectorAll("main [data-row]")].indexOf(document.activeElement as Element))
+const at = (page: Page) =>
+  page.evaluate(() => {
+    const active = document.activeElement
+
+    return active ? [...document.querySelectorAll("main [data-row]")].indexOf(active) : -1
+  })
+
 const total = (page: Page) => page.evaluate(() => document.querySelectorAll("main [data-row]").length)
 
 test("J and K move the focus ring between rows and stop at the ends, Enter opens the focused row, and a button inside it keeps Enter", async ({ page, request }) => {
@@ -133,13 +139,19 @@ test("X chooses the focused draft only in Select mode, and N still opens Compose
 
   // The page has no search: "/" is not used (the page does not cancel it), and J is (the page does).
   await page.evaluate(() => {
-    const cancelled: Record<string, boolean> = {}
-    Object.assign(window, { cancelled })
+    const instrumented: Window & { cancelled?: Record<string, boolean> } = window
+    instrumented.cancelled = {}
+    const cancelled = instrumented.cancelled
     addEventListener("keydown", (e: KeyboardEvent) => void (cancelled[e.key] = e.defaultPrevented))
   })
   await page.keyboard.press("/")
   await page.keyboard.press("j")
-  expect(await page.evaluate(() => (window as unknown as { cancelled: Record<string, boolean> }).cancelled)).toEqual({ "/": false, j: true })
+
+  expect(await page.evaluate(() => {
+    const instrumented: Window & { cancelled?: Record<string, boolean> } = window
+
+    return instrumented.cancelled
+  })).toEqual({ "/": false, j: true })
 
   await page.keyboard.press("n")
   await expect(page).toHaveURL(/\/compose$/)

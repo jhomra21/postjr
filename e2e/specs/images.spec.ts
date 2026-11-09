@@ -1,6 +1,7 @@
 import { addAccounts, expect, test } from "../support.ts"
 import { readFileSync } from "node:fs"
-import { connectFake, createPost, fakePosts, schedule, unique, untilState } from "../support.ts"
+import { Media } from "../../packages/domain/src/api.ts"
+import { connectFake, createPost, fakePosts, json, schedule, unique, untilState } from "../support.ts"
 
 const PNG = readFileSync(new URL("../fixtures/landscape.png", import.meta.url))
 
@@ -8,7 +9,7 @@ const upload = async (request: Parameters<typeof connectFake>[0]) => {
   const response = await request.post("/v1/media", { data: PNG, headers: { "content-type": "image/png" } })
   expect(response.ok(), await response.text()).toBe(true)
 
-  return (await response.json()) as { id: string; width: number; height: number }
+  return json(response, Media)
 }
 
 // J-Post does not resize: an API upload reaches the network as sent. The composer resizes in the browser (last test).
