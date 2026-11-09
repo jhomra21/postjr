@@ -2,7 +2,7 @@ import { type Client, makeClient, toProblem } from "@j-post/client"
 import type { ApiKey, Channel, CreateGroupInput, CreatePostInput, DeleteFromNetworksInput, Group, Health as HealthSchema, Me, Media, OAuthNetwork, Post, Publication, UpdateGroupInput, UpdatePostInput } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
 import { Array as Arr, Effect } from "effect"
-import { createMemo } from "solid-js"
+import { createMemo, createSignal } from "solid-js"
 import { FetchHttpClient } from "effect/http"
 
 export class ApiError extends Error {
@@ -66,8 +66,12 @@ export const getChannels = query((): Promise<ReadonlyArray<Channel>> => run((c) 
 export const getPost = query((id: string): Promise<Post> => run((c) => c.posts.get({ params: { id } })), "post")
 export const getMedia = query((id: string): Promise<Media> => run((c) => c.media.get({ params: { id } })), "media")
 
+/** Rows per request of the lists that load more on demand (the API's cap for posts; publications allow more). */
+const LIST_PAGE = 200
+
+/** One page of copies, newest due time first, from `offset`; more are read a page at a time (see usePages). */
 export const getPublications = query(
-  (states: string): Promise<ReadonlyArray<Publication>> => run((c) => c.publications.list({ query: { state: states, limit: 200 } })),
+  (states: string, offset = 0): Promise<ReadonlyArray<Publication>> => run((c) => c.publications.list({ query: { state: states, limit: LIST_PAGE, offset } })),
   "publications",
 )
 
@@ -80,30 +84,73 @@ export const useAttentionCount = () => {
 }
 
 const CALENDAR_STATES = "scheduled,claimed,publishing,processing,published,failed,unconfirmed"
+const UPCOMING_STATES = "scheduled,claimed,publishing,processing"
 const PAGE = 500
 
-/**
- * Every copy due in [from, to) that a calendar draws, paged past the API's 500
- * cap. Cancelled copies are left out: each move cancels the old ones. The same
- * key as the other publication queries, so live events refetch it too.
- */
-export const getPublicationsBetween = query(async (from: number, to: number): Promise<ReadonlyArray<Publication>> => {
+/** Every row of a list, read a page at a time past the API's 500 cap. */
+const everyPage = async (read: (offset: number, limit: number) => Promise<ReadonlyArray<Publication>>) => {
   const all: Array<Publication> = []
 
   for (;;) {
-    const page = await run((c) => c.publications.list({ query: { from, to, state: CALENDAR_STATES, limit: PAGE, offset: all.length } }))
+    const page = await read(all.length, PAGE)
     all.push(...page)
 
     if (page.length < PAGE) return all
   }
-}, "publications")
+}
+
+/**
+ * Every copy due in [from, to) that a calendar draws. Cancelled copies are left
+ * out: each move cancels the old ones. The same key as the other publication
+ * queries, so live events refetch it too.
+ */
+export const getPublicationsBetween = query(
+  (from: number, to: number): Promise<ReadonlyArray<Publication>> =>
+    everyPage((offset, limit) => run((c) => c.publications.list({ query: { from, to, state: CALENDAR_STATES, limit, offset } }))),
+  "publications",
+)
+
+/**
+ * Every copy still to go. The list answers newest due first, so a cut at the
+ * first page would drop the nearest departures: the Agenda reads them all.
+ */
+export const getUpcoming = query(
+  (): Promise<ReadonlyArray<Publication>> => everyPage((offset, limit) => run((c) => c.publications.list({ query: { state: UPCOMING_STATES, limit, offset } }))),
+  "publications",
+)
 
 export const getGroups = query((): Promise<ReadonlyArray<Group>> => run((c) => c.groups.list()), "groups")
 
 /** A TikTok channel's posting options, read from TikTok each time the composer shows them, as TikTok requires. */
 export const getTikTokCreator = query((channelId: string) => run((c) => c.channels.tiktok({ params: { id: channelId } })), "tiktok-creator")
 export const getApiKeys = query((): Promise<ReadonlyArray<ApiKey>> => run((c) => c.account.listKeys()), "api-keys")
-export const getPosts = query((): Promise<ReadonlyArray<Post>> => run((c) => c.posts.list({ query: { limit: 200 } })), "posts")
+
+/** One page of posts, most recently edited first, from `offset`. */
+export const getPosts = query((offset: number): Promise<ReadonlyArray<Post>> => run((c) => c.posts.list({ query: { limit: LIST_PAGE, offset } })), "posts")
+
+export interface Pages<T> {
+  readonly items: () => ReadonlyArray<T>
+  /** The last page was full, so there may be more. */
+  readonly more: () => boolean
+  readonly loadMore: () => void
+}
+
+/**
+ * A list that grows by a page on request. Every page loaded refetches with its
+ * key, so the list stays whole. Read `items` and `more` under a Loading boundary.
+ */
+export const usePages = <T extends { readonly id: string }>(page: (offset: number) => Promise<ReadonlyArray<T>>): Pages<T> => {
+  const [pages, setPages] = createSignal(1)
+
+  const loaded = createMemo(async () => {
+    const lists = await Promise.all(Array.from({ length: pages() }, (_, i) => page(i * LIST_PAGE)))
+
+    // A post edited between two page reads moves up the list and can arrive twice.
+    return { items: [...new Map(lists.flat().map((item) => [item.id, item] as const)).values()], more: lists.at(-1)!.length === LIST_PAGE }
+  })
+
+  return { items: () => loaded().items, more: () => loaded().more, loadMore: () => setPages((n) => n + 1) }
+}
 
 const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => {
   const result = await run()

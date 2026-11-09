@@ -1,10 +1,11 @@
 import type { Channel, Post, Publication } from "@j-post/domain/api"
 import { useNavigate } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
-import { api, getChannels, getPosts, getPublications } from "../api.ts"
+import { api, getChannels, getPosts, getPublications, getUpcoming, type Pages, usePages } from "../api.ts"
 import { BatchAction, createSelection, DeletePost, isDraft } from "../components/DeletePost.tsx"
 import { FirstRun } from "../components/FirstRun.tsx"
 import { Icon } from "../components/Icons.tsx"
+import { LoadMore } from "../components/LoadMore.tsx"
 import { AccountMark, CopyMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
@@ -184,7 +185,7 @@ const Attention = (props: { publication: Publication; channels: ReadonlyArray<Ch
 }
 
 /** Drafts, with checkboxes while `selecting`; the actions on the chosen ones are in the bar at the bottom of the page. */
-const Drafts = (props: { drafts: ReadonlyArray<Post>; selecting: boolean; onSelecting: (on: boolean) => void; selection: ReturnType<typeof createSelection> }) => {
+const Drafts = (props: { drafts: ReadonlyArray<Post>; posts: Pages<Post>; selecting: boolean; onSelecting: (on: boolean) => void; selection: ReturnType<typeof createSelection> }) => {
   return (
     <section class={[cardClass, "p-4"]} aria-labelledby="drafts-heading">
       <div class="mb-2 flex items-center justify-between gap-2">
@@ -212,16 +213,17 @@ const Drafts = (props: { drafts: ReadonlyArray<Post>; selecting: boolean; onSele
           )}
         </For>
       </ul>
+      <LoadMore class="mt-1" pages={props.posts} />
     </section>
   )
 }
 
 export const Agenda = () => {
-  const upcoming = createMemo(() => getPublications("scheduled,claimed,publishing,processing"))
+  const upcoming = createMemo(() => getUpcoming())
   const recent = createMemo(() => getPublications("published"))
   const review = createMemo(() => getPublications("unconfirmed"))
   const failed = createMemo(() => getPublications("failed"))
-  const posts = createMemo(() => getPosts())
+  const posts = usePages(getPosts)
   const channels = createMemo(() => getChannels())
   // The clock the day labels and the 14-day window use: read when the data arrives, never on a timer.
   const now = createMemo(() => (upcoming(), new Date()))
@@ -231,7 +233,7 @@ export const Agenda = () => {
    */
   const justPublished = () => recent().filter((p) => p.deletion === null && p.updatedAt > now().getTime() - 60 * 60_000)
   /** Saved but not scheduled, or with nothing left on a network: otherwise reachable only by link. */
-  const drafts = () => posts().filter(isDraft)
+  const drafts = () => posts.items().filter(isDraft)
   const [selecting, setSelecting] = createSignal(false)
   const selection = createSelection(() => drafts().map((post) => post.id))
 
@@ -262,7 +264,7 @@ export const Agenda = () => {
       .sort((a, b) => b.n - a.n)
   }
 
-  const empty = () => rows().length === 0 && attention().length === 0 && drafts().length === 0
+  const empty = () => rows().length === 0 && attention().length === 0 && drafts().length === 0 && !posts.more()
 
   const facts = () => {
     const copies = soon().flatMap((r) => r.copies)
@@ -343,7 +345,7 @@ export const Agenda = () => {
                   </For>
                 </Card>
               </Show>
-              <Drafts drafts={drafts()} selecting={selecting()} onSelecting={select} selection={selection} />
+              <Drafts drafts={drafts()} posts={posts} selecting={selecting()} onSelecting={select} selection={selection} />
             </aside>
           </div>
         </Show>

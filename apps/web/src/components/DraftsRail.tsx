@@ -1,12 +1,13 @@
 import type { Channel, Post } from "@j-post/domain/api"
 import { createMemo, createSignal, For, Loading, Show } from "solid-js"
-import { getChannels, getPosts } from "../api.ts"
+import { getChannels, getPosts, type Pages, usePages } from "../api.ts"
 import { dayLabel, excerpt, formatTime, sameDay, startOfDay } from "../format.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { buttonVariants } from "../ui/button.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
 import { isDraft } from "./DeletePost.tsx"
 import { Icon } from "./Icons.tsx"
+import { LoadMore } from "./LoadMore.tsx"
 import { AccountMark } from "./Marks.tsx"
 
 const OPEN_KEY = "j-post.drafts-rail"
@@ -60,14 +61,13 @@ const Row = (props: { post: Post; channels: ReadonlyMap<string, Channel>; curren
   </li>
 )
 
-const List = (props: { current?: string; onOpen: (id: string) => void }) => {
-  const posts = createMemo(() => getPosts())
+const List = (props: { posts: Pages<Post>; current?: string; onOpen: (id: string) => void }) => {
   const channels = createMemo(() => getChannels())
   const byId = createMemo(() => new Map(channels().map((c) => [c.id, c] as const)))
   /** Most recently edited first, as the API lists them. */
-  const drafts = createMemo(() => posts().filter(isDraft))
+  const drafts = createMemo(() => props.posts.items().filter(isDraft))
   // The clock the labels use: read when the list arrives, never on a timer.
-  const now = createMemo(() => (posts(), new Date()))
+  const now = createMemo(() => (props.posts.items(), new Date()))
   /** The draft last open here, when a fresh composer could continue it. */
   const last = () => (props.current ? undefined : drafts().find((p) => p.id === lastDraft()))
 
@@ -87,15 +87,13 @@ const List = (props: { current?: string; onOpen: (id: string) => void }) => {
           <For each={drafts()}>{(post) => <Row post={post} channels={byId()} current={post.id === props.current} now={now()} onOpen={() => props.onOpen(post.id)} />}</For>
         </ul>
       </Show>
+      <LoadMore class="mx-2 mb-3" pages={props.posts} />
     </>
   )
 }
 
-const Count = () => {
-  const posts = createMemo(() => getPosts())
-
-  return <>{posts().filter(isDraft).length}</>
-}
+/** Drafts among the posts loaded so far; "+" while more may follow. */
+const Count = (props: { posts: Pages<Post> }) => <>{props.posts.items().filter(isDraft).length}{props.posts.more() ? "+" : ""}</>
 
 /**
  * The pile of drafts beside the composer: a column on a desktop, folded to a
@@ -110,38 +108,42 @@ export const DraftsRail = (props: {
   narrow: boolean
   onToggle: () => void
   onOpen: (id: string) => void
-}) => (
-  <aside
-    class={[
-      "shrink-0",
-      props.narrow ? "px-5 pt-4" : "flex flex-col border-r border-rule bg-background md:h-dvh",
-      !props.narrow && (props.open ? "w-[272px]" : "w-11 items-center"),
-    ]}
-    aria-label="Drafts"
-    data-testid="drafts-rail"
-    data-state={props.open ? "open" : "closed"}
-  >
-    <div class={["flex items-center gap-1.5", props.narrow ? "" : props.open ? "px-3 pt-3 pb-2" : "flex-col pt-3 pb-2"]}>
-      <button
-        class={buttonVariants({ variant: "ghost", size: "icon-sm" })}
-        type="button"
-        aria-label={props.open ? "Hide drafts" : "Show drafts"}
-        aria-expanded={props.open ? "true" : "false"}
-        onClick={props.onToggle}
-      >
-        <Icon name={props.narrow ? "chevron" : "panel"} class={props.narrow && !props.open ? "-rotate-90" : ""} />
-      </button>
-      <span class={["text-[13px] font-semibold", !props.narrow && !props.open ? "sr-only" : ""]}>Drafts</span>
-      <Loading fallback={<Skeleton class="h-3 w-4" />}>
-        <span class="rounded-full bg-accent px-1.5 text-[11px] font-semibold text-muted-foreground" aria-label="Drafts count">
-          <Count />
-        </span>
-      </Loading>
-    </div>
-    <Show when={props.open}>
-      <Loading fallback={<Skeleton class="mx-3 h-10" />}>
-        <List current={props.current} onOpen={props.onOpen} />
-      </Loading>
-    </Show>
-  </aside>
-)
+}) => {
+  const posts = usePages(getPosts)
+
+  return (
+    <aside
+      class={[
+        "shrink-0",
+        props.narrow ? "px-5 pt-4" : "flex flex-col border-r border-rule bg-background md:h-dvh",
+        !props.narrow && (props.open ? "w-[272px]" : "w-11 items-center"),
+      ]}
+      aria-label="Drafts"
+      data-testid="drafts-rail"
+      data-state={props.open ? "open" : "closed"}
+    >
+      <div class={["flex items-center gap-1.5", props.narrow ? "" : props.open ? "px-3 pt-3 pb-2" : "flex-col pt-3 pb-2"]}>
+        <button
+          class={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+          type="button"
+          aria-label={props.open ? "Hide drafts" : "Show drafts"}
+          aria-expanded={props.open ? "true" : "false"}
+          onClick={props.onToggle}
+        >
+          <Icon name={props.narrow ? "chevron" : "panel"} class={props.narrow && !props.open ? "-rotate-90" : ""} />
+        </button>
+        <span class={["text-[13px] font-semibold", !props.narrow && !props.open ? "sr-only" : ""]}>Drafts</span>
+        <Loading fallback={<Skeleton class="h-3 w-4" />}>
+          <span class="rounded-full bg-accent px-1.5 text-[11px] font-semibold text-muted-foreground" aria-label="Drafts count">
+            <Count posts={posts} />
+          </span>
+        </Loading>
+      </div>
+      <Show when={props.open}>
+        <Loading fallback={<Skeleton class="mx-3 h-10" />}>
+          <List posts={posts} current={props.current} onOpen={props.onOpen} />
+        </Loading>
+      </Show>
+    </aside>
+  )
+}

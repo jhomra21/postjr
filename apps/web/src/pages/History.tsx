@@ -1,7 +1,8 @@
 import type { Publication } from "@j-post/domain/api"
 import { createMemo, createSignal, For, Show } from "solid-js"
-import { api, getPublications } from "../api.ts"
+import { api, getPublications, usePages } from "../api.ts"
 import { BatchAction, createSelection } from "../components/DeletePost.tsx"
+import { LoadMore } from "../components/LoadMore.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId, isLive, PublicationItem } from "../components/PublicationItem.tsx"
 import { NETWORK_LABELS } from "../format.ts"
@@ -24,7 +25,8 @@ type Tab = (typeof TABS)[number][0]
 const found = (needle: string, p: Publication) => [p.text, p.handle, NETWORK_LABELS[p.network]].some((s) => s.toLowerCase().includes(needle))
 
 export const History = () => {
-  const all = createMemo(() => getPublications("published,failed,cancelled"))
+  const pages = usePages((offset) => getPublications("published,failed,cancelled", offset))
+  const all = () => pages.items()
   const [tab, setTab] = createSignal<Tab>("all")
   const [search, setSearch] = createSignal("")
 
@@ -89,6 +91,7 @@ export const History = () => {
             </ul>
           </div>
         </Show>
+        <LoadMore pages={pages} />
       </PageBody>
     </>
   )

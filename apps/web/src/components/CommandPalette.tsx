@@ -70,7 +70,7 @@ const postMeta = (post: { readonly publications: ReadonlyArray<{ readonly state:
 
 const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) => {
   const navigate = useNavigate()
-  const posts = createMemo(() => getPosts())
+  const posts = createMemo(() => getPosts(0))
   const channels = createMemo(() => getChannels())
   const attention = useAttentionCount()
   const id = createUniqueId()

@@ -74,7 +74,7 @@ const Step = (props: { n: number; title: string; done: boolean; current: boolean
  */
 const Steps = (props: { onDismiss: () => void }) => {
   const channels = createMemo(() => getChannels())
-  const posts = createMemo(() => getPosts())
+  const posts = createMemo(() => getPosts(0))
   const copies = createMemo(() => getPublications("scheduled,claimed,publishing,processing,published,failed,unconfirmed"))
   const done = () => [channels().length > 0, posts().length > 0, copies().length > 0] as const
   const current = () => done().indexOf(false)
