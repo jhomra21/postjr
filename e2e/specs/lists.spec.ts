@@ -9,7 +9,7 @@
  * - drafts older than the 200 newest posts are missing from the Agenda and the rail, with nothing to load them
  * - History stops at its 200 newest copies, with nothing to load the rest
  * - "Load more" lists a copy twice, or hides the button while rows remain, or shows it when everything is loaded
- * - a draft edited after the first page was read moves to the top; "Load more" then reads from a shifted position and the draft is in neither page
+ * - a draft edited after the first page was read moves to the top; "Load more" then reads from a shifted position and the draft is in neither page, or the refresh after it leaves it out or lists it twice
  * - the Agenda's second 500-row read starts after a row left the first, and skips the copy that slid into the gap
  * - the sidebar's "Next departure" reads the newest 200 scheduled copies and names a later one than the nearest
  * - the command palette searches only the 200 most recent posts, so an older one cannot be found
@@ -100,7 +100,7 @@ test("Load more shows a draft that moved to the top after the first page was rea
     await Promise.all(Array.from({ length: Math.min(20, 205 - start) }, (_, i) => createPost(request, start + i === 0 ? "Zebra needle" : `Moving draft ${start + i}`)))
   }
 
-  // A live event would refetch the first page and hide the gap.
+  // A live event would refetch the first page at once; the refresh comes when the test asks for it.
   await page.route("**/v1/events", (route) => route.abort())
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/compose")
@@ -115,9 +115,12 @@ test("Load more shows a draft that moved to the top after the first page was rea
   const edited = await request.patch(`/v1/posts/${oldest.id}`, { data: { body: "Moved to the top", expectedRevision: oldest.revision } })
   expect(edited.ok()).toBe(true)
 
+  // The next page starts after the last row held, so the moved draft is not in it; the refresh a live event starts brings it to the top.
   await rail.getByRole("button", { name: "Load more" }).click()
+  await expect(rail.getByTestId("draft-row")).toHaveCount(204)
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
   await expect(rail.getByTestId("draft-row")).toHaveCount(205)
-  await expect(rail.locator(`[data-post="${oldest.id}"]`)).toBeVisible()
+  await expect(rail.locator(`[data-post="${oldest.id}"]`)).toHaveCount(1)
 
   // The oldest draft is past the 200 most recent posts; the palette still finds it by its text.
   await page.keyboard.press("Control+k")
@@ -146,7 +149,7 @@ test("the Agenda lists every copy when one leaves the first 500-row read before 
 
     if (earlier) return route.fulfill({ response: earlier })
 
-    if (url.searchParams.get("offset") !== "0" && ++secondReads === 1) {
+    if (url.searchParams.has("cursor") && ++secondReads === 1) {
       // The farthest copy sits on the first page; once it is gone every row after it slides up one place.
       expect((await request.post(`/v1/posts/${ids.at(-1)}/cancel`)).ok()).toBe(true)
     }

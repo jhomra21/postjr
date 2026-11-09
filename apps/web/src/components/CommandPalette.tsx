@@ -1,7 +1,8 @@
+import type { Post } from "@j-post/domain/api"
 import type { Network } from "@j-post/domain/networks"
 import { useNavigate } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, createUniqueId, For, Loading, onSettled, Show } from "solid-js"
-import { getChannels, getPosts, useAttentionCount } from "../api.ts"
+import { findPosts, getChannels, useAttentionCount } from "../api.ts"
 import { excerpt, formatDeparture, NETWORK_LABELS, STATE_LABELS, worstState } from "../format.ts"
 import { signOut } from "../session.ts"
 import { MOD } from "../shell.ts"
@@ -10,6 +11,9 @@ import { Kbd } from "../ui/kbd.tsx"
 import { isDraft } from "./DeletePost.tsx"
 import { Icon, type IconName } from "./Icons.tsx"
 import { AccountMark } from "./Marks.tsx"
+
+/** How long typing pauses before the server is asked for matching posts. */
+const SEARCH_PAUSE_MS = 150
 
 const GROUPS = ["Go to", "Posts", "Accounts", "Actions"] as const
 
@@ -71,8 +75,24 @@ const postMeta = (post: { readonly publications: ReadonlyArray<{ readonly state:
 const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) => {
   const navigate = useNavigate()
   const [query, setQuery] = createSignal("")
-  // The list opens on the recent posts; typing searches all of them, read once on the first keystroke.
-  const posts = createMemo(() => (query().trim() ? getPosts(Infinity) : getPosts()))
+  // The list opens on the recent posts; typing asks the server for matching ones once typing pauses. The palette
+  // never waits for them. Each new search, and closing the palette, cancels the one before.
+  const [posts, setPosts] = createSignal<ReadonlyArray<Post>>([])
+
+  createEffect(
+    () => query().trim(),
+    (text) => {
+      const search = new AbortController()
+      // A debounce, cleared by the next keystroke and when the palette closes; the opening list needs none.
+      const timer = setTimeout(() => void findPosts(text, search.signal).then((found) => !search.signal.aborted && setPosts(found), () => undefined), text ? SEARCH_PAUSE_MS : 0)
+
+      return () => {
+        clearTimeout(timer)
+        search.abort()
+      }
+    },
+  )
+
   const channels = createMemo(() => getChannels())
   const attention = useAttentionCount()
   const id = createUniqueId()

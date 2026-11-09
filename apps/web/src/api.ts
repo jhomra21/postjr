@@ -1,9 +1,9 @@
-import { type Client, makeClient, toProblem } from "@j-post/client"
-import type { ApiKey, Channel, CreateGroupInput, CreatePostInput, DeleteFromNetworksInput, Group, Health as HealthSchema, Me, Media, OAuthNetwork, Post, Publication, UpdateGroupInput, UpdatePostInput } from "@j-post/domain/api"
+﻿import { type Client, makeClient, toProblem } from "@j-post/client"
+import { type ApiKey, type Channel, type CreateGroupInput, type CreatePostInput, type DeleteFromNetworksInput, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, type Post, type Publication, SEARCH_CHARS, type UpdateGroupInput, type UpdatePostInput } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
 import { Array as Arr, Effect } from "effect"
-import { createMemo, createSignal } from "solid-js"
-import { FetchHttpClient } from "effect/http"
+import { createEffect, createMemo, createSignal, untrack } from "solid-js"
+import { FetchHttpClient, type HttpClientResponse } from "effect/http"
 
 export class ApiError extends Error {
   constructor(
@@ -31,14 +31,15 @@ const getClient = () => (client ??= Effect.runSync(makeClient({ baseUrl: window.
  * Runs a call and answers its value, or throws the errors the pages handle:
  * ApiError with the status and problems, NetworkError when no answer came
  * back. `keepalive` lets a save finish if the page closes (browsers cap such
- * bodies at 64 kB).
+ * bodies at 64 kB). `signal` cancels the request.
  */
-const run = async <A, E>(call: (client: Client) => Effect.Effect<A, E>, keepalive = false): Promise<A> => {
+const run = async <A, E>(call: (client: Client) => Effect.Effect<A, E>, keepalive = false, signal?: AbortSignal): Promise<A> => {
   const outcome = await Effect.runPromise(
     call(getClient()).pipe(
       keepalive ? Effect.provideService(FetchHttpClient.RequestInit, { keepalive: true }) : (effect) => effect,
       Effect.matchEffect({ onSuccess: (value) => Effect.succeed({ value }), onFailure: (error) => Effect.map(toProblem(error), (problem) => ({ problem })) }),
     ),
+    { signal },
   )
 
   if ("value" in outcome) return outcome.value
@@ -66,59 +67,59 @@ export const getChannels = query((): Promise<ReadonlyArray<Channel>> => run((c) 
 export const getPost = query((id: string): Promise<Post> => run((c) => c.posts.get({ params: { id } })), "post")
 export const getMedia = query((id: string): Promise<Media> => run((c) => c.media.get({ params: { id } })), "media")
 
-/** Rows per request of the lists that load more on demand (the API's cap for posts; publications allow more), and how many each "Load more" adds. */
+/** Rows per request of the lists that load more on demand (the API's cap for posts), and per request of the lists read to their end (the cap for publications). */
 const LIST_PAGE = 200
 const PAGE = 500
 
-/** How many rows back from the end of what is held the next request starts, to find where the list moved. */
-const OVERLAP = 20
+/** The most rows a list read to its end takes: twenty requests of PAGE. Lists run newest due first, so a longer one loses its nearest rows. */
+const MAX_ROWS = 10_000
 
-/**
- * The first `want` rows of a list (all of them by default), read `size` at a
- * time. A row edited between two requests moves, and a plain offset would then
- * skip the row that slid into its place. Each request starts a few rows back
- * and continues after the last row already held, wherever it now sits; if that
- * row is gone from the window, the read starts over.
- */
-const readPrefix = async <T extends { readonly id: string }>(read: (offset: number, limit: number) => Promise<ReadonlyArray<T>>, size: number, want = Infinity) => {
-  for (let attempt = 0; ; attempt += 1) {
-    const rows: Array<T> = []
-    const seen = new Set<string>()
-    let lost = false
+/** The palette opens on this many recent posts and shows this many matches. */
+const RECENT_POSTS = 5
+const SEARCH_RESULTS = 8
 
-    while (rows.length < want) {
-      const back = Math.min(rows.length, OVERLAP)
-      const limit = Math.min(size, back + want - rows.length)
-      const page = await read(rows.length - back, limit)
-      const last = rows.at(-1)
-      const found = last ? page.findIndex((row) => row.id === last.id) : -1
-
-      // After three starts the list is moving too fast to follow; take what each request gives, as a plain offset would.
-      if (last && found < 0 && attempt < 3) {
-        lost = true
-        break
-      }
-
-      for (const row of page.slice(found + 1)) {
-        if (!seen.has(row.id)) {
-          seen.add(row.id)
-          rows.push(row)
-        }
-      }
-
-      if (page.length < limit) return rows
-    }
-
-    if (!lost) return rows
-  }
+/** One page of a list, and where the next starts; null on the last page. */
+export interface Page<T> {
+  readonly rows: ReadonlyArray<T>
+  readonly next: string | null
 }
 
-/** The first `want` copies in these states, newest due time first; more are read as the list grows (see usePages). */
-export const getPublications = query(
-  (states: string, want = LIST_PAGE): Promise<ReadonlyArray<Publication>> =>
-    readPrefix((offset, limit) => run((c) => c.publications.list({ query: { state: states, limit, offset } })), PAGE, want),
-  "publications",
-)
+const toPage = <T>([rows, response]: readonly [ReadonlyArray<T>, HttpClientResponse.HttpClientResponse]): Page<T> => ({ rows, next: response.headers[NEXT_CURSOR] ?? null })
+
+const fetchPosts = (query: { readonly limit: number; readonly cursor?: string | undefined; readonly q?: string | undefined }, signal?: AbortSignal) =>
+  run((c) => c.posts.list({ query, responseMode: "decoded-and-response" }), false, signal).then(toPage)
+
+const fetchPublications = (query: { readonly limit: number; readonly state?: string; readonly from?: number; readonly to?: number; readonly cursor?: string | undefined }) =>
+  run((c) => c.publications.list({ query, responseMode: "decoded-and-response" })).then(toPage)
+
+/**
+ * Every row of a list, up to MAX_ROWS, a cursor at a time. A row that moves
+ * ahead of the cursor mid-read is missed by this read, and the revalidation
+ * that its edit starts reads it. A cursor that comes back unchanged ends it.
+ */
+const readAll = async <T extends { readonly id: string }>(read: (cursor: string | undefined) => Promise<Page<T>>) => {
+  const rows = new Map<string, T>()
+  let cursor: string | undefined
+
+  while (rows.size < MAX_ROWS) {
+    const page = await read(cursor)
+
+    for (const row of page.rows) rows.set(row.id, row)
+
+    if (page.next === null || page.next === cursor) break
+    cursor = page.next
+  }
+
+  return [...rows.values()]
+}
+
+const PUBLICATIONS = "publications"
+
+/** The first page of copies in these states, newest due time first. */
+export const getPublications = query((states: string): Promise<ReadonlyArray<Publication>> => fetchPublications({ state: states, limit: LIST_PAGE }).then((page) => page.rows), PUBLICATIONS)
+
+/** Every copy in these states. */
+export const getAllPublications = query((states: string): Promise<ReadonlyArray<Publication>> => readAll((cursor) => fetchPublications({ state: states, cursor, limit: PAGE })), PUBLICATIONS)
 
 /** Copies that did not go out or need a look: what the Agenda lists under "Needs attention". Call inside a component, under a Loading boundary. */
 export const useAttentionCount = () => {
@@ -137,9 +138,8 @@ const UPCOMING_STATES = "scheduled,claimed,publishing,processing"
  * queries, so live events refetch it too.
  */
 export const getPublicationsBetween = query(
-  (from: number, to: number): Promise<ReadonlyArray<Publication>> =>
-    readPrefix((offset, limit) => run((c) => c.publications.list({ query: { from, to, state: CALENDAR_STATES, limit, offset } })), PAGE),
-  "publications",
+  (from: number, to: number): Promise<ReadonlyArray<Publication>> => readAll((cursor) => fetchPublications({ from, to, state: CALENDAR_STATES, cursor, limit: PAGE })),
+  PUBLICATIONS,
 )
 
 /**
@@ -147,8 +147,8 @@ export const getPublicationsBetween = query(
  * first page would drop the nearest departures: the Agenda reads them all.
  */
 export const getUpcoming = query(
-  (): Promise<ReadonlyArray<Publication>> => readPrefix((offset, limit) => run((c) => c.publications.list({ query: { state: UPCOMING_STATES, limit, offset } })), PAGE),
-  "publications",
+  (): Promise<ReadonlyArray<Publication>> => readAll((cursor) => fetchPublications({ state: UPCOMING_STATES, cursor, limit: PAGE })),
+  PUBLICATIONS,
 )
 
 export const getGroups = query((): Promise<ReadonlyArray<Group>> => run((c) => c.groups.list()), "groups")
@@ -157,27 +157,97 @@ export const getGroups = query((): Promise<ReadonlyArray<Group>> => run((c) => c
 export const getTikTokCreator = query((channelId: string) => run((c) => c.channels.tiktok({ params: { id: channelId } })), "tiktok-creator")
 export const getApiKeys = query((): Promise<ReadonlyArray<ApiKey>> => run((c) => c.account.listKeys()), "api-keys")
 
-/** The first `want` posts, most recently edited first. */
-export const getPosts = query((want = LIST_PAGE): Promise<ReadonlyArray<Post>> => readPrefix((offset, limit) => run((c) => c.posts.list({ query: { limit, offset } })), LIST_PAGE, want), "posts")
+/** The first page of posts, most recently edited first. */
+export const getPosts = query((): Promise<ReadonlyArray<Post>> => fetchPosts({ limit: LIST_PAGE }).then((page) => page.rows), "posts")
+
+/** What the palette lists: the few newest posts when `text` is empty, else the newest ones whose text holds it, found by the server in one request that `signal` cancels. */
+export const findPosts = (text: string, signal: AbortSignal): Promise<ReadonlyArray<Post>> =>
+  fetchPosts(text ? { q: text.slice(0, SEARCH_CHARS), limit: SEARCH_RESULTS } : { limit: RECENT_POSTS }, signal).then((page) => page.rows)
+
+const getPostsPage = query((): Promise<Page<Post>> => fetchPosts({ limit: LIST_PAGE }), "posts")
+const getPublicationsPage = query((states: string): Promise<Page<Publication>> => fetchPublications({ state: states, limit: LIST_PAGE }), PUBLICATIONS)
 
 export interface Pages<T> {
   readonly items: () => ReadonlyArray<T>
-  /** Everything asked for arrived, so there may be more. */
+  /** Rows follow the ones loaded. */
   readonly more: () => boolean
   readonly loadMore: () => void
 }
 
 /**
- * A list that grows by a page on request. Each growth reads the whole list
- * again from the top, so rows that moved in the meantime are not lost. Read
- * `items` and `more` under a Loading boundary.
+ * A list that grows by a page on request. `first` is a cached query, so a
+ * revalidation refreshes it; `next` reads the page after a cursor. "Load more"
+ * reads one page and appends it. When the first page is refreshed, the loaded
+ * pages are read again from its new end, so an edited row shows once, at its
+ * new place, and a deleted one is gone. Read `items` and `more` under a Loading boundary.
  */
-export const usePages = <T extends { readonly id: string }>(read: (want: number) => Promise<ReadonlyArray<T>>): Pages<T> => {
-  const [want, setWant] = createSignal(LIST_PAGE)
-  const items = createMemo(() => read(want()))
+const usePages = <T extends { readonly id: string }>(first: () => Promise<Page<T>>, next: (cursor: string) => Promise<Page<T>>): Pages<T> => {
+  const head = createMemo(first)
+  const [tail, setTail] = createSignal<ReadonlyArray<Page<T>>>([])
+  // A read that finishes after a newer one started is dropped.
+  let generation = 0
+  let loading = false
 
-  return { items, more: () => items().length >= want(), loadMore: () => setWant((n) => n + LIST_PAGE) }
+  const readAfter = async (start: string | null, pages: number) => {
+    const read: Array<Page<T>> = []
+    let cursor = start
+
+    while (cursor !== null && read.length < pages) {
+      const page = await next(cursor)
+
+      read.push(page)
+      cursor = page.next === cursor ? null : page.next
+    }
+
+    return read
+  }
+
+  createEffect(head, (page) => {
+    const pages = untrack(tail).length
+
+    if (pages === 0) return
+    const mine = ++generation
+
+    // On failure the pages already loaded stay until the next revalidation.
+    void readAfter(page.next, pages).then((read) => mine === generation && setTail(read), () => undefined)
+  })
+
+  const items = createMemo(() => {
+    const rows = new Map<string, T>()
+
+    for (const row of [head(), ...tail()].flatMap((page) => page.rows)) if (!rows.has(row.id)) rows.set(row.id, row)
+
+    return [...rows.values()]
+  })
+
+  const cursor = () => {
+    const last = tail().at(-1)
+
+    return last ? last.next : head().next
+  }
+
+  const loadMore = () => {
+    const from = cursor()
+
+    if (from === null || loading) return
+    const mine = generation
+    loading = true
+
+    // A failed read leaves the button, so a click tries again.
+    void next(from)
+      .then((page) => mine === generation && setTail((pages) => [...pages, page]))
+      .catch(() => undefined)
+      .finally(() => {
+        loading = false
+      })
+  }
+
+  return { items, more: () => cursor() !== null, loadMore }
 }
+
+export const usePostPages = () => usePages(getPostsPage, (cursor) => fetchPosts({ cursor, limit: LIST_PAGE }))
+
+export const usePublicationPages = (states: string) => usePages(() => getPublicationsPage(states), (cursor) => fetchPublications({ state: states, cursor, limit: LIST_PAGE }))
 
 const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => {
   const result = await run()

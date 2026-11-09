@@ -1,6 +1,6 @@
 import type { Channel, Post } from "@j-post/domain/api"
 import { createMemo, createSignal, For, Loading, Show } from "solid-js"
-import { getChannels, getPosts, type Pages, usePages } from "../api.ts"
+import { getChannels, type Pages, usePostPages } from "../api.ts"
 import { dayLabel, excerpt, formatTime, sameDay, startOfDay } from "../format.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { buttonVariants } from "../ui/button.tsx"
@@ -109,7 +109,7 @@ export const DraftsRail = (props: {
   onToggle: () => void
   onOpen: (id: string) => void
 }) => {
-  const posts = usePages(getPosts)
+  const posts = usePostPages()
 
   return (
     <aside

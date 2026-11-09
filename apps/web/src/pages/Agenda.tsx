@@ -1,7 +1,7 @@
 import type { Channel, Post, Publication } from "@j-post/domain/api"
 import { useNavigate } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
-import { api, getChannels, getPosts, getPublications, getUpcoming, type Pages, usePages } from "../api.ts"
+import { api, getChannels, getPublications, getUpcoming, type Pages, usePostPages } from "../api.ts"
 import { BatchAction, createSelection, DeletePost, isDraft } from "../components/DeletePost.tsx"
 import { FirstRun } from "../components/FirstRun.tsx"
 import { Icon } from "../components/Icons.tsx"
@@ -223,7 +223,7 @@ export const Agenda = () => {
   const recent = createMemo(() => getPublications("published"))
   const review = createMemo(() => getPublications("unconfirmed"))
   const failed = createMemo(() => getPublications("failed"))
-  const posts = usePages(getPosts)
+  const posts = usePostPages()
   const channels = createMemo(() => getChannels())
   // The clock the day labels and the 14-day window use: read when the data arrives, never on a timer.
   const now = createMemo(() => (upcoming(), new Date()))
