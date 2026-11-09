@@ -1,0 +1,157 @@
+import type { Channel, Post } from "@j-post/domain/api"
+import { createMemo, createSignal, For, Loading, Show } from "solid-js"
+import { getChannels, getPosts } from "../api.ts"
+import { dayLabel, excerpt, formatTime, sameDay, startOfDay } from "../format.ts"
+import { buttonVariants } from "../ui/button.tsx"
+import { Skeleton } from "../ui/skeleton.tsx"
+import { isDraft } from "./DeletePost.tsx"
+import { Icon } from "./Icons.tsx"
+import { AccountMark } from "./Marks.tsx"
+
+const OPEN_KEY = "j-post.drafts-rail"
+const LAST_KEY = "j-post.last-draft"
+
+const read = (key: string) => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+const write = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // The choice still holds for this page.
+  }
+}
+
+/** Whether the drafts rail is open beside the composer. Open on a desktop until closed; folded on a phone until opened. Kept in this browser only. */
+export const useRailOpen = (narrow: () => boolean) => {
+  const stored = read(OPEN_KEY)
+  const [open, setOpen] = createSignal(stored === null ? !narrow() : stored === "1")
+  const toggle = () => {
+    const next = !open()
+    setOpen(next)
+    write(OPEN_KEY, next ? "1" : "0")
+  }
+  return [open, toggle] as const
+}
+
+/** The draft last open in this browser, offered as "Continue last draft" by a fresh composer. */
+export const lastDraft = () => read(LAST_KEY) ?? undefined
+export const rememberDraft = (id: string) => write(LAST_KEY, id)
+
+/** "09:30" for today, else "Tomorrow" or "Sat 7 Nov". */
+const savedLabel = (ms: number, now: Date) => (sameDay(new Date(ms), now) ? formatTime(ms) : dayLabel(startOfDay(ms), now))
+
+const Row = (props: { post: Post; channels: ReadonlyMap<string, Channel>; current: boolean; now: Date; onOpen: () => void }) => (
+  <li>
+    <a
+      class={[
+        "block rounded-field px-2.5 py-2 hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+        props.current ? "bg-accent" : "",
+      ]}
+      href={`/posts/${props.post.id}`}
+      aria-current={props.current ? "page" : undefined}
+      data-testid="draft-row"
+      data-post={props.post.id}
+      onClick={(e) => {
+        // Plain clicks go through the page, which finishes a pending save first; modified clicks keep the browser's own behaviour.
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return
+        e.preventDefault()
+        props.onOpen()
+      }}
+    >
+      <span class="block truncate text-[13px] font-medium">{excerpt(props.post.body, 60)}</span>
+      <span class="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span class="truncate">{props.current ? "Editing" : `Saved ${savedLabel(props.post.updatedAt, props.now)}`}</span>
+        <For each={props.post.channelIds.flatMap((id) => props.channels.get(id) ?? [])}>{(c) => <AccountMark network={c.network} size={14} />}</For>
+      </span>
+    </a>
+  </li>
+)
+
+const List = (props: { current?: string; onOpen: (id: string) => void }) => {
+  const posts = createMemo(() => getPosts())
+  const channels = createMemo(() => getChannels())
+  const byId = createMemo(() => new Map(channels().map((c) => [c.id, c] as const)))
+  /** Most recently edited first, as the API lists them. */
+  const drafts = createMemo(() => posts().filter(isDraft))
+  // The clock the labels use: read when the list arrives, never on a timer.
+  const now = createMemo(() => (posts(), new Date()))
+  /** The draft last open here, when a fresh composer could continue it. */
+  const last = () => (props.current ? undefined : drafts().find((p) => p.id === lastDraft()))
+  return (
+    <>
+      <Show when={last()}>
+        {(p) => (
+          <div class="px-2 pb-2">
+            <button class={buttonVariants({ variant: "secondary", size: "sm", class: "w-full" })} type="button" onClick={() => props.onOpen(p().id)}>
+              Continue last draft
+            </button>
+          </div>
+        )}
+      </Show>
+      <Show when={drafts().length > 0} fallback={<p class="px-3 pb-3 text-xs text-muted-foreground">No drafts yet.</p>}>
+        <ul class="min-h-0 flex-1 overflow-y-auto px-2 pb-3" aria-label="Drafts">
+          <For each={drafts()}>{(post) => <Row post={post} channels={byId()} current={post.id === props.current} now={now()} onOpen={() => props.onOpen(post.id)} />}</For>
+        </ul>
+      </Show>
+    </>
+  )
+}
+
+const Count = () => {
+  const posts = createMemo(() => getPosts())
+  return <>{posts().filter(isDraft).length}</>
+}
+
+/**
+ * The pile of drafts beside the composer: a column on a desktop, folded to a
+ * strip when closed; a header above the composer on a phone, with the list
+ * under it when opened. Clicking a draft opens it through the page, so a
+ * pending save finishes first.
+ */
+export const DraftsRail = (props: {
+  /** The draft open in the composer, if any. */
+  current?: string
+  open: boolean
+  narrow: boolean
+  onToggle: () => void
+  onOpen: (id: string) => void
+}) => (
+  <aside
+    class={[
+      "shrink-0",
+      props.narrow ? "px-5 pt-4" : "flex flex-col border-r border-rule bg-background md:h-dvh",
+      !props.narrow && (props.open ? "w-[272px]" : "w-11 items-center"),
+    ]}
+    aria-label="Drafts"
+    data-testid="drafts-rail"
+    data-state={props.open ? "open" : "closed"}
+  >
+    <div class={["flex items-center gap-1.5", props.narrow ? "" : props.open ? "px-3 pt-3 pb-2" : "flex-col pt-3 pb-2"]}>
+      <button
+        class={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+        type="button"
+        aria-label={props.open ? "Hide drafts" : "Show drafts"}
+        aria-expanded={props.open ? "true" : "false"}
+        onClick={props.onToggle}
+      >
+        <Icon name={props.narrow ? "chevron" : "panel"} class={props.narrow && !props.open ? "-rotate-90" : ""} />
+      </button>
+      <span class={["text-[13px] font-semibold", !props.narrow && !props.open ? "sr-only" : ""]}>Drafts</span>
+      <Loading fallback={<Skeleton class="h-3 w-4" />}>
+        <span class="rounded-full bg-accent px-1.5 text-[11px] font-semibold text-muted-foreground" aria-label="Drafts count">
+          <Count />
+        </span>
+      </Loading>
+    </div>
+    <Show when={props.open}>
+      <Loading fallback={<Skeleton class="mx-3 h-10" />}>
+        <List current={props.current} onOpen={props.onOpen} />
+      </Loading>
+    </Show>
+  </aside>
+)

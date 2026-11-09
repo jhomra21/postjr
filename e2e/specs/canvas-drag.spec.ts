@@ -145,8 +145,9 @@ test("a thumbnail dragged onto the stage becomes one canvas item under the point
   // The text and the attachment autosave on their own; the drop is the save under test.
   await expect(page.getByLabel("Alt text")).toHaveValue("A fake description of the image.")
   await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  // With the drafts rail folded, the stage shows beside the composer's column whatever the composer's height.
+  await page.getByRole("button", { name: "Hide drafts" }).click()
   const stage = await box(page.getByTestId("stage"))
-  // Beside the composer's column, where the stage shows whatever the composer's height.
   const target = { x: stage.x + 170, y: stage.y + stage.height / 2 }
 
   const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && /^\/v1\/posts\/[0-9A-Z]{26}$/.test(new URL(r.url()).pathname))

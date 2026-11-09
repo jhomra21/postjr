@@ -13,6 +13,7 @@ import { CanvasMedia } from "../components/canvas/CanvasMedia.tsx"
 import { MediaStrip } from "../components/canvas/MediaStrip.tsx"
 import { Stage, type StageHandle } from "../components/canvas/Stage.tsx"
 import { DeleteEverywhere, DeletePost, isDraft } from "../components/DeletePost.tsx"
+import { DraftsRail, rememberDraft, useRailOpen } from "../components/DraftsRail.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { MediaEditor, pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
@@ -34,6 +35,12 @@ import { revealFocusedField, useKeyboardInset, useNarrow } from "../viewport.ts"
 const DROP_SIDE = 320
 /** Typing, or a key-driven canvas move, pauses this long before the draft autosaves. */
 const AUTOSAVE_IDLE_MS = 800
+
+/** What the page holds of a mounted composer. */
+export interface ComposerHandle {
+  /** Finishes a pending autosave before the page moves on; false when it failed, so the move waits. */
+  readonly settle: () => Promise<boolean>
+}
 
 const bodyClass = "block w-full min-h-[150px] resize-none bg-transparent px-4 pt-4 pb-3 text-base outline-none [field-sizing:content] placeholder:text-faint"
 
@@ -139,6 +146,7 @@ const Composer = (props: {
   assets?: ReadonlyArray<Media>
   /** A new draft was saved for the first time (Save draft or an autosave), so the page now has an id. */
   onCreated?: (id: string) => void
+  ref?: (handle: ComposerHandle) => void
 }) => {
   const id = props.post?.id ?? ulid()
   const controller = new AbortController()
@@ -489,6 +497,13 @@ const Composer = (props: {
     },
     { defer: true },
   )
+  props.ref?.({
+    settle: async () => {
+      if (idle !== undefined) saveNow()
+      await inFlight
+      return autosave() === "saved" || autosave() === "idle"
+    },
+  })
 
   /** A new canvas item for `media`, centred on `at` and stepped down by `i` places when several land together. */
   const placeItem = (media: Media, at: { x: number; y: number }, i = 0) => {
@@ -576,7 +591,7 @@ const Composer = (props: {
   })
   return (
     // From md up the page is the stage with the composer docked over its bottom edge and the previews above it; on a phone the composer alone, in flow.
-    <div class="relative md:h-dvh md:overflow-hidden">
+    <div class="relative min-w-0 md:h-dvh md:flex-1 md:overflow-hidden">
       <Show when={!narrow()}>
         <Stage
           ref={(s) => (stage = s)}
@@ -867,7 +882,7 @@ const Composer = (props: {
  * Each attachment's facts load once, for the network rules; the canvas items'
  * assets load the same way.
  */
-const EditPost = (props: { id: string }) => {
+const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void }) => {
   /** Null once the post is gone: deleted here, in another tab, or by an agent. A live refetch then 404s. */
   const post = createMemo(async () => {
     try {
@@ -892,7 +907,7 @@ const EditPost = (props: { id: string }) => {
             Promise.all([...new Set(initial.canvas.map((c) => c.assetId))].map((assetId) => getMedia(assetId))),
           ]),
         )
-        return <Show when={loaded()}>{(lists) => <Composer post={initial} media={untrack(lists)[0]} assets={untrack(lists)[1]} />}</Show>
+        return <Show when={loaded()}>{(lists) => <Composer post={initial} media={untrack(lists)[0]} assets={untrack(lists)[1]} ref={props.ref} />}</Show>
       }}
     </Show>
   )
@@ -902,13 +917,17 @@ const EditPost = (props: { id: string }) => {
  * One page for /compose and /posts/:id, so a new draft can take its id in the
  * URL after its first autosave without remounting: the route is the same, only
  * the param changes. Any other change of the param opens that post, or a
- * fresh composer when it is gone.
+ * fresh composer when it is gone. The drafts rail sits beside the composer;
+ * opening a draft from it waits for a pending save, so nothing typed is lost.
  */
 export const ComposePage = () => {
   const params = useParams<{ id?: string }>()
   const navigate = useNavigate()
+  const narrow = useNarrow()
+  const [railOpen, toggleRail] = useRailOpen(narrow)
   /** The new draft this page created; its id arriving in the URL is not a new post to open. */
   const [created, setCreated] = createSignal<string>()
+  let composer: ComposerHandle | undefined
   /** What the page shows: a post to edit, or a fresh composer. A new object on each change, so the keyed Show remounts. */
   const [view, setView] = createSignal<{ readonly id?: string }>({ id: params.id })
   createEffect(
@@ -920,19 +939,33 @@ export const ComposePage = () => {
       setView({ id })
     },
   )
+  /** The draft on screen: the one opened, or the one this composer created. */
+  const current = () => view().id ?? created()
+  createEffect(current, (id) => {
+    if (id) rememberDraft(id)
+  })
+  const open = async (id: string) => {
+    if (id === current()) return
+    if (composer && !(await composer.settle())) return
+    navigate(`/posts/${id}`)
+  }
   return (
-    <Show when={view()} keyed>
-      {(v) =>
-        v.id ? (
-          <EditPost id={v.id} />
-        ) : (
-          <Composer
-            onCreated={(id) => {
-              setCreated(id)
-              navigate(`/posts/${id}`, { replace: true })
-            }}
-          />
-        )}
-    </Show>
+    <div class={narrow() ? "" : "md:flex md:h-dvh"}>
+      <DraftsRail current={current()} open={railOpen()} narrow={narrow()} onToggle={toggleRail} onOpen={(id) => void open(id)} />
+      <Show when={view()} keyed>
+        {(v) =>
+          v.id ? (
+            <EditPost id={v.id} ref={(h) => (composer = h)} />
+          ) : (
+            <Composer
+              ref={(h) => (composer = h)}
+              onCreated={(id) => {
+                setCreated(id)
+                navigate(`/posts/${id}`, { replace: true })
+              }}
+            />
+          )}
+      </Show>
+    </div>
   )
 }
