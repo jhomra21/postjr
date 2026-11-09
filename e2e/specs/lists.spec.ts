@@ -15,6 +15,7 @@
  * - the command palette searches only the 200 most recent posts, so an older one cannot be found
  */
 import type { APIResponse } from "@playwright/test"
+import { Schema } from "effect"
 import { BulkCreateResult, Post } from "../../packages/domain/src/api.ts"
 import { connectFake, createPost, expect, freshUser, json, later, MINUTE, test, unique, type APIRequestContext } from "../support.ts"
 
@@ -94,10 +95,9 @@ test("History pages past 200 copies with Load more", async ({ browser, baseURL }
 test("Load more shows a draft that moved to the top after the first page was read", async ({ browser, baseURL }) => {
   test.setTimeout(180_000)
   const { context, request, page } = await freshUser(browser, baseURL!)
-  const drafts: Array<typeof Post.Type> = []
 
   for (let start = 0; start < 205; start += 20) {
-    drafts.push(...(await Promise.all(Array.from({ length: Math.min(20, 205 - start) }, (_, i) => createPost(request, start + i === 0 ? "Zebra needle" : `Moving draft ${start + i}`)))))
+    await Promise.all(Array.from({ length: Math.min(20, 205 - start) }, (_, i) => createPost(request, start + i === 0 ? "Zebra needle" : `Moving draft ${start + i}`)))
   }
 
   // A live event would refetch the first page and hide the gap.
@@ -109,7 +109,9 @@ test("Load more shows a draft that moved to the top after the first page was rea
   await expect(rail.getByRole("button", { name: "Load more" })).toBeVisible()
 
   // Any of the five oldest drafts: edited now, it leaves the second page and the cached first page does not hold it.
-  const oldest = (await request.get("/v1/posts?limit=200&offset=200").then((r) => r.json()))[0] as typeof Post.Type
+  const [oldest] = await json(await request.get("/v1/posts?limit=200&offset=200"), Schema.Array(Post))
+
+  if (!oldest) throw new Error("The second page of posts is empty.")
   const edited = await request.patch(`/v1/posts/${oldest.id}`, { data: { body: "Moved to the top", expectedRevision: oldest.revision } })
   expect(edited.ok()).toBe(true)
 

@@ -77,7 +77,8 @@ export const openSession = (id: string, options: Options): Session => {
    * The autosave waiting its turn, if any; it reads the draft when it starts, so asking again changes
    * nothing. An explicit save ends this one's claim on later edits: they need a save of their own after it.
    */
-  let queued: object | null = null
+  let queued: number | null = null
+  let tickets = 0
 
   const owed = () => timer !== undefined || queued !== null
 
@@ -125,7 +126,7 @@ export const openSession = (id: string, options: Options): Session => {
     timer = undefined
   }
 
-  const send = async (ticket: object) => {
+  const send = async (ticket: number) => {
     if (queued === ticket) queued = null
 
     if (state() === "conflict") return
@@ -148,7 +149,7 @@ export const openSession = (id: string, options: Options): Session => {
     clearTimer()
 
     if (state() === "conflict" || queued !== null) return
-    const ticket = {}
+    const ticket = ++tickets
     queued = ticket
     setState("saving")
     void enqueue(() => send(ticket))
