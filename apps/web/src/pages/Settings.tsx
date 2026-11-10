@@ -4,6 +4,7 @@ import { getHealth, getMe } from "../api.ts"
 import { ApiKeys } from "../components/ApiKeys.tsx"
 import { DeleteAccount } from "../components/DeleteAccount.tsx"
 import { ConnectedAgents } from "../components/ConnectedAgents.tsx"
+import { Feeds } from "../components/Feeds.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { SignInAgain } from "../components/SignInAgain.tsx"
 import { formatDateTime } from "../format.ts"
@@ -184,6 +185,7 @@ const SECTIONS = [
   ["account", "Account"],
   ["password", "Password"],
   ["passkeys", "Passkeys"],
+  ["feeds", "Feeds"],
   ["api-keys", "API keys"],
   ["agents", "Agents"],
   ["delete-account", "Delete account"],
@@ -220,6 +222,8 @@ export const Settings = () => {
       </Show>
 
       <Passkeys email={me().email} providers={providers()} />
+
+      <Feeds />
 
       <ApiKeys />
 

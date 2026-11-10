@@ -1,5 +1,5 @@
 ﻿import { type Client, makeClient, toProblem } from "@j-post/client"
-import { type ApiKey, type Channel, type CreateGroupInput, type CreatePostInput, type DeleteFromNetworksInput, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, SEARCH_CHARS, type UpdateGroupInput, type UpdatePostInput } from "@j-post/domain/api"
+import { type ApiKey, type Channel, type CreateFeedInput, type CreateGroupInput, type Feed, Feed as FeedSchema, type FeedBrief, type UpdateFeedInput, type CreatePostInput, type DeleteFromNetworksInput, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, SEARCH_CHARS, type UpdateGroupInput, type UpdatePostInput } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
 import { Array as Arr, Effect, Schema } from "effect"
 import { createMemo } from "solid-js"
@@ -176,6 +176,13 @@ export const getGroups = query((): Promise<ReadonlyArray<Group>> => run((c) => c
 export const getTikTokCreator = query((channelId: string) => run((c) => c.channels.tiktok({ params: { id: channelId } })), "tiktok-creator")
 export const getApiKeys = query((): Promise<ReadonlyArray<ApiKey>> => run((c) => c.account.listKeys()), "api-keys")
 
+const fullFeed = <E>(effect: Effect.Effect<Feed | typeof FeedBrief.Type, E>) => Effect.map(effect, (feed) => Schema.decodeUnknownSync(FeedSchema)(feed))
+
+export const getFeeds = query(
+  (): Promise<ReadonlyArray<Feed>> => run((c) => Effect.map(c.feeds.list({ query: {} }), (feeds) => feeds.map((feed) => Schema.decodeUnknownSync(FeedSchema)(feed)))),
+  "feeds",
+)
+
 /** The first page of posts, most recently edited first. */
 export const getPosts = query((): Promise<ReadonlyArray<Post>> => fetchPosts({ limit: LIST_PAGE }).then((page) => page.rows), "posts")
 
@@ -262,4 +269,10 @@ export const api = {
   deleteGroup: (id: string) => mutate(["groups"], () => run((c) => c.groups.delete({ params: { id } }))),
   createKey: (name: string) => mutate(["api-keys"], () => run((c) => c.account.createKey({ payload: { name } }))),
   revokeKey: (id: string) => mutate(["api-keys"], () => run((c) => c.account.revokeKey({ params: { id } }))),
+  previewFeed: (url: string) => run((c) => c.feeds.preview({ payload: { url } })),
+  // A new feed's first item and a manual check make drafts, which the drafts rail lists.
+  createFeed: (input: Omit<typeof CreateFeedInput.Type, "view">) => mutate(["feeds", ...LISTS], () => run((c) => fullFeed(c.feeds.create({ payload: input })))),
+  updateFeed: (id: string, input: typeof UpdateFeedInput.Type) => mutate(["feeds"], () => run((c) => c.feeds.update({ params: { id }, payload: input }))),
+  checkFeed: (id: string) => mutate(["feeds", ...LISTS], () => run((c) => c.feeds.check({ params: { id } }))),
+  removeFeed: (id: string) => mutate(["feeds"], () => run((c) => c.feeds.remove({ params: { id } }))),
 }
