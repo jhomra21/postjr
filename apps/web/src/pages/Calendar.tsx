@@ -1,15 +1,16 @@
 import type { Publication } from "@j-post/domain/api"
-import { useNavigate, useParams } from "@solidjs/router"
+import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, getChannels, getGroups, getPublicationsBetween, messageWithProblems } from "../api.ts"
-import { type CalendarFilter, CalendarFilterMenu, loadFilter, matches, saveFilter } from "../components/CalendarFilter.tsx"
+import { type CalendarFilter, CalendarFilterMenu, loadFilter, matches, saveFilter, withinAccounts } from "../components/CalendarFilter.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { CopyMark, NetworkDot } from "../components/Marks.tsx"
-import { PageBody, PageHeader } from "../components/PageHeader.tsx"
+import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
-import { type CopyGroup, groupCopies } from "../copies.ts"
+import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
 import { addDays, dayLabel, excerpt, formatDayMonth, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
+import { placeInLanes } from "../lanes.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
@@ -18,6 +19,8 @@ import { toast } from "../ui/toast.tsx"
 
 /** A post's copies that go out together, as one block on the calendar. */
 interface Block extends CopyGroup {
+  /** The copies the filter lets through: what the block draws. Its menu and drag still act on all `copies`. */
+  readonly visible: ReadonlyArray<Publication>
   readonly state: Publication["state"]
   /** Only copies still waiting can move; a published or failed copy stays where it happened. */
   readonly draggable: boolean
@@ -26,6 +29,7 @@ interface Block extends CopyGroup {
 const toBlocks = (publications: ReadonlyArray<Publication>) =>
   groupCopies(publications).map((group): Block => ({
     ...group,
+    visible: group.copies,
     state: worstState(group.copies),
     draggable: group.copies.every((c) => c.state === "scheduled"),
   }))
@@ -45,14 +49,36 @@ const EDGE: Record<Publication["state"], string> = {
 
 const HOUR_FIRST = 6
 const HOUR_LAST = 22
+const HOURS = Array.from({ length: HOUR_LAST - HOUR_FIRST }, (_, i) => HOUR_FIRST + i)
 
 /** Pixels per hour in the week view. */
 const ROW = 50
+const GRID_HEIGHT = HOURS.length * ROW
 const SNAP_MS = 15 * 60_000
+
+/** What a week block takes, with its copy marks: posts closer than this share the column's width. */
+const BLOCK_HEIGHT = 72
+
+/** Posts side by side before the rest of a cluster collapse into "+N". */
+const MAX_LANES = 3
+
+/** `minmax(0, 1fr)`: a plain `1fr` lets a header's content widen its column, so the header drifts from the body. */
+const WEEK_TRACKS = "grid-cols-[56px_repeat(7,minmax(0,1fr))]"
+const GUTTER = "[scrollbar-gutter:stable]"
 
 /** Month cells, in pixels: what a cell spends on its padding and day-number row, and what each post takes with its gap. */
 const MONTH_CELL_CHROME = 34
 const MONTH_EVENT = 42
+
+const isoDay = (day: Date) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`
+
+/** A local midnight from "YYYY-MM-DD"; anything else (a hand-edited address) is no day. */
+const parseDay = (text: string | undefined) => {
+  const [, y, m, d] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text ?? "") ?? []
+  const day = y ? new Date(Number(y), Number(m) - 1, Number(d)) : undefined
+
+  return day && isoDay(day) === text ? day : undefined
+}
 
 const DRAG_HINT_KEY = "j-post.drag-hint-seen"
 
@@ -82,10 +108,14 @@ const suggestedTime = (day: Date, now: number) => {
   return sameDay(next, day) ? next : undefined
 }
 
-export const Calendar = () => {
+const CalendarPage = () => {
   const params = useParams<{ view?: string }>()
   const view = () => (params.view === "week" ? "week" : "month")
-  const [anchor, setAnchor] = createSignal(startOfDay(Date.now()))
+  // The day shown is in the address, so a reload, a link and Back keep the month or week; no `at` is today.
+  const [search, setSearch] = useSearchParams<{ at?: string }>()
+  const anchor = createMemo(() => parseDay(search.at) ?? startOfDay(Date.now()))
+  const setAnchor = (to: Date) => setSearch({ at: isoDay(to) })
+  const at = () => (search.at ? `?at=${search.at}` : "")
   const cells = createMemo(() => (view() === "month" ? monthCells(anchor()) : Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor()), i))))
   const from = () => cells()[0]!.getTime()
   const to = () => addDays(cells().at(-1)!, 1).getTime()
@@ -93,8 +123,7 @@ export const Calendar = () => {
   const channels = createMemo(() => getChannels())
   const groups = createMemo(() => getGroups())
   const [chosen, setChosen] = createSignal(loadFilter())
-  // An account disconnected since the choice was saved no longer limits (or counts toward) the filter.
-  const filter = createMemo(() => ({ ...chosen(), channels: new Set([...chosen().channels].filter((id) => channels().some((c) => c.id === id))) }))
+  const filter = createMemo(() => withinAccounts(chosen(), channels()))
 
   const setFilter = (next: CalendarFilter) => {
     setChosen(next)
@@ -103,12 +132,12 @@ export const Calendar = () => {
 
   const [pending, setPending] = createSignal<{ key: string; dueAt: number } | null>(null)
   const [dragging, setDragging] = createSignal<string | null>(null)
-  const [error, setError] = createSignal<string | null>(null)
   const narrow = useNarrow()
   // The clock the now line and "today" use: read when the data arrives, never on a timer.
   const now = createMemo(() => (publications(), new Date()))
 
   const all = createMemo(() => toBlocks(publications()))
+  const superseded = createMemo(() => supersededIn(publications()))
   // A move is shown where it was dropped until the refetch lands, then the old block is gone and the move with it.
   createEffect(
     () => {
@@ -126,8 +155,11 @@ export const Calendar = () => {
     const shown = filter()
 
     return all()
-      .filter((b) => b.copies.some((c) => matches(shown, c)))
-      .map((b) => (move && b.key === move.key ? { ...b, dueAt: move.dueAt } : b))
+      .flatMap((b): Array<Block> => {
+        const visible = b.copies.filter((c) => matches(shown, c))
+
+        return visible.length === 0 ? [] : [{ ...b, visible, state: worstState(visible), dueAt: move && b.key === move.key ? move.dueAt : b.dueAt }]
+      })
       .sort((a, b) => a.dueAt - b.dueAt)
   })
 
@@ -143,7 +175,7 @@ export const Calendar = () => {
   const on = (day: Date) => blocks().filter((b) => sameDay(new Date(b.dueAt), day))
 
   const facts = () => {
-    const copies = blocks().flatMap((b) => b.copies)
+    const copies = blocks().flatMap((b) => b.visible)
     const count = (states: ReadonlyArray<Publication["state"]>) => copies.filter((c) => states.includes(c.state)).length
     const failed = count(["failed", "unconfirmed"])
     const flight = count(["claimed", "publishing", "processing"])
@@ -164,15 +196,15 @@ export const Calendar = () => {
     return first.getMonth() === last.getMonth() ? `${first.getDate()} to ${formatDayMonth(last)}` : `${formatDayMonth(first)} to ${formatDayMonth(last)}`
   }
 
-  const step = (by: number) => void setAnchor((a) => (view() === "month" ? new Date(a.getFullYear(), a.getMonth() + by, 1) : addDays(a, 7 * by)))
-  const today = () => void setAnchor(startOfDay(Date.now()))
+  const step = (by: number) => setAnchor(view() === "month" ? new Date(anchor().getFullYear(), anchor().getMonth() + by, 1) : addDays(anchor(), 7 * by))
+  const today = () => setSearch({ at: undefined })
   const navigate = useNavigate()
   usePageKeys({
     ArrowLeft: () => step(-1),
     ArrowRight: () => step(1),
     t: today,
-    m: () => navigate("/calendar"),
-    w: () => navigate("/calendar/week"),
+    m: () => navigate(`/calendar${at()}`),
+    w: () => navigate(`/calendar/week${at()}`),
     a: () => navigate("/agenda"),
     n: () => navigate("/compose"),
   })
@@ -198,13 +230,15 @@ export const Calendar = () => {
     )
   }
 
+  // A toast, not a line above the grid: the line stayed over other months and pushed the grid down when it appeared.
+  const refused = (description: string) => void toast({ key: "calendar-move", title: "Could not move the post", description })
+
   const drop = async (key: string, dueAt: number) => {
     const block = all().find((b) => b.key === key)
 
     if (!block?.draggable) return
-    setError(null)
 
-    if (dueAt <= Date.now()) return setError("That time has already passed. Drop the post on a later time.")
+    if (dueAt <= Date.now()) return refused("That time has already passed. Drop the post on a later time.")
 
     if (dueAt === block.dueAt) return
     setPending({ key, dueAt })
@@ -214,12 +248,11 @@ export const Calendar = () => {
     } catch (e) {
       setPending(null)
       // A 422 names the channel's problem under problems; the message alone only says that some channel has one.
-      setError(messageWithProblems(e))
+      refused(messageWithProblems(e))
     }
   }
 
   const dragStart = (e: DragEvent, block: Block) => {
-    setError(null)
     e.dataTransfer?.setData(DRAG_TYPE, block.key)
 
     if (e.dataTransfer) e.dataTransfer.effectAllowed = "move"
@@ -246,7 +279,7 @@ export const Calendar = () => {
     <div class="relative" data-row>
       <div
         class={[
-          "grid grid-cols-[1fr_auto] items-center gap-x-1.5 rounded-lg border-l-[3px] px-1.5 py-1 text-xs leading-[1.3]",
+          "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 transition-opacity duration-150 ease-(--ease-out) rounded-lg border-l-[3px] px-1.5 py-1 text-xs leading-[1.3]",
           EDGE[props.block.state],
           { "cursor-grab active:cursor-grabbing": props.block.draggable, "opacity-60": pending()?.key === props.block.key || dragging() === props.block.key },
         ]}
@@ -262,12 +295,12 @@ export const Calendar = () => {
       >
         <span class={props.block.state === "failed" || props.block.state === "unconfirmed" ? "" : "text-muted-foreground"}>{formatTime(props.block.dueAt)}</span>
         <span class="flex items-center justify-self-end gap-[3px]">
-          <For each={props.block.copies} keyed={byId}>{(c) => <NetworkDot network={c().network} />}</For>
+          <For each={props.block.visible} keyed={byId}>{(c) => <NetworkDot network={c().network} />}</For>
           {FLAG[props.block.state] && <span class="ml-0.5 font-semibold">{FLAG[props.block.state]}</span>}
         </span>
-        <a class="col-span-2 truncate font-medium [@media(hover:none)]:pr-6" href={`/posts/${props.block.postId}`} draggable={false}>{excerpt(props.block.text, props.compact ? 40 : 60)}</a>
+        <a class="col-span-2 truncate font-medium [@media(hover:none)]:pr-12" href={`/posts/${props.block.postId}`} draggable={false}>{excerpt(props.block.text, props.compact ? 40 : 60)}</a>
       </div>
-      <PostActions copies={props.block.copies} dueAt={props.block.dueAt} class="absolute right-0.5 bottom-0.5 z-10 rounded-full bg-card shadow-[0_0_0_1px_var(--color-border)]" />
+      <PostActions copies={props.block.copies} dueAt={props.block.dueAt} superseded={superseded()} class="absolute right-0.5 bottom-0.5 z-10 rounded-full bg-card shadow-[0_0_0_1px_var(--color-border)]" />
     </div>
   )
 
@@ -302,14 +335,17 @@ export const Calendar = () => {
                     ]}
                     data-row
                     data-testid="calendar-day"
-                    data-date={`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`}
+                    data-date={isoDay(day)}
                     onDragOver={accept}
                     onDrop={(e) => {
                       const key = e.dataTransfer?.getData(DRAG_TYPE) || dragging()
                       const block = key ? all().find((b) => b.key === key) : undefined
 
-                      // A drop on a day keeps the block's time of day.
-                      if (block) dropped(e, day.getTime() + (block.dueAt - startOfDay(block.dueAt).getTime()))
+                      // A drop on a day keeps the block's clock time; adding elapsed milliseconds would land an hour off on a day that changes clocks.
+                      if (block) {
+                        const at = new Date(block.dueAt)
+                        dropped(e, new Date(day.getFullYear(), day.getMonth(), day.getDate(), at.getHours(), at.getMinutes(), at.getSeconds(), at.getMilliseconds()).getTime())
+                      }
                     }}
                   >
                     <div class="mb-0.5 flex items-center justify-between">
@@ -320,7 +356,7 @@ export const Calendar = () => {
                       </span>
                       <span class="flex items-center gap-1">
                         <Show when={on(day).length > fits()}>
-                          <a class="rounded px-1 text-xs font-medium text-primary hover:underline" href="/calendar/week" onClick={() => setAnchor(day)} data-testid="calendar-more">
+                          <a class="rounded px-1 text-xs font-medium text-primary hover:underline" href={`/calendar/week?at=${isoDay(day)}`} data-testid="calendar-more">
                             +{on(day).length - fits()} more
                           </a>
                         </Show>
@@ -339,32 +375,82 @@ export const Calendar = () => {
   )
 
   const WeekGrid = () => {
-    const hours = createMemo(() => {
-      const first = Math.min(HOUR_FIRST, ...blocks().map((b) => new Date(b.dueAt).getHours()))
-      const last = Math.max(HOUR_LAST, ...blocks().map((b) => new Date(b.dueAt).getHours() + 1))
-
-      return Array.from({ length: last - first }, (_, i) => first + i)
-    })
-
-    const y = (date: Date) => (date.getHours() - hours()[0]! + date.getMinutes() / 60) * ROW
+    const y = (date: Date) => (date.getHours() - HOUR_FIRST + date.getMinutes() / 60) * ROW
+    // A post outside the drawn hours sits at the nearest edge; its own time says when it is.
+    const blockY = (date: Date) => Math.min(Math.max(y(date), 0), GRID_HEIGHT - BLOCK_HEIGHT)
 
     const timeAt = (day: Date, offsetY: number) => {
-      const ms = day.getTime() + hours()[0]! * 3_600_000 + Math.max(0, offsetY / ROW) * 3_600_000
+      // Rows are drawn by local hour, so the slot is a local clock time, not elapsed time since midnight (which is an hour off on a day that changes clocks).
+      const minutes = Math.round((HOUR_FIRST * 60 + Math.max(0, offsetY / ROW) * 60) / (SNAP_MS / 60_000)) * (SNAP_MS / 60_000)
 
-      return Math.round(ms / SNAP_MS) * SNAP_MS
+      return new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutes).getTime()
+    }
+
+    const Column = (props: { day: Date }) => {
+      const placed = createMemo(() => placeInLanes(on(props.day).map((b) => [b, blockY(new Date(b.dueAt))] as const), BLOCK_HEIGHT))
+      // A cluster with more lanes than fit keeps the first lanes and gives the rest one "+N" slot.
+      const slots = (lanes: number) => Math.min(lanes, MAX_LANES + 1)
+
+      const hidden = createMemo(() => {
+        const clusters = new Map<number, { top: number; lanes: number; count: number }>()
+
+        for (const p of placed()) {
+          if (p.lane < MAX_LANES) continue
+          const seen = clusters.get(p.cluster)
+          clusters.set(p.cluster, { top: Math.min(seen?.top ?? Infinity, p.top), lanes: p.lanes, count: (seen?.count ?? 0) + 1 })
+        }
+
+        return [...clusters]
+      })
+
+      const place = (lane: number, lanes: number) => ({ left: `calc(${(lane / slots(lanes)) * 100}% + 4px)`, width: `calc(${100 / slots(lanes)}% - 6px)` })
+
+      return (
+        <>
+          <For each={placed().filter((p) => p.lane < MAX_LANES)} keyed={(p) => p.item.key}>
+            {(p) => (
+              <div class="absolute z-[2] min-w-0" style={{ top: `${p().top}px`, ...place(p().lane, p().lanes) }}>
+                <div class="rounded-lg shadow-[0_0_0_1px_var(--color-border)]">
+                  <Event block={p().item} compact={p().lanes > 1} />
+                  <div class="flex flex-wrap items-center gap-1 px-1.5 pb-1.5">
+                    <For each={p().item.visible} keyed={byId}>{(c) => <CopyMark publication={c()} />}</For>
+                    <Show when={p().item.visible.filter((c) => c.state === "failed").length}>
+                      {(n) => <span class="ml-0.5 text-[11px] font-medium text-destructive">{n()} of {p().item.visible.length} failed · <a class="underline" href={`/posts/${p().item.postId}`}>Open</a></span>}
+                    </Show>
+                  </div>
+                </div>
+              </div>
+            )}
+          </For>
+          <For each={hidden()} keyed={([cluster]) => cluster}>
+            {(entry) => (
+              <a
+                class="absolute z-[2] flex h-6 items-center justify-center rounded-lg bg-accent text-xs font-medium text-primary hover:underline"
+                style={{ top: `${entry()[1].top}px`, ...place(MAX_LANES, entry()[1].lanes) }}
+                href="/agenda"
+                title="Open the Agenda for the rest"
+                data-testid="calendar-lane-more"
+              >
+                +{entry()[1].count}
+              </a>
+            )}
+          </For>
+        </>
+      )
     }
 
     return (
       <div class="flex flex-1 flex-col overflow-hidden rounded-card border border-border bg-card" data-testid="calendar-week">
-        <div class="grid grid-cols-[56px_repeat(7,1fr)] border-b border-border">
+        {/* Same tracks and the same scrollbar gutter as the body below, so each header sits over its column. */}
+        <div class={["grid overflow-y-hidden border-b border-border", WEEK_TRACKS, GUTTER]}>
           <div />
           <For each={cells()}>
             {(d) => (
-              <div class="flex items-baseline gap-2 border-l border-rule px-3 pt-2.5 pb-2" data-row>
+              <div class="flex min-w-0 items-baseline gap-1.5 border-l border-rule px-2 pt-2.5 pb-2 whitespace-nowrap xl:gap-2 xl:px-3" data-row data-testid="calendar-week-day">
                 <span class="text-xs text-muted-foreground">{formatWeekday(d)}</span>
                 <span class={`font-display text-lg font-semibold ${sameDay(d, now()) ? "text-primary" : ""}`}>{d.getDate()}</span>
                 <span class="ml-auto flex items-center gap-1.5 self-center">
-                  <Show when={on(d).reduce((n, b) => n + b.copies.length, 0)}>{(n) => <span class="text-xs text-muted-foreground">{n()} {n() === 1 ? "copy" : "copies"}</span>}</Show>
+                  <Show when={on(d).reduce((n, b) => n + b.visible.length, 0)}>{(n) => <span class="hidden text-xs text-muted-foreground xl:inline">{n()} {n() === 1 ? "copy" : "copies"}</span>}</Show>
                   <AddOnDay day={d} />
                 </span>
               </div>
@@ -372,10 +458,10 @@ export const Calendar = () => {
           </For>
         </div>
         {/* Padding on the scroller, not the grid, so the first hour label (drawn 7px above its line) is not clipped and block positions stay exact. */}
-        <div class="overflow-y-auto pt-2.5">
-          <div class="relative grid grid-cols-[56px_repeat(7,1fr)]" style={{ height: `${hours().length * ROW}px` }}>
+        <div class={["overflow-y-auto pt-2.5", GUTTER]}>
+          <div class={["relative grid", WEEK_TRACKS]} style={{ height: `${GRID_HEIGHT}px` }}>
             <div class="relative">
-              <For each={hours()}>{(h) => <span class="absolute right-2 -translate-y-[7px] text-[11px] text-muted-foreground" style={{ top: `${(h - hours()[0]!) * ROW}px` }}>{String(h).padStart(2, "0")}:00</span>}</For>
+              <For each={HOURS}>{(h) => <span class="absolute right-2 -translate-y-[7px] text-[11px] text-muted-foreground" style={{ top: `${(h - HOUR_FIRST) * ROW}px` }}>{String(h).padStart(2, "0")}:00</span>}</For>
               <Show when={cells().some((d) => sameDay(d, now()))}>
                 <span class="absolute right-2 -translate-y-[7px] bg-card px-0.5 text-[11px] font-semibold text-primary" style={{ top: `${y(now())}px` }}>{formatTime(now().getTime())}</span>
               </Show>
@@ -385,26 +471,12 @@ export const Calendar = () => {
                 <div
                   class={["relative border-l border-rule", { "bg-weekend": isWeekend(day) }]}
                   data-testid="calendar-column"
-                  data-date={`${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`}
+                  data-date={isoDay(day)}
                   onDragOver={accept}
                   onDrop={(e) => dropped(e, timeAt(day, e.clientY - e.currentTarget.getBoundingClientRect().top))}
                 >
-                  <For each={hours()}>{(h) => <i class="absolute right-0 left-0 h-px bg-rule" style={{ top: `${(h - hours()[0]!) * ROW}px` }} />}</For>
-                  <For each={on(day)} keyed={byKey}>
-                    {(b) => (
-                      <div class="absolute right-1.5 left-1 z-[2]" style={{ top: `${y(new Date(b().dueAt))}px` }}>
-                        <div class="rounded-lg shadow-[0_0_0_1px_var(--color-border)]">
-                          <Event block={b()} />
-                          <div class="flex flex-wrap items-center gap-1 px-1.5 pb-1.5">
-                            <For each={b().copies} keyed={byId}>{(c) => <CopyMark publication={c()} />}</For>
-                            <Show when={b().copies.filter((c) => c.state === "failed").length}>
-                              {(n) => <span class="ml-0.5 text-[11px] font-medium text-destructive">{n()} of {b().copies.length} failed · <a class="underline" href={`/posts/${b().postId}`}>Open</a></span>}
-                            </Show>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </For>
+                  <For each={HOURS}>{(h) => <i class="absolute right-0 left-0 h-px bg-rule" style={{ top: `${(h - HOUR_FIRST) * ROW}px` }} />}</For>
+                  <Column day={day} />
                   <Show when={sameDay(day, now())}>
                     <div class="absolute right-0 left-0 z-[1] h-px bg-primary before:absolute before:-top-[3.5px] before:-left-1 before:h-2 before:w-2 before:rounded-full before:bg-primary" style={{ top: `${y(now())}px` }} data-testid="now-line" />
                   </Show>
@@ -440,15 +512,14 @@ export const Calendar = () => {
         <Button variant="secondary" type="button" aria-keyshortcuts="T" title="Today (T)" onClick={today}>Today</Button>
         <Button variant="secondary" size="icon" class="text-base" type="button" aria-label="Next" aria-keyshortcuts="ArrowRight" title="Next (→)" onClick={() => step(1)}>›</Button>
         <nav class="seg" aria-label="View">
-          <a class="seg-item" href="/calendar" aria-keyshortcuts="M" title="Month (M)">Month</a>
-          <a class="seg-item" href="/calendar/week" aria-keyshortcuts="W" title="Week (W)">Week</a>
+          <a class="seg-item" href={`/calendar${at()}`} aria-keyshortcuts="M" title="Month (M)">Month</a>
+          <a class="seg-item" href={`/calendar/week${at()}`} aria-keyshortcuts="W" title="Week (W)">Week</a>
           <a class="seg-item" href="/agenda" aria-keyshortcuts="A" title="Agenda (A)">Agenda</a>
         </nav>
         <CalendarFilterMenu channels={channels()} groups={groups()} value={filter()} onChange={setFilter} />
         <a class={buttonVariants()} href="/compose" aria-keyshortcuts="N" title="New post (N)"><Icon name="compose" />New post</a>
       </PageHeader>
       <PageBody class="flex min-h-0 flex-1 flex-col gap-3">
-        <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
         <Show when={narrow()} fallback={<Show when={view() === "month"} fallback={<WeekGrid />}><MonthGrid /></Show>}>
           <DayList />
         </Show>
@@ -456,3 +527,9 @@ export const Calendar = () => {
     </div>
   )
 }
+
+export const Calendar = () => (
+  <PageLoading title="Calendar">
+    <CalendarPage />
+  </PageLoading>
+)
