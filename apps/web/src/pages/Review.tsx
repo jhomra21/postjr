@@ -5,6 +5,7 @@ import { ApiError, api, getPublicReview } from "../api.ts"
 import { FerryMark } from "../components/Marks.tsx"
 import { Preview } from "../components/previews/Preview.tsx"
 import type { Draft } from "../compose/draft.ts"
+import { noRepeat } from "../compose/repeat.ts"
 import { formatDateTime, REVIEW_BADGES, REVIEW_LABELS } from "../format.ts"
 import { friendlyError, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
@@ -34,6 +35,7 @@ const draftOf = (page: Page): Draft => ({
   selected: [],
   when: "now",
   at: "",
+  repeat: noRepeat(),
 })
 
 /** A phone keeps a text field at 16px so the browser does not zoom into it. */
