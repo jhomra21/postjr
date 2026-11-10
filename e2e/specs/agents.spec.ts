@@ -10,6 +10,8 @@ test("an API key works from a client with no session, until it is revoked", asyn
   await page.goto("/settings")
   await page.getByLabel("Key name", { exact: true }).fill("e2e script")
   await page.getByRole("button", { name: "Create key" }).click()
+  // The new key opens in a dialog; its text arrives with the server's answer.
+  await expect(page.getByTestId("new-api-key")).toHaveText(/^jp_/)
   const key = (await page.getByTestId("new-api-key").textContent())!.trim()
   expect(key).toMatch(/^jp_/)
   await page.screenshot({ path: test.info().outputPath("api-key.png"), fullPage: true })

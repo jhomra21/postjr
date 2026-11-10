@@ -35,7 +35,8 @@ test("the steps tick as an account, a post and a scheduled copy arrive, and the 
   await expect(sheet).toBeVisible()
   // The label is the button's last child; the mark before it is only a picture.
   const listed = () => sheet.getByRole("listitem").evaluateAll((items) => items.map((el) => el.querySelector("button")!.lastChild!.textContent))
-  expect((await listed()).slice(0, 2)).toEqual(["Bluesky", "Mastodon"])
+  // The sheet's body mounts as it opens, so the list is read once it is there.
+  await expect.poll(async () => (await listed()).slice(0, 2)).toEqual(["Bluesky", "Mastodon"])
   expect(await listed()).toContain("Test network")
   await settled(sheet)
   await page.screenshot({ path: test.info().outputPath("add-account-networks.png") })
