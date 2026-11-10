@@ -1,9 +1,10 @@
 import type { Publication } from "@j-post/domain/api"
 import { createMemo, createSignal, For, Show } from "solid-js"
-import { api, usePublicationPages } from "../api.ts"
+import { api, getUpcoming, usePublicationPages } from "../api.ts"
+import { supersededIn } from "../copies.ts"
 import { BatchAction, createSelection } from "../components/DeletePost.tsx"
 import { LoadMore } from "../components/LoadMore.tsx"
-import { PageBody, PageHeader } from "../components/PageHeader.tsx"
+import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { byId, isLive, PublicationItem } from "../components/PublicationItem.tsx"
 import { NETWORK_LABELS } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
@@ -24,7 +25,7 @@ type Tab = (typeof TABS)[number][0]
 /** Whether the copy's text, account handle or network name holds what was typed. */
 const found = (needle: string, p: Publication) => [p.text, p.handle, NETWORK_LABELS[p.network]].some((s) => s.toLowerCase().includes(needle))
 
-export const History = () => {
+const HistoryPage = () => {
   const pages = usePublicationPages("published,failed,cancelled")
   const all = () => pages.items()
   const [tab, setTab] = createSignal<Tab>("all")
@@ -37,9 +38,14 @@ export const History = () => {
     return needle ? all().filter((p) => found(needle, p)) : all()
   })
 
+  // More copies on the server than loaded: a search only sees the loaded ones.
+  const partial = () => search().trim() !== "" && pages.more()
   const count = (id: Tab) => (id === "all" ? matching().length : matching().filter((p) => p.state === id).length)
   const items = createMemo(() => (tab() === "all" ? matching() : matching().filter((p) => p.state === tab())))
   const selection = createSelection(() => items().filter(isLive).map(byId))
+  // Copies still on their way are not in this list, and a retry is one of them until it ends.
+  const upcoming = createMemo(() => getUpcoming())
+  const superseded = createMemo(() => supersededIn([...all(), ...upcoming()]))
   usePageKeys(rowKeys)
 
   const removeSelected = async () => {
@@ -82,17 +88,26 @@ export const History = () => {
             run={removeSelected}
           />
         </Show>
-        <Show when={items().length > 0} fallback={<p class="text-sm text-muted-foreground">{all().length > 0 ? "No copies match." : "Nothing here yet."}</p>}>
+        <Show when={items().length > 0} fallback={<p class="text-sm text-muted-foreground">{all().length === 0 ? "Nothing here yet." : partial() ? "No match yet." : "No copies match."}</p>}>
           <div role="tabpanel" aria-label={TABS.find(([id]) => id === tab())![1]} class={[cardClass, "px-4"]}>
             <ul>
               <For each={items()} keyed={byId}>
-                {(p) => <PublicationItem publication={p()} selection={{ selected: selection.has(p().id), toggle: () => selection.toggle(p().id) }} />}
+                {(p) => <PublicationItem publication={p()} superseded={superseded()} selection={{ selected: selection.has(p().id), toggle: () => selection.toggle(p().id) }} />}
               </For>
             </ul>
           </div>
+        </Show>
+        <Show when={partial()}>
+          <p class="text-sm text-muted-foreground" data-testid="search-partial">Searched the {all().length} newest copies. Load more to search older ones.</p>
         </Show>
         <LoadMore pages={pages} />
       </PageBody>
     </>
   )
 }
+
+export const History = () => (
+  <PageLoading title="History">
+    <HistoryPage />
+  </PageLoading>
+)
