@@ -1,22 +1,25 @@
 import type { Channel, Post, Publication } from "@j-post/domain/api"
 import { useNavigate } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
-import { api, getChannels, getPublications, getUpcoming, messageOf, type Pages, usePostPages } from "../api.ts"
+import { api, getChannels, getPublications, getUpcoming, messageWithProblems, type Pages, useAttentionCount, usePostPages } from "../api.ts"
 import { BatchAction, createSelection, DeletePost, isDraft } from "../components/DeletePost.tsx"
 import { FirstRun } from "../components/FirstRun.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { LoadMore } from "../components/LoadMore.tsx"
 import { AccountMark, CopyMark } from "../components/Marks.tsx"
-import { PageBody, PageHeader } from "../components/PageHeader.tsx"
+import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
 import { byId, ResolveUnconfirmed } from "../components/PublicationItem.tsx"
-import { type CopyGroup, groupCopies } from "../copies.ts"
-import { addDays, channelName, dayKey, dayLabel, excerpt, formatDateTime, formatDayMonth, formatTime, formatWeekday, startOfDay } from "../format.ts"
+import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
+import { addDays, channelName, dayKey, dayLabel, excerpt, formatDateTime, formatDayMonth, formatTime, formatWeekday, startOfDay, toLocalInput } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Card, cardClass } from "../ui/card.tsx"
 import { Input } from "../ui/input.tsx"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../ui/sheet.tsx"
+
+/** Failed copies the Needs attention card lists; History holds the rest. */
+const ATTENTION_FAILED = 10
 
 const toRows = (items: ReadonlyArray<Publication>) => groupCopies([...items].sort((a, b) => a.dueAt - b.dueAt))
 
@@ -35,7 +38,7 @@ const byDay = (rows: ReadonlyArray<CopyGroup>) => {
 }
 
 /** Schedules every selected draft to the same channels at the same time, one post at a time. */
-const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; onDone: () => void }) => {
+const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; nameOf: (postId: string) => string; onDone: () => void }) => {
   const all = createMemo(() => getChannels())
   const channels = () => all().filter((c) => c.status === "active")
   const [open, setOpen] = createSignal(false)
@@ -45,12 +48,15 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; onDone: () =>
   const [problems, setProblems] = createSignal<ReadonlyArray<string>>([])
 
   const schedule = async () => {
+    const dueAt = when() ? new Date(when()).getTime() : undefined
+
+    // The API publishes a time that has passed at once, which is never what a schedule means.
+    if (dueAt !== undefined && !(dueAt > Date.now())) return setProblems(["That time has already passed. Pick a later time."])
     setBusy(true)
     setProblems([])
-    const dueAt = when() ? new Date(when()).getTime() : undefined
     const failed: Array<string> = []
 
-    for (const id of props.postIds) await api.schedule(id, [...targets()], dueAt).catch((cause: unknown) => failed.push(messageOf(cause)))
+    for (const id of props.postIds) await api.schedule(id, [...targets()], dueAt).catch((cause: unknown) => failed.push(`${props.nameOf(id)}: ${messageWithProblems(cause)}`))
     setBusy(false)
     setProblems(failed)
 
@@ -80,7 +86,7 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; onDone: () =>
           </fieldset>
           <label class="block">
             <span class="label">When (leave empty to publish now)</span>
-            <Input type="datetime-local" aria-label="Schedule selected at" value={when()} onInput={(e) => setWhen(e.currentTarget.value)} />
+            <Input type="datetime-local" aria-label="Schedule selected at" min={toLocalInput(Date.now())} value={when()} onInput={(e) => setWhen(e.currentTarget.value)} />
           </label>
           <Button type="button" disabled={busy() || targets().size === 0} onClick={schedule}>{when() ? "Schedule" : "Publish"} {props.postIds.length}</Button>
           <Show when={problems().length > 0}><ul class="list-disc pl-5 text-destructive" role="alert">{problems().map((m) => <li>{m}</li>)}</ul></Show>
@@ -106,9 +112,12 @@ const Chip = (props: { publication: Publication; channel?: Channel }) => {
       case "processing":
         return <em class="font-medium text-ochre-ink not-italic">waiting on the network</em>
       case "published":
-        return <em class="font-semibold text-moss not-italic">✓</em>
+        return <em class="font-semibold text-moss not-italic transition-opacity duration-150 ease-(--ease-out) starting:opacity-0 motion-reduce:transition-none">✓</em>
       case "scheduled":
-        return props.channel?.status === "needs_reconnect" ? <em class="font-medium text-ochre-ink not-italic">needs reconnect</em> : null
+        if (props.channel?.status === "needs_reconnect") return <em class="font-medium text-ochre-ink not-italic">needs reconnect</em>
+
+        // A copy that was tried and put back (a rate limit) goes out again at its new time.
+        return p().attemptCount > 0 ? <em class="font-medium text-ochre-ink not-italic">retrying {formatTime(p().dueAt)}</em> : null
       default:
         return null
     }
@@ -132,10 +141,10 @@ const Chip = (props: { publication: Publication; channel?: Channel }) => {
 }
 
 const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyArray<Channel> }) => (
-  <div class="grid grid-cols-[52px_1fr] gap-x-3 gap-y-1 border-t border-rule py-2.5 pb-3 sm:grid-cols-[52px_1fr_auto]" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
+  <div class="grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-rule py-2.5 pb-3 sm:grid-cols-[52px_minmax(0,1fr)_auto]" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
     <div class="pt-px text-muted-foreground">{formatTime(props.row.dueAt)}</div>
     <div class="min-w-0">
-      <a class="font-medium" href={`/posts/${props.row.postId}`}>{excerpt(props.row.text)}</a>
+      <a class="font-medium [overflow-wrap:anywhere]" href={`/posts/${props.row.postId}`}>{excerpt(props.row.text)}</a>
       <div class="mt-1.5 flex flex-wrap gap-1.5">
         <For each={props.row.copies} keyed={byId}>{(p) => <Chip publication={p()} channel={props.channels.find((c) => c.id === p().channelId)} />}</For>
       </div>
@@ -145,15 +154,15 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyArray<Channel> }) 
 )
 
 /** A failed or unconfirmed copy, with what to do about it. */
-const Attention = (props: { publication: Publication; channels: ReadonlyArray<Channel> }) => {
+const Attention = (props: { publication: Publication; channels: ReadonlyArray<Channel>; superseded: (copy: Publication) => boolean }) => {
   const p = () => props.publication
   const channel = () => props.channels.find((c) => c.id === p().channelId)
 
   return (
     <div class="border-t border-rust-line py-2.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <div class="grid grid-cols-[auto_1fr] items-center gap-3 sm:grid-cols-[auto_1fr_auto]">
+      <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
         <CopyMark publication={p()} size={18} />
-        <div class="min-w-0">
+        <div class="min-w-0 [overflow-wrap:anywhere]">
           <div class="font-medium">{p().handle} · <a href={`/posts/${p().postId}`}>{excerpt(p().text, 60)}</a></div>
           <div class="text-xs text-muted-foreground">
             {p().state === "failed" ? `Failed ${formatDateTime(p().updatedAt)}` : `Needs review since ${formatDateTime(p().updatedAt)}`}
@@ -164,6 +173,7 @@ const Attention = (props: { publication: Publication; channels: ReadonlyArray<Ch
           copies={[p()]}
           dueAt={p().dueAt}
           inline
+          superseded={props.superseded}
           extra={channel()?.status === "needs_reconnect" ? [{ label: "Reconnect account", href: "/accounts", quick: true }] : []}
           class="col-start-2 sm:col-start-3"
         />
@@ -175,6 +185,16 @@ const Attention = (props: { publication: Publication; channels: ReadonlyArray<Ch
 
 /** Drafts, with checkboxes while `selecting`; the actions on the chosen ones are in the bar at the bottom of the page. */
 const Drafts = (props: { drafts: ReadonlyArray<Post>; posts: Pages<Post>; selecting: boolean; onSelecting: (on: boolean) => void; selection: ReturnType<typeof createSelection> }) => {
+  let lastTicked: string | undefined
+
+  // A plain click flips one draft; with Shift held it flips every draft from the last one clicked to this one.
+  const tick = (id: string, range: boolean) => {
+    const ids = props.drafts.map((d) => d.id)
+    const [from, to] = [ids.indexOf(lastTicked ?? id), ids.indexOf(id)]
+    props.selection.set(range && from !== -1 ? ids.slice(Math.min(from, to), Math.max(from, to) + 1) : [id], !props.selection.has(id))
+    lastTicked = id
+  }
+
   return (
     <section class={[cardClass, "p-4"]} aria-labelledby="drafts-heading">
       <div class="mb-2 flex items-center justify-between gap-2">
@@ -188,13 +208,13 @@ const Drafts = (props: { drafts: ReadonlyArray<Post>; posts: Pages<Post>; select
           {(post) => (
             <li class="flex gap-2 border-t border-rule py-2 first:border-t-0" data-row tabindex="-1" data-testid="draft">
               <Show when={props.selecting}>
-                <input type="checkbox" class="mt-1" aria-label={`Select draft: ${excerpt(post().body)}`} checked={props.selection.has(post().id)} onChange={() => props.selection.toggle(post().id)} />
+                <input type="checkbox" class="mt-1" aria-label={`Select draft: ${excerpt(post().body)}`} checked={props.selection.has(post().id)} onClick={(e) => tick(post().id, e.shiftKey)} />
               </Show>
               <div class="min-w-0 flex-1">
                 <p class="line-clamp-2 text-sm font-medium whitespace-pre-wrap">{post().body || <span class="text-faint">No text</span>}</p>
                 <div class="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                   <span>Saved {formatDateTime(post().updatedAt)}</span>
-                  <a class="underline" href={`/posts/${post().id}`}>Open</a>
+                  <a class="py-2 underline" href={`/posts/${post().id}`}>Open</a>
                   <DeletePost postId={post().id} />
                 </div>
               </div>
@@ -207,7 +227,7 @@ const Drafts = (props: { drafts: ReadonlyArray<Post>; posts: Pages<Post>; select
   )
 }
 
-export const Agenda = () => {
+const AgendaPage = () => {
   const upcoming = createMemo(() => getUpcoming())
   const recent = createMemo(() => getPublications("published"))
   const review = createMemo(() => getPublications("unconfirmed"))
@@ -221,8 +241,8 @@ export const Agenda = () => {
    * finishes. Deleting also touches updatedAt, so deleted posts are left to History.
    */
   const justPublished = () => recent().filter((p) => p.deletion === null && p.updatedAt > now().getTime() - 60 * 60_000)
-  /** Saved but not scheduled, or with nothing left on a network: otherwise reachable only by link. */
-  const drafts = () => posts.items().filter(isDraft)
+  /** Saved but not scheduled, or with nothing left on a network: otherwise reachable only by link. A post with a failed copy is under Needs attention instead. */
+  const drafts = () => posts.items().filter((post) => isDraft(post) && !post.publications.some((p) => p.state === "failed"))
   const [selecting, setSelecting] = createSignal(false)
   const selection = createSelection(() => drafts().map((post) => post.id))
 
@@ -240,7 +260,10 @@ export const Agenda = () => {
 
   const navigate = useNavigate()
   usePageKeys({ ...rowKeys, n: () => navigate("/compose") })
-  const attention = () => [...review(), ...failed().slice(0, 10)]
+  const attention = () => [...review(), ...failed().slice(0, ATTENTION_FAILED)]
+  // The sidebar badge counts the same copies, so the page says the same number and names what it leaves to History.
+  const needing = useAttentionCount()
+  const superseded = createMemo(() => supersededIn([...upcoming(), ...recent(), ...failed(), ...review()]))
   const rows = createMemo(() => toRows([...upcoming(), ...justPublished()]))
   const horizon = () => addDays(startOfDay(now().getTime()), 14).getTime()
   const soon = () => rows().filter((r) => r.dueAt < horizon())
@@ -261,7 +284,7 @@ export const Agenda = () => {
     return (
       <>
         Next 14 days · <b class="font-medium text-foreground">{soon().length} {soon().length === 1 ? "post" : "posts"}</b>, {copies.length} {copies.length === 1 ? "copy" : "copies"}
-        {attention().length > 0 && <> · <span class="font-medium text-destructive">{attention().length} need{attention().length === 1 ? "s" : ""} attention</span></>}
+        {needing() > 0 && <> · <span class="font-medium text-destructive">{needing()} need{needing() === 1 ? "s" : ""} attention</span></>}
       </>
     )
   }
@@ -279,12 +302,16 @@ export const Agenda = () => {
       <PageBody>
         <FirstRun />
         <Show when={!empty()} fallback={<p class="text-sm text-muted-foreground">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>
-          <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          {/* An explicit first track: the implicit `auto` one grows to its content's width and carries a long handle past the screen. */}
+          <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
             <div class="min-w-0 space-y-5 text-sm">
               <Show when={attention().length > 0}>
                 <section class="rounded-card border border-rust-line bg-rust-bg px-3.5 pt-3 pb-1" aria-labelledby="attention-heading">
-                  <h2 class="mb-1 flex items-baseline gap-2 text-[13px] font-semibold text-destructive" id="attention-heading">Needs attention <span class="text-xs font-normal">{attention().length}</span></h2>
-                  <For each={attention()} keyed={byId}>{(p) => <Attention publication={p()} channels={channels()} />}</For>
+                  <h2 class="mb-1 flex items-baseline gap-2 text-[13px] font-semibold text-destructive" id="attention-heading">Needs attention <span class="text-xs font-normal">{needing()}</span></h2>
+                  <For each={attention()} keyed={byId}>{(p) => <Attention publication={p()} channels={channels()} superseded={superseded()} />}</For>
+                  <Show when={needing() > attention().length}>
+                    <p class="border-t border-rust-line py-2.5 text-xs text-muted-foreground">+{needing() - attention().length} more in <a class="link" href="/history">History</a></p>
+                  </Show>
                 </section>
               </Show>
               {/* Keyed by day, as the rows are: a live refetch must not rebuild a row under an open menu or a focused button. */}
@@ -312,7 +339,7 @@ export const Agenda = () => {
                 <div class="grid grid-cols-3">
                   <div class="flex flex-col"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().length}</span><span class="text-xs text-muted-foreground">posts</span></div>
                   <div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().flatMap((r) => r.copies).length}</span><span class="text-xs text-muted-foreground">copies</span></div>
-                  <div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em] text-destructive">{attention().length}</span><span class="text-xs text-muted-foreground">failed</span></div>
+                  <div class="flex flex-col border-l border-rule pl-3" data-testid="attention-rail"><span class="text-2xl font-medium tracking-[-0.01em] text-destructive">{needing()}</span><span class="text-xs text-muted-foreground">need attention</span></div>
                 </div>
               </Card>
               <Show when={perAccount().length > 0}>
@@ -342,12 +369,12 @@ export const Agenda = () => {
       <Show when={selection.ids().size > 0}>
         {/* A child of <main>, which is at least a screen tall: the bar rests at the bottom and stays in view while the page scrolls. */}
         <div
-          class="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 mx-auto mt-auto mb-4 flex max-w-[calc(100%-2rem)] flex-wrap items-start gap-2 rounded-card border border-border bg-card p-2 pl-4 text-sm shadow-[0_8px_28px_rgba(31,42,55,.16)]"
+          class="transition-[opacity,translate] duration-200 ease-(--ease-out) starting:translate-y-2 starting:opacity-0 motion-reduce:duration-120 motion-reduce:starting:translate-y-0 sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 mx-auto mt-auto mb-4 flex max-w-[calc(100%-2rem)] flex-wrap items-start gap-2 rounded-card border border-border bg-card p-2 pl-4 text-sm shadow-[0_8px_28px_rgba(31,42,55,.16)]"
           role="toolbar"
           aria-label="Selected drafts"
         >
           <span class="self-center font-medium">{selection.ids().size} selected</span>
-          <ScheduleSelected postIds={[...selection.ids()]} onDone={() => select(false)} />
+          <ScheduleSelected postIds={[...selection.ids()]} nameOf={(id) => excerpt(drafts().find((d) => d.id === id)?.body ?? "", 30)} onDone={() => select(false)} />
           <BatchAction label="Delete selected" question={`Delete ${selection.ids().size} drafts? This cannot be undone.`} run={deleteSelected} />
           <Button variant="ghost" onClick={selection.clear}>Clear</Button>
         </div>
@@ -355,3 +382,9 @@ export const Agenda = () => {
     </>
   )
 }
+
+export const Agenda = () => (
+  <PageLoading title="Agenda">
+    <AgendaPage />
+  </PageLoading>
+)
