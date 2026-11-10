@@ -1,10 +1,11 @@
-import { Conflict, Invalid, NotFound, type Publication, PUBLICATIONS_PAGE } from "@j-post/domain/api"
+import { Conflict, Invalid, NotFound, type Publication, PUBLICATIONS_PAGE, type WaitForPublicationsInput } from "@j-post/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage, type Network, type PostSettings } from "@j-post/domain/networks"
 import { type DeletionState, InFlightStates } from "@j-post/domain/publication"
 import { Effect } from "effect"
 import { decodeCursor, pageOf } from "./cursor.ts"
 import { all, first, run } from "./db.ts"
 import { announce, armBefore } from "./events.ts"
+import { env } from "./env.ts"
 import { DELETION_GRACE_MS, send } from "./publisher/due.ts"
 import { QUEUE_BATCH } from "./publisher/messages.ts"
 import type { SnapshotImage, SnapshotVideo } from "./media.ts"
@@ -101,6 +102,92 @@ const getPublication = (workspaceId: string, id: string) =>
   first<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.workspace_id = ?1 AND p.id = ?2`, workspaceId, id).pipe(
     Effect.flatMap((row) => row ? Effect.succeed(toPublication(row)) : Effect.fail(new NotFound({ message: "Publication not found." }))),
   )
+
+const FINAL_STATES = new Set<Publication["state"]>(["published", "failed", "unconfirmed", "cancelled"])
+
+/** Waits on workspace event notifications and only rereads the explicitly named publications. */
+export const waitForPublications = (workspaceId: string, input: typeof WaitForPublicationsInput.Type) =>
+  Effect.gen(function* () {
+    if (new Set(input.ids).size !== input.ids.length) return yield* new Invalid({ message: "Publication ids must be unique." })
+
+    const ids = [...new Set(input.ids)]
+    const timeoutMs = input.timeoutMs ?? 20_000
+    const deadline = Date.now() + timeoutMs
+    const object = env.EVENTS.getByName(workspaceId)
+
+    const read = () => all<PublicationRow>(
+      `${PUBLICATION_SELECT} WHERE p.workspace_id = ?1 AND p.id IN (SELECT value FROM json_each(?2))`,
+      workspaceId, JSON.stringify(ids),
+    ).pipe(Effect.map((rows) => rows.map(toPublication)))
+
+    const current = (rows: ReadonlyArray<Publication>) => {
+      const byId = new Map(rows.map((row) => [row.id, row]))
+
+      return ids.map((id) => {
+        const { id: publicationId, postId, channelId, state, externalUrl, errorMessage } = byId.get(id)!
+
+        return { id: publicationId, postId, channelId, state, externalUrl, error: errorMessage }
+      })
+    }
+
+    while (true) {
+      // Keep the DO RPC open while reading D1; this installs the subscription before the read
+      // and prevents the object from hibernating between separate subscribe/wait RPCs.
+      const waitId = crypto.randomUUID()
+
+      const waiting = object.waitForEvent(waitId, ids, Math.max(1, deadline - Date.now()))
+        .then((changed) => ({ changed }), (cause: unknown) => ({ cause }))
+
+      const rows = yield* read().pipe(Effect.tapError(() => Effect.promise(async () => {
+        await object.cancelWait(waitId)
+        await waiting
+      })))
+
+      if (rows.length !== ids.length) {
+        yield* Effect.promise(async () => {
+          await object.cancelWait(waitId)
+          await waiting
+        })
+
+        return yield* new NotFound({ message: "One or more publications were not found." })
+      }
+
+      const done = rows.every((row) => FINAL_STATES.has(row.state))
+
+      if (done) {
+        yield* Effect.promise(async () => {
+          await object.cancelWait(waitId)
+          await waiting
+        })
+
+        return { done: true, publications: current(rows) }
+      }
+
+      const remaining = deadline - Date.now()
+
+      if (remaining <= 0) {
+        yield* Effect.promise(async () => {
+          await object.cancelWait(waitId)
+          await waiting
+        })
+
+        return { done: false, publications: current(rows) }
+      }
+
+      const result = yield* Effect.promise(() => waiting)
+
+      if ("cause" in result) return yield* Effect.die(result.cause)
+      const changed = result.changed
+
+      if (!changed) {
+        const latest = yield* read()
+
+        if (latest.length !== ids.length) return yield* new NotFound({ message: "One or more publications were not found." })
+
+        return { done: latest.every((row) => FINAL_STATES.has(row.state)), publications: current(latest) }
+      }
+    }
+  })
 
 export const getPublicationDetail = (workspaceId: string, id: string) =>
   Effect.gen(function* () {

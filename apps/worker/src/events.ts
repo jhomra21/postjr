@@ -44,6 +44,8 @@ const toEvent = (r: ChangedRow): WorkspaceEvent => ({ type: "publication", publi
  * fires at that moment instead of the publisher polling every minute.
  */
 export class WorkspaceEvents extends DurableObject<Env> {
+  #waiters = new Map<string, { readonly publicationIds: ReadonlySet<string>; changed: boolean; resolve?: (event: boolean) => void }>()
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"))
@@ -64,9 +66,44 @@ export class WorkspaceEvents extends DurableObject<Env> {
    * are closed instead; the tab reconnects, which checks the session again.
    */
   async notify(events: ReadonlyArray<WorkspaceEvent>, wakeAt?: number): Promise<void> {
-    if (events.length > 0) this.#send(events)
+    if (events.length > 0) {
+      this.#send(events)
+
+      const changed = new Set(events.flatMap((item) => item.type === "publication" ? [item.publicationId] : []))
+
+      for (const waiter of this.#waiters.values()) {
+        if (changed.size > 0 && [...waiter.publicationIds].some((id) => changed.has(id))) {
+          waiter.changed = true
+          waiter.resolve?.(true)
+        }
+      }
+    }
 
     if (wakeAt !== undefined) await this.#wakeBy(wakeAt)
+  }
+
+  /** Holds one RPC open while the Worker rereads D1, so the DO stays active with its subscription installed. */
+  async waitForEvent(id: string, publicationIds: ReadonlyArray<string>, timeoutMs: number): Promise<boolean> {
+    let resolve!: (event: boolean) => void
+    const event = new Promise<boolean>((done) => { resolve = done })
+    const waiter = { publicationIds: new Set(publicationIds), changed: false, resolve }
+
+    this.#waiters.set(id, waiter)
+
+    // The HTTP request is deliberately capped at 25 seconds, and this timer is
+    // cleared below whether an event arrives, the deadline expires, or the RPC is cancelled.
+    const timer = setTimeout(() => resolve(false), timeoutMs)
+
+    try {
+      return await event
+    } finally {
+      clearTimeout(timer)
+      this.#waiters.delete(id)
+    }
+  }
+
+  cancelWait(id: string): void {
+    this.#waiters.get(id)?.resolve?.(false)
   }
 
   /**

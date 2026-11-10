@@ -237,6 +237,12 @@ const media = Command.make("media").pipe(
 const posts = Command.make("posts").pipe(
   Command.withDescription("Posts and drafts"),
   Command.withSubcommands([
+    Command.make("check", { file: Argument.String("file") }, ({ file }) =>
+      local(`${file} is not JSON`, () => JSON.parse(readFileSync(file, "utf8"))).pipe(
+        Effect.flatMap((payload) => out((c) => c.posts.check({ payload }))),
+        Effect.catch(failed),
+      ),
+    ).pipe(Command.withDescription("Check a post input from a JSON file without saving it")),
     Command.make("list", { limit: Flag.Int("limit").pipe(Flag.optional), offset: Flag.Int("offset").pipe(Flag.optional) }, ({ limit, offset }) =>
       out((c) => c.posts.list({ query: { limit: opt(limit), offset: opt(offset) } })),
     ),
@@ -309,6 +315,16 @@ const publications = Command.make("publications").pipe(
         out((c) => c.publications.list({ query: { state: opt(state), channelId: opt(channel), from: opt(from), to: opt(to), limit: opt(limit), offset: opt(offset) } })),
     ),
     Command.make("get", { id }, ({ id }) => out((c) => c.publications.get({ params: { id } }))),
+    Command.make(
+      "wait",
+      {
+        ids: Argument.String("id").pipe(Argument.variadic({ min: 1 })),
+        timeout: Flag.Int("timeout").pipe(Flag.optional, Flag.withDescription("Maximum wait in milliseconds, at most 25000")),
+      },
+      ({ ids, timeout }) => Arr.isReadonlyArrayNonEmpty(ids)
+        ? out((c) => c.publications.wait({ payload: { ids, timeoutMs: opt(timeout) } }))
+        : failed(new BadUsage({ message: "At least one publication id is required." })),
+    ).pipe(Command.withDescription("Wait for publications to finish using publication events")),
     Command.make(
       "resolve",
       { id, url: Flag.String("url").pipe(Flag.optional), retry: Flag.Boolean("retry").pipe(Flag.withDefault(false)), cancel: Flag.Boolean("cancel").pipe(Flag.withDefault(false)) },

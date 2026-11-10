@@ -257,11 +257,30 @@ const mutationKey = (content: PostContent, expectedRevision?: number) =>
     expectedRevision,
   })))
 
-/** A schedule's time in UTC milliseconds (undefined: now), or Invalid when it names both `dueAt` and `at` or `at` is not a time. */
-const scheduleDueAt = (schedule: typeof ScheduleInput.Type) => {
+/** The checked schedule time and its user-facing validation result. */
+interface CheckedScheduleTime {
+  readonly dueAt?: number
+  readonly problem?: string
+}
+
+/** One schedule-time check shared by dry runs and writes; omitted times mean now. */
+const checkedScheduleTime = (schedule: typeof ScheduleInput.Type, now: number): CheckedScheduleTime => {
   const due = dueAtOf(schedule)
 
-  return Predicate.hasProperty(due, "problem") ? Effect.fail(new Invalid({ message: due.problem })) : Effect.succeed(due)
+  if (Predicate.hasProperty(due, "problem")) return { problem: due.problem }
+
+  if (due !== undefined && due < now) return { problem: "Schedule time must be in the future." }
+
+  return due === undefined ? {} : { dueAt: due }
+}
+
+/** A schedule's time in UTC milliseconds (undefined: now), or Invalid when its time is invalid or past. */
+const scheduleDueAt = (schedule: typeof ScheduleInput.Type) => {
+  const checked = checkedScheduleTime(schedule, Date.now())
+
+  return checked.problem
+    ? Effect.fail(new Invalid({ message: checked.problem, problems: { schedule: [checked.problem] } }))
+    : Effect.succeed(checked.dueAt)
 }
 
 /** The content with its schedule's time read into `dueAt`, so replay compares the time and not how it was written. */
@@ -340,6 +359,29 @@ const loadTargets = (workspaceId: string, channelIds: ReadonlyArray<string>) =>
 
 type CheckedMedia = Effect.Success<ReturnType<typeof checkMedia>>
 
+/** The one per-target validation used by both dry runs and publication planning. */
+const validateTarget = (
+  target: Pick<ChannelRow, "id" | "network" | "handle" | "status" | "config_json">,
+  content: PostContent,
+  media: CheckedMedia,
+  publishing: boolean,
+  variants: ReadonlyMap<string, NonNullable<PostContent["variants"]>[number]>,
+) => {
+  const variant = variants.get(target.id)
+  const text = withNotes(variant?.body ?? content.body, content.notes ?? [], content.attachedNotes ?? [])
+  const rules = rulesFor(target.network, limitsOf(target))
+  const facts = media.resolved.map((m) => factsOf(media.assets.get(m.assetId)!))
+
+  const problems = [
+    ...validateVariant(rules, text, facts),
+    ...(target.network === "tiktok" ? tiktokProblems(variant?.tiktok) : []),
+  ]
+
+  if (publishing && target.status !== "active") problems.push(`${target.handle} needs reconnecting before it can publish.`)
+
+  return { channelId: target.id, network: target.network, text, length: rules.length(text), limit: rules.maxChars, problems }
+}
+
 /** What each channel's copy publishes: its text after variants, the media as stored, and its network's settings. */
 const snapshotter = (content: PostContent, media: CheckedMedia) => {
   const variants = new Map((content.variants ?? []).map((v) => [v.channelId, v]))
@@ -352,6 +394,64 @@ const snapshotter = (content: PostContent, media: CheckedMedia) => {
     return { text: withNotes(variant?.body ?? content.body, content.notes ?? [], content.attachedNotes ?? []), ...files, settings: target.network === "tiktok" ? { tiktok: variant?.tiktok } : undefined }
   }
 }
+
+/** A read-only validation pass. It deliberately never calls planPublications, which creates D1 statements. */
+export const checkPost = (workspaceId: string, input: PostContent) =>
+  Effect.gen(function* () {
+    const problems: Record<string, Array<string>> = {}
+
+    const add = (field: string, messages: ReadonlyArray<string>) => {
+      if (messages.length) problems[field] = [...(problems[field] ?? []), ...messages]
+    }
+
+    const notes = yield* Effect.result(checkNotes(input))
+
+    if (Result.isFailure(notes)) add("notes", notes.failure.problems ? Object.values(notes.failure.problems).flat() : [notes.failure.message])
+
+    const canvas = yield* Effect.result(checkCanvasSize(input))
+
+    if (Result.isFailure(canvas)) add("canvas", canvas.failure.problems ? Object.values(canvas.failure.problems).flat() : [canvas.failure.message])
+
+    const checkedSchedule = input.schedule ? checkedScheduleTime(input.schedule, Date.now()) : undefined
+    const invalidTime = checkedSchedule?.problem !== undefined
+
+    if (checkedSchedule?.problem) add("schedule", [checkedSchedule.problem])
+
+    const publishing = input.schedule !== undefined
+    const mediaResult = yield* Effect.result(checkMedia(workspaceId, input.media ?? [], input.canvas ?? [], publishing))
+    const media = Result.isSuccess(mediaResult) ? mediaResult.success : undefined
+
+    if (Result.isFailure(mediaResult)) {
+      for (const [field, messages] of Object.entries(mediaResult.failure.problems ?? { media: [mediaResult.failure.message] })) add(field, messages)
+    }
+
+    const channelIds = [...new Set(input.schedule?.channelIds ?? input.channelIds ?? [])]
+
+    const channelContent = input.schedule ? { ...input, channelIds: input.schedule.channelIds } : input
+    const channelCheck = yield* Effect.result(checkChannels(workspaceId, channelContent))
+
+    if (Result.isFailure(channelCheck)) {
+      for (const [field, messages] of Object.entries(channelCheck.failure.problems ?? { channels: [channelCheck.failure.message] })) add(field, messages)
+    }
+
+    let targets: ReadonlyArray<ChannelRow> = []
+
+    if (publishing && input.schedule && !invalidTime) {
+      const loaded = yield* Effect.result(loadTargets(workspaceId, channelIds))
+
+      if (Result.isSuccess(loaded)) targets = loaded.success
+      else for (const [field, messages] of Object.entries(loaded.failure.problems ?? { channels: [loaded.failure.message] })) add(field, messages)
+    } else if (channelIds.length) {
+      targets = yield* channelsByIds(workspaceId, channelIds)
+    }
+
+    const variants = new Map((input.variants ?? []).map((variant) => [variant.channelId, variant]))
+    const channelResults = media ? targets.map((target) => validateTarget(target, input, media, publishing, variants)) : []
+
+    for (const channel of channelResults) add(channel.channelId, channel.problems)
+
+    return { channels: channelResults, problems }
+  })
 
 /**
  * Validates the content for each target and returns the statements that
@@ -369,18 +469,12 @@ const planPublications = (o: {
   token?: string
 }) =>
   Effect.gen(function* () {
-    const { resolved, assets } = o.media
-    const facts = resolved.map((m) => factsOf(assets.get(m.assetId)!))
     const snapshotOf = snapshotter(o.content, o.media)
+    const variants = new Map((o.content.variants ?? []).map((variant) => [variant.channelId, variant]))
     const problems: Record<string, Array<string>> = {}
 
     for (const target of o.targets) {
-      const { text, settings } = snapshotOf(target)
-
-      const found = [
-        ...validateVariant(rulesFor(target.network, limitsOf(target)), text, facts),
-        ...(target.network === "tiktok" ? tiktokProblems(settings?.tiktok) : []),
-      ]
+      const { problems: found } = validateTarget(target, o.content, o.media, true, variants)
 
       if (found.length > 0) problems[target.id] = found
     }

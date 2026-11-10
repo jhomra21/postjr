@@ -27,7 +27,7 @@ import { HttpApi } from "effect/http-api"
 import { execFile } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { clientId, connectFake, CreatedKey, expect, fakePosts, json, jsonLine, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { clientId, connectFake, createPost, CreatedKey, expect, fakePosts, json, jsonLine, schedule, test, unique, type APIRequestContext } from "../support.ts"
 import { SQUARE_JPG as JPG } from "../fixtures.ts"
 
 type PostInput = {
@@ -42,9 +42,11 @@ type PostInput = {
 /** The same operations on each surface; failures come back as `{ error: tag }`. */
 interface Surface {
   readonly createPost: (input: PostInput) => Promise<any>
+  readonly checkPost: (input: Omit<PostInput, "id">) => Promise<any>
   readonly schedule: (postId: string, channelIds: readonly [string, ...Array<string>], at: string) => Promise<any>
   readonly listPublications: (query: { state: string; channelId: string }) => Promise<any>
   readonly getPublication: (id: string) => Promise<any>
+  readonly waitPublications: (ids: Array<string>, timeoutMs?: number) => Promise<any>
   readonly updatePost: (postId: string, body: string, expectedRevision: number) => Promise<any>
   readonly deleteFromNetworks: (postIds: Array<string>) => Promise<any>
   readonly deletePosts: (postIds: Array<string>) => Promise<any>
@@ -60,9 +62,15 @@ const rest = async (baseURL: string, key: string): Promise<Surface> => {
 
   return {
     createPost: (payload) => run(client.posts.create({ payload })),
+    checkPost: (payload) => run(client.posts.check({ payload })),
     schedule: (id, channelIds, at) => run(client.posts.schedule({ params: { id }, payload: { channelIds, at } })),
     listPublications: (query) => run(client.publications.list({ query })),
     getPublication: (id) => run(client.publications.get({ params: { id } })),
+    waitPublications: (ids, timeoutMs) => {
+      const [first, ...rest] = ids
+
+      return first ? run(client.publications.wait({ payload: { ids: [first, ...rest], timeoutMs } })) : Promise.resolve({ error: "usage" })
+    },
     updatePost: (id, body, expectedRevision) => run(client.posts.update({ params: { id }, payload: { body, expectedRevision } })),
     deleteFromNetworks: (postIds) => run(client.publications.deleteMany({ payload: { postIds } })),
     deletePosts: (postIds) => run(client.posts.deleteMany({ payload: { postIds } })),
@@ -78,7 +86,7 @@ const mcp = async (baseURL: string, key: string): Promise<Surface> => {
   const ToolResult = Schema.Struct({ isError: Schema.optional(Schema.Boolean), content: Schema.Array(Schema.Struct({ text: Schema.String })) })
   const Tagged = Schema.Struct({ _tag: Schema.optional(Schema.String) })
 
-  const call = async (name: string, args: PostInput | Record<string, string | number | ReadonlyArray<string>>) => {
+  const call = async (name: string, args: PostInput | Omit<PostInput, "id"> | Record<string, string | number | ReadonlyArray<string>>) => {
     // A refused key fails the HTTP request itself (the client throws an error with status 401); anything else must surface.
     const answer = await client.callTool({ name, arguments: args }).catch((cause: unknown) => {
       if (Predicate.hasProperty(cause, "status") && cause.status === 401) return null
@@ -94,9 +102,11 @@ const mcp = async (baseURL: string, key: string): Promise<Surface> => {
 
   return {
     createPost: (input) => call("create_post", input),
+    checkPost: (input) => call("check_post", input),
     schedule: (postId, channelIds, at) => call("schedule_post", { postId, channelIds, at }),
     listPublications: (query) => call("list_publications", query),
     getPublication: (id) => call("get_publication", { id }),
+    waitPublications: (ids, timeoutMs) => call("wait_for_publications", { ids, timeoutMs: timeoutMs ?? 20_000 }),
     updatePost: (postId, body, expectedRevision) => call("update_post", { postId, body, expectedRevision }),
     deleteFromNetworks: (postIds) => call("delete_from_networks", { postIds }),
     deletePosts: (postIds) => call("delete_posts", { postIds }),
@@ -146,9 +156,16 @@ const cli = async (baseURL: string, key: string, configDir: string): Promise<Sur
 
   return {
     createPost: createOne,
+    checkPost: async (input) => {
+      const file = `${configDir}/check-${unique("input")}.json`
+      writeFileSync(file, JSON.stringify(input))
+
+      return run("posts", "check", file)
+    },
     schedule: (postId, channelIds, at) => run("posts", "schedule", postId, ...channelIds.flatMap((c) => ["--channel", c]), "--at", at),
     listPublications: ({ state, channelId }) => run("publications", "list", "--state", state, "--channel", channelId),
     getPublication: (id) => run("publications", "get", id),
+    waitPublications: (ids, timeoutMs) => run("publications", "wait", ...ids, ...(timeoutMs === undefined ? [] : ["--timeout", String(timeoutMs)])),
     updatePost: (postId, body, expectedRevision) => run("posts", "update", postId, body, "--expected-revision", String(expectedRevision)),
     deleteFromNetworks: (postIds) => run("publications", "delete-from-networks", ...postIds.flatMap((p) => ["--post", p])),
     deletePosts: (postIds) => run("posts", "delete", ...postIds),
@@ -168,6 +185,8 @@ const flow = async (request: APIRequestContext, surface: Surface, keyId: string,
   const canvas = [{ assetId: media.id, x: 12, y: 34, w: 200, h: 200, z: 0 }]
   const notes = [{ id: "parity-note", name: "parity.md", text: "A parity note." }]
   const input = { id, body: `Parity ${label}`, canvas, notes, attachedNotes: [notes[0]!.id], channelIds: [channel.id] }
+  const checked = await surface.checkPost({ body: "Parity check", canvas, notes, attachedNotes: input.attachedNotes, channelIds: input.channelIds })
+  seen.push({ checked: checked.channels.map((c: { channelId: string; text: string; problems: Array<string> }) => [c.channelId === channel.id, c.text, c.problems]) })
   const post = await surface.createPost(input)
   const replay = await surface.createPost(input)
   seen.push({
@@ -177,11 +196,11 @@ const flow = async (request: APIRequestContext, surface: Surface, keyId: string,
     attachedNotes: post.attachedNotes.length,
     channels: post.channelIds.map((c: string) => c === channel.id),
   })
-  // A time already past publishes now, on every surface the same way.
-  const scheduled = await surface.schedule(post.id, [channel.id], new Date(Date.now() - 60_000).toISOString())
+  const scheduled = await surface.schedule(post.id, [channel.id], new Date(Date.now() + 1000).toISOString())
   const publicationId: string = scheduled.publications[0].id
   seen.push({ scheduled: scheduled.publications.map((p: { channelId: string }) => p.channelId === channel.id) })
-  await untilState(request, publicationId, ["published"])
+  const waited = await surface.waitPublications([publicationId])
+  seen.push({ waited: { done: waited.done, publications: waited.publications.map((p: { state: string; externalUrl: string | null; error: string | null }) => [p.state, Boolean(p.externalUrl), p.error]) } })
   seen.push({ postedNote: (await fakePosts(request, handle))[0]?.text?.split("\n\n").at(-1) })
   const listed = await surface.listPublications({ state: "published,failed", channelId: channel.id })
   seen.push({ listed: listed.map((p: { id: string; state: string }) => [p.id === publicationId, p.state]) })
@@ -221,8 +240,10 @@ test("the same flow through REST, MCP and the CLI gives the same results", async
   expect(transcripts.mcp).toEqual(transcripts.rest)
   expect(transcripts.cli).toEqual(transcripts.rest)
   expect(transcripts.rest).toEqual([
+    { checked: [[true, "Parity check\n\nA parity note.", []]] },
     { created: 1, replayed: 1, canvas: [[12, 34, 200, 200, 0]], notes: [["parity.md", "A parity note."]], attachedNotes: 1, channels: [true] },
     { scheduled: [true] },
+    { waited: { done: true, publications: [["published", true, null]] } },
     { postedNote: "A parity note." },
     { listed: [[true, "published"]] },
     { detail: { state: "published", attempts: ["published"], live: true } },
@@ -232,6 +253,31 @@ test("the same flow through REST, MCP and the CLI gives the same results", async
     { deleted: ["deleted"] },
     { revoked: { error: "Unauthorized" } },
   ])
+})
+
+test("REST, MCP and CLI return the identical wait body for a finished publication", async ({ request, baseURL }) => {
+  const handle = unique("wait-parity")
+  const channel = await connectFake(request, handle)
+  const created = await json(await request.post("/v1/api-keys", { data: { name: "wait parity" } }), CreatedKey)
+  const post = await createPost(request, "Finished publication parity")
+  const scheduled = await schedule(request, post.id, [channel.id])
+  const publicationId = scheduled.publications[0]!.id
+  const restSurface = await rest(baseURL!, created.key)
+  const mcpSurface = await mcp(baseURL!, created.key)
+  const cliSurface = await cli(baseURL!, created.key, test.info().outputDir)
+
+  try {
+    const restBody = await restSurface.waitPublications([publicationId])
+    const mcpBody = await mcpSurface.waitPublications([publicationId])
+    const cliBody = await cliSurface.waitPublications([publicationId])
+
+    expect(restBody.done).toBe(true)
+    expect(restBody.publications[0]?.state).toBe("published")
+    expect(mcpBody).toEqual(restBody)
+    expect(cliBody).toEqual(restBody)
+  } finally {
+    await mcpSurface.close()
+  }
 })
 
 /**
@@ -264,6 +310,7 @@ const SURFACES = {
   "media.file": ["web", "cli"],
   "media.describe": ["web"],
   "posts.list": ["web", "mcp", "cli"],
+  "posts.check": ["mcp", "cli"],
   "posts.create": ["web", "mcp", "cli"],
   "posts.bulk": ["mcp", "cli"],
   "posts.deleteMany": ["web", "mcp", "cli"],
@@ -274,6 +321,7 @@ const SURFACES = {
   "posts.delete": ["web"],
   "publications.list": ["web", "mcp", "cli"],
   "publications.get": ["mcp", "cli"],
+  "publications.wait": ["mcp", "cli"],
   "publications.resolve": ["web", "mcp", "cli"],
   "publications.delete": ["web", "mcp", "cli"],
   "publications.markDeleted": ["web", "mcp", "cli"],

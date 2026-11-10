@@ -183,6 +183,25 @@ export const Publication = Schema.Struct({
 
 export type Publication = typeof Publication.Type
 
+export const WaitForPublicationsInput = Schema.Struct({
+  ids: Schema.NonEmptyArray(Schema.String).check(Schema.isMaxLength(50)),
+  timeoutMs: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(25_000))),
+})
+
+export const WaitPublication = Schema.Struct({
+  id: Schema.String,
+  postId: Schema.String,
+  channelId: Schema.String,
+  state: PublicationState,
+  externalUrl: Nullable(Schema.String),
+  error: Nullable(Schema.String),
+})
+
+export const WaitForPublicationsResult = Schema.Struct({
+  done: Schema.Boolean,
+  publications: Schema.Array(WaitPublication),
+})
+
 export const PublicationDetail = Schema.Struct({ ...Publication.fields, attempts: Schema.Array(Attempt) })
 
 /** A piece of media on the compose canvas, kept with the draft and not published. World pixels; z orders overlaps. */
@@ -603,6 +622,26 @@ export class Posts extends HttpApiGroup.make("posts")
     )),
   )
   .add(
+    HttpApiEndpoint.post("check", "/posts/check", {
+      payload: PostInput,
+      success: Schema.Struct({
+        channels: Schema.Array(Schema.Struct({
+          channelId: Schema.String,
+          network: Network,
+          text: Schema.String,
+          length: Schema.Finite,
+          limit: Schema.Finite,
+          problems: Schema.Array(Schema.String),
+        })),
+        problems: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+      }),
+      error: Invalid,
+    }).annotateMerge(doc(
+      "Check a post",
+      "Validates a post without saving it. An optional schedule also checks its time and channels.",
+    )),
+  )
+  .add(
     HttpApiEndpoint.post("create", "/posts", { payload: CreatePostInput, success: Post, error: [Invalid, Conflict] }).annotateMerge(doc(
       "Create a post",
       `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. ${CHANNELS} Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.`,
@@ -671,6 +710,12 @@ export class Publications extends HttpApiGroup.make("publications")
     HttpApiEndpoint.get("get", "/publications/:id", { params: Id, success: PublicationDetail, error: NotFound }).annotateMerge(doc(
       "Get a publication",
       "Its state, live URL once published, last error, and every attempt. Each publication finishes on its own; fetch it again to follow one.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("wait", "/publications/wait", { payload: WaitForPublicationsInput, success: WaitForPublicationsResult, error: [Invalid, NotFound] }).annotateMerge(doc(
+      "Wait for publications",
+      "Waits for 1 to 50 workspace publications to finish, returning immediately when all are published, failed, cancelled, or need review (`unconfirmed`). Defaults to 20 seconds and accepts at most 25 seconds. Uses publication events rather than repeated reads.",
     )),
   )
   .add(

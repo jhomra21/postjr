@@ -1,5 +1,5 @@
 import { CallerAuthorization, type Client, makeClient, toProblem } from "@j-post/client"
-import { Api, type Conflict, type ConnectFailed, CreateGroupInput, CreatePostInput, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, type NotFound, ScheduleInput, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput } from "@j-post/domain/api"
+import { Api, type Conflict, type ConnectFailed, CreateGroupInput, CreatePostInput, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, type NotFound, PostInput, ScheduleInput, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput, WaitForPublicationsInput } from "@j-post/domain/api"
 import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Context, Effect, Schema } from "effect"
@@ -142,6 +142,7 @@ const TOOLS: ReadonlyArray<Tool> = [
     name: "create_post", group: "posts", endpoint: "create", schema: CreatePostInput, request: (a) => ({ payload: a }),
     note: "For a TikTok channel, read its options with get_tiktok_options first. Media is uploaded outside MCP for now.",
   }),
+  tool({ name: "check_post", group: "posts", endpoint: "check", schema: PostInput, request: (a) => ({ payload: a }) }),
   tool({
     name: "create_posts", group: "posts", endpoint: "bulk", schema: Schema.Struct({ posts: Schema.Array(CreatePostInput) }), request: (a) => ({ payload: a }),
     note: `At most ${MAX_BULK} posts per call; call again for more.`,
@@ -170,6 +171,7 @@ const TOOLS: ReadonlyArray<Tool> = [
     note: "This tool answers 20 by default.",
   }),
   tool({ name: "get_publication", group: "publications", endpoint: "get", schema: Id, request: byId }),
+  tool({ name: "wait_for_publications", group: "publications", endpoint: "wait", schema: WaitForPublicationsInput, request: (a) => ({ payload: a }) }),
   tool({
     name: "resolve_publication", group: "publications", endpoint: "resolve",
     schema: Schema.Struct({ id: Schema.String, url: Schema.optional(Schema.String), retry: Schema.optional(Schema.Literal(true)), cancel: Schema.optional(Schema.Literal(true)) }),

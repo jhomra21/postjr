@@ -34,10 +34,10 @@ import { objectResponse } from "./stored-file.ts"
 import { MAX_IMAGE_BYTES, readImageBody, storeImage, type AssetRow } from "./media.ts"
 import { storeVideo } from "./video-upload.ts"
 import { deletePost, deletePosts } from "./post-deletion.ts"
-import { cancelPost, createPost, createPosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
+import { cancelPost, checkPost, createPost, createPosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
 import { withChannelLease } from "./publisher/lease.ts"
-import { deleteFromNetworks, getPublicationDetail, listPublications, markDeleted, requestDeletion } from "./publications.ts"
+import { deleteFromNetworks, getPublicationDetail, listPublications, markDeleted, requestDeletion, waitForPublications } from "./publications.ts"
 
 const webRequest = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest
@@ -319,6 +319,7 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
 const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
   h
     .handle("list", ({ query }) => inWorkspace((workspaceId) => listPosts(workspaceId, query)))
+    .handle("check", ({ payload }) => inWorkspace((workspaceId) => checkPost(workspaceId, payload)))
     .handle("create", ({ payload }) => inWorkspace((workspaceId) => createPost(workspaceId, payload)))
     .handle("get", ({ params }) => inWorkspace((workspaceId) => getPost(workspaceId, params.id)))
     .handle("update", ({ params, payload }) => inWorkspace((workspaceId) => updatePost(workspaceId, params.id, payload)))
@@ -335,6 +336,7 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
   h
     .handle("list", ({ query }) => inWorkspace((workspaceId) => listPublications(workspaceId, query)))
     .handle("get", ({ params }) => inWorkspace((workspaceId) => getPublicationDetail(workspaceId, params.id)))
+    .handle("wait", ({ payload }) => inWorkspace((workspaceId) => waitForPublications(workspaceId, payload)))
     .handle("resolve", ({ params, payload }) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace
