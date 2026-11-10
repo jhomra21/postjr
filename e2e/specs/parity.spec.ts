@@ -439,6 +439,15 @@ const SURFACES = {
   "publications.delete": ["web", "mcp", "cli"],
   "publications.markDeleted": ["web", "mcp", "cli"],
   "publications.deleteMany": ["web", "mcp", "cli"],
+  "reviews.createLink": ["web", "mcp", "cli"],
+  "reviews.get": ["web", "mcp", "cli"],
+  "reviews.settings": ["web", "cli"],
+  "reviews.revokeLink": ["web", "cli"],
+  "reviews.resolveComment": ["web", "mcp", "cli"],
+  // The reviewer's page: open to anyone with a link, so no agent or terminal acts as a reviewer.
+  "reviewPublic.page": ["web"],
+  "reviewPublic.comment": ["web"],
+  "reviewPublic.decide": ["web"],
 } satisfies Record<string, ReadonlyArray<"web" | "mcp" | "cli">>
 
 test("every endpoint has a decision about each surface, and the MCP tools call exactly the endpoints marked for MCP", async ({ request, baseURL }) => {

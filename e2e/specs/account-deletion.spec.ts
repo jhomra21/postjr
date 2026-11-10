@@ -100,7 +100,7 @@ test("deleting an account removes everything in it, and nothing of another accou
 
   expect(localState("footprint", doomed.userId, doomed.workspaceId)).toEqual({
     user: 0, session: 0, account: 0, passkey: 0, member: 0, workspace: 0, channel: 0, post: 0,
-    variant: 0, publication: 0, attempt: 0, media: 0, apiKey: 0, oauthState: 0, files: 0,
+    variant: 0, publication: 0, attempt: 0, media: 0, apiKey: 0, oauthState: 0, reviewLink: 0, reviewEntry: 0, files: 0,
   })
   expect(localState("footprint", kept.userId, kept.workspaceId)).toEqual(keptBefore)
   expect((await doomed.api.get("/v1/me")).status()).toBe(401)

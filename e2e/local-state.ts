@@ -6,8 +6,12 @@
  *   bun local-state.ts asset-key <mediaId>                prints the R2 key an uploaded file is stored under
  *   bun local-state.ts age-sessions <email> <minutes>     backdates the account's sessions
  *   bun local-state.ts fail-variant-deletes <on|off>      makes deleting a post's variants fail with a storage error, as a D1 outage would
+ *   bun local-state.ts review-audit <token>               whether a review link's token is stored only as its SHA-256, and appears in no review column
+ *   bun local-state.ts review-expire <token>              moves the link's expiry into the past
+ *   bun local-state.ts review-fill <postId> <kind> <n>    inserts n comments (kind "comment") or decisions (kind "approved" or "changes_requested") on the post
  */
 import { Database } from "bun:sqlite"
+import { createHash } from "node:crypto"
 import { readdirSync } from "node:fs"
 import { join } from "node:path"
 
@@ -71,6 +75,8 @@ if (command === "footprint" && a && b) {
     media: count("SELECT count(*) n FROM media_asset WHERE workspace_id = ?1", b),
     apiKey: count("SELECT count(*) n FROM api_key WHERE workspace_id = ?1", b),
     oauthState: count("SELECT count(*) n FROM oauth_state WHERE workspace_id = ?1", b),
+    reviewLink: count("SELECT count(*) n FROM review_link WHERE workspace_id = ?1", b),
+    reviewEntry: count("SELECT count(*) n FROM review_comment WHERE workspace_id = ?1", b),
     files: fileCount,
   }))
 } else if (command === "asset-key" && a) {
@@ -87,6 +93,25 @@ if (command === "footprint" && a && b) {
 
   if (a === "on") d1.run("CREATE TRIGGER e2e_fail_variant_delete BEFORE DELETE ON post_variant BEGIN SELECT RAISE(ABORT, 'e2e: storage failure'); END")
   console.log(JSON.stringify({ failing: a === "on" }))
+} else if (command === "review-audit" && a) {
+  const d1 = open("d1", "review_link")
+  const hash = createHash("sha256").update(a).digest("hex")
+  const stored = d1.query<{ n: number }, [string]>("SELECT count(*) n FROM review_link WHERE token_hash = ?1").get(hash)!.n
+  const everyRow = JSON.stringify(["review_link", "review_comment", "review_hit"].map((table) => d1.query(`SELECT * FROM ${table}`).all()))
+  console.log(JSON.stringify({ hashed: stored === 1, plaintext: everyRow.includes(a) }))
+} else if (command === "review-expire" && a) {
+  const d1 = open("d1", "review_link", false)
+  const changed = d1.query("UPDATE review_link SET expires_at = ?1 WHERE token_hash = ?2").run(Date.now() - 1, createHash("sha256").update(a).digest("hex")).changes
+  console.log(JSON.stringify({ changed }))
+} else if (command === "review-fill" && a && b && Bun.argv[5]) {
+  const d1 = open("d1", "review_comment", false)
+  const link = d1.query<{ id: string; workspace_id: string }, [string]>("SELECT id, workspace_id FROM review_link WHERE post_id = ?1 LIMIT 1").get(a)!
+  const insert = d1.query("INSERT INTO review_comment (id, workspace_id, post_id, link_id, kind, author, body, revision, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 'Filler', '', 1, ?6)")
+
+  d1.transaction(() => {
+    for (let i = 0; i < Number(Bun.argv[5]); i++) insert.run(crypto.randomUUID().replaceAll("-", "").slice(0, 26).toUpperCase(), link.workspace_id, a, link.id, b, Date.now())
+  })()
+  console.log(JSON.stringify({ filled: Number(Bun.argv[5]) }))
 } else {
-  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | fail-variant-deletes <on|off>")
+  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | fail-variant-deletes <on|off> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n>")
 }
