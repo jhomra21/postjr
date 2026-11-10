@@ -468,8 +468,8 @@ export class Authenticated extends HttpApiMiddleware.Service<Authenticated, { pr
 export class CurrentWorkspace extends Context.Service<CurrentWorkspace, {
   readonly workspaceId: string
   readonly userId: string
-  /** What signed this request in: an API key or a session, by id. */
-  readonly credential: { readonly kind: "key" | "session"; readonly id: string }
+  /** What signed this request in, by credential id. */
+  readonly credential: { readonly kind: "key" | "session" | "oauth"; readonly id: string }
 }>()(
   "CurrentWorkspace",
 ) {}

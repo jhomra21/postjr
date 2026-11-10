@@ -2,6 +2,7 @@ import { derivePasswordKey } from "@j-post/domain/password"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, getApiKeys, getHealth, getMe, messageOf } from "../api.ts"
 import { DeleteAccount } from "../components/DeleteAccount.tsx"
+import { ConnectedAgents } from "../components/ConnectedAgents.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { SignInAgain } from "../components/SignInAgain.tsx"
 import { formatDateTime } from "../format.ts"
@@ -257,6 +258,7 @@ export const Settings = () => {
         </ul>
       </section>
 
+      <ConnectedAgents />
       <DeleteAccount email={me().email} providers={providers()} />
       </PageBody>
     </>

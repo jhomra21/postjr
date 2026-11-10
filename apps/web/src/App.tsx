@@ -8,6 +8,7 @@ import { Sidebar } from "./components/Sidebar.tsx"
 import { useLiveEvents } from "./events.ts"
 import { legalPage } from "./pages/Legal.tsx"
 import { resetLink, SignIn } from "./pages/SignIn.tsx"
+import { AgentConsent } from "./pages/AgentConsent.tsx"
 import { useSession } from "./session.ts"
 import { createSidebarState, useShortcuts } from "./shell.ts"
 import { Button, buttonVariants } from "./ui/button.tsx"
@@ -92,7 +93,9 @@ export const App = (props: { children?: JSX.Element }) => {
     <Show when={ready()} fallback={<p class="p-8 text-sm text-muted-foreground">Loading…</p>}>
       {/* A reset link works even in a browser signed in to some account; the reset signs every session out. */}
       <Show when={session().data && !resetLink()} fallback={<Loading><SignIn /></Loading>}>
-        <SignedIn>{props.children}</SignedIn>
+        <Show when={location.pathname === "/agent-consent"} fallback={<SignedIn>{props.children}</SignedIn>}>
+          <Loading fallback={<p class="p-8 text-sm text-muted-foreground">Loading…</p>}><AgentConsent /></Loading>
+        </Show>
       </Show>
     </Show>
   )

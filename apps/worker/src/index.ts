@@ -3,6 +3,7 @@ import { auth, resolveCaller } from "./caller.ts"
 import { env } from "./env.ts"
 import { apiHandler } from "./http.ts"
 import { handleMcp } from "./mcp.ts"
+import { agentConsentDetails } from "./mcp-consent.ts"
 import { sweepOrphanMedia } from "./media.ts"
 import { PUBLIC_MEDIA_PATH, servePublicMedia } from "./public-media.ts"
 import { consumeBatch } from "./publisher/consume.ts"
@@ -31,11 +32,15 @@ const events = async (request: Request) => {
 }
 
 export default {
-  /** Only /api/auth/*, /v1/* and /mcp reach the Worker; static assets serve everything else. */
+  /** API, auth discovery, and MCP reach the Worker; static assets serve the SPA. */
   fetch(request: Request): Promise<Response> | Response {
     const { pathname } = new URL(request.url)
 
     if (pathname.startsWith("/api/auth/")) return auth.handler(request)
+
+    if (pathname.startsWith("/.well-known/")) return auth.handler(request)
+
+    if (pathname === "/api/agent-consent" && request.method === "GET") return agentConsentDetails(request)
 
     if (pathname === "/v1/events") return events(request)
 

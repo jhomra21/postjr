@@ -1,0 +1,92 @@
+/**
+ * Local-only persistence checks for mcp-oauth.spec.ts. Failure modes are listed
+ * there before implementation. Never prints credentials. Secrets enter on stdin,
+ * not the process command line. This has no production route or configuration.
+ */
+import { Database } from "bun:sqlite"
+import { createHash } from "node:crypto"
+import { readdirSync } from "node:fs"
+import { join } from "node:path"
+import { Schema } from "effect"
+
+const directory = join(import.meta.dirname, process.env.E2E_STATE_DIR!, ".alchemy/local/d1")
+const files = readdirSync(directory, { recursive: true, withFileTypes: true }).filter((file) => file.isFile() && file.name.endsWith(".sqlite") && file.name !== "metadata.sqlite")
+
+const file = files.find((entry) => {
+  const db = new Database(join(entry.parentPath, entry.name), { readonly: true })
+  const found = db.query("SELECT 1 FROM sqlite_master WHERE name = 'oauthClient'").get()
+  db.close()
+
+  return Boolean(found)
+})
+
+if (!file) throw new Error("Local OAuth database not found")
+
+const db = new Database(join(file.parentPath, file.name))
+
+db.exec("PRAGMA foreign_keys = ON")
+
+const action = Bun.argv[2]
+
+if (action === "cap-fill") {
+  const existing = db.query<{ n: number }, []>("SELECT count(*) AS n FROM oauthClient").get()!.n
+  db.transaction(() => {
+    for (let index = existing; index < 1000; index++) {
+      db.query(`INSERT INTO oauthClient (id, clientId, redirectUris, createdAt) VALUES (?1, ?1, '["https://cap.example/callback"]', ?2)`).run(`e2e-cap-${index}`, new Date().toISOString())
+    }
+  })()
+  let capped = false
+
+  try {
+    db.query(`INSERT INTO oauthClient (id, clientId, redirectUris, createdAt) VALUES ('e2e-cap-overflow', 'e2e-cap-overflow', '["https://cap.example/callback"]', ?1)`).run(new Date().toISOString())
+  } catch {
+    capped = true
+  }
+
+  console.log(JSON.stringify({ capped, count: db.query<{ count: number }, []>("SELECT count(*) AS count FROM oauthClient").get()!.count }))
+} else if (action === "cap-age") {
+  db.query("UPDATE oauthClient SET createdAt = ?1 WHERE id LIKE 'e2e-cap-%'").run(new Date(Date.now() - 86_400_001).toISOString())
+  console.log(JSON.stringify({ aged: true }))
+} else if (action === "cap-clean") {
+  db.query("DELETE FROM oauthClient WHERE id LIKE 'e2e-cap-%'").run()
+  console.log(JSON.stringify({ cleaned: true }))
+} else {
+  const input = Schema.decodeSync(Schema.fromJsonString(Schema.Struct({ access: Schema.String, refresh: Schema.String })))(await Bun.stdin.text())
+  const access = createHash("sha256").update(input.access).digest("hex")
+  const refresh = createHash("sha256").update(input.refresh).digest("hex")
+
+  if (action === "audit") {
+    const token = db.query<{ referenceId: string; resources: string; scopes: string }, [string]>("SELECT referenceId, resources, scopes FROM oauthAccessToken WHERE token = ?").get(access)
+    const hashedRefresh = Boolean(db.query("SELECT 1 FROM oauthRefreshToken WHERE token = ?").get(refresh))
+    const plaintext = Boolean(db.query("SELECT 1 FROM oauthAccessToken WHERE token = ?").get(input.access) || db.query("SELECT 1 FROM oauthRefreshToken WHERE token = ?").get(input.refresh))
+    console.log(JSON.stringify({ hashedAccess: Boolean(token), hashedRefresh, plaintext, workspace: token?.referenceId, resources: JSON.parse(token?.resources ?? "[]"), scopes: JSON.parse(token?.scopes ?? "[]") }))
+  } else if (action === "wrong-resource") {
+    db.query(`UPDATE oauthAccessToken SET resources = '["https://other.example/mcp"]' WHERE token = ?`).run(access)
+    console.log(JSON.stringify({ changed: true }))
+  } else if (action === "expire-access") {
+    db.query("UPDATE oauthAccessToken SET expiresAt = ?1 WHERE token = ?2").run(new Date(Date.now() - 1).toISOString(), access)
+    console.log(JSON.stringify({ changed: true }))
+  } else if (action === "expire-refresh") {
+    db.query("UPDATE oauthRefreshToken SET expiresAt = ?1 WHERE token = ?2").run(new Date(Date.now() - 1).toISOString(), refresh)
+    console.log(JSON.stringify({ changed: true }))
+  } else if (action === "revocation-fence") {
+    const row = db.query<{ clientId: string; userId: string; referenceId: string; sessionId: string }, [string]>("SELECT clientId, userId, referenceId, sessionId FROM oauthAccessToken WHERE token = ?").get(access)!
+    db.query("DELETE FROM oauthConsent WHERE clientId = ?1 AND userId = ?2 AND referenceId = ?3").run(row.clientId, row.userId, row.referenceId)
+
+    const fenced = ["oauthAccessToken", "oauthRefreshToken"].map((table) => {
+      try {
+        db.query(`INSERT INTO ${table} (id, token, clientId, userId, referenceId, sessionId, expiresAt, createdAt, scopes) VALUES ('e2e-revoked', 'not-a-real-token', ?1, ?2, ?3, ?4, ?5, ?5, '["mcp"]')`).run(row.clientId, row.userId, row.referenceId, row.sessionId, new Date().toISOString())
+
+        return false
+      } catch {
+        return true
+      }
+    })
+
+    console.log(JSON.stringify({ accessFenced: fenced[0], refreshFenced: fenced[1] }))
+  } else {
+    throw new Error("Unknown local OAuth check")
+  }
+}
+
+db.close()

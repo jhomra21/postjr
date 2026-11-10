@@ -66,6 +66,12 @@ Do not change `APP_URL` later. Passwords are derived in the browser with the ori
 
 Alchemy keeps its deployment state in `infra/alchemy/.alchemy` (gitignored). Back that directory up. Without it, the next deploy creates a second copy of every resource instead of updating the first. To keep the state in your Cloudflare account instead and deploy from any machine, follow "Proposal: deploying from cloud sessions" in `docs/handoff.md` (`ALCHEMY_STATE=cloudflare` and `infra/alchemy/copy-state.ts`).
 
+### Connect an MCP client
+
+MCP clients need no separate OAuth app settings. After deployment, give the client `<APP_URL>/mcp`, or run `claude mcp add --transport http jpost https://your-instance.example/mcp`. Sign in with any method the instance supports and approve workspace access. Settings lists connected agent apps beside API keys and lets you revoke them.
+
+The existing `APP_URL` must be the canonical public HTTPS origin. Migration `0020_mcp_oauth.sql` adds the provider's D1 tables. The Worker must receive `/.well-known/*` as well as `/api/*` and `/mcp`; the Alchemy definition includes these routes. See [MCP authorization](mcp-oauth.md) for the endpoints and limits.
+
 ## 5. Optional: GitHub and Google sign-in
 
 - **GitHub:** Settings, Developer settings, OAuth Apps, New OAuth App. Homepage `<APP_URL>`, callback `<APP_URL>/api/auth/callback/github`.

@@ -7,6 +7,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@better-auth/oauth-provider": "1.7.17",
     "@better-auth/passkey": "catalog:",
     "@j-post/client": "workspace:*",
     "@j-post/domain": "workspace:*",

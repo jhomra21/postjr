@@ -32,5 +32,6 @@ export const Router = createRouter({
     { path: "/accounts", component: Accounts },
     { path: "/channels", component: redirect("/accounts") },
     { path: "/settings", component: Settings },
+    { path: ["/agent-sign-in", "/agent-consent"], component: () => null },
   ],
 })

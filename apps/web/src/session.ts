@@ -1,8 +1,9 @@
 import { createAuthClient } from "better-auth/client"
 import { passkeyClient } from "@better-auth/passkey/client"
+import { oauthProviderClient } from "@better-auth/oauth-provider/client"
 import { createSignal, onCleanup } from "solid-js"
 
-export const authClient = createAuthClient({ plugins: [passkeyClient()] })
+export const authClient = createAuthClient({ plugins: [passkeyClient(), oauthProviderClient()] })
 
 /**
  * Reloads after signing out. A session request still in flight from sign-in

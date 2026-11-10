@@ -53,7 +53,7 @@ export default Alchemy.Stack(
       assets: {
         directory: path.join(root, "apps/web/dist"),
         notFoundHandling: "single-page-application",
-        runWorkerFirst: ["/api/*", "/v1/*", "/mcp"],
+        runWorkerFirst: ["/api/*", "/v1/*", "/mcp", "/.well-known/*"],
       },
       crons: [MAINTENANCE_CRON, CLEANUP_CRON],
       // The e2e suite runs its own instance on another port.

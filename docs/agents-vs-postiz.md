@@ -14,7 +14,7 @@ Postiz facts are verified against its source at `e0991b2` and its docs on 2026-1
 | Lost results | `unconfirmed` state, `resolve_publication` | `posts:missing` and `posts:connect`, a manual reconcile |
 | Media from a URL | `upload_media_from_url`, same storage path as upload | `uploadFromUrlTool` |
 | Rate limits | None per hour; 20 posts per bulk call; images up to 20 MiB; each network's own limits | 90 requests per hour by default (`API_LIMIT`), on the public create-post and comment routes only, per organisation (per IP if unsigned); MCP and the web app are not throttled |
-| Sign-in for agents | API key only | OAuth for MCP, device flow for the CLI |
+| Sign-in for agents | Browser OAuth for MCP, with workspace consent and revocation in Settings; API keys still work | OAuth for MCP, device flow for the CLI |
 | Networks | 6 | 27 listed in the API docs |
 | Analytics, AI media | Not built | Per-channel and per-post analytics in the CLI; image and video generation, clipping |
 

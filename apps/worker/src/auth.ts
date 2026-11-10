@@ -3,12 +3,13 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { passkey } from "@better-auth/passkey"
 import { isPasswordKey } from "@j-post/domain/password"
 import { waitUntil } from "cloudflare:workers"
-import { Effect, Predicate, Result } from "effect"
+import { Effect, Predicate, Result, Schema } from "effect"
 import { ulid } from "ulid"
 import { adoptAccount, deleteAccount } from "./accounts.ts"
 import type { Env } from "./env.ts"
 import { mailEnabled, resetMail, sendMail, verifyMail } from "./mail.ts"
 import { invalidPasswordKey, passwordHasher } from "./password.ts"
+import { mcpAuthPlugin, safeAgentRedirect } from "./mcp-auth-options.ts"
 
 type Secrets = Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET" | "GITHUB_CLIENT_ID" | "GITHUB_CLIENT_SECRET" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET">
 
@@ -57,14 +58,46 @@ const tokenEmail = (token: string | undefined) => {
 }
 
 /** Options shared by the Worker and the schema generator (auth.cli.ts). */
-export const authOptions = (env: Secrets) =>
+export const authOptions = (env: Secrets & Partial<Pick<Env, "DB">>) =>
   ({
     baseURL: env.APP_URL,
     secret: env.BETTER_AUTH_SECRET,
     emailAndPassword: { enabled: true, minPasswordLength: 43, maxPasswordLength: 43, password: passwordHasher(env.BETTER_AUTH_SECRET) },
-    plugins: [passkey({ rpID: new URL(env.APP_URL).hostname, rpName: "J-Post", origin: env.APP_URL })],
+    plugins: [passkey({ rpID: new URL(env.APP_URL).hostname, rpName: "J-Post", origin: env.APP_URL }), mcpAuthPlugin(env.APP_URL, env.DB)],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/oauth2/register") {
+          // Together with the 1,000-client ceiling this bounds registration
+          // metadata to about 32 MiB, not 1,000 arbitrarily large D1 rows.
+          if (new TextEncoder().encode(JSON.stringify(ctx.body)).byteLength > 32 * 1024) {
+            throw new APIError("BAD_REQUEST", { error: "invalid_client_metadata", error_description: "Client metadata must fit in 32 KiB." })
+          }
+
+          const redirects: unknown = ctx.body?.redirect_uris
+
+          if (!Schema.is(Schema.Array(Schema.String))(redirects) || redirects.length === 0 || redirects.length > 10 ||
+            redirects.some((uri) => uri.length > 2048 || !safeAgentRedirect(uri))) {
+            throw new APIError("BAD_REQUEST", { error: "invalid_redirect_uri", error_description: "Register exact HTTPS or loopback HTTP callback URLs." })
+          }
+
+          // Ten registrations/hour/IP accommodates reconnects. The atomic D1
+          // trigger also caps the instance at 1,000 clients, even across IPs.
+          // Unused registrations expire after a day, leaving no permanent spam.
+          await env.DB?.prepare(`DELETE FROM oauthClient WHERE "createdAt" < ?1
+            AND NOT EXISTS (SELECT 1 FROM oauthConsent WHERE "clientId" = oauthClient."clientId")
+            AND NOT EXISTS (SELECT 1 FROM oauthAccessToken WHERE "clientId" = oauthClient."clientId")
+            AND NOT EXISTS (SELECT 1 FROM oauthRefreshToken WHERE "clientId" = oauthClient."clientId")`).bind(new Date(Date.now() - 86_400_000).toISOString()).run()
+          const count = await env.DB?.prepare("SELECT count(*) AS n FROM oauthClient").first<{ n: number }>()
+
+          if (count && count.n >= 1000) throw new APIError("TOO_MANY_REQUESTS", { error: "temporarily_unavailable", error_description: "Client registration capacity reached." })
+        }
+
+        if (ctx.path === "/oauth2/authorize" || ctx.path === "/oauth2/token") {
+          const resource: unknown = ctx.path === "/oauth2/authorize" ? ctx.query?.resource : ctx.body?.resource
+
+          if (resource !== `${env.APP_URL}/mcp`) throw new APIError("BAD_REQUEST", { error: "invalid_target", error_description: "The resource must be this server's /mcp URL." })
+        }
+
         // Anyone can sign up with someone else's address. A verification link
         // therefore only verifies for whoever is signed in to its account: a
         // mail scanner, or the address's owner clicking a link for an account
@@ -112,7 +145,7 @@ export const authOptions = (env: Secrets) =>
     // needs mail and a signed-in click (above). Without mail it never links.
     account: { accountLinking: { enabled: true, trustedProviders: ["github", "google"] } },
     // /delete-user checks a password, so it gets the sign-in limit, not the default 100 per 10 seconds.
-    rateLimit: { enabled: true, storage: "database", customRules: { "/delete-user": { window: 10, max: 3 } } },
+    rateLimit: { enabled: true, storage: "database", customRules: { "/delete-user": { window: 10, max: 3 }, "/oauth2/register": { window: 3600, max: 10 } } },
     // OAuth callback errors return to the sign-in page, which shows them, instead of Better Auth's error page.
     onAPIError: { errorURL: "/" },
     advanced: {

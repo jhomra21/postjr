@@ -5,7 +5,7 @@ import { createMcpHandler } from "agents/mcp/server"
 import { Context, Effect, Schema } from "effect"
 import type { HttpClientError, HttpClientResponse } from "effect/http"
 import { HttpApi, OpenApi } from "effect/http-api"
-import { API_KEY_PREFIX, resolveCaller } from "./caller.ts"
+import { resolveCaller } from "./caller.ts"
 import { env } from "./env.ts"
 import { apiHandler } from "./http.ts"
 
@@ -16,7 +16,7 @@ import { apiHandler } from "./http.ts"
  *
  * Every tool is a presentation of one API endpoint (docs/one-api-many-clients.md):
  * it calls the endpoint through the shared client, in process, with the
- * caller's own API key, and answers the API's own body. No tool reaches a
+ * caller's own bearer token, and answers the API's own body. No tool reaches a
  * service or the database. MCP-only summaries never change REST OpenAPI descriptions.
  */
 
@@ -229,7 +229,7 @@ const answer = (authorization: string, call: Call | { readonly refused: string }
     ),
   )
 
-/** One server per request (the stateless handler): its tools carry that request's own API key. */
+/** One server per request: its tools carry only that request's bearer token. */
 const createServer = ({ authInfo }: McpRequestContext) => {
   const authorization = `Bearer ${authInfo?.token ?? ""}`
 
@@ -304,16 +304,15 @@ const host = new URL(env.APP_URL).hostname
 const handler = createMcpHandler(createServer, { allowedHostnames: [host], allowedOriginHostnames: [host], corsOptions: false })
 
 /**
- * API keys only: a session cookie on /mcp would let any page the owner visits
- * act as them. The key is checked here, then forwarded alone to the API, which
- * checks it again; cookies never reach the tools.
+ * Bearer credentials only. Cookies never authorize MCP or reach the tools.
+ * OAuth and API keys resolve through the same caller as the in-process API.
  */
 export const handleMcp = async (request: Request): Promise<Response> => {
   const authorization = request.headers.get("authorization")
-  const bearer = authorization?.startsWith(`Bearer ${API_KEY_PREFIX}`)
+  const bearer = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1]
   const caller = bearer ? await Effect.runPromise(resolveCaller(new Headers({ authorization: authorization! }))) : null
 
-  if (!caller) return new Response("Send an API key as a bearer token.", { status: 401, headers: { "www-authenticate": 'Bearer realm="j-post"' } })
+  if (!caller) return new Response("Sign in with OAuth or send an API key as a bearer token.", { status: 401, headers: { "www-authenticate": `Bearer resource_metadata="${env.APP_URL}/.well-known/oauth-protected-resource", scope="mcp offline_access"` } })
 
-  return handler.fetch(request, { authInfo: { token: authorization!.slice("Bearer ".length), clientId: caller.userId, scopes: [] } })
+  return handler.fetch(request, { authInfo: { token: bearer!, clientId: caller.userId, scopes: caller.credential.kind === "oauth" ? ["mcp"] : [] } })
 }

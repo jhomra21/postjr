@@ -1,0 +1,53 @@
+import { mcp } from "@better-auth/mcp"
+import { APIError } from "better-auth/api"
+import { sha256Hex } from "./crypto.ts"
+
+/** No custom schemes, fragments, credentials, or non-loopback cleartext callbacks. */
+export const safeAgentRedirect = (value: string) => {
+  try {
+    const url = new URL(value)
+
+    return !url.username && !url.password && !value.includes("#") &&
+      (url.protocol === "https:" || (url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1")))
+  } catch {
+    return false
+  }
+}
+
+export const mcpAuthPlugin = (appUrl: string, db?: D1Database) => mcp({
+  loginPage: "/agent-sign-in",
+  consentPage: "/agent-consent",
+  resource: `${appUrl}/mcp`,
+  // Opaque tokens let D1 revoke every call immediately, without a signing-key
+  // service or an HTTP request to our own JWKS. The provider owns the protocol.
+  disableJwtPlugin: true,
+  scopes: ["mcp", "offline_access"],
+  grantTypes: ["authorization_code", "refresh_token"],
+  accessTokenExpiresIn: 300,
+  refreshTokenExpiresIn: 30 * 24 * 60 * 60,
+  codeExpiresIn: 120,
+  refreshTokenReuseInterval: 0,
+  storeTokens: { hash: (token) => sha256Hex(token) },
+  allowDynamicClientRegistration: true,
+  allowUnauthenticatedClientRegistration: true,
+  clientRegistrationDefaultApplicationType: "infer",
+  clientRegistrationDefaultScopes: ["mcp", "offline_access"],
+  clientRegistrationAllowedScopes: ["mcp", "offline_access"],
+  clientRegistrationAllowedResources: [`${appUrl}/mcp`],
+  clientRegistrationRequirePKCE: true,
+  validateRedirectUri: (uri, registered) => safeAgentRedirect(uri) && registered.includes(uri),
+  // Clients cannot create trusted apps or resources through the management API.
+  clientPrivileges: () => false,
+  resourcePrivileges: () => false,
+  postLogin: {
+    page: "/agent-consent",
+    shouldRedirect: () => false,
+    consentReferenceId: async ({ user }) => {
+      const member = await db?.prepare("SELECT workspace_id FROM workspace_member WHERE user_id = ?1 AND role = 'owner'").bind(user.id).first<{ workspace_id: string }>()
+
+      if (!member) throw new APIError("FORBIDDEN", { message: "No workspace is available." })
+
+      return member.workspace_id
+    },
+  },
+})

@@ -1,4 +1,4 @@
-import { Effect } from "effect"
+import { Effect, Match } from "effect"
 import { betterAuthFor } from "./auth.ts"
 import { sha256Hex } from "./crypto.ts"
 import { first, run } from "./db.ts"
@@ -24,7 +24,7 @@ await auth.api.getSession({ headers: new Headers() })
 interface Caller {
   readonly workspaceId: string
   readonly userId: string
-  readonly credential: { readonly kind: "key" | "session"; readonly id: string }
+  readonly credential: { readonly kind: "key" | "session" | "oauth"; readonly id: string }
 }
 
 /**
@@ -33,9 +33,12 @@ interface Caller {
  * goes with it) or fails, never lands in between.
  */
 export const credentialLive = (credential: Caller["credential"]) =>
-  credential.kind === "key"
-    ? { sql: "EXISTS (SELECT 1 FROM api_key WHERE id = ? AND revoked_at IS NULL)", id: credential.id }
-    : { sql: "EXISTS (SELECT 1 FROM session WHERE id = ?)", id: credential.id }
+  Match.value(credential.kind).pipe(
+    Match.when("key", () => ({ sql: "EXISTS (SELECT 1 FROM api_key WHERE id = ? AND revoked_at IS NULL)", id: credential.id })),
+    Match.when("oauth", () => ({ sql: `EXISTS (SELECT 1 FROM oauthAccessToken WHERE id = ? AND revoked IS NULL AND julianday("expiresAt") > julianday('now'))`, id: credential.id })),
+    Match.when("session", () => ({ sql: "EXISTS (SELECT 1 FROM session WHERE id = ?)", id: credential.id })),
+    Match.exhaustive,
+  )
 
 export const API_KEY_PREFIX = "jp_"
 const LAST_USED_RESOLUTION_MS = 60_000
@@ -71,9 +74,29 @@ const bySession = (headers: Headers) =>
     return member ? { workspaceId: member.workspace_id, userId: session.user.id, credential: { kind: "session" as const, id: session.session.id } } : null
   })
 
-/** The workspace a request acts on, from `Authorization: Bearer jp_...` or the Better Auth session cookie. */
+/** Opaque provider tokens are hashed exactly as on issuance; no cookie fallback. */
+const byOAuthToken = (token: string) => Effect.gen(function* () {
+  const hash = yield* Effect.promise(() => sha256Hex(token))
+
+  const row = yield* first<{ id: string; workspace_id: string; user_id: string }>(
+    `SELECT t.id, m.workspace_id, m.user_id FROM oauthAccessToken t
+     JOIN oauthClient c ON c.clientId = t.clientId AND coalesce(c.disabled, 0) = 0
+     JOIN workspace_member m ON m.workspace_id = t.referenceId AND m.user_id = t.userId AND m.role = 'owner'
+     JOIN session s ON s.id = t.sessionId AND julianday(s.expiresAt) > julianday('now')
+     WHERE t.token = ?1 AND t.revoked IS NULL AND julianday(t.expiresAt) > julianday('now')
+       AND t.confirmation IS NULL
+       AND EXISTS (SELECT 1 FROM json_each(t.resources) WHERE value = ?2)
+       AND EXISTS (SELECT 1 FROM json_each(t.scopes) WHERE value = 'mcp')
+       AND EXISTS (SELECT 1 FROM oauthConsent a WHERE a.clientId = t.clientId AND a.userId = t.userId AND a.referenceId = t.referenceId)`,
+    hash, `${env.APP_URL}/mcp`,
+  )
+
+  return row ? { workspaceId: row.workspace_id, userId: row.user_id, credential: { kind: "oauth" as const, id: row.id } } : null
+})
+
+/** OAuth also reaches the in-process API, with the same workspace as a key. */
 export const resolveCaller = (headers: Headers): Effect.Effect<Caller | null> => {
   const bearer = headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1]
 
-  return bearer?.startsWith(API_KEY_PREFIX) ? byApiKey(bearer) : bySession(headers)
+  return bearer ? (bearer.startsWith(API_KEY_PREFIX) ? byApiKey(bearer) : byOAuthToken(bearer)) : bySession(headers)
 }

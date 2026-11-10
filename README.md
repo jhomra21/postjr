@@ -77,7 +77,17 @@ A restore replaces the whole database and prints the bookmark from before it, so
 
 ## Agents and the CLI
 
-Web, MCP and the CLI are presentations of one API (`docs/one-api-many-clients.md`): each calls the endpoints in `packages/domain/src/api.ts` through `packages/client`. Make an API key in Settings (only a signed-in session can manage keys) and send it as `Authorization: Bearer <key>`.
+Web, MCP and the CLI are presentations of one API (`docs/one-api-many-clients.md`): each calls the endpoints in `packages/domain/src/api.ts` through `packages/client`.
+
+Connect an MCP client with your instance's URL, then sign in in the browser and approve its workspace access:
+
+```sh
+claude mcp add --transport http jpost https://your-instance.example/mcp
+```
+
+For Claude.ai, ChatGPT custom connectors, or Cursor, add the same `/mcp` URL and follow the client's sign-in prompt. No API key is needed. Settings lists connected agent apps beside API keys; Revoke stops their access immediately. The client controls whether local HTTP development URLs are allowed.
+
+API keys still work unchanged for MCP, REST, and the CLI. Make one in Settings and send it as `Authorization: Bearer <key>`. Only a signed-in session can manage keys or connected apps. [MCP authorization details](docs/mcp-oauth.md) cover discovery, token storage, and registration limits.
 
 - **REST:** `/v1`, described at `/v1/openapi.json`.
 - **MCP:** `/mcp`. Each tool calls one endpoint and lists it in `_meta["j-post/endpoint"]`: `list_channels`, `check_channel`, `get_tiktok_options`, `get_media`, `list_posts`, `get_post`, `create_post`, `create_posts` (up to 20), `update_post`, `schedule_post`, `cancel_post`, `delete_posts`, `list_publications`, `get_publication`, `resolve_publication`, `delete_publication`, `mark_publication_deleted` and `delete_from_networks`. Deleting from the networks really removes the posts there, in the background, with a result per network.
