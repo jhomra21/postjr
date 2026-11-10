@@ -41,8 +41,9 @@ export const backoffMs = (attempt: number, random: number): number => {
 
 /**
  * The one Cron Trigger: daily maintenance (token refresh, channel health,
- * reconciling posts that need review, expired OAuth states, and on Sundays
- * the removal of media nothing has named for a week), plus re-arming the
+ * reconciling posts that need review, expired OAuth states, and, when a week
+ * has passed since the last, the removal of media nothing has named for a
+ * week), plus re-arming the
  * alarm of every workspace with a due post or feed as a last resort.
  * Publishing and feed checks run on the workspace alarms, never on this.
  */

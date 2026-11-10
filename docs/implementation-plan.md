@@ -160,7 +160,7 @@ Static assets are configured with `not_found_handling: "single-page-application"
 | Queue | `PUBLISH_QUEUE` | Publish, check, reconcile, refresh and health jobs |
 | Durable Object | `EVENTS` | `WorkspaceEvents`, one per workspace: browser WebSockets for live updates |
 | Images | `IMAGES` | Reading dimensions and resizing AI description inputs |
-| Cron Trigger | none | `17 4 * * *` (daily maintenance, with the Sunday media sweep; publishing and feed checks run on Durable Object alarms) |
+| Cron Trigger | none | `17 4 * * *` (daily maintenance, with the weekly media sweep, due when 7 days have passed since the last, recorded in `maintenance_task`; publishing and feed checks run on Durable Object alarms) |
 
 v1 targets the Workers Free plan. Its limit is 10 ms of CPU per invocation; time spent waiting on the network, D1, R2 or the Images binding does not count. Better Auth's scrypt took 112–121 ms of CPU on the first deploy. Password sign-in now runs PBKDF2 in the browser and only a keyed HMAC in the Worker. Passkeys avoid password hashing. Both remove the slow server hash. In production, password sign-in then measured 34 ms of CPU on a fresh isolate and 14 ms warm; a refused raw password, which hashes nothing, took 8 ms, so most of what remains is Better Auth's own request handling.
 

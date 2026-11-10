@@ -52,6 +52,26 @@ const rearm = (now: number) =>
     yield* Effect.forEach(rows, (r) => arm(r.workspace_id, r.at), { concurrency: 10, discard: true })
   })
 
+const SWEEP_EVERY_MS = 7 * 24 * HOUR
+
+/**
+ * The orphan media sweep reads every post and publication, so it runs weekly: the first daily run at least a
+ * week after the last. The claim moves the recorded time forward in one statement, so a repeated or concurrent
+ * run finds the task not due and the sweep never runs twice in a week. A failed sweep puts the record back to
+ * never, so tomorrow's run tries again instead of the week passing without one.
+ */
+const sweepIfDue = (now: number) =>
+  Effect.gen(function* () {
+    const claimed = yield* all<{ name: string }>(
+      `INSERT INTO maintenance_task (name, last_run_at) VALUES ('media_sweep', ?1)
+       ON CONFLICT (name) DO UPDATE SET last_run_at = ?1 WHERE last_run_at <= ?1 - ${SWEEP_EVERY_MS} RETURNING name`,
+      now,
+    )
+
+    if (claimed.length === 0) return
+    yield* sweepOrphanMedia(now).pipe(Effect.onError(() => run("UPDATE maintenance_task SET last_run_at = 0 WHERE name = 'media_sweep'").pipe(Effect.ignore)))
+  })
+
 const maintenance = (now: number) =>
   Effect.gen(function* () {
     yield* run("DELETE FROM oauth_state WHERE expires_at < ?1", now)
@@ -83,10 +103,7 @@ const maintenance = (now: number) =>
       ...open.map((r): Message => ({ kind: "reconcile", channelId: r.channel_id, publicationId: r.id })),
     ])
 
-    // The sweep reads every post and publication, so it runs on Sundays only: a week's retention does not need it daily.
-    if (new Date(now).getUTCDay() === 0) {
-      yield* sweepOrphanMedia(now).pipe(Effect.catchCause((cause) => Effect.sync(() => console.error("Orphan media sweep failed", cause))))
-    }
+    yield* sweepIfDue(now).pipe(Effect.catchCause((cause) => Effect.sync(() => console.error("Orphan media sweep failed", cause))))
 
     // Last, so a failed re-seal never costs the day's refreshes and checks.
     yield* reseal.pipe(Effect.catchCause((cause) => Effect.sync(() => console.error("Master key rotation failed", cause))))
