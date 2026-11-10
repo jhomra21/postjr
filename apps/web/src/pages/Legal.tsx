@@ -55,7 +55,7 @@ const DataDeletion = () => (
   <Page title="Deleting your data">
     <ul class="list-disc space-y-1 pl-5">
       <li><strong>Everything:</strong> sign in, open Settings, and use Delete account. It removes your account, connected accounts and their tokens, posts, media and API keys at once.</li>
-      <li><strong>One connected account:</strong> on Channels, disconnect it. J-Post deletes its tokens.</li>
+      <li><strong>One connected account:</strong> on Accounts, disconnect it. J-Post deletes its tokens.</li>
       <li><strong>Posts on a network:</strong> delete them from J-Post before deleting your account, or on the network itself. Some networks do not let apps delete posts; J-Post says so where that applies.</li>
       <li><strong>J-Post's access on the network:</strong> you can also remove it there, in the network's settings for connected apps.</li>
     </ul>

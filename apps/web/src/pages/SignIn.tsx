@@ -36,6 +36,9 @@ const INTROS: Record<Mode, string> = {
 
 const SUBMITS: Record<Mode, string> = { "sign-in": "Sign in", "sign-up": "Create an account", forgot: "Email me a link", reset: "Save and sign in" }
 
+/** Without WebAuthn the browser cannot run a passkey sign-in, so the button is not offered. */
+const PASSKEYS = "PublicKeyCredential" in window
+
 export const SignIn = () => {
   const health = createMemo(() => getHealth())
   const reset = resetLink()
@@ -118,7 +121,7 @@ export const SignIn = () => {
         <h1 class="title">J-Post</h1>
       </div>
       <p class="mb-6 text-sm text-muted-foreground">{INTROS[mode()]}</p>
-      <form class={[cardClass, "space-y-4 p-5"]} onSubmit={submit}>
+      <form class={[cardClass, "space-y-4 p-5"]} onSubmit={submit} onInput={() => setError(null)}>
         <Show when={mode() === "sign-up"}>
           <div>
             <label class="label" for="name">Name</label>
@@ -142,7 +145,8 @@ export const SignIn = () => {
               id="password"
               name="password"
               type="password"
-              minlength="8"
+              // Sign-in leaves the length to the server; the browser's bubble would block its answer.
+              minlength={mode() === "sign-in" ? undefined : "8"}
               autocomplete={mode() === "sign-in" ? "current-password" : "new-password"}
               required
             />
@@ -156,7 +160,7 @@ export const SignIn = () => {
         <Show when={mode() === "sign-in" && health().mail}>
           <button class="text-sm text-muted-foreground underline" type="button" disabled={busy()} onClick={() => switchTo("forgot")}>Forgot your password?</button>
         </Show>
-        <Show when={mode() === "sign-in"}>
+        <Show when={mode() === "sign-in" && PASSKEYS}>
           <Button variant="secondary" class="w-full" type="button" disabled={busy()} onClick={signInPasskey}>Sign in with a passkey</Button>
         </Show>
         <Show when={(mode() === "sign-in" || mode() === "sign-up") && (health().signIn.github || health().signIn.google)}>
