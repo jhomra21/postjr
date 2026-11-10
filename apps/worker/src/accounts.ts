@@ -51,6 +51,14 @@ export const deleteAccount = (userId: string) =>
     )
   })
 
+/** Password changes end every OAuth grant, including offline refresh tokens. */
+export const revokeOAuthCredentials = (userId: string) =>
+  batch([
+    stmt(`DELETE FROM oauthConsent WHERE "userId" = ?1`, userId),
+    stmt(`DELETE FROM oauthAccessToken WHERE "userId" = ?1`, userId),
+    stmt(`DELETE FROM oauthRefreshToken WHERE "userId" = ?1`, userId),
+  ]).pipe(Effect.asVoid)
+
 /**
  * Every upload lives under originals/<workspace>/; images stored before
  * migration 0006 may also have renditions/<asset>/ copies.
@@ -84,6 +92,9 @@ export const adoptAccount = (userId: string) =>
   batch([
     stmt(`DELETE FROM passkey WHERE "userId" = ?1`, userId),
     stmt(`DELETE FROM session WHERE "userId" = ?1`, userId),
+    stmt(`DELETE FROM oauthConsent WHERE "userId" = ?1`, userId),
+    stmt(`DELETE FROM oauthAccessToken WHERE "userId" = ?1`, userId),
+    stmt(`DELETE FROM oauthRefreshToken WHERE "userId" = ?1`, userId),
     stmt(
       "UPDATE api_key SET revoked_at = ?2 WHERE revoked_at IS NULL AND workspace_id IN (SELECT workspace_id FROM workspace_member WHERE user_id = ?1 AND role = 'owner')",
       userId, Date.now(),

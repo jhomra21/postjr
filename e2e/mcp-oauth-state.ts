@@ -69,6 +69,14 @@ if (action === "cap-fill") {
   } else if (action === "expire-refresh") {
     db.query("UPDATE oauthRefreshToken SET expiresAt = ?1 WHERE token = ?2").run(new Date(Date.now() - 1).toISOString(), refresh)
     console.log(JSON.stringify({ changed: true }))
+  } else if (action === "delete-session") {
+    const row = db.query<{ sessionId: string | null }, [string]>("SELECT sessionId FROM oauthRefreshToken WHERE token = ?").get(refresh)
+
+    if (!row) throw new Error("OAuth refresh token not found")
+
+    if (row.sessionId) db.query("DELETE FROM session WHERE id = ?").run(row.sessionId)
+
+    console.log(JSON.stringify({ deleted: Boolean(row.sessionId) }))
   } else if (action === "revocation-fence") {
     const row = db.query<{ clientId: string; userId: string; referenceId: string; sessionId: string }, [string]>("SELECT clientId, userId, referenceId, sessionId FROM oauthAccessToken WHERE token = ?").get(access)!
     db.query("DELETE FROM oauthConsent WHERE clientId = ?1 AND userId = ?2 AND referenceId = ?3").run(row.clientId, row.userId, row.referenceId)

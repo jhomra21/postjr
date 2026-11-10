@@ -5,7 +5,7 @@ import { isPasswordKey } from "@j-post/domain/password"
 import { waitUntil } from "cloudflare:workers"
 import { Effect, Predicate, Result, Schema } from "effect"
 import { ulid } from "ulid"
-import { adoptAccount, deleteAccount } from "./accounts.ts"
+import { adoptAccount, deleteAccount, revokeOAuthCredentials } from "./accounts.ts"
 import type { Env } from "./env.ts"
 import { mailEnabled, resetMail, sendMail, verifyMail } from "./mail.ts"
 import { invalidPasswordKey, passwordHasher } from "./password.ts"
@@ -66,6 +66,12 @@ export const authOptions = (env: Secrets & Partial<Pick<Env, "DB">>) =>
     plugins: [passkey({ rpID: new URL(env.APP_URL).hostname, rpName: "J-Post", origin: env.APP_URL }), mcpAuthPlugin(env.APP_URL, env.DB)],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/revoke-sessions") {
+          const session = await getSessionFromCtx(ctx)
+
+          if (session) await Effect.runPromise(revokeOAuthCredentials(session.user.id))
+        }
+
         if (ctx.path === "/oauth2/register") {
           // Together with the 1,000-client ceiling this bounds registration
           // metadata to about 32 MiB, not 1,000 arbitrarily large D1 rows.
@@ -137,6 +143,13 @@ export const authOptions = (env: Secrets & Partial<Pick<Env, "DB">>) =>
         })
         throw invalidPasswordKey()
       }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/change-password") {
+          const session = await getSessionFromCtx(ctx)
+
+          if (session) await Effect.runPromise(revokeOAuthCredentials(session.user.id))
+        }
+      }),
     },
     socialProviders: socialProviders(env),
     // Keep Better Auth's local-email verification requirement to prevent
@@ -167,7 +180,10 @@ const mailOptions = (options: ReturnType<typeof authOptions>) =>
           ...options.emailAndPassword,
           revokeSessionsOnPasswordReset: true,
           // Better Auth passes the user as it was before the reset.
-          onPasswordReset: ({ user }: { user: { id: string; emailVerified: boolean } }) => (user.emailVerified ? Promise.resolve() : Effect.runPromise(adoptAccount(user.id))),
+          onPasswordReset: async ({ user }: { user: { id: string; emailVerified: boolean } }) => {
+            if (user.emailVerified) await Effect.runPromise(revokeOAuthCredentials(user.id))
+            else await Effect.runPromise(adoptAccount(user.id))
+          },
           sendResetPassword: ({ user, token }: { user: { email: string }; token: string }) => Effect.runPromise(sendMail(resetMail(user.email, token))),
         },
         emailVerification: {

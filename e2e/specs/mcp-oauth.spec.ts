@@ -1,6 +1,6 @@
 /**
  * Failure modes (written before implementation):
- * 1. A 401 omits resource discovery or metadata advertises unusable endpoints.
+ * 1. A 401 omits resource discovery or metadata advertises unusable endpoints/scopes.
  * 2. Registration accepts unsafe redirects or unbounded anonymous registrations.
  * 3. Authorization accepts a different redirect, missing/plain PKCE, or another resource.
  * 4. Sign-in loses the authorization request; consent misidentifies the client/workspace.
@@ -11,11 +11,13 @@
  * 9. Settings revoke leaves an access/refresh token usable, including concurrent issuance.
  * 10. API keys regress, cookies reach MCP, or bearer credentials manage credentials.
  * 11. Expired tokens remain usable or secrets are persisted without hashing.
+ * 12. A browser session lifetime incorrectly limits offline OAuth tokens.
+ * 13. Static SPA HTML can be framed, exposing consent/sign-in to clickjacking.
  */
 import { auth, Client, type FetchLike, type OAuthClientProvider, type OAuthDiscoveryState, type StoredOAuthClientInformation, type StoredOAuthTokens, StreamableHTTPClientTransport, UnauthorizedError } from "@modelcontextprotocol/client"
 import { execFileSync } from "node:child_process"
 import { Schema } from "effect"
-import { type APIRequestContext, connectFake, CreatedKey, designShot, expect, fakePosts, freshUser, json, OWNER, type Page, SIGNED_OUT, stateDir, test, unique, untilState } from "../support.ts"
+import { type APIRequestContext, connectFake, CreatedKey, designShot, expect, fakePosts, FAKE, freshUser, json, OWNER, passwordAccount, type Page, SIGNED_OUT, stateDir, test, unique, untilState } from "../support.ts"
 
 const callback = "http://127.0.0.1:19876/callback"
 const Token = Schema.Struct({ access_token: Schema.String, refresh_token: Schema.String, token_type: Schema.String, expires_in: Schema.Finite })
@@ -108,13 +110,24 @@ test("OAuth discovery, real consent, official SDK tools, refresh, and Settings r
     const denied = await mcpRequest(anonymous)
     expect(denied.status()).toBe(401)
     expect(denied.headers()["www-authenticate"]).toContain(`resource_metadata="${baseURL}/.well-known/oauth-protected-resource"`)
+    expect(denied.headers()["www-authenticate"]).toContain('scope="mcp"')
+    expect(denied.headers()["www-authenticate"]).not.toContain("offline_access")
     const metadata = await (await anonymous.get("/.well-known/oauth-protected-resource")).json()
     expect(metadata.resource).toBe(`${baseURL}/mcp`)
     expect(metadata.authorization_servers).toEqual([`${baseURL}/api/auth`])
+    expect(metadata.scopes_supported).toEqual(["mcp"])
     const server = await (await anonymous.get("/.well-known/oauth-authorization-server/api/auth")).json()
     expect(server.issuer).toBe(`${baseURL}/api/auth`)
     expect(server.code_challenge_methods_supported).toEqual(["S256"])
     expect(server.registration_endpoint).toBe(`${baseURL}/api/auth/oauth2/register`)
+    expect(server.scopes_supported).toEqual(expect.arrayContaining(["mcp", "offline_access"]))
+
+    for (const path of ["/agent-consent", "/"]) {
+      const response = await anonymous.get(path)
+      expect(response.headers()["content-security-policy"]).toContain("frame-ancestors 'none'")
+      expect(response.headers()["x-frame-options"]).toBe("DENY")
+    }
+
     const name = unique("Claude")
     const flow = await sdkFlow(baseURL!, name)
     await page.goto(flow.authorize.href)
@@ -153,7 +166,7 @@ test("OAuth discovery, real consent, official SDK tools, refresh, and Settings r
       expect((await mcpRequest(anonymous, tokens.access_token)).status()).toBe(401)
       const refresh = await anonymous.post("/api/auth/oauth2/token", { form: { grant_type: "refresh_token", client_id: flow.client().client_id, refresh_token: rotated.refresh_token!, resource: `${baseURL}/mcp` } })
       expect(refresh.status()).toBe(400)
-      const key = await json(await request.post("/v1/api-keys", { data: { name: "OAuth coexistence" } }), CreatedKey)
+      const key = await json(await page.request.post("/v1/api-keys", { data: { name: "OAuth coexistence" } }), CreatedKey)
       expect((await mcpRequest(anonymous, key.key)).status()).toBe(200)
       expect((await mcpRequest(request)).status()).toBe(401)
       await test.info().attach("oauth-receipt.json", { body: JSON.stringify({ client: name, workspace: "Personal", accessLifetimeSeconds: tokens.expires_in, tools: true, publishedPost: post.id, refreshRotated: true, revoked: true }), contentType: "application/json" })
@@ -162,6 +175,107 @@ test("OAuth discovery, real consent, official SDK tools, refresh, and Settings r
     }
   } finally {
     await anonymous.dispose()
+  }
+})
+
+test("OAuth refresh remains usable after its browser session is deleted", async ({ browser, playwright, baseURL }) => {
+  const fresh = await freshUser(browser, baseURL!)
+  const flow = await sdkFlow(baseURL!, unique("offline-session"))
+  const tokens = await exchange(fresh.page, flow)
+  const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+
+  try {
+    localState("delete-session", tokens)
+    expect((await mcpRequest(anonymous, tokens.access_token)).status()).toBe(200)
+    const response = await anonymous.post("/api/auth/oauth2/token", { form: { grant_type: "refresh_token", client_id: flow.client().client_id, refresh_token: tokens.refresh_token!, resource: `${baseURL}/mcp` } })
+    expect(response.ok(), await response.text()).toBe(true)
+    const refreshed = await json(response, Token)
+    expect((await mcpRequest(anonymous, refreshed.access_token)).status()).toBe(200)
+
+    const tools = await anonymous.post("/mcp", {
+      headers: { accept: "application/json, text/event-stream", authorization: `Bearer ${refreshed.access_token}` },
+      data: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
+    })
+
+    const body = await tools.text()
+    expect(tools.ok(), body).toBe(true)
+    expect(body).toContain("create_post")
+  } finally {
+    await anonymous.dispose()
+    await fresh.context.close()
+  }
+})
+
+test("OAuth revoke-all-sessions also revokes offline grants", async ({ browser, playwright, baseURL }) => {
+  const fresh = await freshUser(browser, baseURL!)
+  const flow = await sdkFlow(baseURL!, unique("revoke-sessions"))
+  const tokens = await exchange(fresh.page, flow)
+  const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+
+  try {
+    const revoked = await fresh.request.post("/api/auth/revoke-sessions", { data: {}, headers: { origin: baseURL! } })
+    expect(revoked.ok(), await revoked.text()).toBe(true)
+    expect((await mcpRequest(anonymous, tokens.access_token)).status()).toBe(401)
+    const refresh = await anonymous.post("/api/auth/oauth2/token", { form: { grant_type: "refresh_token", client_id: flow.client().client_id, refresh_token: tokens.refresh_token!, resource: `${baseURL}/mcp` } })
+    expect(refresh.status()).toBe(400)
+  } finally {
+    await anonymous.dispose()
+    await fresh.context.close()
+  }
+})
+
+test("OAuth password reset revokes access and offline refresh tokens", async ({ browser, request, baseURL }) => {
+  const email = `${unique("oauth-reset")}@example.com`
+  const password = "the password before oauth reset"
+  const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.201" } })
+  const page = await context.newPage()
+  const anonymousContext = await browser.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { origin: baseURL!, "cf-connecting-ip": "192.0.2.202" } })
+  const anonymous = anonymousContext.request
+
+  try {
+    const signedUp = await anonymous.post("/api/auth/sign-up/email", { data: await passwordAccount({ ...OWNER, email, password }, baseURL!) })
+    expect(signedUp.status(), await signedUp.text()).toBe(200)
+
+    await page.goto("/")
+    await page.getByLabel("Email", { exact: true }).fill(email)
+    await page.getByLabel("Password", { exact: true }).fill(password)
+    await page.getByRole("button", { name: "Sign in", exact: true }).click()
+    await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
+
+    const getMailLink = async (subject: RegExp) => {
+      const { emails } = await (await request.get(`${FAKE()}/__emails?to=${encodeURIComponent(email)}`)).json()
+      const message = emails.find((mail: { subject: string }) => subject.test(mail.subject))
+
+      return message?.text.match(/https?:\/\/\S+/)?.[0]
+    }
+
+    await expect.poll(() => getMailLink(/verify/i)).toBeTruthy()
+    const verificationLink = new URL((await getMailLink(/verify/i))!)
+    await page.goto(`${verificationLink.pathname}${verificationLink.search}`)
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible()
+    expect((await (await page.request.get("/v1/me")).json()).emailVerified).toBe(true)
+
+    const flow = await sdkFlow(baseURL!, unique("reset"))
+    const tokens = await exchange(page, flow)
+    const clientId = flow.client().client_id
+    expect((await mcpRequest(anonymous, tokens.access_token)).status()).toBe(200)
+
+    expect((await anonymous.post("/api/auth/request-password-reset", { data: { email } })).ok()).toBe(true)
+
+    await expect.poll(() => getMailLink(/password/i)).toBeTruthy()
+    const link = new URL((await getMailLink(/password/i))!)
+    expect(link.pathname).toBe("/reset-password")
+    await page.goto(`${link.pathname}${link.search}`)
+    await page.getByLabel("New password").fill("the replacement oauth password")
+    await page.getByRole("button", { name: "Save and sign in" }).click()
+    await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
+
+    expect((await mcpRequest(anonymous, tokens.access_token)).status()).toBe(401)
+    const refresh = await anonymous.post("/api/auth/oauth2/token", { form: { grant_type: "refresh_token", client_id: clientId, refresh_token: tokens.refresh_token!, resource: `${baseURL}/mcp` } })
+    expect(refresh.status()).toBe(400)
+  } finally {
+    await context.close()
+    await anonymousContext.close()
   }
 })
 

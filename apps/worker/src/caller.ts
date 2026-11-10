@@ -82,7 +82,6 @@ const byOAuthToken = (token: string) => Effect.gen(function* () {
     `SELECT t.id, m.workspace_id, m.user_id FROM oauthAccessToken t
      JOIN oauthClient c ON c.clientId = t.clientId AND coalesce(c.disabled, 0) = 0
      JOIN workspace_member m ON m.workspace_id = t.referenceId AND m.user_id = t.userId AND m.role = 'owner'
-     JOIN session s ON s.id = t.sessionId AND julianday(s.expiresAt) > julianday('now')
      WHERE t.token = ?1 AND t.revoked IS NULL AND julianday(t.expiresAt) > julianday('now')
        AND t.confirmation IS NULL
        AND EXISTS (SELECT 1 FROM json_each(t.resources) WHERE value = ?2)

@@ -38,7 +38,7 @@ Paths below are relative to `APP_URL`. The issuer is `<APP_URL>/api/auth`, and t
 | Connected apps | `GET /api/auth/oauth2/get-consents` |
 | Revoke connected app | `POST /api/auth/oauth2/delete-consent` |
 
-`/mcp` challenges include `resource_metadata` and `scope="mcp offline_access"`. The refresh scope in the challenge lets clients obtain refresh tokens through normal discovery, without hardcoded scope settings. Clients must send the canonical resource in authorization, code exchange, and refresh requests. Registration allows HTTPS callbacks, or HTTP callbacks on exactly `localhost` or `127.0.0.1` with any registered port. Every callback must exactly match a registered string, including its port and path. Fragments, URL credentials, other cleartext hosts, and custom schemes are refused.
+`/mcp` challenges include `resource_metadata` and `scope="mcp"`. The protected-resource metadata advertises `mcp`; authorization-server metadata advertises both `mcp` and `offline_access`, which clients can request for refresh tokens through normal discovery. Clients must send the canonical resource in authorization, code exchange, and refresh requests. Registration allows HTTPS callbacks, or HTTP callbacks on exactly `localhost` or `127.0.0.1` with any registered port. Every callback must exactly match a registered string, including its port and path. Fragments, URL credentials, other cleartext hosts, and custom schemes are refused.
 
 ## Tokens and persistence
 
@@ -47,9 +47,9 @@ Paths below are relative to `APP_URL`. The issuer is `<APP_URL>/api/auth`, and t
 - Authorization codes and signed browser requests last 120 seconds. Codes are single-use.
 - Scopes are `mcp` and `offline_access`. The latter permits refresh while the browser is closed.
 - SHA-256 hashes of opaque access tokens, refresh tokens, and authorization codes are stored in D1, never their plaintext. Refresh-response recovery is disabled.
-- Consent and token records carry the workspace ID as `referenceId`. Each call checks owner membership, consent, session validity, expiry, client status, scope, and the `/mcp` audience. Tokens for another audience are refused.
+- Consent and token records carry the workspace ID as `referenceId`. Each call checks owner membership, consent, token expiry and revocation, client status, scope, and the `/mcp` audience. Access tokens do not depend on the browser session remaining alive. Tokens for another audience are refused.
 
-Migration `0020_mcp_oauth.sql` adds seven provider tables and their indexes. A consent-deletion trigger removes access and refresh tokens atomically. Insertion triggers prevent an in-flight refresh from rebuilding tokens after revocation. Existing account deletion cascades through the provider's user foreign keys.
+Migration `0020_mcp_oauth.sql` adds seven provider tables and their indexes. A consent-deletion trigger removes access and refresh tokens atomically. Insertion triggers prevent an in-flight refresh from rebuilding tokens after revocation. Password reset/change and revoke-all-sessions clear OAuth consent and credentials. The provider revokes session-bound access tokens on individual sign-out while preserving `offline_access` refresh tokens; account deletion cascades through provider user foreign keys.
 
 ## Registration limits
 
