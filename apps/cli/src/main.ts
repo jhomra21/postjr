@@ -294,11 +294,11 @@ const posts = Command.make("posts").pipe(
     Command.make("get", { id, brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ id, brief }) => out((c) => c.posts.get({ params: { id }, query: { view: brief ? "brief" : undefined } }))),
     Command.make(
       "create",
-      { body: Argument.String("body"), id: Flag.String("id").pipe(Flag.optional, Flag.withDescription("A ULID, so a retry never posts twice")), channel: channels, at, media: Flag.String("media").pipe(Flag.atLeast(0)), brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) },
-      ({ body, id, channel, at, media, brief }) =>
+      { body: Argument.String("body"), id: Flag.String("id").pipe(Flag.optional, Flag.withDescription("A ULID, so a retry never posts twice")), channel: channels, at, media: Flag.String("media").pipe(Flag.atLeast(0)), needsApproval: Flag.Boolean("needs-approval").pipe(Flag.optional, Flag.withDescription("Hold scheduling until a reviewer approves")), brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) },
+      ({ body, id, channel, at, media, needsApproval, brief }) =>
         scheduleOf(channel, at).pipe(
           Effect.flatMap((schedule) =>
-            out((c) => c.posts.create({ payload: { body, id: opt(id), media: media.length ? media.map((assetId) => ({ assetId })) : undefined, schedule, view: brief ? "brief" : undefined } })),
+            out((c) => c.posts.create({ payload: { body, id: opt(id), media: media.length ? media.map((assetId) => ({ assetId })) : undefined, schedule, needsApproval: opt(needsApproval), view: brief ? "brief" : undefined } })),
           ),
           Effect.catch(failed),
         ),
@@ -341,6 +341,33 @@ const posts = Command.make("posts").pipe(
     Command.make("delete", { ids: Argument.String("id").pipe(Argument.variadic({ min: 1 })), fromNetworks: Flag.Boolean("from-networks").pipe(Flag.withDefault(false)) }, ({ ids, fromNetworks }) =>
       out((c) => c.posts.deleteMany({ payload: { postIds: ids, fromNetworks } })),
     ).pipe(Command.withDescription("Delete posts; --from-networks also deletes their live copies first")),
+  ]),
+)
+
+// ---------------------------------------------------------------- review
+
+const review = Command.make("review").pipe(
+  Command.withDescription("Client review: share links, comments and approval"),
+  Command.withSubcommands([
+    Command.make(
+      "link",
+      {
+        id,
+        days: Flag.Int("days").pipe(Flag.optional, Flag.withDescription("Days until the link expires (1 to 90, default 14)")),
+        needsApproval: Flag.Boolean("needs-approval").pipe(Flag.optional, Flag.withDescription("Hold the post's scheduled copies until approved; --needs-approval=false lifts the hold")),
+      },
+      ({ id, days, needsApproval }) => out((c) => c.reviews.createLink({ params: { id }, payload: { expiresInDays: opt(days), needsApproval: opt(needsApproval) } })),
+    ).pipe(Command.withDescription("Make a review link for a post; the url is shown only once")),
+    Command.make("show", { id, brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ id, brief }) => out((c) => c.reviews.get({ params: { id }, query: { view: brief ? "brief" : undefined } }))).pipe(
+      Command.withDescription("A post's review state, comments and decisions"),
+    ),
+    Command.make("require", { id, on: Flag.Boolean("on").pipe(Flag.withDefault(true), Flag.withDescription("--on=false publishes without approval")) }, ({ id, on }) =>
+      out((c) => c.reviews.settings({ params: { id }, payload: { needsApproval: on } })),
+    ).pipe(Command.withDescription("Hold a post's scheduled copies until a reviewer approves it")),
+    Command.make("revoke", { id }, ({ id }) => out((c) => c.reviews.revokeLink({ params: { id } }).pipe(Effect.as({ id, revoked: true })))).pipe(Command.withDescription("Revoke a review link by its id")),
+    Command.make("resolve", { id, reopen: Flag.Boolean("reopen").pipe(Flag.withDefault(false)) }, ({ id, reopen }) => out((c) => c.reviews.resolveComment({ params: { id }, payload: { resolved: !reopen } }))).pipe(
+      Command.withDescription("Mark a reviewer's comment resolved, or --reopen it"),
+    ),
   ]),
 )
 
@@ -395,7 +422,7 @@ const publications = Command.make("publications").pipe(
 
 const jpost = Command.make("j-post").pipe(
   Command.withDescription("The J-Post API from a terminal: JSON out, problems on stderr"),
-  Command.withSubcommands([status, whoami, login, channelsCommand, groups, feeds, media, posts, publications]),
+  Command.withSubcommands([status, whoami, login, channelsCommand, groups, feeds, media, posts, review, publications]),
 )
 
 /** --help and --version print as usual on stdout; a mistyped command is reported below instead, as JSON. */

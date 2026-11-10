@@ -1,5 +1,5 @@
 import { CallerAuthorization, type Client, makeClient, toProblem } from "@j-post/client"
-import { Api, type Conflict, type ConnectFailed, CreateFeedInput, CreateGroupInput, CreatePostInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, ScheduleInput, SEARCH_CHARS, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput } from "@j-post/domain/api"
+import { Api, type Conflict, type ConnectFailed, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, ScheduleInput, SEARCH_CHARS, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput } from "@j-post/domain/api"
 import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Context, Effect, Schema } from "effect"
@@ -174,7 +174,7 @@ const TOOLS: ReadonlyArray<Tool> = [
   tool({ name: "get_post", group: "posts", endpoint: "get", schema: Schema.Struct({ id: Schema.String, view: View }), request: (a) => ({ params: { id: a.id }, query: { view: a.view } }), summary: "Get a post and its publications. Required: id. Set view: brief to omit content and media." }),
   tool({
     name: "create_post", group: "posts", endpoint: "create", schema: Schema.Struct({ ...CreatePostInput.fields, view: View }), request: (a) => ({ payload: a }),
-    summary: "Required: body (max 100,000 chars). Optional id must be an uppercase ULID for safe retries. schedule publishes to 1–100 workspace channelIds; send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. Up to 4 images or 1 video; scheduled media needs resolvable alt text. TikTok: call get_tiktok_options first, choose privacy from its options in that channel's tiktok variant; scheduling records agreement to TikTok's music-use terms. Variants override text by channel; canvas max 24 items, notes max 24 (10,000 chars each), and attachedNotes must name them. X posts spend API credits. Use view: brief to omit post content and media.",
+    summary: "Required: body (max 100,000 chars). Optional id must be an uppercase ULID for safe retries. schedule publishes to 1–100 workspace channelIds; send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. Up to 4 images or 1 video; scheduled media needs resolvable alt text. TikTok: call get_tiktok_options first, choose privacy from its options in that channel's tiktok variant; scheduling records agreement to TikTok's music-use terms. Variants override text by channel; canvas max 24 items, notes max 24 (10,000 chars each), and attachedNotes must name them. needsApproval true holds its scheduled copies until a reviewer approves (see create_review_link). X posts spend API credits. Use view: brief to omit post content and media.",
   }),
   tool({ name: "check_post", group: "posts", endpoint: "check", schema: PostInput, request: (a) => ({ payload: a }), summary: "Validate a post without saving; returns each channel's final text, length, limit and problems." }),
   tool({
@@ -192,6 +192,21 @@ const TOOLS: ReadonlyArray<Tool> = [
     summary: "Schedule a post. Required: postId and 1–100 channelIds. Send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. Missing media alt text must be resolvable. Use view: brief to omit content and media.",
   }),
   tool({ name: "cancel_post", group: "posts", endpoint: "cancel", schema: PostId, request: (a) => ({ params: { id: a.postId }, query: {} }), summary: "Cancel scheduled publications. Required: postId." }),
+  tool({
+    name: "create_review_link", group: "reviews", endpoint: "createLink", schema: Schema.Struct({ postId: Schema.String, ...CreateReviewLinkInput.fields }),
+    request: ({ postId, ...payload }) => ({ params: { id: postId }, payload }),
+    summary: "Share a post with a client for sign-off. Returns a url anyone can open without an account to see the previews and leave comments, Approve or Request changes; the secret is in the url and shown only now. Required: postId. Optional expiresInDays (1–90, default 14); needsApproval true holds the post's scheduled copies until approved, false lifts the hold.",
+  }),
+  tool({
+    name: "list_review", group: "reviews", endpoint: "get", schema: Schema.Struct({ postId: Schema.String, view: View }),
+    request: (a) => ({ params: { id: a.postId }, query: { view: a.view } }),
+    summary: "A post's review: state (none, waiting, approved, changes_requested), needsApproval, comments and decisions. Required: postId. Set view: brief for the state and unresolved comments only. Editing the post puts a decision back to waiting.",
+  }),
+  tool({
+    name: "resolve_comment", group: "reviews", endpoint: "resolveComment", schema: Schema.Struct({ id: Schema.String, resolved: Schema.optional(Schema.Boolean) }),
+    request: ({ id, resolved }) => ({ params: { id }, payload: { resolved } }),
+    summary: "Mark a reviewer's comment resolved, or reopen it with resolved: false. Required: id (from list_review).",
+  }),
   tool({ name: "delete_posts", group: "posts", endpoint: "deleteMany", schema: DeletePostsInput, request: (a) => ({ payload: a }), summary: "Delete up to 100 posts. Live posts are refused unless fromNetworks is true; publishing posts are always refused." }),
   tool({
     name: "list_publications", group: "publications", endpoint: "list",
