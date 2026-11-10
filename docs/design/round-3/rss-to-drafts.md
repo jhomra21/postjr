@@ -1,0 +1,44 @@
+# RSS and Atom feeds to drafts
+
+Postiz turns feed items into drafts for review (public behaviour, [#2283](https://github.com/gitroomhq/postiz-app/pull/2283); no code read or copied). J-Post does the same, server side, so it runs with no browser open. Nothing here publishes: a feed only creates drafts.
+
+## Data (`apps/worker/migrations/0024_feeds.sql`)
+
+- `feed`: one row per followed URL, unique per `(workspace_id, url)`. Holds name, `template`, the destination (`channel_ids_json` or `group_id`, never both), `first_fetch` (`latest` or `none`), `status` (`active` or `paused`), the validators of the last good read (`etag`, `last_modified`), `initialized`, `next_check_at`, `failures`, `last_error`, `latest_json` (newest five items, for the preview) and `revision`.
+- `feed_item (feed_id, item_key)`: every item a feed has shown, with the draft it made (`post_id`, null when it was only marked seen). The primary key is the duplicate guard. `item_key` is the guid (Atom id), else the link.
+- A draft is a plain `post`: body from the template, `channel_ids_json` from the destination, and one note named `Feed: <name>` holding the item link, placed on the canvas. The note is not attached, so it never joins the published text. That is the label; the posts contract gets no new field.
+
+## API (one contract, `packages/domain/src/api.ts`)
+
+| Endpoint | Does |
+| --- | --- |
+| `GET /v1/feeds` (`view=brief`) | list |
+| `POST /v1/feeds` | follow: fetch once (422 if not a feed or an unsafe URL), insert, run the first import. Same URL again returns the existing feed. 20 per workspace, counted inside the insert |
+| `POST /v1/feeds/preview` | title and newest ten items, saves nothing |
+| `PATCH /v1/feeds/:id` | name, template, accounts or group, pause or resume; `expectedRevision` fence |
+| `POST /v1/feeds/:id/check` | read now; once a minute per feed (409 sooner) |
+| `DELETE /v1/feeds/:id` | remove the feed and its seen-record; drafts stay |
+
+MCP: `add_feed`, `list_feeds` (brief view), `remove_feed`. CLI: `j-post feeds list|add|preview|update|check|remove`. Web: Settings, "Feeds" section.
+
+## Scheduler
+
+A new Cron Trigger `FEEDS_CRON` (`7,37 * * * *`) calls `checkDueFeeds(scheduledTime)`. The daily maintenance cron cannot honour a 30-minute interval, and no code polls: the cron only wakes the work, and D1 decides what is due. The one change to the plan's wording ("the existing cron") is that this is a second cron next to the daily one.
+
+- A run claims up to 10 due active feeds in one `UPDATE ... RETURNING` that moves `next_check_at` out by 30 minutes. Two runs at once get disjoint rows.
+- A read sends `If-None-Match` and `If-Modified-Since`; 304 records a success and changes nothing.
+- A failure sets `last_error`, adds one to `failures` and waits 30 minutes doubling to 24 hours. A good read resets both.
+- The first good read marks every listed item seen and drafts only the newest (or none with `firstFetch: "none"`). Later reads draft each unseen item, at most 10 per read, newest kept; the rest are marked seen.
+- Each read is one D1 batch: the draft, its seen-mark, the other seen-marks and the feed's new state. A draft cannot exist without its mark. The mark's primary key and the draft's `EXISTS` guard make a retry, or a manual check racing the cron, create nothing twice.
+
+## Outbound fetch
+
+`media-from-url.ts`'s checks moved to `outbound.ts` and are shared: https only (the fake origin excepted locally), no credentials or custom ports, private, link-local, loopback and internal names refused, every redirect re-checked (3 at most), one 20 s budget for headers and body, a 1 MiB cap read as a stream. Workers cannot resolve DNS before a fetch, so a public name that resolves to a private address is not caught here, the same limit media URLs have.
+
+## Edge cases
+
+Relative or non-http item links are dropped (the item is kept, linkless). DOCTYPE entities are never expanded; depth and element counts are capped. Items with neither guid nor link are skipped. A disconnected account is left out of new drafts; a deleted group leaves the feed with no destination (drafts are unaddressed). Removing a feed and following it again drafts its newest item again.
+
+## Out of scope
+
+Auto-publishing, a per-feed interval setting, editing a feed's URL (remove and follow again), a live event when a draft arrives (the Feeds page and drafts list refetch on visit and after a manual check), reading images from `enclosure` or `media:content`, OPML import, and more than 10 feeds checked per 30-minute run.

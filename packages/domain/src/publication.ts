@@ -47,6 +47,12 @@ export const backoffMs = (attempt: number, random: number): number => {
  */
 export const MAINTENANCE_CRON = "17 4 * * *"
 
+/**
+ * Checks the RSS and Atom feeds that are due. It only wakes the check: each feed's own `next_check_at`
+ * keeps it to one read per 30 minutes (and a failing one much less often), so a daily run could not do this.
+ */
+export const FEEDS_CRON = "7,37 * * * *"
+
 /** The weekly Cron Trigger: removes media that no post or publication has named for a week (Sunday, after maintenance). */
 // Cloudflare numbers weekdays 1-7 from Sunday and rejects 0, so the day is named.
 export const CLEANUP_CRON = "43 5 * * SUN"

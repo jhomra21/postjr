@@ -195,6 +195,48 @@ const groups = Command.make("groups").pipe(
   ]),
 )
 
+// ---------------------------------------------------------------- feeds
+
+const feedDestination = {
+  channel: Flag.String("channel").pipe(Flag.atLeast(0), Flag.withDescription("A channel the drafts are addressed to; repeat for several")),
+  group: Flag.String("group").pipe(Flag.optional, Flag.withDescription("A group whose members the drafts are addressed to, instead of --channel")),
+  template: Flag.String("template").pipe(Flag.optional, Flag.withDescription('Draft text; {title}, {link}, {summary}, {author} and {feed} are filled in (default "{title} {link}")')),
+}
+
+const feeds = Command.make("feeds").pipe(
+  Command.withDescription("RSS and Atom feeds whose new items become drafts"),
+  Command.withSubcommands([
+    Command.make("list", { brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ brief }) => out((c) => c.feeds.list({ query: { view: brief ? "brief" : undefined } }))),
+    Command.make(
+      "add",
+      { url: Argument.String("url"), name: Flag.String("name").pipe(Flag.optional), ...feedDestination, none: Flag.Boolean("none").pipe(Flag.withDefault(false), Flag.withDescription("Draft nothing from the first read; the next new item still becomes a draft")) },
+      ({ url, name, channel, group, template, none }) =>
+        out((c) => c.feeds.create({ payload: { url, name: opt(name), channelIds: channel.length ? channel : undefined, groupId: opt(group), template: opt(template), firstFetch: none ? "none" : undefined } })),
+    ).pipe(Command.withDescription("Follow a feed; its newest item becomes a draft now, older ones never do")),
+    Command.make("preview", { url: Argument.String("url") }, ({ url }) => out((c) => c.feeds.preview({ payload: { url } }))).pipe(Command.withDescription("Read a feed's title and newest items without following it")),
+    Command.make(
+      "update",
+      {
+        id,
+        name: Flag.String("name").pipe(Flag.optional),
+        ...feedDestination,
+        pause: Flag.Boolean("pause").pipe(Flag.withDefault(false)),
+        resume: Flag.Boolean("resume").pipe(Flag.withDefault(false)),
+        expectedRevision: Flag.Int("expected-revision").pipe(Flag.optional),
+      },
+      ({ id, name, channel, group, template, pause, resume, expectedRevision }) =>
+        pause && resume
+          ? failed(new BadUsage({ message: "Choose --pause or --resume, not both." }))
+          : out((c) => c.feeds.update({
+              params: { id },
+              payload: { name: opt(name), template: opt(template), channelIds: channel.length ? channel : undefined, groupId: opt(group), status: pause ? "paused" : resume ? "active" : undefined, expectedRevision: opt(expectedRevision) },
+            })),
+    ).pipe(Command.withDescription("Rename a feed, change its text or destination, pause or resume it")),
+    Command.make("check", { id }, ({ id }) => out((c) => c.feeds.check({ params: { id } }))).pipe(Command.withDescription("Read the feed now (once a minute at most)")),
+    Command.make("remove", { id }, ({ id }) => out((c) => c.feeds.remove({ params: { id } }).pipe(Effect.as({ id, removed: true })))),
+  ]),
+)
+
 // ---------------------------------------------------------------- media
 
 const MIME = new Map([[".jpg", "image/jpeg"], [".jpeg", "image/jpeg"], [".png", "image/png"], [".webp", "image/webp"], [".gif", "image/gif"], [".mp4", "video/mp4"], [".mov", "video/quicktime"]])
@@ -353,7 +395,7 @@ const publications = Command.make("publications").pipe(
 
 const jpost = Command.make("j-post").pipe(
   Command.withDescription("The J-Post API from a terminal: JSON out, problems on stderr"),
-  Command.withSubcommands([status, whoami, login, channelsCommand, groups, media, posts, publications]),
+  Command.withSubcommands([status, whoami, login, channelsCommand, groups, feeds, media, posts, publications]),
 )
 
 /** --help and --version print as usual on stdout; a mistyped command is reported below instead, as JSON. */

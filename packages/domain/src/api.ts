@@ -462,6 +462,107 @@ export const UpdateGroupInput = Schema.Struct({
   expectedRevision: Schema.optional(Schema.Int),
 })
 
+// ---------------------------------------------------------------- feeds
+
+/** Feeds a workspace may follow. */
+export const MAX_FEEDS = 20
+
+/** The least time between two checks of one feed, and what a failing feed waits: doubling from this to a day. */
+export const FEED_INTERVAL_MS = 30 * 60 * 1000
+export const FEED_MAX_BACKOFF_MS = 24 * 60 * 60 * 1000
+
+/** Longest feed URL and template. */
+export const FEED_URL_CHARS = 2048
+export const FEED_TEMPLATE_CHARS = 1000
+export const DEFAULT_FEED_TEMPLATE = "{title} {link}"
+
+const FeedUrl = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(FEED_URL_CHARS))
+const FeedTemplate = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(FEED_TEMPLATE_CHARS))
+
+/** One entry of a feed as last read. */
+export const FeedItem = Schema.Struct({
+  title: Schema.String,
+  link: Nullable(Schema.String),
+  /** UTC milliseconds; null when the feed gave none. */
+  publishedAt: Nullable(Millis),
+})
+
+/** A feed whose new items become drafts. A feed never publishes. */
+export const Feed = Schema.Struct({
+  id: Schema.String,
+  url: Schema.String,
+  name: Schema.String,
+  /** Text of each draft: {title}, {link}, {summary}, {author} and {feed} are filled in. */
+  template: Schema.String,
+  /** Accounts the drafts are addressed to, when no group is set. */
+  channelIds: Schema.Array(Schema.String),
+  /** The group whose members the drafts are addressed to; null when channelIds is used. */
+  groupId: Nullable(Schema.String),
+  /** What the first fetch imports: the newest item, or nothing. */
+  firstFetch: Schema.Literals(["latest", "none"]),
+  status: Schema.Literals(["active", "paused"]),
+  lastCheckedAt: Nullable(Millis),
+  lastSuccessAt: Nullable(Millis),
+  /** Earliest the next scheduled check may run; a failing feed's moves out with each failure. */
+  nextCheckAt: Millis,
+  /** Checks that failed in a row; 0 after one succeeds. */
+  failures: Schema.Finite,
+  lastError: Nullable(Schema.String),
+  /** The newest few items of the last good fetch. */
+  latest: Schema.Array(FeedItem),
+  /** Drafts this feed has created. */
+  drafts: Schema.Finite,
+  revision: Schema.Finite,
+  createdAt: Millis,
+  updatedAt: Millis,
+})
+
+export type Feed = typeof Feed.Type
+
+export const FeedBrief = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  url: Schema.String,
+  status: Schema.Literals(["active", "paused"]),
+  failures: Schema.Finite,
+  lastError: Nullable(Schema.String),
+  drafts: Schema.Finite,
+})
+
+export const toBriefFeed = (feed: Feed) => ({
+  id: feed.id, name: feed.name, url: feed.url, status: feed.status, failures: feed.failures, lastError: feed.lastError, drafts: feed.drafts,
+})
+
+export const CreateFeedInput = Schema.Struct({
+  url: FeedUrl,
+  /** Defaults to the feed's own title. */
+  name: Schema.optional(Name),
+  /** Defaults to "{title} {link}". */
+  template: Schema.optional(FeedTemplate),
+  /** Connected channels of this workspace. Not with groupId. */
+  channelIds: Schema.optional(ChannelIds),
+  groupId: Schema.optional(Schema.String),
+  /** "latest" (the default) drafts the newest item at once; "none" waits for the next one. Older items are never imported. */
+  firstFetch: Schema.optional(Schema.Literals(["latest", "none"])),
+  view: View,
+})
+
+export const UpdateFeedInput = Schema.Struct({
+  name: Schema.optional(Name),
+  template: Schema.optional(FeedTemplate),
+  /** Replaces the accounts; setting them clears the group. */
+  channelIds: Schema.optional(ChannelIds),
+  /** Sets the group (clearing the accounts), or null to clear it. */
+  groupId: Schema.optional(Nullable(Schema.String)),
+  status: Schema.optional(Schema.Literals(["active", "paused"])),
+  /** The revision edited; a stale one answers 409. */
+  expectedRevision: Schema.optional(Schema.Int),
+})
+
+export const PreviewFeedInput = Schema.Struct({ url: FeedUrl })
+
+export const FeedPreview = Schema.Struct({ title: Schema.String, items: Schema.Array(FeedItem) })
+
 // ---------------------------------------------------------------- middleware
 
 /** Resolves the caller from the session cookie or an `Authorization: Bearer jp_...` key. */
@@ -852,11 +953,49 @@ export class Groups extends HttpApiGroup.make("groups")
   )
   .middleware(Authenticated) {}
 
+export class Feeds extends HttpApiGroup.make("feeds")
+  .add(
+    HttpApiEndpoint.get("list", "/feeds", { query: { view: View }, success: Schema.Union([Schema.Array(Feed), Schema.Array(FeedBrief)]) }).annotateMerge(doc(
+      "List feeds",
+      "The workspace's RSS and Atom feeds, newest first, each with its last error, back-off and the newest items it read. Set `view=brief` for ids, names, status and errors only.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("create", "/feeds", { payload: CreateFeedInput, success: Schema.Union([Feed, FeedBrief]), error: Invalid }).annotateMerge(doc(
+      "Follow a feed",
+      `Reads the feed once and follows it: up to ${MAX_FEEDS} per workspace; each new item becomes a draft, never a published post. The URL must be https on a public host and answer RSS 2.0, RSS 1.0 or Atom, else 422. Drafts go to \`channelIds\` or to the members of \`groupId\` (not both), with text from \`template\` (default "{title} {link}"; {title}, {link}, {summary}, {author} and {feed} are filled in) and a note naming the feed and holding the item link. \`firstFetch\` "latest" (default) drafts the newest item now and none of the older ones; "none" drafts nothing until a new item appears. Feeds are checked about every ${FEED_INTERVAL_MS / 60_000} minutes (never sooner), a failing one backs off up to a day. Following a URL already followed returns that feed, so a retry is safe. \`view: "brief"\` answers ids, name, status and errors only.`,
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("preview", "/feeds/preview", { payload: PreviewFeedInput, success: FeedPreview, error: Invalid }).annotateMerge(doc(
+      "Preview a feed",
+      "Fetches a feed URL with the same checks as following it and answers its title and newest items. Saves nothing and creates no draft.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.patch("update", "/feeds/:id", { params: Id, payload: UpdateFeedInput, success: Feed, error: [NotFound, Invalid, Conflict] }).annotateMerge(doc(
+      "Edit a feed",
+      "Changes `name`, `template`, the accounts or the group the drafts go to (setting one clears the other), or `status`: paused feeds are not checked, and resuming one checks it at the next run. Drafts already made keep their text. With `expectedRevision`, a feed edited since answers 409.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("check", "/feeds/:id/check", { params: Id, success: Feed, error: [NotFound, Conflict] }).annotateMerge(doc(
+      "Check a feed now",
+      "Reads the feed now instead of waiting, and drafts its new items. One check a minute per feed: sooner answers 409. A feed that fails keeps its error in `lastError`; this call still answers it.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.delete("remove", "/feeds/:id", { params: Id, success: Schema.Void, error: NotFound })
+      .annotateMerge(doc("Stop following a feed", "Removes the feed and its record of items seen. Drafts it made stay.")),
+  )
+  .middleware(Authenticated) {}
+
 export class Api extends HttpApi.make("j-post")
   .add(System)
   .add(Account)
   .add(Channels)
   .add(Groups)
+  .add(Feeds)
   .add(MediaGroup)
   .add(Posts)
   .add(Publications)

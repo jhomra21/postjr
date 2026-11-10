@@ -41,6 +41,7 @@ import { appendFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
 import { instagramFake } from "./fake/instagram.ts"
 import { mastodonFake } from "./fake/mastodon.ts"
+import { feedsFake } from "./fake/feeds.ts"
 import { mediaUrl } from "./fake/media-url.ts"
 import type { ReceiptEntry } from "./fake/meta.ts"
 import { threadsFake } from "./fake/threads.ts"
@@ -195,6 +196,7 @@ const instagram = instagramFake({ behaviorOf, receipt, hang, port })
 const tiktok = tiktokFake({ behaviorOf, receipt, hang, port })
 const x = xFake({ behaviorOf, receipt, hang, port })
 const mastodon = mastodonFake({ receipt, port })
+const feeds = feedsFake()
 
 const server = Bun.serve({
   hostname: "127.0.0.1",
@@ -205,6 +207,8 @@ const server = Bun.serve({
     const route = `${req.method} ${url.pathname}`
 
     if (req.method === "GET" && url.pathname.startsWith("/__url/")) return mediaUrl(url)
+
+    if (url.pathname.startsWith("/__feed/") || url.pathname.startsWith("/__feed-hits/")) return feeds.handle(req, url)
 
     if (route === "GET /health") return new Response("ok")
 
@@ -231,6 +235,7 @@ const server = Bun.serve({
       tiktok.reset()
       x.reset()
       mastodon.reset()
+      feeds.reset()
       descriptions.length = 0
       heldDescribes.forEach((_, id) => releaseHeld(id))
       heldDescribes.clear()

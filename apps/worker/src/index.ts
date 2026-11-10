@@ -7,7 +7,8 @@ import { agentConsentDetails } from "./mcp-consent.ts"
 import { sweepOrphanMedia } from "./media.ts"
 import { PUBLIC_MEDIA_PATH, servePublicMedia } from "./public-media.ts"
 import { consumeBatch } from "./publisher/consume.ts"
-import { CLEANUP_CRON, MAINTENANCE_CRON } from "@j-post/domain/publication"
+import { CLEANUP_CRON, FEEDS_CRON, MAINTENANCE_CRON } from "@j-post/domain/publication"
+import { checkDueFeeds } from "./feed-check.ts"
 import { tick } from "./publisher/cron.ts"
 import type { Message } from "./publisher/messages.ts"
 
@@ -56,6 +57,7 @@ export default {
 
   async scheduled(controller: ScheduledController): Promise<void> {
     if (controller.cron === CLEANUP_CRON) await Effect.runPromise(sweepOrphanMedia(controller.scheduledTime))
+    else if (controller.cron === FEEDS_CRON) await Effect.runPromise(checkDueFeeds(controller.scheduledTime))
     else await Effect.runPromise(tick(controller.scheduledTime, { maintain: controller.cron === MAINTENANCE_CRON }))
   },
 

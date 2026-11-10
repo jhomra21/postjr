@@ -10,6 +10,7 @@ import {
   OAuthNetwork,
   Post,
   toBriefBulk,
+  toBriefFeed,
   toBriefPost,
   toBriefPublication,
   toBriefWait,
@@ -31,6 +32,7 @@ import { all, first, run } from "./db.ts"
 import { describeAsset, readFrame } from "./describe.ts"
 import { env } from "./env.ts"
 import { announce, armBefore } from "./events.ts"
+import { checkFeedNow, createFeed, listFeeds, previewFeed, removeFeed, updateFeed } from "./feeds.ts"
 import { createGroup, deleteGroup, listGroups, updateGroup } from "./groups.ts"
 import { mailEnabled } from "./mail.ts"
 import { objectResponse } from "./stored-file.ts"
@@ -258,6 +260,18 @@ const GroupsLive = HttpApiBuilder.group(Api, "groups", (h) =>
     .handle("delete", ({ params }) => inWorkspace((workspaceId) => deleteGroup(workspaceId, params.id))),
 )
 
+// ---------------------------------------------------------------- feeds
+
+const FeedsLive = HttpApiBuilder.group(Api, "feeds", (h) =>
+  h
+    .handle("list", ({ query }) => inWorkspace((workspaceId) => Effect.map(listFeeds(workspaceId), (feeds) => query.view === "brief" ? feeds.map(toBriefFeed) : feeds)))
+    .handle("create", ({ payload }) => inWorkspace((workspaceId) => Effect.map(createFeed(workspaceId, payload), (feed) => payload.view === "brief" ? toBriefFeed(feed) : feed)))
+    .handle("preview", ({ payload }) => previewFeed(payload.url))
+    .handle("update", ({ params, payload }) => inWorkspace((workspaceId) => updateFeed(workspaceId, params.id, payload)))
+    .handle("check", ({ params }) => inWorkspace((workspaceId) => checkFeedNow(workspaceId, params.id)))
+    .handle("remove", ({ params }) => inWorkspace((workspaceId) => removeFeed(workspaceId, params.id))),
+)
+
 // ---------------------------------------------------------------- media
 
 const mediaView = (a: AssetRow) => ({
@@ -387,7 +401,7 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
 )
 
 const ApiLive = HttpApiBuilder.layer(Api, { openapiPath: "/v1/openapi.json" }).pipe(
-  Layer.provide([SystemLive, AccountLive, ChannelsLive, GroupsLive, MediaLive, PostsLive, PublicationsLive]),
+  Layer.provide([SystemLive, AccountLive, ChannelsLive, GroupsLive, FeedsLive, MediaLive, PostsLive, PublicationsLive]),
   Layer.provide(AuthenticatedLive),
   Layer.provide(HttpServer.layerServices),
 )

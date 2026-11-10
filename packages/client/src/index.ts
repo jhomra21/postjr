@@ -88,6 +88,7 @@ export const makeClient = (options: ClientOptions) =>
       account: group("account"),
       channels: group("channels"),
       groups: group("groups"),
+      feeds: group("feeds"),
       posts: group("posts"),
       publications: group("publications"),
       media: {
