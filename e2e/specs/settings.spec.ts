@@ -118,7 +118,7 @@ test("the section list scrolls to each section", async ({ browser, baseURL }) =>
   const { context, page } = await freshUser(browser, baseURL!, { width: 1440, height: 500 })
   await page.goto("/settings")
   const sections = page.getByRole("navigation", { name: "Settings sections" })
-  await expect(sections.getByRole("link")).toHaveText(["Account", "Password", "Passkeys", "API keys", "Agents", "Delete account"])
+  await expect(sections.getByRole("link")).toHaveText(["Account", "Password", "Passkeys", "Feeds", "API keys", "Agents", "Delete account"])
   await sections.getByRole("link", { name: "API keys" }).click()
   await expect(page.getByRole("heading", { name: "API keys" })).toBeInViewport()
   await sections.getByRole("link", { name: "Delete account" }).click()

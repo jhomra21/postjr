@@ -35,6 +35,10 @@ A new Cron Trigger `FEEDS_CRON` (`7,37 * * * *`) calls `checkDueFeeds(scheduledT
 
 `media-from-url.ts`'s checks moved to `outbound.ts` and are shared: https only (the fake origin excepted locally), no credentials or custom ports, private, link-local, loopback and internal names refused, every redirect re-checked (3 at most), one 20 s budget for headers and body, a 1 MiB cap read as a stream. Workers cannot resolve DNS before a fetch, so a public name that resolves to a private address is not caught here, the same limit media URLs have.
 
+## Web (`apps/web/src/components/Feeds.tsx`, Settings → Feeds)
+
+A card in Settings, linked from the section list. "Add feed" opens a Dialog: address with Preview (title and the newest five items, cleared when the address changes), name, draft text, group, accounts, first fetch. Each row shows name, address, destination, draft count, next check, a "Failing" badge with the last error and failure count, and a Latest items disclosure; Pause/Resume, Check now (a refusal inside a minute is shown in words), Edit (Dialog, sends the revision it edited) and Remove (alertdialog; drafts stay). Add is disabled at 20 feeds. Drafts appear in the Agenda's drafts and the Compose rail through the normal posts lists, which a new feed and a manual check revalidate. No new animation: only the existing Dialog and Button transitions; Preview and the disclosure are not animated. On a phone buttons and fields are 44 px tall and inputs 16 px; long names and errors wrap, URLs truncate with a title. Specs: `e2e/specs/feeds-ui.spec.ts`; screenshots in `docs/design/round-2/built/feeds/` (1440 and 390).
+
 ## Edge cases
 
 Relative or non-http item links are dropped (the item is kept, linkless). DOCTYPE entities are never expanded; depth and element counts are capped. Items with neither guid nor link are skipped. A disconnected account is left out of new drafts; a deleted group leaves the feed with no destination (drafts are unaddressed). Removing a feed and following it again drafts its newest item again.

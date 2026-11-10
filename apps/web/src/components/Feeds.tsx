@@ -4,7 +4,7 @@ import { api, getChannels, getFeeds, getGroups } from "../api.ts"
 import { formatDateTime } from "../format.ts"
 import { field, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
-import { Button } from "../ui/button.tsx"
+import { Button, buttonVariants } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog.tsx"
 import { Input } from "../ui/input.tsx"
@@ -197,7 +197,7 @@ const FeedRow = (props: { readonly feed: Feed; readonly groupName: (id: string) 
           <Button class={phoneButton} size="sm" variant="secondary" disabled={busy()} onClick={() => void run(() => api.checkFeed(f().id))}>Check now</Button>
         </Show>
         <Dialog open={editing()} onOpenChange={setEditing}>
-          <DialogTrigger class="inline-flex h-7 items-center rounded-full border border-control px-2.5 text-[13px] font-medium hover:bg-accent max-md:h-11" aria-label={`Edit ${f().name}`}>Edit</DialogTrigger>
+          <DialogTrigger class={buttonVariants({ variant: "secondary", size: "sm", class: phoneButton })} aria-label={`Edit ${f().name}`}>Edit</DialogTrigger>
           <DialogContent>
             <DialogHeader>
               <DialogTitle class="wrap-anywhere">Edit {f().name}</DialogTitle>
@@ -207,7 +207,7 @@ const FeedRow = (props: { readonly feed: Feed; readonly groupName: (id: string) 
           </DialogContent>
         </Dialog>
         <Dialog>
-          <DialogTrigger class="inline-flex h-7 items-center rounded-full border border-rust-line bg-card px-2.5 text-[13px] font-medium text-destructive hover:bg-rust-bg max-md:h-11 md:ml-auto" disabled={busy()} aria-label={`Remove ${f().name}`}>Remove</DialogTrigger>
+          <DialogTrigger class={buttonVariants({ variant: "destructive", size: "sm", class: [phoneButton, "md:ml-auto"] })} disabled={busy()} aria-label={`Remove ${f().name}`}>Remove</DialogTrigger>
           <DialogContent role="alertdialog" class="overflow-x-hidden">
             <DialogHeader>
               <DialogTitle class="wrap-anywhere">Remove {f().name}?</DialogTitle>
@@ -242,7 +242,7 @@ export const Feeds = () => {
           </p>
         </div>
         <Dialog open={adding()} onOpenChange={setAdding}>
-          <DialogTrigger class="ml-auto inline-flex h-[34px] shrink-0 items-center rounded-full bg-primary px-3.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50 max-md:h-11" disabled={full()}>Add feed</DialogTrigger>
+          <DialogTrigger class={buttonVariants({ class: ["ml-auto", phoneButton] })} disabled={full()}>Add feed</DialogTrigger>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Add a feed</DialogTitle>
