@@ -138,16 +138,16 @@ export const waitForPublications = (workspaceId: string, input: typeof WaitForPu
       const waiting = object.waitForEvent(waitId, ids, Math.max(1, deadline - Date.now()))
         .then((changed) => ({ changed }), (cause: unknown) => ({ cause }))
 
-      const rows = yield* read().pipe(Effect.tapError(() => Effect.promise(async () => {
+      /** Ends this round's subscription and lets its RPC settle. */
+      const release = Effect.promise(async () => {
         await object.cancelWait(waitId)
         await waiting
-      })))
+      })
+
+      const rows = yield* read().pipe(Effect.tapError(() => release))
 
       if (rows.length !== ids.length) {
-        yield* Effect.promise(async () => {
-          await object.cancelWait(waitId)
-          await waiting
-        })
+        yield* release
 
         return yield* new NotFound({ message: "One or more publications were not found." })
       }
@@ -155,10 +155,7 @@ export const waitForPublications = (workspaceId: string, input: typeof WaitForPu
       const done = rows.every((row) => FINAL_STATES.has(row.state))
 
       if (done) {
-        yield* Effect.promise(async () => {
-          await object.cancelWait(waitId)
-          await waiting
-        })
+        yield* release
 
         return { done: true, publications: current(rows) }
       }
@@ -166,10 +163,7 @@ export const waitForPublications = (workspaceId: string, input: typeof WaitForPu
       const remaining = deadline - Date.now()
 
       if (remaining <= 0) {
-        yield* Effect.promise(async () => {
-          await object.cancelWait(waitId)
-          await waiting
-        })
+        yield* release
 
         return { done: false, publications: current(rows) }
       }
