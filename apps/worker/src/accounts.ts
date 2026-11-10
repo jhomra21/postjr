@@ -36,6 +36,8 @@ export const deleteAccount = (userId: string) =>
     yield* batch([
       stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE workspace_id ${inWorkspaces})`, ids),
       stmt(`DELETE FROM publication WHERE workspace_id ${inWorkspaces}`, ids),
+      stmt(`DELETE FROM review_comment WHERE workspace_id ${inWorkspaces}`, ids),
+      stmt(`DELETE FROM review_link WHERE workspace_id ${inWorkspaces}`, ids),
       stmt(`DELETE FROM post_variant WHERE post_id IN (SELECT id FROM post WHERE workspace_id ${inWorkspaces})`, ids),
       stmt(`DELETE FROM post WHERE workspace_id ${inWorkspaces}`, ids),
       stmt(`DELETE FROM media_asset WHERE workspace_id ${inWorkspaces}`, ids),

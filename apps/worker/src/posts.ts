@@ -31,6 +31,8 @@ interface PostRow {
   /** Changes with every save, schedule and cancel; a change that read an older one loses its commit. */
   readonly mutation_token: string | null
   readonly delete_requested_at: number | null
+  readonly needs_approval: number
+  readonly review_state: Post["review"]["state"]
 }
 
 type PostContent = typeof PostInput.Type
@@ -59,8 +61,14 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
       ids,
     )
 
+    const open = yield* all<{ post_id: string; n: number }>(
+      "SELECT post_id, COUNT(*) AS n FROM review_comment WHERE kind = 'comment' AND resolved_at IS NULL AND post_id IN (SELECT value FROM json_each(?1)) GROUP BY post_id",
+      ids,
+    )
+
     const v = Map.groupBy(variants, (v) => v.post_id)
     const p = Map.groupBy(pubs, (p) => p.post_id)
+    const openComments = new Map(open.map((o) => [o.post_id, o.n]))
 
     return rows.map(
       (r): Post => ({
@@ -72,6 +80,7 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
         // SAFETY: settings_json holds what createPost and updatePost wrote with JSON.stringify of a variant's schema-checked PostSettings.
         variants: (v.get(r.id) ?? []).map((x) => ({ channelId: x.channel_id, body: x.body, ...(JSON.parse(x.settings_json) as PostSettings) })),
         publications: (p.get(r.id) ?? []).map(toPublication),
+        review: { state: r.review_state, needsApproval: r.needs_approval === 1, openComments: openComments.get(r.id) ?? 0 },
         createdAt: r.created_at,
         updatedAt: r.updated_at,
         deleteRequestedAt: r.delete_requested_at,
@@ -244,7 +253,7 @@ const channelIdsOf = (content: PostContent) => [...new Set(content.channelIds ??
 
 // Persist the caller's intent, not resolved alt text or a clamped due time:
 // replaying "publish now" must still match after publication finishes.
-const mutationKey = (content: PostContent, expectedRevision?: number) =>
+const mutationKey = (content: PostContent & { readonly needsApproval?: boolean | undefined }, expectedRevision?: number) =>
   Effect.promise(() => sha256Hex(JSON.stringify({
     body: content.body,
     media: (content.media ?? []).map(({ assetId, alt }) => ({ assetId, alt })),
@@ -257,6 +266,8 @@ const mutationKey = (content: PostContent, expectedRevision?: number) =>
     channelIds: channelIdsOf(content).sort(),
     // Only a planned time joins the key, so a save made before this field existed still replays.
     ...(content.plannedAt != null && { plannedAt: content.plannedAt }),
+    // Likewise only when on, so a replay of a save made before approval existed still matches.
+    ...(content.needsApproval && { needsApproval: true }),
     schedule: content.schedule && { channelIds: [...new Set(content.schedule.channelIds)].sort(), dueAt: content.schedule.dueAt ?? null },
     expectedRevision,
   })))
@@ -328,9 +339,9 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
 
     if (content.schedule) yield* armBefore(workspaceId, dueAt)
     yield* batch([
-      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, planned_at)
-            VALUES (?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11, ?12) ON CONFLICT (id) DO NOTHING`,
-        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null),
+      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, planned_at, needs_approval)
+            VALUES (?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11, ?12, ?13) ON CONFLICT (id) DO NOTHING`,
+        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, content.needsApproval ? 1 : 0),
       ...variantStatements(id, content.variants, token),
       ...plan.statements,
     ])
@@ -597,7 +608,8 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
 
     if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))
     yield* batch([
-      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL, notes_json = ?13, attached_notes_json = ?14, planned_at = ?15
+      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL, notes_json = ?13, attached_notes_json = ?14, planned_at = ?15,
+              review_state = CASE WHEN review_state IN ('approved', 'changes_requested') THEN 'waiting' ELSE review_state END
             WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9 AND mutation_token IS ?12
             AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND state IN (${IN_FLIGHT_SQL}))`,
         content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null),

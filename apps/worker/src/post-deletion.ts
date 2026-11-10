@@ -63,6 +63,8 @@ const removePosts = (workspaceId: string, postIds: ReadonlyArray<string>, onlyRe
         stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST})`, workspaceId, list),
         stmt(`DELETE FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST}`, workspaceId, list),
         stmt(`DELETE FROM post_variant WHERE post_id IN (${posts})`, workspaceId, list),
+        stmt(`DELETE FROM review_comment WHERE post_id IN (${posts})`, workspaceId, list),
+        stmt(`DELETE FROM review_link WHERE post_id IN (${posts})`, workspaceId, list),
         stmt(`DELETE FROM post WHERE id IN (${posts})`, workspaceId, list),
       ]),
     ).pipe(Effect.catchDefect((defect) => (defect instanceof Error && isForeignKeyFailure(defect) ? Effect.fail(publishing()) : Effect.die(defect))))

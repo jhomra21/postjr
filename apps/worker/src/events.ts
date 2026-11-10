@@ -3,12 +3,13 @@ import { DurableObject } from "cloudflare:workers"
 import { Effect } from "effect"
 import { all } from "./db.ts"
 import { env, type Env } from "./env.ts"
-import { catchUp, type ChangedRow, deadlineOf, type DeadlineRow, MIN_GAP_MS } from "./publisher/due.ts"
+import { catchUp, type ChangedRow, deadlineOf, type DeadlineRow, HELD_SQL, MIN_GAP_MS } from "./publisher/due.ts"
 
-/** What the browser hears: one publication changed, or a post was deleted. It refetches; D1 stays the source of truth. */
+/** What the browser hears: one publication changed, a post was deleted, or a reviewer commented or decided. It refetches; D1 stays the source of truth. */
 export type WorkspaceEvent =
   | { readonly type: "publication"; readonly publicationId: string; readonly postId: string; readonly state: Publication["state"]; readonly at: number }
   | { readonly type: "post-removed"; readonly postId: string; readonly at: number }
+  | { readonly type: "review"; readonly postId: string; readonly kind: "comment" | "approved" | "changes_requested"; readonly author: string; readonly at: number }
 
 /** How long a failed alarm waits before it tries again. */
 const ALARM_RETRY_MS = 60_000
@@ -191,7 +192,7 @@ export const announce = (publicationIds: ReadonlyArray<string>) =>
     ? Effect.void
     : Effect.gen(function* () {
         const rows = yield* all<ChangedRow & DeadlineRow>(
-          `SELECT id, workspace_id, post_id, state, updated_at, due_at, lease_until, next_check_at, deletion, deletion_requested_at
+          `SELECT id, workspace_id, post_id, state, updated_at, due_at, lease_until, next_check_at, deletion, deletion_requested_at, ${HELD_SQL} AS held
            FROM publication WHERE id IN (SELECT value FROM json_each(?1))`,
           JSON.stringify([...new Set(publicationIds)]),
         )
@@ -220,6 +221,10 @@ export const arm = (workspaceId: string, at: number) => notify(workspaceId, [], 
  */
 export const armBefore = (workspaceId: string, at: number) =>
   Effect.tryPromise(() => env.EVENTS.getByName(workspaceId).armBefore(at)).pipe(Effect.timeout("2 seconds"), Effect.orDie)
+
+/** Tells open tabs that a reviewer commented on a post or decided on it. */
+export const announceReview = (workspaceId: string, event: Omit<Extract<WorkspaceEvent, { type: "review" }>, "type" | "at">) =>
+  notify(workspaceId, [{ type: "review", ...event, at: Date.now() }])
 
 /** Tells open tabs that these posts were deleted. Their rows are gone, so the caller names them. */
 export const announceRemoved = (workspaceId: string, postIds: ReadonlyArray<string>) =>

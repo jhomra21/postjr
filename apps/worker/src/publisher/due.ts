@@ -30,6 +30,14 @@ export const DELETION_GRACE_MS = 10 * 60_000
  */
 export const MIN_GAP_MS = 1000
 
+/**
+ * A scheduled copy whose post needs approval and has none is held: it is never
+ * claimed and has no deadline, so neither the alarm nor the cron wakes for it.
+ * Approving (or turning the gate off) announces the post's copies, which arms
+ * their deadlines again. Written for queries that read `publication` unaliased.
+ */
+export const HELD_SQL = "EXISTS (SELECT 1 FROM post WHERE post.id = publication.post_id AND post.needs_approval = 1 AND post.review_state != 'approved')"
+
 /** The columns a changed publication is announced with. */
 export interface ChangedRow {
   readonly id: string
@@ -47,6 +55,8 @@ export interface DeadlineRow {
   readonly next_check_at: number | null
   readonly deletion: string | null
   readonly deletion_requested_at: number | null
+  /** 1 while the copy waits for its post's approval (HELD_SQL). */
+  readonly held: number
 }
 
 const RETURNED = "id, workspace_id, channel_id, post_id, state, updated_at"
@@ -72,7 +82,7 @@ export const claimStatement = (token: string, now: number, scope: { readonly ids
 
   return stmt(
     `UPDATE publication SET state = 'claimed', claim_token = ?1, lease_until = ?2, updated_at = ?3
-     WHERE id IN (SELECT id FROM publication WHERE state = 'scheduled' AND due_at <= ?3 ${where} ORDER BY due_at LIMIT ${CLAIM_LIMIT})
+     WHERE id IN (SELECT id FROM publication WHERE state = 'scheduled' AND due_at <= ?3 AND NOT ${HELD_SQL} ${where} ORDER BY due_at LIMIT ${CLAIM_LIMIT})
      RETURNING ${RETURNED}`,
     ...params,
   )
@@ -126,7 +136,7 @@ const sweepStatements = (now: number, workspaceId?: string) => {
 const nextDeadlineStatement = (workspaceId: string) =>
   stmt(
     `SELECT MIN(t) AS at FROM (
-       SELECT MIN(due_at) AS t FROM publication WHERE workspace_id = ?1 AND state = 'scheduled'
+       SELECT MIN(due_at) AS t FROM publication WHERE workspace_id = ?1 AND state = 'scheduled' AND NOT ${HELD_SQL}
        UNION ALL SELECT MIN(lease_until) FROM publication WHERE workspace_id = ?1 AND state IN ('claimed', 'publishing')
        UNION ALL SELECT MIN(next_check_at) + ?2 FROM publication WHERE workspace_id = ?1 AND state = 'processing'
        UNION ALL SELECT MIN(deletion_requested_at) + ?3 FROM publication WHERE workspace_id = ?1 AND deletion = 'pending')`,
@@ -136,7 +146,7 @@ const nextDeadlineStatement = (workspaceId: string) =>
 /** One publication's next deadline, by the same rules as nextDeadlineStatement. */
 export const deadlineOf = (row: DeadlineRow): number | null => {
   const times = [
-    row.state === "scheduled" ? row.due_at : null,
+    row.state === "scheduled" && row.held === 0 ? row.due_at : null,
     (row.state === "claimed" || row.state === "publishing") ? row.lease_until : null,
     row.state === "processing" && row.next_check_at !== null ? row.next_check_at + CHECK_GRACE_MS : null,
     row.deletion === "pending" && row.deletion_requested_at !== null ? row.deletion_requested_at + DELETION_GRACE_MS : null,

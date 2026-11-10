@@ -3,7 +3,7 @@ import { ulid } from "ulid"
 import { all, run } from "../db.ts"
 import { announce, arm } from "../events.ts"
 import { reseal } from "../rotation.ts"
-import { catchUp, CHECK_GRACE_MS, claimStatement, DELETION_GRACE_MS, send } from "./due.ts"
+import { catchUp, CHECK_GRACE_MS, claimStatement, DELETION_GRACE_MS, HELD_SQL, send } from "./due.ts"
 import type { Message } from "./messages.ts"
 
 const HOUR = 60 * 60 * 1000
@@ -33,7 +33,7 @@ const rearm = () =>
   Effect.gen(function* () {
     const rows = yield* all<{ workspace_id: string; at: number }>(
       `SELECT workspace_id, MIN(t) AS at FROM (
-         SELECT workspace_id, due_at AS t FROM publication WHERE state = 'scheduled'
+         SELECT workspace_id, due_at AS t FROM publication WHERE state = 'scheduled' AND NOT ${HELD_SQL}
          UNION ALL SELECT workspace_id, lease_until FROM publication WHERE state IN ('claimed', 'publishing')
          UNION ALL SELECT workspace_id, next_check_at + ?1 FROM publication WHERE state = 'processing'
          UNION ALL SELECT workspace_id, deletion_requested_at + ?2 FROM publication WHERE deletion = 'pending')
@@ -48,6 +48,7 @@ const rearm = () =>
 const maintenance = (now: number) =>
   Effect.gen(function* () {
     yield* run("DELETE FROM oauth_state WHERE expires_at < ?1", now)
+    yield* run("DELETE FROM review_hit WHERE slot < ?1", now - HOUR)
 
     const expiring = yield* all<{ id: string }>(
       "SELECT id FROM channel WHERE status = 'active' AND access_expires_at IS NOT NULL AND access_expires_at < ?1",

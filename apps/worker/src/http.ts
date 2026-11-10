@@ -42,6 +42,7 @@ import { mediaFromUrl } from "./media-from-url.ts"
 import { deletePost, deletePosts } from "./post-deletion.ts"
 import { cancelPost, checkPost, createPost, createPosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
+import { addComment, createReviewLink, decide, getReview, openReview, resolveComment, revokeReviewLink, setNeedsApproval, toBriefReview } from "./review.ts"
 import { withChannelLease } from "./publisher/lease.ts"
 import { deleteFromNetworks, getPublicationDetail, listPublications, markDeleted, requestDeletion, waitForPublications } from "./publications.ts"
 
@@ -353,6 +354,29 @@ const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
     .handle("deleteMany", ({ payload }) => inWorkspace((workspaceId) => deletePosts(workspaceId, payload.postIds, payload.fromNetworks ?? false))),
 )
 
+// ---------------------------------------------------------------- review
+
+const ReviewsLive = HttpApiBuilder.group(Api, "reviews", (h) =>
+  h
+    .handle("createLink", ({ params, payload }) => inWorkspace((workspaceId) => createReviewLink(workspaceId, params.id, payload)))
+    .handle("get", ({ params, query }) => inWorkspace((workspaceId) =>
+      Effect.map(getReview(workspaceId, params.id), (review) => query.view === "brief" ? toBriefReview(review) : review),
+    ))
+    .handle("settings", ({ params, payload }) => inWorkspace((workspaceId) => setNeedsApproval(workspaceId, params.id, payload.needsApproval)))
+    .handle("revokeLink", ({ params }) => inWorkspace((workspaceId) => revokeReviewLink(workspaceId, params.id)))
+    .handle("resolveComment", ({ params, payload }) => inWorkspace((workspaceId) => resolveComment(workspaceId, params.id, payload.resolved ?? true))),
+)
+
+/** The caller's address, which the public review API counts requests by; Cloudflare sets the header, so a client cannot choose it in production. */
+const callerIp = Effect.map(webRequest, (request) => request.headers.get("cf-connecting-ip") ?? "unknown")
+
+const ReviewPublicLive = HttpApiBuilder.group(Api, "reviewPublic", (h) =>
+  h
+    .handle("page", ({ params }) => Effect.flatMap(callerIp, (ip) => openReview(params.token, ip)))
+    .handle("comment", ({ params, payload }) => Effect.flatMap(callerIp, (ip) => addComment(params.token, ip, payload)))
+    .handle("decide", ({ params, payload }) => Effect.flatMap(callerIp, (ip) => decide(params.token, ip, payload))),
+)
+
 const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
   h
     .handle("list", ({ query }) => inWorkspace((workspaceId) =>
@@ -401,7 +425,7 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
 )
 
 const ApiLive = HttpApiBuilder.layer(Api, { openapiPath: "/v1/openapi.json" }).pipe(
-  Layer.provide([SystemLive, AccountLive, ChannelsLive, GroupsLive, FeedsLive, MediaLive, PostsLive, PublicationsLive]),
+  Layer.provide([SystemLive, AccountLive, ChannelsLive, GroupsLive, FeedsLive, MediaLive, PostsLive, ReviewsLive, ReviewPublicLive, PublicationsLive]),
   Layer.provide(AuthenticatedLive),
   Layer.provide(HttpServer.layerServices),
 )
@@ -426,12 +450,15 @@ Schema.encodeExit(Schema.toCodecJson(Post))({
   plannedAt: null,
   revision: 1,
   variants: [{ channelId: "startup", body: null, tiktok: { privacy: "SELF_ONLY", allowComment: false } }],
+  review: { state: "none", needsApproval: false, openComments: 0 },
   publications: [
     {
       id: "startup",
       postId: "startup",
       channelId: "startup",
       network: "fake",
+      held: false,
+      review: "none",
       handle: "startup",
       revision: 1,
       text: "",

@@ -33,6 +33,8 @@ export interface PublicationRow {
   readonly error_code: string | null
   readonly error_message: string | null
   readonly updated_at: number
+  readonly needs_approval: number
+  readonly review_state: Publication["review"]
 }
 
 export interface Snapshot {
@@ -48,7 +50,8 @@ export interface Snapshot {
 export const snapshotOf = (row: Pick<PublicationRow, "snapshot_json">) => JSON.parse(row.snapshot_json) as Snapshot
 
 export const PUBLICATION_SELECT =
-  "SELECT p.*, c.network, c.handle FROM publication p JOIN channel c ON c.id = p.channel_id"
+  `SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state
+   FROM publication p JOIN channel c ON c.id = p.channel_id JOIN post o ON o.id = p.post_id`
 
 export const toPublication = (r: PublicationRow): Publication => ({
   id: r.id,
@@ -66,6 +69,8 @@ export const toPublication = (r: PublicationRow): Publication => ({
   externalUrl: r.external_url,
   errorCode: r.error_code,
   errorMessage: r.error_message,
+  held: r.state === "scheduled" && r.needs_approval === 1 && r.review_state !== "approved",
+  review: r.review_state,
   updatedAt: r.updated_at,
 })
 
