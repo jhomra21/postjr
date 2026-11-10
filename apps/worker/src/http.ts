@@ -45,6 +45,7 @@ import { claim } from "./publisher/cron.ts"
 import { addComment, createReviewLink, decide, getReview, openReview, resolveComment, revokeReviewLink, setNeedsApproval, toBriefReview } from "./review.ts"
 import { withChannelLease } from "./publisher/lease.ts"
 import { deleteFromNetworks, getPublicationDetail, listPublications, markDeleted, requestDeletion, waitForPublications } from "./publications.ts"
+import { cancelSeries, listSeries } from "./series-api.ts"
 
 const webRequest = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest
@@ -424,8 +425,14 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
     .handle("deleteMany", ({ payload }) => inWorkspace((workspaceId) => deleteFromNetworks(workspaceId, payload))),
 )
 
+const SeriesLive = HttpApiBuilder.group(Api, "series", (h) =>
+  h
+    .handle("list", () => inWorkspace(listSeries))
+    .handle("cancel", ({ params }) => inWorkspace((workspaceId) => cancelSeries(workspaceId, params.id))),
+)
+
 const ApiLive = HttpApiBuilder.layer(Api, { openapiPath: "/v1/openapi.json" }).pipe(
-  Layer.provide([SystemLive, AccountLive, ChannelsLive, GroupsLive, FeedsLive, MediaLive, PostsLive, ReviewsLive, ReviewPublicLive, PublicationsLive]),
+  Layer.provide([SystemLive, AccountLive, ChannelsLive, GroupsLive, FeedsLive, MediaLive, PostsLive, ReviewsLive, ReviewPublicLive, PublicationsLive, SeriesLive]),
   Layer.provide(AuthenticatedLive),
   Layer.provide(HttpServer.layerServices),
 )
@@ -449,12 +456,14 @@ Schema.encodeExit(Schema.toCodecJson(Post))({
   channelIds: ["startup"],
   plannedAt: null,
   revision: 1,
+  seriesId: "startup",
   variants: [{ channelId: "startup", body: null, tiktok: { privacy: "SELF_ONLY", allowComment: false } }],
   review: { state: "none", needsApproval: false, openComments: 0 },
   publications: [
     {
       id: "startup",
       postId: "startup",
+      series: { id: "startup", state: "active", rule: { frequency: "weekly", weekdays: ["mon"], time: "09:00", timeZone: "UTC" } },
       channelId: "startup",
       network: "fake",
       held: false,

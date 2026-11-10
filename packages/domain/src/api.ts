@@ -2,6 +2,7 @@ import { Context, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, OpenApi } from "effect/http-api"
 import { Networks, TikTokPrivacyLevels, VIDEO_TARGET } from "./networks.ts"
 import { DeletionStates, PublicationStates } from "./publication.ts"
+import { RepeatRule } from "./recurrence.ts"
 
 // ---------------------------------------------------------------- errors
 
@@ -170,9 +171,15 @@ export const Attempt = Schema.Struct({
   detail: Nullable(Schema.String),
 })
 
+export const SeriesState = Schema.Literals(["active", "ended", "cancelled", "stopped"])
+
+/** The series a publication belongs to, when its post is one occurrence of a repeating post. */
+export const SeriesRef = Schema.Struct({ id: Schema.String, state: SeriesState, rule: RepeatRule })
+
 export const Publication = Schema.Struct({
   id: Schema.String,
   postId: Schema.String,
+  series: Nullable(SeriesRef),
   channelId: Schema.String,
   network: Network,
   handle: Schema.String,
@@ -426,6 +433,8 @@ export const Post = Schema.Struct({
   /** The time the draft was planned for (UTC milliseconds), kept so a reopened draft offers it again; null publishes now. */
   plannedAt: Nullable(Millis),
   revision: Schema.Finite,
+  /** The series this post is an occurrence of; null for a post that does not repeat. */
+  seriesId: Nullable(Schema.String),
   variants: Schema.Array(Variant),
   publications: Schema.Array(Publication),
   review: ReviewStatus,
@@ -460,7 +469,28 @@ export const ScheduleInput = Schema.Struct({
   dueAt: Schema.optional(Millis),
   /** ISO 8601 time with an offset or Z, such as 2026-11-07T09:30:00Z. Send this or `dueAt`, or neither to publish now. */
   at: Schema.optional(Schema.String),
+  /** Repeats the post. Then `dueAt`/`at` is the start: the first occurrence is the first match of the rule at or after it (none means now). */
+  repeat: Schema.optional(RepeatRule),
 })
+
+/** One repeating post: the next occurrence is always scheduled, and the one after it is created when that one departs. */
+export const Series = Schema.Struct({
+  id: Schema.String,
+  state: SeriesState,
+  rule: RepeatRule,
+  /** The newest occurrence's post: edit or cancel the next departure through it. */
+  postId: Schema.String,
+  /** Occurrences created so far, the next one included. */
+  createdCount: Schema.Finite,
+  /** When the next occurrence departs; null once the series is no longer active. */
+  nextAt: Nullable(Millis),
+  channelIds: Schema.Array(Schema.String),
+  /** Why a stopped series stopped. */
+  stopReason: Nullable(Schema.String),
+  createdAt: Millis,
+})
+
+export type Series = typeof Series.Type
 
 /** A full ISO 8601 time with an offset or Z. A time without one would read differently on each client's clock. */
 const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-](\d{2}):(\d{2}))$/
@@ -914,7 +944,7 @@ export class MediaGroup extends HttpApiGroup.make("media")
   .middleware(Authenticated) {}
 
 /** What a schedule's time accepts, for every endpoint that takes one. */
-const WHEN = "`dueAt` (UTC milliseconds) or `at` (ISO 8601 with an offset or Z), at most one; neither publishes now."
+const WHEN = "`dueAt` (UTC milliseconds) or `at` (ISO 8601 with an offset or Z), at most one; neither publishes now. `repeat` (frequency daily, weekly with weekdays, or monthly with monthDay; time HH:MM; an IANA timeZone; optional until date or count) makes it a series: the time is then the start, and the first departure is the first match of the rule at or after it."
 
 /** What `canvas` holds, for the endpoints that save a post. */
 const CANVAS = `\`canvas\` lists media kept with the draft but not posted, with where each sits on the compose canvas (up to ${MAX_CANVAS_ITEMS}); omitted means none.`
@@ -1000,7 +1030,7 @@ export class Posts extends HttpApiGroup.make("posts")
   )
   .add(
     HttpApiEndpoint.post("cancel", "/posts/:id/cancel", { params: Id, query: { dueAt: Schema.optional(Schema.FiniteFromString) }, success: Post, error: NotFound })
-      .annotateMerge(doc("Cancel scheduled publications", "Cancels every scheduled publication of the post that has not started publishing. `dueAt` (UTC milliseconds) keeps the post's other departures and cancels only those due then.")),
+      .annotateMerge(doc("Cancel scheduled publications", "Cancels every scheduled publication of the post that has not started publishing. `dueAt` (UTC milliseconds) keeps the post's other departures and cancels only those due then. For a repeating post this skips this occurrence only: the series goes on with the next one (end it with POST /v1/series/:id/cancel).")),
   )
   .add(
     HttpApiEndpoint.delete("delete", "/posts/:id", { params: Id, success: Schema.Void, error: [NotFound, Conflict] }).annotateMerge(doc(
@@ -1073,6 +1103,21 @@ export class Publications extends HttpApiGroup.make("publications")
     HttpApiEndpoint.post("deleteMany", "/publications/delete", { payload: DeleteFromNetworksInput, success: DeleteFromNetworksResult, error: Invalid }).annotateMerge(doc(
       "Delete from the networks",
       "Keeps the J-Post posts: deletes publications by id, and every live copy of the posts named (up to 100 in all). Runs in the background; follow each with GET /v1/publications/:id until `deletion` is deleted or failed. TikTok copies are skipped: TikTok cannot delete through its API.",
+    )),
+  )
+  .middleware(Authenticated) {}
+
+export class SeriesGroup extends HttpApiGroup.make("series")
+  .add(
+    HttpApiEndpoint.get("list", "/series", { success: Schema.Array(Series) }).annotateMerge(doc(
+      "List repeating posts",
+      "Active series first, then the others, newest first (at most 200). A series repeats a post by a rule in an IANA time zone: its next occurrence is always scheduled as an ordinary post (`postId`), and the one after it is created when that one departs. Create one by sending `repeat` with a schedule. Edit the next departure through `postId`; published occurrences keep their content.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("cancel", "/series/:id/cancel", { params: Id, success: Series, error: NotFound }).annotateMerge(doc(
+      "Cancel a whole series",
+      "Ends the series and cancels its scheduled occurrence. Published occurrences stay. Safe to repeat. To skip only the next departure, use POST /v1/posts/:id/cancel: the series continues with the following one.",
     )),
   )
   .middleware(Authenticated) {}
@@ -1204,6 +1249,7 @@ export class Api extends HttpApi.make("j-post")
   .add(Reviews)
   .add(ReviewPublic)
   .add(Publications)
+  .add(SeriesGroup)
   .prefix("/v1") {}
 
 export type Me = typeof Me.Type

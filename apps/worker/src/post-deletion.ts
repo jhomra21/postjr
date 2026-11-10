@@ -60,6 +60,8 @@ const removePosts = (workspaceId: string, postIds: ReadonlyArray<string>, onlyRe
     const list = JSON.stringify(postIds)
     yield* Effect.promise(() =>
       env.DB.batch([
+        // A series cannot go on from a post that is gone.
+        stmt(`UPDATE series SET state = 'stopped', stop_reason = 'The post was deleted.', updated_at = ?3 WHERE state = 'active' AND last_post_id IN (${posts})`, workspaceId, list, Date.now()),
         stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST})`, workspaceId, list),
         stmt(`DELETE FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST}`, workspaceId, list),
         stmt(`DELETE FROM post_variant WHERE post_id IN (${posts})`, workspaceId, list),

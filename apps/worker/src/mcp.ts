@@ -174,7 +174,7 @@ const TOOLS: ReadonlyArray<Tool> = [
   tool({ name: "get_post", group: "posts", endpoint: "get", schema: Schema.Struct({ id: Schema.String, view: View }), request: (a) => ({ params: { id: a.id }, query: { view: a.view } }), summary: "Get a post and its publications. Required: id. Set view: brief to omit content and media." }),
   tool({
     name: "create_post", group: "posts", endpoint: "create", schema: Schema.Struct({ ...CreatePostInput.fields, view: View }), request: (a) => ({ payload: a }),
-    summary: "Required: body (max 100,000 chars). Optional id must be an uppercase ULID for safe retries. schedule publishes to 1–100 workspace channelIds; send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. Up to 4 images or 1 video; scheduled media needs resolvable alt text. TikTok: call get_tiktok_options first, choose privacy from its options in that channel's tiktok variant; scheduling records agreement to TikTok's music-use terms. Variants override text by channel; canvas max 24 items, notes max 24 (10,000 chars each), and attachedNotes must name them. needsApproval true holds its scheduled copies until a reviewer approves (see create_review_link). X posts spend API credits. Use view: brief to omit post content and media.",
+    summary: "Required: body (max 100,000 chars). Optional id must be an uppercase ULID for safe retries. schedule publishes to 1–100 workspace channelIds; send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. schedule.repeat (daily, weekly, monthly in an IANA timeZone) makes it a series; see schedule_post. Up to 4 images or 1 video; scheduled media needs resolvable alt text. TikTok: call get_tiktok_options first, choose privacy from its options in that channel's tiktok variant; scheduling records agreement to TikTok's music-use terms. Variants override text by channel; canvas max 24 items, notes max 24 (10,000 chars each), and attachedNotes must name them. needsApproval true holds its scheduled copies until a reviewer approves (see create_review_link). X posts spend API credits. Use view: brief to omit post content and media.",
   }),
   tool({ name: "check_post", group: "posts", endpoint: "check", schema: PostInput, request: (a) => ({ payload: a }), summary: "Validate a post without saving; returns each channel's final text, length, limit and problems." }),
   tool({
@@ -189,9 +189,9 @@ const TOOLS: ReadonlyArray<Tool> = [
   tool({
     name: "schedule_post", group: "posts", endpoint: "schedule", schema: Schema.Struct({ postId: Schema.String, ...ScheduleInput.fields, view: View }),
     request: ({ postId, ...payload }) => ({ params: { id: postId }, payload }),
-    summary: "Schedule a post. Required: postId and 1–100 channelIds. Send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. Missing media alt text must be resolvable. Use view: brief to omit content and media.",
+    summary: "Schedule a post. Required: postId and 1–100 channelIds. Send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. Optional repeat makes a series: frequency daily|weekly (weekdays mon..sun)|monthly (monthDay 1–31), time HH:MM, timeZone (IANA, required), until (YYYY-MM-DD) or count; the time is then the start. Missing media alt text must be resolvable. Use view: brief to omit content and media.",
   }),
-  tool({ name: "cancel_post", group: "posts", endpoint: "cancel", schema: PostId, request: (a) => ({ params: { id: a.postId }, query: {} }), summary: "Cancel scheduled publications. Required: postId." }),
+  tool({ name: "cancel_post", group: "posts", endpoint: "cancel", schema: PostId, request: (a) => ({ params: { id: a.postId }, query: {} }), summary: "Cancel scheduled publications. Required: postId. For a repeating post this skips that occurrence only; use cancel_series to end it." }),
   tool({
     name: "create_review_link", group: "reviews", endpoint: "createLink", schema: Schema.Struct({ postId: Schema.String, ...CreateReviewLinkInput.fields }),
     request: ({ postId, ...payload }) => ({ params: { id: postId }, payload }),
@@ -207,6 +207,8 @@ const TOOLS: ReadonlyArray<Tool> = [
     request: ({ id, resolved }) => ({ params: { id }, payload: { resolved } }),
     summary: "Mark a reviewer's comment resolved, or reopen it with resolved: false. Required: id (from list_review).",
   }),
+  tool({ name: "list_series", group: "series", endpoint: "list", request: () => ({}), summary: "List repeating posts: rule, state, next departure (nextAt) and the postId to edit it through." }),
+  tool({ name: "cancel_series", group: "series", endpoint: "cancel", schema: Id, request: byId, summary: "End a repeating post and cancel its next departure; published occurrences stay. Required: id (from list_series)." }),
   tool({ name: "delete_posts", group: "posts", endpoint: "deleteMany", schema: DeletePostsInput, request: (a) => ({ payload: a }), summary: "Delete up to 100 posts. Live posts are refused unless fromNetworks is true; publishing posts are always refused." }),
   tool({
     name: "list_publications", group: "publications", endpoint: "list",

@@ -3,6 +3,7 @@ import { ulid } from "ulid"
 import { all, run } from "../db.ts"
 import { announce, arm } from "../events.ts"
 import { reseal } from "../rotation.ts"
+import { advanceSeries } from "../series.ts"
 import { catchUp, CHECK_GRACE_MS, claimStatement, DELETION_GRACE_MS, HELD_SQL, send } from "./due.ts"
 import type { Message } from "./messages.ts"
 
@@ -19,9 +20,11 @@ const REARM_LIMIT = 500
 export const claim = (now: number, ids?: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const token = ulid()
-    const { results: rows } = yield* Effect.promise(() => claimStatement(token, now, ids ? { ids } : {}).all<{ id: string; channel_id: string }>())
+    const { results: rows } = yield* Effect.promise(() => claimStatement(token, now, ids ? { ids } : {}).all<{ id: string; channel_id: string; workspace_id: string }>())
     yield* send(rows.map((r) => ({ kind: "publish", channelId: r.channel_id, publicationId: r.id, claimToken: token })))
-    yield* announce(rows.map((r) => r.id))
+    // A claimed occurrence is the cue to create the series' next one; announcing arms its alarm.
+    const advanced = yield* Effect.forEach([...new Set(rows.map((r) => r.workspace_id))], (workspaceId) => advanceSeries(now, workspaceId))
+    yield* announce([...rows.map((r) => r.id), ...advanced.flat().map((r) => r.id)])
   })
 
 /**

@@ -1,5 +1,6 @@
 import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@j-post/domain/api"
 import { type PostSettings, rulesFor, tiktokProblems, validateVariant } from "@j-post/domain/networks"
+import { nextOccurrence, type RepeatRule } from "@j-post/domain/recurrence"
 import { withNotes } from "@j-post/domain/text"
 import { InFlightStates } from "@j-post/domain/publication"
 import { Effect, Predicate, Result } from "effect"
@@ -13,6 +14,7 @@ import { announce, armBefore } from "./events.ts"
 import { factsOf, findAssets, snapshotMedia } from "./media.ts"
 import { claim } from "./publisher/cron.ts"
 import { IN_FLIGHT_SQL, PUBLICATION_SELECT, toPublication, type PublicationRow, type Snapshot } from "./publications.ts"
+import { advanceSeries, endSeries } from "./series.ts"
 
 interface PostRow {
   readonly id: string
@@ -33,6 +35,7 @@ interface PostRow {
   readonly delete_requested_at: number | null
   readonly needs_approval: number
   readonly review_state: Post["review"]["state"]
+  readonly series_id: string | null
 }
 
 type PostContent = typeof PostInput.Type
@@ -77,6 +80,7 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
         ...storedJson(r),
         plannedAt: r.planned_at,
         revision: r.revision,
+        seriesId: r.series_id,
         // SAFETY: settings_json holds what createPost and updatePost wrote with JSON.stringify of a variant's schema-checked PostSettings.
         variants: (v.get(r.id) ?? []).map((x) => ({ channelId: x.channel_id, body: x.body, ...(JSON.parse(x.settings_json) as PostSettings) })),
         publications: (p.get(r.id) ?? []).map(toPublication),
@@ -268,7 +272,7 @@ const mutationKey = (content: PostContent & { readonly needsApproval?: boolean |
     ...(content.plannedAt != null && { plannedAt: content.plannedAt }),
     // Likewise only when on, so a replay of a save made before approval existed still matches.
     ...(content.needsApproval && { needsApproval: true }),
-    schedule: content.schedule && { channelIds: [...new Set(content.schedule.channelIds)].sort(), dueAt: content.schedule.dueAt ?? null },
+        schedule: content.schedule && { channelIds: [...new Set(content.schedule.channelIds)].sort(), dueAt: content.schedule.dueAt ?? null, repeat: content.schedule.repeat },
     expectedRevision,
   })))
 
@@ -301,8 +305,39 @@ const scheduleDueAt = (schedule: typeof ScheduleInput.Type) => {
 /** The content with its schedule's time read into `dueAt`, so replay compares the time and not how it was written. */
 const withDueAt = <C extends { readonly schedule?: typeof ScheduleInput.Type | undefined }>(content: C) =>
   content.schedule
-    ? Effect.map(scheduleDueAt(content.schedule), (dueAt) => ({ ...content, schedule: { channelIds: content.schedule!.channelIds, dueAt } }))
+    ? Effect.map(scheduleDueAt(content.schedule), (dueAt) => ({ ...content, schedule: { channelIds: content.schedule!.channelIds, dueAt, repeat: content.schedule!.repeat } }))
     : Effect.succeed(content)
+
+/** When a schedule's first copy departs: its time, never before now; with a repeat, the first match of the rule at or after it. */
+const firstDue = (schedule: { readonly dueAt?: number | undefined; readonly repeat?: RepeatRule | undefined }, now: number) => {
+  const start = Math.max(schedule.dueAt ?? now, now)
+
+  if (!schedule.repeat) return Effect.succeed(start)
+  const at = nextOccurrence(schedule.repeat, start - 1)
+
+  if (at !== null) return Effect.succeed(at)
+  const message = "The repeat has no occurrence from that time on. Check its end date."
+
+  return Effect.fail(new Invalid({ message, problems: { repeat: [message] } }))
+}
+
+/** The series row for a post that has just taken `series_id`; it is a no-op unless the post did, so a lost race leaves none behind. */
+const insertSeries = (o: { readonly id: string; readonly workspaceId: string; readonly postId: string; readonly rule: RepeatRule; readonly at: number; readonly now: number }) =>
+  stmt(
+    `INSERT INTO series (id, workspace_id, rule_json, state, created_count, last_at, last_post_id, created_at, updated_at)
+     SELECT ?1, ?2, ?3, 'active', 1, ?4, ?5, ?6, ?6 WHERE EXISTS (SELECT 1 FROM post WHERE id = ?5 AND series_id = ?1)`,
+    o.id, o.workspaceId, JSON.stringify(o.rule), o.at, o.postId, o.now,
+  )
+
+/**
+ * Makes an existing post the first occurrence of a new series and ends the series it was in. Run right
+ * after the post's own update: its token is the fence, and the old series' cancel must not reach this post's new copies.
+ */
+const restartSeries = (o: { readonly id: string; readonly workspaceId: string; readonly post: PostRow; readonly rule: RepeatRule; readonly at: number; readonly now: number; readonly token: string }) => [
+  stmt("UPDATE post SET series_id = ?1, series_index = 0 WHERE id = ?2 AND mutation_token = ?3", o.id, o.post.id, o.token),
+  insertSeries({ id: o.id, workspaceId: o.workspaceId, postId: o.post.id, rule: o.rule, at: o.at, now: o.now }),
+  ...(o.post.series_id ? endSeries(o.post.series_id, o.now, { postId: o.post.id, token: o.token }) : []),
+]
 
 const conflict = () => new Conflict({ message: "The post changed or this request cannot be replayed. Reload it before editing." })
 
@@ -330,7 +365,9 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
     yield* checkChannels(workspaceId, content)
     const now = Date.now()
     const token = ulid()
-    const dueAt = Math.max(content.schedule?.dueAt ?? now, now)
+    const dueAt = content.schedule ? yield* firstDue(content.schedule, now) : now
+    const repeat = content.schedule?.repeat
+    const seriesId = repeat ? ulid() : null
 
     const plan = content.schedule
       ? yield* planPublications({ workspaceId, postId: id, revision: 1, content, media,
@@ -339,9 +376,10 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
 
     if (content.schedule) yield* armBefore(workspaceId, dueAt)
     yield* batch([
-      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, planned_at, needs_approval)
-            VALUES (?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11, ?12, ?13) ON CONFLICT (id) DO NOTHING`,
-        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, content.needsApproval ? 1 : 0),
+      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, planned_at, needs_approval, series_id, series_index)
+            VALUES (?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11, ?12, ?13, ?14, ?15) ON CONFLICT (id) DO NOTHING`,
+        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, content.needsApproval ? 1 : 0, seriesId, seriesId === null ? null : 0),
+      ...(repeat && seriesId ? [insertSeries({ id: seriesId, workspaceId, postId: id, rule: repeat, at: dueAt, now })] : []),
       ...variantStatements(id, content.variants, token),
       ...plan.statements,
     ])
@@ -534,7 +572,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
 
     if (inFlight) return yield* new Invalid({ message: `${inFlight.handle} is already publishing this post.` })
     const targets = yield* loadTargets(workspaceId, unique)
-    const due = Math.max(dueAt ?? now, now)
+    const due = yield* firstDue({ dueAt, repeat: schedule.repeat }, now)
     const media = yield* checkMedia(workspaceId, post.media, [], true)
     // Validation took time: a save, schedule or cancel may have committed since the read. The copies are
     // planned for the post as read, so they must be no-ops unless this batch's update still wins its token.
@@ -548,6 +586,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
         "UPDATE post SET media_json = ?4, mutation_key = NULL, mutation_token = ?5, delete_requested_at = NULL WHERE id = ?1 AND workspace_id = ?2 AND revision = ?3 AND mutation_token IS ?6",
         postId, workspaceId, post.revision, JSON.stringify(media.resolved), token, row.mutation_token,
       ),
+      ...(schedule.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: schedule.repeat, at: due, now, token }) : []),
       ...statements,
     ])
 
@@ -598,8 +637,10 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
 
     // Child statements must be no-ops if a concurrent save wins the revision
     // check. The unique token is written only by this batch's winning update.
+    const scheduledDue = content.schedule ? yield* firstDue(content.schedule, now) : undefined
+
     const byDue = content.schedule
-      ? new Map([[Math.max(content.schedule.dueAt ?? now, now), [...new Set(content.schedule.channelIds)].map((channel_id) => ({ channel_id }))]])
+      ? new Map([[scheduledDue!, [...new Set(content.schedule.channelIds)].map((channel_id) => ({ channel_id }))]])
       : Map.groupBy(scheduled.filter((p) => !keptIds.has(p.id)), (p) => p.due_at)
 
     const plans = yield* Effect.forEach(byDue, ([dueAt, pubs]) =>
@@ -614,6 +655,7 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
             AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND state IN (${IN_FLIGHT_SQL}))`,
         content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null),
       ...variantStatements(postId, content.variants, token),
+      ...(content.schedule?.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: content.schedule.repeat, at: scheduledDue!, now, token }) : []),
       // Replacing a schedule also cancels targets removed by the edit.
       ...(content.schedule ? [stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'
         AND EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?3)`, postId, now, token)] : []),
@@ -627,7 +669,7 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
 
     if (saved.mutation_key !== key) return yield* conflict()
 
-    if (content.schedule && (content.schedule.dueAt ?? now) <= now) yield* claim(now, plans.flatMap((p) => p.ids))
+    if (content.schedule && scheduledDue! <= now) yield* claim(now, plans.flatMap((p) => p.ids))
 
     return yield* changedPost(workspaceId, postId)
   })
@@ -640,6 +682,8 @@ export const cancelPost = (workspaceId: string, postId: string, dueAt?: number) 
       stmt("UPDATE post SET mutation_key = NULL, mutation_token = ?3 WHERE id = ?1 AND workspace_id = ?2", postId, workspaceId, ulid()),
       stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled' AND (?3 IS NULL OR due_at = ?3)", postId, Date.now(), dueAt ?? null),
     ])
+    // Skipping a series' next occurrence leaves it with none scheduled, so the one after it is created now.
+    yield* announce((yield* advanceSeries(Date.now(), workspaceId)).map((r) => r.id))
 
     return yield* changedPost(workspaceId, postId)
   })

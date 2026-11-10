@@ -4,6 +4,7 @@ import { Array as Arr, Effect } from "effect"
 import { ulid } from "ulid"
 import { stmt } from "../db.ts"
 import { env } from "../env.ts"
+import { advanceSeries } from "../series.ts"
 import { type Message, QUEUE_BATCH } from "./messages.ts"
 
 /**
@@ -179,10 +180,13 @@ export const catchUp = (now: number, workspaceId?: string) =>
       ...overdue!.map((r): Message => ({ kind: "check", channelId: r.channel_id, publicationId: r.id, checkCount: r.check_count! })),
       ...claimed!.map((r): Message => ({ kind: "publish", channelId: r.channel_id, publicationId: r.id, claimToken: token })),
     ])
+    // What was just claimed (or cancelled, or finished) may have been a series' last scheduled occurrence.
+    const advanced = yield* advanceSeries(now, workspaceId)
     const at = workspaceId ? (results[5]?.results[0]?.at ?? null) : null
+    const soonest = Math.min(at ?? Infinity, ...advanced.map((r) => r.due_at))
 
     return {
-      changed: [...released!, ...stuck!, ...stalled!, ...claimed!],
-      next: claimed!.length === CLAIM_LIMIT ? now : at,
+      changed: [...released!, ...stuck!, ...stalled!, ...claimed!, ...advanced],
+      next: claimed!.length === CLAIM_LIMIT ? now : Number.isFinite(soonest) ? soonest : null,
     }
   })

@@ -93,6 +93,7 @@ export const makeClient = (options: ClientOptions) =>
       reviews: group("reviews"),
       reviewPublic: group("reviewPublic"),
       publications: group("publications"),
+      series: group("series"),
       media: {
         get fromUrl() {
           // SAFETY: "fromUrl" is the media group's JSON endpoint, with Derived's request and response types.

@@ -1,4 +1,4 @@
-import { Conflict, Invalid, NotFound, type Publication, PUBLICATIONS_PAGE, type WaitForPublicationsInput } from "@j-post/domain/api"
+import { Conflict, Invalid, NotFound, type Publication, PUBLICATIONS_PAGE, type Series, type WaitForPublicationsInput } from "@j-post/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage, type Network, type PostSettings } from "@j-post/domain/networks"
 import { type DeletionState, InFlightStates } from "@j-post/domain/publication"
 import { Effect } from "effect"
@@ -6,6 +6,7 @@ import { decodeCursor, pageOf } from "./cursor.ts"
 import { all, first, run } from "./db.ts"
 import { announce, armBefore } from "./events.ts"
 import { env } from "./env.ts"
+import { ruleOf } from "./series.ts"
 import { DELETION_GRACE_MS, send } from "./publisher/due.ts"
 import { QUEUE_BATCH } from "./publisher/messages.ts"
 import type { SnapshotImage, SnapshotVideo } from "./media.ts"
@@ -17,6 +18,10 @@ export interface PublicationRow {
   readonly channel_id: string
   readonly network: Publication["network"]
   readonly handle: string
+  /** The series of the publication's post, when it is an occurrence of one. */
+  readonly series_id: string | null
+  readonly series_state: Series["state"] | null
+  readonly series_rule_json: string | null
   readonly revision: number
   readonly snapshot_json: string
   readonly due_at: number
@@ -50,12 +55,13 @@ export interface Snapshot {
 export const snapshotOf = (row: Pick<PublicationRow, "snapshot_json">) => JSON.parse(row.snapshot_json) as Snapshot
 
 export const PUBLICATION_SELECT =
-  `SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state
-   FROM publication p JOIN channel c ON c.id = p.channel_id JOIN post o ON o.id = p.post_id`
+  `SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.state AS series_state, s.rule_json AS series_rule_json
+   FROM publication p JOIN channel c ON c.id = p.channel_id JOIN post o ON o.id = p.post_id LEFT JOIN series s ON s.id = o.series_id`
 
 export const toPublication = (r: PublicationRow): Publication => ({
   id: r.id,
   postId: r.post_id,
+  series: r.series_id === null ? null : { id: r.series_id, state: r.series_state!, rule: ruleOf(r.series_rule_json!) },
   channelId: r.channel_id,
   network: r.network,
   handle: r.handle,

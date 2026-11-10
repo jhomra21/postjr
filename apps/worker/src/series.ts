@@ -1,0 +1,130 @@
+import type { Series } from "@j-post/domain/api"
+import { nextOccurrence, type RepeatRule } from "@j-post/domain/recurrence"
+import { Effect } from "effect"
+import { ulid } from "ulid"
+import { all, stmt } from "./db.ts"
+import { env } from "./env.ts"
+import type { ChangedRow } from "./publisher/due.ts"
+
+export interface SeriesRow {
+  readonly id: string
+  readonly workspace_id: string
+  readonly rule_json: string
+  readonly state: Series["state"]
+  readonly created_count: number
+  readonly last_at: number
+  readonly last_post_id: string
+  readonly stop_reason: string | null
+  readonly created_at: number
+}
+
+// SAFETY: rule_json is written only by posts.ts with JSON.stringify of a schema-checked RepeatRule.
+export const ruleOf = (json: string) => JSON.parse(json) as RepeatRule
+
+/** Most series one pass advances; the rest wait for the next alarm or cron run. */
+const ADVANCE_LIMIT = 50
+
+/** A publication created by an advance, with the columns an alarm needs to announce it and read its deadline. */
+type Created = ChangedRow & { readonly due_at: number; readonly channel_id: string }
+
+const stop = (row: SeriesRow, state: "ended" | "stopped", reason: string | null) =>
+  stmt("UPDATE series SET state = ?3, stop_reason = ?4, updated_at = ?5 WHERE id = ?1 AND created_count = ?2 AND state = 'active'", row.id, row.created_count, state, reason, Date.now())
+
+/**
+ * The statements that create occurrence `row.created_count` of a series: a copy of
+ * the newest occurrence's post, variants and each account's latest snapshot, due at
+ * `due`. Every one after the post insert is fenced on that insert having won the
+ * unique (series_id, series_index), so two advances that race create one occurrence.
+ */
+const occurrence = (row: SeriesRow, due: number, copies: ReadonlyArray<{ readonly channel_id: string; readonly snapshot_json: string }>) => {
+  const postId = ulid()
+  const now = Date.now()
+  const created = "EXISTS (SELECT 1 FROM post WHERE id = ?1)"
+
+  return [
+    stmt(
+      // The approval gate and the decision carry over: an approved series stays approved until it is edited.
+      `INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, needs_approval, review_state, series_id, series_index)
+       SELECT ?1, workspace_id, body, media_json, canvas_json, channel_ids_json, 1, ?2, ?2, NULL, ?3, notes_json, attached_notes_json, needs_approval, review_state, ?4, ?5 FROM post
+       WHERE id = ?6 AND EXISTS (SELECT 1 FROM series WHERE id = ?4 AND state = 'active' AND created_count = ?5) ON CONFLICT DO NOTHING`,
+      postId, now, ulid(), row.id, row.created_count, row.last_post_id,
+    ),
+    stmt(`INSERT INTO post_variant (post_id, channel_id, body, settings_json) SELECT ?1, channel_id, body, settings_json FROM post_variant WHERE post_id = ?2 AND ${created}`, postId, row.last_post_id),
+    ...copies.map((copy) =>
+      stmt(
+        `INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, created_at, updated_at)
+         SELECT ?2, workspace_id, ?1, id, 1, ?3, ?4, 'scheduled', ?5, ?5 FROM channel WHERE id = ?6 AND ${created}
+         RETURNING id, workspace_id, channel_id, post_id, state, updated_at, due_at`,
+        postId, ulid(), copy.snapshot_json, due, now, copy.channel_id,
+      )),
+    stmt(
+      `UPDATE series SET created_count = created_count + 1, last_at = ?2, last_post_id = ?3, updated_at = ?4 WHERE id = ?1 AND created_count = ?5 AND state = 'active' AND EXISTS (SELECT 1 FROM post WHERE id = ?3)`,
+      row.id, due, postId, now, row.created_count,
+    ),
+  ]
+}
+
+/** Each account's newest copy of a post, which a channel that is gone or disconnected does not have. */
+const latestCopies = (postId: string) =>
+  Effect.map(
+    all<{ channel_id: string; snapshot_json: string }>(
+      `SELECT p.channel_id, p.snapshot_json FROM publication p JOIN channel c ON c.id = p.channel_id AND c.status <> 'disconnected'
+       WHERE p.post_id = ?1 ORDER BY p.created_at DESC, p.id DESC`,
+      postId,
+    ),
+    (rows) => [...new Map(rows.toReversed().map((r) => [r.channel_id, r])).values()],
+  )
+
+/**
+ * Keeps every active series one occurrence ahead: a series whose newest
+ * occurrence has no scheduled copy (it was claimed, finished or cancelled) gets
+ * the next one, due at the first match of its rule after the later of that
+ * occurrence's nominal time and now, so downtime skips missed departures instead of
+ * publishing them in a burst. Safe to run any number of times at once.
+ * Returns the publications it created.
+ */
+export const advanceSeries = (now: number, workspaceId?: string) =>
+  Effect.gen(function* () {
+    const due = yield* all<SeriesRow>(
+      `SELECT * FROM series s WHERE s.state = 'active' AND (?1 IS NULL OR s.workspace_id = ?1)
+         AND NOT EXISTS (SELECT 1 FROM publication p WHERE p.post_id = s.last_post_id AND p.state = 'scheduled')
+       ORDER BY s.last_at LIMIT ${ADVANCE_LIMIT}`,
+      workspaceId ?? null,
+    )
+
+    const created: Array<Created> = []
+
+    for (const row of due) {
+      const rule = ruleOf(row.rule_json)
+      const next = rule.count !== undefined && row.created_count >= rule.count ? null : nextOccurrence(rule, Math.max(row.last_at, now))
+
+      if (next === null) {
+        yield* Effect.promise(() => stop(row, "ended", null).run())
+        continue
+      }
+
+      const copies = yield* latestCopies(row.last_post_id)
+
+      if (copies.length === 0) {
+        yield* Effect.promise(() => stop(row, "stopped", "The post has no connected account left.").run())
+        continue
+      }
+
+      const results = yield* Effect.promise(() => env.DB.batch<Created>([...occurrence(row, next, copies)]))
+      created.push(...results.flatMap((r) => r.results))
+    }
+
+    return created
+  })
+
+/** Ends a series and cancels the copies it still has scheduled. `guard` makes it a no-op unless that post's save still holds its token. */
+export const endSeries = (seriesId: string, now: number, guard?: { readonly postId: string; readonly token: string }) => {
+  const fence = guard ? " AND EXISTS (SELECT 1 FROM post WHERE id = ?3 AND mutation_token = ?4)" : ""
+  const args = guard ? [guard.postId, guard.token] : []
+
+  return [
+    stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE state = 'scheduled' AND post_id IN (SELECT id FROM post WHERE series_id = ?1)${fence}`, seriesId, now, ...args),
+    stmt(`UPDATE series SET state = 'cancelled', updated_at = ?2 WHERE id = ?1 AND state = 'active'${fence}`, seriesId, now, ...args),
+  ]
+}
+
