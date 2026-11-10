@@ -1,10 +1,17 @@
 import type { PostInput } from "@j-post/domain/api"
 import { revalidate } from "@solidjs/router"
 import { createSignal } from "solid-js"
-import { api, ApiError, messageOf, POST_LIST } from "../api.ts"
+import { api, ApiError, messageOf, NetworkError, POST_LIST } from "../api.ts"
 
 /** Typing, or a key-driven canvas move, pauses this long before the draft autosaves. */
 const IDLE_MS = 800
+
+/** A failed save is sent again after this long, doubling with each failure up to the cap. */
+const RETRY_MS = 2_000
+const RETRY_CAP_MS = 30_000
+
+/** Worth sending again: no answer came back, or the server failed. A refusal of the content itself would be refused again. */
+const retriable = (cause: unknown) => cause instanceof NetworkError || (cause instanceof ApiError && cause.status >= 500)
 
 export type Autosave = "idle" | "saving" | "saved" | "failed" | "conflict"
 
@@ -23,6 +30,8 @@ export interface Session {
   readonly problem: () => string | null
   /** The draft changed: save once the user pauses, so a held key is one save, not sixty. */
   readonly soon: () => void
+  /** The draft holds text that is not the user's post yet (an open slash menu): nothing is sent until `soon` is asked again. */
+  readonly hold: () => void
   /** Save now, as the canvas does for each edit (a dropped file needs a post row to belong to). */
   readonly now: () => void
   /** Sends what is owed and answers once the session is idle; false when the last save failed or the post was edited elsewhere. */
@@ -73,6 +82,10 @@ export const openSession = (id: string, options: Options): Session => {
   let created = options.onCreated
   let attached = true
   let timer: ReturnType<typeof setTimeout> | undefined
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let failures = 0
+  /** Set when the page is going away: the next send must outlive it. */
+  let leaving = false
   let tail: Promise<void> = Promise.resolve()
   let jobs = 0
   /**
@@ -88,6 +101,7 @@ export const openSession = (id: string, options: Options): Session => {
 
   const landed = (next: number) => {
     wrote = true
+    failures = 0
     current = next
     setRevision(next)
     setState(owed() ? "saving" : "saved")
@@ -96,6 +110,10 @@ export const openSession = (id: string, options: Options): Session => {
   /** Nothing is left to send: the session ends, and a cached copy of the post from before its saves is stale. */
   const end = () => {
     if (sessions.get(id) === session) sessions.delete(id)
+    clearTimer()
+    window.removeEventListener("online", resend)
+    window.removeEventListener("pagehide", flush)
+    document.removeEventListener("visibilitychange", hidden)
 
     if (wrote) revalidate(["post"])
   }
@@ -123,15 +141,24 @@ export const openSession = (id: string, options: Options): Session => {
     } while (seen !== tail)
   }
 
+  /** Ends the pause before a save and any back-off before a resend. */
   const clearTimer = () => {
     clearTimeout(timer)
+    clearTimeout(retry)
     timer = undefined
+    retry = undefined
   }
 
   const fail = (cause: unknown) => {
     const conflict = cause instanceof ApiError && cause.status === 409
     setState(conflict ? "conflict" : "failed")
     setProblem(conflict ? EDITED_ELSEWHERE : messageOf(cause))
+
+    if (!retriable(cause)) return
+    clearTimeout(retry)
+    // Timer justified: back-off before a failed save is sent again; cleared when any save starts and when the session ends.
+    retry = setTimeout(now, Math.min(RETRY_MS * 2 ** failures, RETRY_CAP_MS))
+    failures += 1
   }
 
   const send = async (ticket: number) => {
@@ -142,7 +169,13 @@ export const openSession = (id: string, options: Options): Session => {
     try {
       const base = current
       const content = options.read()
-      const post = base === null ? await api.createPost({ ...content, id }, POST_LIST) : await api.updatePost(id, { ...content, expectedRevision: base }, POST_LIST)
+      const keepalive = leaving
+      leaving = false
+
+      const post = base === null
+        ? await api.createPost({ ...content, id }, POST_LIST, keepalive)
+        : await api.updatePost(id, { ...content, expectedRevision: base }, POST_LIST, keepalive)
+
       landed(post.revision)
 
       if (base === null) created?.(post.id)
@@ -161,6 +194,26 @@ export const openSession = (id: string, options: Options): Session => {
     void enqueue(() => send(ticket))
   }
 
+  /** The network is back: a save that failed goes out now instead of waiting out its back-off. */
+  const resend = () => {
+    if (state() === "failed") now()
+  }
+
+  /** The page is going away (reload, closed tab, app switched away): what is owed goes out now, and survives the page. */
+  const flush = () => {
+    if (timer === undefined && state() !== "failed") return
+    leaving = true
+    now()
+  }
+
+  const hidden = () => {
+    if (document.visibilityState === "hidden") flush()
+  }
+
+  window.addEventListener("online", resend)
+  window.addEventListener("pagehide", flush)
+  document.addEventListener("visibilitychange", hidden)
+
   const session: Session = {
     revision: () => (revision(), current),
     state,
@@ -171,6 +224,11 @@ export const openSession = (id: string, options: Options): Session => {
       setState("saving")
       // Timer justified: the pause that ends a burst of typing; cleared when a save starts and when the composer leaves.
       timer = setTimeout(now, IDLE_MS)
+    },
+    hold: () => {
+      clearTimer()
+
+      if (state() === "saving" && !owed() && jobs === 0) setState("idle")
     },
     now,
     settle: async () => {

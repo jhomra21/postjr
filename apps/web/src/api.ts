@@ -212,10 +212,10 @@ export const api = {
   publication: (id: string) => run((c) => fullPublication(c.publications.get({ params: { id }, query: {} }))),
   /** One post as it stands now; read by Duplicate, which must copy what is saved, not a cached earlier version. */
   post: (id: string) => run((c) => fullPost(c.posts.get({ params: { id }, query: {} }))),
-  createPost: (input: typeof CreatePostInput.Type, revalidates = CONTENT) =>
-    mutate(revalidates, () => run((c) => fullPost(c.posts.create({ payload: input })), !!input.schedule && fitsKeepalive(input))),
-  updatePost: (id: string, input: typeof UpdatePostInput.Type, revalidates = CONTENT) =>
-    mutate(revalidates, () => run((c) => c.posts.update({ params: { id }, payload: input }), !!input.schedule && fitsKeepalive(input))),
+  createPost: (input: typeof CreatePostInput.Type, revalidates = CONTENT, keepalive = !!input.schedule) =>
+    mutate(revalidates, () => run((c) => fullPost(c.posts.create({ payload: input })), keepalive && fitsKeepalive(input))),
+  updatePost: (id: string, input: typeof UpdatePostInput.Type, revalidates = CONTENT, keepalive = !!input.schedule) =>
+    mutate(revalidates, () => run((c) => c.posts.update({ params: { id }, payload: input }), keepalive && fitsKeepalive(input))),
   // PublishButton enables Schedule only with a channel chosen; an empty list is refused here, in words, before any call.
   schedule: (id: string, channelIds: ReadonlyArray<string>, dueAt?: number) =>
     Arr.isReadonlyArrayNonEmpty(channelIds)

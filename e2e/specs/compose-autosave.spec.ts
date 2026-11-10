@@ -23,11 +23,15 @@
  * - the same for Schedule: it must send the text the user saw, and the later edit must still be saved after it
  * - after that race the scheduled copy, the saved draft or the editor holds a different text from the others
  * - an autosave lands while an explicit save of newer text is queued, the explicit save fails, and the indicator keeps saying Saved while the server holds the older text
+ * - an edit made within the debounce before a reload or a closed tab is lost, for a saved draft and for a new one
+ * - a failed autosave stays "Not saved" with the edit only on the page, until the user types again
+ * - a publish the server refuses leaves the indicator on "Not saved" though the draft saved
+ * - slash command text ("/to editor") is saved to the post before Enter runs it
  */
 import type { Request } from "@playwright/test"
 import { Schema } from "effect"
 import { Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, connectFake, createPost, expect, freshUser, json, ownerState, scheduleAt, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { addAccounts, connectFake, createPost, expect, freshUser, json, ownerState, pause, scheduleAt, test, unique, type APIRequestContext, type Page } from "../support.ts"
 import { SQUARE_JPG as JPG } from "../fixtures.ts"
 
 const saved = (request: APIRequestContext, id: string) => request.get(`/v1/posts/${id}`).then((r) => json(r, Post))
@@ -416,4 +420,83 @@ test("a draft saved, left for another page and reopened later opens at the saved
   await expect(state(page)).toHaveText("Saved")
   await expect(page.getByText("edited elsewhere")).toHaveCount(0)
   await expect.poll(async () => (await saved(request, draft.id)).body).toBe("Saved after returning")
+})
+
+test("an edit made just before a reload is flushed on pagehide, for a saved draft and for a new one", async ({ page, request }) => {
+  const draft = await createPost(request, unique("Before reload"))
+  await page.goto(`/posts/${draft.id}`)
+  const text = page.getByLabel("Text", { exact: true })
+  await expect(text).toHaveValue(draft.body)
+  await text.fill("Edited and closed within 800 ms")
+  await page.reload()
+  await expect.poll(async () => (await saved(request, draft.id)).body).toBe("Edited and closed within 800 ms")
+  await expect(text).toHaveValue("Edited and closed within 800 ms")
+
+  const fresh = unique("New and reloaded")
+  await page.goto("/compose")
+  await page.getByLabel("Text", { exact: true }).fill(fresh)
+  await page.reload()
+  await expect.poll(async () => (await json(await request.get(`/v1/posts?q=${fresh}`), Schema.Array(Post))).map((p) => p.body)).toEqual([fresh])
+})
+
+test("a failed autosave retries on its own after a pause, and at once when the browser comes back online", async ({ page, request }) => {
+  const draft = await createPost(request, unique("Retry"))
+  await page.goto(`/posts/${draft.id}`)
+  const text = page.getByLabel("Text", { exact: true })
+  await expect(text).toHaveValue(draft.body)
+  let failing = 1
+
+  await page.route(`**/v1/posts/${draft.id}`, (route) => {
+    if (route.request().method() === "PATCH" && failing > 0) {
+      failing -= 1
+
+      return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Unavailable." }) })
+    }
+
+    return route.fallback()
+  })
+
+  await text.fill("Retried by itself")
+  await expect(state(page)).toHaveText("Not saved")
+  await expect(state(page)).toHaveText("Saved", { timeout: 10_000 })
+  expect((await saved(request, draft.id)).body).toBe("Retried by itself")
+
+  // Offline: every write is refused until the network is back, then the online event sends the edit at once.
+  let offline = true
+
+  await page.route(`**/v1/posts/${draft.id}`, (route) => (offline && route.request().method() === "PATCH" ? route.abort() : route.fallback()))
+  await text.fill("Sent when online again")
+  await expect(state(page)).toHaveText("Not saved")
+  offline = false
+  await page.evaluate(() => window.dispatchEvent(new Event("online")))
+  await expect(state(page)).toHaveText("Saved", { timeout: 1_500 })
+  expect((await saved(request, draft.id)).body).toBe("Sent when online again")
+})
+
+test("a refused publish does not leave the indicator on Not saved", async ({ page, request }) => {
+  const handle = unique("refused")
+  await connectFake(request, handle)
+  await page.goto("/compose")
+  await page.getByLabel("Text", { exact: true }).fill("Refused for its time")
+  await addAccounts(page, handle)
+  await expect(state(page)).toHaveText("Saved")
+  await scheduleAt(page, "2020-01-01T09:00")
+  await page.getByRole("button", { name: "Schedule", exact: true }).click()
+  await expect(page.getByRole("alert")).toBeVisible()
+  await expect(state(page)).toHaveText("Saved")
+})
+
+test("command text is not autosaved while the slash menu is open, and is once it closes", async ({ page, request }) => {
+  const draft = await createPost(request, "Original")
+  await page.goto(`/posts/${draft.id}`)
+  const text = page.getByLabel("Text", { exact: true })
+  await expect(text).toHaveValue("Original")
+  await text.fill("Ready for tomorrow /to editor")
+  await expect(page.getByRole("listbox")).toBeVisible()
+  // Negative: nothing is written in the 1.5 s after that, which outlasts the 800 ms autosave debounce (IDLE_MS).
+  await pause(1500)
+  expect((await saved(request, draft.id)).body).toBe("Original")
+  await page.keyboard.press("Escape")
+  await expect(state(page)).toHaveText("Saved")
+  expect((await saved(request, draft.id)).body).toBe("Ready for tomorrow /to editor")
 })

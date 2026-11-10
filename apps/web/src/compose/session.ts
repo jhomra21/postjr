@@ -54,9 +54,9 @@ export const createComposer = (props: ComposerProps) => {
   })
 
   const scheduled = props.post?.publications.filter((p) => p.state === "scheduled") ?? []
-  // A "+" on a calendar day opens /compose?at=<ISO time>; a time that has passed would publish at once, so it is ignored.
+  // A "+" on a calendar day opens /compose?at=<ISO time>, and a saved draft carries the time chosen for it; a time that has passed would publish at once, so it is ignored.
   const [search] = useSearchParams<{ at?: string }>()
-  const requested = props.post ? NaN : Date.parse(untrack(() => search.at) ?? "")
+  const requested = props.post ? (props.post.plannedAt ?? NaN) : Date.parse(untrack(() => search.at) ?? "")
   const planned = requested > Date.now()
 
   const [draft, setDraft] = createStore<Draft>({
@@ -219,7 +219,10 @@ export const createComposer = (props: ComposerProps) => {
       else if (created) navigate(`/posts/${post.id}`)
     } catch (e) {
       if (controller.signal.aborted) return
-      session.fail(e)
+
+      // A refused publish wrote nothing, and the draft's own save is not what failed: save it again as an autosave, which clears the indicator.
+      if (e instanceof ApiError && e.status === 422) session.soon()
+      else session.fail(e)
 
       if (e instanceof ApiError) {
         setError(e.message)
@@ -233,14 +236,6 @@ export const createComposer = (props: ComposerProps) => {
 
   /** Whether the draft has anything worth a post row: an empty composer never creates one. */
   const hasContent = () => draft.body.trim() !== "" || draft.media.length > 0 || draft.canvas.length > 0 || draft.attachedNotes.length > 0
-  // The canvas saves through its own handlers, as each edit lands; everything else in the payload autosaves after a pause.
-  createEffect(
-    () => JSON.stringify(input(), (key, value) => (key === "canvas" ? undefined : value)),
-    () => {
-      if (session.revision() !== null || hasContent()) session.soon()
-    },
-    { defer: true },
-  )
   props.ref?.({ settle: session.settle })
 
   const setOverride = (channelId: string, text: string | null) =>
@@ -270,6 +265,17 @@ export const createComposer = (props: ComposerProps) => {
       bodyInput?.setSelectionRange(start, start)
     },
   })
+
+  // The canvas saves through its own handlers, as each edit lands; everything else in the payload autosaves after a pause.
+  // An open slash menu holds the draft: its command text is not the post until Enter runs it or Escape keeps it.
+  createEffect(
+    () => (slashMenu.state() === null ? JSON.stringify(input(), (key, value) => (key === "canvas" ? undefined : value)) : null),
+    (changed) => {
+      if (changed === null) session.hold()
+      else if (session.revision() !== null || hasContent()) session.soon()
+    },
+    { defer: true },
+  )
 
   const shortcut = (e: KeyboardEvent) => {
     if (e.currentTarget === bodyInput && slashMenu.onKeyDown(e)) return
