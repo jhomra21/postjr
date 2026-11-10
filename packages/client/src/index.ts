@@ -91,6 +91,10 @@ export const makeClient = (options: ClientOptions) =>
       posts: group("posts"),
       publications: group("publications"),
       media: {
+        get fromUrl() {
+          // SAFETY: "fromUrl" is the media group's JSON endpoint, with Derived's request and response types.
+          return endpoint("media", "fromUrl") as Derived["media"]["fromUrl"]
+        },
         get get() {
           // SAFETY: "get" is an endpoint of the media group, so the built call has Derived's type for it.
           return endpoint("media", "get") as Derived["media"]["get"]

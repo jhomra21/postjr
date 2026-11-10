@@ -73,7 +73,7 @@ const OVER_LIMIT = new Error("The upload is over the size limit.")
  * Content-Length, or one that understates it, is stopped at the limit instead
  * of being buffered whole first.
  */
-export const readImageBody = (request: Request) =>
+export const readImageBody = (request: Pick<Request, "body">) =>
   Effect.promise(async () => {
     let received = 0
 

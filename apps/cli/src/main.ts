@@ -202,6 +202,9 @@ const MIME = new Map([[".jpg", "image/jpeg"], [".jpeg", "image/jpeg"], [".png", 
 const media = Command.make("media").pipe(
   Command.withDescription("Uploaded images and videos"),
   Command.withSubcommands([
+    Command.make("upload-url", { url: Argument.String("url"), alt: Flag.String("alt").pipe(Flag.optional) }, ({ url, alt }) =>
+      out((c) => c.media.fromUrl({ payload: { url, alt: opt(alt) } })),
+    ).pipe(Command.withDescription("Fetch and upload an image or video from a public HTTPS URL")),
     Command.make(
       "upload",
       { file: Argument.String("file"), width: Flag.Int("width").pipe(Flag.optional), height: Flag.Int("height").pipe(Flag.optional), durationMs: Flag.Int("duration-ms").pipe(Flag.optional) },

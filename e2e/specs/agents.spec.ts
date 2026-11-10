@@ -52,7 +52,7 @@ for (const mode of ["legacy", "auto"] as const) {
     expect(tools.map((t) => t.name).sort()).toEqual([
       "cancel_post", "check_channel", "check_post", "create_group", "create_post", "create_posts", "delete_from_networks", "delete_posts", "delete_publication", "get_media",
       "get_post", "get_publication", "get_tiktok_options", "list_channels", "list_groups", "list_posts", "list_publications", "mark_publication_deleted",
-      "resolve_publication", "schedule_post", "update_group", "update_post", "wait_for_publications",
+      "resolve_publication", "schedule_post", "update_group", "update_post", "upload_media_from_url", "wait_for_publications",
     ])
     expect((await call("list_channels", {})).value.map((c: { id: string }) => c.id)).toEqual(expect.arrayContaining(channels.map((c) => c.id)))
 

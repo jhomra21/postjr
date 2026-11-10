@@ -1,5 +1,5 @@
 import { CallerAuthorization, type Client, makeClient, toProblem } from "@j-post/client"
-import { Api, type Conflict, type ConnectFailed, CreateGroupInput, CreatePostInput, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, type NotFound, PostInput, ScheduleInput, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput, WaitForPublicationsInput } from "@j-post/domain/api"
+import { Api, type Conflict, type ConnectFailed, CreateGroupInput, CreatePostInput, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, ScheduleInput, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput, WaitForPublicationsInput } from "@j-post/domain/api"
 import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Context, Effect, Schema } from "effect"
@@ -133,6 +133,7 @@ const TOOLS: ReadonlyArray<Tool> = [
     request: ({ id, ...payload }) => ({ params: { id }, payload }),
   }),
   tool({ name: "get_media", group: "media", endpoint: "get", schema: Id, request: byId }),
+  tool({ name: "upload_media_from_url", group: "media", endpoint: "fromUrl", schema: MediaFromUrlInput, request: (a) => ({ payload: a }) }),
   tool({
     name: "list_posts", group: "posts", endpoint: "list", schema: Schema.Struct({ limit: Schema.optional(Schema.Finite), offset: Schema.optional(Schema.Finite) }),
     request: (a) => ({ query: a }),
@@ -140,7 +141,7 @@ const TOOLS: ReadonlyArray<Tool> = [
   tool({ name: "get_post", group: "posts", endpoint: "get", schema: Id, request: byId }),
   tool({
     name: "create_post", group: "posts", endpoint: "create", schema: CreatePostInput, request: (a) => ({ payload: a }),
-    note: "For a TikTok channel, read its options with get_tiktok_options first. Media is uploaded outside MCP for now.",
+    note: "For a TikTok channel, read its options with get_tiktok_options first.",
   }),
   tool({ name: "check_post", group: "posts", endpoint: "check", schema: PostInput, request: (a) => ({ payload: a }) }),
   tool({

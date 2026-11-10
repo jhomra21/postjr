@@ -561,7 +561,13 @@ export class Channels extends HttpApiGroup.make("channels")
   )
   .middleware(Authenticated) {}
 
+export const MediaFromUrlInput = Schema.Struct({ url: Schema.String, alt: Schema.optional(Schema.String) })
+
 export class MediaGroup extends HttpApiGroup.make("media")
+  .add(
+    HttpApiEndpoint.post("fromUrl", "/media/from-url", { payload: MediaFromUrlInput, success: Media, error: [Invalid, TooLarge] })
+      .annotateMerge(doc("Upload media from a URL", "Fetches an HTTPS image or video from a public destination, validates and stores it just like a raw upload, with at most three redirects and a 20-second overall deadline.")),
+  )
   .add(
     HttpApiEndpoint.post("upload", "/media", {
       // Declared as text so the handler, not the schema, answers a bad value (Invalid, 422).

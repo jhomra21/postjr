@@ -9,7 +9,6 @@ import {
   NotFound,
   OAuthNetwork,
   Post,
-  TooLarge,
   Unauthorized,
 } from "@j-post/domain/api"
 import { rulesFor } from "@j-post/domain/networks"
@@ -31,8 +30,9 @@ import { announce, armBefore } from "./events.ts"
 import { createGroup, deleteGroup, listGroups, updateGroup } from "./groups.ts"
 import { mailEnabled } from "./mail.ts"
 import { objectResponse } from "./stored-file.ts"
-import { MAX_IMAGE_BYTES, readImageBody, storeImage, type AssetRow } from "./media.ts"
-import { storeVideo } from "./video-upload.ts"
+import { type AssetRow } from "./media.ts"
+import { storeUpload } from "./media-upload.ts"
+import { mediaFromUrl } from "./media-from-url.ts"
 import { deletePost, deletePosts } from "./post-deletion.ts"
 import { cancelPost, checkPost, createPost, createPosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
@@ -274,13 +274,10 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
         const { workspaceId } = yield* CurrentWorkspace
         const request = yield* webRequest
 
-        if (request.headers.get("content-type")?.startsWith("video/")) return mediaView(yield* storeVideo(workspaceId, request))
-
-        if (Number(request.headers.get("content-length")) > MAX_IMAGE_BYTES) return yield* new TooLarge({ message: "Images must be 20 MB or smaller." })
-
-        return mediaView(yield* storeImage(workspaceId, yield* readImageBody(request)))
+        return mediaView(yield* storeUpload(workspaceId, request))
       }),
     )
+    .handle("fromUrl", ({ payload }) => inWorkspace((workspaceId) => Effect.map(mediaFromUrl(workspaceId, payload), mediaView)))
     .handle("get", ({ params }) => Effect.map(asset(params.id), mediaView))
     .handleRaw("describe", ({ params }) =>
       Effect.gen(function* () {

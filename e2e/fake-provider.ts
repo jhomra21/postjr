@@ -41,6 +41,7 @@ import { appendFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
 import { instagramFake } from "./fake/instagram.ts"
 import { mastodonFake } from "./fake/mastodon.ts"
+import { mediaUrl } from "./fake/media-url.ts"
 import type { ReceiptEntry } from "./fake/meta.ts"
 import { threadsFake } from "./fake/threads.ts"
 import { tiktokFake } from "./fake/tiktok.ts"
@@ -202,6 +203,8 @@ const server = Bun.serve({
   async fetch(req) {
     const url = new URL(req.url)
     const route = `${req.method} ${url.pathname}`
+
+    if (req.method === "GET" && url.pathname.startsWith("/__url/")) return mediaUrl(url)
 
     if (route === "GET /health") return new Response("ok")
 

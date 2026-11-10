@@ -27,7 +27,7 @@ import { HttpApi } from "effect/http-api"
 import { execFile } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { clientId, connectFake, createPost, CreatedKey, expect, fakePosts, json, jsonLine, schedule, test, unique, type APIRequestContext } from "../support.ts"
+import { clientId, connectFake, createPost, CreatedKey, expect, FAKE, fakePosts, json, jsonLine, schedule, test, unique, type APIRequestContext } from "../support.ts"
 import { SQUARE_JPG as JPG } from "../fixtures.ts"
 
 type PostInput = {
@@ -41,6 +41,7 @@ type PostInput = {
 
 /** The same operations on each surface; failures come back as `{ error: tag }`. */
 interface Surface {
+  readonly uploadUrl: (url: string, alt: string) => Promise<any>
   readonly createPost: (input: PostInput) => Promise<any>
   readonly checkPost: (input: Omit<PostInput, "id">) => Promise<any>
   readonly schedule: (postId: string, channelIds: readonly [string, ...Array<string>], at: string) => Promise<any>
@@ -61,6 +62,7 @@ const rest = async (baseURL: string, key: string): Promise<Surface> => {
     Effect.runPromise(Effect.matchEffect(effect, { onSuccess: (value) => Effect.succeed(value), onFailure: (e) => Effect.map(toProblem(e), (p) => ({ error: p.kind === "api" ? p.tag : p.kind })) }))
 
   return {
+    uploadUrl: (url, alt) => run(client.media.fromUrl({ payload: { url, alt } })),
     createPost: (payload) => run(client.posts.create({ payload })),
     checkPost: (payload) => run(client.posts.check({ payload })),
     schedule: (id, channelIds, at) => run(client.posts.schedule({ params: { id }, payload: { channelIds, at } })),
@@ -101,6 +103,7 @@ const mcp = async (baseURL: string, key: string): Promise<Surface> => {
   }
 
   return {
+    uploadUrl: (url, alt) => call("upload_media_from_url", { url, alt }),
     createPost: (input) => call("create_post", input),
     checkPost: (input) => call("check_post", input),
     schedule: (postId, channelIds, at) => call("schedule_post", { postId, channelIds, at }),
@@ -155,6 +158,7 @@ const cli = async (baseURL: string, key: string, configDir: string): Promise<Sur
   }
 
   return {
+    uploadUrl: (url, alt) => run("media", "upload-url", url, "--alt", alt),
     createPost: createOne,
     checkPost: async (input) => {
       const file = `${configDir}/check-${unique("input")}.json`
@@ -180,8 +184,9 @@ const flow = async (request: APIRequestContext, surface: Surface, keyId: string,
   const channel = await connectFake(request, handle)
   const id = clientId()
   const seen: Array<unknown> = []
-  // Uploaded once here: the surfaces differ in how media goes up (MCP has no upload), not in what a post holds.
-  const media = await json(await request.post("/v1/media", { data: JPG, headers: { "content-type": "image/jpeg" } }), Media)
+  const media = await surface.uploadUrl(`${FAKE()}/__url/jpeg`, "Parity image")
+  const raw = await json(await request.post("/v1/media", { data: JPG, headers: { "content-type": "image/jpeg" } }), Media)
+  expect(media).toEqual(raw)
   const canvas = [{ assetId: media.id, x: 12, y: 34, w: 200, h: 200, z: 0 }]
   const notes = [{ id: "parity-note", name: "parity.md", text: "A parity note." }]
   const input = { id, body: `Parity ${label}`, canvas, notes, attachedNotes: [notes[0]!.id], channelIds: [channel.id] }
@@ -306,6 +311,7 @@ const SURFACES = {
   "groups.update": ["web", "mcp", "cli"],
   "groups.delete": ["web", "cli"],
   "media.upload": ["web", "cli"],
+  "media.fromUrl": ["mcp", "cli"],
   "media.get": ["web", "mcp", "cli"],
   "media.file": ["web", "cli"],
   "media.describe": ["web"],

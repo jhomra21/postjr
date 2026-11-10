@@ -340,6 +340,79 @@ const box = (b: Uint8Array, p: number, end: number) => {
   return { size, header, type: text(b, p + 4, p + 8) }
 }
 
+/** Reads movie duration and video-track display dimensions, without decoding samples. */
+export const readVideoFacts = (bytes: Uint8Array): { width: number; height: number; durationMs: number } | null => {
+  try {
+    if (bytes.length > MAX_VIDEO_METADATA_BYTES) return null
+    const d = view(bytes)
+
+    function* children(start: number, end: number) {
+      for (let p = start; p < end;) {
+        const { size, header, type } = box(bytes, p, end)
+
+        if (p + size > end) throw new Error("Truncated video box")
+        yield { type, start: p + header, end: p + size }
+        p += size
+      }
+    }
+
+    // Iterate rather than allocating an entry per box in untrusted metadata.
+    const child = (start: number, end: number, type: string) => {
+      for (const b of children(start, end)) {
+        if (b.type === type) return b
+      }
+
+      return undefined
+    }
+
+    const moov = child(0, bytes.length, "moov")
+
+    if (!moov) return null
+    const mvhd = child(moov.start, moov.end, "mvhd")
+
+    if (!mvhd || ![0, 1].includes(bytes[mvhd.start]!)) return null
+    const version = bytes[mvhd.start]!
+    const time = mvhd.start + (version === 1 ? 20 : 12)
+
+    if (time + (version === 1 ? 12 : 8) > mvhd.end) return null
+    const timescale = d.getUint32(time)
+    const duration = version === 1 ? Number(d.getBigUint64(time + 4)) : d.getUint32(time + 4)
+
+    if (!timescale || !Number.isSafeInteger(duration) || duration <= 0
+      || (version === 0 && duration === 0xffffffff)) return null
+    const durationMs = Math.round(duration * 1000 / timescale)
+
+    for (const trak of children(moov.start, moov.end)) {
+      if (trak.type !== "trak") continue
+      const mdia = child(trak.start, trak.end, "mdia")
+
+      if (!mdia) continue
+      const hdlr = child(mdia.start, mdia.end, "hdlr")
+
+      if (!hdlr || hdlr.start + 12 > hdlr.end || text(bytes, hdlr.start + 8, hdlr.start + 12) !== "vide") continue
+      const tkhd = child(trak.start, trak.end, "tkhd")
+
+      if (!tkhd || ![0, 1].includes(bytes[tkhd.start]!)) return null
+      const matrix = tkhd.start + (bytes[tkhd.start] === 1 ? 52 : 40)
+
+      if (matrix + 44 > tkhd.end) return null
+      let width = d.getUint32(matrix + 36) / 65536
+      let height = d.getUint32(matrix + 40) / 65536
+      const a = d.getInt32(matrix)
+      const b = d.getInt32(matrix + 4)
+      const c = d.getInt32(matrix + 12)
+      const diagonal = d.getInt32(matrix + 16)
+
+      // Only a tkhd matrix declaring a quarter-turn (90/270 degrees) swaps display axes.
+      if (a === 0 && diagonal === 0 && Math.abs(b) === 65536 && c === -b) [width, height] = [height, width]
+
+      return width > 0 && height > 0 && durationMs > 0 ? { width, height, durationMs } : null
+    }
+  } catch { /* Malformed boxes cannot supply trustworthy video facts. */ }
+
+  return null
+}
+
 const metaStart = (b: Uint8Array, start: number, end: number) =>
   start + 4 <= end && view(b).getUint32(start) === 0 ? start + 4 : start
 
