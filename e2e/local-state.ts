@@ -6,6 +6,7 @@
  *   bun local-state.ts asset-key <mediaId>                prints the R2 key an uploaded file is stored under
  *   bun local-state.ts age-sessions <email> <minutes>     backdates the account's sessions
  *   bun local-state.ts feed-due <epochMs> <feedId...>     sets the feeds' next check, with no alarm armed for it, as if the alarm were lost
+ *   bun local-state.ts sweep-record <show|none|epochMs> shows, forgets, or sets when the weekly media sweep last ran
  *   bun local-state.ts fail-variant-deletes <on|off>      makes deleting a post's variants fail with a storage error, as a D1 outage would
  *   bun local-state.ts review-audit <token>               whether a review link's token is stored only as its SHA-256, and appears in no review column
  *   bun local-state.ts review-expire <token>              moves the link's expiry into the past
@@ -94,6 +95,19 @@ if (command === "footprint" && a && b) {
   const ids = Bun.argv.slice(4)
   const changed = d1.query(`UPDATE feed SET next_check_at = ?1, last_checked_at = ?1 - 1800000 WHERE id IN (SELECT value FROM json_each(?2))`).run(Number(a), JSON.stringify(ids)).changes
   console.log(JSON.stringify({ changed }))
+} else if (command === "sweep-record" && a) {
+  // "show" prints when the last media sweep ran; "none" forgets it (the next maintenance run sweeps); a time records it as having run then.
+  const d1 = open("d1", "maintenance_task", false)
+
+  if (a === "show") {
+    console.log(JSON.stringify({ lastRunAt: d1.query<{ last_run_at: number }, []>("SELECT last_run_at FROM maintenance_task WHERE name = 'media_sweep'").get()?.last_run_at ?? null }))
+
+    process.exit(0)
+  }
+
+  if (a === "none") d1.query("DELETE FROM maintenance_task WHERE name = 'media_sweep'").run()
+  else d1.query("INSERT INTO maintenance_task (name, last_run_at) VALUES ('media_sweep', ?1) ON CONFLICT (name) DO UPDATE SET last_run_at = ?1").run(Number(a))
+  console.log(JSON.stringify({ sweepRecord: a }))
 } else if (command === "fail-variant-deletes" && (a === "on" || a === "off")) {
   const d1 = open("d1", "post_variant", false)
   d1.run("DROP TRIGGER IF EXISTS e2e_fail_variant_delete")
@@ -120,5 +134,5 @@ if (command === "footprint" && a && b) {
   })()
   console.log(JSON.stringify({ filled: Number(Bun.argv[5]) }))
 } else {
-  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | fail-variant-deletes <on|off> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n>")
+  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | sweep-record <show|none|epochMs> | fail-variant-deletes <on|off> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n>")
 }

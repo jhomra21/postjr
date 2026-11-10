@@ -1,14 +1,16 @@
 /**
- * The weekly media sweep, run by the daily maintenance on Sundays (there is no cleanup cron): an uploaded file that
- * no post's media or canvas and no publication snapshot names for a week is deleted, row and R2 object; everything
- * named stays.
+ * The weekly media sweep, run by the daily maintenance when a week has passed since the last one, recorded in
+ * `maintenance_task` (there is no cleanup cron): an uploaded file that no post's media or canvas and no publication
+ * snapshot names for a week is deleted, row and R2 object; everything named stays.
  *
  * Failure modes guarded against:
  * - an asset still named by a post's media, a post's canvas or a publication snapshot is deleted
  * - an asset younger than a week is deleted
  * - an orphan is kept: its row still answers, or its file is still served
- * - the sweep never runs from the daily maintenance (an old orphan survives a Sunday run), or runs on every day
- *   instead of weekly (a Monday run sweeps, or logs a sweep)
+ * - the sweep never runs from the daily maintenance (an old orphan survives a run a week on)
+ * - cleanup runs more than once a week: the next day's run sweeps, or two runs at once both do
+ * - a week passes without it: the run a week after the last does not sweep, or only a fixed weekday does
+ *   (a failed sweep also puts the record back so the next daily run retries; no spec can make the sweep fail)
  * - the sweep wrongly claims a publication due far ahead, which the maintenance run's catch-up would at a time that
  *   is past it (the copy is scheduled a month out, beyond every run here)
  * - an image uploaded again after the sweep deleted its row is stored under the key the sweep is about to delete the file of
@@ -17,25 +19,25 @@
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { Post } from "../../packages/domain/src/api.ts"
-import { connectFake, expect, freshUser, json, schedule, stateDir, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { connectFake, expect, freshUser, json, pause, schedule, stateDir, test, unique, untilState, type APIRequestContext } from "../support.ts"
 import { CLIP_MP4, LOCATION_PNG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { maintenance } from "../feed-fixtures.ts"
 
 const FACTS = { width: 640, height: 360, durationMs: 3000 }
 const DAY = 24 * 60 * 60_000
 
-/** The first moment at least `days` ahead that falls on this UTC weekday (0 is Sunday). */
-const onWeekday = (weekday: number, days: number) => {
-  let time = Date.now() + days * DAY
-
-  while (new Date(time).getUTCDay() !== weekday) time += DAY
-
-  return time
-}
-
-/** The daily maintenance run as if the clock read `time`: it sweeps on Sundays. */
+/** The daily maintenance run as if the clock read `time`: it sweeps when a week has passed since the last sweep. */
 const sweep = (request: APIRequestContext, time: number) => maintenance(request, time)
 
+/** Forgets when the instance last swept (other specs' maintenance runs count), so the next run is due. */
+const forgetSweeps = () =>
+  execFileSync("bun", ["--no-env-file", "local-state.ts", "sweep-record", "none"], { cwd: `${import.meta.dirname}/..`, env: { ...process.env, E2E_STATE_DIR: stateDir() } })
+
+/** When the instance last swept, as maintenance_task records it; D1 holds it before the run answers. */
+const lastSweep = (): number | null =>
+  JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", "sweep-record", "show"], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } })).lastRunAt
+
+/** Sweeps the dev log has recorded; the log trails the run by a moment. */
 const sweepsLogged = () =>
   readFileSync(`${import.meta.dirname}/../${stateDir()}/dev.log`, "utf8").split("\n").filter((line) => line.includes("orphan media sweep removed")).length
 
@@ -63,21 +65,32 @@ test("the weekly sweep deletes week-old media nothing names and keeps the rest",
   // A copy scheduled far ahead must still be scheduled after a sweep dated past its time.
   const pending = await schedule(request, (await (await request.post("/v1/posts", { data: { body: "Later" } })).json()).id, [channel.id], Date.now() + 30 * DAY)
 
-  // A Sunday less than a week ahead: the sweep runs, and the orphan is too young to go.
+  // Never swept before, so today's run is due: it sweeps, and the orphan is too young to go.
+  forgetSweeps()
+  const first = Date.now()
+  await sweep(request, first)
+  expect(lastSweep()).toBe(first)
+  expect(await status(request, orphan)).toEqual({ row: 200, file: 200 })
+
+  // A day later the orphan is still young and the sweep is weekly: the run does not sweep.
+  await sweep(request, first + DAY)
+  expect(lastSweep()).toBe(first)
+
+  // Eight days on the orphan is old enough and a week has passed. Two runs at once sweep once.
+  const second = first + 8 * DAY
   const logged = sweepsLogged()
-  await sweep(request, onWeekday(0, 0))
-  expect(sweepsLogged()).toBe(logged + 1)
-  expect(await status(request, orphan)).toEqual({ row: 200, file: 200 })
-
-  // A Monday more than a week ahead: old enough, but the sweep is weekly, so it does not run.
-  await sweep(request, onWeekday(1, 8))
-  expect(sweepsLogged()).toBe(logged + 1)
-  expect(await status(request, orphan)).toEqual({ row: 200, file: 200 })
-
-  // The next Sunday after that: it runs and removes the orphan.
-  await sweep(request, onWeekday(0, 8))
-  expect(sweepsLogged()).toBe(logged + 2)
+  await Promise.all([sweep(request, second), sweep(request, second)])
+  expect(lastSweep()).toBe(second)
   expect(await status(request, orphan)).toEqual({ row: 404, file: 404 })
+  await expect.poll(sweepsLogged).toBeGreaterThan(logged)
+  await pause(1500)
+  expect(sweepsLogged()).toBe(logged + 1)
+
+  // A minute short of a week after that, no sweep; at a week, the next one: no weekday decides it and no week goes without.
+  await sweep(request, second + 7 * DAY - 60_000)
+  expect(lastSweep()).toBe(second)
+  await sweep(request, second + 7 * DAY)
+  expect(lastSweep()).toBe(second + 7 * DAY)
 
   for (const kept of [inMedia, onCanvas, inSnapshot]) expect(await status(request, kept)).toEqual({ row: 200, file: 200 })
   expect((await request.get(`/v1/publications/${pending.publications[0]!.id}`).then((r) => r.json())).state).toBe("scheduled")
@@ -102,7 +115,8 @@ test("an image uploaded again after the sweep removed it is stored under a new k
     const first = await upload()
     const firstKey = keyOf(first.id)
     expect(firstKey).not.toBeNull()
-    await sweep(request, onWeekday(0, 8))
+    forgetSweeps()
+    await sweep(request, Date.now() + 8 * DAY)
     expect(await status(user, first)).toEqual({ row: 404, file: 404 })
 
     const again = await upload()
