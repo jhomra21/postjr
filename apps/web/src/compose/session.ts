@@ -107,7 +107,9 @@ export const createComposer = (props: ComposerProps) => {
   const byChannel = (c: Channel) => c.id
   /** The tab's account; a tab whose account was removed falls back to All accounts. */
   const copyId = createMemo(() => selectedChannels().find((c) => c.id === tab())?.id)
-  const full = () => picked() !== null || draft.media.length >= maxMedia()
+  /** No more images or video fit; notes still do. */
+  const mediaFull = () => draft.media.length >= maxMedia()
+  const full = () => picked() !== null || mediaFull()
   const altIndex = () => draft.media.findIndex((m) => m.assetId === altOpen())
   const networks = createMemo(() => [...new Set(selectedChannels().map((c) => c.network))])
 
@@ -303,8 +305,6 @@ export const createComposer = (props: ComposerProps) => {
   const [deleting, setDeleting] = createSignal(false)
 
   let dock!: HTMLDivElement
-  /** The text box's panel; the slash menu pins itself above it. */
-  let tabpanel!: HTMLDivElement
   createEffect(() => undefined, () => {
     const observer = new ResizeObserver(() => setDockHeight(dock.offsetHeight))
     observer.observe(dock)
@@ -373,18 +373,17 @@ export const createComposer = (props: ComposerProps) => {
 
   const setStage = (handle: StageHandle) => { stage = handle }
   const setDock = (element: HTMLDivElement) => { dock = element }
-  const setTabpanel = (element: HTMLDivElement) => { tabpanel = element }
   const setBodyInput = (element: HTMLTextAreaElement) => { bodyInput = element }
   const setFileInput = (element: HTMLInputElement) => { fileInput = element }
 
   return {
     editNote, attachNote, toggleNote, removeNote, moveNote,
     id, navigate, draft, setDraft, files, error, busy, publishing, picked, setPicked, tab, setTab, altOpen, setAltOpen, noteOpen,
-    setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, dockHeight, narrow, keyboard, selectedChannels, byChannel, copyId, full,
+    setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, dockHeight, narrow, keyboard, selectedChannels, byChannel, copyId,
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting,
-    active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setDock, setTabpanel, setBodyInput, setFileInput,
-    dock: () => dock, tabpanel: () => tabpanel, openFilePicker: () => fileInput.click(),
+    active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setDock, setBodyInput, setFileInput,
+    dock: () => dock, bodyInput: () => bodyInput, mediaFull, openFilePicker: () => fileInput.click(),
   }
 }
 

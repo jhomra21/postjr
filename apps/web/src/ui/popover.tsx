@@ -2,6 +2,7 @@
 import type { JSX } from "@solidjs/web"
 import { Predicate } from "effect"
 import { type Accessor, createContext, createEffect, createSignal, createUniqueId, omit, useContext } from "solid-js"
+import { visibleArea } from "../viewport.ts"
 import { exitPresence } from "./presence.ts"
 
 export const closeMenu = (element: HTMLElement) => element.closest("[data-slot=popover-content]")?.dispatchEvent(new Event("popover-dismiss"))
@@ -24,14 +25,6 @@ const ANCHORED = typeof CSS !== "undefined" && CSS.supports("anchor-name: --x")
 const EDGE = 8
 
 type Align = "start" | "end"
-
-/** What the user can see: the visual viewport, which an on-screen keyboard or a pinch zoom shrinks while the layout viewport stays put. */
-const visibleArea = () => {
-  const viewport = window.visualViewport
-  const top = viewport?.offsetTop ?? 0
-
-  return { top, bottom: top + (viewport?.height ?? window.innerHeight) }
-}
 
 /** True while the visible area is smaller than the layout viewport, where CSS anchoring would place a panel behind the keyboard. */
 const clipped = () => window.innerHeight - visibleArea().bottom > 1

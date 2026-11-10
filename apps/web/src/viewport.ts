@@ -36,6 +36,14 @@ export const useKeyboardInset = () => {
   return inset
 }
 
+/** What the user can see: the visual viewport, which an on-screen keyboard or a pinch zoom shrinks while the layout viewport stays put. */
+export const visibleArea = () => {
+  const viewport = window.visualViewport
+  const top = viewport?.offsetTop ?? 0
+
+  return { top, bottom: top + (viewport?.height ?? window.innerHeight) }
+}
+
 /** Scrolls the focused text field above the keyboard when it sits behind it. */
 export const revealFocusedField = () => {
   const viewport = window.visualViewport

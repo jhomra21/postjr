@@ -1,5 +1,7 @@
 import { createEffect, createSignal, For } from "solid-js"
 import type { Network } from "@j-post/domain/networks"
+import { caretLine } from "../../compose/caret.ts"
+import { visibleArea } from "../../viewport.ts"
 import { AccountMark } from "../Marks.tsx"
 
 export interface SlashOption {
@@ -11,25 +13,38 @@ export interface SlashOption {
   readonly disabled?: boolean
 }
 
-/** Tallest the menu grows; less when the text box sits near the top of the window. */
+/** Tallest the menu grows; less when the caret sits near the edge of what is visible. */
 const MAX_HEIGHT = 256
+const MIN_HEIGHT = 96
+const GAP = 4
 
 /**
- * Pins the menu just above `anchor` across its width. The composer dock scrolls, so a menu inside it is
- * clipped at the dock's top edge; the top layer (a manual popover) is never clipped by an ancestor.
+ * Pins the menu to the caret's line across the text box's width: above it, or below when
+ * there is more room there. The composer dock scrolls, so a menu inside it is clipped at the
+ * dock's top edge; the top layer (a manual popover) is never clipped by an ancestor.
  */
-const pin = (panel: HTMLElement, anchor: HTMLElement) => {
-  const a = anchor.getBoundingClientRect()
-  panel.style.left = `${a.left}px`
-  panel.style.width = `${a.width}px`
-  panel.style.bottom = `${window.innerHeight - a.top}px`
-  panel.style.maxHeight = `${Math.max(96, Math.min(MAX_HEIGHT, a.top - 8))}px`
+const pin = (panel: HTMLElement, field: HTMLTextAreaElement, caret: number) => {
+  const box = field.getBoundingClientRect()
+  const visible = visibleArea()
+  const line = caretLine(field, caret)
+  const top = Math.min(Math.max(line.top, visible.top), visible.bottom)
+  const bottom = Math.min(Math.max(line.bottom, visible.top), visible.bottom)
+  const above = top - visible.top - GAP * 2
+  const below = visible.bottom - bottom - GAP * 2
+  const flip = above < MIN_HEIGHT && below > above
+
+  panel.style.left = `${box.left}px`
+  panel.style.width = `${box.width}px`
+  panel.style.top = flip ? `${bottom + GAP}px` : "auto"
+  panel.style.bottom = flip ? "auto" : `${window.innerHeight - top + GAP}px`
+  panel.style.maxHeight = `${Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, flip ? below : above))}px`
 }
 
 export const SlashMenu = (props: {
   open: boolean
   presenceRef: (node: HTMLElement) => void
-  anchor: HTMLElement
+  field: HTMLTextAreaElement
+  caret: number
   options: ReadonlyArray<SlashOption>
   active: number
   multi: boolean
@@ -43,11 +58,11 @@ export const SlashMenu = (props: {
   })
 
   // Shows the menu, keeps it over the text box, and keeps the highlighted row in view as options and the highlight change.
-  createEffect(() => [props.open, props.options.length, props.active] as const, ([open, , active]) => {
+  createEffect(() => [props.open, props.options.length, props.active, props.caret] as const, ([open, , active]) => {
     if (!open) return
 
     if (!panel.matches(":popover-open")) panel.showPopover()
-    const follow = () => pin(panel, props.anchor)
+    const follow = () => pin(panel, props.field, props.caret)
     follow()
     panel.querySelector(`#slash-option-${active}`)?.scrollIntoView({ block: "nearest" })
     // The dock scrolls and the window resizes under an open menu; both move the text box.
@@ -65,12 +80,12 @@ export const SlashMenu = (props: {
       {options().length === 0 ? <div id="slash-option-0" role="option" aria-selected="false" class="px-2.5 py-1.5 text-sm text-muted-foreground">No matches</div> : null}
       <For each={options()}>{(option, index) => (
         <div id={`slash-option-${index()}`} role="option" aria-selected={option.selected ? "true" : "false"} aria-disabled={option.disabled ? "true" : undefined}
-          class={`flex items-center gap-2 rounded-field px-2.5 py-1.5 text-sm ${props.active === index() ? "bg-accent" : ""} ${option.disabled ? "opacity-50" : "cursor-pointer hover:bg-accent/60"}`}
+          class={`flex min-w-0 items-center gap-2 rounded-field px-2.5 py-1.5 text-sm ${props.active === index() ? "bg-accent" : ""} ${option.disabled ? "opacity-50" : "cursor-pointer hover:bg-accent/60"}`}
           onMouseEnter={() => props.onHover(index())} onMouseDown={(event) => event.preventDefault()} onClick={() => props.onChoose(index())}>
           {option.network ? <AccountMark network={option.network} size={18} /> : null}
           {props.multi ? <span aria-hidden="true">{option.selected ? "✓" : " "}</span> : null}
-          <span class="font-medium">{option.label}</span>
-          {option.detail ? <span class="ml-auto text-muted-foreground">{option.detail}</span> : null}
+          <span class="min-w-0 truncate font-medium">{option.label}</span>
+          {option.detail ? <span class="ml-auto shrink-0 text-muted-foreground">{option.detail}</span> : null}
         </div>
       )}</For>
     </div>

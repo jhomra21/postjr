@@ -23,14 +23,17 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip.tsx"
 import { createPresence } from "../../ui/presence.ts"
 import type { Composer as ComposerSession } from "../../compose/session.ts"
 
+const MEDIA_ACCEPT = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
+const TEXT_ACCEPT = "text/plain,text/markdown,.txt,.md"
+
 export const Composer = (props: { composer: ComposerSession }) => {
   const {
     editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, busy, publishing,
     picked, setPicked, setTab, altOpen, setAltOpen, noteOpen, setNoteOpen, dragging, setDragging, dropping,
-    narrow, selectedChannels, byChannel, copyId, full, altIndex, networks, room, blocked, toggle, toggleGroup,
+    narrow, selectedChannels, byChannel, copyId, mediaFull, altIndex, networks, room, blocked, toggle, toggleGroup,
     pickInput, attach, save, session, addFiles, removeItem, addToStrip, inPost, togglePost, setOverride,
     slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting, active,
-    targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setTabpanel, setBodyInput, setFileInput,
+    targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setBodyInput, setFileInput,
     openFilePicker,
   } = props.composer
 
@@ -77,12 +80,13 @@ export const Composer = (props: { composer: ComposerSession }) => {
           <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={(id) => { slashMenu.close(); setTab(id) }} overrides={draft.overrides} tiktok={draft.tiktok} />
         </Show>
 
-        <div ref={setTabpanel} class="relative" role="tabpanel">
+        <div class="relative" role="tabpanel">
           <Show when={slashPresence.mounted()}>
             <SlashMenu
               open={!!slashMenu.state()}
               presenceRef={slashPresence.ref}
-              anchor={props.composer.tabpanel()}
+              field={props.composer.bodyInput()}
+              caret={slashMenu.state()?.end ?? 0}
               options={slashMenu.options()}
               active={slashMenu.active()}
               multi={["to", "group"].includes(slashMenu.state()?.command ?? "")}
@@ -109,6 +113,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
                   slashMenu.onInput(value, e.currentTarget.selectionStart)
                 }}
                 onKeyDown={shortcut}
+                onBlur={slashMenu.close}
               />
             }
           >
@@ -142,8 +147,8 @@ export const Composer = (props: { composer: ComposerSession }) => {
           class="hidden"
           type="file"
           multiple
-          accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm,text/plain,text/markdown,.txt,.md"
-          disabled={full()}
+          accept={mediaFull() ? TEXT_ACCEPT : `${MEDIA_ACCEPT},${TEXT_ACCEPT}`}
+          disabled={picked() !== null}
           onChange={(e) => void pickInput(e.currentTarget)}
         />
         <MediaRow
@@ -170,7 +175,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
         {/* 7px left puts the icon button's glyph (9px in) on the text's 16px inset. */}
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-rule py-2.5 pr-3 pl-[7px]">
           <Tooltip>
-            <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} type="button" aria-label="Attach media" disabled={full()} onClick={openFilePicker}>
+            <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} type="button" aria-label="Attach media" disabled={picked() !== null} onClick={openFilePicker}>
               <Icon name="paperclip" />
             </TooltipTrigger>
             <TooltipContent>Attach media</TooltipContent>

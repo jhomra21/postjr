@@ -6,10 +6,12 @@
  * - Alt+Arrow order changes exist only in the composer, not in persistence
  * - removal and note editing only update the page, not the saved draft
  * - a note edit does not reach its account preview
+ * - the note editor ignores Escape, or accepts more text than a note may hold and then fails to save
+ * - four images attached switch Attach off, so a note cannot be added either
  */
 import { mkdir } from "node:fs/promises"
 import { addAccounts, connectFake, describeArrived, designShot, expect, holdDescribe, json, releaseDescribe, test, unique } from "../support.ts"
-import { SQUARE_JPG, LANDSCAPE_PNG, uploadImage } from "../fixtures.ts"
+import { SQUARE_JPG, LANDSCAPE_PNG, LOCATION_JPG, TALL_JPG, uploadImage } from "../fixtures.ts"
 import { createPost } from "../support.ts"
 import { Post } from "../../packages/domain/src/api.ts"
 
@@ -62,6 +64,38 @@ test("attachment badges, keyboard reorder, removal, and note editing", async ({ 
   const saved = await json(await request.get(`/v1/posts/${postId}`), Post)
   expect(saved.media).toHaveLength(1)
   expect(saved.notes?.[0]?.text).toBe("Edited note text")
+})
+
+test("the note editor closes on Escape with focus back on its tile, and takes at most 10000 characters", async ({ page }) => {
+  await page.goto("/compose")
+  await page.locator('input[type="file"]').setInputFiles({ name: "limits.md", mimeType: "text/markdown", buffer: Buffer.from("Short") })
+  await page.getByRole("button", { name: "limits.md", exact: true }).click()
+  const editor = page.getByLabel("Text of limits.md")
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveAttribute("maxlength", "10000")
+  await editor.fill("")
+  await page.keyboard.insertText("x".repeat(12_000))
+  expect((await editor.inputValue()).length).toBe(10_000)
+  await page.keyboard.press("Escape")
+  await expect(editor).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "limits.md", exact: true })).toBeFocused()
+})
+
+test("with four images attached a note can still be attached, and the picker offers text files only", async ({ page, request }) => {
+  const assets = await Promise.all([
+    { bytes: SQUARE_JPG, mime: "image/jpeg" }, { bytes: LANDSCAPE_PNG, mime: "image/png" },
+    { bytes: TALL_JPG, mime: "image/jpeg" }, { bytes: LOCATION_JPG, mime: "image/jpeg" },
+  ].map(({ bytes, mime }) => uploadImage(request, bytes, mime)))
+
+  const post = await createPost(request, "Four images", assets.map((asset) => ({ assetId: asset.id, alt: "Picture" })))
+  await page.goto(`/posts/${post.id}`)
+  await expect(page.locator('[aria-label="Media in the post"] li')).toHaveCount(4)
+  await expect(page.getByRole("button", { name: "Attach media" })).toBeEnabled()
+  const input = page.locator('input[type="file"]')
+  await expect(input).not.toHaveAttribute("accept", /image/)
+  await input.setInputFiles({ name: "extra.md", mimeType: "text/markdown", buffer: Buffer.from("Still room for a note") })
+  await expect(page.getByTestId("note-tile")).toHaveCount(1)
+  await expect(page.locator('[aria-label="Media in the post"] li')).toHaveCount(4)
 })
 
 test("dragging media in the row changes the saved order", async ({ page, request }) => {

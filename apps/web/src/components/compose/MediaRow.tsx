@@ -1,5 +1,5 @@
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
-import type { Note } from "@j-post/domain/api"
+import { MAX_NOTE_CHARS, type Note } from "@j-post/domain/api"
 import { attachItemDrag } from "../../canvas/gestures.ts"
 import type { DraftMedia } from "../../compose/draft.ts"
 import { Textarea } from "../../ui/textarea.tsx"
@@ -104,6 +104,12 @@ export const MediaRow = (props: {
     if (badge) queueMicrotask(() => [...document.querySelectorAll<HTMLButtonElement>("[aria-label]")].find((button) => button.getAttribute("aria-label") === badge)?.focus())
   }
 
+  const closeNoteOnEscape = (event: KeyboardEvent, note: typeof Note.Type) => {
+    if (event.key !== "Escape") return
+    props.onNoteToggle(note.id)
+    queueMicrotask(() => [...document.querySelectorAll<HTMLElement>('[data-testid="note-tile"] > [role="button"]')].find((tile) => tile.getAttribute("aria-label") === note.name)?.focus())
+  }
+
   return <>
     <Show when={props.media.length}>
       <ul class="mx-2 flex flex-wrap items-center gap-2 px-2 pb-3 pt-1" aria-label="Media in the post" data-drop="media-row">
@@ -148,7 +154,7 @@ export const MediaRow = (props: {
 
       return <Show when={note()}>{(item) => <div class="mx-4 mb-3 rounded-field bg-background p-2">
         <label class="sr-only" for={`note-${id}`}>Text of {item().name}</label>
-        <Textarea ref={(element) => element.focus()} id={`note-${id}`} aria-label={`Text of ${item().name}`} class="min-h-16" value={item().text} onInput={(event) => props.onNoteEdit?.(id, event.currentTarget.value)} />
+        <Textarea ref={(element) => element.focus()} id={`note-${id}`} aria-label={`Text of ${item().name}`} class="min-h-16" maxlength={MAX_NOTE_CHARS} value={item().text} onInput={(event) => props.onNoteEdit?.(id, event.currentTarget.value)} onKeyDown={(event) => closeNoteOnEscape(event, item())} />
       </div>}</Show>
     }}</Show>
     <span class="sr-only" aria-live="polite">{announcement()}</span>

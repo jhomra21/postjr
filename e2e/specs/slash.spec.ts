@@ -8,9 +8,12 @@
  * - account and group commands skip selection, reconnect rules, or copy-tab routing
  * - attach, note, draft, and publish-now commands do not invoke their real composer actions
  * - the scrolling composer dock clips the menu, cutting off its top row
+ * - a long handle and its detail run into each other or past the menu's edge
+ * - with a long text the menu is pinned to the top of the whole text box and ends up off screen, instead of by the caret line
+ * - Tab leaves the text box and the menu stays open over the next control
  */
 import { mkdir } from "node:fs/promises"
-import { addAccounts, connectFake, designShot, expect, json, test, unique } from "../support.ts"
+import { addAccounts, connectFake, designShot, expect, json, ownerState, settled, test, unique } from "../support.ts"
 import { Post, Group } from "../../packages/domain/src/api.ts"
 
 test.beforeEach(async () => mkdir("../docs/design/round-2/built/slash", { recursive: true }))
@@ -49,6 +52,59 @@ test("slash commands search and add accounts, then keep command text out of the 
   const saved = await json(await request.get(`/v1/posts/${id}`), Post)
   expect(saved.body).toBe("Keep this ")
   expect(saved.channelIds).toEqual([channel.id, second.id])
+})
+
+test("on a phone a long handle is cut short and its detail keeps its place", async ({ browser, baseURL, request }) => {
+  const long = unique("bartholomew.fitzgerald@very.long.instance.social")
+  await connectFake(request, long)
+  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 360, height: 800 } })
+  const page = await context.newPage()
+  await page.goto("/compose")
+  await page.getByLabel("Text", { exact: true }).fill("/to ")
+  const menu = page.getByRole("listbox", { name: "Composer commands" })
+  await expect(menu).toBeVisible()
+  const row = menu.getByRole("option").filter({ hasText: long })
+  await expect(row).toHaveCount(1)
+  await settled(menu)
+  expect(await menu.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+
+  const edges = await row.evaluate((el) => {
+    const [label, detail] = [...el.querySelectorAll(":scope > span")].slice(-2).map((span) => span.getBoundingClientRect())
+
+    return { label: label!.right, detailStart: detail!.left, detailEnd: detail!.right, row: el.getBoundingClientRect().right }
+  })
+
+  expect(edges.label).toBeLessThanOrEqual(edges.detailStart)
+  expect(edges.detailEnd).toBeLessThanOrEqual(edges.row)
+  await page.screenshot({ path: "results/round3-compose/slash-long-360.png" })
+  await context.close()
+})
+
+test("with a long text the menu sits by the caret line, inside the screen", async ({ page, request }) => {
+  await connectFake(request, unique("slash-tall"))
+  await page.setViewportSize({ width: 1024, height: 420 })
+  await page.goto("/compose")
+  const text = page.getByLabel("Text", { exact: true })
+  await text.fill(`${Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join("\n")}\n`)
+  await text.pressSequentially("/")
+  const menu = page.getByRole("listbox", { name: "Composer commands" })
+  await expect(menu).toBeVisible()
+  await settled(menu)
+  const [box, field] = [(await menu.boundingBox())!, (await text.boundingBox())!]
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.y + box.height).toBeLessThanOrEqual(420)
+  // The caret is on the last line, far below the text box's top edge, which is off screen.
+  expect(Math.abs(box.y + box.height - (field.y + field.height))).toBeLessThan(80)
+  await page.screenshot({ path: "results/round3-compose/slash-long-text-1024x420.png" })
+})
+
+test("the menu closes when focus leaves the text box", async ({ page }) => {
+  await page.goto("/compose")
+  await page.getByLabel("Text", { exact: true }).fill("/")
+  await expect(page.getByRole("listbox", { name: "Composer commands" })).toBeVisible()
+  await page.keyboard.press("Tab")
+  await expect(page.getByRole("button", { name: "Attach media" })).toBeFocused()
+  await expect(page.getByRole("listbox", { name: "Composer commands" })).toHaveCount(0)
 })
 
 test("slash activates only at whitespace, Escape preserves text, and command modes apply", async ({ page, request }) => {
