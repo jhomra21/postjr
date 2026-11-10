@@ -9,11 +9,16 @@
  * - a refused move (409 or 422) leaves the post drawn where it was dropped, or hides the API's reason
  * - a drop on a day already past publishes the post at once
  * - a Month cell with more posts than fit cuts them off without a word, or scrolls inside the cell
+ * - a drop across a clock change lands an hour late, in Month (elapsed time since midnight) or in Week (elapsed time from the first row)
+ * - posts at the same time share one spot in Week, so all but the last are hidden and unreachable, and a dense hour has no way out
+ * - the week header drifts from its columns (tracks sized by content, a scrollbar gutter only the body has) or clips Sunday
+ * - a filtered block still draws and counts the copies the filter left out
+ * - the month or week is lost on reload and Back, or a refused move leaves a line over other months and pushes the grid down
  */
 import { Conflict, Post } from "../../packages/domain/src/api.ts"
 import { expect, type Locator, test, type Page } from "../support.ts"
 import { connectFake, createPost, fake, fakePosts, json, publication, schedule, tick, unique, untilState } from "../support.ts"
-import { DAY, dateKey, dayStart } from "../dates.ts"
+import { DAY, dateKey, dayStart, local } from "../dates.ts"
 
 /** The Monday of the week holding `ms`, local midnight. */
 const weekStart = (ms: number) => {
@@ -117,7 +122,7 @@ test("a Month cell shows the posts that fit, counts the rest, and the count open
   await page.screenshot({ path: test.info().outputPath("calendar-more.png") })
 
   await more.click()
-  await expect(page).toHaveURL(/\/calendar\/week$/)
+  await expect(page).toHaveURL(/\/calendar\/week\?at=/)
   const column = page.locator(`[data-testid=calendar-column][data-date="${dateKey(due)}"]`)
   await expect(column.getByTestId("calendar-post")).toHaveCount(total)
   await page.screenshot({ path: test.info().outputPath("calendar-more-week.png") })
@@ -173,14 +178,17 @@ test("a refused move snaps back and shows the API's reason; a day already past i
   await expect(block(page, post.id)).toBeVisible()
 
   if ((await day(page, target).count()) === 0) await page.getByRole("button", { name: "Next" }).click()
-  const alert = page.getByRole("alert")
+  // The reason shows in a toast, which holds no space in the page: the grid stays where it is.
+  const notice = page.getByRole("status").filter({ hasText: "Could not move the post" })
+  const gridTop = (await page.getByTestId("calendar-month").boundingBox())!.y
 
   // 409 from the API: the block goes back where it was, with the message.
   await page.route(`**/v1/posts/${post.id}/schedule`, (route) =>
     route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify(new Conflict({ message: "Someone else moved this post." })) }),
   )
   await drag(page, block(page, post.id), day(page, target))
-  await expect(alert).toHaveText("Someone else moved this post.")
+  await expect(notice).toContainText("Someone else moved this post.")
+  expect((await page.getByTestId("calendar-month").boundingBox())!.y).toBe(gridTop)
   await expect(day(page, due).filter({ has: block(page, post.id) })).toHaveCount(1)
   await expect(day(page, target).filter({ has: block(page, post.id) })).toHaveCount(0)
   await page.unroute(`**/v1/posts/${post.id}/schedule`)
@@ -195,7 +203,7 @@ test("a refused move snaps back and shows the API's reason; a day already past i
   const refused = page.waitForResponse((r) => new URL(r.url()).pathname === `/v1/posts/${post.id}/schedule`)
   await drag(page, block(page, post.id), day(page, target))
   expect((await refused).status()).toBe(422)
-  await expect(alert).toContainText("needs reconnecting")
+  await expect(notice).toContainText("needs reconnecting")
   await expect(day(page, due).filter({ has: block(page, post.id) })).toHaveCount(1)
   await page.screenshot({ path: test.info().outputPath("calendar-refused.png") })
 
@@ -206,8 +214,158 @@ test("a refused move snaps back and shows the API's reason; a day already past i
 
   if ((await day(page, dayStart(-1)).count()) === 0) await page.getByRole("button", { name: "Previous" }).click()
   await drag(page, block(page, post.id), day(page, dayStart(-1)))
-  await expect(alert).toContainText("already passed")
+  await expect(notice).toContainText("already passed")
   expect(requests).toBe(0)
   const unchanged = await json(await request.get(`/v1/posts/${post.id}`), Post)
   expect(unchanged.publications).toEqual([expect.objectContaining({ state: "scheduled", dueAt: due })])
+})
+
+/** Week view of the week holding `ms`, so a test does not depend on today. */
+const weekOf = (ms: number) => `/calendar/week?at=${dateKey(ms)}`
+
+test.describe("across a clock change (America/New_York, 14 March 2027)", () => {
+  test.use({ timezoneId: "America/New_York" })
+
+  test("a drop keeps the block's clock time in Month and in Week, though the day is 23 hours long", async ({ page, request }) => {
+    const handle = unique("dst")
+    const channel = await connectFake(request, handle)
+    const month = await createPost(request, `Month across the change ${handle}`)
+    const week = await createPost(request, `Week across the change ${handle}`)
+    // Written with their offsets: the clocks go forward at 02:00 on the 14th, so Sunday's 10:00 is EDT and the others EST.
+    const saturday = Date.parse("2027-03-13T10:00:00-05:00")
+    const friday = Date.parse("2027-03-12T10:00:00-05:00")
+    const kept = Date.parse("2027-03-14T10:00:00-04:00")
+    await schedule(request, month.id, [channel.id], saturday)
+    await schedule(request, week.id, [channel.id], friday)
+    const scheduledAt = async (postId: string) => (await json(await request.get(`/v1/posts/${postId}`), Post)).publications.find((p) => p.state === "scheduled")!.dueAt
+
+    // Month: Saturday to Sunday. Adding the block's 10 hours since midnight to Sunday's midnight would give 11:00.
+    await page.goto("/calendar?at=2027-03-01")
+    await onlyAccount(page, handle)
+    await drag(page, block(page, month.id), page.locator("[data-testid=calendar-day][data-date='2027-03-14']"))
+    await expect.poll(() => scheduledAt(month.id)).toBe(kept)
+    await expect(block(page, month.id)).toContainText("10:00")
+
+    // Week: Friday to the 10:00 line of Sunday's column, in another post so each cell holds one.
+    await page.goto(weekOf(friday))
+    await expect(block(page, week.id)).toBeVisible()
+    const column = (await page.locator("[data-testid=calendar-column][data-date='2027-03-14']").boundingBox())!
+    await block(page, week.id).hover()
+    await page.mouse.down()
+    // Rows are 50px from 06:00, so 10:00 is 200px down; a few pixels past it still snaps to 10:00.
+    await page.mouse.move(column.x + column.width / 2, column.y + 4 * 50 + 4, { steps: 5 })
+    await page.mouse.up()
+    await expect.poll(() => scheduledAt(week.id)).toBe(kept)
+    await expect(block(page, week.id)).toContainText("10:00")
+  })
+})
+
+test("posts at the same time sit side by side in Week, three at most, and the rest are counted in a +N that opens the Agenda", async ({ page, request }) => {
+  const handle = unique("lanes")
+  const channel = await connectFake(request, handle)
+  const due = local(`${dateKey(dayStart(40))}T10:00`)
+  const posts = await Promise.all(Array.from({ length: 5 }, (_, i) => createPost(request, `Same time ${i} ${handle}`)))
+  await Promise.all(posts.map((post) => schedule(request, post.id, [channel.id], due)))
+
+  await page.goto(weekOf(due))
+  await onlyAccount(page, handle)
+  const column = page.locator(`[data-testid=calendar-column][data-date="${dateKey(due)}"]`)
+  const shown = column.getByTestId("calendar-post")
+  await expect(shown).toHaveCount(3)
+  await expect(column.getByTestId("calendar-lane-more")).toHaveText("+2")
+
+  // No block covers another: each one has its own stretch of the column.
+  const boxes = await Promise.all([0, 1, 2].map(async (i) => (await shown.nth(i).boundingBox())!))
+  const byLeft = boxes.toSorted((a, b) => a.x - b.x)
+
+  for (const [i, box] of byLeft.slice(1).entries()) expect(box.x).toBeGreaterThanOrEqual(byLeft[i]!.x + byLeft[i]!.width - 1)
+  await page.screenshot({ path: test.info().outputPath("calendar-lanes.png") })
+
+  await column.getByTestId("calendar-lane-more").click()
+  await expect(page).toHaveURL(/\/agenda$/)
+})
+
+test("at 1024 wide each Week header sits over its column, and Sunday is not cut off", async ({ page, request }) => {
+  const handle = unique("align")
+  const channel = await connectFake(request, handle)
+  const due = local(`${dateKey(dayStart(45))}T09:00`)
+  const posts = await Promise.all(Array.from({ length: 3 }, (_, i) => createPost(request, `Header ${i} ${handle}`)))
+  await Promise.all(posts.map((post) => schedule(request, post.id, [channel.id], due)))
+
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto(weekOf(due))
+  await onlyAccount(page, handle)
+  await expect(page.getByTestId("calendar-post").first()).toBeVisible()
+  const headers = await page.getByTestId("calendar-week-day").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left))
+  const columns = await page.getByTestId("calendar-column").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left))
+  expect(headers).toHaveLength(7)
+
+  for (const [i, left] of headers.entries()) expect(Math.abs(left - columns[i]!)).toBeLessThan(1)
+  const sunday = (await page.getByTestId("calendar-week-day").last().boundingBox())!
+  expect(sunday.x + sunday.width).toBeLessThanOrEqual(1024)
+  await page.screenshot({ path: test.info().outputPath("calendar-week-1024.png") })
+})
+
+test("a filtered block draws and counts only the copies the filter lets through", async ({ page, request }) => {
+  const [a, b] = [unique("only-a"), unique("only-b")]
+  const [chA, chB] = await Promise.all([connectFake(request, a), connectFake(request, b)])
+  const due = local(`${dateKey(dayStart(50))}T09:00`)
+  const post = await createPost(request, `Two copies ${a}`)
+  await schedule(request, post.id, [chA.id, chB.id], due)
+
+  await page.goto(weekOf(due))
+  await onlyAccount(page, a)
+  await expect(block(page, post.id)).toBeVisible()
+  await expect(page.locator("header p").getByText(/1 post, 1 copy/)).toBeVisible()
+  const marks = block(page, post.id).locator("xpath=../..").locator("[title$='· Scheduled']")
+  await expect(marks).toHaveCount(1)
+  await expect(marks).toHaveAttribute("title", new RegExp(a))
+})
+
+test("the month or week is in the address: it survives a reload, Back returns to the month before, and +N more keeps the day", async ({ page }) => {
+  const heading = page.getByRole("heading", { level: 1 })
+
+  const month = (offset: number) => {
+    const d = new Date()
+
+    return new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(new Date(d.getFullYear(), d.getMonth() + offset, 1))
+  }
+
+  await page.goto("/calendar")
+  await page.getByRole("button", { name: "Next" }).click()
+  await expect(heading).toHaveText(month(1))
+  await expect(page).toHaveURL(/\/calendar\?at=\d{4}-\d{2}-01$/)
+  await page.reload()
+  await expect(heading).toHaveText(month(1))
+  await page.getByRole("button", { name: "Next" }).click()
+  await expect(heading).toHaveText(month(2))
+  await page.goBack()
+  await expect(heading).toHaveText(month(1))
+  await page.getByRole("link", { name: "Week" }).click()
+  await expect(page).toHaveURL(/\/calendar\/week\?at=\d{4}-\d{2}-01$/)
+  await page.getByRole("button", { name: "Today" }).click()
+  await expect(page).toHaveURL(/\/calendar\/week$/)
+})
+
+test("a post at midnight or 23:59 stays inside the 06:00 to 22:00 grid instead of stretching it", async ({ page, request }) => {
+  const handle = unique("edges")
+  const channel = await connectFake(request, handle)
+  const day = dayStart(55)
+  const posts = await Promise.all(["00:00", "23:59"].map((time) => createPost(request, `At ${time} ${handle}`)))
+  await schedule(request, posts[0]!.id, [channel.id], local(`${dateKey(day)}T00:00`))
+  await schedule(request, posts[1]!.id, [channel.id], local(`${dateKey(day)}T23:59`))
+
+  await page.goto(weekOf(day))
+  await onlyAccount(page, handle)
+  const column = page.locator(`[data-testid=calendar-column][data-date="${dateKey(day)}"]`)
+  await expect(column.getByTestId("calendar-post")).toHaveCount(2)
+  const grid = (await column.boundingBox())!
+  // 16 rows of 50px, not 24.
+  expect(grid.height).toBe(800)
+
+  for (const post of posts) {
+    const box = (await block(page, post.id).boundingBox())!
+    expect(box.y).toBeGreaterThanOrEqual(grid.y)
+    expect(box.y + box.height).toBeLessThanOrEqual(grid.y + grid.height + 1)
+  }
 })

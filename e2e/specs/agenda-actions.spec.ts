@@ -432,3 +432,173 @@ test("Open in a row's menu goes to the post and leaves its copy scheduled", asyn
   expect((await publication(request, copy!.id)).state).toBe("scheduled")
   expect(await fakePosts(request, handle)).toHaveLength(0)
 })
+
+test("Cancel on a block cancels only that block's copies, asks first when it is more than one, and says so while it works", async ({ page, request }) => {
+  const [a, b, c] = [unique("cancel-a"), unique("cancel-b"), unique("cancel-c")]
+  const [chA, chB, chC] = await Promise.all([connectFake(request, a), connectFake(request, b), connectFake(request, c)])
+  // One post, two departures: A tomorrow, B the day after. Cancelling the first must leave the second.
+  const apart = await createPost(request, `Two departures ${a}`)
+  const dueA = dayStart(1) + 9 * HOUR
+  const dueB = dayStart(2) + 9 * HOUR
+  const [copyA] = (await schedule(request, apart.id, [chA.id], dueA)).publications
+  const copyB = (await schedule(request, apart.id, [chB.id], dueB)).publications.find((p) => p.channelId === chB.id)!
+  // Another post whose two copies leave together.
+  const together = await createPost(request, `Two copies at once ${a}`)
+  const dueC = dayStart(3) + 9 * HOUR
+  const both = (await schedule(request, together.id, [chA.id, chC.id], dueC)).publications
+
+  await page.goto("/calendar")
+  await onlyAccounts(page, a, b, c)
+  await expect(block(page, apart.id).first()).toBeVisible()
+  const menu = page.getByRole("menu", { name: /^Actions for/ })
+  const dialog = page.getByRole("alertdialog", { name: "Cancel 2 copies?" })
+
+  // A slow answer: the entry says "Cancelling…" and cannot be chosen twice.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(`**/v1/posts/${apart.id}/cancel**`, async (route) => {
+    await held
+    await route.continue()
+  })
+  await blockActions(page, apart.id).first().click()
+  await menu.getByRole("menuitem", { name: "Cancel" }).click()
+  await expect(dialog).toHaveCount(0)
+  await blockActions(page, apart.id).first().click()
+  await expect(menu.getByRole("menuitem", { name: "Cancelling…" })).toBeDisabled()
+  await page.keyboard.press("Escape")
+  release()
+  await expect.poll(async () => (await publication(request, copyA!.id)).state).toBe("cancelled")
+  // Only the copy of that block: the other departure of the same post is still scheduled, and still on the calendar.
+  expect((await publication(request, copyB.id)).state).toBe("scheduled")
+  await page.unroute(`**/v1/posts/${apart.id}/cancel**`)
+  await expect(block(page, apart.id)).toHaveCount(1)
+  await expect(block(page, apart.id)).toHaveAttribute("data-due", String(dueB))
+
+  // Two copies leave together: Keep changes nothing, the other button cancels both.
+  await blockActions(page, together.id).click()
+  await menu.getByRole("menuitem", { name: "Cancel" }).click()
+  await expect(dialog).toBeVisible()
+  await designShot(page, "round-3", "calendar-cancel-confirm.png")
+  await dialog.getByRole("button", { name: "Keep" }).click()
+  await expect(dialog).toBeHidden()
+
+  for (const copy of both) expect((await publication(request, copy.id)).state).toBe("scheduled")
+  await blockActions(page, together.id).click()
+  await menu.getByRole("menuitem", { name: "Cancel" }).click()
+  await dialog.getByRole("button", { name: "Cancel copies" }).click()
+  await expect(block(page, together.id)).toHaveCount(0)
+
+  for (const copy of both) expect((await publication(request, copy.id)).state).toBe("cancelled")
+  expect((await publication(request, copyB.id)).state).toBe("scheduled")
+})
+
+test("Shift-click ticks the drafts between two checkboxes, and a bulk schedule names the draft that failed and refuses a past time", async ({ page, request }) => {
+  const marker = unique("range")
+  const target = unique("range-target")
+  await connectFake(request, target)
+  // Newest first on the page: the last one made is at the top.
+  const good = [1, 2, 3].map((n) => `Range draft ${n} ${marker}`)
+  const bad = `Range draft over the limit ${marker} ${"y".repeat(500)}`
+  const posts = []
+
+  for (const body of [...good, bad]) posts.push(await createPost(request, body))
+
+  await page.goto("/agenda")
+  const list = page.getByRole("region", { name: "Drafts" })
+  await list.getByRole("button", { name: "Select" }).click()
+  const boxes = list.getByRole("checkbox", { name: new RegExp(`Select draft: Range draft.*${marker}`) })
+  await expect(boxes).toHaveCount(4)
+  await boxes.first().click()
+  await boxes.nth(3).click({ modifiers: ["Shift"] })
+
+  for (let i = 0; i < 4; i++) await expect(boxes.nth(i)).toBeChecked()
+  // From the last one clicked (the fourth) to the second: the range follows the second's new state, off.
+  await boxes.nth(1).click({ modifiers: ["Shift"] })
+  await expect(boxes.nth(0)).toBeChecked()
+
+  for (const i of [1, 2, 3]) await expect(boxes.nth(i)).not.toBeChecked()
+  await boxes.nth(3).click({ modifiers: ["Shift"] })
+
+  for (let i = 0; i < 4; i++) await expect(boxes.nth(i)).toBeChecked()
+
+  const bar = page.getByRole("toolbar", { name: "Selected drafts" })
+  await bar.getByRole("button", { name: "Schedule selected" }).click()
+  // Its title counts what is still chosen, and the drafts that were scheduled leave the selection.
+  const sheet = page.getByRole("dialog", { name: /^Schedule \d+ drafts?$/ })
+  await sheet.getByRole("checkbox", { name: target }).check()
+  const when = sheet.getByLabel("Schedule selected at")
+  await expect(when).toHaveAttribute("min", /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
+
+  let writes = 0
+  page.on("request", (r) => void (r.url().includes("/schedule") && r.method() === "POST" && writes++))
+  await when.fill("2020-01-01T09:00")
+  await sheet.getByRole("button", { name: "Schedule 4" }).click()
+  await expect(sheet.getByRole("alert")).toHaveText("That time has already passed. Pick a later time.")
+  expect(writes).toBe(0)
+
+  await when.fill(`${dateKey(dayStart(6))}T10:00`)
+  await sheet.getByRole("button", { name: "Schedule 4" }).click()
+  // The three good drafts are scheduled; the one over the network's limit is named, with the reason.
+  await expect(sheet.getByRole("alert")).toContainText("Range draft over the limit")
+  await expect(sheet.getByRole("alert").getByRole("listitem")).toHaveCount(1)
+  await designShot(page, "round-3", "agenda-bulk-schedule-error.png")
+
+  for (const post of posts.slice(0, 3)) await expect.poll(async () => (await copiesOf(request, post.id)).map((c) => c.state)).toEqual(["scheduled"])
+  expect(await copiesOf(request, posts[3]!.id)).toEqual([])
+})
+
+test("on a touch screen the menu buttons and the draft links are big enough to hit", async ({ browser, baseURL, request }) => {
+  const handle = unique("hit")
+  const channel = await connectFake(request, handle)
+  const post = await createPost(request, `Hit me ${handle}`)
+  await schedule(request, post.id, [channel.id], dayStart(1) + 10 * HOUR)
+  await createPost(request, `A draft to open ${handle}`)
+  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+
+  const atLeast = async (target: Locator, side: number) => {
+    const box = (await target.boundingBox())!
+    expect(box.width).toBeGreaterThanOrEqual(side)
+    expect(box.height).toBeGreaterThanOrEqual(side)
+  }
+
+  await page.goto("/agenda")
+  await atLeast(actionsOf(page.locator(`[data-testid=agenda-row][data-post="${post.id}"]`)), 44)
+  const draft = page.getByRole("region", { name: "Drafts" }).getByTestId("draft").filter({ hasText: `A draft to open ${handle}` })
+  await expect(draft).toBeVisible()
+  expect((await draft.getByRole("link", { name: "Open" }).boundingBox())!.height).toBeGreaterThanOrEqual(32)
+  expect((await draft.getByRole("button", { name: "Delete post" }).boundingBox())!.height).toBeGreaterThanOrEqual(32)
+
+  await page.goto("/calendar")
+  await atLeast(actionsOf(page.locator(`[data-testid=calendar-post][data-post="${post.id}"]`).locator("..")), 44)
+  await context.close()
+})
+
+test("the Filter popover stays on a phone screen, cuts long names short and folds the groups past four", async ({ browser, baseURL, request }) => {
+  const marker = unique("fp")
+  const channel = await connectFake(request, `${marker}-${"h".repeat(50)}`)
+
+  for (let i = 0; i < 6; i++) {
+    const created = await request.post("/v1/groups", { data: { name: i === 0 ? `${marker} ${"long group name ".repeat(4)}` : `${marker} group ${i}`, publishTarget: true, channelIds: [channel.id] } })
+    expect(created.ok(), await created.text()).toBe(true)
+  }
+
+  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 360, height: 740 } })
+  const page = await context.newPage()
+  await page.goto("/calendar")
+  await page.getByRole("button", { name: /^Filter/ }).click()
+  const popover = page.locator("[popover]:popover-open")
+  const box = (await popover.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(360)
+  const groups = popover.getByRole("checkbox", { name: /^Group:/ })
+  await expect(groups).toHaveCount(4)
+  await designShot(page, "round-3", "calendar-filter-phone.png")
+  await popover.getByRole("button", { name: /^Show all \d+ groups$/ }).click()
+  expect(await groups.count()).toBeGreaterThanOrEqual(6)
+  // A name that is cut short still tells all of it on hover.
+  const long = popover.getByText(new RegExp(`^${marker} long group name`))
+  expect(await long.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  await expect(long).toHaveAttribute("title", /long group name/)
+  await context.close()
+})

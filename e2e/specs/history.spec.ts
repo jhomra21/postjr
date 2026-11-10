@@ -12,8 +12,11 @@
  * - J and K skip the rows, run off the ends, or fire from the search field; X ticks a row that has no checkbox; Enter opens a row when a button inside it has focus
  * - "/" types a slash into the search, or does nothing from the page
  * - an open menu loses its arrow keys or its focus to the page keys
+ * - Retry stays on a failed copy after a newer copy went out for that account, so one more click publishes a third time
+ * - a search that only saw the first page says nothing matches, with no word that more copies are not loaded
+ * - a long handle runs past the card on a phone, or leaves the row actions on a line of their own
  */
-import { connectFake, createPost, designShot, expect, fake, fakeFor, later, schedule, test, unique, untilState } from "../support.ts"
+import { connectFake, createPost, designShot, expect, fake, fakeFor, later, ownerState, schedule, test, unique, untilState } from "../support.ts"
 import type { APIRequestContext, Page } from "../support.ts"
 
 const search = (page: Page) => page.getByRole("searchbox", { name: "Search history" })
@@ -182,4 +185,77 @@ test("page keys: / finds the search, J and K move the focus ring, X ticks a row 
   await rows(page).nth(live).focus()
   await page.keyboard.press("Enter")
   await expect(page).toHaveURL(new RegExp(`/posts/${ids.published}$`))
+})
+
+test("Retry goes once the account has a newer copy, so a second click cannot publish again", async ({ page, request }) => {
+  const [a, b, marker] = [unique("again-a"), unique("again-b"), unique("hist-again")]
+  await history(request, a, b, marker)
+  await page.goto("/history")
+  await search(page).fill(marker)
+  await expect(rows(page)).toHaveCount(3)
+  const failed = rows(page).and(page.locator("[data-state=failed]"))
+
+  const labels = async () => {
+    await failed.getByRole("button", { name: /^Actions for/ }).click()
+    const found = await failed.getByRole("menuitem").allTextContents()
+    await page.keyboard.press("Escape")
+
+    return found
+  }
+
+  expect(await labels()).toEqual(["Open", "Retry", "Duplicate"])
+  await failed.getByRole("button", { name: /^Actions for/ }).click()
+  await failed.getByRole("menuitem", { name: "Retry" }).click()
+  // The new copy went out: it is a fourth row, and the failed one has nothing left to retry.
+  await expect(rows(page)).toHaveCount(4)
+  await expect(rows(page).and(page.locator("[data-state=published]"))).toHaveCount(2)
+  expect(await labels()).toEqual(["Open", "Duplicate"])
+  await expect(failed.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0)
+})
+
+test("a search that has only the first page to read says so, and offers the rest", async ({ page, request }) => {
+  const [a, b, marker] = [unique("page-a"), unique("page-b"), unique("hist-page")]
+  await history(request, a, b, marker)
+  // The server names a next page, as it does past 200 copies; "Load more" is only looked at, not used.
+  await page.route((url) => url.pathname === "/v1/publications" && url.searchParams.get("state") === "published,failed,cancelled" && !url.searchParams.has("cursor"), async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, headers: { ...response.headers(), "x-next-cursor": "more" } })
+  })
+
+  await page.goto("/history")
+  await expect(rows(page).first()).toBeVisible()
+  await expect(page.getByTestId("search-partial")).toHaveCount(0)
+  await search(page).fill(`${marker}-not-loaded-yet`)
+  await expect(rows(page)).toHaveCount(0)
+  await expect(page.getByText("No match yet.")).toBeVisible()
+  await expect(page.getByText("No copies match.")).toHaveCount(0)
+  await expect(page.getByTestId("search-partial")).toContainText("Load more to search older ones")
+  await expect(page.getByRole("button", { name: "Load more" })).toBeVisible()
+  await designShot(page, "round-3", "history-search-partial.png")
+})
+
+test("on a phone a long handle is cut short beside its row actions, and nothing reaches past the card", async ({ browser, baseURL, request }) => {
+  const handle = `${unique("hist-long")}-${"m".repeat(70)}`
+  const channel = await connectFake(request, handle)
+  await fakeFor(request, handle, { publish: "reject" })
+  const post = await createPost(request, `Long handle ${handle}`)
+  const [copy] = (await schedule(request, post.id, [channel.id])).publications
+  await untilState(request, copy!.id, ["failed"])
+  await fakeFor(request, handle, { publish: "ok" })
+  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 360, height: 740 } })
+  const phone = await context.newPage()
+
+  await phone.goto("/history")
+  await search(phone).fill(handle)
+  const row = rows(phone).first()
+  await expect(row).toHaveAttribute("data-state", "failed")
+  expect(await phone.evaluate(() => document.querySelector("main")!.scrollWidth)).toBeLessThanOrEqual(360)
+  const [rowBox, actions, name] = [(await row.boundingBox())!, (await row.locator("[data-slot=row-actions]").boundingBox())!, row.locator("span.truncate").first()]
+  expect(actions.x + actions.width).toBeLessThanOrEqual(rowBox.x + rowBox.width)
+  expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  // The actions share the first line with the handle instead of taking a line of their own.
+  const nameBox = (await name.boundingBox())!
+  expect(actions.y).toBeLessThan(nameBox.y + nameBox.height)
+  await designShot(phone, "round-3", "history-phone-long-handle.png")
+  await context.close()
 })

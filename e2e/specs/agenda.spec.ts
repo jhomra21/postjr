@@ -9,11 +9,15 @@
  * - the sidebar lists a connected account as missing, or a missing network without a way to connect it
  * - a group made on the Accounts page does not reach the composer, or choosing it does not choose its accounts
  * - on a phone the sidebar covers the page, or the menu does not open it
+ * - a long handle or link widens the page on a phone, or pushes the unconfirmed form (the only way to resolve a copy) off the screen
+ * - the Agenda and the sidebar badge disagree on how many copies need attention, or the cap on the list hides the rest without a word
+ * - a post whose copies all failed is listed twice, under Needs attention and under Drafts, with its own Delete
+ * - a rate-limited copy looks like any other scheduled copy
  */
 import { Schema } from "effect"
-import { Group } from "../../packages/domain/src/api.ts"
+import { Group, Publication } from "../../packages/domain/src/api.ts"
 import { expect, ownerState, test } from "../support.ts"
-import { connectFake, createPost, fake, json, later, schedule, unique, untilState } from "../support.ts"
+import { connectFake, createPost, fake, fakeFor, json, later, schedule, unique, untilState } from "../support.ts"
 
 test.afterEach(async ({ request }) => fake(request, "ok"))
 
@@ -104,15 +108,111 @@ test("on a phone the sidebar folds into a menu, and the month is a list of days"
   await page.goto("/agenda")
   const menu = page.getByRole("button", { name: "Menu" })
   await expect(menu).toBeVisible()
-  await expect(page.getByRole("link", { name: "Calendar" })).toBeHidden()
+  await expect(page.getByRole("link", { name: "Calendar", exact: true })).toBeHidden()
   await menu.click()
-  await expect(page.getByRole("link", { name: "Calendar" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Calendar", exact: true })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("phone-menu.png") })
-  await page.getByRole("link", { name: "Calendar" }).click()
+  await page.getByRole("link", { name: "Calendar", exact: true }).click()
   await expect(page).toHaveURL(/\/calendar$/)
-  await expect(page.getByRole("link", { name: "Calendar" })).toBeHidden()
+  await expect(page.getByRole("link", { name: "Calendar", exact: true })).toBeHidden()
   await expect(page.getByTestId("calendar-month")).toBeHidden()
   await expect(page.locator(`[data-testid=calendar-post][data-post="${post.id}"]`)).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("phone-calendar.png"), fullPage: true })
   await context.close()
+})
+
+test("on a phone a long handle and a long link stay inside the screen, and the unconfirmed form can be reached and used", async ({ browser, baseURL, request }) => {
+  const handle = `${unique("long")}-${"x".repeat(70)}`
+  const channel = await connectFake(request, handle)
+  await fake(request, "timeout-after", { readback: "down" })
+  const post = await createPost(request, `Read https://example.com/${"a".repeat(280)}`)
+  const { publications } = await schedule(request, post.id, [channel.id])
+  await untilState(request, publications[0]!.id, ["unconfirmed"])
+  await fake(request, "ok")
+  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+
+  await page.goto("/agenda")
+  const row = page.getByTestId("publication").filter({ hasText: handle })
+  await expect(row).toHaveAttribute("data-state", "unconfirmed")
+  // Nothing of the page reaches past the screen (a toast sliding in is not the page).
+  expect(await page.evaluate(() => [...document.querySelectorAll("main *")].flatMap((el) => (el.getBoundingClientRect().right > 361 ? [el.className] : [])))).toEqual([])
+  expect(await page.evaluate(() => document.querySelector("main")!.scrollWidth)).toBeLessThanOrEqual(360)
+
+  for (const control of [row.getByPlaceholder("Paste the live post URL"), row.getByRole("button", { name: "It was published" }), row.getByRole("button", { name: "Publish again" }), row.getByRole("button", { name: "Cancel" })]) {
+    const box = (await control.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(360)
+  }
+
+  await page.screenshot({ path: test.info().outputPath("agenda-phone-unconfirmed.png"), fullPage: true })
+  await row.getByPlaceholder("Paste the live post URL").fill("https://example.com/p/1")
+  await row.getByRole("button", { name: "It was published" }).tap()
+  await untilState(request, publications[0]!.id, ["published"])
+  await context.close()
+})
+
+test("the Agenda and the sidebar count the same copies as needing attention, and the list names what it leaves to History", async ({ page, request }) => {
+  const handle = unique("many-failed")
+  const channel = await connectFake(request, handle)
+  const marker = unique("allfailed")
+  await fakeFor(request, handle, { publish: "reject" })
+  const posts = await Promise.all(Array.from({ length: 12 }, (_, i) => createPost(request, `Never went ${i} ${marker}`)))
+  const copies = await Promise.all(posts.map(async (post) => (await schedule(request, post.id, [channel.id])).publications[0]!))
+
+  for (const copy of copies) await untilState(request, copy.id, ["failed"])
+  await fakeFor(request, handle, { publish: "ok" })
+  const draft = await createPost(request, `Not scheduled yet ${marker}`)
+  const countOf = async (state: string) => (await json(await request.get(`/v1/publications?state=${state}&limit=200`), Schema.Array(Publication))).length
+  const total = (await countOf("failed")) + (await countOf("unconfirmed"))
+  expect(total).toBeGreaterThan(10)
+
+  await page.goto("/agenda")
+  const card = page.getByRole("region", { name: /Needs attention/ })
+  await expect(card.getByRole("heading")).toHaveText(`Needs attention ${total}`)
+  await expect(page.getByText(`${total} need attention`).first()).toBeVisible()
+  await expect(page.getByTestId("attention-rail")).toContainText(`${total}need attention`)
+  const listed = await card.getByTestId("publication").count()
+  expect(listed).toBeLessThan(total)
+  await expect(card.getByText(`+${total - listed} more in`)).toBeVisible()
+  await expect(card.getByRole("link", { name: "History" })).toHaveAttribute("href", "/history")
+
+  // The posts that only failed are under Needs attention, not also in Drafts; a draft that was never scheduled is.
+  const drafts = page.getByRole("region", { name: "Drafts" })
+  await expect(drafts.getByText(`Not scheduled yet ${marker}`)).toBeVisible()
+  await expect(drafts.getByText(`Never went`)).toHaveCount(0)
+  expect((await request.get(`/v1/posts/${draft.id}`)).ok()).toBe(true)
+})
+
+test("a copy that a rate limit put back says when it tries again", async ({ page, request }) => {
+  const handle = unique("limited")
+  const channel = await connectFake(request, handle)
+  await fakeFor(request, handle, { publish: "rate-limit", retryInMs: 10 * 60_000 })
+  const post = await createPost(request, `Rate limited ${handle}`)
+  const { publications } = await schedule(request, post.id, [channel.id])
+  const limited = await untilState(request, publications[0]!.id, ["scheduled"])
+  expect(limited.attemptCount).toBe(1)
+
+  await page.goto("/agenda")
+  const chip = page.locator(`[data-testid=agenda-row][data-post="${post.id}"] [data-testid=publication]`)
+  await expect(chip).toContainText("retrying")
+  await fakeFor(request, handle, { publish: "ok" })
+  expect((await request.post(`/v1/posts/${post.id}/cancel`)).ok()).toBe(true)
+})
+
+test("while the data loads each page keeps its title instead of a bare Loading line", async ({ page }) => {
+  await page.route("**/v1/**", async (route) => {
+    // Latency, to hold the loading state still; the route is released by the request finishing.
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    await route.continue()
+  })
+
+  for (const [path, title] of [["/agenda", "Agenda"], ["/calendar", "Calendar"], ["/history", "History"]] as const) {
+    await page.goto(path)
+    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible()
+    await expect(page.getByText("Loading…")).toBeVisible()
+    await page.screenshot({ path: test.info().outputPath(`loading-${title.toLowerCase()}.png`) })
+    // Then the real page: the same heading is kept by the page (the Calendar's own title is its month).
+    await expect(page.getByText("Loading…")).toHaveCount(0)
+  }
 })
