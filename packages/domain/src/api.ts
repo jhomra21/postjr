@@ -25,6 +25,9 @@ export class BadRequest extends Schema.TaggedError<BadRequest>()("BadRequest", {
 
 export class TooLarge extends Schema.TaggedError<TooLarge>()("TooLarge", { message: Schema.String }, { httpApiStatus: 413 }) {}
 
+/** The public review API's request budget for one caller or link is spent; the message says when to try again. */
+export class TooManyRequests extends Schema.TaggedError<TooManyRequests>()("TooManyRequests", { message: Schema.String }, { httpApiStatus: 429 }) {}
+
 /** Networks whose accounts connect through the network's own consent page. */
 export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok", "x"])
 
@@ -36,6 +39,10 @@ export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()("ConnectF
 export const Network = Schema.Literals(Networks)
 export const PublicationState = Schema.Literals(PublicationStates)
 export const DeletionState = Schema.Literals(DeletionStates)
+
+/** none: never shared; waiting: shared, no decision for the current revision; an edit puts a decision back to waiting. */
+export const ReviewState = Schema.Literals(["none", "waiting", "approved", "changes_requested"])
+
 export const ChannelStatus = Schema.Literals(["active", "needs_reconnect", "disconnected"])
 const Nullable = Schema.NullOr
 const Millis = Schema.Finite
@@ -49,6 +56,18 @@ export const Me = Schema.Struct({
   workspaceId: Schema.String,
 })
 
+/** Per-network limits, already resolved for a channel (Mastodon reads them from its instance). */
+export const ChannelLimits = Schema.Struct({
+  maxChars: Schema.Finite,
+  maxImages: Schema.Finite,
+  urlLength: Schema.Finite,
+  imageBytes: Schema.Finite,
+  /** Width times height; null means no cap. */
+  imagePixels: Schema.NullOr(Schema.Finite),
+  videoBytes: Schema.Finite,
+  videoPixels: Schema.NullOr(Schema.Finite),
+})
+
 export const Channel = Schema.Struct({
   id: Schema.String,
   network: Network,
@@ -59,17 +78,7 @@ export const Channel = Schema.Struct({
   status: ChannelStatus,
   lastCheckedAt: Nullable(Millis),
   lastError: Nullable(Schema.String),
-  /** Per-network limits, already resolved for this channel (Mastodon reads them from its instance). */
-  limits: Schema.Struct({
-    maxChars: Schema.Finite,
-    maxImages: Schema.Finite,
-    urlLength: Schema.Finite,
-    imageBytes: Schema.Finite,
-    /** Width times height; null means no cap. */
-    imagePixels: Schema.NullOr(Schema.Finite),
-    videoBytes: Schema.Finite,
-    videoPixels: Schema.NullOr(Schema.Finite),
-  }),
+  limits: ChannelLimits,
 })
 
 export type Channel = typeof Channel.Type
@@ -178,6 +187,10 @@ export const Publication = Schema.Struct({
   externalUrl: Nullable(Schema.String),
   errorCode: Nullable(Schema.String),
   errorMessage: Nullable(Schema.String),
+  /** Scheduled but waiting for its post's approval: not published until a reviewer approves, however late its time. */
+  held: Schema.Boolean,
+  /** Its post's review state, for lists that show a copy without the post. */
+  review: ReviewState,
   updatedAt: Millis,
 })
 
@@ -212,6 +225,8 @@ export const PublicationBrief = Schema.Struct({
   state: PublicationState,
   deletion: Nullable(DeletionState),
   dueAt: Millis,
+  held: Schema.Boolean,
+  review: ReviewState,
   externalUrl: Nullable(Schema.String),
   errorCode: Nullable(Schema.String),
   errorMessage: Nullable(Schema.String),
@@ -237,6 +252,8 @@ export const toBriefPublication = (publication: Publication) => ({
   state: publication.state,
   deletion: publication.deletion,
   dueAt: publication.dueAt,
+  held: publication.held,
+  review: publication.review,
   externalUrl: publication.externalUrl,
   errorCode: publication.errorCode,
   errorMessage: publication.errorMessage,
@@ -270,6 +287,133 @@ export const isCanvasMedia = (item: CanvasItem): item is typeof CanvasMediaItem.
 /** Items one canvas holds. The server refuses more (422); the web app says so. */
 export const MAX_CANVAS_ITEMS = 24
 
+/** What client review accepts. The server refuses a request over one (422); the OpenAPI document and the MCP tools state it. */
+export const REVIEW = {
+  commentChars: 2_000,
+  nameChars: 80,
+  /** Comments, and separately decisions, per post. */
+  commentsPerPost: 200,
+  decisionsPerPost: 100,
+  /** Links per post, revoked ones included. */
+  linksPerPost: 20,
+  defaultDays: 14,
+  maxDays: 90,
+} as const
+
+/**
+ * On every post. While `needsApproval` is on and `state` is not "approved", the
+ * post's scheduled copies are held: they stay scheduled and are not published.
+ */
+export const ReviewStatus = Schema.Struct({
+  state: ReviewState,
+  needsApproval: Schema.Boolean,
+  /** Comments not yet resolved. */
+  openComments: Schema.Finite,
+})
+
+export const ReviewDecision = Schema.Literals(["approved", "changes_requested"])
+
+export const ReviewComment = Schema.Struct({
+  id: Schema.String,
+  author: Schema.String,
+  body: Schema.String,
+  /** The post revision the commenter saw. */
+  revision: Schema.Finite,
+  createdAt: Millis,
+  resolvedAt: Nullable(Millis),
+})
+
+export const ReviewDecided = Schema.Struct({
+  id: Schema.String,
+  decision: ReviewDecision,
+  author: Schema.String,
+  revision: Schema.Finite,
+  createdAt: Millis,
+})
+
+export const ReviewLink = Schema.Struct({ id: Schema.String, createdAt: Millis, expiresAt: Millis, revokedAt: Nullable(Millis) })
+
+export const Review = Schema.Struct({
+  ...ReviewStatus.fields,
+  /** The post's current revision; a decision counts only for the revision it was made on. */
+  revision: Schema.Finite,
+  links: Schema.Array(ReviewLink),
+  comments: Schema.Array(ReviewComment),
+  decisions: Schema.Array(ReviewDecided),
+})
+
+/** Compact agent view: the state, and the comments still open. */
+export const ReviewBrief = Schema.Struct({
+  ...ReviewStatus.fields,
+  revision: Schema.Finite,
+  comments: Schema.Array(Schema.Struct({ id: Schema.String, author: Schema.String, body: Schema.String })),
+})
+
+export const CreateReviewLinkInput = Schema.Struct({
+  /** Defaults to 14. */
+  expiresInDays: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(REVIEW.maxDays))),
+  /** Turns the approval gate on or off in the same call; omitted leaves it as it is. */
+  needsApproval: Schema.optional(Schema.Boolean),
+})
+
+/** The link's address holds its secret token: shown here once, and never stored in readable form. */
+export const ReviewLinkCreated = Schema.Struct({ ...ReviewLink.fields, url: Schema.String, review: ReviewStatus })
+
+const ReviewName = Schema.String.check(Schema.isMaxLength(REVIEW.nameChars))
+const ReviewText = Schema.String.check(Schema.isMaxLength(REVIEW.commentChars))
+
+/** A network's copy as the reviewer sees it: the account's public handle, never its id or credentials. */
+export const ReviewTarget = Schema.Struct({
+  network: Network,
+  handle: Schema.String,
+  displayName: Nullable(Schema.String),
+  avatarUrl: Nullable(Schema.String),
+  instanceDomain: Nullable(Schema.String),
+  limits: ChannelLimits,
+  /** The text this account posts: its own copy or the shared text, with attached notes. */
+  text: Schema.String,
+})
+
+export const ReviewMedia = Schema.Struct({
+  /** A sealed link that expires after two hours. */
+  url: Schema.String,
+  kind: Schema.Literals(["image", "video"]),
+  mime: Schema.String,
+  bytes: Schema.Finite,
+  width: Schema.Finite,
+  height: Schema.Finite,
+  durationMs: Nullable(Millis),
+  alt: Schema.String,
+})
+
+/** Everything the public review page shows, and nothing else of the workspace. */
+export const PublicReview = Schema.Struct({
+  state: ReviewState,
+  revision: Schema.Finite,
+  expiresAt: Millis,
+  /** The shared text, for a post with no account chosen yet. */
+  body: Schema.String,
+  targets: Schema.Array(ReviewTarget),
+  /** The post's media, in order. */
+  media: Schema.Array(ReviewMedia),
+  comments: Schema.Array(Schema.Struct({ id: Schema.String, author: Schema.String, body: Schema.String, createdAt: Millis, resolved: Schema.Boolean })),
+  decisions: Schema.Array(Schema.Struct({ decision: ReviewDecision, author: Schema.String, revision: Schema.Finite, createdAt: Millis })),
+})
+
+export const ReviewCommentInput = Schema.Struct({
+  /** A canonical uppercase ULID the client makes; sending the same comment again with it adds nothing. */
+  id: Schema.optional(Schema.String),
+  author: ReviewName,
+  body: ReviewText,
+})
+
+export const ReviewDecisionInput = Schema.Struct({
+  decision: ReviewDecision,
+  author: ReviewName,
+  /** The revision the reviewer is looking at; a post edited since answers 409. */
+  revision: Schema.Int,
+})
+
 export const Post = Schema.Struct({
   id: Schema.String,
   body: Schema.String,
@@ -284,6 +428,7 @@ export const Post = Schema.Struct({
   revision: Schema.Finite,
   variants: Schema.Array(Variant),
   publications: Schema.Array(Publication),
+  review: ReviewStatus,
   createdAt: Millis,
   updatedAt: Millis,
   /** Set while "delete everywhere" waits for the networks; the post is deleted when its last copy is gone. */
@@ -357,6 +502,8 @@ export const PostInput = Schema.Struct({
 export const CreatePostInput = Schema.Struct({
   ...PostInput.fields,
   id: Schema.optional(Schema.String),
+  /** Holds scheduling and publishing until a reviewer approves (see the review endpoints). Not carried by later saves, which keep the setting. */
+  needsApproval: Schema.optional(Schema.Boolean),
 }).annotate({
   description: "Save and optionally schedule in one atomic batch. Optional id must be a canonical uppercase ULID (otherwise 422). "
     + "An existing id returns the current post with 200 and no writes only in the same workspace with the same last save intent; otherwise 409. "
@@ -990,6 +1137,62 @@ export class Feeds extends HttpApiGroup.make("feeds")
   )
   .middleware(Authenticated) {}
 
+const HELD = "While `needsApproval` is on and the state is not `approved`, the post's scheduled copies are held: they stay scheduled and publish the moment it is approved."
+
+export class Reviews extends HttpApiGroup.make("reviews")
+  .add(
+    HttpApiEndpoint.post("createLink", "/posts/:id/review-links", { params: Id, payload: CreateReviewLinkInput, success: ReviewLinkCreated, error: [NotFound, Invalid] }).annotateMerge(doc(
+      "Share a post for review",
+      `Makes a link anyone can open without an account: a read-only page of the post's previews and media where they leave comments under a name and Approve or Request changes. \`url\` holds the secret token and is answered only now. It expires after \`expiresInDays\` (default ${REVIEW.defaultDays}, at most ${REVIEW.maxDays}) and can be revoked. A post has at most ${REVIEW.linksPerPost} links. The first link sets the review state to waiting. \`needsApproval\` turns the approval gate on or off in the same call. ${HELD}`,
+    )),
+  )
+  .add(
+    HttpApiEndpoint.get("get", "/posts/:id/review", { params: Id, query: { view: View }, success: Schema.Union([Review, ReviewBrief]), error: NotFound }).annotateMerge(doc(
+      "Get a post's review",
+      "The review state, the post's links without their tokens, and every comment and decision with its author and the revision it was left on. `view=brief` answers the state and the unresolved comments only. A decision counts for the revision it was made on: editing the post puts approved or changes_requested back to waiting.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.patch("settings", "/posts/:id/review", { params: Id, payload: Schema.Struct({ needsApproval: Schema.Boolean }), success: ReviewStatus, error: NotFound }).annotateMerge(doc(
+      "Require approval before publishing",
+      `Turns the approval gate on or off. ${HELD} Turning it off releases held copies. A copy already publishing is not recalled.`,
+    )),
+  )
+  .add(
+    HttpApiEndpoint.delete("revokeLink", "/review-links/:id", { params: Id, success: Schema.Void, error: NotFound }).annotateMerge(doc(
+      "Revoke a review link",
+      "The link stops working at once. Its comments and decisions stay.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("resolveComment", "/review-comments/:id/resolve", { params: Id, payload: Schema.Struct({ resolved: Schema.optional(Schema.Boolean) }), success: ReviewComment, error: NotFound }).annotateMerge(doc(
+      "Resolve a comment",
+      "Marks a reviewer's comment as dealt with; `resolved: false` reopens it. Resolving does not change the review state.",
+    )),
+  )
+  .middleware(Authenticated) {}
+
+/** The public side of review: the link's token is the only credential, and every answer is limited to that one post. */
+export class ReviewPublic extends HttpApiGroup.make("reviewPublic")
+  .add(
+    HttpApiEndpoint.get("page", "/review/:token", { params: { token: Schema.String }, success: PublicReview, error: [NotFound, TooManyRequests] }).annotateMerge(doc(
+      "Open a review link",
+      "No sign-in. The post's per-network text, media and the comments so far. An unknown, expired or revoked link answers 404. Rate limited by caller and by link.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("comment", "/review/:token/comments", { params: { token: Schema.String }, payload: ReviewCommentInput, success: Schema.Struct({ id: Schema.String }), error: [NotFound, Invalid, Conflict, TooManyRequests] }).annotateMerge(doc(
+      "Comment on a review",
+      `No sign-in. \`author\` is a display name (up to ${REVIEW.nameChars} characters) and \`body\` up to ${REVIEW.commentChars}. A post holds at most ${REVIEW.commentsPerPost} comments (422 after). Send a ULID \`id\` to retry safely.`,
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("decide", "/review/:token/decision", { params: { token: Schema.String }, payload: ReviewDecisionInput, success: PublicReview, error: [NotFound, Invalid, Conflict, TooManyRequests] }).annotateMerge(doc(
+      "Approve or request changes",
+      "No sign-in. `revision` must be the revision the page showed (409 if the post changed meanwhile). Approving releases the post's held copies; either decision can be changed by sending the other.",
+    )),
+  ) {}
+
 export class Api extends HttpApi.make("j-post")
   .add(System)
   .add(Account)
@@ -998,6 +1201,8 @@ export class Api extends HttpApi.make("j-post")
   .add(Feeds)
   .add(MediaGroup)
   .add(Posts)
+  .add(Reviews)
+  .add(ReviewPublic)
   .add(Publications)
   .prefix("/v1") {}
 

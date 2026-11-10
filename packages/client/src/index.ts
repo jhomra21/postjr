@@ -90,6 +90,8 @@ export const makeClient = (options: ClientOptions) =>
       groups: group("groups"),
       feeds: group("feeds"),
       posts: group("posts"),
+      reviews: group("reviews"),
+      reviewPublic: group("reviewPublic"),
       publications: group("publications"),
       media: {
         get fromUrl() {
