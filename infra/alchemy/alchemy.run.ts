@@ -33,6 +33,7 @@ export default Alchemy.Stack(
       FAKE_PROVIDER_URL: optional("FAKE_PROVIDER_URL"),
       FAKE_PROVIDER_TIMEOUT_MS: optional("FAKE_PROVIDER_TIMEOUT_MS"),
       FAKE_CHANNEL_LEASE_MS: optional("FAKE_CHANNEL_LEASE_MS"),
+      FAKE_METER: optional("FAKE_METER"),
     })
 
     const leaked = Object.entries(fake).filter(([, value]) => value !== "").map(([name]) => name)
@@ -50,7 +51,8 @@ export default Alchemy.Stack(
 
     const worker = yield* Cloudflare.Worker("Worker", {
       main: path.join(root, "apps/worker/src/index.ts"),
-      compatibility: { date: "2026-10-01" },
+      // The local cost meter keeps each request's number in an AsyncLocalStorage (apps/worker/src/meter.ts); no other run has the flag.
+      compatibility: { date: "2026-10-01", flags: fake.FAKE_METER === "1" ? ["nodejs_als"] : undefined },
       assets: {
         directory: path.join(root, "apps/web/dist"),
         notFoundHandling: "single-page-application",

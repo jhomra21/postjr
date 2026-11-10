@@ -4,6 +4,7 @@ import { Effect } from "effect"
 import { all } from "./db.ts"
 import { env, type Env } from "./env.ts"
 import { checkDueFeeds } from "./feed-check.ts"
+import { meterObject, meterStorage } from "./meter.ts"
 import { catchUp, type ChangedRow, deadlineOf, type DeadlineRow, HELD_SQL, MIN_GAP_MS } from "./publisher/due.ts"
 
 /** What the browser hears: one publication changed, a post was deleted, or a reviewer commented or decided. It refetches; D1 stays the source of truth. */
@@ -48,8 +49,11 @@ const toEvent = (r: ChangedRow): WorkspaceEvent => ({ type: "publication", publi
 export class WorkspaceEvents extends DurableObject<Env> {
   #waiters = new Map<string, { readonly publicationIds: ReadonlySet<string>; changed: boolean; resolve?: (event: boolean) => void }>()
 
+  readonly #storage: DurableObjectStorage
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
+    this.#storage = meterStorage(ctx.storage, ctx.id.name)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"))
   }
 
@@ -138,7 +142,7 @@ export class WorkspaceEvents extends DurableObject<Env> {
   async armBefore(at: number): Promise<void> {
     const now = Date.now()
     const intent: Intent = { wakeAt: Math.max(at, now + COMMIT_MARGIN_MS), committedBy: now + COMMIT_MARGIN_MS }
-    await this.ctx.storage.put("intents", [...(await this.#pendingIntents()), intent])
+    await this.#storage.put("intents", [...(await this.#pendingIntents()), intent])
     await this.#wakeBy(intent.wakeAt)
   }
 
@@ -146,14 +150,14 @@ export class WorkspaceEvents extends DurableObject<Env> {
   async #pendingIntents(): Promise<ReadonlyArray<Intent>> {
     const now = Date.now()
 
-    return ((await this.ctx.storage.get<ReadonlyArray<Intent>>("intents")) ?? []).filter((i) => i.committedBy > now)
+    return ((await this.#storage.get<ReadonlyArray<Intent>>("intents")) ?? []).filter((i) => i.committedBy > now)
   }
 
   /** Moves the alarm earlier, never later: a later deadline means an earlier one still waits. */
   async #wakeBy(at: number): Promise<void> {
-    const current = await this.ctx.storage.getAlarm()
+    const current = await this.#storage.getAlarm()
 
-    if (current === null || at < current) await this.ctx.storage.setAlarm(at)
+    if (current === null || at < current) await this.#storage.setAlarm(at)
   }
 
   #send(events: ReadonlyArray<WorkspaceEvent>): void {
@@ -177,6 +181,8 @@ export class WorkspaceEvents extends DurableObject<Env> {
     socket.close(code, reason)
   }
 }
+
+meterObject(WorkspaceEvents.prototype, ["fetch", "notify", "waitForEvent", "cancelWait", "armBefore", "alarm", "webSocketClose"])
 
 /**
  * Sends events to one workspace's open tabs and arms its alarm. It never

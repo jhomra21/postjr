@@ -1,5 +1,6 @@
 import { env as bindings } from "cloudflare:workers"
 import type { WorkspaceEvents } from "./events.ts"
+import { meterBindings } from "./meter.ts"
 import type { Message } from "./publisher/messages.ts"
 
 export interface Env {
@@ -48,6 +49,8 @@ export interface Env {
   readonly FAKE_PROVIDER_TIMEOUT_MS?: string
   /** Local end-to-end runs only, and only with FAKE_PROVIDER_URL: a shorter channel lease, in milliseconds. */
   readonly FAKE_CHANNEL_LEASE_MS?: string
+  /** Local cost runs only ("1"): logs a `[meter]` line for every unit Cloudflare would bill (meter.ts). */
+  readonly FAKE_METER?: string
 }
 
 type Bindings = Env
@@ -60,4 +63,4 @@ declare global {
 }
 
 /** Worker bindings, available at module scope through `cloudflare:workers`. */
-export const env: Env = bindings
+export const env: Env = meterBindings(bindings)

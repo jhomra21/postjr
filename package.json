@@ -62,6 +62,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
     "lint": "effect-tsgo oxlint --type-aware --deny-warnings",
     "e2e": "bun run --cwd e2e test",
+    "cost": "bun e2e/cost/run.ts",
     "live": "bun run --cwd e2e live",
     "cli": "bun apps/cli/src/main.ts"
   }

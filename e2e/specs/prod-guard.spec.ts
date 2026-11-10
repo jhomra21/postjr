@@ -22,7 +22,7 @@ import { join } from "node:path"
 import { instance } from "../instance.ts"
 import { expect, parallelIndex, startsLogged, test, workerTag } from "../support.ts"
 
-const NONE = { FAKE_PROVIDER_URL: "", FAKE_PROVIDER_TIMEOUT_MS: "", FAKE_CHANNEL_LEASE_MS: "" }
+const NONE = { FAKE_PROVIDER_URL: "", FAKE_PROVIDER_TIMEOUT_MS: "", FAKE_CHANNEL_LEASE_MS: "", FAKE_METER: "" }
 const SETTINGS = { FAKE_PROVIDER_URL: "http://127.0.0.1:4311", FAKE_PROVIDER_TIMEOUT_MS: "6000", FAKE_CHANNEL_LEASE_MS: "15000" }
 const REFUSED = (stage: string) => `Refusing stage ${stage} with the fake network's settings: FAKE_PROVIDER_URL, FAKE_PROVIDER_TIMEOUT_MS, FAKE_CHANNEL_LEASE_MS`
 
@@ -69,7 +69,7 @@ const planStack = async (stage: string, env: Record<string, string>) => {
 test("a dev run on prod with a fake-network setting in the shell fails and names it", async () => {
   test.setTimeout(150_000)
 
-  for (const [index, name] of ["FAKE_PROVIDER_URL", "FAKE_PROVIDER_TIMEOUT_MS", "FAKE_CHANNEL_LEASE_MS"].entries()) {
+  for (const [index, name] of ["FAKE_PROVIDER_URL", "FAKE_PROVIDER_TIMEOUT_MS", "FAKE_CHANNEL_LEASE_MS", "FAKE_METER"].entries()) {
     const inst = instance(`prod-guard-leak-${index}`, 2 + index)
     const { child, log } = inst.spawnOnly({ stage: "prod", env: { ...NONE, [name]: "1234" } })
 

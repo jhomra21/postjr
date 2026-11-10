@@ -2,6 +2,7 @@ import { Effect } from "effect"
 import { auth, resolveCaller } from "./caller.ts"
 import { env } from "./env.ts"
 import { apiHandler } from "./http.ts"
+import { meterHandlers } from "./meter.ts"
 import { handleMcp } from "./mcp.ts"
 import { agentConsentDetails } from "./mcp-consent.ts"
 import { PUBLIC_MEDIA_PATH, servePublicMedia } from "./public-media.ts"
@@ -30,7 +31,7 @@ const events = async (request: Request) => {
   return env.EVENTS.getByName(caller.workspaceId).fetch(request)
 }
 
-export default {
+const handlers = {
   /** API, auth discovery, and MCP reach the Worker; static assets serve the SPA. */
   fetch(request: Request): Promise<Response> | Response {
     const { pathname } = new URL(request.url)
@@ -61,3 +62,5 @@ export default {
     await Effect.runPromise(consumeBatch(batch.messages))
   },
 }
+
+export default meterHandlers(handlers)

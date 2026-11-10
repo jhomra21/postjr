@@ -62,6 +62,8 @@ const child = spawn("bun", [
     FAKE_PROVIDER_TIMEOUT_MS: process.env.FAKE_PROVIDER_TIMEOUT_MS ?? "6000",
     // Only the restart test sets it.
     FAKE_CHANNEL_LEASE_MS: process.env.FAKE_CHANNEL_LEASE_MS ?? "",
+    // Only the cost harness (e2e/cost) sets it.
+    FAKE_METER: process.env.FAKE_METER ?? "",
     // Networks that need the owner's developer app talk to the fake network's copy of their API.
     THREADS_APP_ID: "fake-threads-app",
     THREADS_APP_SECRET: "fake-threads-secret",

@@ -54,6 +54,20 @@
           }
         ]
       }
+    },
+    {
+      // The local cost meter wraps Cloudflare bindings it does not own (D1, R2, Queues, Images, AI, Durable Object stubs)
+      // with proxies that forward any call unchanged, so their arguments and answers are untyped by design.
+      "files": ["apps/worker/src/meter.ts"],
+      "rules": {
+        "anti-slop/no-unknown-parameters": "off",
+        "anti-slop/no-unknown-returns": "off",
+        "anti-slop/no-object-parameters": "off",
+        "anti-slop/no-unsafe-dictionary-type": "off",
+        "anti-slop/no-known-value-widening": "off",
+        "anti-slop/no-chained-type-assertions": "off",
+        "anti-slop/no-runtime-typeof": "off"
+      }
     }
   ],
   "ignorePatterns": [

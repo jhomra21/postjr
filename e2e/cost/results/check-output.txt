@@ -1,0 +1,103 @@
+                       worker.fetch GET /v1/health -> 200
+                       worker.fetch GET /v1/health -> 200
+onboarding             d1 read=0 written=0 select "primary".* from (select * from "rateLimit" where "rateLimit"."key" = ? limit ?) as
+onboarding             d1 read=1 written=3 insert into "rateLimit" ("key", "count", "lastRequest", "id") values (?, ?, ?, ?) returnin
+onboarding             d1 read=0 written=0 select "primary".* from (select * from "user" where "user"."email" = ?) as "primary"
+onboarding             d1 read=1 written=3 insert into "user" ("name", "email", "emailVerified", "createdAt", "updatedAt", "id") valu
+onboarding             d1 read=1 written=3 insert into "account" ("accountId", "providerId", "userId", "password", "createdAt", "upda
+onboarding             d1 read=1 written=4 insert into "session" ("expiresAt", "token", "createdAt", "updatedAt", "ipAddress", "userA
+onboarding             d1 read=0 written=2 INSERT INTO workspace (id, name, created_at) VALUES (?1, ?2, ?3)
+onboarding             d1 read=0 written=2 INSERT INTO workspace_member (workspace_id, user_id, role) VALUES (?1, ?2, 'owner')
+onboarding             worker.fetch POST /api/auth/sign-up/email -> 200
+step-connect-channel   d1 read=1 written=0 select "primary".* from (select * from "session" where "session"."token" = ?) as "primary"
+step-connect-channel   d1 read=1 written=0 select "primary".* from (select * from "user" where "user"."id" = ?) as "primary"
+step-connect-channel   d1 read=1 written=0 SELECT workspace_id FROM workspace_member WHERE user_id = ?1
+step-connect-channel   d1 read=0 written=0 SELECT id FROM channel WHERE workspace_id = ?1 AND network = ?2 AND external_id = ?3
+step-connect-channel   d1 read=2 written=3 INSERT INTO channel (id, workspace_id, network, external_id, handle, display_name, avatar_
+step-connect-channel   d1 read=1 written=0 SELECT c.*, m.config_json FROM channel c LEFT JOIN mastodon_instance m ON m.domain = c.ins
+step-connect-channel   worker.fetch POST /v1/channels/fake -> 200
+step-create-post       d1 read=1 written=0 select "primary".* from (select * from "session" where "session"."token" = ?) as "primary"
+step-create-post       d1 read=1 written=0 select "primary".* from (select * from "user" where "user"."id" = ?) as "primary"
+step-create-post       d1 read=1 written=0 SELECT workspace_id FROM workspace_member WHERE user_id = ?1
+step-create-post       d1 read=0 written=0 SELECT * FROM post WHERE id = ?1
+step-create-post       d1 read=0 written=0 SELECT * FROM media_asset WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?
+step-create-post       d1 read=2 written=0 SELECT id FROM channel WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))
+step-create-post       d1 read=1 written=3 INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revis
+step-create-post       d1 read=0 written=0 DELETE FROM post_variant WHERE post_id = ?1 AND EXISTS (SELECT 1 FROM post WHERE id = ?1 A
+step-create-post       d1 read=1 written=0 SELECT * FROM post WHERE id = ?1
+step-create-post       d1 read=1 written=0 SELECT * FROM post WHERE workspace_id = ?1 AND id = ?2
+step-create-post       d1 read=2 written=0 SELECT post_id, channel_id, body, settings_json FROM post_variant WHERE post_id IN (SELECT
+step-create-post       d1 read=1 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
+step-create-post       d1 read=2 written=0 SELECT post_id, COUNT(*) AS n FROM review_comment WHERE kind = 'comment' AND resolved_at I
+step-create-post       worker.fetch POST /v1/posts -> 200
+step-schedule          d1 read=1 written=0 select "primary".* from (select * from "session" where "session"."token" = ?) as "primary"
+step-schedule          d1 read=1 written=0 select "primary".* from (select * from "user" where "user"."id" = ?) as "primary"
+step-schedule          d1 read=1 written=0 SELECT workspace_id FROM workspace_member WHERE user_id = ?1
+step-schedule          d1 read=1 written=0 SELECT * FROM post WHERE workspace_id = ?1 AND id = ?2
+step-schedule          d1 read=2 written=0 SELECT post_id, channel_id, body, settings_json FROM post_variant WHERE post_id IN (SELECT
+step-schedule          d1 read=1 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
+step-schedule          d1 read=2 written=0 SELECT post_id, COUNT(*) AS n FROM review_comment WHERE kind = 'comment' AND resolved_at I
+step-schedule          d1 read=1 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
+step-schedule          d1 read=0 written=0 SELECT * FROM media_asset WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?
+step-schedule          d1 read=2 written=0 SELECT id FROM channel WHERE workspace_id = ?1 AND id IN (SELECT value FROM json_each(?2))
+step-schedule          d1 read=2 written=0 SELECT c.*, m.config_json FROM channel c LEFT JOIN mastodon_instance m ON m.domain = c.ins
+(no request)           do armBefore 
+step-schedule          do.stub armBefore 
+step-schedule          d1 read=2 written=2 UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, rev
+step-schedule          d1 read=0 written=0 DELETE FROM post_variant WHERE post_id = ?1 AND EXISTS (SELECT 1 FROM post WHERE id = ?1 A
+step-schedule          d1 read=1 written=0 UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state =
+step-schedule          d1 read=1 written=0 UPDATE publication SET state = 'cancelled', updated_at = ?3 WHERE post_id = ?1 AND channel
+step-schedule          d1 read=4 written=7 INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, d
+step-schedule          d1 read=1 written=0 SELECT * FROM post WHERE workspace_id = ?1 AND id = ?2
+step-schedule          d1 read=1 written=0 SELECT * FROM post WHERE workspace_id = ?1 AND id = ?2
+step-schedule          d1 read=2 written=0 SELECT post_id, channel_id, body, settings_json FROM post_variant WHERE post_id IN (SELECT
+step-schedule          d1 read=7 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
+step-schedule          d1 read=2 written=0 SELECT post_id, COUNT(*) AS n FROM review_comment WHERE kind = 'comment' AND resolved_at I
+step-schedule          d1 read=4 written=0 SELECT id, workspace_id, post_id, state, updated_at, due_at, lease_until, next_check_at, d
+(no request)           do notify 
+step-schedule          do.stub notify 
+step-schedule          worker.fetch PATCH /v1/posts/:id -> 200
+step-wait              d1 read=1 written=0 select "primary".* from (select * from "session" where "session"."token" = ?) as "primary"
+step-wait              d1 read=1 written=0 select "primary".* from (select * from "user" where "user"."id" = ?) as "primary"
+step-wait              d1 read=1 written=0 SELECT workspace_id FROM workspace_member WHERE user_id = ?1
+step-wait              d1 read=4 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
+(no request: durable object or queue) d1 read=3 written=0 UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, update
+(no request: durable object or queue) d1 read=3 written=0 UPDATE publication SET state = 'unconfirmed', claim_token = NULL, lease_until = NULL, upda
+(no request: durable object or queue) d1 read=3 written=0 UPDATE publication SET deletion = 'failed', error_code = 'deletion_stalled', error_message
+(no request: durable object or queue) d1 read=5 written=0 UPDATE publication SET next_check_at = ?1 WHERE id IN (SELECT id FROM publication WHERE st
+(no request: durable object or queue) d1 read=9 written=4 UPDATE publication SET state = 'claimed', claim_token = ?1, lease_until = ?2, updated_at =
+(no request: durable object or queue) d1 read=4 written=0 SELECT MIN(t) AS at FROM ( SELECT MIN(due_at) AS t FROM publication WHERE workspace_id = ?
+(no request)           queue.send  
+(no request: durable object or queue) d1 read=2 written=0 SELECT * FROM series s WHERE s.state = 'active' AND (?1 IS NULL OR s.workspace_id = ?1) AN
+(no request)           do waitForEvent 
+step-wait              do.stub waitForEvent 
+step-wait              d1 read=4 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
+(no request: durable object or queue) d1 read=4 written=0 UPDATE feed SET next_check_at = ?1 + 1800000, last_checked_at = ?1 WHERE id IN (SELECT id 
+(no request: durable object or queue) d1 read=1 written=0 SELECT MIN(next_check_at) AS at FROM feed WHERE workspace_id = ?1 AND status = 'active'
+(no request)           do alarm 
+(no request: durable object or queue) d1 read=1 written=1 UPDATE channel SET lock_token = ?2, lock_until = ?3 WHERE id = ?1 AND (lock_until IS NULL 
+(no request: durable object or queue) d1 read=3 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
+(no request: durable object or queue) d1 read=2 written=3 UPDATE publication SET state = 'publishing', attempt_count = attempt_count + 1, check_coun
+(no request: durable object or queue) d1 read=3 written=3 INSERT INTO publish_attempt (id, publication_id, idempotency_key, started_at) SELECT ?1, ?
+(no request: durable object or queue) d1 read=4 written=0 SELECT id, workspace_id, post_id, state, updated_at, due_at, lease_until, next_check_at, d
+(no request)           do waitForEvent 
+(no request)           do notify 
+step-wait              do.stub waitForEvent 
+(no request)           do.stub notify 
+step-wait              d1 read=4 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
+(no request: durable object or queue) d1 read=1 written=0 SELECT c.*, m.config_json FROM channel c LEFT JOIN mastodon_instance m ON m.domain = c.ins
+(no request: durable object or queue) d1 read=2 written=1 UPDATE publish_attempt SET finished_at = ?2, outcome = ?3, http_status = ?4, provider_code
+(no request: durable object or queue) d1 read=2 written=1 UPDATE publication SET state = 'published', claim_token = NULL, lease_until = NULL, next_c
+(no request: durable object or queue) d1 read=1 written=1 UPDATE channel SET lock_token = NULL, lock_until = NULL WHERE id = ?1 AND lock_token = ?2
+(no request: durable object or queue) d1 read=4 written=0 SELECT id, workspace_id, post_id, state, updated_at, due_at, lease_until, next_check_at, d
+(no request)           do notify 
+(no request)           do waitForEvent 
+(no request)           do.stub notify 
+(no request)           worker.queue  jpost-publishqueue-e2e-cost-ydwd3y6pdnwvfglt
+step-wait              do.stub waitForEvent 
+step-wait              d1 read=4 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
+(no request)           do cancelWait 
+(no request)           do waitForEvent 
+step-wait              do.stub cancelWait 
+step-wait              do.stub waitForEvent 
+step-wait              worker.fetch POST /v1/publications/wait -> 200

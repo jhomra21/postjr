@@ -1,0 +1,342 @@
+/**
+ * Local cost harness: `bun e2e/cost/run.ts <light|medium|heavy|all> [users=100]`, or `bun e2e/cost/run.ts report`.
+ *
+ * Starts the fake network and a local instance with FAKE_METER=1 on their own ports, signs users up through the API,
+ * plays each one's compressed day (user.ts), runs the daily maintenance cron twice, then reads the `[meter]` lines the
+ * Worker logged (apps/worker/src/meter.ts) and writes e2e/cost/results/<date>-<profile>.json and report.html.
+ * docs/research/cost-model.md explains the method.
+ */
+import { execFileSync, spawn, type ChildProcess } from "node:child_process"
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
+import { stopProcessTree } from "../process-tree.ts"
+import { Schema } from "effect"
+import { Created, PostView, postId, PublicationRows, signUp, type Harness, type Session } from "./client.ts"
+import { count, parseMeterLog, Sizes, type Counted, type Window } from "./meter-log.ts"
+import { perUserDay, project, TIERS, type Measured } from "./model.ts"
+import { PROFILES, type Profile } from "./profiles.ts"
+import { writeReport } from "./report.ts"
+import { onboard, playDay } from "./user.ts"
+
+const e2eDir = join(import.meta.dirname, "..")
+const resultsDir = join(import.meta.dirname, "results")
+const DAY_MS = 24 * 3_600_000
+
+/** Users that sign up at once; the sign-up derives a 600,000-round password key in this process. */
+const SIGN_UP_CONCURRENCY = 8
+
+const ports = (shift: number) => ({ worker: 7400 + shift, fake: 7401 + shift })
+
+/** Timer justified: the only signal that the stack is ready or has drained its queue is a file the child writes, so it is read on an interval until a deadline. */
+const until = async (what: string, ready: () => boolean | Promise<boolean>, timeoutMs: number, every = 500) => {
+  const deadline = Date.now() + timeoutMs
+
+  while (!(await ready())) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
+    await new Promise((resolve) => setTimeout(resolve, every))
+  }
+}
+
+const mapLimit = async <A, B>(items: ReadonlyArray<A>, limit: number, fn: (item: A, index: number) => Promise<B>): Promise<Array<B>> => {
+  const out: Array<B> = Array.from({ length: items.length })
+  let next = 0
+
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++
+      out[index] = await fn(items[index]!, index)
+    }
+  }))
+
+  return out
+}
+
+const commit = () => {
+  const run = (...args: Array<string>) => execFileSync("git", args, { cwd: e2eDir, encoding: "utf8" }).trim()
+
+  return `${run("rev-parse", "--short", "HEAD")}${run("status", "--porcelain", "--", "../apps", "../packages", "../infra", ".").length > 0 ? "+dirty" : ""}`
+}
+
+interface Stack {
+  readonly base: string
+  readonly log: string
+  readonly receipts: string
+  readonly stop: () => Promise<void>
+}
+
+const startStack = async (name: string, shift: number, meter = true): Promise<Stack> => {
+  const { worker, fake } = ports(shift)
+  const state = `.state-cost-${name}`
+  const fakeDir = join(e2eDir, `.state-cost-${name}-fake`)
+  const receipts = join(fakeDir, "receipts.jsonl")
+  mkdirSync(fakeDir, { recursive: true })
+  writeFileSync(receipts, "")
+
+  const children: Array<ChildProcess> = [
+    spawn("bun", ["fake-provider.ts"], { cwd: e2eDir, env: { ...process.env, FAKE_PROVIDER_PORT: String(fake), RECEIPTS_FILE: receipts }, windowsHide: true, stdio: "ignore" }),
+    spawn("bun", ["start-worker.ts", state, String(worker)], {
+      cwd: e2eDir,
+      env: { ...process.env, STAGE: "e2e-cost", FAKE_PROVIDER_URL: `http://127.0.0.1:${fake}`, FAKE_METER: meter ? "1" : "" },
+      windowsHide: true,
+      stdio: "ignore",
+    }),
+  ]
+
+  const base = `http://localhost:${worker}`
+  const log = join(e2eDir, state, "dev.log")
+
+  const stop = async () => {
+    for (const child of children) if (child.pid) await stopProcessTree(child.pid)
+  }
+
+  try {
+    await until("the Worker", async () => {
+      try {
+        return (await fetch(`${base}/v1/health`)).ok && existsSync(log) && (readFileSync(log, "utf8").match(/Done:/g) ?? []).length >= 1
+      } catch {
+        return false
+      }
+    }, 180_000)
+  } catch (error) {
+    await stop()
+    throw error
+  }
+
+  return { base, log, receipts, stop }
+}
+
+/** Runs the maintenance cron as if `time` were now, and waits until every queue message it sent has been consumed. */
+const cron = async (stack: Stack, time: number): Promise<Window> => {
+  const from = Date.now()
+  const response = await fetch(`${stack.base}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(MAINTENANCE_CRON)}&time=${time}`)
+
+  if (!response.ok) throw new Error(`cron failed: ${response.status}`)
+
+  await until("the queue to drain", () => {
+    const records = parseMeterLog(stack.log)
+    const sent = records.filter((r) => r.u === "queue.send").reduce((sum, r) => sum + Schema.decodeUnknownSync(Sizes)(r.sizes).length, 0)
+    const consumed = records.filter((r) => r.u === "worker.queue").reduce((sum, r) => sum + Number(r.n), 0)
+    const last = Math.max(...records.map((r) => r.t))
+
+    return consumed >= sent && Date.now() - last > 2_000
+  }, 120_000, 1_000)
+
+  return { from, to: Date.now() }
+}
+
+const runProfile = async (profile: Profile, users: number, shift: number) => {
+  const started = Date.now()
+  const runId = `${started.toString(36)}`
+  const harness: Harness = { failures: [], calls: new Map() }
+  const stack = await startStack(profile.name, shift)
+  console.log(`[${profile.name}] stack up at ${stack.base}; ${users} users, day compressed to ${profile.windowMs / 1000}s`)
+
+  try {
+    const onboardWindow = { from: Date.now(), to: 0 }
+
+    const people = await mapLimit(Array.from({ length: users }, (_, index) => index), SIGN_UP_CONCURRENCY, async (index) => {
+      const session = await signUp(stack.base, index, runId, harness)
+
+      return session ? { session, channels: await onboard(session, profile, index) } : undefined
+    })
+
+    onboardWindow.to = Date.now()
+    const live = people.flatMap((person) => (person ? [person] : []))
+    console.log(`[${profile.name}] onboarded ${live.length}/${users} in ${((onboardWindow.to - onboardWindow.from) / 1000).toFixed(1)}s`)
+
+    // Let work started by the sign-ups finish, so it is not counted in the day.
+    await new Promise((resolve) => setTimeout(resolve, 2_000))
+    const dayStart = Date.now()
+    const results = await Promise.all(live.map(({ session, channels }, index) => playDay(stack.base, session, profile, index, channels, dayStart)))
+    const dayEnd = Date.now()
+    console.log(`[${profile.name}] day done in ${((dayEnd - dayStart) / 1000).toFixed(1)}s`)
+
+    const cronFirst = await cron(stack, Date.now() + DAY_MS)
+    const cronSecond = await cron(stack, Date.now() + 2 * DAY_MS)
+
+    const published = await verify(live.map((person) => person.session), results.map((r) => r.expected), harness)
+    const fakePublishCalls = readFileSync(stack.receipts, "utf8").split("\n").filter((line) => line.includes('"path":"/posts"') && line.includes('"status":200')).length
+    const records = parseMeterLog(stack.log)
+    const window = (w: Window): Counted => count(records, w)
+    const d1 = records.filter((r) => r.u === "d1")
+    const sizeAt = (t: number) => Number(d1.filter((r) => r.t <= t).at(-1)?.size ?? 0)
+
+    const measured: Measured = {
+      profile,
+      users: live.length,
+      onboarding: window(onboardWindow),
+      day: window({ from: dayStart, to: dayEnd }),
+      cronFirst: window(cronFirst),
+      cronSecond: window(cronSecond),
+      d1Sizes: { start: Number(d1[0]?.size ?? 0), afterOnboarding: sizeAt(onboardWindow.to), afterDay: sizeAt(dayEnd) },
+    }
+
+    const expected = results.reduce((sum, r) => sum + r.expected, 0)
+    const day = perUserDay(measured)
+    const onboarding = Object.fromEntries(Object.entries(measured.onboarding.byClass).map(([cls, units]) => [cls, Object.fromEntries(Object.entries(units).map(([key, value]) => [key, value / live.length]))]))
+
+    const receipt = {
+      profile: profile.name,
+      users: live.length,
+      date: new Date().toISOString().slice(0, 10),
+      commit: commit(),
+      run: {
+        startedAt: new Date(started).toISOString(),
+        durationMs: Date.now() - started,
+        windowMs: profile.windowMs,
+        phases: { onboarding: onboardWindow, day: { from: dayStart, to: dayEnd }, cronFirst, cronSecond },
+        expectedPublications: expected,
+        publishedPublications: published,
+        fakePublishCalls,
+        websocketMessagesReceived: results.reduce((sum, r) => sum + r.wsMessages, 0),
+        harnessRequests: Object.fromEntries(harness.calls),
+        meterLines: records.length,
+        failures: harness.failures.slice(0, 50),
+        failureCount: harness.failures.length,
+        valid: harness.failures.length === 0 && published === expected && live.length === users,
+      },
+      profileDefinition: profile,
+      perUserDay: day.units,
+      storagePerUser: day.storage,
+      modelled: day.modelled,
+      onboardingPerUserByClass: onboarding,
+      dayByClassTotals: measured.day.byClass,
+      cronFirstByClassTotals: measured.cronFirst.byClass,
+      cronSecondByClassTotals: measured.cronSecond.byClass,
+      projections: TIERS.map((tier) => project(day, tier)),
+    }
+
+    mkdirSync(resultsDir, { recursive: true })
+    const file = join(resultsDir, `${receipt.date}-${profile.name}.json`)
+    writeFileSync(file, `${JSON.stringify(receipt, null, 2)}\n`)
+    console.log(`[${profile.name}] ${receipt.run.valid ? "valid" : "INVALID"}: ${published}/${expected} published, ${harness.failures.length} failures -> ${file}`)
+
+    return receipt
+  } finally {
+    await stack.stop()
+  }
+}
+
+/** Counts each user's published copies by reading their list, and records any user short of what was scheduled. */
+const verify = async (sessions: ReadonlyArray<Session>, expected: ReadonlyArray<number>, harness: Harness) => {
+  const counts = await mapLimit(sessions, 8, async (session, index) => {
+    const rows = await session.json(PublicationRows, "GET", "/v1/publications?state=published&limit=500", "verify")
+    const got = rows?.length ?? 0
+
+    if (got !== expected[index]) harness.failures.push({ user: session.email, what: `published ${got} of ${expected[index]}` })
+
+    return got
+  })
+
+  return counts.reduce((sum, n) => sum + n, 0)
+}
+
+const maybeText = Schema.decodeUnknownSync(Schema.UndefinedOr(Schema.String))
+
+/**
+ * The meter's honesty check: one user, one post, one channel. Every step is its own tag, and the units the meter saw for
+ * each are printed with the SQL, so they can be compared line by line with what the code path should do.
+ */
+const check = async (shift: number) => {
+  const harness: Harness = { failures: [], calls: new Map() }
+  const stack = await startStack("check", shift)
+
+  try {
+    const session = await signUp(stack.base, 0, Date.now().toString(36), harness)
+
+    if (!session) throw new Error("sign-up failed")
+    const channel = await session.json(Created, "POST", "/v1/channels/fake", "step-connect-channel", { handle: "check" })
+    const id = postId()
+    const channelIds = channel ? [channel.id] : []
+    const draft = await session.json(PostView, "POST", "/v1/posts", "step-create-post", { id, body: "check", channelIds })
+
+    const scheduled = await session.json(PostView, "PATCH", `/v1/posts/${id}`, "step-schedule", {
+      body: "check",
+      channelIds,
+      expectedRevision: draft?.revision,
+      schedule: { channelIds, dueAt: Date.now() + 3_000 },
+    })
+
+    await session.json(Schema.Unknown, "POST", "/v1/publications/wait", "step-wait", { ids: scheduled?.publications.map((p) => p.id) ?? [], timeoutMs: 20_000, view: "brief" })
+    await new Promise((resolve) => setTimeout(resolve, 3_000))
+    const records = parseMeterLog(stack.log)
+    const tags = new Map<string, string>()
+
+    for (const record of records) if (record.u === "worker.fetch" && record.r !== undefined) tags.set(record.r, String(record.tag) || "(none)")
+
+    for (const record of records) {
+      const tag = (tags.get(record.r ?? "") ?? "(no request)").padEnd(22)
+
+      if (record.u === "worker.fetch") console.log(`${tag} worker.fetch ${String(record.method)} ${String(record.route)} -> ${String(record.status)}`)
+      else if (record.u === "d1") console.log(`${tag} d1 read=${String(record.rr)} written=${String(record.rw)} ${String(record.sql).slice(0, 90)}`)
+      else if (record.u !== "do.storage") console.log(`${tag} ${record.u} ${maybeText(record.op) ?? ""} ${maybeText(record.queue) ?? ""}`)
+    }
+  } finally {
+    await stack.stop()
+  }
+}
+
+/** With FAKE_METER unset the same traffic must leave no `[meter]` line. */
+const off = async (shift: number) => {
+  const harness: Harness = { failures: [], calls: new Map() }
+  const stack = await startStack("off", shift, false)
+
+  try {
+    const session = await signUp(stack.base, 0, Date.now().toString(36), harness)
+    const channel = await session?.json(Created, "POST", "/v1/channels/fake", "onboarding", { handle: "off" })
+    await session?.json(Schema.Unknown, "GET", "/v1/publications?state=scheduled&limit=5", "tab-load")
+    const text = readFileSync(stack.log, "utf8")
+    console.log(`requests made: sign-up ${session ? "ok" : "FAILED"}, channel ${channel ? "ok" : "FAILED"}, failures ${harness.failures.length}`)
+    console.log(`[meter] lines in dev.log: ${(text.match(/\[meter\]/g) ?? []).length} (log is ${text.split("\n").length} lines)`)
+  } finally {
+    await stack.stop()
+  }
+}
+
+const Stored = Schema.fromJsonString(
+  Schema.StructWithRest(
+    Schema.Struct({
+      perUserDay: Schema.Record(Schema.String, Schema.Finite),
+      storagePerUser: Schema.Struct({ d1BytesOnboarding: Schema.Finite, d1BytesPerDay: Schema.Finite, r2BytesPerDay: Schema.Finite, doBytes: Schema.Finite }),
+      modelled: Schema.Struct({ websocketConnects: Schema.Finite, websocketPingsIncoming: Schema.Finite, tabShareOfDay: Schema.Finite }),
+    }),
+    [Schema.Record(Schema.String, Schema.Unknown)],
+  ),
+)
+
+/** Prices the stored per-user-day units again, so a price or model change needs no new run. The measurements in a receipt are untouched. */
+const reproject = () => {
+  for (const name of readdirSync(resultsDir).filter((file) => /^\d{4}-\d{2}-\d{2}-(light|medium|heavy)\.json$/.test(file))) {
+    const stored = Schema.decodeSync(Stored)(readFileSync(join(resultsDir, name), "utf8"))
+    const day = { units: stored.perUserDay, storage: stored.storagePerUser, modelled: stored.modelled }
+    writeFileSync(join(resultsDir, name), `${JSON.stringify({ ...stored, projections: TIERS.map((tier) => project(day, tier)) }, null, 2)}\n`)
+    console.log(`re-priced ${name}`)
+  }
+
+  writeReport(resultsDir, join(import.meta.dirname, "report.html"))
+}
+
+const main = async () => {
+  const [which = "all", usersArg = "100"] = Bun.argv.slice(2)
+
+  if (which === "reproject") return reproject()
+
+  if (which === "off") return off(Number(process.env.COST_PORT_SHIFT ?? 0))
+
+  if (which === "report") return writeReport(resultsDir, join(import.meta.dirname, "report.html"))
+
+  if (which === "check") return check(Number(process.env.COST_PORT_SHIFT ?? 0))
+
+  const names = which === "all" ? ["light", "medium", "heavy"] : [which]
+  const shift = Number(process.env.COST_PORT_SHIFT ?? 0)
+
+  for (const name of names) {
+    if (!Schema.is(Schema.Literals(["light", "medium", "heavy"]))(name)) throw new Error("Usage: bun e2e/cost/run.ts <light|medium|heavy|all|check|off|report> [users=100]")
+    await runProfile(PROFILES[name], Number(usersArg), shift)
+  }
+
+  writeReport(resultsDir, join(import.meta.dirname, "report.html"))
+}
+
+await main()
