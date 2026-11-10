@@ -32,6 +32,8 @@ test("a failed load says so with a Retry, stops the skeletons, and clears when t
   await page.unroute("**/v1/**")
   await main.getByRole("button", { name: "Retry" }).click()
   await expect(main.getByRole("heading", { name: "Accounts" })).toBeVisible()
+  // Every failed area recovers together, not just the one that was pressed.
+  await expect(page.getByRole("alert")).toHaveCount(0)
 
   // The error belongs to the page that failed: another page loads without a Retry.
   await page.route("**/v1/**", (route) => route.abort())

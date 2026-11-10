@@ -4,7 +4,11 @@ import { onCleanup } from "solid-js"
 import { api } from "./api.ts"
 import { departed } from "./ui/toast.tsx"
 
+/** What a publication event can change. */
 const KEYS = ["publications", "post", "posts", "channels", "groups"]
+
+/** After a reconnect or a return to the tab anything may have failed meanwhile, including the sidebar's "me" and "health": all of it refetches, so failed areas recover together. */
+const RECOVER = [...KEYS, "me", "health"]
 
 /** Events that arrive together (one batch finishing) cause one refetch. */
 const COALESCE_MS = 100
@@ -41,9 +45,13 @@ export const useLiveEvents = () => {
   let failures = 0
   let closed = false
 
-  const refetch = () => {
+  let keys = KEYS
+
+  const refetch = (wanted = KEYS) => {
+    if (wanted === RECOVER) keys = RECOVER
+
     // Timer justified: coalesces a burst of events into one refetch; cleared on cleanup.
-    if (pending === undefined) pending = setTimeout(() => ((pending = undefined), revalidate(KEYS)), COALESCE_MS)
+    if (pending === undefined) pending = setTimeout(() => ((pending = undefined), revalidate(keys), (keys = KEYS)), COALESCE_MS)
   }
 
   const connect = () => {
@@ -52,7 +60,7 @@ export const useLiveEvents = () => {
     socket = new WebSocket(url)
     socket.onopen = () => {
       failures = 0
-      refetch()
+      refetch(RECOVER)
       // Timer justified: keep-alive for proxies; cleared on close and cleanup.
       ping = setInterval(() => socket?.send("ping"), PING_MS)
     }
@@ -73,7 +81,7 @@ export const useLiveEvents = () => {
     }
   }
 
-  const onVisible = () => document.visibilityState === "visible" && refetch()
+  const onVisible = () => document.visibilityState === "visible" && refetch(RECOVER)
   document.addEventListener("visibilitychange", onVisible)
   connect()
 
