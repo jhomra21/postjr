@@ -244,6 +244,8 @@ export const api = {
       : Promise.reject(new ApiError(422, "Choose an account to publish to.", {})),
   /** With `dueAt`, only the copies due then: the post's other departures stay scheduled. */
   cancel: (id: string, dueAt?: number) => mutate(CONTENT, () => run((c) => c.posts.cancel({ params: { id }, query: { dueAt } }))),
+  /** Ends a repeating post and its next departure; published occurrences stay. */
+  cancelSeries: (id: string) => mutate(CONTENT, () => run((c) => c.series.cancel({ params: { id } }))),
   /**
    * Returns once the server has deleted the post, without waiting for lists to
    * refresh: the editor that deleted it navigates away first, and refetching

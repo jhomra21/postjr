@@ -1,4 +1,5 @@
 import type { Post } from "@j-post/domain/api"
+import type { RepeatRule } from "@j-post/domain/recurrence"
 import type { NonEmptyReadonlyArray } from "effect/Array"
 import { api, NetworkError } from "../api.ts"
 import type { Content, Session } from "./autosave.ts"
@@ -43,7 +44,7 @@ export const whenVisible = (signal: AbortSignal): Promise<void> =>
  */
 export const sendPost = async (o: {
   readonly id: string
-  readonly payload: Content & { readonly schedule?: { readonly channelIds: NonEmptyReadonlyArray<string>; readonly dueAt?: number } }
+  readonly payload: Content & { readonly schedule?: { readonly channelIds: NonEmptyReadonlyArray<string>; readonly dueAt?: number; readonly repeat?: RepeatRule } }
   readonly session: Pick<Session, "revision" | "adopt">
   readonly signal: AbortSignal
 }): Promise<{ readonly post: Post; readonly created: boolean } | undefined> => {

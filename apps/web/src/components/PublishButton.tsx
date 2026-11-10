@@ -1,9 +1,12 @@
+import { describeRule } from "@j-post/domain/recurrence"
 import { For, Show } from "solid-js"
+import { type RepeatDraft, ruleOf } from "../compose/repeat.ts"
 import { dayLabel, formatTime, QUICK_TIMES, quickTime, startOfDay, toLocalInput } from "../format.ts"
 import { buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Icon } from "./Icons.tsx"
+import { RepeatControl } from "./RepeatControl.tsx"
 
 const option = "flex cursor-pointer items-center gap-2 rounded-field px-2.5 py-1.5 text-sm hover:bg-accent/60"
 const chip = "inline-flex h-7 items-center rounded-full border border-control bg-card px-2.5 text-xs font-medium hover:bg-accent"
@@ -35,21 +38,27 @@ export const PublishButton = (props: {
   disabled: boolean
   /** Why the button is off, shown on hover while it is. */
   reason?: string
+  repeat: RepeatDraft
+  onRepeat: (next: RepeatDraft) => void
   onWhen: (when: "now" | "later") => void
   onAt: (at: string) => void
   onPublish: () => void
-}) => (
+}) => {
+  const repeating = () => props.when === "later" && props.repeat.frequency !== "none"
+  const rule = () => ruleOf(props.repeat, props.at)
+
+  return (
   <div class="inline-flex">
     <button
       class={buttonVariants({ class: "rounded-r-none pr-3 [@media(hover:none)]:h-11" })}
       type="button"
-      disabled={props.disabled || (props.when === "later" && passed(props.at))}
+      disabled={props.disabled || (props.when === "later" && passed(props.at)) || (repeating() && rule().problem !== undefined)}
       aria-label={props.when === "now" ? "Publish" : "Schedule"}
-      title={props.disabled ? props.reason : props.when === "now" ? undefined : `Schedule for ${slot(props.at)}`}
+      title={props.disabled ? props.reason : props.when === "now" ? undefined : `Schedule for ${slot(props.at)}${repeating() && rule().rule ? `, ${describeRule(rule().rule!)}` : ""}`}
       onClick={props.onPublish}
     >
       <Show when={props.when === "later"} fallback="Publish">
-        <Icon name="clock" />
+        <Icon name={repeating() ? "repeat" : "clock"} />
         {slot(props.at)}
       </Show>
     </button>
@@ -57,7 +66,7 @@ export const PublishButton = (props: {
       <PopoverTrigger class={buttonVariants({ class: "rounded-l-none border-l-primary-foreground/30 px-2 [@media(hover:none)]:h-11" })} aria-label="Choose when to post">
         <Icon name="chevron" />
       </PopoverTrigger>
-      <PopoverContent align="end" class="w-64" aria-label="When to post">
+      <PopoverContent align="end" class="w-72" aria-label="When to post">
         <label class={option}>
           <input class="accent-primary" type="radio" name="when" checked={props.when === "now"} onChange={() => props.onWhen("now")} />
           Post now
@@ -96,8 +105,16 @@ export const PublishButton = (props: {
           <p id="publish-at-note" class={`px-2.5 pt-1 text-xs empty:hidden ${passed(props.at) ? "text-destructive" : "text-muted-foreground"}`}>
             {passed(props.at) ? "That time has already passed." : shifted(props.at)}
           </p>
+          <RepeatControl
+            draft={props.repeat}
+            at={props.at}
+            summary={rule().rule ? describeRule(rule().rule!) : null}
+            problem={rule().problem}
+            onChange={props.onRepeat}
+          />
         </Show>
       </PopoverContent>
     </Popover>
   </div>
-)
+  )
+}

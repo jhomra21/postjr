@@ -92,6 +92,25 @@ export const PostActions = (props: {
     }
   }
 
+  /** The series these copies repeat in, while it goes on: cancelling one then asks whether to end the series too. */
+  const series = () => {
+    const s = first().series
+
+    return s?.state === "active" ? s : null
+  }
+
+  const cancelSeries = async () => {
+    setCancelling(true)
+
+    try {
+      await api.cancelSeries(series()!.id)
+    } catch (e) {
+      failedToast("Could not cancel")(e)
+    } finally {
+      setCancelling(false)
+    }
+  }
+
   const duplicate = async () => {
     try {
       const { body, media, canvas, notes, attachedNotes, variants, channelIds } = await api.post(first().postId)
@@ -120,7 +139,7 @@ export const PostActions = (props: {
             quick: true,
             destructive: true,
             disabled: cancelling(),
-            onSelect: () => (scheduled().length > 1 ? setConfirming(true) : void cancel()),
+            onSelect: () => (series() || scheduled().length > 1 ? setConfirming(true) : void cancel()),
           }]
         : []),
       ...(props.extra ?? []),
@@ -157,12 +176,18 @@ export const PostActions = (props: {
         <Dialog open={confirming()} onOpenChange={setConfirming}>
           <DialogContent role="alertdialog" class="w-[min(380px,calc(100vw-2rem))]">
             <DialogHeader>
-              <DialogTitle>Cancel {scheduled().length} copies?</DialogTitle>
-              <DialogDescription>{excerpt(first().text, 80)} will not go out to {scheduled().length} accounts at {formatDateTime(scheduled()[0]!.dueAt)}. The post's other times stay scheduled.</DialogDescription>
+              <DialogTitle>{series() ? "Cancel this repeating post?" : `Cancel ${scheduled().length} copies?`}</DialogTitle>
+              <DialogDescription>
+                {excerpt(first().text, 80)} will not go out to {scheduled().length === 1 ? "this account" : `${scheduled().length} accounts`} at {formatDateTime(scheduled()[0]!.dueAt)}.
+                {series() ? " Skip this time and it carries on with the next one, or end the whole series." : " The post's other times stay scheduled."}
+              </DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <DialogClose variant="secondary">Keep</DialogClose>
-              <Button variant="destructive" type="button" onClick={() => (setConfirming(false), void cancel())}>Cancel copies</Button>
+              <Button variant={series() ? "secondary" : "destructive"} type="button" onClick={() => (setConfirming(false), void cancel())}>{series() ? "This occurrence" : "Cancel copies"}</Button>
+              <Show when={series()}>
+                <Button variant="destructive" type="button" onClick={() => (setConfirming(false), void cancelSeries())}>The whole series</Button>
+              </Show>
             </DialogFooter>
           </DialogContent>
         </Dialog>

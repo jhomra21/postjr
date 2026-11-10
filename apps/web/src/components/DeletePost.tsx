@@ -4,9 +4,12 @@ import { api, messageOf } from "../api.ts"
 import { Button } from "../ui/button.tsx"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
 
-/** Nothing of the post is on a network or headed there: what DELETE /v1/posts/:id accepts. */
+/**
+ * Nothing of the post is on a network or headed there: what DELETE /v1/posts/:id accepts.
+ * An occurrence of a series is never a draft: skipping or ending it leaves a post the series owns, not one the user left unfinished.
+ */
 export const isDraft = (post: Post) =>
-  post.publications.every((p) => p.state === "failed" || p.state === "cancelled" || (p.state === "published" && p.deletion === "deleted"))
+  post.seriesId === null && post.publications.every((p) => p.state === "failed" || p.state === "cancelled" || (p.state === "published" && p.deletion === "deleted"))
 
 /**
  * Ids toggled by checkboxes, read against the list on screen: an item that

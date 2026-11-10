@@ -14,6 +14,7 @@ const PATHS = {
   check: () => <path d="M3 8.5l3 3 7-7" />,
   clock: () => <><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3.2l2.2 1.3" /></>,
   paperclip: () => <path d="M13 7.5 8 12.5a3 3 0 0 1-4.2-4.2l5.2-5.2a2 2 0 0 1 2.8 2.8L6.7 11a1 1 0 0 1-1.4-1.4L10 5" />,
+  repeat: () => <><path d="M3 7V6a2 2 0 0 1 2-2h7M10 2l2 2-2 2" /><path d="M13 9v1a2 2 0 0 1-2 2H4M6 14l-2-2 2-2" /></>,
   chevron: () => <path d="M4 6.5l4 4 4-4" />,
   accounts: () => <><circle cx="8" cy="5.5" r="2.5" /><path d="M3 13.5c0-2.5 2.2-4 5-4s5 1.5 5 4" /></>,
   signOut: () => <><path d="M6 3H3.5v10H6" /><path d="M6.5 8h7M11 5.5 13.5 8 11 10.5" /></>,

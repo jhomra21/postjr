@@ -5,7 +5,7 @@ import { Array as Arr } from "effect"
 import { createEffect, createMemo, createSignal, flush, onCleanup, untrack } from "solid-js"
 import { createStore } from "solid-js"
 import { ulid } from "ulid"
-import { ApiError, getChannels, getGroups } from "../api.ts"
+import { api, ApiError, getChannels, getGroups } from "../api.ts"
 import { dropTargetAt } from "../canvas/gestures.ts"
 import { type StageHandle } from "../components/canvas/Stage.tsx"
 import { isDraft } from "../components/DeletePost.tsx"
@@ -17,6 +17,7 @@ import { createComposerMedia } from "./composer-media.ts"
 import { openSession } from "./autosave.ts"
 import { copyOf, reorderIndex, type Draft, type DraftMedia, issuesOf, rulesOf, toContent, toMedia } from "./draft.ts"
 import { sendPost } from "./publish.ts"
+import { fromRule, noRepeat, ruleOf } from "./repeat.ts"
 import { createSlashMenu } from "./slash-menu.ts"
 import { excerpt, formatDeparture, toLocalInput } from "../format.ts"
 import { toast } from "../ui/toast.tsx"
@@ -55,6 +56,8 @@ export const createComposer = (props: ComposerProps) => {
   })
 
   const scheduled = props.post?.publications.filter((p) => p.state === "scheduled") ?? []
+  /** The repeating series this post is the next occurrence of; the Repeat control opens with its rule. */
+  const activeSeries = scheduled.find((p) => p.series?.state === "active")?.series
   // A "+" on a calendar day opens /compose?at=<ISO time>, and a saved draft carries the time chosen for it; a time that has passed would publish at once, so it is ignored.
   const [search] = useSearchParams<{ at?: string }>()
   const requested = props.post ? (props.post.plannedAt ?? NaN) : Date.parse(untrack(() => search.at) ?? "")
@@ -72,7 +75,11 @@ export const createComposer = (props: ComposerProps) => {
     selected: [...new Set([...scheduled.map((p) => p.channelId), ...(props.post?.channelIds ?? [])])],
     when: scheduled[0] || planned ? "later" : "now",
     at: toLocalInput(scheduled[0]?.dueAt ?? (planned ? requested : Date.now() + 60 * 60_000)),
+    repeat: activeSeries ? fromRule(activeSeries.rule) : noRepeat(),
   })
+
+  /** What the Repeat control sends with Schedule, or why it cannot. */
+  const repeat = () => ruleOf(draft.repeat, draft.at)
 
   /** Every asset the draft can draw or attach, by id: the post's media, the canvas assets, and whatever is attached or dropped later. */
   const [files, setFiles] = createStore<Record<string, Media>>(Object.fromEntries([...(props.media ?? []).map(toMedia), ...(props.assets ?? [])].map((m) => [m.id, m])))
@@ -194,12 +201,25 @@ export const createComposer = (props: ComposerProps) => {
       return
     }
 
-    const payload = { ...input(), ...(schedule && Arr.isReadonlyArrayNonEmpty(channelIds) && { schedule: { channelIds, dueAt } }) }
+    const { rule, problem } = repeat()
+
+    if (schedule && draft.when === "later" && problem) {
+      setError(problem)
+      setBusy(false)
+      setPublishing(false)
+
+      return
+    }
+
+    const repeats = draft.when === "later" ? rule : null
+    const payload = { ...input(), ...(schedule && Arr.isReadonlyArrayNonEmpty(channelIds) && { schedule: { channelIds, dueAt, ...(repeats && { repeat: repeats }) } }) }
 
     // An autosave in flight carries the revision this save edits; none starts until this save is done.
     const unlock = await session.lock()
 
     try {
+      // Choosing "Does not repeat" on a repeating post ends its series first; a plain schedule would only move this departure.
+      if (schedule && !repeats && activeSeries) await api.cancelSeries(activeSeries.id)
       const sent = await sendPost({ id, payload, session, signal: controller.signal })
 
       if (!sent) return
@@ -378,7 +398,7 @@ export const createComposer = (props: ComposerProps) => {
 
   return {
     editNote, attachNote, toggleNote, removeNote, moveNote,
-    id, navigate, draft, setDraft, files, error, busy, publishing, picked, setPicked, tab, setTab, altOpen, setAltOpen, noteOpen,
+    id, navigate, draft, setDraft, repeat, files, error, busy, publishing, picked, setPicked, tab, setTab, altOpen, setAltOpen, noteOpen,
     setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, dockHeight, narrow, keyboard, selectedChannels, byChannel, copyId,
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting,

@@ -3,6 +3,7 @@ import { type MediaFacts, rulesFor, validateVariant } from "@j-post/domain/netwo
 import { withNotes } from "@j-post/domain/text"
 import { type TikTokDraft, tiktokIssues, tiktokSettings } from "../components/TikTokSettings.tsx"
 import type { Content } from "./autosave.ts"
+import type { RepeatDraft } from "./repeat.ts"
 
 export type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean; describeFailed?: boolean }
 
@@ -32,6 +33,7 @@ export interface Draft {
   selected: Array<string>
   when: "now" | "later"
   at: string
+  repeat: RepeatDraft
 }
 
 export const toDraft = (media: Media, alt: string): DraftMedia => ({

@@ -9,6 +9,7 @@ import { Button } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import type { MenuAction } from "./ActionMenu.tsx"
 import { PostActions } from "./PostActions.tsx"
+import { RepeatMark } from "./RepeatMark.tsx"
 
 /**
  * List key for publications. Refetches return new objects, and keying on them
@@ -120,6 +121,7 @@ export const PublicationItem = (props: { publication: Publication; superseded: (
         <PostActions copies={[p()]} dueAt={p().dueAt} inline extra={deleteAction()} superseded={props.superseded} class="justify-end" />
       </div>
       <p class="mt-2 line-clamp-3 whitespace-pre-wrap text-sm">{p().text}</p>
+      <RepeatMark series={p().series} words class="mt-1 flex" />
       <Show when={p().deletion === "pending"}><p class="mt-2 text-sm text-muted-foreground">Deleting from {network()}…</p></Show>
       <Show when={p().deletion === "deleted"}>
         <p class="mt-2 text-sm text-muted-foreground">{CANNOT_DELETE.has(p().network) ? "Marked deleted" : `Deleted from ${network()}`}</p>

@@ -9,6 +9,7 @@ import { LoadMore } from "../components/LoadMore.tsx"
 import { AccountMark, CopyMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
+import { RepeatMark } from "../components/RepeatMark.tsx"
 import { byId, ResolveUnconfirmed } from "../components/PublicationItem.tsx"
 import { ReviewBadge } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
@@ -146,6 +147,7 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyArray<Channel> }) 
     <div class="pt-px text-muted-foreground">{formatTime(props.row.dueAt)}</div>
     <div class="min-w-0">
       <a class="font-medium [overflow-wrap:anywhere]" href={`/posts/${props.row.postId}`}>{excerpt(props.row.text)}</a>
+      <RepeatMark series={props.row.copies[0]?.series} words class="mt-0.5 flex" />
       <div class="mt-1.5 flex flex-wrap gap-1.5">
         <For each={props.row.copies} keyed={byId}>{(p) => <Chip publication={p()} channel={props.channels.find((c) => c.id === p().channelId)} />}</For>
         <ReviewBadge copies={props.row.copies} />

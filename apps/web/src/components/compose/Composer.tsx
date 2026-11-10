@@ -220,6 +220,8 @@ export const Composer = (props: { composer: ComposerSession }) => {
               at={draft.at}
               disabled={busy() || blocked() || selectedChannels().length === 0}
               reason={holdup()}
+              repeat={draft.repeat}
+              onRepeat={(next) => setDraft((d) => void (d.repeat = next))}
               onWhen={(when) => setDraft((d) => void (d.when = when))}
               onAt={(at) => setDraft((d) => void (d.at = at))}
               onPublish={() => void save(true)}

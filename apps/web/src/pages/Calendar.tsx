@@ -7,6 +7,7 @@ import { Icon } from "../components/Icons.tsx"
 import { CopyMark, NetworkDot } from "../components/Marks.tsx"
 import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
+import { RepeatMark } from "../components/RepeatMark.tsx"
 import { ReviewDot } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
 import { addDays, dayLabel, excerpt, formatDayMonth, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
@@ -294,7 +295,10 @@ const CalendarPage = () => {
         data-state={props.block.state}
         data-pending={pending()?.key === props.block.key || undefined}
       >
-        <span class={props.block.state === "failed" || props.block.state === "unconfirmed" ? "" : "text-muted-foreground"}>{formatTime(props.block.dueAt)}</span>
+        <span class={["inline-flex items-center gap-1", props.block.state === "failed" || props.block.state === "unconfirmed" ? "" : "text-muted-foreground"]}>
+          {formatTime(props.block.dueAt)}
+          <RepeatMark series={props.block.copies[0]?.series} />
+        </span>
         <span class="flex items-center justify-self-end gap-[3px]">
           <ReviewDot copies={props.block.copies} />
           <For each={props.block.visible} keyed={byId}>{(c) => <NetworkDot network={c().network} />}</For>
