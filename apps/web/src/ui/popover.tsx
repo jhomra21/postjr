@@ -20,18 +20,41 @@ const PopoverContext = createContext<PopoverState>()
 const GAP = 6
 const ANCHORED = typeof CSS !== "undefined" && CSS.supports("anchor-name: --x")
 
+/** Space kept between a panel and the edge of what the user can see. */
+const EDGE = 8
+
 type Align = "start" | "end"
+
+/** What the user can see: the visual viewport, which an on-screen keyboard or a pinch zoom shrinks while the layout viewport stays put. */
+const visibleArea = () => {
+  const viewport = window.visualViewport
+  const top = viewport?.offsetTop ?? 0
+
+  return { top, bottom: top + (viewport?.height ?? window.innerHeight) }
+}
+
+/** True while the visible area is smaller than the layout viewport, where CSS anchoring would place a panel behind the keyboard. */
+const clipped = () => window.innerHeight - visibleArea().bottom > 1
+
+/** Caps the panel at the room on its roomier side of the anchor, so it fits one side and scrolls inside itself. */
+const fit = (anchor: HTMLElement | undefined, panel: HTMLElement) => {
+  if (!anchor) return
+  const a = anchor.getBoundingClientRect()
+  const area = visibleArea()
+  panel.style.maxHeight = `${Math.max(96, Math.max(area.bottom - a.bottom, a.top - area.top) - GAP - EDGE)}px`
+}
 
 const place = (anchor: HTMLElement | undefined, panel: HTMLElement, align: Align) => {
   if (!anchor) return
   const a = anchor.getBoundingClientRect()
   const p = panel.getBoundingClientRect()
+  const area = visibleArea()
   const below = a.bottom + GAP
   panel.style.inset = "auto"
   panel.style.margin = "0"
-  panel.style.top = `${below + p.height <= window.innerHeight ? below : Math.max(8, a.top - p.height - GAP)}px`
+  panel.style.top = `${below + p.height <= area.bottom ? below : Math.max(area.top + EDGE, a.top - p.height - GAP)}px`
   const left = align === "start" ? a.left : a.right - p.width
-  panel.style.left = `${Math.min(Math.max(8, left), window.innerWidth - p.width - 8)}px`
+  panel.style.left = `${Math.min(Math.max(EDGE, left), window.innerWidth - p.width - EDGE)}px`
 }
 
 export const Popover = (props: { readonly children: JSX.Element }) => {
@@ -70,6 +93,7 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
   const popover = useContext(PopoverContext)
   const align = () => props.align ?? "start"
   let panel!: HTMLDivElement
+  const anchoredStyle = () => (ANCHORED ? `position-anchor: --${popover.id}; position-area: bottom span-${align() === "start" ? "right" : "left"}; position-try-fallbacks: flip-block; inset: auto; margin: ${GAP}px 0` : "")
 
   createEffect(popover.open, (open) => {
     if (!open) {
@@ -87,7 +111,17 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
 
     if (!panel.matches(":popover-open")) panel.showPopover()
 
-    if (!ANCHORED) place(popover.anchor(), panel, align())
+    // CSS anchoring measures the layout viewport; with the keyboard up the panel is placed by hand inside the visible one.
+    const reposition = () => {
+      const manual = !ANCHORED || clipped()
+      panel.style.cssText = manual ? "" : anchoredStyle()
+      fit(popover.anchor(), panel)
+
+      if (manual) place(popover.anchor(), panel, align())
+    }
+
+    reposition()
+    window.visualViewport?.addEventListener("resize", reposition)
 
     const anchorBox = popover.anchor()?.getBoundingClientRect()
     panel.dataset.side = anchorBox && panel.getBoundingClientRect().bottom <= anchorBox.top ? "top" : "bottom"
@@ -127,6 +161,7 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
     document.addEventListener("popover-open", other)
 
     return () => {
+      window.visualViewport?.removeEventListener("resize", reposition)
       panel.removeEventListener("popover-dismiss", dismiss)
       document.removeEventListener("pointerdown", outside)
       document.removeEventListener("keydown", escape)
@@ -143,8 +178,7 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
       data-align={align()}
       ref={(node) => {
         panel = node
-
-        if (ANCHORED) node.style.cssText = `position-anchor: --${popover.id}; position-area: bottom span-${align() === "start" ? "right" : "left"}; position-try-fallbacks: flip-block; inset: auto; margin: ${GAP}px 0`
+        node.style.cssText = anchoredStyle()
       }}
       {...omit(props, "class", "align")}
       class={["fixed m-0 w-max max-w-[calc(100vw-1rem)] overflow-y-auto rounded-card border border-border bg-popover p-1.5 text-popover-foreground shadow-[0_8px_28px_rgba(31,42,55,.16)]", props.class]}

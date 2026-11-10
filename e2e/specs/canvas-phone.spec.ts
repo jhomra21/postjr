@@ -10,11 +10,11 @@
  * - "Add" puts nothing on the canvas, saves nothing, or puts the new item on top of the others
  * - a preview card opens by default, shows its text while folded, or loses its counter or its problems marker
  * - editing an open card changes the shared text or another account's copy, or does not save as that account's variant
- * - with the keyboard open the focused text box or the Publish button sits behind it
+ * - with the keyboard open the focused text box or the Publish button sits behind it, or a popover opens below the keyboard
  * - changing the window width across 768px loses what was typed
  */
 import { Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, connectFake, expect, json, ownerState, test, unique, type APIRequestContext, type Browser } from "../support.ts"
+import { addAccounts, connectFake, expect, json, ownerState, settled, test, unique, type APIRequestContext, type Browser } from "../support.ts"
 import { LANDSCAPE_PNG as PNG, SQUARE_JPG as JPG, TALL_JPG as TALL, uploadImage } from "../fixtures.ts"
 
 const upload = async (request: APIRequestContext, data: Buffer, mime: string) => (await uploadImage(request, data, mime)).id
@@ -183,6 +183,33 @@ test("with the keyboard open the focused text box and the Publish button stay ab
     viewport.dispatchEvent(new Event("resize"))
   })
   await expect(page.locator("[data-composer]")).toHaveCSS("padding-bottom", "28px")
+  await context.close()
+})
+
+test("with the keyboard open a popover is placed inside the visible area, not behind the keyboard", async ({ browser, baseURL, request }) => {
+  const handle = unique("keys-pop")
+  await connectFake(request, handle)
+  const { context, page } = await phone(browser, baseURL)
+  await page.goto("/compose")
+  await addAccounts(page, handle)
+  await page.getByLabel("Text", { exact: true }).tap()
+
+  await page.evaluate((covered) => {
+    const viewport = window.visualViewport!
+    Object.assign(viewport, { height: innerHeight - covered })
+    viewport.dispatchEvent(new Event("resize"))
+  }, 520)
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await page.getByRole("button", { name: "Choose when to post" }).click()
+  const menu = page.getByRole("dialog", { name: "When to post" })
+  await expect(menu).toBeVisible()
+  await settled(menu)
+  const box = (await menu.boundingBox())!
+  const visible = await page.evaluate(() => window.visualViewport!.offsetTop + window.visualViewport!.height)
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.y + box.height).toBeLessThanOrEqual(visible)
+  await page.screenshot({ path: "results/round3-compose/keyboard-popover-390.png" })
   await context.close()
 })
 

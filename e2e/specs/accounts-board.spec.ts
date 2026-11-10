@@ -9,8 +9,9 @@
  * - groups are not in their saved order, or a group offered when composing carries no mark
  * - the list's groups editor and connect forms show on the board, or are missing from the list
  * - on a phone the columns scroll the page sideways instead of stacking
+ * - a popover with more rows than the screen has room for runs past its edge and cannot scroll
  */
-import { connectFake, expect, ownerState, test, unique, type APIRequestContext } from "../support.ts"
+import { connectFake, expect, ownerState, settled, test, unique, type APIRequestContext } from "../support.ts"
 
 const makeGroup = async (request: APIRequestContext, name: string, channelIds: Array<string>, publishTarget: boolean) => {
   const response = await request.post("/v1/groups", { data: { name, channelIds, publishTarget } })
@@ -82,6 +83,28 @@ test("the board shows each group as a column, and accounts in no group under Ung
   await page.goto("/compose")
   await page.getByRole("button", { name: "Account or group" }).click()
   await expect(page.getByRole("checkbox", { name: `Group: ${personal}` })).toBeVisible()
+})
+
+test("a members popover taller than the screen stays inside it and scrolls to its last row", async ({ browser, baseURL, request }) => {
+  const channels = await Promise.all(Array.from({ length: 14 }, (_, i) => connectFake(request, unique(`brd-m${i}`))))
+  const name = unique("Many")
+  await makeGroup(request, name, [channels[0]!.id], false)
+  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 600 } })
+  const page = await context.newPage()
+  await page.goto("/accounts")
+  await page.locator("li").filter({ hasText: name }).getByRole("button", { name: "Edit members" }).click()
+  const popover = page.getByRole("dialog", { name: `Members of ${name}` })
+  await expect(popover).toBeVisible()
+  await settled(popover)
+  const box = (await popover.boundingBox())!
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.y + box.height).toBeLessThanOrEqual(600)
+  expect(await popover.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+  const last = popover.getByRole("checkbox").last()
+  await last.scrollIntoViewIfNeeded()
+  await expect(last).toBeInViewport()
+  await page.screenshot({ path: "results/round3-compose/members-popover-390.png" })
+  await context.close()
 })
 
 test("on a phone the board's columns stack", async ({ browser, baseURL, request }) => {

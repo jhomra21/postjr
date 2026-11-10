@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Icon } from "./Icons.tsx"
 import { AccountMark } from "./Marks.tsx"
 
-const option = "flex cursor-pointer items-center gap-2 rounded-field px-2.5 py-1.5 text-sm hover:bg-accent/60"
+const option = "flex min-w-0 cursor-pointer items-center gap-2 rounded-field px-2.5 py-1.5 text-sm hover:bg-accent/60"
 
 /**
  * The composer's "To" row: a chip for each account the post goes to, and a menu
@@ -27,11 +27,11 @@ export const AccountPicker = (props: {
       <span class="text-sm text-muted-foreground">To</span>
       <For each={props.selected}>
         {(channel) => (
-          <span class="inline-flex h-8 items-center gap-1.5 rounded-full border border-control bg-card pr-1 pl-1.5 text-[13px]">
+          <span class="inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-control bg-card pr-1 pl-1.5 text-[13px]">
             <AccountMark network={channel.network} size={18} />
-            <span class="font-medium">{channel.handle}</span>
+            <span class="min-w-0 truncate font-medium" title={channel.handle}>{channel.handle}</span>
             <button
-              class="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+              class="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
               type="button"
               aria-label={`Remove ${channel.handle}`}
               onClick={() => props.onToggle(channel.id)}
@@ -55,8 +55,8 @@ export const AccountPicker = (props: {
                     <li>
                       <label class={option}>
                         <input class="accent-primary" type="checkbox" checked={members.every(chosen)} aria-label={`Group: ${group.name}`} onChange={() => props.onToggleGroup(members)} />
-                        <span class="font-medium">{group.name}</span>
-                        <span class="text-muted-foreground">{members.length} {members.length === 1 ? "account" : "accounts"}</span>
+                        <span class="min-w-0 truncate font-medium">{group.name}</span>
+                        <span class="shrink-0 text-muted-foreground">{members.length} {members.length === 1 ? "account" : "accounts"}</span>
                       </label>
                     </li>
                   )}
@@ -70,8 +70,8 @@ export const AccountPicker = (props: {
                     <label class={option}>
                       <input class="accent-primary" type="checkbox" checked={chosen(channel.id)} onChange={() => props.onToggle(channel.id)} />
                       <AccountMark network={channel.network} size={18} />
-                      <span class="font-medium">{channel.handle}</span>
-                      <span class="text-muted-foreground">{NETWORK_LABELS[channel.network]}</span>
+                      <span class="min-w-0 truncate font-medium">{channel.handle}</span>
+                      <span class="shrink-0 text-muted-foreground">{NETWORK_LABELS[channel.network]}</span>
                     </label>
                   </li>
                 )}

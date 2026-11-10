@@ -9,7 +9,15 @@ import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel } from "../Tik
 export const bodyClass = "block w-full min-h-[150px] resize-none bg-transparent px-4 pt-4 pb-3 text-base outline-none [field-sizing:content] placeholder:text-faint"
 
 const tabClass = (on: boolean) =>
-  `inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
+  `inline-flex h-7 max-w-[16rem] shrink-0 snap-start items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
+
+/** Where a key sends the selection, from the selected tab's index among `count` tabs. */
+const TAB_KEYS = new Map<string, (at: number, count: number) => number>([
+  ["ArrowRight", (at, count) => (at + 1) % count],
+  ["ArrowLeft", (at, count) => (at - 1 + count) % count],
+  ["Home", () => 0],
+  ["End", (_, count) => count - 1],
+])
 
 /** One tab per chosen account, after All accounts; a dot marks an own copy and TikTok choices still missing. */
 export const CopyTabs = (props: {
@@ -19,17 +27,33 @@ export const CopyTabs = (props: {
   onTab: (id: string) => void
   overrides: Draft["overrides"]
   tiktok: Draft["tiktok"]
-}) => (
-  // Tabs pad 10px inside, so 6px here puts their labels on the text's 16px inset.
-  <div role="tablist" aria-label="Copy" class="flex flex-wrap gap-1.5 px-1.5 pt-3">
-    <button class={tabClass(props.copyId() === undefined)} type="button" role="tab" aria-selected={props.copyId() === undefined ? "true" : "false"} onClick={() => props.onTab("all")}>
+}) => {
+  const current = () => props.copyId() ?? "all"
+
+  // Arrows, Home and End select and focus a tab; only the selected one is a tab stop.
+  const onKeyDown = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
+    const ids = ["all", ...props.channels.map((c) => c.id)]
+    const at = ids.indexOf(current())
+
+    const move = TAB_KEYS.get(e.key)
+
+    if (!move) return
+    const next = move(at, ids.length)
+    e.preventDefault()
+    props.onTab(ids[next]!)
+    e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")[next]?.focus()
+  }
+
+  // Tabs pad 10px inside, so 6px here puts their labels on the text's 16px inset. A phone's row scrolls rather than wrapping into rows.
+  return <div role="tablist" aria-label="Copy" class="flex snap-x gap-1.5 overflow-x-auto px-1.5 pt-3 pb-1 [scrollbar-width:none]" onKeyDown={onKeyDown}>
+    <button class={tabClass(props.copyId() === undefined)} type="button" role="tab" tabindex={current() === "all" ? 0 : -1} aria-selected={props.copyId() === undefined ? "true" : "false"} onClick={() => props.onTab("all")}>
       All accounts
     </button>
     <For each={props.channels}>
       {(c) => (
-        <button class={tabClass(props.copyId() === c.id)} type="button" role="tab" aria-selected={props.copyId() === c.id ? "true" : "false"} onClick={() => props.onTab(c.id)}>
+        <button class={tabClass(props.copyId() === c.id)} type="button" role="tab" tabindex={current() === c.id ? 0 : -1} aria-selected={props.copyId() === c.id ? "true" : "false"} onClick={() => props.onTab(c.id)}>
           <AccountMark network={c.network} size={16} />
-          {c.handle}
+          <span class="min-w-0 truncate">{c.handle}</span>
           <Show when={props.overrides[c.id] !== undefined}>
             <i class="size-1.5 rounded-full bg-ochre" aria-hidden="true" />
             <span class="sr-only">own copy</span>
@@ -42,7 +66,7 @@ export const CopyTabs = (props: {
       )}
     </For>
   </div>
-)
+}
 
 /** One account's tab: its own text once customized (the shared text until then), and the settings that belong to its network. */
 export const ChannelCopy = (props: {
