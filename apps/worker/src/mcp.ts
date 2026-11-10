@@ -1,5 +1,5 @@
 import { CallerAuthorization, type Client, makeClient, toProblem } from "@j-post/client"
-import { Api, type Conflict, type ConnectFailed, CreateGroupInput, CreatePostInput, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, ScheduleInput, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput, WaitForPublicationsInput } from "@j-post/domain/api"
+import { Api, type Conflict, type ConnectFailed, CreateGroupInput, CreatePostInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, ScheduleInput, SEARCH_CHARS, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput } from "@j-post/domain/api"
 import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Context, Effect, Schema } from "effect"
@@ -17,7 +17,7 @@ import { apiHandler } from "./http.ts"
  * Every tool is a presentation of one API endpoint (docs/one-api-many-clients.md):
  * it calls the endpoint through the shared client, in process, with the
  * caller's own API key, and answers the API's own body. No tool reaches a
- * service or the database; the tool's description comes from the contract.
+ * service or the database. MCP-only summaries never change REST OpenAPI descriptions.
  */
 
 /**
@@ -32,11 +32,23 @@ const input = <S extends Schema.Codec<any, any, never, never>>(schema: S) => {
   const standard = Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(schema))["~standard"]
   const converted = new Map<string, ReturnType<typeof standard.jsonSchema.input>>()
 
+  const stripDescriptions = (value: Schema.Json): Schema.Json =>
+    Array.isArray(value)
+      ? value.map(stripDescriptions)
+      : Schema.is(Schema.JsonObject)(value)
+        ? Object.fromEntries(Object.keys(value).filter((key) => key !== "description").map((key) => [key, stripDescriptions(value[key]!)]))
+        : value
+
   const once = (io: "input" | "output") => (options: Parameters<typeof standard.jsonSchema.input>[0]) => {
     const key = `${io} ${options.target}`
     let json = converted.get(key)
 
-    if (!json) converted.set(key, (json = standard.jsonSchema[io](options)))
+    if (!json) {
+      json = Schema.decodeUnknownSync(Schema.JsonObject)(
+        stripDescriptions(Schema.decodeUnknownSync(Schema.Json)(standard.jsonSchema[io](options))),
+      )
+      converted.set(key, json)
+    }
 
     return json
   }
@@ -81,6 +93,8 @@ interface Tool {
   /** `group.endpoint` in the contract; listed as `_meta["j-post/endpoint"]` so a client can see what each tool calls. */
   readonly endpoint: string
   readonly input?: ReturnType<typeof input>
+  /** Concise MCP-only replacement; REST OpenAPI descriptions are unchanged. */
+  readonly summary?: string
   /** Where this tool differs from the endpoint it calls, or names the tools an agent uses where the contract names endpoints. */
   readonly note?: string
   /** The call, derived from the label, so the label and the call cannot disagree; or a refusal before any call. */
@@ -93,6 +107,7 @@ const tool = <S extends Schema.Codec<any, any, never, never>, G extends Group, K
   readonly endpoint: K
   readonly schema?: S
   readonly request: (args: S["Type"]) => RequestOf<G, K>
+  readonly summary?: string
   readonly note?: string
   /** A problem with the arguments the contract cannot express, answered as Invalid without calling. */
   readonly refuse?: (args: S["Type"]) => string | undefined
@@ -107,6 +122,7 @@ const tool = <S extends Schema.Codec<any, any, never, never>, G extends Group, K
     name: o.name,
     endpoint: `${o.group}.${String(o.endpoint)}`,
     input: schema,
+    summary: o.summary,
     note: o.note,
     run: (args) => {
       const refused = o.refuse?.(args)
@@ -123,41 +139,51 @@ const byId = (a: { readonly id: string }) => ({ params: { id: a.id } })
 
 /** The tools: names and argument names are what agents already use. */
 const TOOLS: ReadonlyArray<Tool> = [
-  tool({ name: "list_channels", group: "channels", endpoint: "list", request: () => ({}) }),
-  tool({ name: "check_channel", group: "channels", endpoint: "check", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }) }),
-  tool({ name: "get_tiktok_options", group: "channels", endpoint: "tiktok", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }) }),
-  tool({ name: "list_groups", group: "groups", endpoint: "list", request: () => ({}) }),
-  tool({ name: "create_group", group: "groups", endpoint: "create", schema: CreateGroupInput, request: (a) => ({ payload: a }) }),
+  tool({ name: "list_channels", group: "channels", endpoint: "list", request: () => ({}), summary: "List connected channels with network, handle, status and limits." }),
+  tool({ name: "check_channel", group: "channels", endpoint: "check", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }), summary: "Check a channel's connection. Required: channelId." }),
+  tool({ name: "get_tiktok_options", group: "channels", endpoint: "tiktok", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }), summary: "Get TikTok privacy options and limits before posting. Required: channelId; choose privacy from privacyOptions." }),
+  tool({ name: "list_groups", group: "groups", endpoint: "list", request: () => ({}), summary: "List saved channel groups." }),
+  tool({ name: "create_group", group: "groups", endpoint: "create", schema: CreateGroupInput, request: (a) => ({ payload: a }), summary: "Create a group. Required: non-empty name (max 200 chars); channelIds must belong to this workspace." }),
   tool({
     name: "update_group", group: "groups", endpoint: "update", schema: Schema.Struct({ id: Schema.String, ...UpdateGroupInput.fields }),
     request: ({ id, ...payload }) => ({ params: { id }, payload }),
+    summary: "Update a group. Required: id; optional name, publishTarget, position and expectedRevision. channelIds replaces the full member list; stale expectedRevision returns 409.",
   }),
-  tool({ name: "get_media", group: "media", endpoint: "get", schema: Id, request: byId }),
-  tool({ name: "upload_media_from_url", group: "media", endpoint: "fromUrl", schema: MediaFromUrlInput, request: (a) => ({ payload: a }) }),
+  tool({ name: "get_media", group: "media", endpoint: "get", schema: Id, request: byId, summary: "Get stored media facts. Required: id." }),
+  tool({ name: "upload_media_from_url", group: "media", endpoint: "fromUrl", schema: MediaFromUrlInput, request: (a) => ({ payload: a }), summary: "Fetch and store a public HTTPS image (20 MiB max) or video (95 MB max); at most 3 redirects and 20 seconds. Required: url. Optional alt fills an empty asset description." }),
   tool({
-    name: "list_posts", group: "posts", endpoint: "list", schema: Schema.Struct({ limit: Schema.optional(Schema.Finite), offset: Schema.optional(Schema.Finite) }),
+    name: "list_posts", group: "posts", endpoint: "list", schema: Schema.Struct({
+      limit: Schema.optional(Schema.Finite),
+      offset: Schema.optional(Schema.Finite),
+      cursor: Schema.optional(Schema.String.check(Schema.isMaxLength(CURSOR_CHARS))),
+      q: Schema.optional(Schema.String.check(Schema.isMaxLength(SEARCH_CHARS))),
+      view: View,
+    }),
     request: (a) => ({ query: a }),
+    summary: "List posts, newest edited first. limit defaults to 50 (max 200); cursor (max 100 chars) is preferred over offset. Optional q searches body text (max 100 chars). Set view: brief to omit content.",
   }),
-  tool({ name: "get_post", group: "posts", endpoint: "get", schema: Id, request: byId }),
+  tool({ name: "get_post", group: "posts", endpoint: "get", schema: Schema.Struct({ id: Schema.String, view: View }), request: (a) => ({ params: { id: a.id }, query: { view: a.view } }), summary: "Get a post and its publications. Required: id. Set view: brief to omit content and media." }),
   tool({
-    name: "create_post", group: "posts", endpoint: "create", schema: CreatePostInput, request: (a) => ({ payload: a }),
-    note: "For a TikTok channel, read its options with get_tiktok_options first.",
+    name: "create_post", group: "posts", endpoint: "create", schema: Schema.Struct({ ...CreatePostInput.fields, view: View }), request: (a) => ({ payload: a }),
+    summary: "Required: body (max 100,000 chars). Optional id must be an uppercase ULID for safe retries. schedule publishes to 1–100 workspace channelIds; send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. Up to 4 images or 1 video; scheduled media needs resolvable alt text. TikTok: call get_tiktok_options first, choose privacy from its options in that channel's tiktok variant; scheduling records agreement to TikTok's music-use terms. Variants override text by channel; canvas max 24 items, notes max 24 (10,000 chars each), and attachedNotes must name them. X posts spend API credits. Use view: brief to omit post content and media.",
   }),
-  tool({ name: "check_post", group: "posts", endpoint: "check", schema: PostInput, request: (a) => ({ payload: a }) }),
+  tool({ name: "check_post", group: "posts", endpoint: "check", schema: PostInput, request: (a) => ({ payload: a }), summary: "Validate a post without saving; returns each channel's final text, length, limit and problems." }),
   tool({
-    name: "create_posts", group: "posts", endpoint: "bulk", schema: Schema.Struct({ posts: Schema.Array(CreatePostInput) }), request: (a) => ({ payload: a }),
-    note: `At most ${MAX_BULK} posts per call; call again for more.`,
+    name: "create_posts", group: "posts", endpoint: "bulk", schema: Schema.Struct({ posts: Schema.Array(CreatePostInput), view: View }), request: (a) => ({ payload: a }),
+    summary: `Create up to ${MAX_BULK} posts per call; each item has create_post's fields and rules. Give each a canonical uppercase ULID id for safe retries. Use view: brief to omit content and media.`,
   }),
   tool({
     name: "update_post", group: "posts", endpoint: "update", schema: Schema.Struct({ postId: Schema.String, ...UpdatePostInput.fields }),
     request: ({ postId, ...payload }) => ({ params: { id: postId }, payload }),
+    summary: "Replace a post's content. Required: postId and body (max 100,000 chars). Send media, canvas, notes, attachedNotes, variants and channelIds to keep them; omitted fields are cleared. Stale expectedRevision returns 409. Scheduling requires expectedRevision and create_post's schedule rules.",
   }),
   tool({
-    name: "schedule_post", group: "posts", endpoint: "schedule", schema: Schema.Struct({ postId: Schema.String, ...ScheduleInput.fields }),
+    name: "schedule_post", group: "posts", endpoint: "schedule", schema: Schema.Struct({ postId: Schema.String, ...ScheduleInput.fields, view: View }),
     request: ({ postId, ...payload }) => ({ params: { id: postId }, payload }),
+    summary: "Schedule a post. Required: postId and 1–100 channelIds. Send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. Missing media alt text must be resolvable. Use view: brief to omit content and media.",
   }),
-  tool({ name: "cancel_post", group: "posts", endpoint: "cancel", schema: PostId, request: (a) => ({ params: { id: a.postId } }) }),
-  tool({ name: "delete_posts", group: "posts", endpoint: "deleteMany", schema: DeletePostsInput, request: (a) => ({ payload: a }) }),
+  tool({ name: "cancel_post", group: "posts", endpoint: "cancel", schema: PostId, request: (a) => ({ params: { id: a.postId } }), summary: "Cancel scheduled publications. Required: postId." }),
+  tool({ name: "delete_posts", group: "posts", endpoint: "deleteMany", schema: DeletePostsInput, request: (a) => ({ payload: a }), summary: "Delete up to 100 posts. Live posts are refused unless fromNetworks is true; publishing posts are always refused." }),
   tool({
     name: "list_publications", group: "publications", endpoint: "list",
     schema: Schema.Struct({
@@ -167,23 +193,26 @@ const TOOLS: ReadonlyArray<Tool> = [
       to: Schema.optional(Schema.Finite),
       limit: Schema.optional(Schema.Finite),
       offset: Schema.optional(Schema.Finite),
+      cursor: Schema.optional(Schema.String.check(Schema.isMaxLength(CURSOR_CHARS))),
+      view: View,
     }),
     request: (a) => ({ query: { limit: 20, ...a } }),
-    note: "This tool answers 20 by default.",
+    summary: "List publications newest due first (20 by default, max 500). state is comma-separated: scheduled, claimed, publishing, processing, published, failed, unconfirmed, cancelled. Optional channelId, from (inclusive)/to (exclusive, UTC ms), cursor (max 100 chars) or offset. Use view: brief to omit text and account details.",
   }),
-  tool({ name: "get_publication", group: "publications", endpoint: "get", schema: Id, request: byId }),
-  tool({ name: "wait_for_publications", group: "publications", endpoint: "wait", schema: WaitForPublicationsInput, request: (a) => ({ payload: a }) }),
+  tool({ name: "get_publication", group: "publications", endpoint: "get", schema: Schema.Struct({ id: Schema.String, view: View }), request: (a) => ({ params: { id: a.id }, query: { view: a.view } }), summary: "Get publication state, URL and errors. Required: id. Set view: brief to omit attempts and timestamps." }),
+  tool({ name: "wait_for_publications", group: "publications", endpoint: "wait", schema: Schema.Struct({ ...WaitForPublicationsInput.fields, view: View }), request: (a) => ({ payload: a }), summary: "Wait for 1–50 publication ids; timeoutMs defaults to 20,000 and maxes at 25,000. Returns states, URLs and errors." }),
   tool({
     name: "resolve_publication", group: "publications", endpoint: "resolve",
     schema: Schema.Struct({ id: Schema.String, url: Schema.optional(Schema.String), retry: Schema.optional(Schema.Literal(true)), cancel: Schema.optional(Schema.Literal(true)) }),
     refuse: (a) => ([a.url !== undefined, a.retry === true, a.cancel === true].filter(Boolean).length === 1 ? undefined : "Send exactly one of url, retry or cancel."),
     request: ({ id, url, retry, cancel }) => ({ params: { id }, payload: url !== undefined ? { url } : retry ? { retry } : { cancel: cancel! } }),
+    summary: "Resolve an unconfirmed publication with exactly one of url, retry: true or cancel: true. Required: id.",
   }),
-  tool({ name: "delete_publication", group: "publications", endpoint: "delete", schema: Id, request: byId, note: "For TikTok, use mark_publication_deleted." }),
-  tool({ name: "mark_publication_deleted", group: "publications", endpoint: "markDeleted", schema: Id, request: byId }),
+  tool({ name: "delete_publication", group: "publications", endpoint: "delete", schema: Id, request: byId, summary: "Delete one published copy from its network; asynchronous. TikTok cannot be deleted through its API. Required: id." }),
+  tool({ name: "mark_publication_deleted", group: "publications", endpoint: "markDeleted", schema: Id, request: byId, summary: "Record that a TikTok copy was deleted manually. Required: id." }),
   tool({
     name: "delete_from_networks", group: "publications", endpoint: "deleteMany", schema: DeleteFromNetworksInput, request: (a) => ({ payload: a }),
-    note: "Follow each with get_publication.",
+    summary: "Start deleting selected publications or all live copies of postIds (up to 100 total). TikTok copies are skipped; follow with get_publication.",
   }),
 ]
 
@@ -210,7 +239,7 @@ const createServer = ({ authInfo }: McpRequestContext) => {
   )
 
   for (const t of TOOLS) {
-    const description = [descriptions.get(t.endpoint), t.note].filter(Boolean).join(" ")
+    const description = t.summary ?? [descriptions.get(t.endpoint), t.note].filter(Boolean).join(" ")
     // The SDK reads every key it is given, so a tool without arguments gets no inputSchema key at all.
     const config = { description, _meta: { "j-post/endpoint": t.endpoint }, ...(t.input && { inputSchema: t.input }) }
     server.registerTool(t.name, config, (args) => answer(authorization, t.run(args ?? {})))
@@ -244,7 +273,7 @@ const warmUp = async () => {
         warm.posts.update({ params: { id: "startup" }, payload: { body: "", expectedRevision: 1 }, responseMode: "response-only" }),
         warm.posts.list({ query: { limit: 20 }, responseMode: "response-only" }),
         warm.publications.list({ query: { limit: 20, state: "published" }, responseMode: "response-only" }),
-        warm.publications.get({ params: { id: "startup" }, responseMode: "response-only" }),
+        warm.publications.get({ params: { id: "startup" }, query: {}, responseMode: "response-only" }),
       ]),
     ),
   )

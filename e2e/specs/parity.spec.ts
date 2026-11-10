@@ -20,7 +20,7 @@
  * - an endpoint is added to the contract with no decision about MCP, or a tool calls an endpoint it should not
  */
 import { makeClient, toProblem } from "@j-post/client"
-import { Api, type CanvasItem, Media } from "@j-post/domain/api"
+import { Api, type CanvasItem, Media, PostBrief } from "@j-post/domain/api"
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Effect, Predicate, Schema } from "effect"
 import { HttpApi } from "effect/http-api"
@@ -67,7 +67,7 @@ const rest = async (baseURL: string, key: string): Promise<Surface> => {
     checkPost: (payload) => run(client.posts.check({ payload })),
     schedule: (id, channelIds, at) => run(client.posts.schedule({ params: { id }, payload: { channelIds, at } })),
     listPublications: (query) => run(client.publications.list({ query })),
-    getPublication: (id) => run(client.publications.get({ params: { id } })),
+    getPublication: (id) => run(client.publications.get({ params: { id }, query: {} })),
     waitPublications: (ids, timeoutMs) => {
       const [first, ...rest] = ids
 
@@ -282,6 +282,107 @@ test("REST, MCP and CLI return the identical wait body for a finished publicatio
     expect(cliBody).toEqual(restBody)
   } finally {
     await mcpSurface.close()
+  }
+})
+
+test("REST, MCP and CLI return the same brief bodies", async ({ request, baseURL }) => {
+  const channel = await connectFake(request, unique("brief-parity"))
+  const key = await json(await request.post("/v1/api-keys", { data: { name: "brief parity" } }), CreatedKey)
+  const id = clientId()
+  const body = `Brief parity ${id}`
+  const restClient = await Effect.runPromise(makeClient({ baseUrl: baseURL, apiKey: key.key }))
+  const mcpClient = new McpClient({ name: "brief-parity", version: "1" })
+  await mcpClient.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${key.key}` } } }))
+
+  // MCP accepts arbitrary JSON argument objects; each call is validated by its declared tool schema.
+  const mcpCall = async (name: string, args: Schema.JsonObject) => {
+    const result = Schema.decodeUnknownSync(Schema.Struct({ content: Schema.Array(Schema.Struct({ text: Schema.String })) }))(await mcpClient.callTool({ name, arguments: args }))
+
+    return JSON.parse(result.content[0]!.text)
+  }
+
+  const cliEnv = { JPOST_URL: baseURL, JPOST_API_KEY: key.key, JPOST_CONFIG: `${test.info().outputDir}/absent-brief.json` }
+
+  const cliCall = async (...args: Array<string>) => {
+    const { code, stdout, stderr } = await runCli(args, cliEnv)
+    expect(code, stderr).toBe(0)
+
+    return JSON.parse(stdout)
+  }
+
+  try {
+    const restCreated = await Effect.runPromise(restClient.posts.create({ payload: { id, body, view: "brief" } }))
+    const mcpCreated = await mcpCall("create_post", { id, body, view: "brief" })
+    const cliCreated = await cliCall("posts", "create", body, "--id", id, "--brief")
+    expect(mcpCreated).toEqual(restCreated)
+    expect(cliCreated).toEqual(restCreated)
+    expect(restCreated).not.toHaveProperty("body")
+
+    const restPost = await Effect.runPromise(restClient.posts.get({ params: { id }, query: { view: "brief" } }))
+    const mcpPost = await mcpCall("get_post", { id, view: "brief" })
+    const cliPost = await cliCall("posts", "get", id, "--brief")
+    expect(mcpPost).toEqual(restPost)
+    expect(cliPost).toEqual(restPost)
+
+    const restList = await Effect.runPromise(restClient.posts.list({ query: { limit: 10, view: "brief" } }))
+    const mcpList = await mcpCall("list_posts", { limit: 10, view: "brief" })
+    const cliList = await cliCall("posts", "list", "--limit", "10", "--brief")
+    expect(mcpList).toEqual(restList)
+    expect(cliList).toEqual(restList)
+
+    const bulkId = clientId()
+    const bulkInput = [{ id: bulkId, body: `Bulk brief ${bulkId}` }]
+    const restBulk = await Effect.runPromise(restClient.posts.bulk({ payload: { posts: bulkInput, view: "brief" } }))
+    const mcpBulk = await mcpCall("create_posts", { posts: bulkInput, view: "brief" })
+    const bulkFile = `${test.info().outputDir}/brief-bulk.json`
+    mkdirSync(test.info().outputDir, { recursive: true })
+    writeFileSync(bulkFile, JSON.stringify(bulkInput))
+    const cliBulk = await cliCall("posts", "create-many", bulkFile, "--brief")
+    expect(mcpBulk).toEqual(restBulk)
+    expect(cliBulk).toEqual(restBulk)
+
+    const scheduleChannels: [string, ...Array<string>] = [channel.id]
+    const scheduleInput = { channelIds: scheduleChannels, at: new Date(Date.now() + 3_600_000).toISOString(), view: "brief" as const }
+    const scheduleIds = [clientId(), clientId(), clientId()]
+    await Effect.runPromise(restClient.posts.create({ payload: { id: scheduleIds[0]!, body: "Scheduled brief parity" } }))
+    await mcpCall("create_post", { id: scheduleIds[1]!, body: "Scheduled brief parity" })
+    await cliCall("posts", "create", "Scheduled brief parity", "--id", scheduleIds[2]!)
+    const restScheduled = await Effect.runPromise(restClient.posts.schedule({ params: { id: scheduleIds[0]! }, payload: scheduleInput }))
+    const mcpScheduled = await mcpCall("schedule_post", { postId: scheduleIds[1]!, ...scheduleInput })
+    const cliScheduled = await cliCall("posts", "schedule", scheduleIds[2]!, "--channel", channel.id, "--at", scheduleInput.at, "--brief")
+
+    const normalizePublicationIds = (post: typeof PostBrief.Type) => ({
+      ...post,
+      id: "post",
+      publications: post.publications.map((publication) => ({ ...publication, id: "publication", postId: "post" })),
+    })
+
+    const normalizeRestSchedule = normalizePublicationIds(Schema.decodeSync(PostBrief)(restScheduled))
+    expect(normalizePublicationIds(Schema.decodeSync(PostBrief)(mcpScheduled))).toEqual(normalizeRestSchedule)
+    expect(normalizePublicationIds(Schema.decodeSync(PostBrief)(cliScheduled))).toEqual(normalizeRestSchedule)
+    const publicationId = cliScheduled.publications[0]!.id
+    const restPubList = await Effect.runPromise(restClient.publications.list({ query: { state: "scheduled", view: "brief" } }))
+    const mcpPubList = await mcpCall("list_publications", { state: "scheduled", view: "brief" })
+    const cliPubList = await cliCall("publications", "list", "--state", "scheduled", "--brief")
+    expect(mcpPubList).toEqual(restPubList)
+    expect(cliPubList).toEqual(restPubList)
+
+    const restPub = await Effect.runPromise(restClient.publications.get({ params: { id: publicationId }, query: { view: "brief" } }))
+    const mcpPub = await mcpCall("get_publication", { id: publicationId, view: "brief" })
+    const cliPub = await cliCall("publications", "get", publicationId, "--brief")
+    expect(mcpPub).toEqual(restPub)
+    expect(cliPub).toEqual(restPub)
+
+    const restWait = await Effect.runPromise(restClient.publications.wait({ payload: { ids: [publicationId], timeoutMs: 1, view: "brief" } }))
+    const mcpWait = await mcpCall("wait_for_publications", { ids: [publicationId], timeoutMs: 1, view: "brief" })
+    const cliWait = await cliCall("publications", "wait", publicationId, "--timeout", "1", "--brief")
+    expect(mcpWait).toEqual(restWait)
+    expect(cliWait).toEqual(restWait)
+    expect(restWait.publications[0]?.state).toBe("scheduled")
+    expect(restPub).not.toHaveProperty("attempts")
+  } finally {
+    await mcpClient.close()
+    await request.delete(`/v1/api-keys/${key.id}`)
   }
 })
 

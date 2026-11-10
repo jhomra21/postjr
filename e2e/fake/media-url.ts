@@ -17,6 +17,8 @@ export const mediaUrl = (url: URL) => {
 
   if (name === "dedupe-ai" || name === "dedupe-empty") return new Response(Buffer.concat([JPEG, Buffer.from(name)]))
 
+  if (name.startsWith("agent-bench/")) return new Response(Buffer.concat([JPEG, Buffer.from(name)]))
+
   if (name === "tail-video" || name === "large-header-video") return new Response(locationVideo(name === "tail-video" ? "tail" : "large"))
 
   if (name === "video-no-length") return new Response(new ReadableStream({

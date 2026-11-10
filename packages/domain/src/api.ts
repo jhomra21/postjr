@@ -204,6 +204,49 @@ export const WaitForPublicationsResult = Schema.Struct({
 
 export const PublicationDetail = Schema.Struct({ ...Publication.fields, attempts: Schema.Array(Attempt) })
 
+/** Compact agent-facing publication fields; full REST answers remain the default. */
+export const PublicationBrief = Schema.Struct({
+  id: Schema.String,
+  postId: Schema.String,
+  channelId: Schema.String,
+  state: PublicationState,
+  deletion: Nullable(DeletionState),
+  dueAt: Millis,
+  externalUrl: Nullable(Schema.String),
+  errorCode: Nullable(Schema.String),
+  errorMessage: Nullable(Schema.String),
+})
+
+export const PostBrief = Schema.Struct({
+  id: Schema.String,
+  publications: Schema.Array(PublicationBrief),
+})
+
+export const WaitForPublicationsBrief = Schema.Struct({
+  done: Schema.Boolean,
+  publications: Schema.Array(WaitPublication),
+})
+
+export const BriefView = Schema.Literal("brief").annotate({ description: "Return only ids, publication states, due times, external URLs, errors and actionable problems." })
+export const View = Schema.optional(BriefView)
+
+export const toBriefPublication = (publication: Publication) => ({
+  id: publication.id,
+  postId: publication.postId,
+  channelId: publication.channelId,
+  state: publication.state,
+  deletion: publication.deletion,
+  dueAt: publication.dueAt,
+  externalUrl: publication.externalUrl,
+  errorCode: publication.errorCode,
+  errorMessage: publication.errorMessage,
+})
+
+export const toBriefWait = (result: typeof WaitForPublicationsResult.Type) => ({
+  done: result.done,
+  publications: result.publications.map(({ id, postId, channelId, state, externalUrl, error }) => ({ id, postId, channelId, state, externalUrl, error })),
+})
+
 /** A piece of media on the compose canvas, kept with the draft and not published. World pixels; z orders overlaps. */
 export const CanvasMediaItem = Schema.Struct({ assetId: Schema.String, x: Schema.Finite, y: Schema.Finite, w: Schema.Finite, h: Schema.Finite, z: Schema.Int })
 export const MAX_NOTE_CHARS = 10_000
@@ -246,6 +289,23 @@ export const Post = Schema.Struct({
 })
 
 export type Post = typeof Post.Type
+
+export const toBriefPost = (post: Post) => ({
+  id: post.id,
+  publications: post.publications.map(toBriefPublication),
+})
+
+export const toBriefBulk = (result: typeof BulkCreateResult.Type) => ({
+  results: result.results.map((item) => {
+    if (item.post && item.error) return { index: item.index, post: toBriefPost(item.post), error: item.error }
+
+    if (item.post) return { index: item.index, post: toBriefPost(item.post) }
+
+    if (item.error) return { index: item.index, error: item.error }
+
+    return { index: item.index }
+  }),
+})
 
 export const ScheduleInput = Schema.Struct({
   channelIds: Schema.NonEmptyArray(Schema.String).check(Schema.isMaxLength(LIMITS.channels)),
@@ -318,6 +378,10 @@ export const BatchError = Schema.Struct({
 
 export const BulkCreateResult = Schema.Struct({
   results: Schema.Array(Schema.Struct({ index: Schema.Finite, post: Schema.optional(Post), error: Schema.optional(BatchError) })),
+})
+
+export const BulkCreateBriefResult = Schema.Struct({
+  results: Schema.Array(Schema.Struct({ index: Schema.Finite, post: Schema.optional(PostBrief), error: Schema.optional(BatchError) })),
 })
 
 /** Up to 100 posts. `fromNetworks` also deletes their live copies first. */
@@ -421,7 +485,7 @@ const doc = (summary: string, description?: string) => OpenApi.annotations({ sum
 export const PUBLICATIONS_PAGE = { default: 100, max: 500 } as const
 
 /** Longest `cursor` a list takes, and the longest `q` the posts list searches for. */
-const CURSOR_CHARS = 100
+export const CURSOR_CHARS = 100
 export const SEARCH_CHARS = 100
 
 /** The response header that names where the next page of a list starts. */
@@ -619,12 +683,13 @@ export class Posts extends HttpApiGroup.make("posts")
         offset: Schema.optional(Schema.FiniteFromString),
         cursor: Schema.optional(Schema.String.check(Schema.isMaxLength(CURSOR_CHARS))),
         q: Schema.optional(Schema.String.check(Schema.isMaxLength(SEARCH_CHARS))),
+        view: View,
       },
-      success: Schema.Array(Post),
+      success: Schema.Union([Schema.Array(Post), Schema.Array(PostBrief)]),
       error: BadRequest,
     }).annotateMerge(doc(
       "List posts",
-      `Most recently edited first (ties by id), 50 by default and at most 200 (\`limit\`), with their variants and publications. ${PAGING} \`q\` keeps posts whose text contains it, ignoring case for A to Z only: other letters must match exactly (up to ${SEARCH_CHARS} characters).`,
+      `Most recently edited first (ties by id), 50 by default and at most 200 (\`limit\`), with their variants and publications. Set \`view=brief\` to return only post and publication ids, states, due times, URLs and errors. ${PAGING} \`q\` keeps posts whose text contains it, ignoring case for A to Z only: other letters must match exactly (up to ${SEARCH_CHARS} characters).`,
     )),
   )
   .add(
@@ -648,15 +713,15 @@ export class Posts extends HttpApiGroup.make("posts")
     )),
   )
   .add(
-    HttpApiEndpoint.post("create", "/posts", { payload: CreatePostInput, success: Post, error: [Invalid, Conflict] }).annotateMerge(doc(
+    HttpApiEndpoint.post("create", "/posts", { payload: Schema.Struct({ ...CreatePostInput.fields, view: View }), success: Schema.Union([Post, PostBrief]), error: [Invalid, Conflict] }).annotateMerge(doc(
       "Create a post",
-      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. ${CHANNELS} Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks.`,
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. ${CHANNELS} Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
     )),
   )
   .add(
-    HttpApiEndpoint.post("bulk", "/posts/bulk", { payload: BulkCreateInput, success: BulkCreateResult, error: Invalid }).annotateMerge(doc(
+    HttpApiEndpoint.post("bulk", "/posts/bulk", { payload: Schema.Struct({ ...BulkCreateInput.fields, view: View }), success: Schema.Union([BulkCreateResult, BulkCreateBriefResult]), error: Invalid }).annotateMerge(doc(
       "Create several posts",
-      `Creates up to ${MAX_BULK} posts, each exactly like POST /v1/posts and each on its own: one bad item fails alone with its problems, and the result lists every item by index with its post or its error. Give each item an \`id\` (ULID) so a retry of the whole call never duplicates a post. Send more requests for more posts (the cap keeps each request inside the Free plan's CPU).`,
+      `Creates up to ${MAX_BULK} posts, each exactly like POST /v1/posts and each on its own: one bad item fails alone with its problems, and the result lists every item by index with its post or its error. Give each item an \`id\` (ULID) so a retry of the whole call never duplicates a post. Send more requests for more posts (the cap keeps each request inside the Free plan's CPU). \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
     )),
   )
   .add(
@@ -666,7 +731,7 @@ export class Posts extends HttpApiGroup.make("posts")
     )),
   )
   .add(
-    HttpApiEndpoint.get("get", "/posts/:id", { params: Id, success: Post, error: NotFound })
+    HttpApiEndpoint.get("get", "/posts/:id", { params: Id, query: { view: View }, success: Schema.Union([Post, PostBrief]), error: NotFound })
       .annotateMerge(doc("Get a post", "With its variants and publications.")),
   )
   .add(
@@ -676,9 +741,9 @@ export class Posts extends HttpApiGroup.make("posts")
     )),
   )
   .add(
-    HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: ScheduleInput, success: Post, error: [NotFound, Invalid, Conflict] }).annotateMerge(doc(
+    HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: Schema.Struct({ ...ScheduleInput.fields, view: View }), success: Schema.Union([Post, PostBrief]), error: [NotFound, Invalid, Conflict] }).annotateMerge(doc(
       "Schedule a post",
-      `Schedules the post to \`channelIds\` at ${WHEN} Missing alt text is filled from the asset's stored description or Workers AI first, and refused (422) when none can be had. A save, schedule or cancel that lands while it validates answers 409: reload the post and schedule again. The post's revision does not change when it is scheduled.`,
+      `Schedules the post to \`channelIds\` at ${WHEN} Missing alt text is filled from the asset's stored description or Workers AI first, and refused (422) when none can be had. A save, schedule or cancel that lands while it validates answers 409: reload the post and schedule again. The post's revision does not change when it is scheduled. \`view: "brief"\` returns only ids, states, due times, URLs and errors; full is the default.`,
     )),
   )
   .add(
@@ -704,24 +769,25 @@ export class Publications extends HttpApiGroup.make("publications")
         limit: Schema.optional(Schema.FiniteFromString),
         offset: Schema.optional(Schema.FiniteFromString),
         cursor: Schema.optional(Schema.String.check(Schema.isMaxLength(CURSOR_CHARS))),
+        view: View,
       },
-      success: Schema.Array(Publication),
+      success: Schema.Union([Schema.Array(Publication), Schema.Array(PublicationBrief)]),
       error: BadRequest,
     }).annotateMerge(doc(
       "List publications",
-      `Newest due time first (ties by id), ${PUBLICATIONS_PAGE.default} by default and at most ${PUBLICATIONS_PAGE.max} (\`limit\`). ${PAGING} \`state\` takes one or more states separated by commas: scheduled, claimed, publishing, processing (waiting on the network), published, failed, unconfirmed (needs review), cancelled. \`channelId\` keeps one channel; \`from\` (inclusive) and \`to\` (exclusive) bound the due time in UTC milliseconds.`,
+      `Newest due time first (ties by id), ${PUBLICATIONS_PAGE.default} by default and at most ${PUBLICATIONS_PAGE.max} (\`limit\`). Set \`view=brief\` to return only ids, states, due times, URLs and errors. ${PAGING} \`state\` takes one or more states separated by commas: scheduled, claimed, publishing, processing (waiting on the network), published, failed, unconfirmed (needs review), cancelled. \`channelId\` keeps one channel; \`from\` (inclusive) and \`to\` (exclusive) bound the due time in UTC milliseconds.`,
     )),
   )
   .add(
-    HttpApiEndpoint.get("get", "/publications/:id", { params: Id, success: PublicationDetail, error: NotFound }).annotateMerge(doc(
+    HttpApiEndpoint.get("get", "/publications/:id", { params: Id, query: { view: View }, success: Schema.Union([PublicationDetail, PublicationBrief]), error: NotFound }).annotateMerge(doc(
       "Get a publication",
-      "Its state, live URL once published, last error, and every attempt. Each publication finishes on its own; fetch it again to follow one.",
+      "Its state, live URL once published, last error, and every attempt. Each publication finishes on its own; fetch it again to follow one. Set `view=brief` to omit attempts and unrequested timestamps.",
     )),
   )
   .add(
-    HttpApiEndpoint.post("wait", "/publications/wait", { payload: WaitForPublicationsInput, success: WaitForPublicationsResult, error: [Invalid, NotFound] }).annotateMerge(doc(
+    HttpApiEndpoint.post("wait", "/publications/wait", { payload: Schema.Struct({ ...WaitForPublicationsInput.fields, view: View }), success: Schema.Union([WaitForPublicationsResult, WaitForPublicationsBrief]), error: [Invalid, NotFound] }).annotateMerge(doc(
       "Wait for publications",
-      "Waits for 1 to 50 workspace publications to finish, returning immediately when all are published, failed, cancelled, or need review (`unconfirmed`). Defaults to 20 seconds and accepts at most 25 seconds. Uses publication events rather than repeated reads.",
+      "Waits for 1 to 50 workspace publications to finish, returning immediately when all are published, failed, cancelled, or need review (`unconfirmed`). Defaults to 20 seconds and accepts at most 25 seconds. Uses publication events rather than repeated reads. Set `view: \"brief\"` to return only ids, states, URLs and errors.",
     )),
   )
   .add(

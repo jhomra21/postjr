@@ -9,6 +9,10 @@ import {
   NotFound,
   OAuthNetwork,
   Post,
+  toBriefBulk,
+  toBriefPost,
+  toBriefPublication,
+  toBriefWait,
   Unauthorized,
 } from "@j-post/domain/api"
 import { rulesFor } from "@j-post/domain/networks"
@@ -315,25 +319,37 @@ const MediaLive = HttpApiBuilder.group(Api, "media", (h) =>
 
 const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
   h
-    .handle("list", ({ query }) => inWorkspace((workspaceId) => listPosts(workspaceId, query)))
+    .handle("list", ({ query }) => inWorkspace((workspaceId) => Effect.map(listPosts(workspaceId, query), (posts) => query.view === "brief" ? posts.map(toBriefPost) : posts)))
     .handle("check", ({ payload }) => inWorkspace((workspaceId) => checkPost(workspaceId, payload)))
-    .handle("create", ({ payload }) => inWorkspace((workspaceId) => createPost(workspaceId, payload)))
-    .handle("get", ({ params }) => inWorkspace((workspaceId) => getPost(workspaceId, params.id)))
+    .handle("create", ({ payload }) => inWorkspace((workspaceId) =>
+      Effect.map(createPost(workspaceId, payload), (post) => payload.view === "brief" ? toBriefPost(post) : post),
+    ))
+    .handle("get", ({ params, query }) => inWorkspace((workspaceId) =>
+      Effect.map(getPost(workspaceId, params.id), (post) => query.view === "brief" ? toBriefPost(post) : post),
+    ))
     .handle("update", ({ params, payload }) => inWorkspace((workspaceId) => updatePost(workspaceId, params.id, payload)))
     .handle("schedule", ({ params, payload }) =>
-      inWorkspace((workspaceId) => schedulePost(workspaceId, params.id, payload)),
+      inWorkspace((workspaceId) => Effect.map(schedulePost(workspaceId, params.id, payload), (post) => payload.view === "brief" ? toBriefPost(post) : post)),
     )
     .handle("cancel", ({ params }) => inWorkspace((workspaceId) => cancelPost(workspaceId, params.id)))
     .handle("delete", ({ params }) => inWorkspace((workspaceId) => deletePost(workspaceId, params.id)))
-    .handle("bulk", ({ payload }) => inWorkspace((workspaceId) => createPosts(workspaceId, payload.posts)))
+    .handle("bulk", ({ payload }) => inWorkspace((workspaceId) =>
+      Effect.map(createPosts(workspaceId, payload.posts), (result) => payload.view === "brief" ? toBriefBulk(result) : result),
+    ))
     .handle("deleteMany", ({ payload }) => inWorkspace((workspaceId) => deletePosts(workspaceId, payload.postIds, payload.fromNetworks ?? false))),
 )
 
 const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
   h
-    .handle("list", ({ query }) => inWorkspace((workspaceId) => listPublications(workspaceId, query)))
-    .handle("get", ({ params }) => inWorkspace((workspaceId) => getPublicationDetail(workspaceId, params.id)))
-    .handle("wait", ({ payload }) => inWorkspace((workspaceId) => waitForPublications(workspaceId, payload)))
+    .handle("list", ({ query }) => inWorkspace((workspaceId) =>
+      Effect.map(listPublications(workspaceId, query), (publications) => query.view === "brief" ? publications.map(toBriefPublication) : publications),
+    ))
+    .handle("get", ({ params, query }) => inWorkspace((workspaceId) =>
+      Effect.map(getPublicationDetail(workspaceId, params.id), (publication) => query.view === "brief" ? toBriefPublication(publication) : publication),
+    ))
+    .handle("wait", ({ payload }) => inWorkspace((workspaceId) =>
+      Effect.map(waitForPublications(workspaceId, payload), (result) => payload.view === "brief" ? toBriefWait(result) : result),
+    ))
     .handle("resolve", ({ params, payload }) =>
       Effect.gen(function* () {
         const { workspaceId } = yield* CurrentWorkspace

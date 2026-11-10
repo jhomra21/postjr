@@ -18,7 +18,7 @@ The API now provides a dry-run post check, an event-driven wait endpoint, and se
 1. **`check_post`**: `POST /v1/posts/check`, accepts `CreatePostInput` (including optional schedule), returns top-level validation problems and per-channel final text, length, limit and problems. It is read-only and shares checks with create/update/schedule. MCP `check_post`; CLI `posts check --file`.
 2. **`wait_for_publications`**: `POST /v1/publications/wait`, accepts at most 50 IDs and a timeout no longer than 25 seconds. Returns each current state, external URL and error, plus whether all reached terminal states. Waits for `/v1/events`, not repeated database reads. MCP `wait_for_publications`; CLI `publications wait`.
 3. **URL media upload**: `POST /v1/media/from-url`, accepts `{ url, alt? }`; fetches and stores media using the same validation and storage path as upload. Enforce scheme, destination, redirect, byte and timeout limits. MCP `upload_media_from_url`; CLI `media upload-url`.
-4. **Agent efficiency**: measure MCP tool-list and representative tasks; shorten MCP-only descriptions without changing OpenAPI contract text. Add optional `view: "brief"` to list/get/create/schedule endpoints and tools, returning only IDs, states, due times and URLs.
+4. **Agent efficiency**: MCP has concise per-tool summaries that replace the OpenAPI description only in MCP. REST OpenAPI text is unchanged. The JSON Schema exposed by MCP omits field descriptions, while the original Standard Schema validator remains in place. Add optional `view: "brief"` to posts create, bulk, schedule, get and list, plus publications list, get and wait. REST and CLI use a `view` query parameter for GETs and a `view` payload field for writes; MCP uses the same argument. Full answers remain the default.
 
 Each capability starts in the API contract, then gets a thin MCP tool and CLI command. Keep REST, MCP and CLI parity covered in `e2e/specs/parity.spec.ts`. Do not change authentication.
 
@@ -32,10 +32,26 @@ Redirects are manual, capped at three, with the same checks at each destination.
 
 The existing `FAKE_PROVIDER_URL` and `FAKE_PROVIDER_TIMEOUT_MS` settings are refused outside non-prod local `alchemy dev` by the deployment guard. Only the configured fake origin gains HTTP/private-host/non-default-port access. Its timeout can shorten the URL-fetch budget for e2e tests; it cannot lengthen the production deadline or be deployed.
 
-## Benchmark method
+## Benchmark
 
-`bun e2e/bench/agent-tokens.ts` will run against the e2e harness or a local instance and fake network. It measures MCP `tools/list` plus five tasks: publish text to three accounts and confirm; plan seven posts; correct an X over-limit post using `check_post`; attach URL media and publish; confirm a post went live. Record tool-call count, request and response bytes, approximate tokens (bytes divided by four), and wall time. Store repeatable output in `e2e/results/agent-bench.json` (do not commit results); copy the latest before/after numbers here.
+The Playwright benchmark runs against its local Worker and fake provider, using the official MCP client; request and response sizes are the UTF-8 HTTP bodies, excluding setup and `tools/list` from task totals. Approximate tokens are total task bytes divided by four; wall time is measured around each scenario and varies with local scheduling.
 
-## Benchmark results
+Before is measured at `4136075` (tool-list baseline before the benchmark commit); after is measured with the summaries and brief responses. The overlong-post scenario uses an X-like 280-character rule against the fake channel because the fake channel is not an X integration; `check_post` supplies the measured length, then the agent shortens before saving.
 
-Not measured yet.
+| MCP `tools/list` | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Bytes (24 tools) | 30,807 | 23,102 | -25.0% |
+| Approx. tokens | 7,702 | 5,776 | -25.0% |
+
+| Task | Before: calls / req B / resp B / approx tokens / ms | After: calls / req B / resp B / approx tokens / ms | Token change | Wall change |
+| --- | --- | --- | ---: | ---: |
+| Publish text to three accounts | 3 / 556 / 3,803 / 1,090 / 1,073 | 3 / 586 / 3,039 / 906 / 1,075 | -16.9% | +0.2% |
+| Plan seven posts | 1 / 1,146 / 5,160 / 1,577 / 64 | 1 / 1,161 / 2,486 / 912 / 64 | -42.2% | 0% |
+| Fix overlong post | 2 / 815 / 1,355 / 543 / 21 | 2 / 830 / 1,100 / 483 / 21 | -11.0% | 0% |
+| Attach URL image and publish | 3 / 550 / 1,550 / 525 / 1,096 | 3 / 600 / 1,094 / 424 / 1,080 | -19.2% | -1.5% |
+| Confirm a post went live | 1 / 124 / 1,796 / 480 / 7 | 1 / 139 / 1,020 / 290 / 8 | -39.6% | +14.3% |
+| **Totals** | **10 / 3,191 / 13,664 / 4,215 / 2,261** | **10 / 3,316 / 8,739 / 3,015 / 2,248** | **-28.5%** | **-0.6%** |
+
+The MCP tool summaries and compact JSON Schemas reduced `tools/list` by 7,705 bytes overall. Removing field descriptions from MCP JSON Schemas saved 2,545 bytes in a matched intermediate comparison; concise MCP-only summaries account for the rest of the list reduction. Brief answers reduced task response bytes by 4,925 overall; request bytes rose by 125 because each brief call explicitly sends `view` and the unique fake-media URL. Wall time was nearly flat overall, with per-task changes dominated by local scheduling noise.
+
+Reproduce with `bun run --cwd e2e test --grep "measure representative agent work over MCP"`. The test writes and attaches `e2e/results/agent-bench.json`; results are generated locally and are not committed.

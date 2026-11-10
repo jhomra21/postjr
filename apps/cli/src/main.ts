@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { type Client, makeClient, toProblem } from "@j-post/client"
-import { OAuthNetwork, type ScheduleInput } from "@j-post/domain/api"
-import { Array as Arr, Data, Effect, Option, Predicate } from "effect"
+import { OAuthNetwork, Post, type ScheduleInput } from "@j-post/domain/api"
+import { Array as Arr, Data, Effect, Option, Predicate, Schema } from "effect"
 import { Argument, CliError, CliOutput, Command, Flag } from "effect/cli"
 import { readFileSync, writeFileSync } from "node:fs"
 import { extname } from "node:path"
@@ -246,28 +246,28 @@ const posts = Command.make("posts").pipe(
         Effect.catch(failed),
       ),
     ).pipe(Command.withDescription("Check a post input from a JSON file without saving it")),
-    Command.make("list", { limit: Flag.Int("limit").pipe(Flag.optional), offset: Flag.Int("offset").pipe(Flag.optional) }, ({ limit, offset }) =>
-      out((c) => c.posts.list({ query: { limit: opt(limit), offset: opt(offset) } })),
+    Command.make("list", { limit: Flag.Int("limit").pipe(Flag.optional), offset: Flag.Int("offset").pipe(Flag.optional), brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ limit, offset, brief }) =>
+      out((c) => c.posts.list({ query: { limit: opt(limit), offset: opt(offset), view: brief ? "brief" : undefined } })),
     ),
-    Command.make("get", { id }, ({ id }) => out((c) => c.posts.get({ params: { id } }))),
+    Command.make("get", { id, brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ id, brief }) => out((c) => c.posts.get({ params: { id }, query: { view: brief ? "brief" : undefined } }))),
     Command.make(
       "create",
-      { body: Argument.String("body"), id: Flag.String("id").pipe(Flag.optional, Flag.withDescription("A ULID, so a retry never posts twice")), channel: channels, at, media: Flag.String("media").pipe(Flag.atLeast(0)) },
-      ({ body, id, channel, at, media }) =>
+      { body: Argument.String("body"), id: Flag.String("id").pipe(Flag.optional, Flag.withDescription("A ULID, so a retry never posts twice")), channel: channels, at, media: Flag.String("media").pipe(Flag.atLeast(0)), brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) },
+      ({ body, id, channel, at, media, brief }) =>
         scheduleOf(channel, at).pipe(
           Effect.flatMap((schedule) =>
-            out((c) => c.posts.create({ payload: { body, id: opt(id), media: media.length ? media.map((assetId) => ({ assetId })) : undefined, schedule } })),
+            out((c) => c.posts.create({ payload: { body, id: opt(id), media: media.length ? media.map((assetId) => ({ assetId })) : undefined, schedule, view: brief ? "brief" : undefined } })),
           ),
           Effect.catch(failed),
         ),
     ).pipe(Command.withDescription("Create a post; with --channel it is scheduled in the same save")),
-    Command.make("create-many", { file: Argument.String("file") }, ({ file }) =>
+    Command.make("create-many", { file: Argument.String("file"), brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ file, brief }) =>
       local(`${file} is not JSON`, () => JSON.parse(readFileSync(file, "utf8"))).pipe(
         Effect.flatMap((json) => {
           const list = Array.isArray(json) ? json : Predicate.hasProperty(json, "posts") && Array.isArray(json.posts) ? json.posts : undefined
 
           // Each post is checked against the contract when the call encodes it.
-          return list ? out((c) => c.posts.bulk({ payload: { posts: list } })) : Effect.fail(new BadUsage({ message: `${file} needs an array of posts, or { "posts": [...] }.` }))
+          return list ? out((c) => c.posts.bulk({ payload: { posts: list, view: brief ? "brief" : undefined } })) : Effect.fail(new BadUsage({ message: `${file} needs an array of posts, or { "posts": [...] }.` }))
         }),
         Effect.catch(failed),
       ),
@@ -280,17 +280,20 @@ const posts = Command.make("posts").pipe(
           // The API replaces media, canvas, variants and the chosen channels with what it is sent, so they are read first and sent back as they are.
           Effect.flatMap((schedule) =>
             out((c) =>
-              Effect.flatMap(c.posts.get({ params: { id } }), (post) =>
-                c.posts.update({ params: { id }, payload: { body, media: post.media, canvas: post.canvas, notes: post.notes, attachedNotes: post.attachedNotes, channelIds: post.channelIds, variants: post.variants, expectedRevision: opt(expectedRevision) ?? post.revision, schedule } }),
+              Effect.flatMap(c.posts.get({ params: { id }, query: {} }), (answer) => {
+                const post = Schema.decodeUnknownSync(Post)(answer)
+
+                return c.posts.update({ params: { id }, payload: { body, media: post.media, canvas: post.canvas, notes: post.notes, attachedNotes: post.attachedNotes, channelIds: post.channelIds, variants: post.variants, expectedRevision: opt(expectedRevision) ?? post.revision, schedule } })
+              },
               ),
             ),
           ),
           Effect.catch(failed),
         ),
     ).pipe(Command.withDescription("Change a post's text, keeping its media, canvas, variants and chosen channels; a post edited since --expected-revision (by default, the one just read) is refused")),
-    Command.make("schedule", { id, channel: Flag.String("channel").pipe(Flag.atLeast(1)), at }, ({ id, channel, at }) =>
+    Command.make("schedule", { id, channel: Flag.String("channel").pipe(Flag.atLeast(1)), at, brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ id, channel, at, brief }) =>
       // The parser took at least one --channel, which is what the contract wants of a schedule's channels.
-      Arr.isReadonlyArrayNonEmpty(channel) ? out((c) => c.posts.schedule({ params: { id }, payload: { channelIds: channel, at: opt(at) } })) : failed(new BadUsage({ message: "--channel is needed at least once." })),
+      Arr.isReadonlyArrayNonEmpty(channel) ? out((c) => c.posts.schedule({ params: { id }, payload: { channelIds: channel, at: opt(at), view: brief ? "brief" : undefined } })) : failed(new BadUsage({ message: "--channel is needed at least once." })),
     ),
     Command.make("cancel", { id }, ({ id }) => out((c) => c.posts.cancel({ params: { id } }))),
     Command.make("delete", { ids: Argument.String("id").pipe(Argument.variadic({ min: 1 })), fromNetworks: Flag.Boolean("from-networks").pipe(Flag.withDefault(false)) }, ({ ids, fromNetworks }) =>
@@ -313,19 +316,21 @@ const publications = Command.make("publications").pipe(
         to: Flag.Finite("to").pipe(Flag.optional),
         limit: Flag.Int("limit").pipe(Flag.optional),
         offset: Flag.Int("offset").pipe(Flag.optional),
+        brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)),
       },
-      ({ state, channel, from, to, limit, offset }) =>
-        out((c) => c.publications.list({ query: { state: opt(state), channelId: opt(channel), from: opt(from), to: opt(to), limit: opt(limit), offset: opt(offset) } })),
+      ({ state, channel, from, to, limit, offset, brief }) =>
+        out((c) => c.publications.list({ query: { state: opt(state), channelId: opt(channel), from: opt(from), to: opt(to), limit: opt(limit), offset: opt(offset), view: brief ? "brief" : undefined } })),
     ),
-    Command.make("get", { id }, ({ id }) => out((c) => c.publications.get({ params: { id } }))),
+    Command.make("get", { id, brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ id, brief }) => out((c) => c.publications.get({ params: { id }, query: { view: brief ? "brief" : undefined } }))),
     Command.make(
       "wait",
       {
         ids: Argument.String("id").pipe(Argument.variadic({ min: 1 })),
         timeout: Flag.Int("timeout").pipe(Flag.optional, Flag.withDescription("Maximum wait in milliseconds, at most 25000")),
+        brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)),
       },
-      ({ ids, timeout }) => Arr.isReadonlyArrayNonEmpty(ids)
-        ? out((c) => c.publications.wait({ payload: { ids, timeoutMs: opt(timeout) } }))
+      ({ ids, timeout, brief }) => Arr.isReadonlyArrayNonEmpty(ids)
+        ? out((c) => c.publications.wait({ payload: { ids, timeoutMs: opt(timeout), view: brief ? "brief" : undefined } }))
         : failed(new BadUsage({ message: "At least one publication id is required." })),
     ).pipe(Command.withDescription("Wait for publications to finish using publication events")),
     Command.make(

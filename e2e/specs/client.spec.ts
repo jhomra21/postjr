@@ -58,7 +58,7 @@ test("derived calls reach the server as the contract says, with the API key or a
 
 test("errors keep their status and problems; undeclared statuses and unanswered requests are told apart", async ({ request, baseURL }) => {
   const client = await Effect.runPromise(makeClient({ baseUrl: baseURL, apiKey: (await newKey(request)).key }))
-  expect(await problemOf(client.posts.get({ params: { id: "01ARZ3NDEKTSV4RRFFQ69G5FAV" } }))).toMatchObject({ kind: "api", status: 404, tag: "NotFound" })
+  expect(await problemOf(client.posts.get({ params: { id: "01ARZ3NDEKTSV4RRFFQ69G5FAV" }, query: {} }))).toMatchObject({ kind: "api", status: 404, tag: "NotFound" })
   expect(await problemOf(client.posts.create({ payload: { body: "x", id: "not-a-ulid" } }))).toMatchObject({ kind: "api", status: 422, tag: "Invalid" })
   const channel = await connectFake(request, unique("cli-bad"))
   const bad = await problemOf(client.posts.create({ payload: { body: "x".repeat(501), schedule: { channelIds: [channel.id] } } }))

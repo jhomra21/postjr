@@ -1,7 +1,7 @@
 ﻿import { type Client, makeClient, toProblem } from "@j-post/client"
-import { type ApiKey, type Channel, type CreateGroupInput, type CreatePostInput, type DeleteFromNetworksInput, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, type Post, type Publication, SEARCH_CHARS, type UpdateGroupInput, type UpdatePostInput } from "@j-post/domain/api"
+import { type ApiKey, type Channel, type CreateGroupInput, type CreatePostInput, type DeleteFromNetworksInput, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, SEARCH_CHARS, type UpdateGroupInput, type UpdatePostInput } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
-import { Array as Arr, Effect } from "effect"
+import { Array as Arr, Effect, Schema } from "effect"
 import { createMemo } from "solid-js"
 import { FetchHttpClient, type HttpClientResponse } from "effect/http"
 import { type Page, usePages } from "./paging.ts"
@@ -73,7 +73,14 @@ export interface VideoFacts {
 export const getHealth = query((): Promise<Health> => run((c) => c.system.health()), "health")
 export const getMe = query((): Promise<Me> => run((c) => c.account.me()), "me")
 export const getChannels = query((): Promise<ReadonlyArray<Channel>> => run((c) => c.channels.list()), "channels")
-export const getPost = query((id: string): Promise<Post> => run((c) => c.posts.get({ params: { id } })), "post")
+
+const fullPost = <E>(effect: Effect.Effect<Post | typeof PostBrief.Type, E>) =>
+  Effect.map(effect, (post) => Schema.decodeUnknownSync(PostSchema)(post))
+
+const fullPublication = <E>(effect: Effect.Effect<Publication | typeof PublicationBrief.Type | typeof PublicationDetail.Type, E>) =>
+  Effect.map(effect, (publication) => Schema.decodeUnknownSync(PublicationDetail)(publication))
+
+export const getPost = query((id: string): Promise<Post> => run((c) => fullPost(c.posts.get({ params: { id }, query: {} }))), "post")
 export const getMedia = query((id: string): Promise<Media> => run((c) => c.media.get({ params: { id } })), "media")
 
 /** Rows per request of the lists that load more on demand (the API's cap for posts), and per request of the lists read to their end (the cap for publications). */
@@ -90,10 +97,14 @@ const SEARCH_RESULTS = 8
 const toPage = <T>([rows, response]: readonly [ReadonlyArray<T>, HttpClientResponse.HttpClientResponse]): Page<T> => ({ rows, next: response.headers[NEXT_CURSOR] ?? null })
 
 const fetchPosts = (query: { readonly limit: number; readonly cursor?: string | undefined; readonly q?: string | undefined }, signal?: AbortSignal) =>
-  run((c) => c.posts.list({ query, responseMode: "decoded-and-response" }), false, signal).then(toPage)
+  run((c) => Effect.map(c.posts.list({ query: { ...query, view: undefined }, responseMode: "decoded-and-response" }), ([rows, response]) =>
+    [rows.map((post) => Schema.decodeUnknownSync(PostSchema)(post)), response] as const,
+  ), false, signal).then(toPage)
 
 const fetchPublications = (query: { readonly limit: number; readonly state?: string; readonly from?: number; readonly to?: number; readonly cursor?: string | undefined }) =>
-  run((c) => c.publications.list({ query, responseMode: "decoded-and-response" })).then(toPage)
+  run((c) => Effect.map(c.publications.list({ query: { ...query, view: undefined }, responseMode: "decoded-and-response" }), ([rows, response]) =>
+    [rows.map((publication) => Schema.decodeUnknownSync(PublicationSchema)(publication)), response] as const,
+  )).then(toPage)
 
 /**
  * Every row of a list, up to MAX_ROWS, a cursor at a time. A row that moves
@@ -198,17 +209,17 @@ export const POST_LIST = ["posts"]
 
 export const api = {
   /** One copy as it stands now; read when a live event names it, so not cached. */
-  publication: (id: string) => run((c) => c.publications.get({ params: { id } })),
+  publication: (id: string) => run((c) => fullPublication(c.publications.get({ params: { id }, query: {} }))),
   /** One post as it stands now; read by Duplicate, which must copy what is saved, not a cached earlier version. */
-  post: (id: string) => run((c) => c.posts.get({ params: { id } })),
+  post: (id: string) => run((c) => fullPost(c.posts.get({ params: { id }, query: {} }))),
   createPost: (input: typeof CreatePostInput.Type, revalidates = CONTENT) =>
-    mutate(revalidates, () => run((c) => c.posts.create({ payload: input }), !!input.schedule && fitsKeepalive(input))),
+    mutate(revalidates, () => run((c) => fullPost(c.posts.create({ payload: input })), !!input.schedule && fitsKeepalive(input))),
   updatePost: (id: string, input: typeof UpdatePostInput.Type, revalidates = CONTENT) =>
     mutate(revalidates, () => run((c) => c.posts.update({ params: { id }, payload: input }), !!input.schedule && fitsKeepalive(input))),
   // PublishButton enables Schedule only with a channel chosen; an empty list is refused here, in words, before any call.
   schedule: (id: string, channelIds: ReadonlyArray<string>, dueAt?: number) =>
     Arr.isReadonlyArrayNonEmpty(channelIds)
-      ? mutate(CONTENT, () => run((c) => c.posts.schedule({ params: { id }, payload: { channelIds, dueAt } })))
+      ? mutate(CONTENT, () => run((c) => fullPost(c.posts.schedule({ params: { id }, payload: { channelIds, dueAt } }))))
       : Promise.reject(new ApiError(422, "Choose an account to publish to.", {})),
   cancel: (id: string) => mutate(CONTENT, () => run((c) => c.posts.cancel({ params: { id } }))),
   /**
