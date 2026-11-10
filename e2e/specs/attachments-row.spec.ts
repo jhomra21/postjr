@@ -8,7 +8,7 @@
  * - a note edit does not reach its account preview
  */
 import { mkdir } from "node:fs/promises"
-import { addAccounts, connectFake, designShot, expect, FAKE, json, test, unique } from "../support.ts"
+import { addAccounts, connectFake, describeArrived, designShot, expect, holdDescribe, json, releaseDescribe, test, unique } from "../support.ts"
 import { SQUARE_JPG, LANDSCAPE_PNG, uploadImage } from "../fixtures.ts"
 import { createPost } from "../support.ts"
 import { Post } from "../../packages/domain/src/api.ts"
@@ -115,20 +115,23 @@ test("Alt+Arrow reorders media in the saved post", async ({ page, request }) => 
 test("an uploading image shows its describing badge without opening the editor", async ({ page, request }) => {
   const handle = unique("attachment-describing")
   await connectFake(request, handle)
-  const fake = FAKE()
-  await request.post(`${fake}/__mode`, { data: { describeDelayMs: 1500 } })
+  // Hold the model until the badge is captured; a fixed delay can expire on a busy worker.
+  const hold = unique("attachment-describe")
+  await holdDescribe(request, hold)
   await page.goto("/compose")
 
   try {
     await addAccounts(page, handle)
     await page.locator('input[type="file"]').setInputFiles({ name: "describing.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
     await page.getByRole("button", { name: "Use image" }).click()
+    await describeArrived(request, hold)
     const badge = page.getByRole("button", { name: "Alt text for image 1" })
     await expect(badge).toHaveText("…")
     await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveCount(0)
     await expect(page.locator('[aria-label="Media in the post"] img')).toHaveJSProperty("complete", true)
     await designShot(page, "attachments", "badge-describing-state.png")
   } finally {
-    await request.post(`${fake}/__mode`, { data: { describeDelayMs: 0 } })
+    await releaseDescribe(request, hold)
+    await holdDescribe(request, "")
   }
 })
