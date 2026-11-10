@@ -3,6 +3,7 @@ import { DurableObject } from "cloudflare:workers"
 import { Effect } from "effect"
 import { all } from "./db.ts"
 import { env, type Env } from "./env.ts"
+import { checkDueFeeds } from "./feed-check.ts"
 import { catchUp, type ChangedRow, deadlineOf, type DeadlineRow, HELD_SQL, MIN_GAP_MS } from "./publisher/due.ts"
 
 /** What the browser hears: one publication changed, a post was deleted, or a reviewer commented or decided. It refetches; D1 stays the source of truth. */
@@ -39,10 +40,10 @@ const toEvent = (r: ChangedRow): WorkspaceEvent => ({ type: "publication", publi
  * it is committed. While no event arrives the object hibernates and costs
  * nothing; pings are answered by the runtime without waking it.
  *
- * It also holds the workspace's publish alarm, set to the earliest deadline
- * in D1 (a due post, a lease, an overdue check, a stalled deletion). Every
- * change that creates a deadline is announced here with it, so the alarm
- * fires at that moment instead of the publisher polling every minute.
+ * It also holds the workspace's alarm, set to the earliest deadline in D1 (a
+ * due post, a lease, an overdue check, a stalled deletion, a feed check).
+ * Every change that creates a deadline is announced here with it, so the
+ * alarm fires at that moment instead of anything polling.
  */
 export class WorkspaceEvents extends DurableObject<Env> {
   #waiters = new Map<string, { readonly publicationIds: ReadonlySet<string>; changed: boolean; resolve?: (event: boolean) => void }>()
@@ -108,8 +109,8 @@ export class WorkspaceEvents extends DurableObject<Env> {
   }
 
   /**
-   * Claims and recovers what is due in this workspace, tells its tabs, and
-   * arms the next deadline. It never gives up: if the work fails (D1 down, a
+   * Claims and recovers what is due in this workspace, tells its tabs, checks
+   * its due feeds, and arms the next deadline. It never gives up: if the work fails (D1 down, a
    * queue error), it tries again a minute later instead of letting the
    * runtime's six retries run out, so a due post is never left without a wake-up.
    */
@@ -120,10 +121,13 @@ export class WorkspaceEvents extends DurableObject<Env> {
 
     try {
       const { changed, next } = await Effect.runPromise(catchUp(Date.now(), workspaceId))
+      // Publications are claimed and queued above, so the feed reads below, which take seconds, never delay one.
+      await this.notify(changed.map(toEvent))
+      const nextFeed = await Effect.runPromise(checkDueFeeds(workspaceId, Date.now()))
       // Arms whose commits may still be on the way are not in D1 yet; keep them.
       const pending = await this.#pendingIntents()
-      const wakeAt = Math.min(next ?? Infinity, ...pending.map((i) => i.wakeAt))
-      await this.notify(changed.map(toEvent), Number.isFinite(wakeAt) ? Math.max(wakeAt, Date.now() + MIN_GAP_MS) : undefined)
+      const wakeAt = Math.min(next ?? Infinity, nextFeed ?? Infinity, ...pending.map((i) => i.wakeAt))
+      await this.notify([], Number.isFinite(wakeAt) ? Math.max(wakeAt, Date.now() + MIN_GAP_MS) : undefined)
     } catch (error) {
       console.error("workspace alarm failed; trying again in a minute", error)
       await this.#wakeBy(Date.now() + ALARM_RETRY_MS)

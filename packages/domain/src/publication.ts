@@ -41,18 +41,9 @@ export const backoffMs = (attempt: number, random: number): number => {
 
 /**
  * The one Cron Trigger: daily maintenance (token refresh, channel health,
- * reconciling posts that need review, expired OAuth states), plus re-arming
- * every workspace alarm as a last resort. Publishing itself runs on the
- * workspace alarms, never on this.
+ * reconciling posts that need review, expired OAuth states, and on Sundays
+ * the removal of media nothing has named for a week), plus re-arming the
+ * alarm of every workspace with a due post or feed as a last resort.
+ * Publishing and feed checks run on the workspace alarms, never on this.
  */
 export const MAINTENANCE_CRON = "17 4 * * *"
-
-/**
- * Checks the RSS and Atom feeds that are due. It only wakes the check: each feed's own `next_check_at`
- * keeps it to one read per 30 minutes (and a failing one much less often), so a daily run could not do this.
- */
-export const FEEDS_CRON = "7,37 * * * *"
-
-/** The weekly Cron Trigger: removes media that no post or publication has named for a week (Sunday, after maintenance). */
-// Cloudflare numbers weekdays 1-7 from Sunday and rejects 0, so the day is named.
-export const CLEANUP_CRON = "43 5 * * SUN"

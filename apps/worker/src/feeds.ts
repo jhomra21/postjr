@@ -2,6 +2,7 @@ import { type CreateFeedInput, DEFAULT_FEED_TEMPLATE, type Feed, FEED_INTERVAL_M
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { all, first, run } from "./db.ts"
+import { arm, armBefore } from "./events.ts"
 import { checkFeed, claimFeed, type FeedRow, fetchFeed, record, toFeedItem } from "./feed-check.ts"
 import { checkedUrl, refused } from "./outbound.ts"
 
@@ -86,6 +87,8 @@ export const createFeed = (workspaceId: string, input: typeof CreateFeedInput.Ty
     const now = Date.now()
     const id = ulid()
     const title = fetched.kind === "ok" ? fetched.feed.title : ""
+    // Before the commit, like a publication's deadline: a feed is never left without the wake-up for its check.
+    yield* armBefore(workspaceId, now + FEED_INTERVAL_MS)
 
     // The count is checked in the insert itself, so two requests at the limit cannot both pass.
     const inserted = yield* run(
@@ -122,6 +125,9 @@ export const updateFeed = (workspaceId: string, id: string, input: typeof Update
     const now = Date.now()
     const resumed = input.status === "active" && row.status === "paused"
 
+    // Resuming is the one edit that moves the next check, to now.
+    if (resumed) yield* armBefore(workspaceId, now)
+
     const changed = yield* run(
       `UPDATE feed SET name = ?3, template = ?4, channel_ids_json = ?5, group_id = ?6, status = ?7, next_check_at = ?8, revision = revision + 1, updated_at = ?9
        WHERE id = ?1 AND workspace_id = ?2 AND revision = ?10`,
@@ -144,8 +150,11 @@ export const checkFeedNow = (workspaceId: string, id: string) =>
 
     if (!claimed) return yield* new Conflict({ message: "The feed is paused or was checked less than a minute ago." })
     yield* checkFeed(claimed, now)
+    const feed = yield* getFeed(workspaceId, id)
+    // The check moved the next one out (an interval, or the backoff); the alarm armed for the old time wakes for nothing and re-arms.
+    yield* arm(workspaceId, feed.nextCheckAt)
 
-    return yield* getFeed(workspaceId, id)
+    return feed
   })
 
 export const removeFeed = (workspaceId: string, id: string) =>

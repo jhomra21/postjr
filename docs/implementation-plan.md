@@ -160,7 +160,7 @@ Static assets are configured with `not_found_handling: "single-page-application"
 | Queue | `PUBLISH_QUEUE` | Publish, check, reconcile, refresh and health jobs |
 | Durable Object | `EVENTS` | `WorkspaceEvents`, one per workspace: browser WebSockets for live updates |
 | Images | `IMAGES` | Reading dimensions and resizing AI description inputs |
-| Cron Trigger | none | `17 4 * * *` (daily maintenance; publishing runs on Durable Object alarms) |
+| Cron Trigger | none | `17 4 * * *` (daily maintenance, with the Sunday media sweep; publishing and feed checks run on Durable Object alarms) |
 
 v1 targets the Workers Free plan. Its limit is 10 ms of CPU per invocation; time spent waiting on the network, D1, R2 or the Images binding does not count. Better Auth's scrypt took 112–121 ms of CPU on the first deploy. Password sign-in now runs PBKDF2 in the browser and only a keyed HMAC in the Worker. Passkeys avoid password hashing. Both remove the slow server hash. In production, password sign-in then measured 34 ms of CPU on a fresh isolate and 14 ms warm; a refused raw password, which hashes nothing, took 8 ms, so most of what remains is Better Auth's own request handling.
 
@@ -327,7 +327,7 @@ Every SQL update that changes `state` checks the current state, and the claim to
 
 ### Publishing flow
 
-Each workspace's Durable Object alarm runs at the earliest deadline in D1 (a due post, a lease end, an overdue check, a stalled deletion), sweeps and claims for that workspace, and arms the next one (`apps/worker/src/publisher/due.ts`, `events.ts`). A request that creates a deadline arms the alarm before it commits (`armBefore`), so a commit is never left without its wake-up, and a failing alarm tries again a minute later instead of giving up; the publisher's own transitions arm through the live-events RPC they already make, covered meanwhile by the alarm already set at the claim's lease. Nothing polls. The daily cron (`MAINTENANCE_CRON`) refreshes tokens, checks channels, reconciles posts that need review, and re-arms every workspace as a last resort; e2e runs fire the same catch-up without maintenance at a chosen `scheduledTime`.
+Each workspace's Durable Object alarm runs at the earliest deadline in D1 (a due post, a lease end, an overdue check, a stalled deletion, a due RSS feed check), sweeps and claims for that workspace, checks its due feeds, and arms the next one (`apps/worker/src/publisher/due.ts`, `events.ts`). A request that creates a deadline arms the alarm before it commits (`armBefore`), so a commit is never left without its wake-up, and a failing alarm tries again a minute later instead of giving up; the publisher's own transitions arm through the live-events RPC they already make, covered meanwhile by the alarm already set at the claim's lease. Nothing polls. The daily cron (`MAINTENANCE_CRON`) refreshes tokens, checks channels, reconciles posts that need review, and re-arms every workspace as a last resort; e2e runs fire the same catch-up without maintenance at a chosen `scheduledTime`.
 
 1. Claim. One statement takes up to 25 due rows:
    ```sql

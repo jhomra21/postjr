@@ -23,13 +23,17 @@ MCP: `add_feed`, `list_feeds` (brief view), `remove_feed`. CLI: `j-post feeds li
 
 ## Scheduler
 
-A new Cron Trigger `FEEDS_CRON` (`7,37 * * * *`) calls `checkDueFeeds(scheduledTime)`. The daily maintenance cron cannot honour a 30-minute interval, and no code polls: the cron only wakes the work, and D1 decides what is due. The one change to the plan's wording ("the existing cron") is that this is a second cron next to the daily one.
+Feeds have no cron. Each workspace's Durable Object alarm (`events.ts`), the one that claims due publications, also checks the workspace's feeds. D1 decides what is due, and the alarm is set to the earliest of the next due publication and the next `next_check_at` of an active feed in that workspace. When it fires it claims and sends due publications first, then checks the due feeds (`checkDueFeeds`), then arms itself for the next earliest time. A feed read takes seconds, so it runs after the publications are queued and never delays one; a publication never delays a read beyond that.
 
-- A run claims up to 10 due active feeds in one `UPDATE ... RETURNING` that moves `next_check_at` out by 30 minutes. Two runs at once get disjoint rows.
+Every change to a feed's next check arms the alarm no later than that time, before the commit (`armBefore`): following a feed (its first check), resuming a paused one (now). A manual check arms the new next check when it finishes. A finished scheduled check needs no arm: the alarm re-arms itself from D1 after it, success or backoff, so a failing feed sleeps for its backoff. A paused or removed feed is not an active row, so it is never the next time; an alarm already set for it fires once, finds nothing, and does not re-arm for it.
+
+The daily maintenance cron (the only cron) is the last resort, as it is for publications: it re-arms every workspace that has an active feed already due, in the same single query that finds due publications, so a lost alarm delays a feed by a day at most.
+
+- A wake claims up to 10 of its workspace's due active feeds in one `UPDATE ... RETURNING` that moves `next_check_at` out by 30 minutes. Two wakes at once, or a wake and a manual check, get disjoint rows. Feeds beyond ten stay due and the alarm re-arms at once for them.
 - A read sends `If-None-Match` and `If-Modified-Since`; 304 records a success and changes nothing.
 - A failure sets `last_error`, adds one to `failures` and waits 30 minutes doubling to 24 hours. A good read resets both.
 - The first good read marks every listed item seen and drafts only the newest (or none with `firstFetch: "none"`). Later reads draft each unseen item, at most 10 per read, newest kept; the rest are marked seen.
-- Each read is one D1 batch: the draft, its seen-mark, the other seen-marks and the feed's new state. A draft cannot exist without its mark. The mark's primary key and the draft's `EXISTS` guard make a retry, or a manual check racing the cron, create nothing twice.
+- Each read is one D1 batch: the draft, its seen-mark, the other seen-marks and the feed's new state. A draft cannot exist without its mark. The mark's primary key and the draft's `EXISTS` guard make a retry, or a manual check racing an alarm wake, create nothing twice.
 
 ## Outbound fetch
 
@@ -45,4 +49,4 @@ Relative or non-http item links are dropped (the item is kept, linkless). DOCTYP
 
 ## Out of scope
 
-Auto-publishing, a per-feed interval setting, editing a feed's URL (remove and follow again), a live event when a draft arrives (the Feeds page and drafts list refetch on visit and after a manual check), reading images from `enclosure` or `media:content`, OPML import, and more than 10 feeds checked per 30-minute run.
+Auto-publishing, a per-feed interval setting, editing a feed's URL (remove and follow again), a live event when a draft arrives (the Feeds page and drafts list refetch on visit and after a manual check), reading images from `enclosure` or `media:content`, OPML import, and more than 10 feeds checked per alarm wake (the rest follow a second later).

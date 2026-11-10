@@ -2,6 +2,7 @@ import { Effect } from "effect"
 import { ulid } from "ulid"
 import { all, run } from "../db.ts"
 import { announce, arm } from "../events.ts"
+import { sweepOrphanMedia } from "../media.ts"
 import { reseal } from "../rotation.ts"
 import { advanceSeries } from "../series.ts"
 import { catchUp, CHECK_GRACE_MS, claimStatement, DELETION_GRACE_MS, HELD_SQL, send } from "./due.ts"
@@ -28,20 +29,23 @@ export const claim = (now: number, ids?: ReadonlyArray<string>) =>
   })
 
 /**
- * Arms the alarm of every workspace with a deadline. Deadlines are armed
- * before they are committed, so this is a last resort, and it arms posts
- * scheduled before the alarms existed after the first deploy that has them.
+ * Arms the alarm of every workspace with a deadline, and of every workspace
+ * with an active feed already due, so a lost alarm delays a feed a day at
+ * most. Deadlines are armed before they are committed, so this is a last
+ * resort, and it arms posts scheduled before the alarms existed after the
+ * first deploy that has them.
  */
-const rearm = () =>
+const rearm = (now: number) =>
   Effect.gen(function* () {
     const rows = yield* all<{ workspace_id: string; at: number }>(
       `SELECT workspace_id, MIN(t) AS at FROM (
          SELECT workspace_id, due_at AS t FROM publication WHERE state = 'scheduled' AND NOT ${HELD_SQL}
          UNION ALL SELECT workspace_id, lease_until FROM publication WHERE state IN ('claimed', 'publishing')
          UNION ALL SELECT workspace_id, next_check_at + ?1 FROM publication WHERE state = 'processing'
-         UNION ALL SELECT workspace_id, deletion_requested_at + ?2 FROM publication WHERE deletion = 'pending')
+         UNION ALL SELECT workspace_id, deletion_requested_at + ?2 FROM publication WHERE deletion = 'pending'
+         UNION ALL SELECT workspace_id, next_check_at FROM feed WHERE status = 'active' AND next_check_at <= ?3)
        GROUP BY workspace_id ORDER BY at LIMIT ${REARM_LIMIT}`,
-      CHECK_GRACE_MS, DELETION_GRACE_MS,
+      CHECK_GRACE_MS, DELETION_GRACE_MS, now,
     )
 
     if (rows.length === REARM_LIMIT) console.warn(`re-armed only the ${REARM_LIMIT} workspaces with the earliest deadlines`)
@@ -78,6 +82,12 @@ const maintenance = (now: number) =>
       ...stale.map((r): Message => ({ kind: "health", channelId: r.id })),
       ...open.map((r): Message => ({ kind: "reconcile", channelId: r.channel_id, publicationId: r.id })),
     ])
+
+    // The sweep reads every post and publication, so it runs on Sundays only: a week's retention does not need it daily.
+    if (new Date(now).getUTCDay() === 0) {
+      yield* sweepOrphanMedia(now).pipe(Effect.catchCause((cause) => Effect.sync(() => console.error("Orphan media sweep failed", cause))))
+    }
+
     // Last, so a failed re-seal never costs the day's refreshes and checks.
     yield* reseal.pipe(Effect.catchCause((cause) => Effect.sync(() => console.error("Master key rotation failed", cause))))
   })
@@ -93,6 +103,6 @@ export const tick = (now: number, { maintain }: { readonly maintain: boolean }) 
     yield* announce(changed.map((r) => r.id))
 
     if (!maintain) return
-    yield* rearm()
+    yield* rearm(now)
     yield* maintenance(now)
   })

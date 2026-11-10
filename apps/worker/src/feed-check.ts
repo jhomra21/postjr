@@ -1,7 +1,7 @@
 import { FEED_INTERVAL_MS, FEED_MAX_BACKOFF_MS, type FeedItem, Invalid, MAX_NOTE_NAME } from "@j-post/domain/api"
 import { Effect } from "effect"
 import { ulid } from "ulid"
-import { all, batch, stmt } from "./db.ts"
+import { all, batch, first, stmt } from "./db.ts"
 import { type ParsedFeed, type ParsedItem, parseFeed, renderTemplate } from "./feed-parse.ts"
 import { checkedUrl, fetchPublic, outboundSignal, refused } from "./outbound.ts"
 
@@ -37,8 +37,8 @@ const MAX_NEW_DRAFTS = 10
 /** Items kept for the Feeds page's preview. */
 const LATEST_ITEMS = 5
 
-/** Feeds one cron run checks: each costs a fetch and a few D1 queries, and a Free invocation may make 50 of them. The rest follow at the next run, oldest due first. */
-const FEEDS_PER_RUN = 10
+/** Feeds one alarm wake checks: each costs a fetch and a few D1 queries, and a Free invocation may make 50 of them. The rest follow at the next wake, oldest due first. */
+const FEEDS_PER_WAKE = 10
 
 /** Items of a feed that is not in its feed any more are forgotten after this; ones still listed are kept for as long as they are. */
 const SEEN_KEPT_MS = 90 * 24 * 60 * 60 * 1000
@@ -214,10 +214,10 @@ export const checkFeed = (row: FeedRow, now: number) =>
 /** Moves the feeds' next check out by one interval and answers the ones it moved, so a second run at once finds nothing due. */
 const CLAIM = `UPDATE feed SET next_check_at = ?1 + ${FEED_INTERVAL_MS}, last_checked_at = ?1`
 
-export const claimDueFeeds = (now: number) =>
+const claimDueFeeds = (workspaceId: string, now: number) =>
   all<FeedRow>(
-    `${CLAIM} WHERE id IN (SELECT id FROM feed WHERE status = 'active' AND next_check_at <= ?1 ORDER BY next_check_at LIMIT ${FEEDS_PER_RUN}) RETURNING *`,
-    now,
+    `${CLAIM} WHERE id IN (SELECT id FROM feed WHERE workspace_id = ?2 AND status = 'active' AND next_check_at <= ?1 ORDER BY next_check_at LIMIT ${FEEDS_PER_WAKE}) RETURNING *`,
+    now, workspaceId,
   )
 
 /** A manual check: one a minute per feed, whatever the schedule says. */
@@ -227,6 +227,16 @@ export const claimFeed = (workspaceId: string, id: string, now: number) =>
     now, id, workspaceId,
   ).pipe(Effect.map((rows) => rows[0]))
 
-/** The cron's job: check the feeds that are due. */
-export const checkDueFeeds = (now: number) =>
-  Effect.flatMap(claimDueFeeds(now), (rows) => Effect.forEach(rows, (row) => checkFeed(row, now), { concurrency: 3, discard: true }))
+/**
+ * The workspace alarm's feed work: checks the workspace's due feeds, then answers when its next
+ * check falls (null with no active feed). A feed claimed here is already moved out by an interval, so
+ * the answer is never the feed just read; one still due (more than FEEDS_PER_WAKE were) answers a time
+ * in the past, which wakes the alarm again at once.
+ */
+export const checkDueFeeds = (workspaceId: string, now: number) =>
+  Effect.gen(function* () {
+    const rows = yield* claimDueFeeds(workspaceId, now)
+    yield* Effect.forEach(rows, (row) => checkFeed(row, now), { concurrency: 3, discard: true })
+
+    return (yield* first<{ at: number | null }>("SELECT MIN(next_check_at) AS at FROM feed WHERE workspace_id = ?1 AND status = 'active'", workspaceId))?.at ?? null
+  })
