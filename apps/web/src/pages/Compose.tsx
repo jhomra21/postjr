@@ -586,6 +586,8 @@ const Composer = (props: {
   const [deleting, setDeleting] = createSignal(false)
 
   let dock!: HTMLDivElement
+  /** The text box's panel; the slash menu pins itself above it. */
+  let tabpanel!: HTMLDivElement
   createEffect(() => undefined, () => {
     const observer = new ResizeObserver(() => setDockHeight(dock.offsetHeight))
     observer.observe(dock)
@@ -716,9 +718,10 @@ const Composer = (props: {
             <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={(id) => { slashMenu.close(); setTab(id) }} overrides={draft.overrides} tiktok={draft.tiktok} />
           </Show>
 
-          <div class="relative" role="tabpanel">
+          <div ref={(el) => (tabpanel = el)} class="relative" role="tabpanel">
             <Show when={slashMenu.state()}>
               <SlashMenu
+                anchor={tabpanel}
                 options={slashMenu.options()}
                 active={slashMenu.active()}
                 multi={["to", "group"].includes(slashMenu.state()!.command)}

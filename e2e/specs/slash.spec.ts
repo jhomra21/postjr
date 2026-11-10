@@ -7,6 +7,7 @@
  * - schedules use UTC, accept invalid or past input, or disagree with PublishButton
  * - account and group commands skip selection, reconnect rules, or copy-tab routing
  * - attach, note, draft, and publish-now commands do not invoke their real composer actions
+ * - the scrolling composer dock clips the menu, cutting off its top row
  */
 import { mkdir } from "node:fs/promises"
 import { addAccounts, connectFake, designShot, expect, json, test, unique } from "../support.ts"
@@ -24,6 +25,14 @@ test("slash commands search and add accounts, then keep command text out of the 
   await text.pressSequentially(` /to ${handle}`)
   await expect(page.getByRole("listbox", { name: "Composer commands" })).toBeVisible()
   await expect(page.getByRole("option")).toHaveCount(2)
+
+  // A clipped row is not what the page shows at its own top edge: the dock (or whatever clips it) is.
+  await expect.poll(() => page.getByRole("option").evaluateAll((rows) => rows.every((el) => {
+    const r = el.getBoundingClientRect()
+
+    return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + 2))
+  }))).toBe(true)
+
   await designShot(page, "slash", "menu-two-accounts.png")
   await page.keyboard.press("ArrowUp")
   await page.keyboard.press("Space")
