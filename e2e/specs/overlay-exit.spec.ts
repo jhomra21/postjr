@@ -22,9 +22,18 @@ import { connectFake, createPost, expect, schedule, test, unique, type APIReques
 
 test.beforeAll(async () => mkdir("results/overlay-exit", { recursive: true }))
 
-/** Pauses the element's transitions a quarter of the way through, once, in the microtask after it is marked closed. */
+/**
+ * Waits for the element's entry to finish, then pauses its transitions a quarter of the way through, once, in the
+ * microtask after it is marked closed.
+ *
+ * The entry comes first because a loaded machine can close an overlay before its first frame: the entry transition
+ * is still pending at 0, the closed style equals its starting style, and the browser cancels it and starts no exit.
+ * Nothing was painted, so nothing is missing; the app is right to remove it at once, and this test has nothing to see.
+ */
 const pauseOnClose = (target: Locator) =>
-  target.evaluate((el) => {
+  target.evaluate(async (el) => {
+    await Promise.all(el.getAnimations({ subtree: true }).filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity).map((animation) => animation.finished))
+
     const observer = new MutationObserver(() => {
       if (el.getAttribute("data-state") !== "closed") return
 

@@ -106,7 +106,8 @@ test("a passkey button is not offered where the browser has no WebAuthn", async 
 })
 
 test("a sign-in error clears as the user types, and a short password reaches the server", async ({ browser, baseURL }) => {
-  const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT })
+  // Its own client address: Better Auth limits sign-ins per address, and the other specs' sign-ins share the default one.
+  const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.22" } })
   const page = await context.newPage()
   await page.goto("/")
   await page.getByLabel("Email").fill(OWNER.email)

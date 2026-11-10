@@ -1,7 +1,7 @@
 import type { Post } from "@j-post/domain/api"
 import type { Network } from "@j-post/domain/networks"
 import { useNavigate } from "@solidjs/router"
-import { createEffect, createMemo, createSignal, createUniqueId, For, Loading, onSettled, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, createUniqueId, For, isPending, Loading, onSettled, Show } from "solid-js"
 import { findPosts, getChannels, useAttentionCount } from "../api.ts"
 import { excerpt, formatDeparture, NETWORK_LABELS, STATE_LABELS, worstState } from "../format.ts"
 import { signOut } from "../session.ts"
@@ -198,6 +198,9 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
 
       if (!hit) return
       event.preventDefault()
+
+      // A refetch in flight holds the list at its last state, so what the query matches is not on screen yet: Enter would open the wrong item.
+      if (isPending(flat)) return
       run(hit.command)
     }
   }

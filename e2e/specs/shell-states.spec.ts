@@ -17,6 +17,8 @@ const OFFLINE = "Can't reach J-Post. Check your connection."
 
 test("a failed load says so with a Retry, stops the skeletons, and clears when the user goes elsewhere", async ({ browser, baseURL }) => {
   const { context, page } = await freshUser(browser, baseURL!)
+  // The live-events socket refetches when it connects, which would heal the page before Retry is clicked; only Retry may.
+  await page.routeWebSocket("**/v1/events", (socket) => socket.close())
   await page.route("**/v1/**", (route) => route.abort())
   await page.goto("/accounts")
   const main = page.getByRole("main")
@@ -104,6 +106,8 @@ test("the command palette creates an API key by going to its section", async ({ 
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   await page.keyboard.press("Control+k")
   await page.getByRole("combobox").fill("Create API key")
+  // The unfiltered list has this option too: only the filtered list, with no other, is the one Enter acts on.
+  await expect(page.getByRole("option")).toHaveCount(1)
   await expect(page.getByRole("option", { name: /Create API key/ })).toBeVisible()
   await page.keyboard.press("Enter")
   await expect(page).toHaveURL(/\/settings#api-keys$/)
