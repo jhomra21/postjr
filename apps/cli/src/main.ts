@@ -295,7 +295,7 @@ const posts = Command.make("posts").pipe(
       // The parser took at least one --channel, which is what the contract wants of a schedule's channels.
       Arr.isReadonlyArrayNonEmpty(channel) ? out((c) => c.posts.schedule({ params: { id }, payload: { channelIds: channel, at: opt(at), view: brief ? "brief" : undefined } })) : failed(new BadUsage({ message: "--channel is needed at least once." })),
     ),
-    Command.make("cancel", { id }, ({ id }) => out((c) => c.posts.cancel({ params: { id } }))),
+    Command.make("cancel", { id }, ({ id }) => out((c) => c.posts.cancel({ params: { id }, query: {} }))),
     Command.make("delete", { ids: Argument.String("id").pipe(Argument.variadic({ min: 1 })), fromNetworks: Flag.Boolean("from-networks").pipe(Flag.withDefault(false)) }, ({ ids, fromNetworks }) =>
       out((c) => c.posts.deleteMany({ payload: { postIds: ids, fromNetworks } })),
     ).pipe(Command.withDescription("Delete posts; --from-networks also deletes their live copies first")),

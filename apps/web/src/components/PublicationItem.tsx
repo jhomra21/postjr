@@ -63,19 +63,19 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
   }
 
   return (
-    <div class="mt-3 space-y-2 rounded-field bg-notice p-3 text-sm text-notice-ink">
+    <div class="mt-3 space-y-2 rounded-field bg-notice p-3 text-sm text-notice-ink [overflow-wrap:anywhere]">
       <p>J-Post could not confirm whether this was published. Check {channelName(p())}, then choose:</p>
       <form
-        class="flex gap-2"
+        class="flex flex-wrap gap-2"
         onSubmit={(e) => {
           e.preventDefault()
           run({ url: url() })
         }}
       >
-        <Input type="url" placeholder="Paste the live post URL" value={url()} onInput={(e) => setUrl(e.currentTarget.value)} required />
+        <Input class="min-w-48 flex-1" type="url" placeholder="Paste the live post URL" value={url()} onInput={(e) => setUrl(e.currentTarget.value)} required />
         <Button variant="secondary" class="shrink-0" type="submit" disabled={busy()}>It was published</Button>
       </form>
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2">
         <Button variant="secondary" type="button" disabled={busy()} onClick={() => run({ retry: true })}>Publish again</Button>
         <Button variant="destructive" type="button" disabled={busy()} onClick={() => run({ cancel: true })}>Cancel</Button>
       </div>
@@ -84,7 +84,7 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
   )
 }
 
-export const PublicationItem = (props: { publication: Publication; selection?: { readonly selected: boolean; readonly toggle: () => void } }) => {
+export const PublicationItem = (props: { publication: Publication; superseded: (copy: Publication) => boolean; selection?: { readonly selected: boolean; readonly toggle: () => void } }) => {
   const p = () => props.publication
   const [error, setError] = createSignal<string | null>(null)
   const [busy, setBusy] = createSignal(false)
@@ -104,17 +104,20 @@ export const PublicationItem = (props: { publication: Publication; selection?: {
 
   return (
     <li class="border-t border-rule py-3 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <div class="flex flex-wrap items-center gap-2 text-sm">
-        <Show when={props.selection && isLive(p())}>
-          <input type="checkbox" aria-label={`Select publication: ${excerpt(p().text)} (${channelName(p())})`}
-            checked={props.selection!.selected} onChange={() => props.selection!.toggle()} />
-        </Show>
-        <Badge variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>
-        <AccountMark network={p().network} size={18} />
-        <span class="font-medium">{p().handle}</span>
-        <span class="text-muted-foreground">{NETWORK_LABELS[p().network]}</span>
-        <span class="ml-auto text-muted-foreground">{formatDateTime(p().dueAt)}</span>
-        <PostActions copies={[p()]} dueAt={p().dueAt} inline extra={deleteAction()} class="min-w-24 justify-end" />
+      {/* The actions keep the last column, so a long handle shortens beside them instead of pushing them onto a line of their own. */}
+      <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-sm">
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <Show when={props.selection && isLive(p())}>
+            <input type="checkbox" aria-label={`Select publication: ${excerpt(p().text)} (${channelName(p())})`}
+              checked={props.selection!.selected} onChange={() => props.selection!.toggle()} />
+          </Show>
+          <Badge variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>
+          <AccountMark network={p().network} size={18} />
+          <span class="min-w-0 truncate font-medium" title={p().handle}>{p().handle}</span>
+          <span class="text-muted-foreground">{NETWORK_LABELS[p().network]}</span>
+          <span class="ml-auto text-muted-foreground">{formatDateTime(p().dueAt)}</span>
+        </div>
+        <PostActions copies={[p()]} dueAt={p().dueAt} inline extra={deleteAction()} superseded={props.superseded} class="justify-end" />
       </div>
       <p class="mt-2 line-clamp-3 whitespace-pre-wrap text-sm">{p().text}</p>
       <Show when={p().deletion === "pending"}><p class="mt-2 text-sm text-muted-foreground">Deleting from {network()}…</p></Show>

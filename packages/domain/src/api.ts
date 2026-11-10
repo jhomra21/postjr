@@ -751,8 +751,8 @@ export class Posts extends HttpApiGroup.make("posts")
     )),
   )
   .add(
-    HttpApiEndpoint.post("cancel", "/posts/:id/cancel", { params: Id, success: Post, error: NotFound })
-      .annotateMerge(doc("Cancel scheduled publications", "Cancels every scheduled publication of the post that has not started publishing.")),
+    HttpApiEndpoint.post("cancel", "/posts/:id/cancel", { params: Id, query: { dueAt: Schema.optional(Schema.FiniteFromString) }, success: Post, error: NotFound })
+      .annotateMerge(doc("Cancel scheduled publications", "Cancels every scheduled publication of the post that has not started publishing. `dueAt` (UTC milliseconds) keeps the post's other departures and cancels only those due then.")),
   )
   .add(
     HttpApiEndpoint.delete("delete", "/posts/:id", { params: Id, success: Schema.Void, error: [NotFound, Conflict] }).annotateMerge(doc(

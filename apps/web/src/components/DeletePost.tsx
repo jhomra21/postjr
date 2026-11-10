@@ -21,6 +21,8 @@ export const createSelection = (present: () => ReadonlyArray<string>) => {
     ids,
     has: (id: string) => ids().has(id),
     toggle: (id: string) => setPicked((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id]))),
+    /** Ticks or unticks all of `ids` at once: a shift-click range. */
+    set: (ids: ReadonlyArray<string>, on: boolean) => setPicked((s) => new Set(on ? [...s, ...ids] : [...s].filter((x) => !ids.includes(x)))),
     clear: () => setPicked(new Set<string>()),
   }
 }
@@ -86,7 +88,7 @@ export const DeletePost = (props: { postId: string; onDeleted?: () => void }) =>
     <div class="text-sm">
       <Show
         when={confirming()}
-        fallback={<button class="text-destructive underline" type="button" onClick={() => setConfirming(true)}>Delete post</button>}
+        fallback={<button class="py-2 text-destructive underline" type="button" onClick={() => setConfirming(true)}>Delete post</button>}
       >
         <span class="inline-flex flex-wrap items-center gap-2">
           <span>Delete this post? It cannot be undone.</span>

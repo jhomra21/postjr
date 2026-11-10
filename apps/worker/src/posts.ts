@@ -620,13 +620,13 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     return yield* changedPost(workspaceId, postId)
   })
 
-export const cancelPost = (workspaceId: string, postId: string) =>
+export const cancelPost = (workspaceId: string, postId: string, dueAt?: number) =>
   Effect.gen(function* () {
     yield* postRow(workspaceId, postId)
     yield* batch([
       // A new token makes a save or schedule that read the post before this cancel lose its commit.
       stmt("UPDATE post SET mutation_key = NULL, mutation_token = ?3 WHERE id = ?1 AND workspace_id = ?2", postId, workspaceId, ulid()),
-      stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'", postId, Date.now()),
+      stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled' AND (?3 IS NULL OR due_at = ?3)", postId, Date.now(), dueAt ?? null),
     ])
 
     return yield* changedPost(workspaceId, postId)

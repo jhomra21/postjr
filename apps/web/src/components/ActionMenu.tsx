@@ -14,6 +14,7 @@ export interface MenuAction {
   readonly destructive?: boolean
   /** Also shown beside the "…" while its row is hovered or focused. */
   readonly quick?: boolean
+  readonly disabled?: boolean
 }
 
 const item = "flex h-8 w-full items-center rounded-lg px-2.5 text-left text-sm hover:bg-accent focus-visible:bg-accent"
@@ -59,7 +60,8 @@ export const ActionMenu = (props: { label: string; actions: ReadonlyArray<MenuAc
             <button
               role="menuitem"
               type="button"
-              class={[item, { "text-destructive": action().destructive }]}
+              class={[item, "disabled:opacity-60", { "text-destructive": action().destructive }]}
+              disabled={action().disabled}
               autofocus={i() === 0}
               onClick={(e) => {
                 closeMenu(e.currentTarget)

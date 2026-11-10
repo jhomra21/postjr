@@ -10,6 +10,23 @@ export interface CopyGroup {
 }
 
 /**
+ * Whether a copy has a later one for the same post and account that was not
+ * cancelled: a retry already went out, so retrying this one again would
+ * publish a third time.
+ */
+export const supersededIn = (publications: ReadonlyArray<Publication>) => {
+  const latest = new Map<string, number>()
+
+  for (const p of publications) {
+    const key = `${p.postId}:${p.channelId}`
+
+    if (p.state !== "cancelled") latest.set(key, Math.max(latest.get(key) ?? 0, p.dueAt))
+  }
+
+  return (p: Publication) => (latest.get(`${p.postId}:${p.channelId}`) ?? 0) > p.dueAt
+}
+
+/**
  * Groups copies by post and time. Groups keep first-seen order and copies keep
  * input order. One pass with push: appending with a spread copies the bucket on
  * every copy. Map.groupBy would do the same, but apps/web is typed against

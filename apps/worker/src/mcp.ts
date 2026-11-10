@@ -182,7 +182,7 @@ const TOOLS: ReadonlyArray<Tool> = [
     request: ({ postId, ...payload }) => ({ params: { id: postId }, payload }),
     summary: "Schedule a post. Required: postId and 1–100 channelIds. Send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. Missing media alt text must be resolvable. Use view: brief to omit content and media.",
   }),
-  tool({ name: "cancel_post", group: "posts", endpoint: "cancel", schema: PostId, request: (a) => ({ params: { id: a.postId } }), summary: "Cancel scheduled publications. Required: postId." }),
+  tool({ name: "cancel_post", group: "posts", endpoint: "cancel", schema: PostId, request: (a) => ({ params: { id: a.postId }, query: {} }), summary: "Cancel scheduled publications. Required: postId." }),
   tool({ name: "delete_posts", group: "posts", endpoint: "deleteMany", schema: DeletePostsInput, request: (a) => ({ payload: a }), summary: "Delete up to 100 posts. Live posts are refused unless fromNetworks is true; publishing posts are always refused." }),
   tool({
     name: "list_publications", group: "publications", endpoint: "list",

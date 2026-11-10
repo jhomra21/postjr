@@ -221,7 +221,8 @@ export const api = {
     Arr.isReadonlyArrayNonEmpty(channelIds)
       ? mutate(CONTENT, () => run((c) => fullPost(c.posts.schedule({ params: { id }, payload: { channelIds, dueAt } }))))
       : Promise.reject(new ApiError(422, "Choose an account to publish to.", {})),
-  cancel: (id: string) => mutate(CONTENT, () => run((c) => c.posts.cancel({ params: { id } }))),
+  /** With `dueAt`, only the copies due then: the post's other departures stay scheduled. */
+  cancel: (id: string, dueAt?: number) => mutate(CONTENT, () => run((c) => c.posts.cancel({ params: { id }, query: { dueAt } }))),
   /**
    * Returns once the server has deleted the post, without waiting for lists to
    * refresh: the editor that deleted it navigates away first, and refetching

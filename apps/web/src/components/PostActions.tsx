@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web"
 import { useNavigate } from "@solidjs/router"
 import { createSignal, For, Show } from "solid-js"
 import { api, messageWithProblems } from "../api.ts"
-import { excerpt, toLocalInput } from "../format.ts"
+import { excerpt, formatDateTime, toLocalInput } from "../format.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
 import { Input } from "../ui/input.tsx"
@@ -67,13 +67,30 @@ export const PostActions = (props: {
   extra?: ReadonlyArray<MenuAction>
   /** Shows the `quick` actions beside the "…". */
   inline?: boolean
+  /** Whether a later copy already replaced this one; Retry is not offered for it. */
+  superseded?: (copy: Publication) => boolean
   class?: JSX.ClassValue
 }) => {
   const [moving, setMoving] = createSignal(false)
+  const [confirming, setConfirming] = createSignal(false)
+  const [cancelling, setCancelling] = createSignal(false)
   const navigate = useNavigate()
   const first = () => props.copies[0]!
   const scheduled = () => props.copies.filter((c) => c.state === "scheduled")
-  const failed = () => props.copies.filter((c) => c.state === "failed")
+  const failed = () => props.copies.filter((c) => c.state === "failed" && !props.superseded?.(c))
+
+  // The group's own due time, not props.dueAt: a block mid-drag shows the time it was dropped on.
+  const cancel = async () => {
+    setCancelling(true)
+
+    try {
+      await api.cancel(first().postId, scheduled()[0]!.dueAt)
+    } catch (e) {
+      failedToast("Could not cancel")(e)
+    } finally {
+      setCancelling(false)
+    }
+  }
 
   const duplicate = async () => {
     try {
@@ -98,7 +115,13 @@ export const PostActions = (props: {
       ...(scheduled().length > 0 ? [{ label: "Move to…", quick: true, onSelect: () => setMoving(true) }] : []),
       { label: "Duplicate", onSelect: () => void duplicate() },
       ...(scheduled().length > 0
-        ? [{ label: "Cancel", quick: true, destructive: true, onSelect: () => void api.cancel(first().postId).catch(failedToast("Could not cancel")) }]
+        ? [{
+            label: cancelling() ? "Cancelling…" : "Cancel",
+            quick: true,
+            destructive: true,
+            disabled: cancelling(),
+            onSelect: () => (scheduled().length > 1 ? setConfirming(true) : void cancel()),
+          }]
         : []),
       ...(props.extra ?? []),
     ]
@@ -113,11 +136,11 @@ export const PostActions = (props: {
               a().href ? (
                 <a class={buttonVariants({ variant: "ghost", size: "sm" })} href={a().href}>{a().label}</a>
               ) : (
-                <Button variant="ghost" size="sm" class={{ "text-destructive": a().destructive }} onClick={() => a().onSelect?.()}>{a().label}</Button>
+                <Button variant="ghost" size="sm" class={{ "text-destructive": a().destructive }} disabled={a().disabled} onClick={() => a().onSelect?.()}>{a().label}</Button>
               )}
           </For>
         </Show>
-        <ActionMenu class={{ "size-5!": !props.inline }} label={`Actions for ${excerpt(first().text, 40)}`} actions={actions()} />
+        <ActionMenu class={{ "size-5!": !props.inline, "[@media(pointer:coarse)]:size-11!": true }} label={`Actions for ${excerpt(first().text, 40)}`} actions={actions()} />
       </div>
       <Show when={scheduled().length > 0}>
         <Dialog open={moving()} onOpenChange={setMoving}>
@@ -129,6 +152,18 @@ export const PostActions = (props: {
             <DialogBody>
               <MoveForm postId={first().postId} channelIds={scheduled().map((c) => c.channelId)} dueAt={props.dueAt} onDone={() => setMoving(false)} />
             </DialogBody>
+          </DialogContent>
+        </Dialog>
+        <Dialog open={confirming()} onOpenChange={setConfirming}>
+          <DialogContent role="alertdialog" class="w-[min(380px,calc(100vw-2rem))]">
+            <DialogHeader>
+              <DialogTitle>Cancel {scheduled().length} copies?</DialogTitle>
+              <DialogDescription>{excerpt(first().text, 80)} will not go out to {scheduled().length} accounts at {formatDateTime(scheduled()[0]!.dueAt)}. The post's other times stay scheduled.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogClose variant="secondary">Keep</DialogClose>
+              <Button variant="destructive" type="button" onClick={() => (setConfirming(false), void cancel())}>Cancel copies</Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
       </Show>

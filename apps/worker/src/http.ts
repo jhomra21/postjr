@@ -331,7 +331,7 @@ const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
     .handle("schedule", ({ params, payload }) =>
       inWorkspace((workspaceId) => Effect.map(schedulePost(workspaceId, params.id, payload), (post) => payload.view === "brief" ? toBriefPost(post) : post)),
     )
-    .handle("cancel", ({ params }) => inWorkspace((workspaceId) => cancelPost(workspaceId, params.id)))
+    .handle("cancel", ({ params, query }) => inWorkspace((workspaceId) => cancelPost(workspaceId, params.id, query.dueAt)))
     .handle("delete", ({ params }) => inWorkspace((workspaceId) => deletePost(workspaceId, params.id)))
     .handle("bulk", ({ payload }) => inWorkspace((workspaceId) =>
       Effect.map(createPosts(workspaceId, payload.posts), (result) => payload.view === "brief" ? toBriefBulk(result) : result),
