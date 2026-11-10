@@ -2,6 +2,7 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { type Client, makeClient, toProblem } from "@j-post/client"
 import { OAuthNetwork, Post, type ScheduleInput } from "@j-post/domain/api"
+import { RepeatRule } from "@j-post/domain/recurrence"
 import { Array as Arr, Data, Effect, Option, Predicate, Schema } from "effect"
 import { Argument, CliError, CliOutput, Command, Flag } from "effect/cli"
 import { readFileSync, writeFileSync } from "node:fs"
@@ -99,9 +100,43 @@ const typed = (message: string) =>
 /** A secret from a terminal, or from stdin in a pipe. */
 const secret = (message: string) => (process.stdin.isTTY ? typed(message) : stdin)
 
+/** The flags that make a schedule repeat; --repeat names the frequency and the rest complete the rule. */
+const repeatFlags = {
+  repeat: Flag.String("repeat").pipe(Flag.optional, Flag.withDescription("Repeat daily, weekly or monthly; the time becomes the start")),
+  repeatTime: Flag.String("repeat-time").pipe(Flag.optional, Flag.withDescription("Local time of day, HH:MM")),
+  repeatZone: Flag.String("repeat-zone").pipe(Flag.optional, Flag.withDescription("IANA time zone, such as Europe/Madrid")),
+  repeatDays: Flag.String("repeat-days").pipe(Flag.optional, Flag.withDescription("Weekly: weekdays, comma-separated, such as mon,thu")),
+  repeatDay: Flag.Int("repeat-day").pipe(Flag.optional, Flag.withDescription("Monthly: day of the month")),
+  repeatUntil: Flag.String("repeat-until").pipe(Flag.optional, Flag.withDescription("Last local date, YYYY-MM-DD")),
+  repeatCount: Flag.Int("repeat-count").pipe(Flag.optional, Flag.withDescription("Total occurrences")),
+}
+
+interface RepeatFlags {
+  readonly repeat: Option.Option<string>
+  readonly repeatTime: Option.Option<string>
+  readonly repeatZone: Option.Option<string>
+  readonly repeatDays: Option.Option<string>
+  readonly repeatDay: Option.Option<number>
+  readonly repeatUntil: Option.Option<string>
+  readonly repeatCount: Option.Option<number>
+}
+
+/** The rule the --repeat flags describe, read through the contract so a mistake is reported in its words. */
+const repeatOf = (f: RepeatFlags): Effect.Effect<RepeatRule | undefined, BadUsage> =>
+  Option.isNone(f.repeat)
+    ? Effect.undefined
+    : Schema.decodeUnknownEffect(RepeatRule)(
+        Object.fromEntries(
+          Object.entries({
+            frequency: f.repeat.value, time: opt(f.repeatTime), timeZone: opt(f.repeatZone), weekdays: opt(f.repeatDays)?.split(","),
+            monthDay: opt(f.repeatDay), until: opt(f.repeatUntil), count: opt(f.repeatCount),
+          }).filter(([, value]) => value !== undefined),
+        ),
+      ).pipe(Effect.mapError((cause) => new BadUsage({ message: `--repeat: ${cause.message}` })))
+
 /** A schedule from --channel and --at; --at alone is a mistake, not a draft. */
-const scheduleOf = (channel: ReadonlyArray<string>, at: Option.Option<string>): Effect.Effect<typeof ScheduleInput.Type | undefined, BadUsage> =>
-  Arr.isReadonlyArrayNonEmpty(channel) ? Effect.succeed({ channelIds: channel, at: opt(at) }) : Option.isSome(at) ? Effect.fail(new BadUsage({ message: "--at needs at least one --channel." })) : Effect.undefined
+const scheduleOf = (channel: ReadonlyArray<string>, at: Option.Option<string>, repeat?: RepeatRule): Effect.Effect<typeof ScheduleInput.Type | undefined, BadUsage> =>
+  Arr.isReadonlyArrayNonEmpty(channel) ? Effect.succeed({ channelIds: channel, at: opt(at), repeat }) : Option.isSome(at) ? Effect.fail(new BadUsage({ message: "--at needs at least one --channel." })) : Effect.undefined
 
 // ---------------------------------------------------------------- account
 
@@ -294,9 +329,10 @@ const posts = Command.make("posts").pipe(
     Command.make("get", { id, brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ id, brief }) => out((c) => c.posts.get({ params: { id }, query: { view: brief ? "brief" : undefined } }))),
     Command.make(
       "create",
-      { body: Argument.String("body"), id: Flag.String("id").pipe(Flag.optional, Flag.withDescription("A ULID, so a retry never posts twice")), channel: channels, at, media: Flag.String("media").pipe(Flag.atLeast(0)), needsApproval: Flag.Boolean("needs-approval").pipe(Flag.optional, Flag.withDescription("Hold scheduling until a reviewer approves")), brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) },
-      ({ body, id, channel, at, media, needsApproval, brief }) =>
-        scheduleOf(channel, at).pipe(
+      { body: Argument.String("body"), id: Flag.String("id").pipe(Flag.optional, Flag.withDescription("A ULID, so a retry never posts twice")), channel: channels, at, ...repeatFlags, media: Flag.String("media").pipe(Flag.atLeast(0)), needsApproval: Flag.Boolean("needs-approval").pipe(Flag.optional, Flag.withDescription("Hold scheduling until a reviewer approves")), brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) },
+      ({ body, id, channel, at, media, needsApproval, brief, ...repeat }) =>
+        repeatOf(repeat).pipe(
+          Effect.flatMap((rule) => scheduleOf(channel, at, rule)),
           Effect.flatMap((schedule) =>
             out((c) => c.posts.create({ payload: { body, id: opt(id), media: media.length ? media.map((assetId) => ({ assetId })) : undefined, schedule, needsApproval: opt(needsApproval), view: brief ? "brief" : undefined } })),
           ),
@@ -316,9 +352,10 @@ const posts = Command.make("posts").pipe(
     ).pipe(Command.withDescription("Create the posts in a JSON file: an array, or { \"posts\": [...] }, as POST /v1/posts/bulk takes")),
     Command.make(
       "update",
-      { id, body: Argument.String("body"), expectedRevision: Flag.Int("expected-revision").pipe(Flag.optional), channel: channels, at },
-      ({ id, body, expectedRevision, channel, at }) =>
-        scheduleOf(channel, at).pipe(
+      { id, body: Argument.String("body"), expectedRevision: Flag.Int("expected-revision").pipe(Flag.optional), channel: channels, at, ...repeatFlags },
+      ({ id, body, expectedRevision, channel, at, ...repeat }) =>
+        repeatOf(repeat).pipe(
+          Effect.flatMap((rule) => scheduleOf(channel, at, rule)),
           // The API replaces media, canvas, variants and the chosen channels with what it is sent, so they are read first and sent back as they are.
           Effect.flatMap((schedule) =>
             out((c) =>
@@ -333,11 +370,16 @@ const posts = Command.make("posts").pipe(
           Effect.catch(failed),
         ),
     ).pipe(Command.withDescription("Change a post's text, keeping its media, canvas, variants and chosen channels; a post edited since --expected-revision (by default, the one just read) is refused")),
-    Command.make("schedule", { id, channel: Flag.String("channel").pipe(Flag.atLeast(1)), at, brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ id, channel, at, brief }) =>
+    Command.make("schedule", { id, channel: Flag.String("channel").pipe(Flag.atLeast(1)), at, ...repeatFlags, brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ id, channel, at, brief, ...repeat }) =>
       // The parser took at least one --channel, which is what the contract wants of a schedule's channels.
-      Arr.isReadonlyArrayNonEmpty(channel) ? out((c) => c.posts.schedule({ params: { id }, payload: { channelIds: channel, at: opt(at), view: brief ? "brief" : undefined } })) : failed(new BadUsage({ message: "--channel is needed at least once." })),
-    ),
-    Command.make("cancel", { id }, ({ id }) => out((c) => c.posts.cancel({ params: { id }, query: {} }))),
+      Arr.isReadonlyArrayNonEmpty(channel)
+        ? repeatOf(repeat).pipe(
+            Effect.flatMap((rule) => out((c) => c.posts.schedule({ params: { id }, payload: { channelIds: channel, at: opt(at), repeat: rule, view: brief ? "brief" : undefined } }))),
+            Effect.catch(failed),
+          )
+        : failed(new BadUsage({ message: "--channel is needed at least once." })),
+    ).pipe(Command.withDescription("Schedule a post; --repeat makes it a series")),
+    Command.make("cancel", { id }, ({ id }) => out((c) => c.posts.cancel({ params: { id }, query: {} }))).pipe(Command.withDescription("Cancel scheduled copies; for a repeating post, only this occurrence")),
     Command.make("delete", { ids: Argument.String("id").pipe(Argument.variadic({ min: 1 })), fromNetworks: Flag.Boolean("from-networks").pipe(Flag.withDefault(false)) }, ({ ids, fromNetworks }) =>
       out((c) => c.posts.deleteMany({ payload: { postIds: ids, fromNetworks } })),
     ).pipe(Command.withDescription("Delete posts; --from-networks also deletes their live copies first")),
@@ -420,9 +462,19 @@ const publications = Command.make("publications").pipe(
   ]),
 )
 
+// ---------------------------------------------------------------- series
+
+const series = Command.make("series").pipe(
+  Command.withDescription("Repeating posts"),
+  Command.withSubcommands([
+    Command.make("list", {}, () => out((c) => c.series.list())),
+    Command.make("cancel", { id }, ({ id }) => out((c) => c.series.cancel({ params: { id } }))).pipe(Command.withDescription("End a series and its next occurrence; published ones stay")),
+  ]),
+)
+
 const jpost = Command.make("j-post").pipe(
   Command.withDescription("The J-Post API from a terminal: JSON out, problems on stderr"),
-  Command.withSubcommands([status, whoami, login, channelsCommand, groups, feeds, media, posts, review, publications]),
+  Command.withSubcommands([status, whoami, login, channelsCommand, groups, feeds, media, posts, review, publications, series]),
 )
 
 /** --help and --version print as usual on stdout; a mistyped command is reported below instead, as JSON. */
