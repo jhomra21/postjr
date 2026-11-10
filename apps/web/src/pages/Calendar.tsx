@@ -7,6 +7,7 @@ import { Icon } from "../components/Icons.tsx"
 import { CopyMark, NetworkDot } from "../components/Marks.tsx"
 import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
+import { ReviewDot } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
 import { addDays, dayLabel, excerpt, formatDayMonth, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
@@ -295,6 +296,7 @@ const CalendarPage = () => {
       >
         <span class={props.block.state === "failed" || props.block.state === "unconfirmed" ? "" : "text-muted-foreground"}>{formatTime(props.block.dueAt)}</span>
         <span class="flex items-center justify-self-end gap-[3px]">
+          <ReviewDot copies={props.block.copies} />
           <For each={props.block.visible} keyed={byId}>{(c) => <NetworkDot network={c().network} />}</For>
           {FLAG[props.block.state] && <span class="ml-0.5 font-semibold">{FLAG[props.block.state]}</span>}
         </span>

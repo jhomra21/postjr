@@ -25,6 +25,7 @@ const Privacy = () => (
       <li>Sessions, with the IP address and browser they started from, so you can stay signed in.</li>
       <li>For each connected social account: its name and picture, and the access tokens J-Post needs to post for you, encrypted.</li>
       <li>Your posts, the images and videos you attach (location data is removed), and what happened when each was published.</li>
+      <li>If you share a post for review, what the people who open the link choose to type: a display name and their comments. The page shows only that post, and J-Post keeps a link's secret only as a hash. A hash of a reviewer's network address is kept for an hour to limit abuse.</li>
     </ul>
     <h2 class="font-semibold">Where it goes</h2>
     <ul class="list-disc space-y-1 pl-5">

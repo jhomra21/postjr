@@ -36,16 +36,16 @@ export const Preview = (props: {
   /** Whether a collapsible card shows the whole post; the parent opens one at a time. */
   readonly open?: boolean
   readonly onToggle?: () => void
-  /** The account's own text, or null to post the shared text again. */
-  readonly onText: (text: string | null) => void
-  readonly onKeyDown: (e: KeyboardEvent) => void
+  /** The account's own text, or null to post the shared text again. Absent: the card is read-only, as a reviewer sees it. */
+  readonly onText?: (text: string | null) => void
+  readonly onKeyDown?: (e: KeyboardEvent) => void
 }) => {
   const rules = () => rulesOf(props.channel)
   const text = () => copyOf(props.draft, props.channel.id)
   const editableText = () => props.draft.overrides[props.channel.id] ?? props.draft.body
   const edited = () => props.draft.overrides[props.channel.id] !== undefined
   const left = () => rules().maxChars - rules().length(text())
-  const issues = () => issuesOf(props.channel, props.draft)
+  const issues = () => (props.onText ? issuesOf(props.channel, props.draft) : [])
   /** What the network takes: a video-only network shows no images. */
   const media = () => props.draft.media.filter((m) => m.kind === "video" || rules().maxImages > 0)
 
@@ -85,7 +85,8 @@ export const Preview = (props: {
       aria-label={`Text for ${channelName(props.channel)}`}
       placeholder="Nothing yet"
       value={editableText()}
-      onInput={(e) => props.onText(e.currentTarget.value)}
+      readonly={!props.onText}
+      onInput={(e) => props.onText?.(e.currentTarget.value)}
       onKeyDown={props.onKeyDown}
     />
   )
@@ -109,10 +110,10 @@ export const Preview = (props: {
           </Show>
           <span class="text-[11px] text-muted-foreground">{counter}</span>
         </Show>
-        <Show when={edited() && !folded()}>
+        <Show when={props.onText && edited() && !folded()}>
           <span class="inline-flex items-center gap-1.5 text-[11px] text-ochre-ink">
             Edited
-            <button class="rounded-full bg-ochre-soft px-2 py-0.5 font-medium hover:bg-ochre/20" type="button" aria-label={`Reset ${props.channel.handle} to the shared text`} onClick={() => props.onText(null)}>
+            <button class="rounded-full bg-ochre-soft px-2 py-0.5 font-medium hover:bg-ochre/20" type="button" aria-label={`Reset ${props.channel.handle} to the shared text`} onClick={() => props.onText?.(null)}>
               Reset
             </button>
           </span>

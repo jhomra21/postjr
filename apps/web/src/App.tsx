@@ -9,6 +9,7 @@ import { PageSkeleton } from "./components/PageHeader.tsx"
 import { Sidebar } from "./components/Sidebar.tsx"
 import { useLiveEvents } from "./events.ts"
 import { legalPage } from "./pages/Legal.tsx"
+import { reviewToken, ReviewPage } from "./pages/Review.tsx"
 import { resetLink, SignIn } from "./pages/SignIn.tsx"
 import { AgentConsent } from "./pages/AgentConsent.tsx"
 import { useSession } from "./session.ts"
@@ -89,6 +90,9 @@ export const App = (props: { children?: JSX.Element }) => {
   const Legal = legalPage(location.pathname)
 
   if (Legal) return <Legal />
+  const token = reviewToken(location.pathname)
+
+  if (token) return <ReviewPage token={token} />
   const session = useSession()
   // Passkey attempts refetch even a signed-out session. Keep the form and its
   // errors mounted after the initial load instead of resetting them on refetch.

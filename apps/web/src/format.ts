@@ -1,4 +1,4 @@
-import type { Health, Publication } from "@j-post/domain/api"
+import type { Health, Post, Publication } from "@j-post/domain/api"
 import type { Network } from "@j-post/domain/networks"
 import type { BadgeVariant } from "./ui/badge.tsx"
 
@@ -122,6 +122,16 @@ export const STATE_BADGES: Record<Publication["state"], BadgeVariant> = {
   unconfirmed: "destructive",
   cancelled: "outline",
 }
+
+type ReviewState = Post["review"]["state"]
+
+/** What the badge says about a post's review. "none" shows no badge. */
+export const REVIEW_LABELS: Record<ReviewState, string> = { none: "", waiting: "Awaiting review", approved: "Approved", changes_requested: "Changes requested" }
+
+export const REVIEW_BADGES: Record<ReviewState, BadgeVariant> = { none: "outline", waiting: "ochre", approved: "moss", changes_requested: "destructive" }
+
+/** A scheduled copy held for approval is not "Scheduled": it will not go out until a reviewer approves. */
+export const HELD_LABEL = "Waiting for approval"
 
 /** The state a post reads as from a distance: a failure first, then work in flight, then what is still to come. */
 const STATE_RANK: Record<Publication["state"], number> = { failed: 0, unconfirmed: 0, claimed: 1, publishing: 1, processing: 1, scheduled: 2, published: 3, cancelled: 4 }

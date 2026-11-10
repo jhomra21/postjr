@@ -1,5 +1,5 @@
 ﻿import { type Client, makeClient, toProblem } from "@j-post/client"
-import { type ApiKey, type Channel, type CreateFeedInput, type CreateGroupInput, type Feed, Feed as FeedSchema, type FeedBrief, type UpdateFeedInput, type CreatePostInput, type DeleteFromNetworksInput, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, SEARCH_CHARS, type UpdateGroupInput, type UpdatePostInput } from "@j-post/domain/api"
+import { type ApiKey, type Channel, type CreateFeedInput, type CreateGroupInput, type CreatePostInput, type CreateReviewLinkInput, type DeleteFromNetworksInput, type Feed, Feed as FeedSchema, type FeedBrief, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, type PublicReview, Review as ReviewSchema, type ReviewBrief, type ReviewCommentInput, type ReviewDecisionInput, SEARCH_CHARS, type UpdateFeedInput, type UpdateGroupInput, type UpdatePostInput } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
 import { Array as Arr, Effect, Schema } from "effect"
 import { createMemo } from "solid-js"
@@ -7,6 +7,8 @@ import { FetchHttpClient, type HttpClientResponse } from "effect/http"
 import { type Page, usePages } from "./paging.ts"
 
 export type { Pages } from "./paging.ts"
+
+type Review = typeof ReviewSchema.Type
 
 export class ApiError extends Error {
   constructor(
@@ -79,6 +81,15 @@ const fullPost = <E>(effect: Effect.Effect<Post | typeof PostBrief.Type, E>) =>
 
 const fullPublication = <E>(effect: Effect.Effect<Publication | typeof PublicationBrief.Type | typeof PublicationDetail.Type, E>) =>
   Effect.map(effect, (publication) => Schema.decodeUnknownSync(PublicationDetail)(publication))
+
+const fullReview = <E>(effect: Effect.Effect<Review | typeof ReviewBrief.Type, E>) =>
+  Effect.map(effect, (review) => Schema.decodeUnknownSync(ReviewSchema)(review))
+
+/** One post's review: its state, links, comments and decisions. Live events refetch it under the key "review". */
+export const getReview = query((id: string): Promise<Review> => run((c) => fullReview(c.reviews.get({ params: { id }, query: {} }))), "review")
+
+/** What the review page shows for a link's token. No session is involved; a 404 means the link is unknown, revoked or expired. */
+export const getPublicReview = query((token: string): Promise<typeof PublicReview.Type> => run((c) => c.reviewPublic.page({ params: { token } })), "public-review")
 
 export const getPost = query((id: string): Promise<Post> => run((c) => fullPost(c.posts.get({ params: { id }, query: {} }))), "post")
 export const getMedia = query((id: string): Promise<Media> => run((c) => c.media.get({ params: { id } })), "media")
@@ -208,6 +219,9 @@ const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => 
 const CONTENT = ["publications", "post", "posts"]
 const LISTS = ["publications", "posts"]
 
+/** A review change moves the post's state and badge, and may release or hold its copies. */
+const REVIEW_CHANGED = ["review", ...CONTENT]
+
 /**
  * What an autosave revalidates: the drafts rail lists posts. The open composer
  * holds its own copy of the post, and an autosave writes no publication.
@@ -252,6 +266,15 @@ export const api = {
 
     return result
   },
+  createReviewLink: (id: string, input: typeof CreateReviewLinkInput.Type) => mutate(REVIEW_CHANGED, () => run((c) => c.reviews.createLink({ params: { id }, payload: input }))),
+  setNeedsApproval: (id: string, needsApproval: boolean) => mutate(REVIEW_CHANGED, () => run((c) => c.reviews.settings({ params: { id }, payload: { needsApproval } }))),
+  revokeReviewLink: (id: string) => mutate(REVIEW_CHANGED, () => run((c) => c.reviews.revokeLink({ params: { id } }))),
+  resolveComment: (id: string, resolved: boolean) => mutate(REVIEW_CHANGED, () => run((c) => c.reviews.resolveComment({ params: { id }, payload: { resolved } }))),
+  /** A reviewer's comment; the id makes a resend add nothing. */
+  comment: (token: string, input: typeof ReviewCommentInput.Type) => mutate(["public-review"], () => run((c) => c.reviewPublic.comment({ params: { token }, payload: input }))),
+  /** A refused decision (the post changed meanwhile) refreshes the page too, so the reviewer reads what changed. */
+  decide: (token: string, input: typeof ReviewDecisionInput.Type) =>
+    run((c) => c.reviewPublic.decide({ params: { token }, payload: input })).finally(() => revalidate(["public-review"])),
   upload: (file: Blob, video?: VideoFacts) =>
     run((c) => c.media.upload(file, { contentType: file.type || "application/octet-stream", ...video })),
   describe: (id: string, frame: Blob | undefined, language: string) => run((c) => c.media.describe(id, { frame, language })),

@@ -13,6 +13,7 @@ import { AccountMark } from "../Marks.tsx"
 import { MediaEditor } from "../MediaEditor.tsx"
 import { Preview } from "../previews/Preview.tsx"
 import { PublishButton } from "../PublishButton.tsx"
+import { ReviewPanel } from "../ReviewPanel.tsx"
 import { byId, MarkDeleted } from "../PublicationItem.tsx"
 import { tiktokDraft } from "../TikTokSettings.tsx"
 import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
@@ -202,7 +203,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
               )}
             </For>
           </div>
-          <div class="ml-auto flex items-center gap-2 sm:ml-0">
+          <div class="ml-auto flex flex-wrap items-center justify-end gap-2 sm:ml-0">
             <Show when={session.state() !== "idle"}>
               <span class="text-xs text-muted-foreground" data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
             </Show>
@@ -210,6 +211,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
             <Show when={session.revision() !== null}>
               <ActionMenu class="[@media(hover:none)]:size-11" label="Post actions" actions={[{ label: everywhere() ? "Delete everywhere" : "Delete post", destructive: true, onSelect: () => setDeleting(true) }]} />
             </Show>
+            <Show when={session.revision() !== null}><ReviewPanel postId={id} /></Show>
             <Button variant="ghost" class="[@media(hover:none)]:h-11" type="button" disabled={busy()} onClick={() => void save(false)}>
               Save draft
             </Button>

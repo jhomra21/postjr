@@ -10,6 +10,7 @@ import { AccountMark, CopyMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
 import { byId, ResolveUnconfirmed } from "../components/PublicationItem.tsx"
+import { ReviewBadge } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
 import { addDays, channelName, dayKey, dayLabel, excerpt, formatDateTime, formatDayMonth, formatTime, formatWeekday, startOfDay, toLocalInput } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
@@ -147,6 +148,7 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyArray<Channel> }) 
       <a class="font-medium [overflow-wrap:anywhere]" href={`/posts/${props.row.postId}`}>{excerpt(props.row.text)}</a>
       <div class="mt-1.5 flex flex-wrap gap-1.5">
         <For each={props.row.copies} keyed={byId}>{(p) => <Chip publication={p()} channel={props.channels.find((c) => c.id === p().channelId)} />}</For>
+        <ReviewBadge copies={props.row.copies} />
       </div>
     </div>
     <PostActions copies={props.row.copies} dueAt={props.row.dueAt} inline class="col-start-2 -mt-1 sm:col-start-3" />

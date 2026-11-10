@@ -2,10 +2,10 @@ import { revalidate } from "@solidjs/router"
 import { Option, Schema } from "effect"
 import { onCleanup } from "solid-js"
 import { api } from "./api.ts"
-import { departed } from "./ui/toast.tsx"
+import { departed, toast } from "./ui/toast.tsx"
 
 /** What a publication event can change. */
-const KEYS = ["publications", "post", "posts", "channels", "groups"]
+const KEYS = ["publications", "post", "posts", "channels", "groups", "review"]
 
 /** After a reconnect or a return to the tab anything may have failed meanwhile, including the sidebar's "me" and "health": all of it refetches, so failed areas recover together. */
 const RECOVER = [...KEYS, "me", "health"]
@@ -21,11 +21,19 @@ const MAX_BACKOFF_MS = 30_000
 const Published = Schema.Struct({ type: Schema.Literal("publication"), state: Schema.Literal("published"), publicationId: Schema.String })
 const isPublished = Schema.is(Published)
 
+/** A reviewer commented on a post or decided on it. */
+const Reviewed = Schema.Struct({ type: Schema.Literal("review"), postId: Schema.String, kind: Schema.Literals(["comment", "approved", "changes_requested"]), author: Schema.String })
+const isReviewed = Schema.is(Reviewed)
+
+const REVIEW_TITLES = { comment: "commented", approved: "approved", changes_requested: "asked for changes" } as const
+
 /** The server sends a JSON array of events in each message; anything else reads as none. */
 const eventsOf = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.Unknown)))
 
 const publishedIds = (data: string | ArrayBuffer | Blob): ReadonlyArray<string> =>
   Option.getOrElse(eventsOf(data), () => []).flatMap((e) => (isPublished(e) ? [e.publicationId] : []))
+
+const reviews = (data: string | ArrayBuffer | Blob) => Option.getOrElse(eventsOf(data), () => []).flatMap((e) => (isReviewed(e) ? [e] : []))
 
 /** The departure toast is a courtesy: if the copy cannot be read, the refetch still shows it. */
 const announce = (id: string) => api.publication(id).then(departed, () => undefined)
@@ -70,6 +78,8 @@ export const useLiveEvents = () => {
       refetch()
 
       for (const id of publishedIds(event.data)) void announce(id)
+
+      for (const e of reviews(event.data)) toast({ key: `review:${e.postId}`, title: `${e.author} ${REVIEW_TITLES[e.kind]}`, href: `/posts/${e.postId}` })
     }
 
     socket.onclose = () => {

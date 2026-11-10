@@ -1,0 +1,220 @@
+import { type Channel, type PublicReview, REVIEW } from "@j-post/domain/api"
+import { createMemo, createSignal, Errored, For, Loading, onCleanup, Show } from "solid-js"
+import { ulid } from "ulid"
+import { ApiError, api, getPublicReview } from "../api.ts"
+import { FerryMark } from "../components/Marks.tsx"
+import { Preview } from "../components/previews/Preview.tsx"
+import type { Draft } from "../compose/draft.ts"
+import { formatDateTime, REVIEW_BADGES, REVIEW_LABELS } from "../format.ts"
+import { friendlyError, useAction } from "../form.ts"
+import { Badge } from "../ui/badge.tsx"
+import { Button } from "../ui/button.tsx"
+import { inputClass, Input } from "../ui/input.tsx"
+import { Skeleton } from "../ui/skeleton.tsx"
+import { useNarrow } from "../viewport.ts"
+
+type Page = typeof PublicReview.Type
+
+const REVIEW_PATH = /^\/review\/([^/]+)\/?$/
+
+/** The token of a review link's address, or undefined for any other path. */
+export const reviewToken = (pathname: string) => REVIEW_PATH.exec(pathname)?.[1]
+
+/** What the previews read: the page's targets as accounts, each with the exact text it would post. */
+const channelOf = (target: Page["targets"][number], index: number): Channel => ({ ...target, id: `target-${index}`, status: "active", lastCheckedAt: null, lastError: null })
+
+const draftOf = (page: Page): Draft => ({
+  body: page.body,
+  media: page.media.map((m) => ({ ...m, assetId: m.url })),
+  canvas: [],
+  notes: [],
+  attachedNotes: [],
+  overrides: Object.fromEntries(page.targets.map((t, i) => [`target-${i}`, t.text])),
+  tiktok: {},
+  selected: [],
+  when: "now",
+  at: "",
+})
+
+/** A phone keeps a text field at 16px so the browser does not zoom into it. */
+const FIELD = "[@media(hover:none)]:h-11 [@media(hover:none)]:text-base!"
+
+const REFUSALS = {
+  404: { title: "This link is not available", hint: "It may have expired or been replaced. Ask the person who sent it for a new link." },
+  429: { title: "Too many requests", hint: "Wait a minute, then reload." },
+} as const
+
+const Unavailable = (props: { error: unknown }) => {
+  const status = () => (props.error instanceof ApiError ? props.error.status : 0)
+  const refusal = () => (Object.entries(REFUSALS).find(([code]) => Number(code) === status())?.[1] ?? { title: "This page could not load", hint: friendlyError(props.error, "Reload to try again.") })
+
+  return (
+    <div class="space-y-2 py-16 text-center" role="alert" data-testid="review-unavailable" data-status={status()}>
+      <h1 class="title">{refusal().title}</h1>
+      <p class="text-sm text-muted-foreground">{refusal().hint}</p>
+    </div>
+  )
+}
+
+const Feedback = (props: { token: string; page: Page }) => {
+  const narrow = useNarrow()
+  const [author, setAuthor] = createSignal("")
+  const [body, setBody] = createSignal("")
+  // A resend of the same comment carries the same id, so a lost answer cannot post it twice; a changed text is a new comment.
+  const [commentId, setCommentId] = createSignal(ulid())
+  const comment = useAction()
+  const decision = useAction()
+  const [sent, setSent] = createSignal<string | null>(null)
+  let name: HTMLInputElement | undefined
+
+  const [unnamed, setUnnamed] = createSignal(false)
+
+  const named = () => {
+    setUnnamed(!author().trim())
+
+    if (unnamed()) name?.focus()
+
+    return !unnamed()
+  }
+
+  const send = async () => {
+    if (!named() || !body().trim()) return
+    const ok = await comment.run(() => api.comment(props.token, { id: commentId(), author: author().trim(), body: body().trim() }))
+
+    if (ok) {
+      setBody("")
+      setCommentId(ulid())
+      setSent("Comment sent.")
+    }
+  }
+
+  const decide = async (value: "approved" | "changes_requested") => {
+    if (!named()) return
+
+    const ok = await decision.run(async () => {
+      try {
+        await api.decide(props.token, { decision: value, author: author().trim(), revision: props.page.revision })
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) throw new Error("This post changed while you were reading it. The page now shows the latest version; read it again, then decide.")
+        throw e
+      }
+    })
+
+    if (ok) setSent(value === "approved" ? "You approved this post." : "You asked for changes.")
+  }
+
+  return (
+    <section class="space-y-4" aria-labelledby="feedback">
+      <h2 id="feedback" class="text-base font-semibold">Your feedback</h2>
+      <label class="block">
+        <span class="label">Your name</span>
+        <Input ref={(el: HTMLInputElement) => (name = el)} class={FIELD} autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), setUnnamed(false))} />
+      </label>
+      <Show when={unnamed()}><p class="-mt-2 text-sm text-destructive" role="alert">Add your name first.</p></Show>
+      <form class="space-y-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
+        <label class="block">
+          <span class="label">Comment</span>
+          <textarea
+            class={[inputClass, "min-h-24 [@media(hover:none)]:text-base!"]}
+            maxlength={REVIEW.commentChars}
+            value={body()}
+            onInput={(e) => { setBody(e.currentTarget.value); setCommentId(ulid()) }}
+          />
+        </label>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs text-muted-foreground tabular-nums">{body().length}/{REVIEW.commentChars}</span>
+          <Button type="submit" variant="secondary" class="[@media(hover:none)]:h-11" disabled={comment.busy() || !body().trim()}>Send comment</Button>
+        </div>
+        <Show when={comment.error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+      </form>
+      <Show when={sent()}>{(message) => <p class="text-sm text-moss" role="status" data-testid="review-sent">{message()}</p>}</Show>
+      <Show when={decision.error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+      {/* On a phone the decision stays in reach while the page scrolls. */}
+      <div class={["flex gap-2", narrow() ? "fixed inset-x-0 bottom-0 z-10 border-t border-border bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" : ""]}>
+        <Button type="button" class="flex-1 [@media(hover:none)]:h-11" disabled={decision.busy()} onClick={() => void decide("approved")}>Approve</Button>
+        <Button type="button" variant="secondary" class="flex-1 [@media(hover:none)]:h-11" disabled={decision.busy()} onClick={() => void decide("changes_requested")}>Request changes</Button>
+      </div>
+    </section>
+  )
+}
+
+const Conversation = (props: { page: Page }) => (
+  <section class="space-y-2" aria-labelledby="conversation">
+    <h2 id="conversation" class="text-base font-semibold">Comments</h2>
+    <ul class="space-y-2 text-sm" data-testid="review-thread">
+      <For each={props.page.comments} fallback={<li class="text-muted-foreground">No comments yet.</li>}>
+        {(c) => (
+          <li class="rounded-field border border-rule bg-card p-2.5 transition-opacity duration-150 ease-(--ease-out) starting:opacity-0 motion-reduce:transition-none" data-testid="review-thread-comment">
+            <div class="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+              <span class="min-w-0 truncate font-medium text-foreground">{c.author}</span>
+              <span class="shrink-0">{formatDateTime(c.createdAt)}</span>
+            </div>
+            <p class="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{c.body}</p>
+            <Show when={c.resolved}><span class="mt-1 block text-xs text-moss">Resolved</span></Show>
+          </li>
+        )}
+      </For>
+    </ul>
+    <For each={props.page.decisions}>
+      {(d) => <p class="text-sm"><span class="font-medium">{d.author}</span> {d.decision === "approved" ? "approved this" : "asked for changes"} <span class="text-xs text-muted-foreground">· {formatDateTime(d.createdAt)}</span></p>}
+    </For>
+  </section>
+)
+
+const Content = (props: { token: string }) => {
+  const page = createMemo(() => getPublicReview(props.token))
+  const narrow = useNarrow()
+  const draft = createMemo(() => draftOf(page()))
+
+  return (
+    <div class="space-y-8">
+      <div class="flex flex-wrap items-center gap-2" data-testid="review-page-state" data-state={page().state}>
+        <h1 class="title">Review this post</h1>
+        <Badge variant={REVIEW_BADGES[page().state]}>{REVIEW_LABELS[page().state] || "Waiting for review"}</Badge>
+      </div>
+      <Show
+        when={page().targets.length > 0}
+        fallback={
+          <article class="space-y-3 rounded-xl border border-border bg-card p-4" data-testid="review-plain">
+            <p class="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{page().body}</p>
+            <For each={page().media}>{(m) => <Show when={m.kind === "image"} fallback={<video src={m.url} controls muted class="w-full rounded-lg bg-black" />}><img src={m.url} alt={m.alt} class="w-full rounded-lg" /></Show>}</For>
+          </article>
+        }
+      >
+        <div class={narrow() ? "space-y-2" : "flex flex-wrap items-start gap-4"} data-testid="review-previews">
+          <For each={page().targets}>{(t, i) => <Preview channel={channelOf(t, i())} draft={draft()} collapsible={narrow()} open={narrow()} />}</For>
+        </div>
+      </Show>
+      <Conversation page={page()} />
+      <Feedback token={props.token} page={page()} />
+    </div>
+  )
+}
+
+/** Keeps the secret in the address out of Referer headers and search engines. */
+const guardAddress = () => {
+  const tags = [["referrer", "no-referrer"], ["robots", "noindex"]].map(([name, content]) => Object.assign(document.createElement("meta"), { name, content }))
+  document.head.append(...tags)
+  onCleanup(() => tags.forEach((tag) => tag.remove()))
+}
+
+/**
+ * What anyone with a review link sees: the post's previews and media, the
+ * comments so far, and the controls to comment and decide. No session is
+ * involved, and the page knows nothing else of the workspace.
+ */
+export const ReviewPage = (props: { token: string }) => {
+  guardAddress()
+
+  return (
+    <main class="mx-auto max-w-3xl space-y-6 px-4 py-6 pb-28 md:py-10 md:pb-10">
+      <header class="flex items-center gap-2">
+        <FerryMark />
+        <span class="font-display text-[17px] font-semibold">J-Post</span>
+      </header>
+      <Errored fallback={(error) => <Unavailable error={error()} />}>
+        <Loading fallback={<Skeleton class="h-96 w-full" />}><Content token={props.token} /></Loading>
+      </Errored>
+    </main>
+  )
+}
