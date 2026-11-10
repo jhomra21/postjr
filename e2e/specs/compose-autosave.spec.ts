@@ -476,6 +476,8 @@ test("a failed autosave retries on its own after a pause, and at once when the b
 test("a refused publish does not leave the indicator on Not saved", async ({ page, request }) => {
   const handle = unique("refused")
   await connectFake(request, handle)
+  // The field refuses a past time, so the page's clock runs behind the server's: 2020 looks like the future here and is refused there.
+  await page.clock.setFixedTime(new Date("2019-12-31T09:00:00"))
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Refused for its time")
   await addAccounts(page, handle)
