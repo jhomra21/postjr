@@ -128,7 +128,8 @@ test("typing, copies, media and accounts autosave; the first save gives the draf
 
   // Save draft is still a button, with its own answer.
   await page.getByRole("button", { name: "Save draft" }).click()
-  await expect(page.locator("[data-slot=toast-title]")).toHaveText("Draft saved")
+  // Other specs publish in this workspace, so a departure toast may share the stack.
+  await expect(page.locator("[data-slot=toast-title]", { hasText: "Draft saved" })).toBeVisible()
 })
 
 test("a post edited elsewhere stops the autosave with a message, and typing after that sends nothing more", async ({ page, request }) => {
