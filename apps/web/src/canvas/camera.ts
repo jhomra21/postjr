@@ -16,7 +16,8 @@ export interface Rect {
   readonly height: number
 }
 
-export const ZOOM = { min: 0.25, max: 4 } as const
+/** The floor is low enough for Fit to hold a full canvas of large items. */
+export const ZOOM = { min: 0.1, max: 4 } as const
 
 export const toWorld = (c: Camera, sx: number, sy: number) => ({ x: (sx - c.x) / c.z, y: (sy - c.y) / c.z })
 export const pan = (c: Camera, dx: number, dy: number): Camera => ({ ...c, x: c.x + dx, y: c.y + dy })
@@ -31,6 +32,29 @@ export const zoomAt = (c: Camera, sx: number, sy: number, factor: number): Camer
   const s = z / c.z
 
   return { z, x: sx - (sx - c.x) * s, y: sy - (sy - c.y) * s }
+}
+
+/**
+ * Where an item moved to (x, y) may sit: at least `keep` screen pixels of it
+ * (fewer for a smaller item) stay inside the visible area, so it can always be
+ * grabbed. An item already past that limit may only move back toward it.
+ */
+export const keepVisible = (
+  c: Camera,
+  area: { readonly width: number; readonly height: number },
+  item: { readonly x: number; readonly y: number; readonly w: number; readonly h: number },
+  to: { readonly x: number; readonly y: number },
+  keep = 96,
+) => {
+  const along = (now: number, next: number, size: number, offset: number, extent: number) => {
+    const margin = Math.min(keep, size * c.z) / c.z
+    const low = -offset / c.z - size + margin
+    const high = (extent - offset) / c.z - margin
+
+    return Math.min(Math.max(now, high), Math.max(Math.min(now, low), next))
+  }
+
+  return { x: along(item.x, to.x, item.w, c.x, area.width), y: along(item.y, to.y, item.h, c.y, area.height) }
 }
 
 /** The smallest rect around every item, or null for an empty canvas. */

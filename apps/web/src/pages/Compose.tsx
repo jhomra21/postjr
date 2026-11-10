@@ -30,7 +30,7 @@ const Compose = (props: ComposerProps) => {
       <Show when={!narrow()}>
         <Stage
           ref={setStage}
-          items={draft.canvas.filter(isCanvasMedia)}
+          items={draft.canvas}
           over={dropping() === "canvas"}
           onFiles={(dropped, at) => void addFiles(dropped, "canvas", at)}
           covered={() => composer.dock().offsetHeight + (previewsRow?.offsetHeight ?? 0)}
@@ -66,7 +66,7 @@ const Compose = (props: ComposerProps) => {
                   onEdit={(text) => editNote(item.noteId, text)}
                   onAdd={() => attachNote(item.noteId)}
                   onRemove={() => removeItem(itemIndex())}
-                  onMoved={() => session.now()}
+                  onMoved={(now) => (now ? session.now() : session.soon())}
                   onDropToPost={() => attachNote(item.noteId)} />
               }}
             </For>
@@ -75,7 +75,8 @@ const Compose = (props: ComposerProps) => {
       </Show>
       <Show when={selectedChannels().length > 0 && !narrow()}>
         <div class="pointer-events-none absolute inset-x-0 top-0 flex min-h-0 flex-col items-center justify-end overflow-hidden" style={{ bottom: `${dockHeight()}px` }}>
-          <div ref={(el) => (previewsRow = el)} class="pointer-events-auto flex min-h-0 max-h-[min(40dvh,100%)] max-w-full items-end gap-3 overflow-x-auto overflow-y-auto px-7 pt-3 pb-2" data-testid="previews">
+          {/* Only the cards take the pointer; the row's empty space leaves the canvas under it reachable. */}
+          <div ref={(el) => (previewsRow = el)} class="*:pointer-events-auto flex min-h-0 max-h-[min(40dvh,100%)] max-w-full items-end gap-3 overflow-x-auto overflow-y-auto px-7 pt-3 pb-2" data-testid="previews">
             {/* Keyed by id: a channels refetch returns new objects, and remounting a card would drop its focus and open state. */}
               <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onKeyDown={shortcut} />}</For>
           </div>
@@ -162,7 +163,7 @@ export const ComposePage = () => {
   const params = useParams<{ id?: string }>()
   const navigate = useNavigate()
   const narrow = useNarrow()
-  const [railOpen, toggleRail] = useRailOpen(narrow)
+  const [railOpen, toggleRail] = useRailOpen()
   /** The new draft this page created; its id arriving in the URL is not a new post to open. */
   const [created, setCreated] = createSignal<string>()
   let composer: ComposerHandle | undefined

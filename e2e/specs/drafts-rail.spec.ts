@@ -8,6 +8,7 @@
  * - the open draft is not marked, or clicking a draft while an autosave is pending loses the text typed last
  * - "New post" reopens the last draft instead of a fresh composer, or the fresh composer offers no way back to it
  * - the rail covers the stage's working area, or folding it does not survive a reload
+ * - at 1024 px the open rail and the sidebar leave the canvas about half the width
  * - on a phone the list hides the composer, or a draft cannot be opened from it
  */
 import { Post } from "../../packages/domain/src/api.ts"
@@ -67,6 +68,27 @@ test("the rail lists drafts with their accounts, marks the open one, and switchi
   await expect(rail(page)).toHaveAttribute("data-state", "closed")
   await page.getByRole("button", { name: "Show drafts" }).click()
   await expect(row(page, addressed.id)).toBeVisible()
+})
+
+test("below 1280 px the rail starts folded to its strip so the canvas keeps most of the width; from 1280 it starts open", async ({ browser, baseURL }) => {
+  const open = async (width: number) => {
+    const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width, height: 900 } })
+    const page = await context.newPage()
+    await page.goto("/compose")
+    await expect(rail(page)).toBeVisible()
+
+    return { page, context }
+  }
+
+  const small = await open(1024)
+  await expect(rail(small.page)).toHaveAttribute("data-state", "closed")
+  expect((await small.page.getByTestId("stage").boundingBox())!.width).toBeGreaterThanOrEqual(700)
+  await small.page.screenshot({ path: "results/round3-compose/rail-1024.png" })
+  await small.context.close()
+
+  const wide = await open(1280)
+  await expect(rail(wide.page)).toHaveAttribute("data-state", "open")
+  await wide.context.close()
 })
 
 test("on a phone the drafts fold above the composer and a tap opens one", async ({ browser, baseURL, request }) => {

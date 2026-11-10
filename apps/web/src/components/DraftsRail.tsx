@@ -13,10 +13,10 @@ import { AccountMark } from "./Marks.tsx"
 const OPEN_KEY = "j-post.drafts-rail"
 const LAST_KEY = "j-post.last-draft"
 
-/** Whether the drafts rail is open beside the composer. Open on a desktop until closed; folded on a phone until opened. Kept in this browser only. */
-export const useRailOpen = (narrow: () => boolean) => {
+/** Whether the drafts rail is open beside the composer. Open from 1280 px wide until closed; narrower, the sidebar and rail would leave the canvas half the screen, so it starts folded to its strip. Kept in this browser only. */
+export const useRailOpen = () => {
   const stored = readStored(OPEN_KEY)
-  const [open, setOpen] = createSignal(stored === null ? !narrow() : stored === "1")
+  const [open, setOpen] = createSignal(stored === null ? window.matchMedia("(min-width: 1280px)").matches : stored === "1")
 
   const toggle = () => {
     const next = !open()

@@ -120,6 +120,22 @@ export const attachCanvasGestures = (
   }
 }
 
+/** World pixels one arrow key moves an item; Shift moves eight times as far. */
+const ARROW_STEP = 8
+
+/** The world offset an arrow key moves a focused item by, or null for any other key. */
+export const arrowStep = (e: KeyboardEvent): readonly [number, number] | null => {
+  const step = (e.shiftKey ? 8 : 1) * ARROW_STEP
+
+  switch (e.key) {
+    case "ArrowLeft": return [-step, 0]
+    case "ArrowRight": return [step, 0]
+    case "ArrowUp": return [0, -step]
+    case "ArrowDown": return [0, step]
+    default: return null
+  }
+}
+
 /** The drop target under a pointer: an element marked `data-drop`, by its value. */
 export const dropTargetAt = (e: { readonly clientX: number; readonly clientY: number }) =>
   document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-drop]")?.dataset.drop ?? null

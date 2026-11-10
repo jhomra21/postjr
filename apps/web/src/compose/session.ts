@@ -12,6 +12,7 @@ import { isDraft } from "../components/DeletePost.tsx"
 import { type Picked } from "../components/MediaEditor.tsx"
 import { isMarkable } from "../components/PublicationItem.tsx"
 import { tiktokDraft } from "../components/TikTokSettings.tsx"
+import { NOTE_SIZE } from "./canvas-items.ts"
 import { createComposerMedia } from "./composer-media.ts"
 import { openSession } from "./autosave.ts"
 import { copyOf, reorderIndex, type Draft, type DraftMedia, issuesOf, rulesOf, toContent, toMedia } from "./draft.ts"
@@ -311,6 +312,13 @@ export const createComposer = (props: ComposerProps) => {
     return () => observer.disconnect()
   })
 
+  /** A canvas item moved by hand keeps part of itself on the visible stage, never behind the dock. */
+  const moveItemInView = (index: number, x: number, y: number) => {
+    const item = draft.canvas[index]
+    const to = item && stage ? stage.keepVisible(item, x, y) : { x, y }
+    moveItem(index, to.x, to.y)
+  }
+
   const onCanvasDragAt = (e: PointerEvent | null) => {
     setDropping(e && dropTargetAt(e) === "post" ? "post" : null)
   }
@@ -360,7 +368,7 @@ export const createComposer = (props: ComposerProps) => {
 
         if (moved) d.attachedNotes.splice(Math.min(d.attachedNotes.length, reorderIndex(from, targetIndex, afterMid)), 0, moved)
       })
-    } else if (stage && dropTargetAt(e) === "canvas") placeNoteOnCanvas(note, stage.worldAtVisible(e.clientX, e.clientY, 220))
+    } else if (stage && dropTargetAt(e) === "canvas") placeNoteOnCanvas(note, stage.worldAtVisible(e.clientX, e.clientY, NOTE_SIZE))
   }
 
   const setStage = (handle: StageHandle) => { stage = handle }
@@ -373,7 +381,7 @@ export const createComposer = (props: ComposerProps) => {
     editNote, attachNote, toggleNote, removeNote, moveNote,
     id, navigate, draft, setDraft, files, error, busy, publishing, picked, setPicked, tab, setTab, altOpen, setAltOpen, noteOpen,
     setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, dockHeight, narrow, keyboard, selectedChannels, byChannel, copyId, full,
-    altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, moveItem, removeItem,
+    altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setDock, setTabpanel, setBodyInput, setFileInput,
     dock: () => dock, tabpanel: () => tabpanel, openFilePicker: () => fileInput.click(),

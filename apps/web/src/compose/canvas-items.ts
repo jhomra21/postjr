@@ -19,9 +19,12 @@ export const placedMedia = (assetId: string, size: Size, at: Point, side: number
   return { assetId, x: Math.round(at.x - w / 2 + index * 24), y: Math.round(at.y - h / 2 + index * 24), w, h, z }
 }
 
+/** A canvas note's size in world pixels. */
+export const NOTE_SIZE = { w: 300, h: 220 } as const
+
 /** Creates a canvas note at a world-coordinate drop point. */
 export const placedNote = (noteId: string, at: Point, z: number): DraftItem =>
-  ({ noteId, x: Math.round(at.x), y: Math.round(at.y), w: 300, h: 220, z })
+  ({ noteId, x: Math.round(at.x), y: Math.round(at.y), ...NOTE_SIZE, z })
 
 /** Updates only the moved item, preserving the canvas collection and item identity. */
 export const moveCanvasItem = (canvas: Array<DraftItem>, index: number, x: number, y: number) => {

@@ -15,6 +15,11 @@
  * - the arrow keys do nothing for a focused item, so a drag has no keyboard equivalent
  * - double-clicking the background does not fit the content back into view
  * - the composer's own buttons leave the screen on a desktop viewport once it is docked
+ * - Fit leaves items (notes too) off the stage or under the previews, or stops at a zoom floor that cannot hold a full canvas
+ * - the preview row takes the pointer from the items under its empty space
+ * - a dropped note, or a dragged item, ends up outside the stage or behind the composer where it cannot be grabbed
+ * - a note cannot take focus or move with the arrow keys as media does
+ * - the zoom readout announces every tick of a wheel zoom
  */
 import { Post } from "../../packages/domain/src/api.ts"
 import { addAccounts, connectFake, expect, json, test, unique, type APIRequestContext, type Locator, type Page } from "../support.ts"
@@ -193,4 +198,115 @@ test("moving or removing one of two copies of the same asset acts on the copy to
   await expect(item).toHaveCount(1)
   await expect.poll(canvasOf).toMatchObject([{ x: 100 }])
   expect(await canvasOf()).toHaveLength(1)
+})
+
+const SHOTS = "results/round3-compose"
+
+/** A saved post whose canvas holds `media` copies of one picture on a 6-column grid, plus a note off to the right. */
+const crowdedPost = async (request: APIRequestContext, media: number) => {
+  const asset = await upload(request)
+  const grid = Array.from({ length: media }, (_, i) => ({ assetId: asset.id, x: (i % 6) * 340, y: Math.floor(i / 6) * 340, w: 320, h: 320, z: i }))
+  const note = { noteId: "far-note", x: 2200, y: 0, w: 300, h: 220, z: media }
+
+  const created = await request.post("/v1/posts", {
+    data: { body: "Crowded", canvas: [...grid, note], notes: [{ id: "far-note", name: "far.md", text: "Far right" }] },
+  })
+
+  expect(created.ok(), await created.text()).toBe(true)
+
+  return (await json(created, Post)).id
+}
+
+test("Fit shows all 24 items, the note too, above the previews at 1024 px, and the zoom readout is not live", async ({ page, request }) => {
+  const handles = [unique("fit-a"), unique("fit-b"), unique("fit-c")]
+  await Promise.all(handles.map((handle) => connectFake(request, handle)))
+  const id = await crowdedPost(request, 23)
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await page.goto(`/posts/${id}`)
+  await addAccounts(page, ...handles)
+  await expect(page.getByTestId("previews")).toBeVisible()
+  await page.getByRole("button", { name: "Fit", exact: true }).click()
+
+  const stage = await box(page.getByTestId("stage"))
+  const previews = await box(page.getByTestId("previews"))
+
+  await expect.poll(() => page.locator('[data-testid="canvas-item"], [data-testid="canvas-note"]').evaluateAll((els) => els.map((el) => {
+    const r = el.getBoundingClientRect()
+
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+  })).then((boxes) => boxes.length === 24 && boxes.every((b) => b.left >= stage.x - 1 && b.right <= stage.x + stage.width + 1 && b.top >= stage.y - 1 && b.bottom <= previews.y + 1))).toBe(true)
+  await page.screenshot({ path: `${SHOTS}/fit-1024.png` })
+  await expect(page.getByTestId("stage").locator("[aria-live]")).toHaveCount(0)
+})
+
+test("the preview row passes the pointer through to the canvas except on its cards", async ({ page, request }) => {
+  const handles = [unique("through-a"), unique("through-b")]
+  await Promise.all(handles.map((handle) => connectFake(request, handle)))
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto("/compose")
+  await addAccounts(page, ...handles)
+  const row = await box(page.getByTestId("previews"))
+  const card = await box(page.getByRole("article", { name: /^Preview for / }).first())
+
+  const under = (x: number, y: number) => page.evaluate(([px, py]) => {
+    const hit = document.elementFromPoint(px!, py!)
+
+    return { stage: hit?.closest("[data-testid=stage]") !== null, card: hit?.closest("article") !== null }
+  }, [x, y])
+
+  expect(await under(row.x + 6, row.y + row.height / 2)).toEqual({ stage: true, card: false })
+  expect(await under(card.x + card.width / 2, card.y + card.height / 2)).toEqual({ stage: false, card: true })
+})
+
+test("a note dropped at the right edge lands inside the stage", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/compose")
+  const stage = await box(page.getByTestId("stage"))
+
+  const transfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer()
+    data.items.add(new File(["Edge"], "edge.md", { type: "text/markdown" }))
+
+    return data
+  })
+
+  await page.getByTestId("stage").dispatchEvent("drop", { dataTransfer: transfer, clientX: stage.x + stage.width - 20, clientY: stage.y + 100 })
+  const note = await box(page.getByTestId("canvas-note"))
+  expect(note.x + note.width).toBeLessThanOrEqual(stage.x + stage.width + 1)
+  expect(note.x).toBeGreaterThanOrEqual(stage.x)
+  await page.screenshot({ path: `${SHOTS}/note-right-edge-1440.png` })
+})
+
+test("a canvas note takes focus and moves with the arrow keys, saving once the keys pause", async ({ page, request }) => {
+  const id = await crowdedPost(request, 0)
+  await page.goto(`/posts/${id}`)
+  const note = page.getByTestId("canvas-note")
+  await note.focus()
+  await expect(note).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("Shift+ArrowDown")
+  await expect.poll(async () => (await json(await request.get(`/v1/posts/${id}`), Post)).canvas[0]).toMatchObject({ x: 2208, y: 64 })
+  // Typing in the note's text box is typing, not moving.
+  await page.getByLabel("Text in far.md").press("ArrowLeft")
+  expect((await json(await request.get(`/v1/posts/${id}`), Post)).canvas[0]).toMatchObject({ x: 2208, y: 64 })
+})
+
+test("an item dragged past the composer stays in reach above it", async ({ page, request }) => {
+  const media = await upload(request)
+  const created = await request.post("/v1/posts", { data: { body: "Drag down", canvas: [{ assetId: media.id, x: 100, y: 100, w: 320, h: 320, z: 0 }] } })
+  const { id } = await json(created, Post)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/posts/${id}`)
+  const item = page.getByTestId("canvas-item")
+  const start = await box(item)
+  const dock = await box(page.locator("[data-composer]"))
+  await page.mouse.move(start.x + 40, start.y + 40)
+  await page.mouse.down()
+  await page.mouse.move(start.x + 40, start.y + 400, { steps: 6 })
+  await page.mouse.move(start.x + 40, 880, { steps: 6 })
+  await page.mouse.up()
+  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  const dragged = await box(item)
+  expect(dragged.y).toBeLessThanOrEqual(dock.y - 90)
+  await page.screenshot({ path: `${SHOTS}/drag-clamped-1440.png` })
 })

@@ -1,7 +1,8 @@
 import type { JSX } from "@solidjs/web"
 import { createEffect, createSignal, onCleanup } from "solid-js"
-import { boundsOf, type Camera, fit, toWorld, ZOOM, zoomAt } from "../../canvas/camera.ts"
+import { boundsOf, type Camera, fit, keepVisible, toWorld, ZOOM, zoomAt } from "../../canvas/camera.ts"
 import { attachCanvasGestures } from "../../canvas/gestures.ts"
+import { NOTE_SIZE } from "../../compose/canvas-items.ts"
 import { Button } from "../../ui/button.tsx"
 
 /** Dots every this many world pixels. */
@@ -11,8 +12,10 @@ const GRID = 24
 export interface StageHandle {
   /** The world point under a client position. */
   readonly worldAt: (clientX: number, clientY: number) => { x: number; y: number }
-  /** A world point no farther down than the visible canvas minus an item's height. */
-  readonly worldAtVisible: (clientX: number, clientY: number, itemHeight: number) => { x: number; y: number }
+  /** A world point at which an item of this size, placed there by its top-left corner, still fits the visible canvas. */
+  readonly worldAtVisible: (clientX: number, clientY: number, size: { readonly w: number; readonly h: number }) => { x: number; y: number }
+  /** Where an item moved to (x, y) may stay so that part of it remains in reach. */
+  readonly keepVisible: (item: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }, x: number, y: number) => { x: number; y: number }
 }
 
 /**
@@ -66,18 +69,24 @@ export const Stage = (props: {
     return toWorld(camera(), clientX - r.left, clientY - r.top)
   }
 
-  const worldAtVisible = (clientX: number, clientY: number, itemHeight: number) => {
+  const worldAtVisible = (clientX: number, clientY: number, size: { readonly w: number; readonly h: number }) => {
     const r = viewport.getBoundingClientRect()
-    const safeHeight = Math.max(0, r.height - (props.covered?.() ?? 0))
-    const safeY = Math.min(clientY - r.top, Math.max(0, safeHeight - itemHeight * camera().z))
+    const area = visible()
 
-    return toWorld(camera(), clientX - r.left, safeY)
+    return toWorld(
+      camera(),
+      Math.min(clientX - r.left, Math.max(0, area.width - size.w * camera().z)),
+      Math.min(clientY - r.top, Math.max(0, area.height - size.h * camera().z)),
+    )
   }
+
+  const keep = (item: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }, x: number, y: number) =>
+    keepVisible(camera(), visible(), item, { x, y })
 
   // Runs once the viewport is in the document and has a size.
   createEffect(() => undefined, () => {
     fitAll()
-    props.ref?.({ worldAt, worldAtVisible })
+    props.ref?.({ worldAt, worldAtVisible, keepVisible: keep })
     onCleanup(attachCanvasGestures(viewport, { get: camera, set: setCamera, isBackground, onFit: fitAll }))
 
     // Pasted files land mid-stage unless something editable (the composer's text boxes) has the paste.
@@ -123,7 +132,7 @@ export const Stage = (props: {
         const files = [...e.dataTransfer!.files]
 
         const at = files.some((file) => ["text/plain", "text/markdown"].includes(file.type) || /\.(txt|md)$/i.test(file.name))
-          ? worldAtVisible(e.clientX, e.clientY, 220)
+          ? worldAtVisible(e.clientX, e.clientY, NOTE_SIZE)
           : worldAt(e.clientX, e.clientY)
 
         props.onFiles(files, at)
@@ -134,7 +143,7 @@ export const Stage = (props: {
       </div>
       <div class="absolute top-3 right-3 flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-sm">
         <Button variant="ghost" size="icon-sm" type="button" aria-label="Zoom out" disabled={camera().z <= ZOOM.min} onClick={() => zoomBy(1 / 1.25)}>−</Button>
-        <span class="min-w-11 text-center text-xs tabular-nums text-muted-foreground" aria-live="polite">{Math.round(camera().z * 100)}%</span>
+        <span class="min-w-11 text-center text-xs tabular-nums text-muted-foreground">{Math.round(camera().z * 100)}%</span>
         <Button variant="ghost" size="icon-sm" type="button" aria-label="Zoom in" disabled={camera().z >= ZOOM.max} onClick={() => zoomBy(1.25)}>+</Button>
         <Button variant="ghost" size="sm" type="button" onClick={fitAll}>Fit</Button>
       </div>

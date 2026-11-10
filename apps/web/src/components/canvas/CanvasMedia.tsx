@@ -1,9 +1,6 @@
 import type { CanvasMediaItem } from "@j-post/domain/api"
 import { createEffect, onCleanup, Show } from "solid-js"
-import { attachItemDrag } from "../../canvas/gestures.ts"
-
-/** World pixels one arrow key moves an item; Shift moves eight times as far. */
-const STEP = 8
+import { arrowStep, attachItemDrag } from "../../canvas/gestures.ts"
 
 const cornerButton = "absolute top-1.5 inline-flex h-6 items-center justify-center rounded-full bg-card/90 text-foreground opacity-0 shadow-sm group-hover:opacity-100 focus-visible:opacity-100 hover:bg-card"
 
@@ -62,9 +59,7 @@ export const CanvasMedia = (props: {
       return
     }
 
-    const step = (e.shiftKey ? 8 : 1) * STEP
-    const delta = new Map<string, [number, number]>([["ArrowLeft", [-step, 0]], ["ArrowRight", [step, 0]], ["ArrowUp", [0, -step]], ["ArrowDown", [0, step]]])
-    const d = delta.get(e.key)
+    const d = arrowStep(e)
 
     if (!d) return
     e.preventDefault()
