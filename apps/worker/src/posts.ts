@@ -23,6 +23,7 @@ interface PostRow {
   readonly notes_json: string
   readonly attached_notes_json: string
   readonly channel_ids_json: string
+  readonly planned_at: number | null
   readonly revision: number
   readonly created_at: number
   readonly updated_at: number
@@ -66,6 +67,7 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
         id: r.id,
         body: r.body,
         ...storedJson(r),
+        plannedAt: r.planned_at,
         revision: r.revision,
         // SAFETY: settings_json holds what createPost and updatePost wrote with JSON.stringify of a variant's schema-checked PostSettings.
         variants: (v.get(r.id) ?? []).map((x) => ({ channelId: x.channel_id, body: x.body, ...(JSON.parse(x.settings_json) as PostSettings) })),
@@ -253,6 +255,8 @@ const mutationKey = (content: PostContent, expectedRevision?: number) =>
     variants: kept(content.variants).map(({ channelId, body, tiktok }) => ({ channelId, body, tiktok }))
       .sort((a, b) => a.channelId.localeCompare(b.channelId)),
     channelIds: channelIdsOf(content).sort(),
+    // Only a planned time joins the key, so a save made before this field existed still replays.
+    ...(content.plannedAt != null && { plannedAt: content.plannedAt }),
     schedule: content.schedule && { channelIds: [...new Set(content.schedule.channelIds)].sort(), dueAt: content.schedule.dueAt ?? null },
     expectedRevision,
   })))
@@ -324,9 +328,9 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
 
     if (content.schedule) yield* armBefore(workspaceId, dueAt)
     yield* batch([
-      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json)
-            VALUES (?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11) ON CONFLICT (id) DO NOTHING`,
-        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? [])),
+      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, planned_at)
+            VALUES (?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11, ?12) ON CONFLICT (id) DO NOTHING`,
+        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null),
       ...variantStatements(id, content.variants, token),
       ...plan.statements,
     ])
@@ -593,10 +597,10 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
 
     if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))
     yield* batch([
-      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL, notes_json = ?13, attached_notes_json = ?14
+      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL, notes_json = ?13, attached_notes_json = ?14, planned_at = ?15
             WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9 AND mutation_token IS ?12
             AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND state IN (${IN_FLIGHT_SQL}))`,
-        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? [])),
+        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null),
       ...variantStatements(postId, content.variants, token),
       // Replacing a schedule also cancels targets removed by the edit.
       ...(content.schedule ? [stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'

@@ -49,8 +49,9 @@ export const toDraft = (media: Media, alt: string): DraftMedia => ({
 /** The asset behind an attachment, as the stage and the canvas draw it. */
 export const toMedia = (m: DraftMedia): Media => ({ id: m.assetId, kind: m.kind, mime: m.mime, bytes: m.bytes, width: m.width, height: m.height, durationMs: m.durationMs, url: m.url })
 
-/** What a save carries: the draft's content, without the choices around sending it. */
+/** What a save carries: the draft's content and the time chosen for it, without the rest of the choices around sending it. */
 export const toContent = (draft: Draft): Content => ({
+  plannedAt: draft.when === "later" && Number.isFinite(Date.parse(draft.at)) ? Date.parse(draft.at) : null,
   body: draft.body,
   media: draft.media.map(({ assetId, alt }) => ({ assetId, alt })),
   canvas: draft.canvas.map((item) => ({ ...item })),

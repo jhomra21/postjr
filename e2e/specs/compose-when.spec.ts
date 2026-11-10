@@ -7,7 +7,8 @@
  * - a cleared date publishes now
  * - a quick time fills the field in UTC instead of the browser's zone, "Next Monday" lands on today or on another weekday, or a chip leaves the choice on Post now
  */
-import { addAccounts, scheduleAt, connectFake, expect, fakePosts, ownerState, test, unique } from "../support.ts"
+import { Post } from "../../packages/domain/src/api.ts"
+import { addAccounts, json, scheduleAt, connectFake, expect, fakePosts, ownerState, test, unique } from "../support.ts"
 
 test("scheduling with the date cleared asks for a time and sends nothing", async ({ page, request }) => {
   const handle = unique("when")
@@ -63,4 +64,30 @@ test("quick times fill the schedule in the browser's zone", async ({ browser, ba
   expect(inAnHour).toBeLessThanOrEqual(60 * 60_000)
   await page.screenshot({ path: test.info().outputPath("quick-times.png") })
   await context.close()
+})
+
+test("Save draft keeps the chosen time, so a reopened draft still says Schedule and publishes nothing now", async ({ page, request }) => {
+  const handle = unique("kept")
+  await connectFake(request, handle)
+  await page.goto("/compose")
+  await page.getByLabel("Text", { exact: true }).fill("Planned for later")
+  await addAccounts(page, handle)
+  await scheduleAt(page, "2030-06-01T09:30")
+  await page.getByRole("button", { name: "Save draft", exact: true }).click()
+  await expect(page.locator("[data-slot=toast-title]")).toHaveText("Draft saved")
+  const id = new URL(page.url()).pathname.split("/").pop()!
+  const planned = await page.evaluate(() => new Date("2030-06-01T09:30").getTime())
+  expect((await json(await request.get(`/v1/posts/${id}`), Post)).plannedAt).toBe(planned)
+
+  await page.reload()
+  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toHaveText(/09:30$/)
+  await expect(page.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0)
+
+  // Choosing Post now clears it, so the draft does not come back planned.
+  await page.getByRole("button", { name: "Choose when to post" }).click()
+  await page.getByRole("radio", { name: "Post now" }).check()
+  await page.keyboard.press("Escape")
+  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  expect((await json(await request.get(`/v1/posts/${id}`), Post)).plannedAt).toBeNull()
+  expect(await fakePosts(request, handle)).toHaveLength(0)
 })

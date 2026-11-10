@@ -283,7 +283,7 @@ const posts = Command.make("posts").pipe(
               Effect.flatMap(c.posts.get({ params: { id }, query: {} }), (answer) => {
                 const post = Schema.decodeUnknownSync(Post)(answer)
 
-                return c.posts.update({ params: { id }, payload: { body, media: post.media, canvas: post.canvas, notes: post.notes, attachedNotes: post.attachedNotes, channelIds: post.channelIds, variants: post.variants, expectedRevision: opt(expectedRevision) ?? post.revision, schedule } })
+                return c.posts.update({ params: { id }, payload: { body, media: post.media, canvas: post.canvas, notes: post.notes, attachedNotes: post.attachedNotes, channelIds: post.channelIds, plannedAt: post.plannedAt, variants: post.variants, expectedRevision: opt(expectedRevision) ?? post.revision, schedule } })
               },
               ),
             ),

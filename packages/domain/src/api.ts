@@ -279,6 +279,8 @@ export const Post = Schema.Struct({
   attachedNotes: Schema.Array(Schema.String),
   /** The channels the draft is addressed to, in the order chosen; a schedule names its own. */
   channelIds: Schema.Array(Schema.String),
+  /** The time the draft was planned for (UTC milliseconds), kept so a reopened draft offers it again; null publishes now. */
+  plannedAt: Nullable(Millis),
   revision: Schema.Finite,
   variants: Schema.Array(Variant),
   publications: Schema.Array(Publication),
@@ -346,6 +348,8 @@ export const PostInput = Schema.Struct({
   attachedNotes: Schema.optional(Schema.Array(Schema.String)),
   /** Channels of this workspace; one that needs reconnecting may be kept here but not scheduled. */
   channelIds: Schema.optional(ChannelIds),
+  /** The time the draft is planned for (UTC milliseconds); omitted or null means none. A schedule names its own time. */
+  plannedAt: Schema.optional(Nullable(Millis)),
   variants: Schema.optional(Schema.Array(Variant).check(Schema.isMaxLength(LIMITS.channels))),
   schedule: Schema.optional(ScheduleInput),
 })

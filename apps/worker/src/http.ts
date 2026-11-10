@@ -409,6 +409,7 @@ Schema.encodeExit(Schema.toCodecJson(Post))({
   notes: [],
   attachedNotes: [],
   channelIds: ["startup"],
+  plannedAt: null,
   revision: 1,
   variants: [{ channelId: "startup", body: null, tiktok: { privacy: "SELF_ONLY", allowComment: false } }],
   publications: [
