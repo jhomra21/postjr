@@ -45,7 +45,7 @@ test("a new post and an edit share one composer with no page heading", async ({ 
   const publish = page.getByRole("button", { name: "Publish", exact: true })
   await expect(publish).toHaveText("Publish")
   await scheduleAt(page, "2030-06-01T09:30")
-  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toHaveText(/Sat\s*09:30/)
+  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toHaveText(/Sat Jun 1\s*09:30/)
 
   const dropped = await page.evaluateHandle((bytes) => {
     const data = new DataTransfer()

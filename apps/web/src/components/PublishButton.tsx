@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js"
-import { formatTime, formatWeekday, QUICK_TIMES, quickTime, toLocalInput } from "../format.ts"
+import { dayLabel, formatTime, QUICK_TIMES, quickTime, startOfDay, toLocalInput } from "../format.ts"
 import { buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
@@ -8,11 +8,20 @@ import { Icon } from "./Icons.tsx"
 const option = "flex cursor-pointer items-center gap-2 rounded-field px-2.5 py-1.5 text-sm hover:bg-accent/60"
 const chip = "inline-flex h-7 items-center rounded-full border border-control bg-card px-2.5 text-xs font-medium hover:bg-accent"
 
-/** "Tue 09:30", or a prompt while the field holds no valid time. */
+/** "Tomorrow 09:30" or "Sat 1 Jun 09:30", or a prompt while the field holds no valid time. */
 const slot = (at: string) => {
-  const date = new Date(at)
+  const ms = new Date(at).getTime()
 
-  return Number.isNaN(date.getTime()) ? "Pick a time" : `${formatWeekday(date)} ${formatTime(date.getTime())}`
+  return Number.isNaN(ms) ? "Pick a time" : `${dayLabel(startOfDay(ms), new Date())} ${formatTime(ms)}`
+}
+
+const passed = (at: string) => new Date(at).getTime() < Date.now()
+
+/** A clock change skips an hour; the browser moves a time inside it later, so the field and the post would disagree. */
+const shifted = (at: string) => {
+  const ms = new Date(at).getTime()
+
+  return Number.isNaN(ms) || toLocalInput(ms) === at ? null : `There is no ${at.slice(11)} that day; this posts at ${formatTime(ms)}.`
 }
 
 /**
@@ -34,7 +43,7 @@ export const PublishButton = (props: {
     <button
       class={buttonVariants({ class: "rounded-r-none pr-3" })}
       type="button"
-      disabled={props.disabled}
+      disabled={props.disabled || (props.when === "later" && passed(props.at))}
       aria-label={props.when === "now" ? "Publish" : "Schedule"}
       title={props.disabled ? props.reason : props.when === "now" ? undefined : `Schedule for ${slot(props.at)}`}
       onClick={props.onPublish}
@@ -74,7 +83,19 @@ export const PublishButton = (props: {
           </For>
         </div>
         <Show when={props.when === "later"}>
-          <Input class="mt-0.5" type="datetime-local" aria-label="Publish at" value={props.at} onInput={(e) => props.onAt(e.currentTarget.value)} />
+          <Input
+            class="mt-0.5"
+            type="datetime-local"
+            aria-label="Publish at"
+            aria-invalid={passed(props.at) ? "true" : undefined}
+            aria-describedby="publish-at-note"
+            min={toLocalInput(Date.now())}
+            value={props.at}
+            onInput={(e) => props.onAt(e.currentTarget.value)}
+          />
+          <p id="publish-at-note" class={`px-2.5 pt-1 text-xs empty:hidden ${passed(props.at) ? "text-destructive" : "text-muted-foreground"}`}>
+            {passed(props.at) ? "That time has already passed." : shifted(props.at)}
+          </p>
         </Show>
       </PopoverContent>
     </Popover>
