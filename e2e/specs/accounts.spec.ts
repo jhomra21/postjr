@@ -187,7 +187,83 @@ test("a group is a card: members, Edit members and the Offered switch save, and 
   await page.keyboard.press("Escape")
 
   await video.getByRole("button", { name: "Delete group Video" }).click()
+  await page.getByRole("alertdialog", { name: "Delete group Video?" }).getByRole("button", { name: "Delete group", exact: true }).click()
   await expect(groups.getByTestId("group")).toHaveCount(1)
+  await context.close()
+})
+
+test("a blanked group name springs back, and Delete group names its accounts and waits for a yes", async ({ browser, baseURL }) => {
+  const { context, page, request } = await freshUser(browser, baseURL!)
+  const { healthy, aging } = await scenario(request)
+  await page.goto("/accounts")
+  const groups = page.getByRole("region", { name: "Groups" })
+  const name = groups.getByLabel("Group name: Video")
+  await name.fill("")
+  await name.blur()
+  await expect(name).toHaveValue("Video")
+
+  await groups.getByRole("button", { name: "Delete group Video" }).click()
+  const dialog = page.getByRole("alertdialog", { name: "Delete group Video?" })
+  await expect(dialog).toContainText(healthy)
+  await expect(dialog).toContainText(aging)
+  await dialog.getByRole("button", { name: "Keep" }).click()
+  await expect(groups.getByTestId("group")).toHaveCount(2)
+  expect((await json(await request.get("/v1/groups"), Schema.Array(Group))).map((g) => g.name)).toContain("Video")
+  await context.close()
+})
+
+test("a long group name and handles can be read in full: the card and the board carry them as titles", async ({ browser, baseURL }) => {
+  const { context, page, request } = await freshUser(browser, baseURL!)
+  const handle = unique("m".repeat(40))
+  const channel = await connectFake(request, handle)
+  const group = "Aleksandra Wiśniewska-Kowalczyk, Brand and Partnerships"
+  await makeGroup(request, group, [channel.id], false)
+  await page.goto("/accounts")
+  await expect(page.getByLabel(`Group name: ${group}`)).toHaveAttribute("title", group)
+  await expect(page.getByTestId("group-members")).toHaveAttribute("title", handle)
+  await page.goto("/accounts?view=board")
+  await expect(page.getByRole("heading", { name: group })).toHaveAttribute("title", group)
+  await expect(page.getByTestId("board-account").first().locator("p").nth(1)).toHaveAttribute("title", handle)
+  await context.close()
+})
+
+test("at 360 a long handle wraps inside its card and Disconnect keeps its text and buttons on screen; a refused one reads plainly and closes the menu", async ({ browser, baseURL }) => {
+  const { context, page, request } = await freshUser(browser, baseURL!, { width: 360, height: 740 })
+  const handle = unique("b".repeat(56))
+  const id = (await connectFake(request, handle)).id
+  await schedule(request, (await createPost(request, `${"w".repeat(80)} ${handle}`)).id, [id], later())
+  await page.goto("/accounts")
+  const card = row(page, handle)
+  const more = card.getByRole("button", { name: `More actions for ${handle}` })
+  const button = (await more.boundingBox())!
+  const cardBox = (await card.boundingBox())!
+
+  // The text stays inside the card and clear of the ••• button, wherever the card wraps it.
+  for (const p of await card.locator("p:visible").all()) {
+    const text = (await p.boundingBox())!
+    expect(text.x + text.width).toBeLessThanOrEqual(cardBox.x + cardBox.width)
+    expect(text.x + text.width <= button.x || text.x >= button.x + button.width || text.y + text.height <= button.y || text.y >= button.y + button.height).toBe(true)
+  }
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+
+  await page.route("**/v1/channels/*", (route) => (route.request().method() === "DELETE" ? route.abort() : route.continue()))
+  await (await menuOf(page, handle)).getByRole("button", { name: "Disconnect" }).click()
+  const dialog = page.getByRole("alertdialog", { name: `Disconnect ${handle} on Test network?` })
+  await settled(dialog)
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+
+  for (const button of await dialog.getByRole("button").all()) {
+    const box = (await button.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(360)
+  }
+
+  await page.screenshot({ path: test.info().outputPath("disconnect-360.png") })
+  await dialog.getByRole("button", { name: "Disconnect", exact: true }).click()
+  await expect(card).toContainText("Can't reach J-Post. Check your connection.")
+  await expect(card).not.toContainText("Failed to fetch")
+  await expect(page.getByRole("dialog", { name: `Actions for ${handle}` })).toBeHidden()
   await context.close()
 })
 

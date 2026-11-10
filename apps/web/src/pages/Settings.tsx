@@ -1,14 +1,15 @@
 import { derivePasswordKey } from "@j-post/domain/password"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
-import { api, getApiKeys, getHealth, getMe, messageOf } from "../api.ts"
+import { getHealth, getMe } from "../api.ts"
+import { ApiKeys } from "../components/ApiKeys.tsx"
 import { DeleteAccount } from "../components/DeleteAccount.tsx"
 import { ConnectedAgents } from "../components/ConnectedAgents.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { SignInAgain } from "../components/SignInAgain.tsx"
 import { formatDateTime } from "../format.ts"
 import { authClient, takeLinkError } from "../session.ts"
-import { field } from "../form.ts"
-import { Button } from "../ui/button.tsx"
+import { field, friendlyError } from "../form.ts"
+import { Button, buttonVariants } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
 import { Input } from "../ui/input.tsx"
 
@@ -32,7 +33,7 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
 
       return result.error?.code ?? null
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Passkey update failed. Try again.")
+      setError(friendlyError(err))
 
       return "FAILED"
     } finally {
@@ -53,7 +54,7 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
   }
 
   return (
-    <section class={[cardClass, "space-y-4 p-4"]} aria-labelledby="passkeys-heading">
+    <section id="passkeys" class={[cardClass, "scroll-mt-4 space-y-4 p-4"]} aria-labelledby="passkeys-heading">
       <div>
         <h2 class="font-semibold" id="passkeys-heading">Passkeys</h2>
         <p class="text-sm text-muted-foreground">Sign in with your device's fingerprint, face recognition, or security key.</p>
@@ -99,7 +100,7 @@ const VerifyEmail = (props: { email: string }) => {
   const send = async () => {
     setState("sending")
     setError(null)
-    const result = await authClient.sendVerificationEmail({ email: props.email, callbackURL: "/settings" }).catch((cause: unknown) => ({ error: { message: messageOf(cause) } }))
+    const result = await authClient.sendVerificationEmail({ email: props.email, callbackURL: "/settings" }).catch((cause: unknown) => ({ error: { message: friendlyError(cause) } }))
 
     if (result.error) {
       setError(result.error.message ?? "The link was not sent. Try again.")
@@ -148,14 +149,14 @@ const PasswordChange = (props: { email: string }) => {
       form.reset()
       setResult({ ok: true, message: "Password changed. Other devices were signed out." })
     } catch (err) {
-      setResult({ ok: false, message: err instanceof Error ? err.message : "The password was not changed. Try again." })
+      setResult({ ok: false, message: friendlyError(err) })
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <section class={[cardClass, "space-y-4 p-4"]} aria-labelledby="password-heading">
+    <section id="password" class={[cardClass, "scroll-mt-4 space-y-4 p-4"]} aria-labelledby="password-heading">
       <h2 class="font-semibold" id="password-heading">Password</h2>
       <form class="grid gap-3 sm:max-w-sm" onSubmit={submit}>
         <label class="text-sm">
@@ -179,24 +180,35 @@ const PasswordChange = (props: { email: string }) => {
   )
 }
 
+const SECTIONS = [
+  ["account", "Account"],
+  ["password", "Password"],
+  ["passkeys", "Passkeys"],
+  ["api-keys", "API keys"],
+  ["agents", "Agents"],
+  ["delete-account", "Delete account"],
+] as const
+
 export const Settings = () => {
   const me = createMemo(() => getMe())
   const health = createMemo(() => getHealth())
   /** An email verification link lands here; Better Auth reports a failure as ?error=. */
   const linkError = takeLinkError()
-  const keys = createMemo(() => getApiKeys())
   /** How this account signs in: "credential" (a password), "github", "google". Passkey-only accounts have none of them. */
   const providers = createMemo(async () => new Set(((await authClient.listAccounts()).data ?? []).map((a) => a.providerId)))
-  const [created, setCreated] = createSignal<string | null>(null)
-  const [error, setError] = createSignal<string | null>(null)
 
   return (
     <>
       <PageHeader title="Settings" finding={me().email} />
       <PageBody class="max-w-3xl space-y-6">
-      <section class={[cardClass, "space-y-2 p-4 text-sm"]}>
+      <nav class="-mx-1 flex flex-wrap gap-1" aria-label="Settings sections">
+        <For each={SECTIONS.filter(([id]) => id !== "password" || providers().has("credential"))}>
+          {([id, label]) => <a class={buttonVariants({ variant: "ghost", size: "sm" })} href={`#${id}`}>{label}</a>}
+        </For>
+      </nav>
+      <section id="account" class={[cardClass, "scroll-mt-4 space-y-2 p-4 text-sm"]}>
         <h2 class="font-semibold">Account</h2>
-        <p>{me().name} · {me().email}</p>
+        <p class="wrap-anywhere">{me().name} · {me().email}</p>
         <Show when={!me().emailVerified && health().mail}>
           <VerifyEmail email={me().email} />
         </Show>
@@ -209,57 +221,10 @@ export const Settings = () => {
 
       <Passkeys email={me().email} providers={providers()} />
 
-      <section class={[cardClass, "space-y-4 p-4"]}>
-        <div>
-          <h2 class="font-semibold">API keys</h2>
-          <p class="text-sm text-muted-foreground">
-            Send a key as <code>Authorization: Bearer &lt;key&gt;</code> to <code>/v1</code> or to the MCP server at <code>/mcp</code>.
-          </p>
-        </div>
-        <form
-          class="flex gap-2"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            const form = e.currentTarget
-            setError(null)
+      <ApiKeys />
 
-            try {
-              const key = await api.createKey(field(form, "name"))
-              setCreated(key.key)
-              form.reset()
-            } catch (err) {
-              setError(messageOf(err))
-            }
-          }}
-        >
-          <Input name="name" placeholder="Key name, e.g. laptop agent" aria-label="Key name" required />
-          <Button class="shrink-0" type="submit">Create key</Button>
-        </form>
-        <Show when={created()}>
-          {(key) => (
-            <div class="rounded-field bg-moss-soft p-3 text-sm">
-              <p class="mb-1 font-medium">Copy this key now. It is not shown again.</p>
-              <code class="break-all" data-testid="new-api-key">{key()}</code>
-            </div>
-          )}
-        </Show>
-        <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
-        <ul class="divide-y divide-rule text-sm">
-          <For each={keys()}>
-            {(k) => (
-              <li class="flex items-center gap-3 py-2">
-                <span class="font-medium">{k.name}</span>
-                <code class="text-muted-foreground">{k.prefix}…</code>
-                <span class="text-muted-foreground">{k.lastUsedAt ? `used ${formatDateTime(k.lastUsedAt)}` : "never used"}</span>
-                <Button variant="destructive" class="ml-auto" type="button" onClick={() => void api.revokeKey(k.id)}>Revoke</Button>
-              </li>
-            )}
-          </For>
-        </ul>
-      </section>
-
-      <ConnectedAgents />
-      <DeleteAccount email={me().email} providers={providers()} />
+      <div id="agents" class="scroll-mt-4"><ConnectedAgents /></div>
+      <div id="delete-account" class="scroll-mt-4"><DeleteAccount email={me().email} providers={providers()} /></div>
       </PageBody>
     </>
   )

@@ -3,7 +3,9 @@ import { useLocation } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js"
 import { CommandPalette } from "./components/CommandPalette.tsx"
 import { Icon } from "./components/Icons.tsx"
+import { LoadFailed } from "./components/LoadFailed.tsx"
 import { FerryMark } from "./components/Marks.tsx"
+import { PageSkeleton } from "./components/PageHeader.tsx"
 import { Sidebar } from "./components/Sidebar.tsx"
 import { useLiveEvents } from "./events.ts"
 import { legalPage } from "./pages/Legal.tsx"
@@ -13,6 +15,7 @@ import { useSession } from "./session.ts"
 import { createSidebarState, useShortcuts } from "./shell.ts"
 import { Button, buttonVariants } from "./ui/button.tsx"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet.tsx"
+import { Skeleton } from "./ui/skeleton.tsx"
 import { Toaster } from "./ui/toast.tsx"
 import { useNarrow } from "./viewport.ts"
 
@@ -71,7 +74,9 @@ const SignedIn = (props: { children?: JSX.Element }) => {
         </header>
       </Show>
       <main class="flex min-w-0 flex-col">
-        <Loading fallback={<p class="p-7 text-sm text-muted-foreground">Loading…</p>}>{props.children}</Loading>
+        <LoadFailed>
+          <Loading fallback={<PageSkeleton />}>{props.children}</Loading>
+        </LoadFailed>
       </main>
       <CommandPalette open={paletteOpen()} onOpenChange={setPaletteOpen} onToggleSidebar={narrow() ? undefined : toggleSidebar} />
       <Toaster />
@@ -90,11 +95,13 @@ export const App = (props: { children?: JSX.Element }) => {
   const ready = createMemo((loaded = false) => loaded || !session().isPending)
 
   return (
-    <Show when={ready()} fallback={<p class="p-8 text-sm text-muted-foreground">Loading…</p>}>
+    <Show when={ready()} fallback={<PageSkeleton />}>
       {/* A reset link works even in a browser signed in to some account; the reset signs every session out. */}
       <Show when={session().data && !resetLink()} fallback={<Loading><SignIn /></Loading>}>
         <Show when={location.pathname === "/agent-consent"} fallback={<SignedIn>{props.children}</SignedIn>}>
-          <Loading fallback={<p class="p-8 text-sm text-muted-foreground">Loading…</p>}><AgentConsent /></Loading>
+          <LoadFailed>
+            <Loading fallback={<Skeleton class="mx-auto mt-16 h-64 max-w-sm md:mt-24" />}><AgentConsent /></Loading>
+          </LoadFailed>
         </Show>
       </Show>
     </Show>

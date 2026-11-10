@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web"
+import { Skeleton } from "../ui/skeleton.tsx"
 
 /**
  * The page's title row: the title in Fraunces, a line of facts under it, the
@@ -10,12 +11,23 @@ export const PageHeader = (props: { title: string; finding?: JSX.Element; childr
     <header class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-5 pt-5 pb-2 md:px-7 md:pt-[22px]">
       <div class="min-w-0">
         <h1 class="title">{props.title}</h1>
-        {props.finding && <p class="mt-0.5 text-sm text-muted-foreground">{props.finding}</p>}
+        {props.finding && <p class="mt-0.5 text-sm wrap-anywhere text-muted-foreground">{props.finding}</p>}
       </div>
       {props.children && <div class="flex flex-wrap items-center gap-2">{props.children}</div>}
     </header>
     <div class="wave mx-5 mb-2.5 opacity-45 md:mx-7" aria-hidden="true" />
   </>
+)
+
+/** What a page shows while its data loads: a title bar and three cards where the header and rows will land. */
+export const PageSkeleton = () => (
+  <div class="space-y-3 px-5 pt-6 md:px-7 md:pt-7" role="status" aria-label="Loading">
+    <Skeleton class="h-7 w-40" />
+    <Skeleton class="mb-5 h-4 w-60 max-w-full" />
+    <Skeleton class="h-[76px] rounded-card" />
+    <Skeleton class="h-[76px] rounded-card" />
+    <Skeleton class="h-[76px] rounded-card" />
+  </div>
 )
 
 /** The page body under the header, with the mockups' 28px side padding. */

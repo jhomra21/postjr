@@ -4,6 +4,7 @@ import { Agenda } from "./pages/Agenda.tsx"
 import { Calendar } from "./pages/Calendar.tsx"
 import { ComposePage } from "./pages/Compose.tsx"
 import { History } from "./pages/History.tsx"
+import { NotFound } from "./pages/NotFound.tsx"
 import { Settings } from "./pages/Settings.tsx"
 
 /** A route that only sends the browser elsewhere, keeping the query (a connect callback lands with one). */
@@ -33,5 +34,6 @@ export const Router = createRouter({
     { path: "/channels", component: redirect("/accounts") },
     { path: "/settings", component: Settings },
     { path: ["/agent-sign-in", "/agent-consent"], component: () => null },
+    { path: "*", component: NotFound },
   ],
 })

@@ -144,6 +144,7 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
         run: go("/accounts"),
       })),
       ...(props.onToggleSidebar ? [{ id: "sidebar", group: "Actions", label: "Toggle sidebar", icon: "panel", shortcut: [MOD, "B"], run: props.onToggleSidebar } satisfies Command] : []),
+      { id: "create-key", group: "Actions", label: "Create API key", icon: "settings", run: go("/settings#api-keys") },
       { id: "sign-out", group: "Actions", label: "Sign out", icon: "signOut", run: () => void signOut() },
     ]
   })

@@ -62,8 +62,8 @@ const Row = (props: { channel: Channel }) => {
     <li class={[cardClass, "flex flex-wrap items-center gap-3 p-4"]} data-testid="channel" data-status={c().status}>
       <Show when={c().avatarUrl} fallback={<AccountMark network={c().network} size={36} />}>{(src) => <img src={src()} alt="" class="h-9 w-9 rounded-full" />}</Show>
       <div class="min-w-0 flex-1 basis-52">
-        <p class="font-medium">{c().displayName ?? c().handle}</p>
-        <p class="text-sm text-muted-foreground">
+        <p class="font-medium wrap-anywhere">{c().displayName ?? c().handle}</p>
+        <p class="text-sm wrap-anywhere text-muted-foreground">
           {c().handle} · {NETWORK_LABELS[c().network]}
           <Show when={c().lastCheckedAt}>{(at) => <> · checked {formatDateTime(at())}</>}</Show>
         </p>
@@ -110,10 +110,10 @@ const Row = (props: { channel: Channel }) => {
             </Show>
             <Dialog>
               <DialogTrigger class={`${menuItem} text-destructive`} disabled={busy()}>Disconnect</DialogTrigger>
-              <DialogContent role="alertdialog">
+              <DialogContent role="alertdialog" class="overflow-x-hidden">
                 <DialogHeader>
-                  <DialogTitle>Disconnect {channelName(c())}?</DialogTitle>
-                  <DialogDescription>
+                  <DialogTitle class="wrap-anywhere">Disconnect {channelName(c())}?</DialogTitle>
+                  <DialogDescription class="wrap-anywhere">
                     {scheduled().length > 0 ? `${copies(scheduled().length)} will be cancelled.` : "Nothing is scheduled for it."} J-Post forgets its sign-in.
                   </DialogDescription>
                 </DialogHeader>
@@ -123,7 +123,7 @@ const Row = (props: { channel: Channel }) => {
                       {(p) => (
                         <li class="flex gap-2" data-testid="cancelled-copy">
                           <span class="shrink-0 text-muted-foreground">{formatDateTime(p().dueAt)}</span>
-                          <span class="truncate">{excerpt(p().text, 60)}</span>
+                          <span class="min-w-0 truncate">{excerpt(p().text, 60)}</span>
                         </li>
                       )}
                     </For>
@@ -131,7 +131,15 @@ const Row = (props: { channel: Channel }) => {
                 </Show>
                 <DialogFooter>
                   <DialogClose variant="secondary">Keep</DialogClose>
-                  <DialogClose variant="destructive" onClick={() => void run(() => api.disconnect(c().id))}>Disconnect</DialogClose>
+                  <DialogClose
+                    variant="destructive"
+                    onClick={(e) => {
+                      closeMenu(e.currentTarget)
+                      void run(() => api.disconnect(c().id))
+                    }}
+                  >
+                    Disconnect
+                  </DialogClose>
                 </DialogFooter>
               </DialogContent>
             </Dialog>
@@ -184,21 +192,38 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
         <Input
           class="h-8 border-transparent bg-transparent px-1.5 font-semibold hover:border-input focus-visible:bg-card"
           aria-label={`Group name: ${g().name}`}
+          title={g().name}
           value={g().name}
           disabled={busy()}
           onChange={(e) => {
             const name = e.currentTarget.value.trim()
 
             if (name && name !== g().name) void save({ name })
+            // A blank name is not saved; the field goes back to the saved one so it does not look saved.
+            else e.currentTarget.value = g().name
           }}
         />
-        <Button variant="ghost" size="sm" class="ml-auto" type="button" disabled={busy()} aria-label={`Delete group ${g().name}`} onClick={() => run(() => api.deleteGroup(g().id))}>Delete</Button>
+        <Dialog>
+          <DialogTrigger class={buttonVariants({ variant: "ghost", size: "sm", class: "ml-auto" })} disabled={busy()} aria-label={`Delete group ${g().name}`}>Delete</DialogTrigger>
+          <DialogContent role="alertdialog" class="overflow-x-hidden">
+            <DialogHeader>
+              <DialogTitle class="wrap-anywhere">Delete group {g().name}?</DialogTitle>
+              <DialogDescription class="wrap-anywhere">
+                {members().length > 0 ? `${members().map((c) => c.handle).join(", ")} stay connected.` : "It has no accounts."}{g().publishTarget ? " It stops being offered when composing." : ""}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogClose variant="secondary">Keep</DialogClose>
+              <DialogClose variant="destructive" onClick={() => void run(() => api.deleteGroup(g().id))}>Delete group</DialogClose>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
       <div class="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         <span class="flex shrink-0 [&>*]:ring-2 [&>*]:ring-card [&>*+*]:-ml-2">
           <For each={members().slice(0, 4)}>{(c) => <AccountMark network={c.network} size={24} />}</For>
         </span>
-        <span class="truncate" data-testid="group-members">{members().length > 0 ? members().map((c) => c.handle).join(", ") : "No accounts yet"}</span>
+        <span class="line-clamp-2 wrap-anywhere" data-testid="group-members" title={members().map((c) => c.handle).join(", ")}>{members().length > 0 ? members().map((c) => c.handle).join(", ") : "No accounts yet"}</span>
       </div>
       <div class="flex items-center justify-between gap-2">
         <label class="flex items-center gap-2.5 text-sm">

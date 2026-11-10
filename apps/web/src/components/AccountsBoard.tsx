@@ -11,8 +11,8 @@ const AccountCard = (props: { readonly channel: Channel }) => (
       {(src) => <img src={src()} alt="" class="size-8 shrink-0 rounded-full object-cover" />}
     </Show>
     <div class="min-w-0 leading-tight">
-      <p class="truncate text-[13px] font-semibold">{props.channel.displayName ?? props.channel.handle}</p>
-      <p class="truncate text-xs text-muted-foreground">{props.channel.handle} · {NETWORK_LABELS[props.channel.network]}</p>
+      <p class="truncate text-[13px] font-semibold" title={props.channel.displayName ?? props.channel.handle}>{props.channel.displayName ?? props.channel.handle}</p>
+      <p class="truncate text-xs text-muted-foreground" title={props.channel.handle}>{props.channel.handle} · {NETWORK_LABELS[props.channel.network]}</p>
       <Show when={props.channel.status === "needs_reconnect"}>
         <p class="text-xs text-ochre-ink">Needs reconnecting</p>
       </Show>
@@ -23,7 +23,7 @@ const AccountCard = (props: { readonly channel: Channel }) => (
 const Column = (props: { readonly name: string; readonly offered?: boolean; readonly channels: ReadonlyArray<Channel> }) => (
   <section class="w-full shrink-0 space-y-2 md:w-64" aria-label={props.name} data-testid="board-column">
     <header class="flex items-center gap-2 px-1">
-      <h2 class="min-w-0 truncate text-sm font-semibold">{props.name}</h2>
+      <h2 class="min-w-0 truncate text-sm font-semibold" title={props.name}>{props.name}</h2>
       <Show when={props.offered}>
         <Badge variant="sea">Offered</Badge>
       </Show>

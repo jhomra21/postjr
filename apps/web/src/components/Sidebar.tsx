@@ -1,11 +1,12 @@
 import type { Channel, Publication } from "@j-post/domain/api"
 import type { JSX } from "@solidjs/web"
-import { type Accessor, createContext, createMemo, For, Loading, omit, Show, useContext } from "solid-js"
+import { type Accessor, createContext, createMemo, Errored, For, Loading, omit, Show, useContext } from "solid-js"
 import { getChannels, getHealth, getMe, getUpcoming, useAttentionCount } from "../api.ts"
 import { excerpt, formatDeparture, NETWORK_LABELS, offeredNetworks } from "../format.ts"
 import { signOut } from "../session.ts"
 import { MOD } from "../shell.ts"
 import { Icon, type IconName } from "./Icons.tsx"
+import { LoadFailed } from "./LoadFailed.tsx"
 import { AccountMark, FerryMark } from "./Marks.tsx"
 import { buttonVariants } from "../ui/button.tsx"
 import { Kbd } from "../ui/kbd.tsx"
@@ -40,6 +41,18 @@ const RailLink = (props: JSX.AnchorHTMLAttributes<HTMLAnchorElement> & { tip: JS
     </Tooltip>
   )
 }
+
+/** A failed read of one small detail (the workspace name, the attention count) leaves it out; the lists below carry the message and Retry. */
+const Quiet = (props: { children: JSX.Element }) => <Errored fallback={null}>{props.children}</Errored>
+
+/** Where the account rows, the departure card and the account menu will land. */
+const SidebarSkeleton = () => (
+  <div class="mt-5 space-y-2 px-1 group-data-[state=collapsed]/sidebar:mt-3 group-data-[state=collapsed]/sidebar:px-0">
+    <Skeleton class="h-[34px] rounded-full" />
+    <Skeleton class="h-[34px] rounded-full" />
+    <Skeleton class="h-[34px] rounded-full" />
+  </div>
+)
 
 const AgendaBadge = () => {
   const attention = useAttentionCount()
@@ -118,15 +131,16 @@ const Departures = () => {
         </div>
       </div>
       <Show when={broken().length > 0}>
-        <div class={`mt-3 rounded-card border border-notice-line bg-notice px-3 py-2.5 text-xs leading-[1.45] text-notice-ink ${railOnly}`} role="status" data-testid="reconnect-notice">
-          <For each={broken()}>
+        <div class={`mt-3 rounded-card border border-notice-line bg-notice px-3 py-2.5 text-xs leading-[1.45] wrap-anywhere text-notice-ink ${railOnly}`} role="status" data-testid="reconnect-notice">
+          <For each={broken().slice(0, 2)}>
             {(c, i) => (
               <>
                 {i() > 0 && ", "}
                 <strong>{c.handle}</strong>
               </>
             )}
-          </For>{" "}
+          </For>
+          <Show when={broken().length > 2}> and {broken().length - 2} more</Show>{" "}
           {broken().length === 1 ? "needs" : "need"} reconnecting.
           <Show when={broken().reduce((n, c) => n + atRisk(c), 0)}>
             {(n) => <> {n()} scheduled {n() === 1 ? "copy" : "copies"} will fail without it.</>}
@@ -193,9 +207,11 @@ export const Sidebar = (props: SidebarProps) => {
           <FerryMark />
           <div class={`min-w-0 ${railOnly}`}>
             <div class="font-display text-[17px] leading-none font-semibold">J-Post</div>
-            <Loading fallback={<Skeleton class="mt-1 h-[11px] w-28" />}>
-              <Workspace />
-            </Loading>
+            <Quiet>
+              <Loading fallback={<Skeleton class="mt-1 h-[11px] w-28" />}>
+                <Workspace />
+              </Loading>
+            </Quiet>
           </div>
           <Show when={props.onToggle}>
             {(toggle) => (
@@ -260,9 +276,11 @@ export const Sidebar = (props: SidebarProps) => {
                   href === "/agenda" ? (
                     <>
                       {label}
-                      <Loading>
-                        <AgendaTip />
-                      </Loading>
+                      <Quiet>
+                        <Loading>
+                          <AgendaTip />
+                        </Loading>
+                      </Quiet>
                     </>
                   ) : (
                     label
@@ -272,19 +290,23 @@ export const Sidebar = (props: SidebarProps) => {
                 <Icon name={icon} class="text-muted-foreground" />
                 <span class={text}>{label}</span>
                 {href === "/agenda" && (
-                  <Loading>
-                    <AgendaBadge />
-                  </Loading>
+                  <Quiet>
+                    <Loading>
+                      <AgendaBadge />
+                    </Loading>
+                  </Quiet>
                 )}
               </RailLink>
             )}
           </For>
         </nav>
-        <Loading>
-          <Accounts />
-          <Departures />
-          <User />
-        </Loading>
+        <LoadFailed compact>
+          <Loading fallback={<SidebarSkeleton />}>
+            <Accounts />
+            <Departures />
+            <User />
+          </Loading>
+        </LoadFailed>
       </aside>
     </CollapsedContext>
   )

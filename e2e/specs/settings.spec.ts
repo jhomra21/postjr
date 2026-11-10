@@ -1,0 +1,127 @@
+/**
+ * Settings: the section list, API keys, and long text on a phone.
+ *
+ * Failure modes guarded against:
+ * - a double click on Create key makes two keys
+ * - the new key is printed in the page with no Copy, and stays after it is dismissed
+ * - Revoke acts at once, or a refused revoke says nothing and leaves the row looking live
+ * - a long key name or email pushes Revoke or the card past the screen edge
+ * - the section list is missing, or its links do not scroll to the section
+ */
+import { Schema } from "effect"
+import { ApiKey } from "../../packages/domain/src/api.ts"
+import { expect, freshUser, json, OWNER, passwordAccount, SIGNED_OUT, test, unique } from "../support.ts"
+
+const OFFLINE = "Can't reach J-Post. Check your connection."
+const fits = (page: import("@playwright/test").Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+
+test("Create key cannot double submit, shows the key once in a dialog with Copy, and forgets it on close", async ({ browser, baseURL }) => {
+  const { context, page } = await freshUser(browser, baseURL!)
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  let posts = 0
+
+  await page.route("**/v1/api-keys", async (route) => {
+    if (route.request().method() === "POST") {
+      posts += 1
+      await new Promise((resolve) => setTimeout(resolve, 600))
+    }
+
+    await route.continue()
+  })
+
+  await page.goto("/settings")
+  await page.getByLabel("Key name", { exact: true }).fill("double click")
+  await page.getByRole("button", { name: "Create key" }).dblclick()
+  const dialog = page.getByRole("dialog", { name: "New API key" })
+  const key = page.getByTestId("new-api-key")
+  await expect(key).toHaveText(/^jp_/)
+  expect(posts).toBe(1)
+  await expect(dialog).toContainText("It is not shown again.")
+
+  await dialog.getByRole("button", { name: "Copy" }).click()
+  await expect(dialog.getByRole("button", { name: "Copied" })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe((await key.textContent())!.trim())
+  await page.screenshot({ path: test.info().outputPath("new-key-dialog.png") })
+
+  await dialog.getByRole("button", { name: "Done" }).click()
+  await expect(dialog).toBeHidden()
+  await expect(key).toHaveText("")
+  await expect(page.getByRole("button", { name: /^Revoke key/ })).toHaveCount(1)
+  await context.close()
+})
+
+test("Revoke asks first, and a refused revoke is reported with the key still listed", async ({ browser, baseURL }) => {
+  const { context, page, request } = await freshUser(browser, baseURL!)
+  const name = unique("revoke-me")
+  expect((await request.post("/v1/api-keys", { data: { name } })).ok()).toBe(true)
+  let deletes = 0
+
+  await page.route("**/v1/api-keys/*", async (route) => {
+    if (route.request().method() === "DELETE") {
+      deletes += 1
+      await route.abort()
+    } else await route.continue()
+  })
+
+  await page.goto("/settings")
+  const trigger = page.getByRole("button", { name: `Revoke key ${name}` })
+  await trigger.click()
+  const dialog = page.getByRole("alertdialog", { name: `Revoke ${name}?` })
+  expect(deletes).toBe(0)
+  await dialog.getByRole("button", { name: "Keep" }).click()
+  await expect(trigger).toBeVisible()
+  expect(deletes).toBe(0)
+
+  await trigger.click()
+  await dialog.getByRole("button", { name: "Revoke", exact: true }).click()
+  await expect(page.getByRole("alert").filter({ hasText: OFFLINE })).toBeVisible()
+  await expect(trigger).toBeVisible()
+  expect(deletes).toBe(1)
+
+  await page.unroute("**/v1/api-keys/*")
+  await trigger.click()
+  await dialog.getByRole("button", { name: "Revoke", exact: true }).click()
+  await expect(trigger).toHaveCount(0)
+  expect((await json(await request.get("/v1/api-keys"), Schema.Array(ApiKey))).map((k) => k.name)).not.toContain(name)
+  await context.close()
+})
+
+test("on a 360 phone long key names and a long email wrap inside their cards and Revoke stays on screen", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, storageState: SIGNED_OUT, viewport: { width: 360, height: 740 }, extraHTTPHeaders: { "cf-connecting-ip": `192.0.2.${100 + Math.floor(Math.random() * 150)}` } })
+  const account = { email: `${"e".repeat(60)}@example.com`, password: OWNER.password, name: "Ferry" }
+  const signUp = await context.request.post("/api/auth/sign-up/email", { data: await passwordAccount(account, baseURL!), headers: { origin: baseURL! } })
+  expect(signUp.ok(), await signUp.text()).toBe(true)
+
+  for (const name of ["Quarterly reporting agent, production", "k".repeat(60)]) {
+    expect((await context.request.post("/v1/api-keys", { data: { name } })).ok()).toBe(true)
+  }
+
+  const page = await context.newPage()
+  await page.goto("/settings")
+  const revoke = page.getByRole("button", { name: /^Revoke key/ })
+  await expect(revoke).toHaveCount(2)
+
+  for (const button of await revoke.all()) {
+    const box = (await button.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(360)
+  }
+
+  const card = page.locator("#account")
+  const email = card.getByText(account.email)
+  expect(((await email.boundingBox())!.x) + (await email.boundingBox())!.width).toBeLessThanOrEqual((await card.boundingBox())!.x + (await card.boundingBox())!.width)
+  expect(await fits(page)).toBe(true)
+  await page.screenshot({ path: test.info().outputPath("settings-360.png"), fullPage: true })
+  await context.close()
+})
+
+test("the section list scrolls to each section", async ({ browser, baseURL }) => {
+  const { context, page } = await freshUser(browser, baseURL!, { width: 1440, height: 500 })
+  await page.goto("/settings")
+  const sections = page.getByRole("navigation", { name: "Settings sections" })
+  await expect(sections.getByRole("link")).toHaveText(["Account", "Password", "Passkeys", "API keys", "Agents", "Delete account"])
+  await sections.getByRole("link", { name: "API keys" }).click()
+  await expect(page.getByRole("heading", { name: "API keys" })).toBeInViewport()
+  await sections.getByRole("link", { name: "Delete account" }).click()
+  await expect(page.getByRole("heading", { name: "Delete account" })).toBeInViewport()
+  await context.close()
+})
