@@ -5,6 +5,7 @@
  *   bun local-state.ts footprint <userId> <workspaceId>   prints every row and R2 object the account still has
  *   bun local-state.ts asset-key <mediaId>                prints the R2 key an uploaded file is stored under
  *   bun local-state.ts age-sessions <email> <minutes>     backdates the account's sessions
+ *   bun local-state.ts feed-due <epochMs> <feedId...>     sets the feeds' next check, with no alarm armed for it, as if the alarm were lost
  *   bun local-state.ts fail-variant-deletes <on|off>      makes deleting a post's variants fail with a storage error, as a D1 outage would
  *   bun local-state.ts review-audit <token>               whether a review link's token is stored only as its SHA-256, and appears in no review column
  *   bun local-state.ts review-expire <token>              moves the link's expiry into the past
@@ -87,6 +88,12 @@ if (command === "footprint" && a && b) {
   const createdAt = new Date(Date.now() - Number(b) * 60_000).toISOString()
   const changed = d1.query(`UPDATE session SET createdAt = ?1 WHERE userId = (SELECT id FROM "user" WHERE email = ?2)`).run(createdAt, a).changes
   console.log(JSON.stringify({ changed }))
+} else if (command === "feed-due" && a) {
+  // Sets the next check of the named feeds, and the last one a check's interval before it, so a manual check is allowed too.
+  const d1 = open("d1", "feed", false)
+  const ids = Bun.argv.slice(4)
+  const changed = d1.query(`UPDATE feed SET next_check_at = ?1, last_checked_at = ?1 - 1800000 WHERE id IN (SELECT value FROM json_each(?2))`).run(Number(a), JSON.stringify(ids)).changes
+  console.log(JSON.stringify({ changed }))
 } else if (command === "fail-variant-deletes" && (a === "on" || a === "off")) {
   const d1 = open("d1", "post_variant", false)
   d1.run("DROP TRIGGER IF EXISTS e2e_fail_variant_delete")
@@ -113,5 +120,5 @@ if (command === "footprint" && a && b) {
   })()
   console.log(JSON.stringify({ filled: Number(Bun.argv[5]) }))
 } else {
-  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | fail-variant-deletes <on|off> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n>")
+  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | fail-variant-deletes <on|off> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n>")
 }

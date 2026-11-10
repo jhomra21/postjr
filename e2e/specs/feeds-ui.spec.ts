@@ -1,6 +1,6 @@
 /**
  * The Feeds section of Settings (docs/design/round-3/rss-to-drafts.md), driven in a browser against the real worker,
- * the feed cron and the fake network. The backend has its own spec (feeds.spec.ts).
+ * the workspace alarm and the fake network. The backend has its own spec (feeds.spec.ts).
  *
  * Failure modes, written before the spec:
  * 1. Empty state is blank, or the first feed cannot be added from it.
@@ -17,16 +17,18 @@
  */
 import { Schema } from "effect"
 import { Feed } from "../../packages/domain/src/api.ts"
-import { entries, feedDrafts, feedsCron, feedUrl, rss, setFeed } from "../feed-fixtures.ts"
+import { entries, feedDrafts, feedUrl, rss, runDue, setFeed } from "../feed-fixtures.ts"
 import type { APIRequestContext, Page } from "../support.ts"
-import { connectFake, designShot, expect, fakePosts, freshUser, json, MINUTE, test, unique } from "../support.ts"
+import { connectFake, designShot, expect, fakePosts, freshUser, json, pause, test, unique } from "../support.ts"
 
 const FOLDER = "feeds"
 
 const section = (page: Page) => page.locator("#feeds")
 
+const feeds = async (request: APIRequestContext) => json(await request.get("/v1/feeds"), Schema.Array(Feed))
+
 const clear = async (request: APIRequestContext) => {
-  for (const feed of await json(await request.get("/v1/feeds"), Schema.Array(Feed))) await request.delete(`/v1/feeds/${feed.id}`)
+  for (const feed of await feeds(request)) await request.delete(`/v1/feeds/${feed.id}`)
 }
 
 test("follow, preview, pause, edit, fail, recover and remove a feed from Settings", async ({ browser, baseURL }) => {
@@ -90,7 +92,8 @@ test("follow, preview, pause, edit, fail, recover and remove a feed from Setting
     await expect(row).toContainText("Paused")
     await expect(row.getByRole("button", { name: "Check now" })).toHaveCount(0)
     await setFeed(request, name, { body: rss("Ferry Notes", entries(name, 7, 7)), contentType: "application/rss+xml" })
-    await feedsCron(request, Date.now() + 31 * MINUTE)
+    await runDue(request)
+    await pause(2500)
     expect(await feedDrafts(request)).toHaveLength(1)
     await row.getByRole("button", { name: "Resume" }).click()
     await expect(row).toHaveAttribute("data-status", "active")
@@ -103,12 +106,13 @@ test("follow, preview, pause, edit, fail, recover and remove a feed from Setting
     await edit.getByRole("button", { name: "Save" }).click()
     await expect(row.getByTestId("feed-name")).toHaveText("Renamed feed")
 
-    await feedsCron(request, Date.now() + 62 * MINUTE)
-    await expect.poll(async () => (await feedDrafts(request)).map((d) => d.body)).toContain(`NEW ${name} 7`)
+    await runDue(request)
+    await expect.poll(async () => (await feedDrafts(request)).map((d) => d.body), { timeout: 30_000 }).toContain(`NEW ${name} 7`)
 
     // A failing feed shows why and when it tries again; recovery clears it.
     await setFeed(request, name, { status: 500, body: "broken" })
-    await feedsCron(request, Date.now() + 93 * MINUTE)
+    await runDue(request)
+    await expect.poll(async () => (await feeds(request))[0]!.failures, { timeout: 30_000 }).toBe(1)
     await page.reload()
     await expect(row).toHaveAttribute("data-failures", "1")
     await expect(row).toContainText("Failing")
@@ -116,10 +120,11 @@ test("follow, preview, pause, edit, fail, recover and remove a feed from Setting
     await section(page).scrollIntoViewIfNeeded()
     await designShot(page, FOLDER, "feeds-failing-1440.png")
     await setFeed(request, name, { body: rss("Ferry Notes", entries(name, 7, 7)), contentType: "application/rss+xml" })
-    // A check a minute after the last is refused in words; the cron recovers it once the backoff is over.
+    // A check a minute after the last is refused in words; the alarm recovers it once the backoff is over.
     await row.getByRole("button", { name: "Check now" }).click()
     await expect(row.getByRole("alert")).not.toBeEmpty()
-    await feedsCron(request, Date.now() + 400 * MINUTE)
+    await runDue(request)
+    await expect.poll(async () => (await feeds(request))[0]!.failures, { timeout: 30_000 }).toBe(0)
     await page.reload()
     await expect(row).toHaveAttribute("data-failures", "0")
     await expect(row).not.toContainText("Failing")

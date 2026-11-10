@@ -9,6 +9,8 @@ interface Setting {
   redirect?: string
   /** Pads the body with this many bytes of comment, to pass the size cap. */
   padBytes?: number
+  /** Waits this long before answering. */
+  delayMs?: number
 }
 
 interface Hit {
@@ -43,6 +45,8 @@ export const feedsFake = () => ({
     hits.set(name, [...(hits.get(name) ?? []), { ifNoneMatch: req.headers.get("if-none-match"), ifModifiedSince: req.headers.get("if-modified-since"), at: Date.now() }])
 
     if (!setting) return new Response("missing", { status: 404 })
+
+    if (setting.delayMs) await new Promise((resolve) => setTimeout(resolve, setting.delayMs))
 
     if (setting.redirect) return new Response(null, { status: 302, headers: { location: setting.redirect } })
     const validators = { ...(setting.etag && { etag: setting.etag }), ...(setting.lastModified && { "last-modified": setting.lastModified }) }

@@ -1,7 +1,8 @@
-import { Post } from "../packages/domain/src/api.ts"
-import { FEEDS_CRON } from "../packages/domain/src/publication.ts"
+import { Feed, Post } from "../packages/domain/src/api.ts"
+import { MAINTENANCE_CRON } from "../packages/domain/src/publication.ts"
 import { Schema } from "effect"
-import { expect, FAKE, json, type APIRequestContext } from "./support.ts"
+import { execFileSync } from "node:child_process"
+import { expect, FAKE, json, stateDir, type APIRequestContext } from "./support.ts"
 
 export interface Entry {
   readonly title: string
@@ -30,6 +31,8 @@ interface Setting {
   readonly lastModified?: string
   readonly redirect?: string
   readonly padBytes?: number
+  /** Waits this long before answering, so a read takes time. */
+  readonly delayMs?: number
 }
 
 export const setFeed = async (request: APIRequestContext, name: string, setting: Setting) =>
@@ -42,9 +45,29 @@ export const feedHits = async (request: APIRequestContext, name: string) =>
     Schema.Struct({ hits: Schema.Array(Schema.Struct({ ifNoneMatch: Schema.NullOr(Schema.String), ifModifiedSince: Schema.NullOr(Schema.String), at: Schema.Finite })) }),
   ).then((r) => r.hits)
 
-/** A scheduled run of the feed cron as if the clock read `time`. */
-export const feedsCron = async (request: APIRequestContext, time: number) =>
-  expect((await request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(FEEDS_CRON)}&time=${time}`)).ok()).toBe(true)
+/** The daily maintenance run as if the clock read `time`: it re-arms the alarm of every workspace with a due feed. */
+export const maintenance = async (request: APIRequestContext, time = Date.now()) =>
+  expect((await request.get(`/cdn-cgi/handler/scheduled?cron=${encodeURIComponent(MAINTENANCE_CRON)}&time=${time}`)).ok()).toBe(true)
+
+/**
+ * Moves feeds' next check to `at` (default: just passed) in D1 with no alarm armed for it, as if the alarm had
+ * been lost. Nothing reads them until something arms the workspace: the maintenance run, or a change to a feed.
+ * With no ids, every feed of the caller's workspace.
+ */
+export const backdate = async (request: APIRequestContext, ids?: ReadonlyArray<string>, at = Date.now() - 1000) => {
+  const feeds = ids ?? (await json(await request.get("/v1/feeds"), Schema.Array(Feed))).map((f) => f.id)
+
+  execFileSync("bun", ["--no-env-file", "local-state.ts", "feed-due", String(at), ...feeds], {
+    cwd: import.meta.dirname,
+    env: { ...process.env, E2E_STATE_DIR: stateDir() },
+  })
+}
+
+/** Makes feeds due and lets the maintenance run re-arm their workspaces: the alarm that fires is what reads them. */
+export const runDue = async (request: APIRequestContext, ids?: ReadonlyArray<string>) => {
+  await backdate(request, ids)
+  await maintenance(request)
+}
 
 /** The drafts feeds made in this workspace: posts carrying a "Feed: ..." note. */
 export const feedDrafts = async (request: APIRequestContext) =>
