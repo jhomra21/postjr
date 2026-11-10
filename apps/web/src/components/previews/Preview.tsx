@@ -78,7 +78,7 @@ export const Preview = (props: {
 
   const body = (
     <textarea
-      class="block w-full resize-none bg-transparent px-3 py-2 text-sm leading-snug outline-none [field-sizing:content] placeholder:text-faint"
+      class="block w-full shrink-0 resize-none bg-transparent px-3 py-2 text-sm leading-snug outline-none [field-sizing:content] placeholder:text-faint"
       aria-label={`Text for ${channelName(props.channel)}`}
       placeholder="Nothing yet"
       value={editableText()}
@@ -94,7 +94,7 @@ export const Preview = (props: {
       data-testid={`preview-${props.channel.id}`}
       data-edited={edited() ? "true" : "false"}
     >
-      <header class={`flex items-center gap-2.5 px-3 ${folded() ? "py-2.5" : "pt-3"}`}>
+      <header class={`flex shrink-0 items-center gap-2.5 px-3 ${folded() ? "py-2.5" : "pt-3"}`}>
         <Show when={props.collapsible} fallback={identity}>
           <button class="flex min-w-0 flex-1 items-center gap-2.5 text-left" type="button" aria-expanded={open() ? "true" : "false"} aria-label={`Preview for ${channelName(props.channel)}`} onClick={() => setOpen(!open())}>
             {identity}
@@ -117,22 +117,22 @@ export const Preview = (props: {
       </header>
       <Show when={!folded()}>
         <Show when={network() === "instagram"}>
-          <div class="mt-2"><InstagramFrame media={media()} /></div>
+          <div class="mt-2 shrink-0"><InstagramFrame media={media()} /></div>
           <div class="px-3 pt-2 text-[13px] font-semibold">{props.channel.handle}</div>
         </Show>
-        <Show when={network() === "tiktok"}><TikTokFrame media={media()} /></Show>
+        <Show when={network() === "tiktok"}><div class="shrink-0"><TikTokFrame media={media()} /></div></Show>
         {body}
         <For each={props.draft.attachedNotes.map((id) => props.draft.notes.find((note) => note.id === id)).filter((note) => note !== undefined)}>
-          {(note) => <section class="mx-3 mb-2 rounded-md border border-rule bg-background px-2 py-1.5 text-xs" aria-label={`From ${note.name}`}><div class="mb-1 font-medium text-muted-foreground">From {note.name}</div><p class="whitespace-pre-wrap text-sm">{note.text}</p></section>}
+          {(note) => <section class="mx-3 mb-2 shrink-0 rounded-md border border-rule bg-background px-2 py-1.5 text-xs" aria-label={`From ${note.name}`}><div class="mb-1 font-medium text-muted-foreground">From {note.name}</div><p class="whitespace-pre-wrap text-sm">{note.text}</p></section>}
         </For>
-        <Show when={network() === "threads"}><Carousel media={media()} /></Show>
-        <Show when={!["instagram", "tiktok", "threads"].includes(network())}><MediaGrid media={media()} /></Show>
+        <Show when={network() === "threads"}><div class="shrink-0"><Carousel media={media()} /></div></Show>
+        <Show when={!["instagram", "tiktok", "threads"].includes(network())}><div class="shrink-0"><MediaGrid media={media()} /></div></Show>
         <Show when={issues().length > 0}>
           <div class="space-y-0.5 px-3 pb-2 text-xs text-destructive">
             <For each={issues()}>{(issue) => <p>{issue}</p>}</For>
           </div>
         </Show>
-        <footer class="mt-auto flex items-center gap-1.5 border-t border-rule px-3 py-1.5 text-[11px] text-muted-foreground">
+        <footer class="mt-auto flex shrink-0 items-center gap-1.5 border-t border-rule px-3 py-1.5 text-[11px] text-muted-foreground">
           <AccountMark network={network()} size={14} />
           {NETWORK_LABELS[network()]}
           <Show when={!props.collapsible}><span class="ml-auto">{counter}</span></Show>

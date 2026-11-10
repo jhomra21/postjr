@@ -1,0 +1,207 @@
+import type { Channel, Note } from "@j-post/domain/api"
+import { ulid } from "ulid"
+import { createMemo, createSignal } from "solid-js"
+import type { SlashOption } from "../components/compose/SlashMenu.tsx"
+import { NETWORK_LABELS, toLocalInput } from "../format.ts"
+import type { Draft } from "./draft.ts"
+import { commands, isSlashCommand, matches, slashAt, type SlashCommand } from "./slash.ts"
+import { parseWhen } from "./when.ts"
+
+type SlashState = NonNullable<ReturnType<typeof slashAt>>
+
+type Target = { readonly group: { readonly id: string; readonly name: string }; readonly members: ReadonlyArray<string> }
+
+export const createSlashMenu = (deps: {
+  readonly channels: () => ReadonlyArray<Channel>
+  readonly targets: () => ReadonlyArray<Target>
+  readonly selectedChannels: () => ReadonlyArray<Channel>
+  readonly draft: () => Draft
+  readonly setDraft: (update: (draft: Draft) => void) => void
+  readonly setTab: (id: string) => void
+  readonly save: (schedule: boolean) => Promise<void>
+  readonly openFilePicker: () => void
+  readonly addNote: (note: typeof Note.Type) => boolean
+  readonly focusBody: (start: number) => void
+}) => {
+  const [state, setState] = createSignal<SlashState | null>(null)
+  const [active, setActive] = createSignal(0)
+  const [ticks, setTicks] = createSignal<string[]>([])
+  const [rangeAnchor, setRangeAnchor] = createSignal<number | null>(null)
+  const [arrowSinceInput, setArrowSinceInput] = createSignal(false)
+
+  const options = createMemo<ReadonlyArray<SlashOption>>(() => {
+    const current = state()
+
+    if (!current) return []
+    const { command, query, token } = current
+    const draft = deps.draft()
+
+    if (!command) return commands.filter((item) => matches(item.label, token)).map((item) => ({ id: item.command, label: item.label }))
+
+    if (command === "to") return deps.channels().filter((channel) => matches(`${channel.handle} ${channel.displayName ?? ""}`, query)).map((channel) => ({
+      id: channel.id, label: channel.handle, detail: `${NETWORK_LABELS[channel.network]}${draft.selected.includes(channel.id) ? " · Chosen" : ""}${channel.status !== "active" ? " · Needs reconnect" : ""}`,
+      network: channel.network, selected: ticks().includes(channel.id) || draft.selected.includes(channel.id), disabled: channel.status !== "active",
+    }))
+
+    if (command === "group") return deps.targets().filter(({ group }) => matches(group.name, query)).map(({ group, members }) => ({
+      id: group.id, label: group.name, detail: `${members.length} accounts${members.every((id) => draft.selected.includes(id)) ? " · Chosen" : ""}`,
+      selected: ticks().includes(group.id) || members.every((id) => draft.selected.includes(id)),
+    }))
+
+    if (command === "copy") return deps.selectedChannels().filter((channel) => matches(`${channel.handle} ${channel.displayName ?? ""}`, query)).map((channel) => ({
+      id: channel.id, label: channel.handle, detail: NETWORK_LABELS[channel.network], network: channel.network,
+    }))
+
+    if (command === "schedule") {
+      const result = parseWhen(query)
+
+      return [{ id: "schedule", label: result && "at" in result ? result.label : "Schedule time", detail: result && "error" in result ? result.error : undefined, disabled: !result || "error" in result }]
+    }
+
+    return commands.filter((item) => item.command === command).map((item) => ({ id: item.command, label: item.label }))
+  })
+
+  const close = () => {
+    setState(null)
+    setTicks([])
+    setRangeAnchor(null)
+  }
+
+  const onInput = (value: string, caret: number) => {
+    const parsed = slashAt(value, caret)
+
+    const recognized = parsed !== null && (
+      parsed.command === "" ||
+      commands.some(({ command }) => command.startsWith(parsed.command))
+    )
+
+    const noArguments = ["now", "draft", "attach", "note"].includes(parsed?.command ?? "")
+    const closesWithoutArguments = parsed !== null && noArguments && /\s/.test(parsed.token.slice(parsed.command.length))
+
+    setState(recognized && !closesWithoutArguments ? parsed : null)
+    setActive(0)
+    setTicks([])
+    setRangeAnchor(null)
+    setArrowSinceInput(false)
+  }
+
+  const replaceCommandText = (current: SlashState) => {
+    deps.setDraft((draft) => { draft.body = draft.body.slice(0, current.start) + draft.body.slice(current.end) })
+    close()
+    queueMicrotask(() => deps.focusBody(current.start))
+  }
+
+  const perform = (command: SlashCommand, current: SlashState) => {
+    const scheduled = command === "schedule" ? parseWhen(current.query) : null
+
+    if (scheduled && "error" in scheduled) return
+
+    replaceCommandText(current)
+
+    if (command === "now") deps.setDraft((draft) => { draft.when = "now" })
+
+    if (command === "schedule" && scheduled && "at" in scheduled) deps.setDraft((draft) => { draft.when = "later"; draft.at = toLocalInput(scheduled.at) })
+
+    if (command === "draft") void deps.save(false)
+
+    if (command === "attach") deps.openFilePicker()
+
+    if (command === "note") {
+      const note = { id: ulid(), name: "note.txt", text: "" }
+
+      if (!deps.addNote(note)) return
+    }
+  }
+
+  const choose = (index: number) => {
+    const current = state()
+    const option = options()[index]
+
+    if (!current || !option || option.disabled) return
+
+    if (current.command === "schedule") return perform("schedule", current)
+
+    if (!current.command) {
+      if (!isSlashCommand(option.id)) return
+      const picked = option.id
+
+      if (["to", "group", "copy", "schedule"].includes(picked)) {
+        const rest = deps.draft().body.slice(current.end)
+        const typed = `/${picked} `
+        deps.setDraft((draft) => { draft.body = `${draft.body.slice(0, current.start)}${typed}${rest}` })
+        setState({ start: current.start, end: current.start + typed.length, command: picked, query: "", token: `${picked} ` })
+        setActive(0)
+      } else perform(picked, current)
+
+      return
+    }
+
+    if (current.command === "to") deps.setDraft((draft) => {
+      const ids = ticks().length ? ticks() : [option.id]
+      draft.selected = [...new Set([...draft.selected, ...ids])]
+    })
+    else if (current.command === "group") {
+      const ids = ticks().length ? ticks() : [option.id]
+      ids.forEach((id) => {
+        const group = deps.targets().find((candidate) => candidate.group.id === id)
+
+        if (group) deps.setDraft((draft) => { draft.selected = [...new Set([...draft.selected, ...group.members])] })
+      })
+    } else if (current.command === "copy") deps.setTab(option.id)
+    else if (isSlashCommand(current.command)) return perform(current.command, current)
+
+    replaceCommandText(current)
+  }
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const current = state()
+
+    if (!current) return false
+
+    if (event.key === "Escape") {
+      event.preventDefault()
+      close()
+
+      return true
+    }
+
+    const enabled = options().filter((option) => !option.disabled)
+
+    if (enabled.length === 0) return false
+
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault()
+      setArrowSinceInput(true)
+      const next = Math.max(0, Math.min(options().length - 1, active() + (event.key === "ArrowDown" ? 1 : -1)))
+      setActive(next)
+
+      if (event.shiftKey && ["to", "group"].includes(current.command)) {
+        const anchor = rangeAnchor() ?? active()
+        setRangeAnchor(anchor)
+        setTicks(options().slice(Math.min(anchor, next), Math.max(anchor, next) + 1).filter((option) => !option.disabled).map((item) => item.id))
+      }
+
+      return true
+    }
+
+    if (event.key === " " && ["to", "group"].includes(current.command) && arrowSinceInput()) {
+      event.preventDefault()
+      const option = options()[active()]
+
+      if (option && !option.disabled) setTicks((ids) => ids.includes(option.id) ? ids.filter((id) => id !== option.id) : [...ids, option.id])
+
+      return true
+    }
+
+    if (event.key === "Enter") {
+      event.preventDefault()
+      choose(active())
+
+      return true
+    }
+
+    return false
+  }
+
+  return { state, options, active, onInput, onKeyDown, choose, hover: setActive, close }
+}

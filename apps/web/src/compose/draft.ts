@@ -6,6 +6,13 @@ import type { Content } from "./autosave.ts"
 
 export type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean }
 
+/** Index in the shortened list after removing `from`, for a pointer position within a target slot. */
+export const reorderIndex = (from: number, targetIndex: number, pointerAfterMid: boolean) => {
+  const target = targetIndex + Number(pointerAfterMid)
+
+  return Math.max(0, target - Number(from < target))
+}
+
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 
 export type DraftItem = CanvasItem extends infer Item ? Item extends object ? Mutable<Item> : never : never

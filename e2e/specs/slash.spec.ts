@@ -1,6 +1,7 @@
 /**
  * Failure modes this spec guards against:
  * - slash inside URLs, words, or an @mention opens the menu
+ * - an unrecognized slash command leaves Enter available for a newline
  * - a copy-tab textarea accidentally triggers composer commands
  * - commands remain in the saved body or Escape removes typed text
  * - schedules use UTC, accept invalid or past input, or disagree with PublishButton
@@ -24,6 +25,7 @@ test("slash commands search and add accounts, then keep command text out of the 
   await expect(page.getByRole("listbox", { name: "Composer commands" })).toBeVisible()
   await expect(page.getByRole("option")).toHaveCount(2)
   await designShot(page, "slash", "menu-two-accounts.png")
+  await page.keyboard.press("ArrowUp")
   await page.keyboard.press("Space")
   await expect(page.getByRole("option").filter({ hasText: handle }).first()).toHaveAttribute("aria-selected", "true")
   await designShot(page, "slash", "ticked-rows.png")
@@ -43,16 +45,37 @@ test("slash commands search and add accounts, then keep command text out of the 
 test("slash activates only at whitespace, Escape preserves text, and command modes apply", async ({ page, request }) => {
   const handle = unique("slash-actions")
   const channel = await connectFake(request, handle)
+  const otherHandle = unique("slash-actions-other")
+  await connectFake(request, otherHandle)
   const groupName = unique("slash-group")
   const groupMember = await connectFake(request, unique("slash-group-member"))
   const groupResponse = await request.post("/v1/groups", { data: { name: groupName, publishTarget: true, channelIds: [groupMember.id] } })
   const group = await json(groupResponse, Group)
   expect(group.name).toBe(groupName)
   await page.goto("/compose")
-  await addAccounts(page, handle)
+  await addAccounts(page, handle, otherHandle)
   const text = page.getByLabel("Text", { exact: true })
   await text.fill("https://a/b and/or @name")
   await expect(page.getByRole("listbox")).toHaveCount(0)
+  await text.fill("check /r/programming")
+  await expect(page.getByRole("listbox")).toHaveCount(0)
+  await page.keyboard.press("Enter")
+  await expect(text).toHaveValue("check /r/programming\n")
+  await expect(page.getByRole("listbox")).toHaveCount(0)
+  await text.fill("/usr/bin")
+  await expect(page.getByRole("listbox")).toHaveCount(0)
+  await text.fill("/now later")
+  await expect(page.getByRole("listbox")).toHaveCount(0)
+  await text.fill("/to ")
+  await expect(page.getByRole("listbox")).toBeVisible()
+  await page.keyboard.press("Space")
+  await expect(text).toHaveValue("/to  ")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Space")
+  await expect(page.getByRole("option").filter({ hasText: otherHandle })).toHaveAttribute("aria-selected", "true")
+  await expect(text).toHaveValue("/to  ")
+  await page.keyboard.press("Escape")
+  await text.fill("https://a/b and/or @name")
   await text.pressSequentially(" /to")
   await expect(page.getByRole("listbox")).toBeVisible()
   await page.keyboard.press("Escape")
@@ -71,7 +94,8 @@ test("slash activates only at whitespace, Escape preserves text, and command mod
   await text.fill("/schedule not-a-time")
   await expect(page.getByRole("option").filter({ hasText: "Use a time" })).toBeVisible()
   await page.keyboard.press("Enter")
-  await expect(text).toHaveValue("/schedule not-a-time")
+  await expect(text).toHaveValue("/schedule not-a-time\n")
+  await expect(page.getByRole("listbox")).toHaveCount(0)
 
   await text.fill("Draft body /draft")
   await page.keyboard.press("Enter")

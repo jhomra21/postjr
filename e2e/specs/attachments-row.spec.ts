@@ -16,6 +16,7 @@ import { Post } from "../../packages/domain/src/api.ts"
 test.beforeEach(async () => mkdir("../docs/design/round-2/built/attachments", { recursive: true }))
 
 test("attachment badges, keyboard reorder, removal, and note editing", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1024, height: 576 })
   const handle = unique("attachments")
   await connectFake(request, handle)
   await page.goto("/compose")
@@ -25,9 +26,17 @@ test("attachment badges, keyboard reorder, removal, and note editing", async ({ 
     { name: "first.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG },
     { name: "second.png", mimeType: "image/png", buffer: LANDSCAPE_PNG },
   ])
+  await page.getByLabel("Text", { exact: true }).fill(Array.from({ length: 12 }, (_, i) => `Tall composer line ${i + 1}`).join("\n"))
   await expect(page.getByRole("button", { name: "Alt text for image 1" })).toBeVisible()
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveCount(0)
   await designShot(page, "attachments", "row-two-images.png")
+
+  await input.setInputFiles({ name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("Original note text") })
+  await page.getByRole("button", { name: "notes.md", exact: true }).click()
+  const editor = page.getByLabel("Text of notes.md")
+  await expect(editor).toBeFocused()
+  await editor.fill("Edited note text")
+  await page.getByLabel("Text", { exact: true }).fill(Array.from({ length: 12 }, (_, i) => `Tall composer line ${i + 1}`).join("\n"))
 
   const badge = page.getByRole("button", { name: "Alt text for image 1" })
   await badge.click()
@@ -41,11 +50,6 @@ test("attachment badges, keyboard reorder, removal, and note editing", async ({ 
   await badge.press("Alt+ArrowRight")
   await expect(page.getByRole("button", { name: "Alt text for image 2" })).toBeFocused()
 
-  await input.setInputFiles({ name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("Original note text") })
-  await page.getByRole("button", { name: "notes.md", exact: true }).click()
-  const editor = page.getByLabel("Text of notes.md")
-  await expect(editor).toBeFocused()
-  await editor.fill("Edited note text")
   await expect(page.locator('[data-testid^="preview-"]').getByText("Edited note text")).toBeVisible()
   await designShot(page, "attachments", "row-with-note.png")
   await page.getByRole("button", { name: "Alt text for image 2" }).hover()
@@ -80,6 +84,7 @@ test("dragging media in the row changes the saved order", async ({ page, request
   await page.mouse.move(first!.x + first!.width / 2, first!.y + first!.height / 2)
   await page.mouse.down()
   await page.mouse.move(second!.x + second!.width, second!.y + second!.height / 2, { steps: 8 })
+  await expect(page.getByTestId("reorder-indicator")).toHaveCount(1)
   await designShot(page, "attachments", "mid-reorder.png")
   await page.mouse.up()
   await page.getByRole("button", { name: "Save draft" }).click()

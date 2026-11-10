@@ -19,7 +19,7 @@ import { DeletePostDialog, isDraft } from "../components/DeletePost.tsx"
 import { DraftsRail, rememberDraft, useRailOpen } from "../components/DraftsRail.tsx"
 import { bodyClass, ChannelCopy, CopyTabs } from "../components/compose/CopyTabs.tsx"
 import { MediaRow } from "../components/compose/MediaRow.tsx"
-import { SlashMenu, type SlashOption } from "../components/compose/SlashMenu.tsx"
+import { SlashMenu } from "../components/compose/SlashMenu.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { MediaEditor, pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
@@ -28,10 +28,9 @@ import { PublishButton } from "../components/PublishButton.tsx"
 import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx"
 import { tiktokDraft } from "../components/TikTokSettings.tsx"
 import { AUTOSAVE_LABELS, openSession, pendingSave } from "../compose/autosave.ts"
-import { copyOf, type Draft, type DraftMedia, issuesOf, rulesOf, toContent, toDraft, toMedia } from "../compose/draft.ts"
+import { copyOf, reorderIndex, type Draft, type DraftMedia, issuesOf, rulesOf, toContent, toDraft, toMedia } from "../compose/draft.ts"
 import { sendPost } from "../compose/publish.ts"
-import { commands, isSlashCommand, matches, slashAt, type SlashCommand } from "../compose/slash.ts"
-import { parseWhen } from "../compose/when.ts"
+import { createSlashMenu } from "../compose/slash-menu.ts"
 import { excerpt, formatDeparture, NETWORK_LABELS, toLocalInput } from "../format.ts"
 import { prepareImage } from "../media/image.ts"
 import { prepareVideo } from "../media/video.ts"
@@ -105,10 +104,6 @@ const Composer = (props: {
   /** The attachment whose alt text is open for editing. */
   const [altOpen, setAltOpen] = createSignal<string | null>(null)
   const [noteOpen, setNoteOpen] = createSignal<string | null>(null)
-  const [slash, setSlash] = createSignal<{ start: number; end: number; command: string; query: string; token: string } | null>(null)
-  const [slashActive, setSlashActive] = createSignal(0)
-  const [slashTicks, setSlashTicks] = createSignal<string[]>([])
-  const [slashRangeAnchor, setSlashRangeAnchor] = createSignal<number | null>(null)
   const [dragging, setDragging] = createSignal(false)
   /** The surface a drag from the other one is over: the media row for a canvas item, the stage for a thumbnail. */
   const [dropping, setDropping] = createSignal<"post" | "canvas" | null>(null)
@@ -544,168 +539,30 @@ const Composer = (props: {
       else d.overrides[channelId] = text
     })
 
-  const slashOptions = (): ReadonlyArray<SlashOption> => {
-    const current = slash()
-
-    if (!current) return []
-    const { command, query, token } = current
-
-    if (!command) return commands.filter((item) => matches(item.label, token)).map((item) => ({ id: item.command, label: item.label }))
-
-    if (command === "to") return channels().filter((channel) => matches(`${channel.handle} ${channel.displayName ?? ""}`, query)).map((channel) => ({
-      id: channel.id, label: channel.handle, detail: `${NETWORK_LABELS[channel.network]}${draft.selected.includes(channel.id) ? " · Chosen" : ""}${channel.status !== "active" ? " · Needs reconnect" : ""}`,
-      network: channel.network, selected: slashTicks().includes(channel.id) || draft.selected.includes(channel.id), disabled: channel.status !== "active",
-    }))
-
-    if (command === "group") return targets().filter(({ group }) => matches(group.name, query)).map(({ group, members }) => ({
-      id: group.id, label: group.name, detail: `${members.length} accounts${members.every((id) => draft.selected.includes(id)) ? " · Chosen" : ""}`,
-      selected: slashTicks().includes(group.id) || members.every((id) => draft.selected.includes(id)),
-    }))
-
-    if (command === "copy") return selectedChannels().filter((channel) => matches(`${channel.handle} ${channel.displayName ?? ""}`, query)).map((channel) => ({
-      id: channel.id, label: channel.handle, detail: NETWORK_LABELS[channel.network], network: channel.network,
-    }))
-
-    if (command === "schedule") {
-      const result = parseWhen(query)
-
-      return [{ id: "schedule", label: result && "at" in result ? result.label : "Schedule time", detail: result && "error" in result ? result.error : undefined, disabled: !result || "error" in result }]
-    }
-
-    return commands.filter((item) => item.command === command).map((item) => ({ id: item.command, label: item.label }))
-  }
-
-  const replaceCommandText = (state: NonNullable<ReturnType<typeof slash>>) => {
-    setDraft((d) => void (d.body = d.body.slice(0, state.start) + d.body.slice(state.end)))
-    setSlash(null)
-    setSlashTicks([])
-    queueMicrotask(() => {
-      bodyInput?.focus()
-      bodyInput?.setSelectionRange(state.start, state.start)
-    })
-  }
-
-  const performSlash = (command: SlashCommand, state: NonNullable<ReturnType<typeof slash>>) => {
-    const scheduled = command === "schedule" ? parseWhen(state.query) : null
-
-    if (scheduled && "error" in scheduled) return
-    replaceCommandText(state)
-
-    if (command === "now") setDraft((d) => void (d.when = "now"))
-
-    if (command === "schedule") {
-      if (scheduled && "at" in scheduled) setDraft((d) => { d.when = "later"; d.at = toLocalInput(scheduled.at) })
-    }
-
-    if (command === "draft") void save(false)
-
-    if (command === "attach") fileInput.click()
-
-    if (command === "note") {
+  const slashMenu = createSlashMenu({
+    channels, targets, selectedChannels, draft: () => draft, setDraft, setTab, save,
+    openFilePicker: () => fileInput.click(),
+    addNote: (note) => {
       if (draft.notes.length >= MAX_NOTES) {
         setError(`A post can keep up to ${MAX_NOTES} notes.`)
 
-        return
+        return false
       }
 
-      const note = { id: ulid(), name: "note.txt", text: "" }
       setDraft((d) => { d.notes.push(note); d.attachedNotes.push(note.id) })
       setNoteOpen(note.id)
       queueMicrotask(() => document.getElementById(`note-${note.id}`)?.focus())
-    }
-  }
-
-  const chooseSlashOption = (index: number) => {
-    const state = slash()
-    const option = slashOptions()[index]
-
-    if (!state || !option) return
-
-    if (option.disabled) return
-
-    if (state.command === "schedule") return performSlash("schedule", state)
-
-    if (!state.command) {
-      if (!isSlashCommand(option.id)) return
-      const picked = option.id
-
-      if (["to", "group", "copy", "schedule"].includes(picked)) {
-        const rest = draft.body.slice(state.end)
-        const typed = `/${picked} `
-        setDraft((d) => void (d.body = `${d.body.slice(0, state.start)}${typed}${rest}`))
-        setSlash({ start: state.start, end: state.start + typed.length, command: picked, query: "", token: `${picked} ` })
-        setSlashActive(0)
-      } else performSlash(picked, state)
-
-      return
-    }
-
-    if (state.command === "to") setDraft((d) => {
-      const ids = slashTicks().length ? slashTicks() : [option.id]
-      d.selected = [...new Set([...d.selected, ...ids])]
-    })
-    else if (state.command === "group") {
-      const ids = slashTicks().length ? slashTicks() : [option.id]
-      ids.forEach((id) => {
-        const group = targets().find((candidate) => candidate.group.id === id)
-
-        if (group) setDraft((d) => { d.selected = [...new Set([...d.selected, ...group.members])] })
-      })
-    } else if (state.command === "copy") setTab(option.id)
-    else if (isSlashCommand(state.command)) return performSlash(state.command, state)
-    replaceCommandText(state)
-  }
-
-  const slashKeyDown = (event: KeyboardEvent) => {
-    const state = slash()
-
-    if (!state) return false
-
-    if (event.key === "Escape") {
-      event.preventDefault()
-      setSlash(null)
 
       return true
-    }
-
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault()
-      const next = Math.max(0, Math.min(slashOptions().length - 1, slashActive() + (event.key === "ArrowDown" ? 1 : -1)))
-      setSlashActive(next)
-
-      if (event.shiftKey && ["to", "group"].includes(state.command)) {
-        const anchor = slashRangeAnchor() ?? slashActive()
-        setSlashRangeAnchor(anchor)
-        setSlashTicks(slashOptions().slice(Math.min(anchor, next), Math.max(anchor, next) + 1).map((item) => item.id))
-      }
-
-      return true
-    }
-
-    if (event.key === " " && state.query.trim() !== "" && ["to", "group"].includes(state.command)) {
-      event.preventDefault()
-      const option = slashOptions()[slashActive()]
-
-      if (option && !option.disabled) setSlashTicks((ids) => ids.includes(option.id) ? ids.filter((id) => id !== option.id) : [...ids, option.id])
-
-      return true
-    }
-
-    if (event.key === "Enter") {
-      event.preventDefault()
-      const option = slashOptions()[slashActive()]
-
-      if (option) chooseSlashOption(slashActive())
-      else if (isSlashCommand(state.command)) performSlash(state.command, state)
-
-      return true
-    }
-
-    return false
-  }
+    },
+    focusBody: (start) => {
+      bodyInput?.focus()
+      bodyInput?.setSelectionRange(start, start)
+    },
+  })
 
   const shortcut = (e: KeyboardEvent) => {
-    if (e.currentTarget === bodyInput && slashKeyDown(e)) return
+    if (e.currentTarget === bodyInput && slashMenu.onKeyDown(e)) return
 
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !blocked() && selectedChannels().length > 0) void save(true)
   }
@@ -794,8 +651,8 @@ const Composer = (props: {
         </Stage>
       </Show>
       <Show when={selectedChannels().length > 0 && !narrow()}>
-        <div class="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center justify-end overflow-hidden" style={{ bottom: `${dockHeight()}px` }}>
-          <div ref={(el) => (previewsRow = el)} class="pointer-events-auto flex min-h-0 max-h-[40dvh] max-w-full items-end gap-3 overflow-x-auto px-7 pt-3 pb-2" data-testid="previews">
+        <div class="pointer-events-none absolute inset-x-0 top-0 flex min-h-0 flex-col items-center justify-end overflow-hidden" style={{ bottom: `${dockHeight()}px` }}>
+          <div ref={(el) => (previewsRow = el)} class="pointer-events-auto flex min-h-0 max-h-[min(40dvh,100%)] max-w-full items-end gap-3 overflow-x-auto overflow-y-auto px-7 pt-3 pb-2" data-testid="previews">
             {/* Keyed by id: a channels refetch returns new objects, and remounting a card would drop its focus and open state. */}
               <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onKeyDown={shortcut} />}</For>
           </div>
@@ -856,17 +713,17 @@ const Composer = (props: {
           }}
         >
           <Show when={selectedChannels().length > 0}>
-            <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={(id) => { setSlash(null); setTab(id) }} overrides={draft.overrides} tiktok={draft.tiktok} />
+            <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={(id) => { slashMenu.close(); setTab(id) }} overrides={draft.overrides} tiktok={draft.tiktok} />
           </Show>
 
           <div class="relative" role="tabpanel">
-            <Show when={slash()}>
+            <Show when={slashMenu.state()}>
               <SlashMenu
-                options={slashOptions()}
-                active={slashActive()}
-                multi={["to", "group"].includes(slash()!.command)}
-                onChoose={chooseSlashOption}
-                onHover={setSlashActive}
+                options={slashMenu.options()}
+                active={slashMenu.active()}
+                multi={["to", "group"].includes(slashMenu.state()!.command)}
+                onChoose={slashMenu.choose}
+                onHover={slashMenu.hover}
               />
             </Show>
             <Show
@@ -877,20 +734,15 @@ const Composer = (props: {
                   ref={(element) => (bodyInput = element)}
                   class={bodyClass}
                   aria-label="Text"
-                  aria-autocomplete={slash() ? "list" : undefined}
-                  aria-controls={slash() ? "slash-menu" : undefined}
-                  aria-activedescendant={slash() ? `slash-option-${slashActive()}` : undefined}
+                  aria-autocomplete={slashMenu.state() ? "list" : undefined}
+                  aria-controls={slashMenu.state() ? "slash-menu" : undefined}
+                  aria-activedescendant={slashMenu.state() ? `slash-option-${slashMenu.active()}` : undefined}
                   placeholder="What do you want to share?"
                   value={draft.body}
                   onInput={(e) => {
                     const value = e.currentTarget.value
                     setDraft((d) => void (d.body = value))
-                    const position = e.currentTarget.selectionStart
-                    const parsed = slashAt(value, position)
-                    setSlash(parsed ? { ...parsed, command: parsed.command, query: parsed.query, token: parsed.token } : null)
-                    setSlashActive(0)
-                    setSlashTicks([])
-                    setSlashRangeAnchor(null)
+                    slashMenu.onInput(value, e.currentTarget.selectionStart)
                   }}
                   onKeyDown={shortcut}
                 />
@@ -964,14 +816,13 @@ const Composer = (props: {
 
               if (dropTargetAt(e) === "media-row") {
                 const from = draft.media.findIndex((media) => media.assetId === item.assetId)
-                let to = Number(target?.dataset.attachmentIndex ?? draft.media.length)
-
-                if (target && e.clientX > target.getBoundingClientRect().left + target.getBoundingClientRect().width / 2) to += 1
 
                 setDraft((d) => {
+                  const targetIndex = Number(target?.dataset.attachmentIndex ?? d.media.length)
+                  const afterMid = !!target && e.clientX > target.getBoundingClientRect().left + target.getBoundingClientRect().width / 2
                   const [moved] = d.media.splice(from, 1)
 
-                  if (moved) d.media.splice(Math.max(0, Math.min(d.media.length, to - Number(from < to))), 0, moved)
+                  if (moved) d.media.splice(Math.min(d.media.length, reorderIndex(from, targetIndex, afterMid)), 0, moved)
                 })
               } else if (stage && dropTargetAt(e) === "canvas") placeOnCanvas(files[item.assetId]!, stage.worldAt(e.clientX, e.clientY))
             }}
@@ -985,14 +836,11 @@ const Composer = (props: {
               if (dropTargetAt(e) === "notes-row") {
                 setDraft((d) => {
                   const from = d.attachedNotes.indexOf(note.id)
+                  const targetIndex = Number(target?.dataset.attachmentIndex ?? d.attachedNotes.length - 1)
+                  const afterMid = !!target && e.clientX > target.getBoundingClientRect().left + target.getBoundingClientRect().width / 2
                   const [moved] = d.attachedNotes.splice(from, 1)
-                  let to = Number(target?.dataset.attachmentIndex ?? d.attachedNotes.length)
 
-                  if (target && e.clientX > target.getBoundingClientRect().left + target.getBoundingClientRect().width / 2) to += 1
-
-                  const position = to - Number(from < to)
-
-                  if (moved) d.attachedNotes.splice(Math.max(0, Math.min(d.attachedNotes.length, position)), 0, moved)
+                  if (moved) d.attachedNotes.splice(Math.min(d.attachedNotes.length, reorderIndex(from, targetIndex, afterMid)), 0, moved)
                 })
               } else if (stage && dropTargetAt(e) === "canvas") placeNoteOnCanvas(note, stage.worldAtVisible(e.clientX, e.clientY, 220))
             }}

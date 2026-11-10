@@ -2,7 +2,7 @@ export type SlashCommand = "to" | "group" | "now" | "schedule" | "draft" | "atta
 
 export const slashAt = (value: string, caret: number) => {
   const before = value.slice(0, caret)
-  const match = /(^|\s)\/(.*)$/.exec(before)
+  const match = /(^|\s)\/([^\n]*)$/.exec(before)
 
   if (!match) return null
   const start = before.length - match[0].length + match[1]!.length

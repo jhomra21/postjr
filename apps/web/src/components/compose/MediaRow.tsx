@@ -4,6 +4,17 @@ import { attachItemDrag } from "../../canvas/gestures.ts"
 import type { DraftMedia } from "../../compose/draft.ts"
 import { Textarea } from "../../ui/textarea.tsx"
 
+const insertionIndex = (row: HTMLUListElement, x: number, y: number) => {
+  const bounds = row.getBoundingClientRect()
+
+  if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return null
+  const tiles = [...row.querySelectorAll<HTMLElement>("[data-attachment-index]")]
+
+  return tiles.findIndex((tile) => x < tile.getBoundingClientRect().left + tile.getBoundingClientRect().width / 2) < 0
+    ? tiles.length
+    : tiles.findIndex((tile) => x < tile.getBoundingClientRect().left + tile.getBoundingClientRect().width / 2)
+}
+
 const Thumbnail = (props: {
   item: DraftMedia
   index: number
@@ -22,9 +33,8 @@ const Thumbnail = (props: {
     onStart: () => {},
     onMove: (_dx, _dy, e) => {
       props.onDragAt(e)
-      const tile = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-attachment-index]")
-      const tileIndex = Number(tile?.dataset.attachmentIndex)
-      props.onInsertChange(tile ? tileIndex + Number(e.clientX > tile.getBoundingClientRect().left + tile.getBoundingClientRect().width / 2) : null)
+      const row = el.parentElement
+      props.onInsertChange(row instanceof HTMLUListElement ? insertionIndex(row, e.clientX, e.clientY) : null)
     },
     onEnd: (dragged, e) => {
       props.onDragAt(null)
@@ -34,7 +44,9 @@ const Thumbnail = (props: {
     },
   })))
 
-  return <li ref={(node) => (el = node)} class={`group relative size-16 touch-none ${props.insert ? "border-l-2 border-primary" : ""} ${props.insertEnd ? "border-r-2 border-primary" : ""}`} data-attachment-index={props.index} data-asset-id={props.item.assetId}>
+  return <li ref={(node) => (el = node)} class="group relative size-16 touch-none" data-attachment-index={props.index} data-asset-id={props.item.assetId}>
+    {props.insert ? <span data-testid="reorder-indicator" class="pointer-events-none absolute -left-[5px] top-0 z-[60] h-full w-0.5 bg-ring" aria-hidden="true" /> : null}
+    {props.insertEnd ? <span data-testid="reorder-indicator" class="pointer-events-none absolute -right-[5px] top-0 z-[60] h-full w-0.5 bg-ring" aria-hidden="true" /> : null}
     <Show when={props.item.kind === "video"} fallback={<img src={props.item.url} alt="" draggable="false" class="size-full rounded-field border border-border object-cover" />}>
       <video src={props.item.url} preload="metadata" muted class="size-full rounded-field border border-border object-cover" />
     </Show>
@@ -162,9 +174,8 @@ const NoteTile = (props: {
     onStart: () => {},
     onMove: (_x, _y, event) => {
       props.onDragAt(event)
-      const tile = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-attachment-index]")
-      const tileIndex = Number(tile?.dataset.attachmentIndex)
-      props.onInsertChange(tile ? tileIndex + Number(event.clientX > tile.getBoundingClientRect().left + tile.getBoundingClientRect().width / 2) : null)
+      const row = el.parentElement
+      props.onInsertChange(row instanceof HTMLUListElement ? insertionIndex(row, event.clientX, event.clientY) : null)
     },
     onEnd: (dragged, event) => {
       props.onDragAt(null)
@@ -174,9 +185,11 @@ const NoteTile = (props: {
     },
   })))
 
-  return <li ref={(node) => (el = node)} class={`group relative size-16 touch-none ${props.insert ? "border-l-2 border-primary" : ""} ${props.insertEnd ? "border-r-2 border-primary" : ""}`} data-testid="note-tile" data-attachment-index={props.index} onClick={(event) => {
+  return <li ref={(node) => (el = node)} class="group relative size-16 touch-none" data-testid="note-tile" data-attachment-index={props.index} onClick={(event) => {
     if (!(event.target instanceof Element) || !event.target.closest("button")) props.onToggle()
   }}>
+    {props.insert ? <span data-testid="reorder-indicator" class="pointer-events-none absolute -left-[5px] top-0 z-[60] h-full w-0.5 bg-ring" aria-hidden="true" /> : null}
+    {props.insertEnd ? <span data-testid="reorder-indicator" class="pointer-events-none absolute -right-[5px] top-0 z-[60] h-full w-0.5 bg-ring" aria-hidden="true" /> : null}
     <div class="flex size-full cursor-pointer flex-col items-center justify-center overflow-hidden rounded-field border border-border bg-background p-1" role="button" tabindex={0} aria-label={props.note.name} aria-pressed={props.open ? "true" : "false"} onKeyDown={(event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault()
