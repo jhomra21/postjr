@@ -41,7 +41,7 @@ export const PublishButton = (props: {
 }) => (
   <div class="inline-flex">
     <button
-      class={buttonVariants({ class: "rounded-r-none pr-3" })}
+      class={buttonVariants({ class: "rounded-r-none pr-3 [@media(hover:none)]:h-11" })}
       type="button"
       disabled={props.disabled || (props.when === "later" && passed(props.at))}
       aria-label={props.when === "now" ? "Publish" : "Schedule"}
@@ -54,7 +54,7 @@ export const PublishButton = (props: {
       </Show>
     </button>
     <Popover>
-      <PopoverTrigger class={buttonVariants({ class: "rounded-l-none border-l-primary-foreground/30 px-2" })} aria-label="Choose when to post">
+      <PopoverTrigger class={buttonVariants({ class: "rounded-l-none border-l-primary-foreground/30 px-2 [@media(hover:none)]:h-11" })} aria-label="Choose when to post">
         <Icon name="chevron" />
       </PopoverTrigger>
       <PopoverContent align="end" class="w-64" aria-label="When to post">

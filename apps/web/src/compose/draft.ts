@@ -4,7 +4,7 @@ import { withNotes } from "@j-post/domain/text"
 import { type TikTokDraft, tiktokIssues, tiktokSettings } from "../components/TikTokSettings.tsx"
 import type { Content } from "./autosave.ts"
 
-export type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean }
+export type DraftMedia = MediaFacts & { assetId: string; alt: string; url: string; describing?: boolean; describeFailed?: boolean }
 
 /** Index in the shortened list after removing `from`, for a pointer position within a target slot. */
 export const reorderIndex = (from: number, targetIndex: number, pointerAfterMid: boolean) => {

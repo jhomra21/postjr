@@ -33,6 +33,9 @@ export const Preview = (props: {
   readonly channel: Channel
   readonly draft: Draft
   readonly collapsible?: boolean
+  /** Whether a collapsible card shows the whole post; the parent opens one at a time. */
+  readonly open?: boolean
+  readonly onToggle?: () => void
   /** The account's own text, or null to post the shared text again. */
   readonly onText: (text: string | null) => void
   readonly onKeyDown: (e: KeyboardEvent) => void
@@ -54,7 +57,7 @@ export const Preview = (props: {
   }
 
   const network = () => props.channel.network
-  const [open, setOpen] = createSignal(false)
+  const open = () => props.open === true
   const folded = () => props.collapsible === true && !open()
   const named = () => NAMED.has(network()) && !props.collapsible
 
@@ -96,7 +99,7 @@ export const Preview = (props: {
     >
       <header class={`flex shrink-0 items-center gap-2.5 px-3 ${folded() ? "py-2.5" : "pt-3"}`}>
         <Show when={props.collapsible} fallback={identity}>
-          <button class="flex min-w-0 flex-1 items-center gap-2.5 text-left" type="button" aria-expanded={open() ? "true" : "false"} aria-label={`Preview for ${channelName(props.channel)}`} onClick={() => setOpen(!open())}>
+          <button class="flex min-w-0 flex-1 items-center gap-2.5 text-left" type="button" aria-expanded={open() ? "true" : "false"} aria-label={`Preview for ${channelName(props.channel)}`} onClick={props.onToggle}>
             {identity}
             <Icon name="chevron" class={open() ? "rotate-180" : ""} />
           </button>

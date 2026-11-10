@@ -1,6 +1,6 @@
 
 import { xCostCents } from "@j-post/domain/text"
-import { For, Show } from "solid-js"
+import { createSignal, For, Show } from "solid-js"
 import { AccountPicker } from "../AccountPicker.tsx"
 import { MediaStrip } from "../canvas/MediaStrip.tsx"
 import { ActionMenu } from "../ActionMenu.tsx"
@@ -31,13 +31,15 @@ export const Composer = (props: { composer: ComposerSession }) => {
     editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, busy, publishing,
     picked, setPicked, setTab, altOpen, setAltOpen, noteOpen, setNoteOpen, dragging, setDragging, dropping,
     narrow, selectedChannels, byChannel, copyId, mediaFull, altIndex, networks, room, blocked, toggle, toggleGroup,
-    pickInput, attach, save, session, addFiles, removeItem, addToStrip, inPost, togglePost, setOverride,
+    pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
     slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting, active,
     targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setBodyInput, setFileInput,
     openFilePicker,
   } = props.composer
 
   const slashPresence = createPresence(() => !!slashMenu.state())
+  /** On a phone one folded preview opens at a time, so two do not push the composer off screen. */
+  const [openPreview, setOpenPreview] = createSignal<string | null>(null)
 
   return (
     <div class="mx-auto max-w-[760px] space-y-3 md:pointer-events-auto">
@@ -46,7 +48,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
       <Show when={narrow()}>
         <Show when={selectedChannels().length > 0}>
           <div class="space-y-2" data-testid="previews">
-            <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview collapsible channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onKeyDown={shortcut} />}</For>
+            <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview collapsible open={openPreview() === c().id} onToggle={() => setOpenPreview(openPreview() === c().id ? null : c().id)} channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onKeyDown={shortcut} />}</For>
           </div>
         </Show>
         <MediaStrip items={draft.canvas} files={files} notes={draft.notes} attachedNotes={draft.attachedNotes} onToggleNote={toggleNote} inPost={inPost} onToggle={togglePost} onRemove={removeItem} onFiles={addToStrip} />
@@ -164,6 +166,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
           altIndex={altIndex}
           onToggleAlt={(assetId) => setAltOpen(altOpen() === assetId ? null : assetId)}
           onAlt={(index, text) => setDraft((d) => void (d.media[index]!.alt = text))}
+          onRetryDescribe={(assetId) => void retryDescribe(assetId)}
           onMove={move}
           onRemove={(index) => setDraft((d) => void d.media.splice(index, 1))}
           onDragAt={onDragAt}
@@ -205,9 +208,9 @@ export const Composer = (props: { composer: ComposerSession }) => {
             </Show>
             {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
             <Show when={session.revision() !== null}>
-              <ActionMenu label="Post actions" actions={[{ label: everywhere() ? "Delete everywhere" : "Delete post", destructive: true, onSelect: () => setDeleting(true) }]} />
+              <ActionMenu class="[@media(hover:none)]:size-11" label="Post actions" actions={[{ label: everywhere() ? "Delete everywhere" : "Delete post", destructive: true, onSelect: () => setDeleting(true) }]} />
             </Show>
-            <Button variant="ghost" type="button" disabled={busy()} onClick={() => void save(false)}>
+            <Button variant="ghost" class="[@media(hover:none)]:h-11" type="button" disabled={busy()} onClick={() => void save(false)}>
               Save draft
             </Button>
             <PublishButton

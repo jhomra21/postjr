@@ -2,7 +2,7 @@ import type { CanvasMediaItem } from "@j-post/domain/api"
 import { createEffect, onCleanup, Show } from "solid-js"
 import { arrowStep, attachItemDrag } from "../../canvas/gestures.ts"
 
-const cornerButton = "absolute top-1.5 inline-flex h-6 items-center justify-center rounded-full bg-card/90 text-foreground opacity-0 shadow-sm group-hover:opacity-100 focus-visible:opacity-100 hover:bg-card"
+const cornerButton = "touch-target absolute top-1.5 inline-flex h-6 items-center justify-center rounded-full bg-card/90 text-foreground opacity-0 shadow-sm group-hover:opacity-100 focus-visible:opacity-100 hover:bg-card"
 
 /**
  * One piece of media on the stage, at its saved world position. Dragging

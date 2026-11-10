@@ -9,6 +9,9 @@
  * - a tap on a strip item does not add it to the post, or a second tap does not take it out, or the tick does not follow
  * - "Add" puts nothing on the canvas, saves nothing, or puts the new item on top of the others
  * - a preview card opens by default, shows its text while folded, or loses its counter or its problems marker
+ * - a second card opens while the first stays open, and the two push the composer off screen
+ * - notes in the strip take the room the images need, or sit before them
+ * - a control on the phone is hit-tested smaller than 44 px (alt badge, remove, tab, Show drafts, Post actions, Save draft, Publish)
  * - editing an open card changes the shared text or another account's copy, or does not save as that account's variant
  * - with the keyboard open the focused text box or the Publish button sits behind it, or a popover opens below the keyboard
  * - changing the window width across 768px loses what was typed
@@ -210,6 +213,97 @@ test("with the keyboard open a popover is placed inside the visible area, not be
   expect(box.y).toBeGreaterThanOrEqual(0)
   expect(box.y + box.height).toBeLessThanOrEqual(visible)
   await page.screenshot({ path: "results/round3-compose/keyboard-popover-390.png" })
+  await context.close()
+})
+
+test("opening a preview folds the one that was open", async ({ browser, baseURL, request }) => {
+  const [a, b] = [unique("one-a"), unique("one-b")]
+  const first = await connectFake(request, a)
+  const second = await connectFake(request, b)
+  const { context, page } = await phone(browser, baseURL)
+  await page.goto("/compose")
+  await addAccounts(page, a, b)
+  const toggle = (id: string) => page.getByTestId(`preview-${id}`).getByRole("button", { name: /^Preview for / })
+  await toggle(first.id).tap()
+  await expect(toggle(first.id)).toHaveAttribute("aria-expanded", "true")
+  await toggle(second.id).tap()
+  await expect(toggle(second.id)).toHaveAttribute("aria-expanded", "true")
+  await expect(toggle(first.id)).toHaveAttribute("aria-expanded", "false")
+  await page.screenshot({ path: "results/round3-compose/phone-one-preview-390.png", fullPage: true })
+  await toggle(second.id).tap()
+  await expect(toggle(second.id)).toHaveAttribute("aria-expanded", "false")
+  await context.close()
+})
+
+test("notes on the canvas come after the images in the strip and do not push them out of view", async ({ browser, baseURL, request }) => {
+  const handle = unique("notes-strip")
+  await connectFake(request, handle)
+  const { id } = await seeded(request)
+  const { context, page } = await phone(browser, baseURL)
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto(`/posts/${id}`)
+  await addAccounts(page, handle)
+  const strip = page.getByTestId("media-strip")
+  await expect(strip.getByTestId("strip-item")).toHaveCount(3)
+
+  await page.getByTestId("strip-upload").setInputFiles(
+    ["one", "two", "three"].map((name) => ({ name: `${name}.md`, mimeType: "text/markdown", buffer: Buffer.from(name) })),
+  )
+
+  const notes = strip.getByRole("button", { name: /^Note .* on the canvas/ })
+  await expect(notes).toHaveCount(3)
+  const firstImage = strip.getByRole("button", { name: /^Image 1 on the canvas/ })
+
+  // Something else on top of the image's centre means it is clipped away or covered.
+  const reachable = await firstImage.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+
+    return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+  })
+
+  expect(reachable).toBe(true)
+  const lastImage = (await strip.getByRole("button", { name: /^Image 3 on the canvas/ }).boundingBox())!
+  expect(lastImage.x).toBeLessThan((await notes.first().boundingBox())!.x)
+  await page.screenshot({ path: "results/round3-compose/phone-notes-strip-360.png", fullPage: true })
+  await context.close()
+})
+
+test("phone controls have a 44 px touch target", async ({ browser, baseURL, request }) => {
+  const handle = unique("touch")
+  await connectFake(request, handle)
+  const { id } = await seeded(request)
+  const { context, page } = await phone(browser, baseURL)
+  await page.goto(`/posts/${id}`)
+  await addAccounts(page, handle)
+  const strip = page.getByTestId("media-strip")
+  await strip.getByRole("button", { name: "Image 1 on the canvas", exact: true }).tap()
+  await expect(page.getByRole("button", { name: "Alt text for image 1" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Post actions" })).toBeVisible()
+
+  const controls = [
+    page.getByRole("button", { name: "Alt text for image 1" }),
+    page.getByRole("button", { name: "Remove image 1", exact: true }),
+    strip.getByRole("button", { name: "Remove image 1 from the canvas" }),
+    page.getByRole("tab").first(),
+    page.getByRole("tab").last(),
+    page.getByRole("button", { name: "Show drafts" }),
+    page.getByRole("button", { name: "Post actions" }),
+    page.getByRole("button", { name: "Save draft" }),
+    page.getByRole("button", { name: "Publish", exact: true }),
+  ]
+
+  for (const control of controls) await control.scrollIntoViewIfNeeded()
+
+  // A 44 px square around the control's centre belongs to the control: its edge midpoints hit it, not what lies under it.
+  const missed = await Promise.all(controls.map((control) => control.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+
+    return [[x - 21, y], [x + 21, y], [x, y - 21], [x, y + 21]].flatMap(([px, py]) => el.contains(document.elementFromPoint(px!, py!)) ? [] : [el.getAttribute("aria-label") ?? el.textContent])
+  })))
+
+  expect(missed.flat()).toEqual([])
+  await page.screenshot({ path: "results/round3-compose/phone-touch-targets-390.png", fullPage: true })
   await context.close()
 })
 

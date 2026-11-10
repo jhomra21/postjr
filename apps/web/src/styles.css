@@ -122,6 +122,20 @@
 @utility seg-item {
   @apply flex items-center px-3 text-sm font-medium text-muted-foreground;
 }
+/* Grows a small, absolutely placed control's tap area to 44px around its centre on touch screens without changing how it looks. */
+@utility touch-target {
+  @media (hover: none) {
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 44px;
+      height: 44px;
+      translate: -50% -50%;
+    }
+  }
+}
 
 nav a[data-active] {
   @apply bg-accent text-foreground;

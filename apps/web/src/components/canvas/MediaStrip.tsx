@@ -71,7 +71,7 @@ export const MediaStrip = (props: {
                   <span class="pointer-events-none absolute top-1.5 left-1.5 inline-flex size-5 items-center justify-center rounded-full bg-moss text-[11px] font-semibold text-white" title="In the post" aria-hidden="true">✓</span>
                 </Show>
                 <button
-                  class="absolute top-0.5 right-0.5 inline-flex size-8 items-center justify-center rounded-full text-sm text-white [text-shadow:0_0_3px_rgba(0,0,0,.7)]"
+                  class="absolute top-0.5 right-0.5 inline-flex size-8 [@media(hover:none)]:top-0 [@media(hover:none)]:right-0 [@media(hover:none)]:size-11 items-center justify-center rounded-full text-sm text-white [text-shadow:0_0_3px_rgba(0,0,0,.7)]"
                   type="button"
                   aria-label={`Remove ${noun().toLowerCase()} ${position() + 1} from the canvas`}
                   onClick={() => props.onRemove(index)}
@@ -82,24 +82,20 @@ export const MediaStrip = (props: {
             )
           }}
         </For>
-      </ul>
-      <Show when={props.items.some((item) => "noteId" in item)}>
-        <ul class="flex min-w-0 gap-2 overflow-x-auto" aria-label="Canvas notes">
-          <For each={props.items.flatMap((item, index) => "noteId" in item ? [{ item, index }] : [])}>
-            {({ item, index }) => {
-              const note = () => props.notes?.find((candidate) => candidate.id === item.noteId)
+        <For each={props.items.flatMap((item, index) => "noteId" in item ? [{ item, index }] : [])}>
+          {({ item, index }) => {
+            const note = () => props.notes?.find((candidate) => candidate.id === item.noteId)
 
-              return <li class="relative size-24 shrink-0">
-                <button type="button" class="flex size-full flex-col items-center justify-center rounded-field border border-border bg-card p-2" aria-label={`Note ${note()?.name ?? ""} on the canvas${props.attachedNotes?.includes(item.noteId) ? ", in the post" : ""}`} onClick={() => props.onToggleNote?.(item.noteId)}>
-                  <span aria-hidden="true">▤</span><span class="max-w-full truncate text-xs">{note()?.name}</span>
-                </button>
-                <Show when={props.attachedNotes?.includes(item.noteId)}><span class="absolute left-1 top-1 rounded-full bg-moss px-1 text-xs text-white">✓</span></Show>
-                <button class="absolute right-0 top-0 size-7" type="button" aria-label={`Remove note ${index + 1} from canvas`} onClick={() => props.onRemove(index)}>×</button>
-              </li>
-            }}
-          </For>
-        </ul>
-      </Show>
+            return <li class="relative size-24 shrink-0 snap-start">
+              <button type="button" class="flex size-full flex-col items-center justify-center rounded-field border border-border bg-card p-2" aria-label={`Note ${note()?.name ?? ""} on the canvas${props.attachedNotes?.includes(item.noteId) ? ", in the post" : ""}`} onClick={() => props.onToggleNote?.(item.noteId)}>
+                <span aria-hidden="true">▤</span><span class="max-w-full truncate text-xs">{note()?.name}</span>
+              </button>
+              <Show when={props.attachedNotes?.includes(item.noteId)}><span class="absolute left-1 top-1 rounded-full bg-moss px-1 text-xs text-white">✓</span></Show>
+              <button class="absolute right-0 top-0 size-7 [@media(hover:none)]:size-11" type="button" aria-label={`Remove note ${index + 1} from canvas`} onClick={() => props.onRemove(index)}>×</button>
+            </li>
+          }}
+        </For>
+      </ul>
     </div>
   )
 }

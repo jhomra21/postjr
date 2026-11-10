@@ -9,7 +9,7 @@ import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel } from "../Tik
 export const bodyClass = "block w-full min-h-[150px] resize-none bg-transparent px-4 pt-4 pb-3 text-base outline-none [field-sizing:content] placeholder:text-faint"
 
 const tabClass = (on: boolean) =>
-  `inline-flex h-7 max-w-[16rem] shrink-0 snap-start items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
+  `inline-flex h-7 [@media(hover:none)]:h-11 max-w-[16rem] shrink-0 snap-start items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
 
 /** Where a key sends the selection, from the selected tab's index among `count` tabs. */
 const TAB_KEYS = new Map<string, (at: number, count: number) => number>([

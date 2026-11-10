@@ -124,7 +124,7 @@ export const DraftsRail = (props: {
     >
       <div class={["flex items-center gap-1.5", props.narrow ? "" : props.open ? "px-3 pt-3 pb-2" : "flex-col pt-3 pb-2"]}>
         <button
-          class={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+          class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "[@media(hover:none)]:size-11" })}
           type="button"
           aria-label={props.open ? "Hide drafts" : "Show drafts"}
           aria-expanded={props.open ? "true" : "false"}

@@ -160,7 +160,7 @@ export const createComposer = (props: ComposerProps) => {
   })
 
   const {
-    editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, attach, addFiles, addToPost, move,
+    editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, attach, addFiles, addToPost, retryDescribe, move,
     moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas,
   } = createComposerMedia({
     draft, setDraft, files, setFiles, setError, picked, setPicked, full, maxMedia, signal: controller.signal, saveCanvas: session.now,
@@ -380,7 +380,7 @@ export const createComposer = (props: ComposerProps) => {
     editNote, attachNote, toggleNote, removeNote, moveNote,
     id, navigate, draft, setDraft, files, error, busy, publishing, picked, setPicked, tab, setTab, altOpen, setAltOpen, noteOpen,
     setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, dockHeight, narrow, keyboard, selectedChannels, byChannel, copyId,
-    altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, moveItem: moveItemInView, removeItem,
+    altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setDock, setBodyInput, setFileInput,
     dock: () => dock, bodyInput: () => bodyInput, mediaFull, openFilePicker: () => fileInput.click(),

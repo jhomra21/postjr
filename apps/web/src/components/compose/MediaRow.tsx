@@ -50,7 +50,7 @@ const Thumbnail = (props: {
     <Show when={props.item.kind === "video"} fallback={<img src={props.item.url} alt="" draggable="false" class="size-full rounded-field border border-border object-cover" />}>
       <video src={props.item.url} preload="metadata" muted class="size-full rounded-field border border-border object-cover" />
     </Show>
-    <button class={`absolute bottom-1 left-1 rounded px-1 text-[10px] font-semibold ${props.item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`} type="button" aria-label={`Alt text for ${props.item.kind} ${props.index + 1}`} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
+    <button class={`touch-target absolute bottom-1 left-1 rounded px-1 text-[10px] font-semibold ${props.item.describeFailed ? "bg-rust-bg text-destructive" : props.item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`} title={props.item.describeFailed ? "The description could not be written" : undefined} type="button" aria-label={`Alt text for ${props.item.kind} ${props.index + 1}`} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
       if (!event.altKey || !["ArrowLeft", "ArrowRight"].includes(event.key)) {
         if (!event.altKey && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
           event.preventDefault()
@@ -64,8 +64,8 @@ const Thumbnail = (props: {
       event.preventDefault()
       const direction = event.key === "ArrowLeft" ? -1 : 1
       props.onMove(direction)
-    }}>{props.item.describing ? "…" : "ALT"}</button>
-    <button class="absolute right-0 top-0 hidden size-5 rounded-full bg-card text-xs group-hover:block group-focus-within:block [@media(hover:none)]:block" type="button" aria-label={`Remove ${props.item.kind} ${props.index + 1}`} onClick={props.onRemove}>×</button>
+    }}>{props.item.describing ? "…" : props.item.describeFailed ? "Failed" : "ALT"}</button>
+    <button class="touch-target absolute right-0 top-0 hidden size-5 rounded-full bg-card text-xs group-hover:block group-focus-within:block [@media(hover:none)]:block" type="button" aria-label={`Remove ${props.item.kind} ${props.index + 1}`} onClick={props.onRemove}>×</button>
   </li>
 }
 
@@ -82,6 +82,7 @@ export const MediaRow = (props: {
   altIndex: () => number
   onToggleAlt: (assetId: string) => void
   onAlt: (index: number, text: string) => void
+  onRetryDescribe: (assetId: string) => void
   onMove: (index: number, by: number) => void
   onRemove: (index: number) => void
   onDragAt: (item: DraftMedia, e: PointerEvent | null) => void
@@ -148,6 +149,14 @@ export const MediaRow = (props: {
     <Show when={altItem()}>{(item) => <div class="mx-4 mb-3 rounded-field bg-background p-2">
       <label class="sr-only" for={`alt-${item().assetId}`}>Alt text</label>
       <Textarea ref={(element) => element.focus()} id={`alt-${item().assetId}`} class="min-h-16" placeholder={item().describing ? "Writing a description…" : `Describe the ${item().kind} for people who cannot see it`} value={item().alt} onInput={(e) => props.onAlt(props.altIndex(), e.currentTarget.value)} onKeyDown={closeOnEscape} />
+      <Show when={item().describeFailed}>
+        <p class="mt-1.5 flex items-center gap-2 text-xs text-destructive" role="status">
+          The description could not be written.
+          <Show when={item().kind === "image"}>
+            <button class="rounded-full bg-rust-bg px-2 py-0.5 font-medium hover:bg-rust-bg/70" type="button" onClick={() => props.onRetryDescribe(item().assetId)}>Retry</button>
+          </Show>
+        </p>
+      </Show>
     </div>}</Show>
     <Show when={props.noteOpen()} keyed>{(id) => {
       const note = () => props.notes?.find((item) => item.id === id)
@@ -213,6 +222,6 @@ const NoteTile = (props: {
         }
       }
     }}><span class="text-xl" aria-hidden="true">▤</span><span class="text-[9px] font-bold">{/\.md$/i.test(props.note.name) ? "MD" : "TXT"}</span><span class="max-w-full truncate text-[9px]">{props.note.name}</span></div>
-    <button class="absolute right-0 top-0 hidden size-5 rounded-full bg-card text-xs group-hover:block group-focus-within:block [@media(hover:none)]:block" type="button" aria-label={`Remove ${props.note.name}`} onClick={props.onRemove}>×</button>
+    <button class="touch-target absolute right-0 top-0 hidden size-5 rounded-full bg-card text-xs group-hover:block group-focus-within:block [@media(hover:none)]:block" type="button" aria-label={`Remove ${props.note.name}`} onClick={props.onRemove}>×</button>
   </li>
 }

@@ -7,6 +7,7 @@
  * - removal and note editing only update the page, not the saved draft
  * - a note edit does not reach its account preview
  * - the note editor ignores Escape, or accepts more text than a note may hold and then fails to save
+ * - a description that failed leaves the same plain "ALT" as an empty one, with no way to ask again
  * - four images attached switch Attach off, so a note cannot be added either
  */
 import { mkdir } from "node:fs/promises"
@@ -144,6 +145,27 @@ test("Alt+Arrow reorders media in the saved post", async ({ page, request }) => 
   await expect(page.getByText("Draft saved")).toBeVisible()
   const saved = await json(await request.get(`/v1/posts/${post.id}`), Post)
   expect(saved.media.map((media) => media.assetId)).toEqual([second.id, first.id])
+})
+
+test("a failed description shows on the badge, and Retry in the editor asks again", async ({ page, request }) => {
+  const handle = unique("attachment-failed")
+  await connectFake(request, handle)
+  let failing = true
+  await page.route(/\/v1\/media\/[^/]+\/describe$/, (route) => failing ? route.fulfill({ status: 500, body: "{}" }) : route.continue())
+  await page.goto("/compose")
+  await addAccounts(page, handle)
+  await page.locator('input[type="file"]').setInputFiles({ name: "failing.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
+  await page.getByRole("button", { name: "Use image" }).click()
+  const badge = page.getByRole("button", { name: "Alt text for image 1" })
+  await expect(badge).toHaveText("Failed")
+  await badge.click()
+  await expect(page.getByRole("status").filter({ hasText: "could not be written" })).toBeVisible()
+  await designShot(page, "attachments", "badge-failed-state.png")
+  failing = false
+  await page.getByRole("button", { name: "Retry", exact: true }).click()
+  await expect(badge).toHaveText("ALT")
+  await expect(page.getByRole("textbox", { name: "Alt text" })).not.toHaveValue("")
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0)
 })
 
 test("an uploading image shows its describing badge without opening the editor", async ({ page, request }) => {

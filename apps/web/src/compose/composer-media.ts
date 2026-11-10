@@ -146,7 +146,19 @@ export const createComposerMedia = (deps: {
 
       if (alt !== null && !item.alt.trim()) item.alt = alt
       item.describing = false
+      item.describeFailed = alt === null && !item.alt.trim()
     })
+  }
+
+  /** Asks again for an image whose description failed. */
+  const retryDescribe = async (assetId: string) => {
+    setDraft((d) => {
+      const item = d.media.find((m) => m.assetId === assetId)
+
+      if (item) Object.assign(item, { describing: true, describeFailed: false })
+    })
+
+    await describe(assetId, undefined)
   }
 
   const attach = async (prepared: Prepared) => {
@@ -308,5 +320,5 @@ export const createComposerMedia = (deps: {
     if (note) d.attachedNotes.splice(Math.max(0, Math.min(d.attachedNotes.length, index + by)), 0, note)
   })
 
-  return { editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, attach, addFiles, addToPost, move, moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas }
+  return { editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, attach, addFiles, addToPost, retryDescribe, move, moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas }
 }
