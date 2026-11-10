@@ -1,0 +1,38 @@
+import type { DraftItem } from "./draft.ts"
+
+export interface Point {
+  readonly x: number
+  readonly y: number
+}
+
+export interface Size {
+  readonly width: number
+  readonly height: number
+}
+
+/** Calculates a bounded canvas item centered on a drop point. */
+export const placedMedia = (assetId: string, size: Size, at: Point, side: number, index: number, z: number): DraftItem => {
+  const scale = Math.min(1, side / Math.max(size.width, size.height))
+  const w = Math.round(size.width * scale)
+  const h = Math.round(size.height * scale)
+
+  return { assetId, x: Math.round(at.x - w / 2 + index * 24), y: Math.round(at.y - h / 2 + index * 24), w, h, z }
+}
+
+/** Creates a canvas note at a world-coordinate drop point. */
+export const placedNote = (noteId: string, at: Point, z: number): DraftItem =>
+  ({ noteId, x: Math.round(at.x), y: Math.round(at.y), w: 300, h: 220, z })
+
+/** Updates only the moved item, preserving the canvas collection and item identity. */
+export const moveCanvasItem = (canvas: Array<DraftItem>, index: number, x: number, y: number) => {
+  const item = canvas[index]
+
+  if (item) {
+    item.x = Math.round(x)
+    item.y = Math.round(y)
+  }
+}
+
+/** Returns a canvas with one item removed. */
+export const withoutCanvasItem = (canvas: ReadonlyArray<DraftItem>, index: number) =>
+  canvas.filter((_, i) => i !== index)

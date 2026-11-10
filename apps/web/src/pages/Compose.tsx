@@ -1,5 +1,5 @@
 import { isCanvasMedia, type Channel, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type Media, type Note, type Post } from "@j-post/domain/api"
-import { IMAGE_MIME_TYPES, type Network } from "@j-post/domain/networks"
+import { type Network } from "@j-post/domain/networks"
 import { xCostCents } from "@j-post/domain/text"
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
 import { Array as Arr } from "effect"
@@ -29,11 +29,11 @@ import { byId, isMarkable, MarkDeleted } from "../components/PublicationItem.tsx
 import { tiktokDraft } from "../components/TikTokSettings.tsx"
 import { AUTOSAVE_LABELS, openSession, pendingSave } from "../compose/autosave.ts"
 import { copyOf, reorderIndex, type Draft, type DraftMedia, issuesOf, rulesOf, toContent, toDraft, toMedia } from "../compose/draft.ts"
+import { moveCanvasItem, placedMedia, placedNote, withoutCanvasItem } from "../compose/canvas-items.ts"
+import { classifyFile, prepareForUpload, refusalMessage } from "../compose/intake.ts"
 import { sendPost } from "../compose/publish.ts"
 import { createSlashMenu } from "../compose/slash-menu.ts"
 import { excerpt, formatDeparture, NETWORK_LABELS, toLocalInput } from "../format.ts"
-import { prepareImage } from "../media/image.ts"
-import { prepareVideo } from "../media/video.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { toast } from "../ui/toast.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip.tsx"
@@ -168,11 +168,11 @@ const Composer = (props: {
   const pickFile = async (file: File | undefined) => {
     if (!file) return
 
-    if (isTextFile(file)) return void attachNotes([file])
+    if (classifyFile(file) === "text") return void attachNotes([file])
     setError(null)
 
-    if (!isMediaFile(file)) {
-      setError(`J-Post can attach images, GIFs, videos and text files. ${file.name} is none of these.`)
+    if (classifyFile(file) === "refused") {
+      setError(refusalMessage([file.name]))
 
       return
     }
@@ -192,15 +192,12 @@ const Composer = (props: {
     }
   }
 
-  const isTextFile = (file: File) => ["text/plain", "text/markdown"].includes(file.type) || /\.(txt|md)$/i.test(file.name)
-  const isMediaFile = (file: File) => IMAGE_MIME_TYPES.has(file.type) || ["video/mp4", "video/quicktime", "video/webm"].includes(file.type)
-
   const attachNotes = async (files: ReadonlyArray<File>) => {
     const notes: Array<typeof Note.Type> = []
 
     for (const file of files) {
-      if (!isTextFile(file)) {
-        setError(`J-Post can attach images, GIFs, videos and text files. ${file.name} is none of these.`)
+      if (classifyFile(file) !== "text") {
+        setError(refusalMessage([file.name]))
         continue
       }
 
@@ -239,13 +236,13 @@ const Composer = (props: {
   const addFiles = async (files: ReadonlyArray<File>, target: "post" | "canvas", at?: { x: number; y: number }) => {
     if (target === "canvas") return addToCanvas(files, at ?? { x: 0, y: 0 })
 
-    const notes = files.filter(isTextFile)
+    const notes = files.filter((file) => classifyFile(file) === "text")
 
     if (notes.length) await attachNotes(notes)
-    const media = files.filter((file) => !isTextFile(file))
-    const invalid = media.filter((file) => !isMediaFile(file))
+    const media = files.filter((file) => classifyFile(file) !== "text")
+    const invalid = media.filter((file) => classifyFile(file) === "refused")
 
-    if (invalid.length) setError(`J-Post can attach images, GIFs, videos and text files. ${invalid.map((file) => file.name).join(", ")} ${invalid.length === 1 ? "is" : "are"} none of these.`)
+    if (invalid.length) setError(refusalMessage(invalid.map((file) => file.name)))
     const accepted = media.filter((file) => !invalid.includes(file))
 
     if (accepted.length === 1) return pickFile(accepted[0])
@@ -256,11 +253,7 @@ const Composer = (props: {
       if (refused) { setError(`${file.name}: ${refused}`); continue }
 
       try {
-        const prepared = file.type.startsWith("video/")
-          ? await prepareVideo(file, {}, () => {}, controller.signal).then((video) => ({ blob: video.blob, video: { width: video.width, height: video.height, durationMs: video.durationMs }, caption: null, frame: null }))
-          : { ...(await prepareImage(file, null)), video: null, caption: null, frame: null }
-
-        await attach(prepared)
+        await attach(await prepareForUpload(file, controller.signal))
       } catch (e) { setError(messageOf(e)) }
     }
   }
@@ -431,12 +424,9 @@ const Composer = (props: {
 
   /** A new canvas item for `media`, centred on `at` and stepped down by `i` places when several land together. */
   const placeItem = (media: Media, at: { x: number; y: number }, i = 0) => {
-    const scale = Math.min(1, DROP_SIDE / Math.max(media.width, media.height))
-    const w = Math.round(media.width * scale)
-    const h = Math.round(media.height * scale)
     setFiles((f) => void (f[media.id] = media))
     setDraft((d) => {
-      d.canvas.push({ assetId: media.id, x: Math.round(at.x - w / 2 + i * 24), y: Math.round(at.y - h / 2 + i * 24), w, h, z: d.canvas.length })
+      d.canvas.push(placedMedia(media.id, media, at, DROP_SIDE, i, d.canvas.length))
     })
     session.now()
   }
@@ -458,7 +448,7 @@ const Composer = (props: {
     if (draft.canvas.some((item) => "noteId" in item && item.noteId === note.id)) return
 
     if (draft.canvas.length >= MAX_CANVAS_ITEMS) return void setError(`The canvas holds ${MAX_CANVAS_ITEMS} items.`)
-    setDraft((d) => { d.canvas.push({ noteId: note.id, x: Math.round(at.x), y: Math.round(at.y), w: 300, h: 220, z: d.canvas.length }) })
+    setDraft((d) => { d.canvas.push(placedNote(note.id, at, d.canvas.length)) })
     session.now()
   }
 
@@ -471,7 +461,7 @@ const Composer = (props: {
     let noteSlots = Math.max(0, MAX_NOTES - draft.notes.length)
     await Promise.all(dropped.slice(0, Math.max(0, room)).map(async (file, i) => {
       try {
-        if (isTextFile(file)) {
+        if (classifyFile(file) === "text") {
           if (noteSlots === 0) {
             setError(`A post can keep up to ${MAX_NOTES} notes.`)
 
@@ -492,11 +482,10 @@ const Composer = (props: {
           return
         }
 
-        if (!isMediaFile(file)) return void setError(`J-Post can attach images, GIFs, videos and text files. ${file.name} is none of these.`)
+        if (classifyFile(file) === "refused") return void setError(refusalMessage([file.name]))
 
-        const media = await (file.type.startsWith("video/")
-          ? prepareVideo(file, {}, () => {}, controller.signal).then((v) => api.upload(v.blob, v))
-          : prepareImage(file, null).then((image) => api.upload(image.blob)))
+        const prepared = await prepareForUpload(file, controller.signal)
+        const media = await api.upload(prepared.blob, prepared.video ?? undefined)
 
         if (!controller.signal.aborted) placeItem(media, at, i)
       } catch (e) {
@@ -506,17 +495,10 @@ const Composer = (props: {
   }
 
   const moveItem = (index: number, x: number, y: number) =>
-    setDraft((d) => {
-      const item = d.canvas[index]
-
-      if (item) {
-        item.x = Math.round(x)
-        item.y = Math.round(y)
-      }
-    })
+    setDraft((d) => moveCanvasItem(d.canvas, index, x, y))
 
   const removeItem = (index: number) => {
-    setDraft((d) => void d.canvas.splice(index, 1))
+    setDraft((d) => void (d.canvas = withoutCanvasItem(d.canvas, index)))
     session.now()
   }
 
