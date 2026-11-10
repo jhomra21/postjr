@@ -200,7 +200,7 @@ test("a copy that a rate limit put back says when it tries again", async ({ page
   expect((await request.post(`/v1/posts/${post.id}/cancel`)).ok()).toBe(true)
 })
 
-test("while the data loads each page keeps its title instead of a bare Loading line", async ({ page }) => {
+test("while the data loads each page keeps its title and shows the rows' skeletons, not a bare Loading line", async ({ page }) => {
   await page.route("**/v1/**", async (route) => {
     // Latency, to hold the loading state still; the route is released by the request finishing.
     await new Promise((resolve) => setTimeout(resolve, 1500))
@@ -210,9 +210,11 @@ test("while the data loads each page keeps its title instead of a bare Loading l
   for (const [path, title] of [["/agenda", "Agenda"], ["/calendar", "Calendar"], ["/history", "History"]] as const) {
     await page.goto(path)
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible()
-    await expect(page.getByText("Loading…")).toBeVisible()
+    const skeletons = page.getByRole("main").getByRole("status", { name: "Loading" })
+    await expect(skeletons).toBeVisible()
+    await expect(page.getByText("Loading…")).toHaveCount(0)
     await page.screenshot({ path: test.info().outputPath(`loading-${title.toLowerCase()}.png`) })
     // Then the real page: the same heading is kept by the page (the Calendar's own title is its month).
-    await expect(page.getByText("Loading…")).toHaveCount(0)
+    await expect(skeletons).toHaveCount(0)
   }
 })
