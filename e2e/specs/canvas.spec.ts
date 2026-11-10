@@ -169,3 +169,28 @@ test("Ctrl+wheel zooms around the pointer, dragging the background pans, a doubl
   await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeInViewport()
   await expect(page.getByRole("button", { name: "Save draft" })).toBeInViewport()
 })
+
+test("moving or removing one of two copies of the same asset acts on the copy touched", async ({ page, request }) => {
+  const media = await upload(request)
+
+  const created = await request.post("/v1/posts", {
+    data: { body: "Twice", canvas: [{ assetId: media.id, x: 100, y: 100, w: 320, h: 320, z: 0 }, { assetId: media.id, x: 700, y: 100, w: 320, h: 320, z: 1 }] },
+  })
+
+  const { id } = await json(created, Post)
+  await page.goto(`/posts/${id}`)
+  const item = page.getByTestId("canvas-item")
+  await expect(item).toHaveCount(2)
+  const canvasOf = async () => (await json(await request.get(`/v1/posts/${id}`), Post)).canvas
+
+  await item.nth(1).click()
+  await expect(item.nth(1)).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await expect.poll(canvasOf).toMatchObject([{ x: 100 }, { x: 708 }])
+
+  await item.nth(1).hover()
+  await page.getByRole("button", { name: "Remove image 2 from the canvas" }).click()
+  await expect(item).toHaveCount(1)
+  await expect.poll(canvasOf).toMatchObject([{ x: 100 }])
+  expect(await canvasOf()).toHaveLength(1)
+})

@@ -38,7 +38,8 @@ const Compose = (props: ComposerProps) => {
           {(camera) => <>
             <For each={draft.canvas.filter(isCanvasMedia)}>
               {(item, index) => {
-                const itemIndex = () => draft.canvas.findIndex((canvasItem) => "assetId" in canvasItem && canvasItem.assetId === item.assetId)
+                // One asset can sit on the canvas twice: the item itself, not its asset, says which copy was touched.
+                const itemIndex = () => draft.canvas.indexOf(item)
 
                 return <CanvasMedia
                   item={item}
