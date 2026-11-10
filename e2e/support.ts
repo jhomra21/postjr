@@ -269,7 +269,7 @@ export const designShot = (page: Page, folder: string, name: string, fullPage = 
   page.screenshot({ path: fileURLToPath(new URL(`${folder}/${name}`, DESIGN_SHOTS)), fullPage })
 
 /** Resolves once no dialog or popover is open: keys.ts drops a key pressed while one is (selector from apps/web/src/keys.ts:16). */
-export const keysFree = (page: Page) => expect(page.locator("[popover=auto]:popover-open, dialog[open]")).toHaveCount(0)
+export const keysFree = (page: Page) => expect(page.locator("dialog[open]:not([data-state=closed]), [data-slot=popover-content][data-state=open]")).toHaveCount(0)
 
 /** Attaches the handle's receipts whole, every field the fake wrote, and returns them typed. */
 export const attachReceipts = async (handle: string) => {

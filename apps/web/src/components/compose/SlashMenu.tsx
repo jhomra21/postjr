@@ -1,4 +1,4 @@
-import { createEffect, For } from "solid-js"
+import { createEffect, createSignal, For } from "solid-js"
 import type { Network } from "@j-post/domain/networks"
 import { AccountMark } from "../Marks.tsx"
 
@@ -27,6 +27,8 @@ const pin = (panel: HTMLElement, anchor: HTMLElement) => {
 }
 
 export const SlashMenu = (props: {
+  open: boolean
+  presenceRef: (node: HTMLElement) => void
   anchor: HTMLElement
   options: ReadonlyArray<SlashOption>
   active: number
@@ -35,9 +37,15 @@ export const SlashMenu = (props: {
   onHover: (index: number) => void
 }) => {
   let panel!: HTMLDivElement
+  const [options, setOptions] = createSignal(props.options)
+  createEffect(() => [props.open, props.options] as const, ([open, next]) => {
+    if (open) setOptions(next)
+  })
 
   // Shows the menu, keeps it over the text box, and keeps the highlighted row in view as options and the highlight change.
-  createEffect(() => [props.options.length, props.active] as const, ([, active]) => {
+  createEffect(() => [props.open, props.options.length, props.active] as const, ([open, , active]) => {
+    if (!open) return
+
     if (!panel.matches(":popover-open")) panel.showPopover()
     const follow = () => pin(panel, props.anchor)
     follow()
@@ -53,9 +61,9 @@ export const SlashMenu = (props: {
   })
 
   return (
-    <div ref={(el) => (panel = el)} popover="manual" id="slash-menu" class="fixed top-auto right-auto m-0 overflow-y-auto rounded-field border border-border bg-popover p-1.5 text-popover-foreground shadow-[0_8px_28px_rgba(31,42,55,.16)]" role="listbox" aria-label="Composer commands" aria-multiselectable={props.multi ? "true" : undefined}>
-      {props.options.length === 0 ? <div id="slash-option-0" role="option" aria-selected="false" class="px-2.5 py-1.5 text-sm text-muted-foreground">No matches</div> : null}
-      <For each={props.options}>{(option, index) => (
+    <div ref={(el) => { panel = el; props.presenceRef(el) }} popover="manual" data-slot="slash-menu" data-state="open" data-side="top" id="slash-menu" class="fixed top-auto right-auto m-0 overflow-y-auto rounded-field border border-border bg-popover p-1.5 text-popover-foreground shadow-[0_8px_28px_rgba(31,42,55,.16)]" role="listbox" aria-label="Composer commands" aria-multiselectable={props.multi ? "true" : undefined}>
+      {options().length === 0 ? <div id="slash-option-0" role="option" aria-selected="false" class="px-2.5 py-1.5 text-sm text-muted-foreground">No matches</div> : null}
+      <For each={options()}>{(option, index) => (
         <div id={`slash-option-${index()}`} role="option" aria-selected={option.selected ? "true" : "false"} aria-disabled={option.disabled ? "true" : undefined}
           class={`flex items-center gap-2 rounded-field px-2.5 py-1.5 text-sm ${props.active === index() ? "bg-accent" : ""} ${option.disabled ? "opacity-50" : "cursor-pointer hover:bg-accent/60"}`}
           onMouseEnter={() => props.onHover(index())} onMouseDown={(event) => event.preventDefault()} onClick={() => props.onChoose(index())}>

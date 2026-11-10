@@ -148,90 +148,121 @@ nav a[data-active] svg {
 }
 
 /*
- * Motion for the platform surfaces in src/ui: the dialog and sheet transition
- * on <dialog>'s open state (180 ms; the sheet 250 ms along its edge), the
- * tooltip fades (150 ms), and a toast rises from the bottom edge and leaves
- * the same way (300 ms in, 200 ms out). On publish the departure toast's
- * ferry sails 14 px once and the account marks tick in 60 ms apart. Under
- * prefers-reduced-motion everything only fades.
+ * Motion for the platform surfaces in src/ui. Every overlay is a transition
+ * between its data-state values, so one reopened mid-exit turns back from where
+ * it is. It enters from @starting-style and leaves when the component marks it
+ * closed, then waits for the transition (src/ui/presence.ts) because Safari and
+ * Firefox lack the CSS `overlay` property that would keep it in the top layer.
+ * Dialog 180/140 ms, sheet 250/200, popover and menu 150/120, tooltip 120/100;
+ * the command palette has no data-slot here and never animates. A toast rises
+ * from the bottom edge and leaves the same way (300 ms in, 200 ms out). On
+ * publish the departure toast's ferry sails 14 px once and the account marks
+ * tick in 60 ms apart. Under prefers-reduced-motion everything only fades.
  */
 @layer components {
-  [data-slot="dialog-content"],
-  [data-slot="sheet-content"] {
+  [data-slot="dialog-content"] {
     transition:
       opacity 180ms var(--ease-out),
-      translate 180ms var(--ease-out),
-      scale 180ms var(--ease-out),
-      display 180ms allow-discrete,
-      overlay 180ms allow-discrete;
+      scale 180ms var(--ease-out);
+  }
+  [data-slot="sheet-content"] {
+    transition: translate 250ms var(--ease-drawer);
   }
   [data-slot="dialog-content"]::backdrop,
   [data-slot="sheet-content"]::backdrop {
     background: rgb(31 42 55 / 0.28);
-    transition:
-      opacity 180ms var(--ease-out),
-      display 180ms allow-discrete,
-      overlay 180ms allow-discrete;
+    transition: opacity 180ms var(--ease-out);
   }
-  [data-slot="sheet-content"],
   [data-slot="sheet-content"]::backdrop {
     transition-duration: 250ms;
     transition-timing-function: var(--ease-drawer);
   }
-  [data-slot="dialog-content"]:not([open]) {
+  [data-slot="sheet-content"][data-side="left"] {
+    --out: -100% 0;
+  }
+  [data-slot="sheet-content"][data-side="right"] {
+    --out: 100% 0;
+  }
+  [data-slot="sheet-content"][data-side="top"] {
+    --out: 0 -100%;
+  }
+  [data-slot="sheet-content"][data-side="bottom"] {
+    --out: 0 100%;
+  }
+  [data-slot="dialog-content"][data-state="closed"],
+  [data-slot="dialog-content"][data-state="closed"]::backdrop {
+    transition-duration: 140ms;
+  }
+  [data-slot="sheet-content"][data-state="closed"],
+  [data-slot="sheet-content"][data-state="closed"]::backdrop {
+    transition-duration: 200ms;
+  }
+  [data-slot="dialog-content"][data-state="closed"] {
     opacity: 0;
-    translate: 0 8px;
-    scale: 0.98;
+    scale: 0.96;
   }
-  [data-slot="sheet-content"][data-side="left"]:not([open]) {
-    translate: -100% 0;
+  [data-slot="sheet-content"][data-state="closed"] {
+    translate: var(--out);
   }
-  [data-slot="sheet-content"][data-side="right"]:not([open]) {
-    translate: 100% 0;
-  }
-  [data-slot="sheet-content"][data-side="top"]:not([open]) {
-    translate: 0 -100%;
-  }
-  [data-slot="sheet-content"][data-side="bottom"]:not([open]) {
-    translate: 0 100%;
-  }
-  :is([data-slot="dialog-content"], [data-slot="sheet-content"]):not([open])::backdrop {
+  :is([data-slot="dialog-content"], [data-slot="sheet-content"])[data-state="closed"]::backdrop {
     opacity: 0;
   }
   @starting-style {
-    [data-slot="dialog-content"][open] {
+    [data-slot="dialog-content"][data-state="open"] {
       opacity: 0;
-      translate: 0 8px;
-      scale: 0.98;
+      scale: 0.96;
     }
-    [data-slot="sheet-content"][data-side="left"][open] {
-      translate: -100% 0;
+    [data-slot="sheet-content"][data-state="open"] {
+      translate: var(--out);
     }
-    [data-slot="sheet-content"][data-side="right"][open] {
-      translate: 100% 0;
-    }
-    [data-slot="sheet-content"][data-side="top"][open] {
-      translate: 0 -100%;
-    }
-    [data-slot="sheet-content"][data-side="bottom"][open] {
-      translate: 0 100%;
-    }
-    :is([data-slot="dialog-content"], [data-slot="sheet-content"])[open]::backdrop {
+    :is([data-slot="dialog-content"], [data-slot="sheet-content"])[data-state="open"]::backdrop {
       opacity: 0;
     }
   }
 
-  [data-slot="tooltip-content"] {
+  /* A popover or menu grows from the trigger's side, 4 px toward it; the slash menu opens upward from the text box. */
+  :is([data-slot="popover-content"], [data-slot="slash-menu"]) {
+    --out: 0 -4px;
+    --ox: left;
+    --oy: top;
+    transform-origin: var(--ox) var(--oy);
     transition:
       opacity 150ms var(--ease-out),
-      display 150ms allow-discrete,
-      overlay 150ms allow-discrete;
+      translate 150ms var(--ease-out),
+      scale 150ms var(--ease-out);
   }
-  [data-slot="tooltip-content"]:not(:popover-open) {
+  :is([data-slot="popover-content"], [data-slot="slash-menu"])[data-side="top"] {
+    --out: 0 4px;
+    --oy: bottom;
+  }
+  [data-slot="popover-content"][data-align="end"] {
+    --ox: right;
+  }
+  :is([data-slot="popover-content"], [data-slot="slash-menu"])[data-state="closed"] {
     opacity: 0;
+    scale: 0.96;
+    translate: var(--out);
+    transition-duration: 120ms;
+    /* What is under a leaving menu takes the next click or drop. */
+    pointer-events: none;
   }
   @starting-style {
-    [data-slot="tooltip-content"]:popover-open {
+    :is([data-slot="popover-content"], [data-slot="slash-menu"])[data-state="open"] {
+      opacity: 0;
+      scale: 0.96;
+      translate: var(--out);
+    }
+  }
+
+  [data-slot="tooltip-content"] {
+    transition: opacity 120ms var(--ease-out);
+  }
+  [data-slot="tooltip-content"][data-state="closed"] {
+    opacity: 0;
+    transition-duration: 100ms;
+  }
+  @starting-style {
+    [data-slot="tooltip-content"][data-state="open"] {
       opacity: 0;
     }
   }
@@ -291,12 +322,20 @@ nav a[data-active] svg {
   }
 
   @media (prefers-reduced-motion: reduce) {
-    [data-slot="dialog-content"],
-    [data-slot="sheet-content"],
-    [data-slot="tooltip-content"],
-    [data-slot="dialog-content"]::backdrop,
-    [data-slot="sheet-content"]::backdrop {
-      transition-duration: 0s;
+    :is([data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="popover-content"], [data-slot="slash-menu"]) {
+      transition-property: opacity;
+    }
+    :is([data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="popover-content"], [data-slot="slash-menu"])[data-state="closed"] {
+      opacity: 0;
+      scale: none;
+      translate: none;
+    }
+    @starting-style {
+      :is([data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="popover-content"], [data-slot="slash-menu"])[data-state="open"] {
+        opacity: 0;
+        scale: none;
+        translate: none;
+      }
     }
     [data-slot="toast"] {
       animation: fade-in 200ms ease both;

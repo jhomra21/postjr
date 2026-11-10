@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web"
 import { For } from "solid-js"
 import { buttonVariants } from "../ui/button.tsx"
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
+import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Icon } from "./Icons.tsx"
 
 /** One entry of a "…" menu: a link when it has an `href`, a button otherwise. */
@@ -19,8 +19,6 @@ export interface MenuAction {
 const item = "flex h-8 w-full items-center rounded-lg px-2.5 text-left text-sm hover:bg-accent focus-visible:bg-accent"
 
 export const byLabel = (action: MenuAction) => action.label
-
-const closeMenu = (el: HTMLElement) => el.closest<HTMLElement>("[popover]")?.hidePopover()
 
 /** Where each key moves the focus from the item at `at`: End wraps to the last item through `at()`. */
 const MENU_STEPS = new Map<string, (at: number) => number>([["ArrowDown", (at) => at + 1], ["ArrowUp", (at) => at - 1], ["Home", () => 0], ["End", () => -1]])

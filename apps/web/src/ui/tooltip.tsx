@@ -2,6 +2,7 @@
 // anchored to its trigger with CSS anchor positioning, measured by hand where the browser lacks it. Hover and keyboard focus show the same text.
 import type { JSX } from "@solidjs/web"
 import { type Accessor, createContext, createEffect, createSignal, createUniqueId, omit, useContext } from "solid-js"
+import { exitPresence } from "./presence.ts"
 
 interface TooltipState {
   readonly id: string
@@ -91,11 +92,13 @@ export const TooltipContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
   createEffect(
     () => tip.open(),
     (open) => {
-      if (open && !el.matches(":popover-open")) {
-        el.showPopover()
+      if (open) {
+        el.dataset.state = "open"
+
+        if (!el.matches(":popover-open")) el.showPopover()
 
         if (!ANCHORED) place(tip.anchor(), el, side())
-      } else if (!open && el.matches(":popover-open")) el.hidePopover()
+      } else if (el.matches(":popover-open")) return exitPresence(el, () => el.hidePopover())
     },
   )
 

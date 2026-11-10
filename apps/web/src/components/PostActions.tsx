@@ -5,7 +5,7 @@ import { createSignal, For, Show } from "solid-js"
 import { api, messageWithProblems } from "../api.ts"
 import { excerpt, toLocalInput } from "../format.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
 import { Input } from "../ui/input.tsx"
 import { toast } from "../ui/toast.tsx"
 import { ActionMenu, byLabel, type MenuAction } from "./ActionMenu.tsx"
@@ -126,9 +126,9 @@ export const PostActions = (props: {
               <DialogTitle>Move to</DialogTitle>
               <DialogDescription>{excerpt(first().text, 80)}</DialogDescription>
             </DialogHeader>
-            <Show when={moving()}>
+            <DialogBody>
               <MoveForm postId={first().postId} channelIds={scheduled().map((c) => c.channelId)} dueAt={props.dueAt} onDone={() => setMoving(false)} />
-            </Show>
+            </DialogBody>
           </DialogContent>
         </Dialog>
       </Show>

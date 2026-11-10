@@ -13,7 +13,7 @@ export const usePageKeys = (bindings: Readonly<Record<string, () => boolean | vo
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.repeat || event.defaultPrevented) return
 
-    if (isField(event.target) || document.querySelector("dialog[open], [popover=auto]:popover-open")) return
+    if (isField(event.target) || document.querySelector("dialog[open]:not([data-state=closed]), [data-slot=popover-content][data-state=open]")) return
     const run = bindings[event.key.length === 1 ? event.key.toLowerCase() : event.key]
 
     if (!run || run() === false) return

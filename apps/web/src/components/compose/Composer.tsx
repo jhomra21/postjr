@@ -20,6 +20,7 @@ import { copyOf } from "../../compose/draft.ts"
 import { NETWORK_LABELS } from "../../format.ts"
 import { Button, buttonVariants } from "../../ui/button.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip.tsx"
+import { createPresence } from "../../ui/presence.ts"
 import type { Composer as ComposerSession } from "../../compose/session.ts"
 
 export const Composer = (props: { composer: ComposerSession }) => {
@@ -32,6 +33,8 @@ export const Composer = (props: { composer: ComposerSession }) => {
     targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setTabpanel, setBodyInput, setFileInput,
     openFilePicker,
   } = props.composer
+
+  const slashPresence = createPresence(() => !!slashMenu.state())
 
   return (
     <div class="mx-auto max-w-[760px] space-y-3 md:pointer-events-auto">
@@ -75,12 +78,14 @@ export const Composer = (props: { composer: ComposerSession }) => {
         </Show>
 
         <div ref={setTabpanel} class="relative" role="tabpanel">
-          <Show when={slashMenu.state()}>
+          <Show when={slashPresence.mounted()}>
             <SlashMenu
+              open={!!slashMenu.state()}
+              presenceRef={slashPresence.ref}
               anchor={props.composer.tabpanel()}
               options={slashMenu.options()}
               active={slashMenu.active()}
-              multi={["to", "group"].includes(slashMenu.state()!.command)}
+              multi={["to", "group"].includes(slashMenu.state()?.command ?? "")}
               onChoose={slashMenu.choose}
               onHover={slashMenu.hover}
             />

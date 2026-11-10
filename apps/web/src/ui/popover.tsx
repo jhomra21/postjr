@@ -1,8 +1,10 @@
-// Popover from shadcn/ui (MIT, https://ui.shadcn.com/docs/components/popover), ported to Solid 2 on the platform: a `popover` opened by
-// its trigger's `popovertarget`, so light dismiss, Escape, focus return and the top layer come from the browser. It sits under the
-// trigger with CSS anchor positioning, measured by hand where the browser lacks it.
+// shadcn/ui's anatomy on a manual platform popover: dismiss is deferred so Safari can keep the exit in the top layer.
 import type { JSX } from "@solidjs/web"
-import { type Accessor, createContext, createSignal, createUniqueId, omit, useContext } from "solid-js"
+import { Predicate } from "effect"
+import { type Accessor, createContext, createEffect, createSignal, createUniqueId, omit, useContext } from "solid-js"
+import { exitPresence } from "./presence.ts"
+
+export const closeMenu = (element: HTMLElement) => element.closest("[data-slot=popover-content]")?.dispatchEvent(new Event("popover-dismiss"))
 
 interface PopoverState {
   readonly id: string
@@ -53,8 +55,13 @@ export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement
       }}
       aria-haspopup="dialog"
       aria-expanded={popover.open() ? "true" : "false"}
-      popovertarget={popover.id}
-      {...props}
+      aria-controls={popover.id}
+      {...omit(props, "onClick")}
+      onClick={(event) => {
+        popover.setOpen(!popover.open())
+
+        if (Predicate.isFunction(props.onClick)) props.onClick(event)
+      }}
     />
   )
 }
@@ -62,21 +69,82 @@ export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement
 export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { readonly align?: Align }) => {
   const popover = useContext(PopoverContext)
   const align = () => props.align ?? "start"
+  let panel!: HTMLDivElement
+
+  createEffect(popover.open, (open) => {
+    if (!open) {
+      if (!panel.matches(":popover-open")) return
+
+      return exitPresence(panel, () => {
+        const restore = panel.contains(document.activeElement)
+        panel.hidePopover()
+
+        if (restore) popover.anchor()?.focus()
+      })
+    }
+
+    panel.dataset.state = "open"
+
+    if (!panel.matches(":popover-open")) panel.showPopover()
+
+    if (!ANCHORED) place(popover.anchor(), panel, align())
+
+    const anchorBox = popover.anchor()?.getBoundingClientRect()
+    panel.dataset.side = anchorBox && panel.getBoundingClientRect().bottom <= anchorBox.top ? "top" : "bottom"
+    document.dispatchEvent(new CustomEvent("popover-open", { detail: panel }))
+
+    // Light dismiss by hand: the browser's would hide the panel at once, and Safari could not animate that.
+    const dismiss = () => popover.setOpen(false)
+
+    const outside = (event: PointerEvent) => {
+      if (!(event.target instanceof Node) || panel.contains(event.target) || popover.anchor()?.contains(event.target)) return
+
+      // A modal opened inside this popover owns dismiss until it closes.
+      if (document.querySelector("dialog[open]")) return
+
+      dismiss()
+    }
+
+    const escape = (event: KeyboardEvent) => {
+      const panels = document.querySelectorAll("[data-slot=popover-content][data-state=open]")
+
+      if (event.key !== "Escape" || event.defaultPrevented || panels[panels.length - 1] !== panel || document.querySelector("dialog[open]")) return
+
+      event.preventDefault()
+      event.stopPropagation()
+      dismiss()
+    }
+
+    const other = (event: Event) => {
+      const opened = event instanceof CustomEvent ? event.detail : null
+
+      if (opened !== panel && !(opened instanceof Node && panel.contains(opened))) dismiss()
+    }
+
+    panel.addEventListener("popover-dismiss", dismiss)
+    document.addEventListener("pointerdown", outside)
+    document.addEventListener("keydown", escape)
+    document.addEventListener("popover-open", other)
+
+    return () => {
+      panel.removeEventListener("popover-dismiss", dismiss)
+      document.removeEventListener("pointerdown", outside)
+      document.removeEventListener("keydown", escape)
+      document.removeEventListener("popover-open", other)
+    }
+  })
 
   return (
     <div
-      popover="auto"
+      popover="manual"
       role="dialog"
       id={popover.id}
       data-slot="popover-content"
+      data-align={align()}
       ref={(node) => {
-        if (ANCHORED) node.style.cssText = `position-anchor: --${popover.id}; position-area: bottom span-${align() === "start" ? "right" : "left"}; position-try-fallbacks: flip-block; inset: auto; margin: ${GAP}px 0`
-      }}
-      onToggle={(e) => {
-        const open = e.newState === "open"
-        popover.setOpen(open)
+        panel = node
 
-        if (open && !ANCHORED) place(popover.anchor(), e.currentTarget, align())
+        if (ANCHORED) node.style.cssText = `position-anchor: --${popover.id}; position-area: bottom span-${align() === "start" ? "right" : "left"}; position-try-fallbacks: flip-block; inset: auto; margin: ${GAP}px 0`
       }}
       {...omit(props, "class", "align")}
       class={["fixed m-0 w-max max-w-[calc(100vw-1rem)] overflow-y-auto rounded-card border border-border bg-popover p-1.5 text-popover-foreground shadow-[0_8px_28px_rgba(31,42,55,.16)]", props.class]}

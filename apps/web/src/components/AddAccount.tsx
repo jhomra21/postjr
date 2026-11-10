@@ -6,6 +6,7 @@ import { NETWORK_LABELS, offeredNetworks } from "../format.ts"
 import { field, useAction } from "../form.ts"
 import { Button, type ButtonVariant, buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
+import { DialogBody } from "../ui/dialog.tsx"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "../ui/sheet.tsx"
 import { Icon } from "./Icons.tsx"
 import { AccountMark } from "./Marks.tsx"
@@ -133,8 +134,8 @@ export const AddAccount = (props: { variant?: ButtonVariant }) => {
 
   /** Closing, by any route, returns to the list of networks for the next opening. */
   const change = (next: boolean) => {
+    if (next) setNetwork(null)
     setOpen(next)
-    setNetwork(null)
   }
 
   return (
@@ -149,7 +150,7 @@ export const AddAccount = (props: { variant?: ButtonVariant }) => {
             <SheetTitle>Add account</SheetTitle>
             <SheetDescription>{network() ? note(network()!) : "Choose a network."}</SheetDescription>
           </SheetHeader>
-          <Show when={open()}>
+          <DialogBody>
             <Show
               when={network()}
               fallback={
@@ -181,7 +182,7 @@ export const AddAccount = (props: { variant?: ButtonVariant }) => {
                 </>
               )}
             </Show>
-          </Show>
+          </DialogBody>
         </div>
       </SheetContent>
     </Sheet>

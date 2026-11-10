@@ -14,13 +14,10 @@ import { Button, buttonVariants } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog.tsx"
 import { Input } from "../ui/input.tsx"
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
+import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Switch } from "../ui/switch.tsx"
 
 const menuItem = "flex h-8 w-full items-center rounded-lg px-2.5 text-sm hover:bg-accent disabled:opacity-50"
-
-/** Closes the popover a menu item sits in. */
-const closeMenu = (el: HTMLElement) => el.closest<HTMLElement>("[popover]")?.hidePopover()
 
 const copies = (n: number) => `${n} scheduled ${n === 1 ? "copy" : "copies"}`
 

@@ -5,12 +5,14 @@ import { Predicate } from "effect"
 import { type Accessor, createContext, createEffect, createSignal, createUniqueId, omit, Show, useContext } from "solid-js"
 import { Icon } from "../components/Icons.tsx"
 import { Button, type ButtonProps } from "./button.tsx"
+import { createPresence } from "./presence.ts"
 
 interface DialogState {
   readonly open: Accessor<boolean>
   readonly setOpen: (open: boolean) => void
   readonly titleId: string
   readonly descriptionId: string
+  readonly presence: ReturnType<typeof createPresence>
 }
 
 const DialogContext = createContext<DialogState>()
@@ -46,13 +48,21 @@ export const Dialog = (props: DialogProps) => {
   const id = createUniqueId()
   const [local, setLocal] = createSignal(false)
   const open = () => props.open ?? local()
+  const presence = createPresence(open, (node) => node instanceof HTMLDialogElement && node.close())
 
   const setOpen = (next: boolean) => {
     if (props.open === undefined) setLocal(next)
     props.onOpenChange?.(next)
   }
 
-  return <DialogContext value={{ open, setOpen, titleId: `dialog-${id}-title`, descriptionId: `dialog-${id}-description` }}>{props.children}</DialogContext>
+  return <DialogContext value={{ open, setOpen, presence, titleId: `dialog-${id}-title`, descriptionId: `dialog-${id}-description` }}>{props.children}</DialogContext>
+}
+
+/** Lazy dialog content stays intact while its panel exits. */
+export const DialogBody = (props: { children: JSX.Element }) => {
+  const dialog = useContext(DialogContext)
+
+  return <Show when={dialog.presence.mounted()}>{props.children}</Show>
 }
 
 export const DialogTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => {
@@ -90,19 +100,19 @@ export const DialogPanel = (props: DialogPanelProps) => {
       if (open && !el.open) {
         opener = document.activeElement
         el.showModal()
-      } else if (!open && el.open) el.close()
+      }
     },
   )
 
   return (
     <dialog
-      ref={(node) => (el = node)}
+      ref={(node) => { el = node; dialog.presence.ref(node) }}
       aria-labelledby={dialog.titleId}
       aria-describedby={dialog.descriptionId}
       {...omit(props, "onCancel", "onClose", "onClick", "onKeyDown")}
       onKeyDown={(e) => cycleFocus(el, e)}
       // Escape: the open state follows at once, not when the queued close event arrives, so a key pressed right after sees it closed.
-      onCancel={() => dialog.setOpen(false)}
+      onCancel={(event) => { event.preventDefault(); dialog.setOpen(false) }}
       onClose={() => {
         // The event is queued, so one from an earlier close can arrive after the dialog was shown again; it must not close that one.
         if (el.open) return
