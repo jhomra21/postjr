@@ -1,0 +1,229 @@
+
+import { xCostCents } from "@j-post/domain/text"
+import { For, Show } from "solid-js"
+import { AccountPicker } from "../AccountPicker.tsx"
+import { MediaStrip } from "../canvas/MediaStrip.tsx"
+import { ActionMenu } from "../ActionMenu.tsx"
+import { DeletePostDialog } from "../DeletePost.tsx"
+import { bodyClass, ChannelCopy, CopyTabs } from "./CopyTabs.tsx"
+import { MediaRow } from "./MediaRow.tsx"
+import { SlashMenu } from "./SlashMenu.tsx"
+import { Icon } from "../Icons.tsx"
+import { AccountMark } from "../Marks.tsx"
+import { MediaEditor } from "../MediaEditor.tsx"
+import { Preview } from "../previews/Preview.tsx"
+import { PublishButton } from "../PublishButton.tsx"
+import { byId, MarkDeleted } from "../PublicationItem.tsx"
+import { tiktokDraft } from "../TikTokSettings.tsx"
+import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
+import { copyOf } from "../../compose/draft.ts"
+import { NETWORK_LABELS } from "../../format.ts"
+import { Button, buttonVariants } from "../../ui/button.tsx"
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip.tsx"
+import type { Composer as ComposerSession } from "../../compose/session.ts"
+
+export const Composer = (props: { composer: ComposerSession }) => {
+  const {
+    editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, busy, publishing,
+    picked, setPicked, setTab, altOpen, setAltOpen, noteOpen, setNoteOpen, dragging, setDragging, dropping,
+    narrow, selectedChannels, byChannel, copyId, full, altIndex, networks, room, blocked, toggle, toggleGroup,
+    pickInput, attach, save, session, addFiles, removeItem, addToStrip, inPost, togglePost, setOverride,
+    slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting, active,
+    targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setTabpanel, setBodyInput, setFileInput,
+    openFilePicker,
+  } = props.composer
+
+  return (
+    <div class="mx-auto max-w-[760px] space-y-3 md:pointer-events-auto">
+      <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} />
+
+      <Show when={narrow()}>
+        <Show when={selectedChannels().length > 0}>
+          <div class="space-y-2" data-testid="previews">
+            <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview collapsible channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onKeyDown={shortcut} />}</For>
+          </div>
+        </Show>
+        <MediaStrip items={draft.canvas} files={files} notes={draft.notes} attachedNotes={draft.attachedNotes} onToggleNote={toggleNote} inPost={inPost} onToggle={togglePost} onRemove={removeItem} onFiles={addToStrip} />
+      </Show>
+
+      <div
+        class={[
+          "rounded-2xl border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring",
+          dragging() || dropping() === "post" ? "border-ring ring-2 ring-ring/20" : "border-border",
+        ]}
+        data-drop="post"
+        data-over={dropping() === "post" ? "true" : "false"}
+        onDragOver={(e) => hasFiles(e) && e.preventDefault()}
+        onDragEnter={(e) => hasFiles(e) && setDragging(true)}
+        onDragLeave={(e) => (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) || setDragging(false)}
+        onDrop={(e) => {
+          if (!hasFiles(e)) return
+          e.preventDefault()
+          setDragging(false)
+          void addFiles([...e.dataTransfer!.files], "post")
+        }}
+        onPaste={(e) => {
+          const files = [...(e.clipboardData?.files ?? [])]
+
+          if (files.length === 0) return
+          e.preventDefault()
+          void addFiles(files, "post")
+        }}
+      >
+        <Show when={selectedChannels().length > 0}>
+          <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={(id) => { slashMenu.close(); setTab(id) }} overrides={draft.overrides} tiktok={draft.tiktok} />
+        </Show>
+
+        <div ref={setTabpanel} class="relative" role="tabpanel">
+          <Show when={slashMenu.state()}>
+            <SlashMenu
+              anchor={props.composer.tabpanel()}
+              options={slashMenu.options()}
+              active={slashMenu.active()}
+              multi={["to", "group"].includes(slashMenu.state()!.command)}
+              onChoose={slashMenu.choose}
+              onHover={slashMenu.hover}
+            />
+          </Show>
+          <Show
+            when={copyId()}
+            keyed
+            fallback={
+              <textarea
+                ref={setBodyInput}
+                class={bodyClass}
+                aria-label="Text"
+                aria-autocomplete={slashMenu.state() ? "list" : undefined}
+                aria-controls={slashMenu.state() ? "slash-menu" : undefined}
+                aria-activedescendant={slashMenu.state() ? `slash-option-${slashMenu.active()}` : undefined}
+                placeholder="What do you want to share?"
+                value={draft.body}
+                onInput={(e) => {
+                  const value = e.currentTarget.value
+                  setDraft((d) => void (d.body = value))
+                  slashMenu.onInput(value, e.currentTarget.selectionStart)
+                }}
+                onKeyDown={shortcut}
+              />
+            }
+          >
+            {(channelId) => (
+              <ChannelCopy
+                channel={selectedChannels().find((c) => c.id === channelId)!}
+                draft={draft}
+                onOverride={(text) => setOverride(channelId, text)}
+                onTikTok={(patch) => setDraft((d) => void (d.tiktok[channelId] = { ...(d.tiktok[channelId] ?? tiktokDraft()), ...patch }))}
+                onKeyDown={shortcut}
+              />
+            )}
+          </Show>
+        </div>
+
+        <Show when={issues().length > 0}>
+          <ul class="space-y-1 px-4 pb-3 text-sm text-destructive" data-testid="issues">
+            <For each={issues()}>{({ handle, issue }) => <li>{handle}: {issue}</li>}</For>
+          </ul>
+        </Show>
+
+        <Show when={picked()} keyed>
+          {(p) => (
+            <div class="px-4 pb-3">
+              <MediaEditor picked={p} onUse={attach} onDiscard={() => setPicked(null)} />
+            </div>
+          )}
+        </Show>
+        <input
+          ref={setFileInput}
+          class="hidden"
+          type="file"
+          multiple
+          accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm,text/plain,text/markdown,.txt,.md"
+          disabled={full()}
+          onChange={(e) => void pickInput(e.currentTarget)}
+        />
+        <MediaRow
+          media={draft.media}
+          notes={draft.notes}
+          attachedNotes={draft.attachedNotes}
+          noteOpen={noteOpen}
+          onNoteToggle={(id) => setNoteOpen(noteOpen() === id ? null : id)}
+          onNoteEdit={editNote}
+          onNoteRemove={removeNote}
+          onNoteMove={moveNote}
+          altOpen={altOpen}
+          altIndex={altIndex}
+          onToggleAlt={(assetId) => setAltOpen(altOpen() === assetId ? null : assetId)}
+          onAlt={(index, text) => setDraft((d) => void (d.media[index]!.alt = text))}
+          onMove={move}
+          onRemove={(index) => setDraft((d) => void d.media.splice(index, 1))}
+          onDragAt={onDragAt}
+          onDrop={onDrop}
+          onNoteDragAt={onNoteDragAt}
+          onNoteDrop={onNoteDrop}
+        />
+
+        {/* 7px left puts the icon button's glyph (9px in) on the text's 16px inset. */}
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-rule py-2.5 pr-3 pl-[7px]">
+          <Tooltip>
+            <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} type="button" aria-label="Attach media" disabled={full()} onClick={openFilePicker}>
+              <Icon name="paperclip" />
+            </TooltipTrigger>
+            <TooltipContent>Attach media</TooltipContent>
+          </Tooltip>
+          <div class="order-first flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:order-none sm:ml-auto sm:w-auto sm:justify-end">
+            <For each={networks()}>
+              {(network) => (
+                <span class="inline-flex items-center gap-1" title={NETWORK_LABELS[network]}>
+                  <AccountMark network={network} size={14} />
+                  <span class={room(network) < 0 ? "font-semibold text-destructive" : "text-muted-foreground"} data-testid="counter" data-network={network}>
+                    {room(network) < 0 ? `${-room(network)} over` : `${room(network)} left`}
+                  </span>
+                </span>
+              )}
+            </For>
+            <For each={selectedChannels().filter((c) => c.network === "x")}>
+              {(c) => (
+                <span class="tabular-nums text-muted-foreground" data-testid="x-cost" title="X API credits this post spends">
+                  about {xCostCents(copyOf(draft, c.id), draft.media.filter((m) => m.alt.trim()).length)}¢
+                </span>
+              )}
+            </For>
+          </div>
+          <div class="ml-auto flex items-center gap-2 sm:ml-0">
+            <Show when={session.state() !== "idle"}>
+              <span class="text-xs text-muted-foreground" data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
+            </Show>
+            {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
+            <Show when={session.revision() !== null}>
+              <ActionMenu label="Post actions" actions={[{ label: everywhere() ? "Delete everywhere" : "Delete post", destructive: true, onSelect: () => setDeleting(true) }]} />
+            </Show>
+            <Button variant="ghost" type="button" disabled={busy()} onClick={() => void save(false)}>
+              Save draft
+            </Button>
+            <PublishButton
+              when={draft.when}
+              at={draft.at}
+              disabled={busy() || blocked() || selectedChannels().length === 0}
+              reason={holdup()}
+              onWhen={(when) => setDraft((d) => void (d.when = when))}
+              onAt={(at) => setDraft((d) => void (d.at = at))}
+              onPublish={() => void save(true)}
+            />
+          </div>
+        </div>
+      </div>
+
+      <Show when={error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+      <Show when={busy()}><p class="text-sm text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
+      <p class="px-1 text-xs text-muted-foreground">Type / for commands · Ctrl or Cmd + Enter {draft.when === "now" ? "publishes" : "schedules"} · drafts save as you write</p>
+
+      {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
+      <Show when={markable().length > 0}>
+        <div class="space-y-3 border-t border-rule pt-4">
+          <For each={markable()} keyed={byId}>{(p) => <MarkDeleted publication={p()} />}</For>
+        </div>
+      </Show>
+      <DeletePostDialog postId={id} everywhere={everywhere()} open={deleting()} onOpenChange={setDeleting} onDeleted={() => navigate("/agenda")} />
+    </div>
+  )
+}

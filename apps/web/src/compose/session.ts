@@ -1,0 +1,377 @@
+import { type Channel, MAX_NOTES, type Media, type Note, type Post } from "@j-post/domain/api"
+import { type Network } from "@j-post/domain/networks"
+import { useNavigate, useSearchParams } from "@solidjs/router"
+import { Array as Arr } from "effect"
+import { createEffect, createMemo, createSignal, flush, onCleanup, untrack } from "solid-js"
+import { createStore } from "solid-js"
+import { ulid } from "ulid"
+import { ApiError, getChannels, getGroups } from "../api.ts"
+import { dropTargetAt } from "../canvas/gestures.ts"
+import { type StageHandle } from "../components/canvas/Stage.tsx"
+import { isDraft } from "../components/DeletePost.tsx"
+import { type Picked } from "../components/MediaEditor.tsx"
+import { isMarkable } from "../components/PublicationItem.tsx"
+import { tiktokDraft } from "../components/TikTokSettings.tsx"
+import { createComposerMedia } from "./composer-media.ts"
+import { openSession } from "./autosave.ts"
+import { copyOf, reorderIndex, type Draft, type DraftMedia, issuesOf, rulesOf, toContent, toMedia } from "./draft.ts"
+import { sendPost } from "./publish.ts"
+import { createSlashMenu } from "./slash-menu.ts"
+import { excerpt, formatDeparture, toLocalInput } from "../format.ts"
+import { toast } from "../ui/toast.tsx"
+import { revealFocusedField, useKeyboardInset, useNarrow } from "../viewport.ts"
+
+/** What the page holds of a mounted composer. */
+export interface ComposerHandle {
+  /** Finishes every save owed before the page moves on; false when the last save failed. */
+  readonly settle: () => Promise<boolean>
+}
+
+export interface ComposerProps {
+  post?: Post
+  media?: ReadonlyArray<DraftMedia>
+  /** The canvas items' assets, loaded with the post. */
+  assets?: ReadonlyArray<Media>
+  /** A new draft was saved for the first time (Save draft or an autosave), so the page now has an id. */
+  onCreated?: (id: string) => void
+  ref?: (handle: ComposerHandle) => void
+}
+
+export const createComposer = (props: ComposerProps) => {
+  const id = props.post?.id ?? ulid()
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  const navigate = useNavigate()
+  const channels = createMemo(() => getChannels())
+  const active = () => channels().filter((c) => c.status === "active")
+  const groups = createMemo(() => getGroups())
+
+  /** Groups offered as one choice, with members that can publish now; a group whose members are all chosen reads as chosen. */
+  const targets = () => groups().flatMap((g) => {
+    const members = g.channelIds.filter((id) => active().some((c) => c.id === id))
+
+    return g.publishTarget && members.length > 0 ? [{ group: g, members }] : []
+  })
+
+  const scheduled = props.post?.publications.filter((p) => p.state === "scheduled") ?? []
+  // A "+" on a calendar day opens /compose?at=<ISO time>; a time that has passed would publish at once, so it is ignored.
+  const [search] = useSearchParams<{ at?: string }>()
+  const requested = props.post ? NaN : Date.parse(untrack(() => search.at) ?? "")
+  const planned = requested > Date.now()
+
+  const [draft, setDraft] = createStore<Draft>({
+    body: props.post?.body ?? "",
+    media: [...(props.media ?? [])],
+    canvas: [...(props.post?.canvas ?? [])],
+    notes: [...(props.post?.notes ?? [])],
+    attachedNotes: [...(props.post?.attachedNotes ?? [])],
+    overrides: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.body === null ? [] : [[v.channelId, v.body]]))),
+    tiktok: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.tiktok ? [[v.channelId, tiktokDraft(v.tiktok)]] : []))),
+    // A scheduled copy's account is chosen whatever the saved selection says; a draft's accounts are the saved selection.
+    selected: [...new Set([...scheduled.map((p) => p.channelId), ...(props.post?.channelIds ?? [])])],
+    when: scheduled[0] || planned ? "later" : "now",
+    at: toLocalInput(scheduled[0]?.dueAt ?? (planned ? requested : Date.now() + 60 * 60_000)),
+  })
+
+  /** Every asset the draft can draw or attach, by id: the post's media, the canvas assets, and whatever is attached or dropped later. */
+  const [files, setFiles] = createStore<Record<string, Media>>(Object.fromEntries([...(props.media ?? []).map(toMedia), ...(props.assets ?? [])].map((m) => [m.id, m])))
+  const [error, setError] = createSignal<string | null>(null)
+  const [problems, setProblems] = createSignal<Record<string, ReadonlyArray<string>>>({})
+  const [busy, setBusy] = createSignal(false)
+  const [publishing, setPublishing] = createSignal(false)
+  const [picked, setPicked] = createSignal<Picked | null>(null)
+  /** The copy tab showing: a channel id, or "all" for the shared text. */
+  const [tab, setTab] = createSignal("all")
+  /** The attachment whose alt text is open for editing. */
+  const [altOpen, setAltOpen] = createSignal<string | null>(null)
+  const [noteOpen, setNoteOpen] = createSignal<string | null>(null)
+  const [dragging, setDragging] = createSignal(false)
+  /** The surface a drag from the other one is over: the media row for a canvas item, the stage for a thumbnail. */
+  const [dropping, setDropping] = createSignal<"post" | "canvas" | null>(null)
+  /** The thumbnail being dragged towards the stage, drawn under the pointer. */
+  const [ghost, setGhost] = createSignal<{ media: Media; x: number; y: number } | null>(null)
+  /** The docked composer's height, so the previews sit right above it. */
+  const [dockHeight, setDockHeight] = createSignal(0)
+  let fileInput!: HTMLInputElement
+  let bodyInput!: HTMLTextAreaElement
+  let stage: StageHandle | undefined
+  /** Below md the stage and its previews give way to the strip and the folded previews; the composer is the page. */
+  const narrow = useNarrow()
+  const keyboard = useKeyboardInset()
+  createEffect(keyboard, (covered) => {
+    if (covered > 0) revealFocusedField()
+  })
+
+  const selectedChannels = () => active().filter((c) => draft.selected.includes(c.id))
+  const byChannel = (c: Channel) => c.id
+  /** The tab's account; a tab whose account was removed falls back to All accounts. */
+  const copyId = createMemo(() => selectedChannels().find((c) => c.id === tab())?.id)
+  const full = () => picked() !== null || draft.media.length >= maxMedia()
+  const altIndex = () => draft.media.findIndex((m) => m.assetId === altOpen())
+  const networks = createMemo(() => [...new Set(selectedChannels().map((c) => c.network))])
+
+  /** What is left of a network's limit: the tightest account's when several share the network. */
+  const room = (network: Network) =>
+    Math.min(
+      ...selectedChannels().filter((c) => c.network === network).map((c) => {
+        const rules = rulesOf(c)
+
+        return rules.maxChars - rules.length(copyOf(draft, c.id))
+      }),
+    )
+
+  // Every network takes one video, so one attachment is always possible, even where images are not (TikTok).
+  const maxMedia = () => Math.max(1, Math.min(4, ...selectedChannels().map((c) => rulesOf(c).maxImages)))
+  const blocked = () => selectedChannels().some((c) => issuesOf(c, draft).length > 0)
+
+  const toggle = (id: string) =>
+    setDraft((d) => {
+      d.selected = d.selected.includes(id) ? d.selected.filter((x) => x !== id) : [...d.selected, id]
+    })
+
+  /** A group is one checkbox over its members: on adds them all, off removes them all. */
+  const toggleGroup = (members: ReadonlyArray<string>) =>
+    setDraft((d) => {
+      const all = members.every((id) => d.selected.includes(id))
+      d.selected = all ? d.selected.filter((id) => !members.includes(id)) : [...new Set([...d.selected, ...members])]
+    })
+
+  const input = () => toContent(draft)
+
+  /**
+   * The draft saves on its own: text, copies, media and accounts once typing
+   * pauses, canvas edits as they happen (a dropped file needs a post row to
+   * belong to). The session owns the saving and outlives this composer, so an
+   * edit made just before leaving still lands.
+   */
+  const session = openSession(id, {
+    revision: props.post?.revision ?? null,
+    // A store write made just before a save starts is still queued; apply it so the payload carries it.
+    read: () => (flush(), input()),
+    onCreated: props.onCreated,
+  })
+
+  onCleanup(session.release)
+  createEffect(session.problem, (message) => {
+    if (message) setError(message)
+  })
+
+  const {
+    editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, attach, addFiles, addToPost, move,
+    moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas,
+  } = createComposerMedia({
+    draft, setDraft, files, setFiles, setError, picked, setPicked, full, maxMedia, signal: controller.signal, saveCanvas: session.now,
+  })
+
+  const save = async (schedule: boolean) => {
+    if (busy()) return
+    setBusy(true)
+    setPublishing(schedule)
+    setError(null)
+    setProblems({})
+    const dueAt = draft.when === "now" ? undefined : new Date(draft.at).getTime()
+
+    // The client checks a save against the contract before sending it, so an empty date is caught here, in words.
+    if (schedule && dueAt !== undefined && !Number.isFinite(dueAt)) {
+      setError("Choose a date and time to publish.")
+      setBusy(false)
+      setPublishing(false)
+
+      return
+    }
+
+    // Only accounts that can publish now are scheduled; one that needs reconnecting stays chosen on the draft.
+    const channelIds = selectedChannels().map((c) => c.id)
+
+    if (schedule && !Arr.isReadonlyArrayNonEmpty(channelIds)) {
+      setError("Choose an account to publish to.")
+      setBusy(false)
+      setPublishing(false)
+
+      return
+    }
+
+    const payload = { ...input(), ...(schedule && Arr.isReadonlyArrayNonEmpty(channelIds) && { schedule: { channelIds, dueAt } }) }
+
+    // An autosave in flight carries the revision this save edits; none starts until this save is done.
+    const unlock = await session.lock()
+
+    try {
+      const sent = await sendPost({ id, payload, session, signal: controller.signal })
+
+      if (!sent) return
+      const { post, created } = sent
+
+      if (schedule) {
+        toast({
+          key: `post:${post.id}`,
+          title: dueAt === undefined ? "Departing now" : `Departs ${formatDeparture(dueAt, new Date())}`,
+          description: excerpt(draft.body, 60),
+          networks: selectedChannels().map((c) => c.network),
+          departure: "scheduled",
+          href: `/posts/${post.id}`,
+        })
+      } else toast({ title: "Draft saved", description: excerpt(draft.body, 60) })
+
+      if (schedule) navigate("/agenda")
+      // A first save takes its id in the URL without remounting, as an autosave does, so the chosen accounts stay.
+      else if (created && props.onCreated) props.onCreated(post.id)
+      else if (created) navigate(`/posts/${post.id}`)
+    } catch (e) {
+      if (controller.signal.aborted) return
+      session.fail(e)
+
+      if (e instanceof ApiError) {
+        setError(e.message)
+        setProblems(e.problems)
+      } else setError(String(e))
+    } finally {
+      unlock()
+      setBusy(false)
+    }
+  }
+
+  /** Whether the draft has anything worth a post row: an empty composer never creates one. */
+  const hasContent = () => draft.body.trim() !== "" || draft.media.length > 0 || draft.canvas.length > 0 || draft.attachedNotes.length > 0
+  // The canvas saves through its own handlers, as each edit lands; everything else in the payload autosaves after a pause.
+  createEffect(
+    () => JSON.stringify(input(), (key, value) => (key === "canvas" ? undefined : value)),
+    () => {
+      if (session.revision() !== null || hasContent()) session.soon()
+    },
+    { defer: true },
+  )
+  props.ref?.({ settle: session.settle })
+
+  const setOverride = (channelId: string, text: string | null) =>
+    setDraft((d) => {
+      if (text === null) delete d.overrides[channelId]
+      else d.overrides[channelId] = text
+    })
+
+  const slashMenu = createSlashMenu({
+    channels, targets, selectedChannels, draft: () => draft, setDraft, setTab, save,
+    openFilePicker: () => fileInput.click(),
+    addNote: (note) => {
+      if (draft.notes.length >= MAX_NOTES) {
+        setError(`A post can keep up to ${MAX_NOTES} notes.`)
+
+        return false
+      }
+
+      setDraft((d) => { d.notes.push(note); d.attachedNotes.push(note.id) })
+      setNoteOpen(note.id)
+      queueMicrotask(() => document.getElementById(`note-${note.id}`)?.focus())
+
+      return true
+    },
+    focusBody: (start) => {
+      bodyInput?.focus()
+      bodyInput?.setSelectionRange(start, start)
+    },
+  })
+
+  const shortcut = (e: KeyboardEvent) => {
+    if (e.currentTarget === bodyInput && slashMenu.onKeyDown(e)) return
+
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !blocked() && selectedChannels().length > 0) void save(true)
+  }
+
+  const issues = () =>
+    selectedChannels().flatMap((c) => [...issuesOf(c, draft), ...(problems()[c.id] ?? [])].map((issue) => ({ handle: c.handle, issue })))
+
+  /** Why Publish is off, in words, or undefined while it is on. */
+  const holdup = () => {
+    if (selectedChannels().length === 0) return "Choose an account to post to."
+    const first = issues()[0]
+
+    return first ? `${first.handle}: ${first.issue}` : undefined
+  }
+
+  const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true
+
+  /** A post with copies on networks is deleted from them too; a draft only from J-Post. */
+  const everywhere = () => props.post !== undefined && !isDraft(props.post)
+  const markable = () => props.post?.publications.filter(isMarkable) ?? []
+  const [deleting, setDeleting] = createSignal(false)
+
+  let dock!: HTMLDivElement
+  /** The text box's panel; the slash menu pins itself above it. */
+  let tabpanel!: HTMLDivElement
+  createEffect(() => undefined, () => {
+    const observer = new ResizeObserver(() => setDockHeight(dock.offsetHeight))
+    observer.observe(dock)
+
+    return () => observer.disconnect()
+  })
+
+  const onCanvasDragAt = (e: PointerEvent | null) => {
+    setDropping(e && dropTargetAt(e) === "post" ? "post" : null)
+  }
+
+  const onCanvasDrop = (assetId: string, e: PointerEvent) => {
+    if (dropTargetAt(e) !== "post") return false
+    void addToPost(assetId)
+
+    return true
+  }
+
+  const onDragAt = (item: DraftMedia, e: PointerEvent | null) => {
+    setGhost(e ? { media: files[item.assetId]!, x: e.clientX, y: e.clientY } : null)
+    setDropping(e && dropTargetAt(e) === "canvas" ? "canvas" : null)
+  }
+
+  const onDrop = (item: DraftMedia, e: PointerEvent) => {
+    const target = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-attachment-index]")
+
+    if (dropTargetAt(e) === "media-row") {
+      const from = draft.media.findIndex((media) => media.assetId === item.assetId)
+
+      setDraft((d) => {
+        const targetIndex = Number(target?.dataset.attachmentIndex ?? d.media.length)
+        const afterMid = !!target && e.clientX > target.getBoundingClientRect().left + target.getBoundingClientRect().width / 2
+        const [moved] = d.media.splice(from, 1)
+
+        if (moved) d.media.splice(Math.min(d.media.length, reorderIndex(from, targetIndex, afterMid)), 0, moved)
+      })
+    } else if (stage && dropTargetAt(e) === "canvas") placeOnCanvas(files[item.assetId]!, stage.worldAt(e.clientX, e.clientY))
+  }
+
+  const onNoteDragAt = (note: typeof Note.Type, e: PointerEvent | null) => {
+    void note
+    setDropping(e && dropTargetAt(e) === "canvas" ? "canvas" : null)
+  }
+
+  const onNoteDrop = (note: typeof Note.Type, e: PointerEvent) => {
+    const target = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-attachment-index]")
+
+    if (dropTargetAt(e) === "notes-row") {
+      setDraft((d) => {
+        const from = d.attachedNotes.indexOf(note.id)
+        const targetIndex = Number(target?.dataset.attachmentIndex ?? d.attachedNotes.length - 1)
+        const afterMid = !!target && e.clientX > target.getBoundingClientRect().left + target.getBoundingClientRect().width / 2
+        const [moved] = d.attachedNotes.splice(from, 1)
+
+        if (moved) d.attachedNotes.splice(Math.min(d.attachedNotes.length, reorderIndex(from, targetIndex, afterMid)), 0, moved)
+      })
+    } else if (stage && dropTargetAt(e) === "canvas") placeNoteOnCanvas(note, stage.worldAtVisible(e.clientX, e.clientY, 220))
+  }
+
+  const setStage = (handle: StageHandle) => { stage = handle }
+  const setDock = (element: HTMLDivElement) => { dock = element }
+  const setTabpanel = (element: HTMLDivElement) => { tabpanel = element }
+  const setBodyInput = (element: HTMLTextAreaElement) => { bodyInput = element }
+  const setFileInput = (element: HTMLInputElement) => { fileInput = element }
+
+  return {
+    editNote, attachNote, toggleNote, removeNote, moveNote,
+    id, navigate, draft, setDraft, files, error, busy, publishing, picked, setPicked, tab, setTab, altOpen, setAltOpen, noteOpen,
+    setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, dockHeight, narrow, keyboard, selectedChannels, byChannel, copyId, full,
+    altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, moveItem, removeItem,
+    addToStrip, inPost, togglePost, setOverride, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting,
+    active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setDock, setTabpanel, setBodyInput, setFileInput,
+    dock: () => dock, tabpanel: () => tabpanel, openFilePicker: () => fileInput.click(),
+  }
+}
+
+export type Composer = ReturnType<typeof createComposer>
