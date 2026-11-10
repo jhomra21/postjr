@@ -52,8 +52,8 @@ for (const mode of ["legacy", "auto"] as const) {
 
     const { tools } = await client.listTools()
     expect(tools.map((t) => t.name).sort()).toEqual([
-      "add_feed", "cancel_post", "check_channel", "check_post", "create_group", "create_post", "create_posts", "create_review_link", "delete_from_networks", "delete_posts", "delete_publication", "get_media",
-      "get_post", "get_publication", "get_tiktok_options", "list_channels", "list_feeds", "list_groups", "list_posts", "list_publications", "list_review", "mark_publication_deleted",
+      "add_feed", "cancel_post", "cancel_series", "check_channel", "check_post", "create_group", "create_post", "create_posts", "create_review_link", "delete_from_networks", "delete_posts", "delete_publication", "get_media",
+      "get_post", "get_publication", "get_tiktok_options", "list_channels", "list_feeds", "list_groups", "list_posts", "list_publications", "list_review", "list_series", "mark_publication_deleted",
       "remove_feed", "resolve_comment", "resolve_publication", "schedule_post", "update_group", "update_post", "upload_media_from_url", "wait_for_publications",
     ])
     expect((await call("list_channels", {})).value.map((c: { id: string }) => c.id)).toEqual(expect.arrayContaining(channels.map((c) => c.id)))

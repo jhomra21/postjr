@@ -76,7 +76,7 @@ test("the Filter choice holds across Month, Week and Agenda and a reload, drops 
   await expect(count).toHaveText("2")
   await page.getByRole("button", { name: /^Filter/ }).click()
   await expect(page.getByRole("checkbox", { name: a })).toBeChecked()
-  await expect(page.getByRole("checkbox", { name: "Failed" })).toBeChecked()
+  await expect(page.getByRole("checkbox", { name: "Failed", exact: true })).toBeChecked()
   await page.keyboard.press("Escape")
   await page.evaluate((k) => localStorage.setItem(k, "{not json"), FILTER_KEY)
   await page.reload()

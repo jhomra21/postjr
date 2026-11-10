@@ -448,6 +448,8 @@ const SURFACES = {
   "reviewPublic.page": ["web"],
   "reviewPublic.comment": ["web"],
   "reviewPublic.decide": ["web"],
+  "series.list": ["mcp", "cli"],
+  "series.cancel": ["web", "mcp", "cli"],
 } satisfies Record<string, ReadonlyArray<"web" | "mcp" | "cli">>
 
 test("every endpoint has a decision about each surface, and the MCP tools call exactly the endpoints marked for MCP", async ({ request, baseURL }) => {
