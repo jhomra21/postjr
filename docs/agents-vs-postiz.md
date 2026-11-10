@@ -2,16 +2,23 @@
 
 ## Comparison
 
-| | J-Post (this checkout) | Postiz (public reference) |
-| --- | --- | --- |
-| MCP surface | 24 tools over the `HttpApi` contract; tools call the API through its derived client | 13 MCP tools |
-| Scheduling workflow | `schedule_post` accepts the API's schedule fields; `/v1/events` is an event signal | An agent must call `integrationSchema` for each platform before posting |
-| Publication status | `/v1/events` notifies on changes; the API exposes publication reads | Agent polls for status |
-| Media | Raw upload and `POST /v1/media/from-url`; MCP `upload_media_from_url`, CLI `media upload-url` | MCP can upload media from a URL |
-| Post creation limits | No per-hour create limit found in this repo | Create-post is limited to 90-100 requests/hour |
-| Client consistency | REST, MCP and CLI use `packages/domain/src/api.ts` and its derived client | Not verified here |
+Postiz facts are verified against its source at `e0991b2` and its docs on 2026-11-10; evidence and the reasons behind its limits are in [research/postiz-verified.md](research/postiz-verified.md). Postiz is AGPL-3.0: read for behaviour only.
 
-The API now provides a dry-run post check, an event-driven wait endpoint, and server-side URL media upload. Agent-efficiency work remains below.
+| | J-Post | Postiz |
+| --- | --- | --- |
+| MCP tools | 24, each a thin adapter over one `HttpApi` endpoint | 22 in the source registry (docs list 13), filtered by what is enabled; includes delete and upload from a URL; no analytics tool |
+| Retrying a create | A client ULID `id` makes it safe: the same body replays with no writes, a different body gets 409 | No idempotency key or client id; a retry can post twice |
+| API, MCP and CLI agree | One contract; `parity.spec.ts` checks the three return the same bodies | MCP and REST share `PostsService` but map and validate separately, so they can differ |
+| Network rules | Checked per account before saving; `check_post` is a dry run using the same function | Checked before creating (MCP and REST); `integrationSchema` is advised, not required |
+| Learning the outcome | `wait_for_publications`: one call that returns when posts finish (up to 25 s), driven by workspace events | Best-effort post-published webhooks set up in the app; agents otherwise read posts |
+| Lost results | `unconfirmed` state, `resolve_publication` | `posts:missing` and `posts:connect`, a manual reconcile |
+| Media from a URL | `upload_media_from_url`, same storage path as upload | `uploadFromUrlTool` |
+| Rate limits | None per hour; 20 posts per bulk call; images up to 20 MiB; each network's own limits | 90 requests per hour by default (`API_LIMIT`), on the public create-post and comment routes only, per organisation (per IP if unsigned); MCP and the web app are not throttled |
+| Sign-in for agents | API key only | OAuth for MCP, device flow for the CLI |
+| Networks | 6 | 27 listed in the API docs |
+| Analytics, AI media | Not built | Per-channel and per-post analytics in the CLI; image and video generation, clipping |
+
+What J-Post can say it does better: safe retries, one contract with a parity test, and one call that waits for the outcome. What it should not say: that Postiz has no delete, no URL upload, no recovery, or a global hourly cap.
 
 ## Work items and contracts
 
