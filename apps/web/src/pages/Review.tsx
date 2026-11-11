@@ -59,7 +59,8 @@ const Unavailable = (props: { error: unknown }) => {
   )
 }
 
-const Feedback = (props: {
+/** The comment form and the decision bar share one name and one set of requests, so they are made together and placed apart. */
+const createFeedback = (props: {
   token: string
   page: Page
   /** How many versions the reviewer has had open; all of them when every one is on screen. */
@@ -148,21 +149,57 @@ const Feedback = (props: {
     if (ok) setSent(value === "approved" ? "You approved this post." : "You asked for changes.")
   }
 
+  /** One name for the comment and the decision, asked on the decision bar: always in a window, once it is wanted on a phone. */
   const nameField = () => (
     <>
-      <label class="block">
-        <span class="label">Your name</span>
-        <Input ref={focusName} class={FIELD} autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), setUnnamed(false))} />
+      <label class="block md:w-36">
+        <span class="label md:sr-only">Your name</span>
+        <Input ref={focusName} class={[FIELD, "md:h-9"]} autocomplete="name" placeholder={narrow() ? undefined : "Your name"} maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), setUnnamed(false))} />
       </label>
-      <Show when={unnamed()}><p class="text-sm text-rust-ink" role="alert">Add your name first.</p></Show>
+      <Show when={unnamed()}><p class="text-sm text-rust-ink md:basis-full" role="alert">Add your name first.</p></Show>
     </>
   )
 
-  return (
+  const bar = () => (
+    <>
+      {/* A phone's bar is fixed to the screen, its spacer as tall as it, so the form is never covered. A window's sticks under the top edge, above the previews it decides on. */}
+      <Show when={narrow()}><div style={{ height: `${barHeight()}px` }} aria-hidden="true" /></Show>
+      <div
+        ref={watchBar}
+        class={narrow()
+          ? "fixed inset-x-0 bottom-0 z-10 space-y-2 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
+          : "sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-border bg-background/95 py-2.5 backdrop-blur"}
+        data-testid="decision-bar"
+      >
+        <Show when={!narrow() || unnamed() || author() !== ""}>{nameField()}</Show>
+        <p class="min-w-0 text-[13px] text-muted-foreground md:flex-1 md:whitespace-nowrap">
+          <Show when={total() > 1}><span class="block text-sm font-medium text-foreground" data-testid="review-viewed">Viewed {props.viewed} of {total()} versions</span></Show>
+          Applies to every version
+        </p>
+        <Show
+          when={confirming() && unviewed() > 0}
+          fallback={
+            <div class="flex gap-2">
+              <Button type="button" size="lg" class="h-11 min-w-0 flex-1 md:h-10" disabled={decision.busy()} onClick={approve}><Show when={!narrow()}><Icon name="check" /></Show>{approveLabel()}</Button>
+              <Button type="button" size="lg" variant="outline" class="h-11 border border-input! md:h-10" disabled={decision.busy()} onClick={() => void decide("changes_requested")}><Icon name="compose" />Request changes</Button>
+            </div>
+          }
+        >
+          <div class="space-y-2 md:flex md:flex-wrap md:items-center md:gap-3 md:space-y-0" role="group" aria-label="Versions not opened">
+            <p class="text-sm font-medium">{unviewed()} {unviewed() === 1 ? "version has" : "versions have"} not been opened.</p>
+            <div class="flex gap-2">
+              <Button type="button" size="lg" class="h-11 min-w-0 flex-1 md:h-10" onClick={() => { setConfirming(false); props.onReviewRemaining() }}>Review remaining versions</Button>
+              <Button type="button" size="lg" variant="outline" class="h-11 border border-input! md:h-10" disabled={decision.busy()} onClick={() => void decide("approved")}>Approve all anyway</Button>
+            </div>
+          </div>
+        </Show>
+      </div>
+    </>
+  )
+
+  const form = () => (
     <section class="space-y-4" aria-labelledby="feedback">
       <h2 id="feedback" class="text-base font-semibold">Your feedback</h2>
-      {/* A window asks for the name first, then the comment, then the decision; a phone keeps the name on the decision bar. */}
-      <Show when={!narrow()}><div class="space-y-2">{nameField()}</div></Show>
       <form class="space-y-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
         <label class="block">
           <span class="label">Comment</span>
@@ -174,66 +211,38 @@ const Feedback = (props: {
           />
         </label>
         <div class="flex items-center justify-between gap-2">
-          <span class="text-xs text-muted-foreground tabular-nums">{body().length}/{REVIEW.commentChars}</span>
+          <span class="text-[13px] text-muted-foreground tabular-nums">{body().length}/{REVIEW.commentChars}</span>
           <Button type="submit" variant="secondary" class="[@media(hover:none)]:h-11" disabled={comment.busy() || !body().trim()}>Send comment</Button>
         </div>
         <Show when={comment.error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
       </form>
       <Show when={sent()}>{(message) => <p class="text-sm text-moss-ink" role="status" data-testid="review-sent">{message()}</p>}</Show>
       <Show when={decision.error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
-      {/* On a phone the decision stays in reach while the page scrolls; the spacer under it is as tall as the bar, so the form above is never covered. */}
-      <Show when={narrow()}><div style={{ height: `${barHeight()}px` }} aria-hidden="true" /></Show>
-      <div
-        ref={watchBar}
-        class={["space-y-2", narrow() ? "fixed inset-x-0 bottom-0 z-10 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur" : ""]}
-      >
-        {/* On a phone the name is asked for when a decision or comment is first tried. */}
-        <Show when={narrow() && (unnamed() || author() !== "")}>{nameField()}</Show>
-        <p class="text-xs text-muted-foreground">
-          <Show when={total() > 1}><span class="font-medium text-foreground" data-testid="review-viewed">Viewed {props.viewed} of {total()} versions</span> · </Show>
-          Your decision applies to every version shown.
-        </p>
-        <Show
-          when={confirming() && unviewed() > 0}
-          fallback={
-            <div class="flex gap-2">
-              <Button type="button" size="lg" class="h-11 min-w-0 flex-1" disabled={decision.busy()} onClick={approve}><Show when={!narrow()}><Icon name="check" /></Show>{approveLabel()}</Button>
-              <Button type="button" size="lg" variant="outline" class={["h-11 border border-input!", narrow() ? "" : "flex-1"]} disabled={decision.busy()} onClick={() => void decide("changes_requested")}><Icon name="compose" />Request changes</Button>
-            </div>
-          }
-        >
-          <div class="space-y-2" role="group" aria-label="Versions not opened">
-            <p class="text-sm font-medium">{unviewed()} {unviewed() === 1 ? "version has" : "versions have"} not been opened.</p>
-            <div class="flex gap-2">
-              <Button type="button" size="lg" class="h-11 min-w-0 flex-1" onClick={() => { setConfirming(false); props.onReviewRemaining() }}>Review remaining versions</Button>
-              <Button type="button" size="lg" variant="outline" class="h-11 border border-input!" disabled={decision.busy()} onClick={() => void decide("approved")}>Approve all anyway</Button>
-            </div>
-          </div>
-        </Show>
-      </div>
     </section>
   )
+
+  return { bar, form }
 }
 
 const Conversation = (props: { page: Page }) => (
   <section class="space-y-2" aria-labelledby="conversation">
     <h2 id="conversation" class="text-base font-semibold">Comments</h2>
-    <ul class="space-y-2 text-sm" data-testid="review-thread">
+    <ul class="space-y-2 text-[15px]" data-testid="review-thread">
       <For each={props.page.comments} fallback={<li class="text-muted-foreground">No comments yet.</li>}>
         {(c) => (
           <li class="rounded-field border border-rule bg-card p-2.5 transition-opacity duration-150 ease-(--ease-out) starting:opacity-0 motion-reduce:transition-none" data-testid="review-thread-comment">
-            <div class="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+            <div class="flex items-baseline justify-between gap-2 text-[13px] text-muted-foreground">
               <span class="min-w-0 truncate font-medium text-foreground">{c.author}</span>
               <span class="shrink-0">{formatDateTime(c.createdAt)}</span>
             </div>
             <p class="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{c.body}</p>
-            <Show when={c.resolved}><span class="mt-1 block text-xs text-moss-ink">Resolved</span></Show>
+            <Show when={c.resolved}><span class="mt-1 block text-[13px] text-moss-ink">Resolved</span></Show>
           </li>
         )}
       </For>
     </ul>
     <For each={props.page.decisions}>
-      {(d) => <p class="text-sm"><span class="font-medium">{d.author}</span> {d.decision === "approved" ? "approved this" : "asked for changes"} <span class="text-xs text-muted-foreground">· {formatDateTime(d.createdAt)}</span></p>}
+      {(d) => <p class="text-sm"><span class="font-medium">{d.author}</span> {d.decision === "approved" ? "approved this" : "asked for changes"} <span class="text-[13px] text-muted-foreground">· {formatDateTime(d.createdAt)}</span></p>}
     </For>
   </section>
 )
@@ -272,8 +281,15 @@ const Content = (props: { token: string }) => {
     ].filter((part) => part !== null)
   }
 
+  const feedback = createFeedback({
+    token: props.token,
+    get page() { return page() },
+    get viewed() { return viewed() },
+    onReviewRemaining: reviewRemaining,
+  })
+
   return (
-    <div class="space-y-8">
+    <div class="space-y-6">
       <div class="space-y-1.5" data-testid="review-page-state" data-state={page().state}>
         <div class="flex flex-wrap items-center gap-2">
           <h1 class="title">Review this post</h1>
@@ -281,6 +297,8 @@ const Content = (props: { token: string }) => {
         </div>
         <p class="text-sm text-muted-foreground" data-testid="review-context">{context().join(" · ")}</p>
       </div>
+      {/* A window decides from the top, a phone from the bottom edge. */}
+      <Show when={!narrow()}>{feedback.bar()}</Show>
       <Show
         when={page().targets.length > 0}
         fallback={
@@ -298,7 +316,8 @@ const Content = (props: { token: string }) => {
         </div>
       </Show>
       <Conversation page={page()} />
-      <Feedback token={props.token} page={page()} viewed={viewed()} onReviewRemaining={reviewRemaining} />
+      {feedback.form()}
+      <Show when={narrow()}>{feedback.bar()}</Show>
     </div>
   )
 }
