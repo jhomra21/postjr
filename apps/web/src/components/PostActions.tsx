@@ -42,7 +42,7 @@ const MoveForm = (props: { postId: string; channelIds: ReadonlyArray<string>; du
         <span class="label">New time</span>
         <Input type="datetime-local" value={at()} onInput={(e) => setAt(e.currentTarget.value)} required />
       </label>
-      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
       <DialogFooter>
         <DialogClose variant="secondary" disabled={busy()}>Keep</DialogClose>
         <Button type="submit" disabled={busy()}>Move</Button>

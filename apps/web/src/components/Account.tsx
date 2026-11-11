@@ -89,7 +89,7 @@ export const AccountStack = (props: { readonly channels: ReadonlyArray<AccountCh
   return (
     <Show when={props.channels.length > 0}>
       <span class="inline-flex shrink-0 items-center" role="group" aria-label={props.channels.map(channelName).join(", ")}>
-        <For each={shown()}>{(c, i) => <span class={i() > 0 ? "-ml-1.5" : ""}><Avatar channel={c} size={props.size} decorative /></span>}</For>
+        <For each={shown()}>{(c, i) => <span class={i() > 0 ? "flex -ml-1.5" : "flex"}><Avatar channel={c} size={props.size} decorative /></span>}</For>
         <Show when={more() > 0}>
           <span class="t-meta -ml-1.5 inline-flex h-5 items-center rounded-full bg-accent px-1.5 font-medium tabular-nums text-accent-foreground ring-2 ring-card" aria-hidden="true">+{more()}</span>
         </Show>

@@ -162,6 +162,12 @@
     line-height: 20px;
   }
 }
+/* A phone's form control: 16px, because iOS Safari zooms the page when a field under 16px takes focus. */
+@utility t-field {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 400;
+}
 @utility t-micro {
   font-size: 11px;
   line-height: 14px;

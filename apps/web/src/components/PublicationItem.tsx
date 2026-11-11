@@ -1,11 +1,12 @@
 import type { Publication } from "@j-post/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage } from "@j-post/domain/networks"
-import { createSignal, For, Show } from "solid-js"
-import { api, messageOf } from "../api.ts"
+import type { JSX } from "@solidjs/web"
+import { createMemo, createSignal, For, Show } from "solid-js"
+import { api, getChannels, messageOf } from "../api.ts"
 import type { CopyGroup } from "../copies.ts"
-import { channelName, excerpt, formatDateTime, NETWORK_LABELS, STATE_BADGES, STATE_LABELS } from "../format.ts"
+import { channelName, excerpt, formatDateTime, NETWORK_LABELS, STATE_BADGES, STATE_LABELS, worstState } from "../format.ts"
+import { type AccountChannel, Account, AccountStack } from "./Account.tsx"
 import { Icon } from "./Icons.tsx"
-import { AccountMark } from "./Marks.tsx"
 import { Badge } from "../ui/badge.tsx"
 import { Button } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
@@ -28,6 +29,54 @@ export const isLive = (p: Publication) =>
 /** Published on a network whose API cannot delete posts, and not marked deleted yet: the owner deletes it there and marks it here. */
 export const isMarkable = (p: Publication) => p.state === "published" && CANNOT_DELETE.has(p.network) && p.deletion !== "deleted"
 
+/** A copy's account as `Account` and `AccountStack` draw it: the connected channel's picture and name, or the copy's own handle when the channel is gone. */
+export const useAccountOf = () => {
+  const channels = createMemo(() => getChannels())
+  const byChannel = createMemo(() => new Map<string, AccountChannel>(channels().map((c) => [c.id, c])))
+
+  return (p: Pick<Publication, "channelId" | "network" | "handle">): AccountChannel => byChannel().get(p.channelId) ?? { network: p.network, handle: p.handle, avatarUrl: null, displayName: null }
+}
+
+/**
+ * The one shape of a post in a list, History's and the Agenda's alike: its picture, words and a meta line, then its accounts, its state in
+ * words and its actions. On a phone the accounts and state drop under the words so the words keep the width. What a person must act on
+ * (the state, the send time, a failure reason) is `data-essential` where the caller draws it and is never cut.
+ */
+export const PostEntry = (props: {
+  readonly text: string
+  readonly href: string
+  readonly lines?: 2 | 3
+  readonly media?: Publication["media"]
+  /** Under the words: the time, the handle, a repeat. */
+  readonly meta?: JSX.Element
+  readonly accounts: ReadonlyArray<AccountChannel>
+  /** The post's state in words. */
+  readonly badge: JSX.Element
+  /** Before the picture: a checkbox. */
+  readonly lead?: JSX.Element
+  /** After the state: what opens the per-account lines. */
+  readonly toggle?: JSX.Element
+  readonly actions?: JSX.Element
+  /** Under the meta line, inside the words' column. */
+  readonly children?: JSX.Element
+}) => (
+  <div class="flex flex-wrap items-start gap-x-3 gap-y-1.5">
+    {props.lead}
+    <PostThumb media={props.media} />
+    <div class="min-w-0 flex-[1_1_8rem]">
+      <a class={`t-task block wrap-anywhere ${props.lines === 3 ? "line-clamp-3" : "line-clamp-2"} whitespace-pre-wrap [@media(pointer:coarse)]:min-h-11`} href={props.href}>{props.text}</a>
+      {props.meta}
+      {props.children}
+    </div>
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 max-sm:basis-full sm:shrink-0">
+      <AccountStack channels={props.accounts} size="sm" />
+      {props.badge}
+      {props.toggle}
+      <Show when={props.actions}><div class="relative z-10 ml-auto flex items-center">{props.actions}</div></Show>
+    </div>
+  </div>
+)
+
 /** The note and the action for a copy J-Post cannot delete itself. */
 export const MarkDeleted = (props: { publication: Publication }) => {
   const [busy, setBusy] = createSignal(false)
@@ -42,7 +91,7 @@ export const MarkDeleted = (props: { publication: Publication }) => {
   }
 
   return (
-    <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
+    <div class="t-meta mt-2 flex flex-wrap items-center gap-3">
       <span class="text-muted-foreground">{channelName(props.publication)}: {cannotDeleteMessage(props.publication.network)}</span>
       <button class="text-rust-ink underline" type="button" disabled={busy()} onClick={mark}>Mark as deleted</button>
       <Show when={error()}>{(message) => <span class="text-rust-ink" role="alert">{message()}</span>}</Show>
@@ -67,7 +116,7 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
   }
 
   return (
-    <div class="mt-3 space-y-2 rounded-field bg-notice p-3 text-sm text-notice-ink [overflow-wrap:anywhere]">
+    <div class="t-meta mt-3 space-y-2 rounded-field bg-notice p-3 text-notice-ink [overflow-wrap:anywhere]">
       <p>J-Post could not confirm whether this was published. Check {channelName(p())}, then choose:</p>
       <form
         class="flex flex-wrap gap-2"
@@ -88,18 +137,39 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
   )
 }
 
+/** What a block's copies came to, in words: "Published 2/3", "1 failed". `bad` marks the part that needs a look. */
+const outcome = (copies: ReadonlyArray<Publication>) => {
+  const n = copies.length
+  const count = (state: Publication["state"]) => copies.filter((c) => c.state === state).length
+  const [published, failed, cancelled] = [count("published"), count("failed"), count("cancelled")]
+  const rest = published > 0
+
+  return [
+    published > 0 && (n === 1 ? "Published" : `Published ${published}/${n}`),
+    failed > 0 && (rest ? `${failed} failed` : failed === n ? (n === 1 ? "Failed" : `Failed on all ${n} accounts`) : `${failed} of ${n} failed`),
+    cancelled > 0 && (published + failed > 0 ? `${cancelled} cancelled` : cancelled === n ? (n === 1 ? "Cancelled" : `All ${n} cancelled`) : `${cancelled} of ${n} cancelled`),
+  ].filter((part) => part !== false).join(" · ")
+}
+
+interface Selection {
+  readonly selected: boolean
+  readonly toggle: () => void
+}
+
 /**
- * One copy of a post, as a compact line under the post's block: the account, its state and the row's actions. The whole line opens the post
- * (the link's ::after covers it); the checkbox and the actions sit above that cover. A published copy shows a small check instead of a badge,
- * since the block's summary already says how many went out.
+ * One copy of a post and what can be done to it. A post with one copy is its own row (`PostEntry`, whose lead is the checkbox and whose
+ * right cluster is its account, its state and its actions); one of several copies is a compact line under the post's row. The whole line opens
+ * the post (the link's ::after covers it); the checkbox and the actions sit above that cover. A published copy shows a small check instead of
+ * a badge, since the row's summary already says how many went out.
  */
-const CopyLine = (props: { publication: Publication; superseded: (copy: Publication) => boolean; selection?: { readonly selected: boolean; readonly toggle: () => void } }) => {
+const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf: (p: Publication) => AccountChannel; superseded: (copy: Publication) => boolean; selection?: Selection }) => {
   const p = () => props.publication
   const [error, setError] = createSignal<string | null>(null)
   const [busy, setBusy] = createSignal(false)
   const [confirming, setConfirming] = createSignal(false)
   const network = () => NETWORK_LABELS[p().network]
   const deletable = () => !busy() && isLive(p())
+  const single = () => props.group.copies.length === 1
   const deleteAction = (): ReadonlyArray<MenuAction> => (deletable() && !confirming() ? [{ label: `Delete from ${network()}`, destructive: true, onSelect: () => setConfirming(true) }] : [])
 
   const run = <A,>(action: () => Promise<A>) => {
@@ -111,74 +181,92 @@ const CopyLine = (props: { publication: Publication; superseded: (copy: Publicat
       .finally(() => setBusy(false))
   }
 
-  return (
-    <li class="border-t border-rule px-1.5 py-1.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <div class="t-task relative -mx-1.5 grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center rounded-lg px-1.5 hover:bg-accent/50">
-        <Show when={props.selection && isLive(p())}>
-          {/* The label is the touch target; the box keeps its size. */}
-          <label class="relative z-10 col-start-1 row-start-1 mr-2 flex size-5 shrink-0 items-center justify-center [@media(pointer:coarse)]:size-11">
-            <input type="checkbox" aria-label={`Select publication: ${excerpt(p().text)} (${channelName(p())})`}
-              checked={props.selection!.selected} onChange={() => props.selection!.toggle()} />
-          </label>
-        </Show>
-        <a
-          class="col-start-2 row-start-1 flex min-h-8 min-w-0 items-center gap-2 py-1 after:absolute after:inset-0 after:rounded-lg [@media(pointer:coarse)]:min-h-11"
-          href={`/posts/${p().postId}`}
-        >
-          <span class="shrink-0"><AccountMark network={p().network} size={20} /></span>
-          <span class={["min-w-0 truncate", p().state === "published" ? "text-muted-foreground" : "font-medium"]} title={p().handle}>{p().handle}</span>
-        </a>
-        {/* A copy that went out is the expected result, so it gets a small check; only the other states earn a badge. */}
-        <Show
-          when={p().state === "published"}
-          fallback={<Badge class="col-start-3 row-start-1 mx-2 shrink-0" variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>}
-        >
-          <span class="col-start-3 row-start-1 mx-2 inline-flex shrink-0 text-moss" title={STATE_LABELS.published}>
-            <Icon name="check" class="size-4" />
-            <span class="sr-only">{STATE_LABELS.published}</span>
-          </span>
-        </Show>
-        <PostActions
-          copies={[p()]}
-          dueAt={p().dueAt}
-          inline
-          persist={p().state === "failed"}
-          extra={deleteAction()}
-          superseded={props.superseded}
-          class="relative z-10 col-start-4 row-start-1 justify-end"
-        />
-      </div>
+  const actions = (class_?: string) => (
+    <PostActions copies={[p()]} dueAt={p().dueAt} inline persist={p().state === "failed"} extra={deleteAction()} superseded={props.superseded} class={class_} />
+  )
+
+  const checkbox = (class_: string) => (
+    <Show when={props.selection && isLive(p())}>
+      {/* The label is the touch target; the box keeps its size. */}
+      <label class={`relative z-10 flex size-5 shrink-0 items-center justify-center [@media(pointer:coarse)]:size-11 ${class_}`}>
+        <input type="checkbox" aria-label={`Select publication: ${excerpt(p().text)} (${channelName(p())})`} checked={props.selection!.selected} onChange={() => props.selection!.toggle()} />
+      </label>
+    </Show>
+  )
+
+  const extras = (
+    <>
       <Show when={p().deletion === "pending"}><p class="t-meta mt-1 text-muted-foreground">Deleting from {network()}…</p></Show>
       <Show when={p().deletion === "deleted"}>
         <p class="t-meta mt-1 text-muted-foreground">{CANNOT_DELETE.has(p().network) ? "Marked deleted" : `Deleted from ${network()}`}</p>
       </Show>
       <Show when={isMarkable(p())}><MarkDeleted publication={p()} /></Show>
       <Show when={deletable() && confirming()}>
-        <div class="mt-2 flex flex-wrap items-center gap-2 rounded-field bg-rust-soft p-3 text-sm text-rust-ink">
+        <div class="t-meta mt-2 flex flex-wrap items-center gap-2 rounded-field bg-rust-soft p-3 text-rust-ink">
           <span>Delete this post from {channelName(p())}? This cannot be undone.</span>
           <Button variant="destructive" type="button" onClick={() => (setConfirming(false), run(() => api.deletePublication(p().id)))}>Delete</Button>
           <Button variant="secondary" type="button" onClick={() => setConfirming(false)}>Keep</Button>
         </div>
       </Show>
-      <Show when={p().errorMessage}>{(message) => <p class="mt-1 text-[13px] leading-[18px] text-rust-ink max-md:text-sm" data-essential>{message()}</p>}</Show>
+      <Show when={single() ? null : p().errorMessage}>{(message) => <p class="t-meta mt-1 text-rust-ink" data-essential>{message()}</p>}</Show>
       <Show when={p().state === "unconfirmed"}><ResolveUnconfirmed publication={p()} /></Show>
-      <Show when={error()}>{(message) => <p class="mt-1 text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
-    </li>
+      <Show when={error()}>{(message) => <p class="t-meta mt-1 text-rust-ink" role="alert">{message()}</p>}</Show>
+    </>
   )
-}
 
-/** What a block's copies came to, in words: "Published to 2 of 3 accounts", "1 failed". `bad` marks the part that needs a look. */
-const outcome = (copies: ReadonlyArray<Publication>) => {
-  const n = copies.length
-  const count = (state: Publication["state"]) => copies.filter((c) => c.state === state).length
-  const [published, failed, cancelled] = [count("published"), count("failed"), count("cancelled")]
-  const rest = published > 0
-
-  return [
-    published > 0 && { text: n === 1 ? "Published" : `Published ${published}/${n}`, bad: false, done: true },
-    failed > 0 && { text: rest ? `${failed} failed` : failed === n ? (n === 1 ? "Failed" : `Failed on all ${n} accounts`) : `${failed} of ${n} failed`, bad: true, done: false },
-    cancelled > 0 && { text: published + failed > 0 ? `${cancelled} cancelled` : cancelled === n ? (n === 1 ? "Cancelled" : `All ${n} cancelled`) : `${cancelled} of ${n} cancelled`, bad: false, done: false },
-  ].filter((part) => part !== false)
+  return (
+    <Show
+      when={single()}
+      fallback={
+        <li class="border-t border-rule px-1.5 py-1.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
+          <div class="t-task relative -mx-1.5 grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center rounded-field px-1.5 hover:bg-accent/50">
+            {checkbox("col-start-1 row-start-1 mr-2")}
+            <a
+              class="col-start-2 row-start-1 flex min-h-8 min-w-0 items-center py-1 after:absolute after:inset-0 after:rounded-field [@media(pointer:coarse)]:min-h-11"
+              href={`/posts/${p().postId}`}
+            >
+              <Account channel={props.accountOf(p())} size="sm" label class={p().state === "published" ? "text-muted-foreground" : "font-medium"} />
+            </a>
+            {/* A copy that went out is the expected result, so it gets a small check; only the other states earn a badge. */}
+            <Show
+              when={p().state === "published"}
+              fallback={<Badge class="col-start-3 row-start-1 mx-2 shrink-0" variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>}
+            >
+              <span class="col-start-3 row-start-1 mx-2 inline-flex shrink-0 text-moss" title={STATE_LABELS.published}>
+                <Icon name="check" class="size-4" />
+                <span class="sr-only">{STATE_LABELS.published}</span>
+              </span>
+            </Show>
+            {actions("relative z-10 col-start-4 row-start-1 justify-end")}
+          </div>
+          {extras}
+        </li>
+      }
+    >
+      <div class="rounded-field" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
+        <PostEntry
+          text={props.group.text}
+          href={`/posts/${p().postId}`}
+          lines={3}
+          media={p().media}
+          lead={checkbox("mt-0.5")}
+          meta={
+            <p class="t-meta flex min-w-0 items-center gap-1 text-muted-foreground">
+              <span class="truncate" title={p().handle}>{p().handle}</span>
+              <span class="shrink-0 whitespace-nowrap" data-essential>· {formatDateTime(p().dueAt)}</span>
+            </p>
+          }
+          accounts={[props.accountOf(p())]}
+          badge={<Badge variant={STATE_BADGES[p().state]} data-testid="post-summary" data-essential>{outcome([p()])}</Badge>}
+          actions={actions()}
+        >
+          <RepeatMark series={p().series} words class="mt-0.5 flex" />
+          <Show when={p().errorMessage}>{(message) => <p class="t-meta mt-0.5 text-rust-ink" data-essential>{message()}</p>}</Show>
+        </PostEntry>
+        {extras}
+      </div>
+    </Show>
+  )
 }
 
 /**
@@ -187,61 +275,59 @@ const outcome = (copies: ReadonlyArray<Publication>) => {
  */
 const isSettled = (copies: ReadonlyArray<Publication>) => copies.length > 1 && copies.every((c) => c.state === "published" && c.deletion === null && !isMarkable(c))
 
-/** A post's copies that went out together: its text and time once, a summary, then one line per account (folded away when all of them succeeded). */
-export const PostBlock = (props: { group: CopyGroup; superseded: (copy: Publication) => boolean; selection?: { readonly has: (id: string) => boolean; readonly toggle: (id: string) => void } }) => {
+/**
+ * A post's copies that went out together. One copy is one row. Several are a row for the post (its words and time once, its accounts, what
+ * they came to) and a line per account under it, folded away behind a chevron when all of them succeeded.
+ */
+export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication) => AccountChannel; superseded: (copy: Publication) => boolean; selection?: { readonly has: (id: string) => boolean; readonly toggle: (id: string) => void } }) => {
+  const accountOf = props.accountOf
   const [open, setOpen] = createSignal(false)
-  const settled = () => isSettled(props.group.copies)
+  const copies = () => props.group.copies
+  const settled = () => isSettled(copies())
   // Ticking copies needs their lines, so selecting opens every block.
   const expanded = () => !settled() || open() || props.selection !== undefined
 
+  const item = (p: () => Publication) => (
+    <CopyItem publication={p()} group={props.group} accountOf={accountOf} superseded={props.superseded} selection={props.selection && { selected: props.selection.has(p().id), toggle: () => props.selection!.toggle(p().id) }} />
+  )
+
   return (
     <li class="border-t border-rule px-1.5 py-3 first:border-t-0" data-testid="post-block" data-post={props.group.postId}>
-      <div class="flex items-start gap-3">
-        <div class="min-w-0 flex-1">
-          <a class="t-task line-clamp-3 font-medium whitespace-pre-wrap [@media(pointer:coarse)]:min-h-11" href={`/posts/${props.group.postId}`}>{props.group.text}</a>
-          <div class="mt-0.5 flex items-center gap-2">
-            <p class="t-meta min-w-0 flex-1 text-muted-foreground" data-testid="post-summary">
-              <Show when={settled() && !expanded()}>
-                <span class="mr-1.5 inline-flex gap-1 align-middle">
-                  <For each={props.group.copies.slice(0, 5)} keyed={byId}>{(p) => <AccountMark network={p().network} size={16} />}</For>
-                </span>
-              </Show>
-              <For each={outcome(props.group.copies)}>
-                {(part, i) => (
-                  <>
-                    {i() > 0 && " · "}
-                    <span class={["inline-flex items-center gap-1 whitespace-nowrap", part.bad ? "font-medium text-rust-ink" : part.done && "font-medium text-moss-ink"]}>
-                      {part.done && <Icon name="check" class="size-3.5" />}
-                      {part.text}
-                    </span>
-                  </>
-                )}
-              </For>
-              {" · "}<span class="whitespace-nowrap">{formatDateTime(props.group.dueAt)}</span>
+      <Show when={copies().length > 1} fallback={<For each={copies()} keyed={byId}>{item}</For>}>
+        <PostEntry
+          text={props.group.text}
+          href={`/posts/${props.group.postId}`}
+          lines={3}
+          media={copies()[0]?.media}
+          meta={
+            <p class="t-meta text-muted-foreground">
+              <span data-essential>{formatDateTime(props.group.dueAt)}</span>
             </p>
+          }
+          accounts={copies().map(accountOf)}
+          badge={<Badge variant={STATE_BADGES[worstState(copies())]} data-testid="post-summary" data-essential>{outcome(copies())}</Badge>}
+          toggle={
             <Show when={settled() && props.selection === undefined}>
               <button
-                class="inline-flex h-7 shrink-0 items-center gap-1 rounded-field px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground max-md:w-7 max-md:justify-center max-md:px-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+                class="t-meta inline-flex h-7 shrink-0 items-center gap-1 rounded-field px-2 font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground max-md:w-7 max-md:justify-center max-md:px-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
                 type="button"
                 aria-expanded={open() ? "true" : "false"}
                 onClick={() => setOpen(!open())}
               >
-                <span class="max-md:sr-only">{open() ? "Hide accounts" : `${props.group.copies.length} accounts`}</span>
+                <span class="max-md:sr-only">{open() ? "Hide accounts" : `${copies().length} accounts`}</span>
                 <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${open() ? "rotate-180" : ""}`} />
               </button>
             </Show>
-          </div>
-          <RepeatMark series={props.group.copies[0]?.series} words class="mt-0.5 flex" />
-        </div>
-        <PostThumb size="lg" media={props.group.copies[0]?.media} />
-      </div>
-      {/* The lines reach into the block's padding, so a line's hover background is wider than its text. */}
-      <Show when={expanded()}>
-        <ul class="-mx-1.5 mt-1.5">
-          <For each={props.group.copies} keyed={byId}>
-            {(p) => <CopyLine publication={p()} superseded={props.superseded} selection={props.selection && { selected: props.selection.has(p().id), toggle: () => props.selection!.toggle(p().id) }} />}
-          </For>
-        </ul>
+          }
+        >
+          <RepeatMark series={copies()[0]?.series} words class="mt-0.5 flex" />
+        </PostEntry>
+        {/* The lines reach into the block's padding, so a line's hover background is wider than its text. */}
+        <Show when={expanded()}>
+          <ul class="-mx-1.5 mt-1.5">
+            <For each={copies()} keyed={byId}>{item}</For>
+          </ul>
+        </Show>
       </Show>
     </li>
   )

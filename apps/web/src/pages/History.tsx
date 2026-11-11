@@ -5,14 +5,14 @@ import { groupCopies, supersededIn } from "../copies.ts"
 import { BatchAction, createSelection } from "../components/DeletePost.tsx"
 import { LoadMore } from "../components/LoadMore.tsx"
 import { NewPostButton, PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
-import { byId, isLive, PostBlock } from "../components/PublicationItem.tsx"
+import { byId, isLive, PostBlock, useAccountOf } from "../components/PublicationItem.tsx"
 import { NETWORK_LABELS } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
+import { Account, type AccountChannel } from "../components/Account.tsx"
+import { Facts } from "../components/Facts.tsx"
 import { Icon } from "../components/Icons.tsx"
-import { AccountMark } from "../components/Marks.tsx"
 import { SelectToggle } from "../components/SelectToggle.tsx"
 import { Badge } from "../ui/badge.tsx"
-import { cardClass } from "../ui/card.tsx"
 import { Input, inputClass } from "../ui/input.tsx"
 import { TabsList, TabsTrigger } from "../ui/tabs.tsx"
 
@@ -59,15 +59,17 @@ const HistoryPage = () => {
 
   const posts = () => new Set(items().map((p) => p.postId)).size
 
-  // Copies per account among the entries loaded, most first; the rail's rows search for the account.
+  const accountOf = useAccountOf()
+
+  // Deliveries per account among the entries loaded, most first; the rail's rows search for the account.
   const perAccount = createMemo(() => {
-    const accounts = new Map<string, { handle: string; network: Publication["network"]; n: number }>()
+    const accounts = new Map<string, { channel: AccountChannel; n: number }>()
 
     for (const p of all()) {
       const known = accounts.get(p.channelId)
 
       if (known) known.n += 1
-      else accounts.set(p.channelId, { handle: p.handle, network: p.network, n: 1 })
+      else accounts.set(p.channelId, { channel: accountOf(p), n: 1 })
     }
 
     return [...accounts.values()].toSorted((a, b) => b.n - a.n)
@@ -86,7 +88,8 @@ const HistoryPage = () => {
 
   return (
     <>
-      <PageHeader title="History" finding={`${posts()} ${posts() === 1 ? "post" : "posts"} · ${items().length} network ${items().length === 1 ? "publication" : "publications"}`} />
+      {/* The tabs and the account rail count deliveries (one post to one account), so the header names that unit beside the posts. */}
+      <PageHeader title="History" finding={<Facts facts={[{ value: posts(), label: posts() === 1 ? "post" : "posts" }, { value: items().length, label: items().length === 1 ? "delivery" : "deliveries" }]} />} />
       <NewPostButton />
       {/* From lg up the list has a rail beside it; below that the list takes the width. */}
       <PageBody class="fab-clear max-w-[1180px] lg:grid lg:grid-cols-[minmax(0,1fr)_260px] lg:items-start lg:gap-6">
@@ -95,19 +98,19 @@ const HistoryPage = () => {
           {/* A phone lists every state in one select, so no tab is cut off. A failure count rides in its option, so there is one control and no second shortcut. */}
           <div class="flex items-center gap-2 max-md:order-2 max-md:w-full md:hidden">
             <label class="relative min-w-0 flex-1">
-              <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-muted-foreground" aria-hidden="true">Status:</span>
-              <select class={[inputClass, "h-11 appearance-none pr-9 pl-[4.5rem] text-base!", { "border-rust-ink/45 font-medium text-rust-ink": tab() === "failed" }]} aria-label="Status" value={tab()} onChange={(e) => setTab(TABS.find(([id]) => id === e.currentTarget.value)?.[0] ?? "all")}>
+              <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 t-field text-muted-foreground" aria-hidden="true">Status:</span>
+              <select class={[inputClass, "h-11 appearance-none pr-9 pl-[4.5rem] t-field!", { "border-rust-ink/45 font-medium text-rust-ink": tab() === "failed" }]} aria-label="Status" value={tab()} onChange={(e) => setTab(TABS.find(([id]) => id === e.currentTarget.value)?.[0] ?? "all")}>
                 <For each={TABS}>{([id, label]) => <option value={id}>{label} ({count(id)})</option>}</For>
               </select>
               <Icon name="chevron" class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground" />
             </label>
           </div>
-          <TabsList aria-label="State" class="max-w-full max-md:hidden">
+          <TabsList aria-label="State, counted in deliveries" class="max-w-full max-md:hidden">
             <For each={TABS}>
               {([id, label]) => (
                 <TabsTrigger selected={tab() === id} onClick={() => setTab(id)}>
                   {label}
-                  <Badge variant={id === "failed" && count(id) > 0 ? "destructive" : "secondary"} data-testid={`count-${id}`}>{count(id)}</Badge>
+                  <Badge variant={id === "failed" && count(id) > 0 ? "destructive" : "secondary"} data-testid={`count-${id}`} title={`${count(id)} ${count(id) === 1 ? "delivery" : "deliveries"}`}>{count(id)}</Badge>
                 </TabsTrigger>
               )}
             </For>
@@ -136,37 +139,40 @@ const HistoryPage = () => {
             run={removeSelected}
           />
         </Show>
-        <Show when={items().length > 0} fallback={<p class="text-sm text-muted-foreground">{all().length === 0 ? "Nothing here yet." : partial() ? "No match yet." : "Nothing matches."}</p>}>
-          <div role="tabpanel" aria-label={TABS.find(([id]) => id === tab())![1]} class={[cardClass, "px-2.5"]}>
+        <Show when={items().length > 0} fallback={<p class="t-body text-muted-foreground">{all().length === 0 ? "Nothing here yet." : partial() ? "No match yet." : "Nothing matches."}</p>}>
+          <div role="tabpanel" aria-label={TABS.find(([id]) => id === tab())![1]} class="card-surface px-2.5">
             <ul>
-              <For each={blocks()} keyed={(g) => g.key}>{(group) => <PostBlock group={group()} superseded={superseded()} selection={selecting() ? selection : undefined} />}</For>
+              <For each={blocks()} keyed={(g) => g.key}>{(group) => <PostBlock group={group()} accountOf={accountOf} superseded={superseded()} selection={selecting() ? selection : undefined} />}</For>
             </ul>
           </div>
         </Show>
         <Show when={partial()}>
-          <p class="text-sm text-muted-foreground" data-testid="search-partial">Searched the {all().length} newest entries. Load more to search older ones.</p>
+          <p class="t-meta text-muted-foreground" data-testid="search-partial">Searched the {all().length} newest entries. Load more to search older ones.</p>
         </Show>
         <LoadMore pages={pages} />
       </div>
-      <aside class={[cardClass, "p-4 max-lg:hidden"]} aria-labelledby="history-accounts-heading" data-testid="history-accounts">
+      <aside class="card max-lg:hidden" aria-labelledby="history-accounts-heading" data-testid="history-accounts">
         <h2 class="mb-1.5 t-head" id="history-accounts-heading">By account</h2>
         <ul>
-          <For each={perAccount()} keyed={(a) => a.handle}>
-            {(a) => (
-              <li>
-                <button
-                  class={["flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-accent/60", { "bg-accent font-medium": search().trim().toLowerCase() === a().handle.toLowerCase() }]}
-                  type="button"
-                  aria-pressed={search().trim().toLowerCase() === a().handle.toLowerCase() ? "true" : "false"}
-                  title={`Search ${a().handle}`}
-                  onClick={() => setSearch(search().trim().toLowerCase() === a().handle.toLowerCase() ? "" : a().handle)}
-                >
-                  <AccountMark network={a().network} size={16} />
-                  <span class="min-w-0 flex-1 truncate">{a().handle}</span>
-                  <span class="text-muted-foreground tabular-nums">{a().n}</span>
-                </button>
-              </li>
-            )}
+          <For each={perAccount()} keyed={(a) => a.channel.handle}>
+            {(a) => {
+              const picked = () => search().trim().toLowerCase() === a().channel.handle.toLowerCase()
+
+              return (
+                <li>
+                  <button
+                    class={["t-meta flex h-9 w-full items-center gap-2 rounded-field px-2 text-left hover:bg-accent/60", { "bg-accent font-medium": picked() }]}
+                    type="button"
+                    aria-pressed={picked() ? "true" : "false"}
+                    title={`Search ${a().channel.handle}`}
+                    onClick={() => setSearch(picked() ? "" : a().channel.handle)}
+                  >
+                    <Account channel={a().channel} size="sm" label class="flex-1" />
+                    <span class="text-muted-foreground tabular-nums" title={`${a().n} ${a().n === 1 ? "delivery" : "deliveries"}`}>{a().n}</span>
+                  </button>
+                </li>
+              )
+            }}
           </For>
         </ul>
       </aside>

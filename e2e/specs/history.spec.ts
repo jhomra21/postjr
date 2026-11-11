@@ -68,7 +68,8 @@ test("tabs count what they list, the search narrows the counts by text and accou
   await expect(page.getByText("Nothing matches.")).toBeVisible()
   await tab("All").click()
   await expect(rows(page)).toHaveCount(2)
-  await expect(page.getByText(/^\d+ posts? · 2 network publications$/)).toBeVisible()
+  await expect(page.getByRole("list", { name: "Facts" }).getByText(/^\d+ posts?$/)).toBeVisible()
+  await expect(page.getByRole("list", { name: "Facts" }).getByText(/^2 deliveries$/)).toBeVisible()
 
   // The other account, typed in capitals; then text that nothing holds.
   await search(page).fill(b.toUpperCase())
@@ -258,14 +259,14 @@ test("on a phone a long handle is cut short beside its row actions, and nothing 
   const row = rows(phone).first()
   await expect(row).toHaveAttribute("data-state", "failed")
   expect(await phone.evaluate(() => document.querySelector("main")!.scrollWidth)).toBeLessThanOrEqual(360)
-  const [rowBox, actions, name] = [(await row.boundingBox())!, (await row.locator("[data-slot=row-actions]").boundingBox())!, row.locator("a span.font-medium").first()]
+  const [rowBox, actions, name, badge] = [(await row.boundingBox())!, (await row.locator("[data-slot=row-actions]").boundingBox())!, row.locator("p span.truncate").first(), row.getByText("Failed", { exact: true })]
   expect(actions.x + actions.width).toBeLessThanOrEqual(rowBox.x + rowBox.width)
-  // The handle is cut to one line and the badge and actions stay beside it on the same row.
+  // The handle is cut to one line under the words; the state and the actions share the row below it.
   expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
-  const nameBox = (await name.boundingBox())!
-  expect(actions.x).toBeGreaterThanOrEqual(nameBox.x + nameBox.width - 1)
-  expect(Math.abs(actions.y + actions.height / 2 - (nameBox.y + nameBox.height / 2))).toBeLessThan(nameBox.height)
-  expect(await row.getByText("Failed", { exact: true }).isVisible()).toBe(true)
+  expect(await badge.isVisible()).toBe(true)
+  const badgeBox = (await badge.boundingBox())!
+  expect(actions.x).toBeGreaterThanOrEqual(badgeBox.x + badgeBox.width - 1)
+  expect(Math.abs(actions.y + actions.height / 2 - (badgeBox.y + badgeBox.height / 2))).toBeLessThan(badgeBox.height)
   await designShot(phone, "round-3", "history-phone-long-handle.png")
   await context.close()
 })

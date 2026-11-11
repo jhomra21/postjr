@@ -19,7 +19,7 @@ export interface MenuAction {
   readonly disabled?: boolean
 }
 
-const item = "flex h-8 w-full items-center rounded-lg px-2.5 text-left text-sm hover:bg-accent focus-visible:bg-accent"
+const item = "flex h-8 w-full items-center rounded-field px-2.5 text-left t-body hover:bg-accent focus-visible:bg-accent"
 
 export const byLabel = (action: MenuAction) => action.label
 
