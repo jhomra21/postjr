@@ -122,7 +122,7 @@ export const MediaRow = (props: {
 
   return <>
     <Show when={props.media.length}>
-      <ul class="mx-2 flex flex-wrap items-center gap-2 px-2 pb-3 pt-1" aria-label="Media in the post" data-drop="media-row">
+      <ul class="mx-2 flex flex-wrap items-center gap-2 px-2 pb-3" aria-label="Media in the post" data-drop="media-row">
         <For each={props.media}>{(item, index) => <Thumbnail item={item} index={index()} insert={mediaInsert() === index()} insertEnd={mediaInsert() === props.media.length && index() === props.media.length - 1} open={props.altOpen() === item.assetId}
           onToggle={() => {
             const closing = props.altOpen() === item.assetId

@@ -105,6 +105,14 @@ test("a window opens in Write view: the editor on top at 680 px, previews in a c
   expect(column.width).toBeGreaterThanOrEqual(320)
   expect(column.width).toBeLessThanOrEqual(360)
   expect(column.x + column.width).toBeLessThanOrEqual(1440)
+  // The card is as tall as its content, and its footer holds Save draft, the time and the primary action.
+  const card = page.locator('[data-drop="post"]')
+  expect((await card.boundingBox())!.height).toBeLessThan(480)
+  const footer = card.getByTestId("schedule-footer")
+  await expect(footer.getByRole("button", { name: "Save draft" })).toBeVisible()
+  await expect(footer.getByTestId("send-time")).toBeVisible()
+  await expect(footer.getByRole("button", { name: "Choose a time", exact: true })).toBeVisible()
+
   // One whole preview, the other account as a row.
   await expect(page.getByTestId("previews").getByRole("article", { name: /^Preview for / })).toHaveCount(1)
   await expect(page.getByTestId("previews").getByRole("button", { name: new RegExp(b) })).toBeVisible()
@@ -182,13 +190,35 @@ test("copy tabs move with the arrow keys, Home and End, and only the selected ta
 test("on a phone the composer takes the full width and the primary action stays on screen", async ({ browser, baseURL, request }) => {
   const handle = unique("layout-phone")
   await connectFake(request, handle)
-  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 } })
+  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Written on a phone")
   await addAccounts(page, handle)
   await expect(page.getByRole("button", { name: "Choose a time", exact: true })).toBeInViewport()
   await expect(page.getByRole("button", { name: "Save draft" })).toBeInViewport()
+
+  // The send bar is two rows: the whole time on top (asking for one while none is chosen), then Save draft and the primary action.
+  const bar = page.getByTestId("send-bar")
+  const time = bar.getByTestId("send-time")
+  await expect(time).toHaveText("Choose a time")
+  await scheduleAt(page, "2030-06-01T09:30")
+  await expect(time).toHaveText(/Sat Jun 1, 09:30 .+/)
+  const barBox = (await bar.boundingBox())!
+  const pill = (await time.boundingBox())!
+  const save = (await bar.getByRole("button", { name: "Save draft" }).boundingBox())!
+  const primary = (await bar.getByRole("button", { name: /^Schedule · / }).boundingBox())!
+  expect(pill.width).toBeGreaterThanOrEqual(barBox.width - 24 - 1)
+  expect(await time.locator("span").first().evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(pill.y + pill.height + 8).toBeLessThanOrEqual(save.y + 1)
+  expect(save.y).toBe(primary.y)
+
+  for (const control of [pill, save, primary]) expect(control.height).toBeGreaterThanOrEqual(44)
+
+  expect(primary.x - (save.x + save.width)).toBe(8)
+  // The page's spacer is the bar's own height, so nothing sits under it.
+  const spacer = await bar.evaluate((el) => el.previousElementSibling?.getBoundingClientRect().height ?? 0)
+  expect(spacer).toBe(Math.round(barBox.height))
   // Previews wait behind one 44px disclosure; the editor and the publish button come first.
   const disclosure = page.getByRole("button", { name: `Preview · ${handle}` })
   await expect(disclosure).toBeVisible()

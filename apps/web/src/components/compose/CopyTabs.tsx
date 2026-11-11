@@ -6,7 +6,7 @@ import { Button } from "../../ui/button.tsx"
 import { AccountMark } from "../Marks.tsx"
 import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel } from "../TikTokSettings.tsx"
 
-export const bodyClass = "block w-full min-h-[150px] grow resize-none bg-transparent px-4 pt-4 pb-3 text-base outline-none [field-sizing:content] placeholder:text-faint"
+export const bodyClass = "block w-full min-h-[160px] grow resize-none bg-transparent px-4 pt-4 pb-3 text-base outline-none [field-sizing:content] placeholder:text-faint"
 
 const tabClass = (on: boolean) =>
   `relative inline-flex h-7 [@media(hover:none)]:h-11 max-w-[220px] shrink-0 snap-start items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
@@ -129,7 +129,7 @@ export const ChannelCopy = (props: {
       <Show
         when={override() !== undefined}
         fallback={
-          <div class="min-h-[150px] flex-1 px-4 pt-4 pb-3">
+          <div class="min-h-[160px] flex-1 px-4 pt-4 pb-3">
             <p class="whitespace-pre-wrap text-base">{props.draft.body || <span class="text-faint">Nothing yet</span>}</p>
             <div class="mt-3 flex items-center gap-3">
               <Button variant="secondary" type="button" onClick={() => props.onOverride(props.draft.body)}>

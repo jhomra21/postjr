@@ -31,12 +31,12 @@ const shifted = (at: string) => {
 type When = "now" | "later"
 
 /** "Fri Mar 14, 09:00 UTC" with the zone's offset in place of a long zone name; "Now"; or "Choose a time" while the field holds none. */
-const whenLabel = (when: When, at: string) => {
+const whenLabel = (when: When, at: string, ask = false) => {
   const ms = new Date(at).getTime()
 
   if (when === "now") return "Now"
 
-  if (Number.isNaN(ms)) return "Choose a time"
+  if (Number.isNaN(ms)) return ask ? "Choose a time" : "No time set"
   const date = new Date(ms)
 
   return `${formatWeekday(date)} ${formatDayMonth(date)}, ${formatTime(ms)} ${zoneLabel(date).split(" · ").pop()}`
@@ -50,6 +50,8 @@ const whenLabel = (when: When, at: string) => {
 export const WhenField = (props: {
   /** Drops the "When" word where the pill's clock already says it. */
   bare?: boolean
+  /** Fills its row, and asks for a time by name while none is chosen: the phone's send bar. */
+  block?: boolean
   class?: string
   when: When
   at: string
@@ -68,13 +70,13 @@ export const WhenField = (props: {
     <Show when={!props.bare}><span class="text-sm text-muted-foreground">When</span></Show>
     <Popover>
       <PopoverTrigger
-        class="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full border border-control bg-card px-3 text-[13px] font-medium whitespace-nowrap tabular-nums hover:bg-accent [@media(pointer:coarse)]:h-11"
+        class={`inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full border border-control bg-card px-3 text-[13px] font-medium whitespace-nowrap tabular-nums hover:bg-accent [@media(pointer:coarse)]:h-11 ${props.block ? "w-full justify-between" : ""}`}
         aria-label="Choose when to post"
         data-testid="send-time"
-        title={`Sends: ${whenLabel(props.when, props.at)}`}
+        title={`Sends: ${whenLabel(props.when, props.at, true)}`}
       >
         <Icon name={repeating() ? "repeat" : "clock"} class="size-3.5 shrink-0 text-muted-foreground" />
-        <span class="min-w-0 truncate">{whenLabel(props.when, props.at)}</span>
+        <span class={`min-w-0 truncate ${props.block ? "flex-1 text-left" : ""}`}>{whenLabel(props.when, props.at, props.block === true)}</span>
         <Icon name="chevron" class="size-3 shrink-0 text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent align="end" class="w-72" aria-label="When to post">

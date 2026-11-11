@@ -1,6 +1,6 @@
 
 import { xCostCents } from "@j-post/domain/text"
-import { createSignal, For, Show } from "solid-js"
+import { createSignal, For, onCleanup, Show } from "solid-js"
 import { AccountPicker } from "../AccountPicker.tsx"
 import { MediaStrip } from "../canvas/MediaStrip.tsx"
 import { ActionMenu } from "../ActionMenu.tsx"
@@ -35,8 +35,6 @@ export const Composer = (props: {
   composer: ComposerSession
   /** Shows the canvas media strip in the card: where the stage is not on screen to hold those items. */
   strip: boolean
-  /** Write mode on a desktop: the card keeps a height that matches the previews beside it, instead of the docked editor's own. */
-  tall: boolean
 }) => {
   const {
     editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, busy, publishing,
@@ -60,6 +58,8 @@ export const Composer = (props: {
   const slashPresence = createPresence(() => !!slashMenu.state())
   /** The phone's previews sit behind one disclosure, so the editor and the publish button stay in the first screens. */
   const [previewsOpen, setPreviewsOpen] = createSignal(false)
+  /** The phone's send bar, measured: the spacer under the page is as tall as the bar is. */
+  const [barHeight, setBarHeight] = createSignal(0)
 
   /** The tab's account, or the first chosen: who the disclosure names. */
   const edited = () => selectedChannels().find((c) => c.id === copyId()) ?? selectedChannels()[0]
@@ -69,7 +69,7 @@ export const Composer = (props: {
 
   let openWhen: (() => void) | undefined
 
-  const whenField = (extra: { bare?: boolean; class?: string }) => (
+  const whenField = (extra: { bare?: boolean; block?: boolean; class?: string }) => (
     <WhenField
       {...extra}
       openRef={(open) => (openWhen = open)}
@@ -83,6 +83,7 @@ export const Composer = (props: {
   )
 
   const publishButton = (extra?: { class?: string }) => (
+
     <PublishButton
       {...extra}
       when={draft.when}
@@ -117,7 +118,6 @@ export const Composer = (props: {
       <div
         class={[
           "flex flex-col rounded-2xl border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring",
-          props.tall ? "md:min-h-[max(26rem,calc(100dvh-17rem))]" : "",
           dragging() || dropping() === "post" ? "border-ring ring-2 ring-ring/20" : "border-border",
         ]}
         data-drop="post"
@@ -143,8 +143,8 @@ export const Composer = (props: {
           <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} tiktok={draft.tiktok} />
         </Show>
 
-        {/* The text takes the card's spare height until media is attached; then the media follows the text and the spare height sits above the tools row. */}
-        <div ref={(el) => (editor = el)} class={["relative flex flex-col", draft.media.length === 0 && "flex-1"]} role="tabpanel">
+        {/* The card is as tall as its content: the text has a 160px floor, and attached media follows it. */}
+        <div ref={(el) => (editor = el)} class="relative flex flex-col" role="tabpanel">
           <Show when={selectedChannels().length > 0}>
             <CopyHeading channel={selectedChannels().find((c) => c.id === copyId())} custom={copyId() !== undefined && draft.overrides[copyId()!] !== undefined} />
           </Show>
@@ -267,9 +267,22 @@ export const Composer = (props: {
             </For>
           </div>
         </div>
+
+        {/* A window's send controls belong to the card: Save draft on the left, the time beside the primary action. A phone has its own bar. */}
+        <Show when={!narrow()}>
+          <div class="flex items-center gap-2 border-t border-rule px-4 py-3" data-testid="schedule-footer">
+            {saveDraft()}
+            <div class="ml-auto flex min-w-0 items-center gap-2">
+              {whenField({ bare: true })}
+              {publishButton({ class: "shrink-0" })}
+            </div>
+          </div>
+        </Show>
       </div>
 
-      <details class="group text-[13px] text-muted-foreground">
+      {/* One quiet line under the card: the delivery notes on the left, what the draft is doing and the review link on the right. Its height does not depend on either, so a save landing does not move the page. */}
+      <div class="flex items-start gap-2">
+      <details class="group min-w-0 flex-1 text-[13px] text-muted-foreground">
         <summary class="inline-flex h-7 cursor-pointer list-none items-center gap-1 rounded-full px-2 hover:text-foreground [&::-webkit-details-marker]:hidden [@media(pointer:coarse)]:h-11">
           Delivery details
           <Icon name="chevron" class="size-3 transition-transform group-open:rotate-180" />
@@ -286,30 +299,14 @@ export const Composer = (props: {
           <p class="[@media(hover:none)]:hidden">Type / for commands · Ctrl or Cmd + Enter {!timeChosen(draft.when, draft.at) ? "sends once a time is chosen" : draft.when === "now" ? "publishes" : "schedules"}.</p>
         </div>
       </details>
+      <div class="flex min-h-9 shrink-0 items-center gap-2 [@media(pointer:coarse)]:min-h-11">
+        <Show when={session.state() !== "idle"}>
+          <span class="text-[13px] text-muted-foreground" data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
+        </Show>
+        <Show when={session.revision() !== null}><ReviewPanel postId={id} /></Show>
+      </div>
+      </div>
 
-      {/* A window keeps the send controls under the card: the time beside the primary action, the rest quiet on the left. */}
-      <Show when={!narrow()}>
-        <div class={["flex flex-wrap items-center gap-x-2 gap-y-2 border-t border-rule py-3", props.tall ? "md:sticky md:bottom-0 md:z-10 md:bg-background/95 md:backdrop-blur" : ""]} data-testid="schedule-footer">
-          <Show when={session.state() !== "idle"}>
-            <span class="text-[13px] text-muted-foreground" data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
-          </Show>
-          <Show when={session.revision() !== null}><ReviewPanel postId={id} /></Show>
-          {saveDraft()}
-          <div class="ml-auto flex items-center gap-3">
-            {whenField({})}
-            {publishButton()}
-          </div>
-        </div>
-      </Show>
-
-      <Show when={narrow()}>
-        <div class="flex items-center gap-2">
-          <Show when={session.state() !== "idle"}>
-            <span class="text-[13px] text-muted-foreground" data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
-          </Show>
-          <span class="ml-auto"><Show when={session.revision() !== null}><ReviewPanel postId={id} /></Show></span>
-        </div>
-      </Show>
 
       <Show when={narrow() && selectedChannels().length > 0}>
         <div>
@@ -348,17 +345,24 @@ export const Composer = (props: {
       </Show>
       <DeletePostDialog postId={id} everywhere={everywhere()} open={deleting()} onOpenChange={setDeleting} onDeleted={() => navigate("/agenda")} />
 
-      {/* A phone's send bar stays in reach; the spacer is as tall as it, and it rides above the keyboard. */}
+      {/* A phone's send bar stays in reach and rides above the keyboard: the time on a row of its own, so it never truncates, then Save draft and the primary action. The spacer takes the bar's measured height. */}
       <Show when={narrow()}>
-        <div class="h-[calc(4.25rem+env(safe-area-inset-bottom))]" aria-hidden="true" />
+        <div style={{ height: `${barHeight()}px` }} aria-hidden="true" />
         <div
-          class="fixed inset-x-0 z-20 flex items-center gap-2 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
+          ref={(bar) => {
+            const observer = new ResizeObserver(() => setBarHeight(bar.offsetHeight))
+            observer.observe(bar)
+            onCleanup(() => observer.disconnect())
+          }}
+          class="fixed inset-x-0 z-20 flex flex-col gap-2 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
           style={{ bottom: `${keyboard()}px` }}
           data-testid="send-bar"
         >
-          {saveDraft()}
-          {whenField({ bare: true, class: "flex-1" })}
-          {publishButton({ class: "shrink-0" })}
+          {whenField({ bare: true, block: true, class: "w-full" })}
+          <div class="flex items-center gap-2">
+            {saveDraft()}
+            {publishButton({ class: "min-w-0 flex-1" })}
+          </div>
         </div>
       </Show>
     </div>

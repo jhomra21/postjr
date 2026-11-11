@@ -130,7 +130,7 @@ const Compose = (props: ComposerProps & {
           style={{ "padding-bottom": narrow() && keyboard() > 0 ? `calc(1.75rem + ${keyboard()}px)` : undefined }}
           data-composer
         >
-          <Composer composer={composer} strip={narrow() || (!canvas() && draft.canvas.length > 0)} tall={!narrow() && !canvas()} />
+          <Composer composer={composer} strip={narrow() || (!canvas() && draft.canvas.length > 0)} />
         </div>
         <Show when={!narrow() && !canvas()}>
           <PreviewColumn channels={selectedChannels()} draft={draft} copyId={composer.copyId} onText={setOverride} onEdit={editVersion} />
