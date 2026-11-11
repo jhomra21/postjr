@@ -66,46 +66,8 @@ export const BatchAction = (props: { label: string; question: string; run: () =>
   )
 }
 
-/** "Delete post" with an inline confirmation. */
-export const DeletePost = (props: { postId: string; onDeleted?: () => void }) => {
-  const [confirming, setConfirming] = createSignal(false)
-  const [busy, setBusy] = createSignal(false)
-  const [error, setError] = createSignal<string | null>(null)
-
-  const remove = async () => {
-    setBusy(true)
-    setError(null)
-
-    try {
-      await api.deletePost(props.postId)
-      props.onDeleted?.()
-    } catch (e) {
-      setError(messageOf(e))
-      setConfirming(false)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div class="text-sm">
-      <Show
-        when={confirming()}
-        fallback={<button class="py-2 text-rust-ink underline [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => setConfirming(true)}>Delete post</button>}
-      >
-        <span class="inline-flex flex-wrap items-center gap-2">
-          <span>Delete this post? It cannot be undone.</span>
-          <Button variant="destructive" type="button" disabled={busy()} onClick={remove}>Delete</Button>
-          <Button variant="secondary" type="button" disabled={busy()} onClick={() => setConfirming(false)}>Keep</Button>
-        </span>
-      </Show>
-      <Show when={error()}>{(message) => <p class="mt-1 text-rust-ink" role="alert">{message()}</p>}</Show>
-    </div>
-  )
-}
-
 /**
- * The editor's delete, confirmed in a dialog. A draft leaves J-Post at once;
+ * A post's delete, confirmed in a dialog (the editor's, and a draft's "…" menu). A draft leaves J-Post at once;
  * a post with copies on networks ("everywhere") leaves them first, and is
  * refused while a copy is still publishing.
  */

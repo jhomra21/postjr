@@ -398,7 +398,7 @@ test("a TikTok copy is deleted in TikTok and marked deleted here; until then its
   expect((await publication(request, id)).deletion).toBeNull()
 
   await page.goto("/history")
-  const item = page.getByTestId("publication").filter({ hasText: `Delete me by hand ${handle}` })
+  const item = page.getByTestId("post-block").filter({ hasText: `Delete me by hand ${handle}` })
   await expect(item.getByText(MESSAGE)).toBeVisible()
   await item.getByRole("button", { name: /^Actions for/ }).click()
   await expect(item.getByRole("menuitem", { name: "Open" })).toBeVisible()

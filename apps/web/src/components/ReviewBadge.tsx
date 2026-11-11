@@ -1,44 +1,58 @@
 import type { Publication } from "@j-post/domain/api"
-import { Show } from "solid-js"
-import { HELD_LABEL, REVIEW_BADGES, REVIEW_LABELS } from "../format.ts"
-import { Badge } from "../ui/badge.tsx"
+import { HELD_LABEL, REVIEW_BADGES, REVIEW_LABELS, STATE_BADGES, STATE_LABELS, worstState } from "../format.ts"
+import { Badge, type BadgeVariant } from "../ui/badge.tsx"
 
-type Copies = ReadonlyArray<Pick<Publication, "held" | "review">>
+type Copies = ReadonlyArray<Pick<Publication, "held" | "review" | "state">>
+
+const isFailing = (c: Pick<Publication, "state">) => c.state === "failed" || c.state === "unconfirmed"
 
 /**
- * What a post's copies say about its review. A held copy reads "Waiting for
- * approval", except after a reviewer asked for changes, which tells more.
+ * The one chip a post carries: Scheduled, Publishing, Published, Failed ("1 of
+ * 3 failed"), Unconfirmed or Needs approval. A failure, work in flight and a
+ * published post speak for themselves; a post still to go out says what its
+ * review says, a copy held for approval first, except after a reviewer asked
+ * for changes, which tells more.
  */
-const readout = (copies: Copies) => {
-  const state = copies[0]?.review ?? "none"
-  const held = copies.some((c) => c.held)
-  const label = held && state !== "changes_requested" ? HELD_LABEL : REVIEW_LABELS[state]
-
-  return { state, held, label, variant: held && state !== "changes_requested" ? ("ochre" as const) : REVIEW_BADGES[state] }
+interface Chip {
+  readonly label: string
+  readonly variant: BadgeVariant
+  readonly review: boolean
 }
 
-const DOTS = { ochre: "bg-ochre", moss: "bg-moss", destructive: "bg-destructive", outline: "bg-control", default: "bg-primary", secondary: "bg-control", sea: "bg-primary" }
+const chipOf = (copies: Copies): Chip => {
+  const state = worstState(copies)
+  const failing = copies.filter(isFailing)
 
-/** The review state as a badge on an agenda row; nothing for a post that was never shared. */
-export const ReviewBadge = (props: { copies: Copies; /** Shortens the label with an ellipsis where the row is too narrow for it. */ truncate?: boolean }) => {
-  const r = () => readout(props.copies)
+  if (failing.length > 0) {
+    const word = state === "unconfirmed" && failing.every((c) => c.state === "unconfirmed") ? "unconfirmed" : "failed"
+    const label = copies.length === 1 ? (word === "failed" ? "Failed" : "Unconfirmed") : `${failing.length} of ${copies.length} ${word}`
 
-  return (
-    <Show when={r().label}>
-      <Badge variant={r().variant} class={props.truncate ? "block! min-w-0 shrink! truncate leading-5" : undefined} title={r().label} data-testid="review-badge" data-review={r().state} data-held={r().held ? "true" : "false"}>{r().label}</Badge>
-    </Show>
-  )
+    return { label, variant: STATE_BADGES[state], review: false }
+  }
+
+  if (state !== "scheduled") return { label: STATE_LABELS[state], variant: STATE_BADGES[state], review: false }
+  const review = copies[0]?.review ?? "none"
+
+  if (copies.some((c) => c.held) && review !== "changes_requested") return { label: HELD_LABEL, variant: "held", review: true }
+
+  return review === "none" ? { label: STATE_LABELS.scheduled, variant: STATE_BADGES.scheduled, review: false } : { label: REVIEW_LABELS[review], variant: REVIEW_BADGES[review], review: true }
 }
 
-/** The same, as a dot where a badge would not fit: a calendar block. The words are in its title and for screen readers. */
-export const ReviewDot = (props: { copies: Copies }) => {
-  const r = () => readout(props.copies)
+/** The post's state as a chip, on a calendar block or an agenda row. `truncate` shortens the label with an ellipsis where the row is too narrow for it. */
+export const PostChip = (props: { copies: Copies; truncate?: boolean }) => {
+  const chip = () => chipOf(props.copies)
+  const review = () => props.copies[0]?.review ?? "none"
 
   return (
-    <Show when={r().label}>
-      <span class={`size-2 shrink-0 rounded-full ${DOTS[r().variant]}`} title={r().label} data-testid="review-badge" data-review={r().state} data-held={r().held ? "true" : "false"}>
-        <span class="sr-only">{r().label}</span>
-      </span>
-    </Show>
+    <Badge
+      variant={chip().variant}
+      class={props.truncate ? "block! min-w-0 shrink! truncate leading-5" : undefined}
+      title={chip().label}
+      data-testid={chip().review ? "review-badge" : "state-chip"}
+      data-review={review()}
+      data-held={props.copies.some((c) => c.held) ? "true" : "false"}
+    >
+      {chip().label}
+    </Badge>
   )
 }

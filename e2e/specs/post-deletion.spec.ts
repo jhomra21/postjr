@@ -100,8 +100,9 @@ test("drafts are listed on the queue and can be deleted there or from the editor
 
   const item = drafts.getByTestId("draft").filter({ hasText: "Draft to delete from the queue" })
   await expect(item).toBeVisible()
-  await item.getByRole("button", { name: "Delete post" }).click()
-  await item.getByRole("button", { name: "Delete", exact: true }).click()
+  await item.getByRole("button", { name: /^Actions for draft/ }).click()
+  await item.getByRole("menuitem", { name: "Delete post" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click()
   await expect(item).toHaveCount(0)
   expect((await request.get(`/v1/posts/${listed.id}`)).status()).toBe(404)
   await page.screenshot({ path: test.info().outputPath("drafts.png"), fullPage: true })

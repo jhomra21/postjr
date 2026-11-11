@@ -72,13 +72,11 @@ test("Retry plans a new copy now for that account only and keeps the failed one,
   await page.goto("/agenda")
   const row = page.getByRole("region", { name: /Needs attention/ }).locator(`[data-testid=publication][data-handle="${a}"]`)
   await expect(row).toHaveAttribute("data-state", "failed")
-  // Hidden until the row is hovered or holds focus; the keyboard reaches the same button.
+  // A failure's Retry is always shown, not held back until hover; the keyboard reaches the same button.
   const actions = row.locator("[data-slot=row-actions]")
-  await expect(actions).toHaveCSS("opacity", "0")
-  await row.hover()
   await expect(actions).toHaveCSS("opacity", "1")
   await page.mouse.move(0, 0)
-  await expect(actions).toHaveCSS("opacity", "0")
+  await expect(actions).toHaveCSS("opacity", "1")
   await row.getByRole("button", { name: "Retry", exact: true }).focus()
   await expect(actions).toHaveCSS("opacity", "1")
   await designShot(page, "phase-5", "agenda-row-actions.png")
@@ -400,7 +398,10 @@ test("on a touch screen the actions are always shown, and the phone's calendar, 
   await designShot(page, "phase-5", "phone-agenda-menu.png")
   await page.keyboard.press("Escape")
 
-  const list = page.getByRole("region", { name: "Drafts" })
+  // A phone folds the drafts behind a 44px "Drafts · N" heading under the failures.
+  const list = page.getByRole("region", { name: /^Drafts/ })
+  expect((await list.getByRole("button", { name: /^Drafts · \d+$/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await list.getByRole("button", { name: /^Drafts · \d+$/ }).tap()
   await list.getByRole("button", { name: "Select" }).tap()
   await list.getByRole("checkbox", { name: `Select draft: Phone draft ${handle}` }).check()
   const bar = page.getByRole("toolbar", { name: "Selected drafts" })
@@ -564,10 +565,11 @@ test("on a touch screen the menu buttons and the draft links are big enough to h
 
   await page.goto("/agenda")
   await atLeast(actionsOf(page.locator(`[data-testid=agenda-row][data-post="${post.id}"]`)), 44)
-  const draft = page.getByRole("region", { name: "Drafts" }).getByTestId("draft").filter({ hasText: `A draft to open ${handle}` })
+  await page.getByRole("region", { name: /^Drafts/ }).getByRole("button", { name: /^Drafts · \d+$/ }).tap()
+  const draft = page.getByRole("region", { name: /^Drafts/ }).getByTestId("draft").filter({ hasText: `A draft to open ${handle}` })
   await expect(draft).toBeVisible()
-  expect((await draft.getByRole("link", { name: "Open" }).boundingBox())!.height).toBeGreaterThanOrEqual(32)
-  expect((await draft.getByRole("button", { name: "Delete post" }).boundingBox())!.height).toBeGreaterThanOrEqual(32)
+  expect((await draft.getByRole("link").first().boundingBox())!.height).toBeGreaterThanOrEqual(32)
+  await atLeast(draft.getByRole("button", { name: /^Actions for draft/ }), 44)
 
   await page.goto("/calendar")
   await atLeast(actionsOf(page.locator(`[data-testid=calendar-post][data-post="${post.id}"]`).locator("..")), 44)

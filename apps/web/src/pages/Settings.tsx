@@ -1,5 +1,5 @@
 import { derivePasswordKey } from "@j-post/domain/password"
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
+import { createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js"
 import { getHealth, getMe } from "../api.ts"
 import { ApiKeys } from "../components/ApiKeys.tsx"
 import { DeleteAccount } from "../components/DeleteAccount.tsx"
@@ -10,6 +10,7 @@ import { SignInAgain } from "../components/SignInAgain.tsx"
 import { formatDateTime } from "../format.ts"
 import { authClient, takeLinkError } from "../session.ts"
 import { field, friendlyError } from "../form.ts"
+import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
 import { Input } from "../ui/input.tsx"
@@ -111,9 +112,10 @@ const VerifyEmail = (props: { email: string }) => {
 
   return (
     <div class="flex flex-wrap items-center gap-2">
+      <Badge variant="ochre">Not verified</Badge>
       <span class="text-muted-foreground">This address is not verified.</span>
       <Show when={state() === "sent"} fallback={
-        <Button variant="secondary" type="button" disabled={state() === "sending"} onClick={send}>Send a verification link</Button>
+        <Button size="sm" type="button" disabled={state() === "sending"} onClick={send}>Send a verification link</Button>
       }>
         <span role="status">Sent. Open the link in this browser within the hour.</span>
       </Show>
@@ -197,6 +199,34 @@ export const Settings = () => {
   const linkError = takeLinkError()
   /** How this account signs in: "credential" (a password), "github", "google". Passkey-only accounts have none of them. */
   const providers = createMemo(async () => new Set(((await authClient.listAccounts()).data ?? []).map((a) => a.providerId)))
+  // The section whose top is highest in the upper third of the screen is the one the page is on; a click on its link names it at once.
+  const [current, setCurrent] = createSignal<string>(SECTIONS[0][0])
+
+  onSettled(() => {
+    const seen = new Set<string>()
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) seen.add(e.target.id)
+          else seen.delete(e.target.id)
+        }
+
+        const first = SECTIONS.find(([id]) => seen.has(id))
+
+        if (first) setCurrent(first[0])
+      },
+      { rootMargin: "0px 0px -66% 0px" },
+    )
+
+    for (const [id] of SECTIONS) {
+      const section = document.getElementById(id)
+
+      if (section) observer.observe(section)
+    }
+
+    return () => observer.disconnect()
+  })
 
   return (
     <>
@@ -206,14 +236,24 @@ export const Settings = () => {
       <nav
         class="-mx-5 mb-6 flex gap-1 overflow-x-auto px-5 [scrollbar-width:none] md:sticky md:top-6 md:mx-0 md:mb-0 md:flex-col md:overflow-visible md:px-0"
         aria-label="Settings sections"
+        data-own-current
       >
         <For each={SECTIONS.filter(([id]) => id !== "password" || providers().has("credential"))}>
-          {([id, label]) => <a class={buttonVariants({ variant: "ghost", size: "sm", class: "md:justify-start" })} href={`#${id}`}>{label}</a>}
+          {([id, label]) => (
+            <a
+              class={buttonVariants({ variant: current() === id ? "default" : "ghost", size: "sm", class: ["md:justify-start", { "font-semibold": current() === id }] })}
+              href={`#${id}`}
+              aria-current={current() === id ? "location" : undefined}
+              onClick={() => setCurrent(id)}
+            >
+              {label}
+            </a>
+          )}
         </For>
       </nav>
       <div class="min-w-0 max-w-3xl space-y-6">
       <section id="account" class={[cardClass, "scroll-mt-4 space-y-2 p-4 text-sm"]}>
-        <h2 class="font-semibold">Account</h2>
+        <h2 class="t-head">Account</h2>
         <p class="wrap-anywhere">{me().name} · {me().email}</p>
         <Show when={!me().emailVerified && health().mail}>
           <VerifyEmail email={me().email} />

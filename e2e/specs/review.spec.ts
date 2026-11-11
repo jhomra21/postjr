@@ -640,7 +640,7 @@ test("F13 F16 F17 the owner shares from the composer, a reviewer with no account
   const url = await panel.getByLabel("Review link").inputValue()
   expect(url).toMatch(new RegExp(`^${baseURL}/review/jpr_[A-Za-z0-9_-]{43}$`))
   await expect(panel.getByTestId("review-state")).toHaveAttribute("data-state", "waiting")
-  await expect(panel.getByText("Waiting for approval")).toBeVisible()
+  await expect(panel.getByText("Needs approval", { exact: true })).toBeVisible()
   await designShot(owner, "review", "composer-panel-1440.png")
 
   // The reviewer has no account: a clean browser, on a phone.
@@ -755,7 +755,7 @@ test("F17 the review state shows on Agenda rows and Calendar blocks, and a held 
   await owner.goto("/agenda")
   const gatedRow = owner.locator(`[data-testid=agenda-row][data-post="${gated.post.id}"]`)
   const openRow = owner.locator(`[data-testid=agenda-row][data-post="${open.post.id}"]`)
-  await expect(gatedRow.getByTestId("review-badge")).toHaveText("Waiting for approval")
+  await expect(gatedRow.getByTestId("review-badge")).toHaveText("Needs approval")
   await expect(gatedRow.getByTestId("review-badge")).toHaveAttribute("data-held", "true")
   await expect(openRow.getByTestId("review-badge")).toHaveText("Changes requested")
   await expect(openRow.getByTestId("review-badge")).toHaveAttribute("data-held", "false")
@@ -769,7 +769,7 @@ test("F17 the review state shows on Agenda rows and Calendar blocks, and a held 
   await owner.goto(`/calendar/week?at=${day.toLocaleDateString("en-CA")}`)
   const block = owner.locator(`[data-testid=calendar-post][data-post="${gated.post.id}"]`)
   await expect(block.getByTestId("review-badge")).toHaveAttribute("data-held", "true")
-  await expect(block.getByTestId("review-badge")).toHaveAttribute("title", "Waiting for approval")
+  await expect(block.getByTestId("review-badge")).toHaveAttribute("title", "Needs approval")
   await designShot(owner, "review", "calendar-badge-1440.png")
   await guest.dispose()
 })

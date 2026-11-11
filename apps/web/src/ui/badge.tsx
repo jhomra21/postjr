@@ -10,6 +10,8 @@ const VARIANTS = {
   sea: "bg-sea-soft text-primary",
   moss: "bg-moss-soft text-moss-ink",
   ochre: "bg-ochre-soft text-ochre-ink",
+  /** Held for approval: an outline with an ochre dot, apart from the solid ochre of Publishing. */
+  held: "border border-ochre bg-card text-ochre-ink before:size-1.5 before:shrink-0 before:rounded-full before:bg-ochre before:content-['']",
 }
 
 export type BadgeVariant = keyof typeof VARIANTS

@@ -59,27 +59,33 @@ const Row = (props: { channel: Channel }) => {
           window.location.href = (await api.reconnect(c().id)).url
         })
 
+  // Beside the chip from md up, under the account's words on a phone, where the name row has no room for it.
+  const reconnectButton = (cls: string) => (
+    <Show when={broken() && c().network !== "fake"}>
+      <Button class={cls} type="button" disabled={busy()} onClick={reconnect}>Reconnect</Button>
+    </Show>
+  )
+
   return (
-    <li class={[cardClass, "flex flex-wrap items-center gap-3 p-4"]} data-testid="channel" data-status={c().status}>
+    <li
+      class={[
+        "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 p-4",
+        broken() ? "rounded-card border border-notice-line border-l-4 border-l-ochre bg-notice text-card-foreground" : cardClass,
+      ]}
+      data-testid="channel"
+      data-status={c().status}
+    >
       <Show when={c().avatarUrl} fallback={<AccountMark network={c().network} size={36} />}>{(src) => <img src={src()} alt="" class="h-9 w-9 rounded-full" />}</Show>
-      <div class="min-w-0 flex-1 basis-52">
-        <p class="font-medium wrap-anywhere">{c().displayName ?? c().handle}</p>
-        <p class="text-sm wrap-anywhere text-muted-foreground">
+      <div class="min-w-0">
+        <p class="t-task truncate font-medium" title={c().displayName ?? c().handle}>{c().displayName ?? c().handle}</p>
+        <p class="t-meta wrap-anywhere text-muted-foreground">
           {c().handle} · {NETWORK_LABELS[c().network]}
         </p>
-        <Show when={broken()}>
-          <p class="mt-1 text-sm text-ochre-ink">
-            Needs reconnecting{c().lastError ? `: ${c().lastError}` : "."}
-            <Show when={scheduled().length > 0}> {copies(scheduled().length)} will not go out.</Show>
-          </p>
-        </Show>
-        <Show when={error()}>{(m) => <p class="mt-1 text-sm text-rust-ink">{m()}</p>}</Show>
       </div>
-      <div class="ml-auto flex shrink-0 items-center gap-2">
+      <div class="flex shrink-0 items-center gap-2">
         <Show when={broken()} fallback={<Badge variant="moss" title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>Connected</Badge>}>
-          <Show when={c().network !== "fake"}>
-            <Button type="button" disabled={busy()} onClick={reconnect}>Reconnect</Button>
-          </Show>
+          <Badge variant="ochre">Needs reconnecting</Badge>
+          {reconnectButton("max-md:hidden")}
         </Show>
         <Popover>
           <PopoverTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} aria-label={`More actions for ${c().handle}`}>
@@ -148,6 +154,16 @@ const Row = (props: { channel: Channel }) => {
           </PopoverContent>
         </Popover>
       </div>
+      <Show when={broken()}>
+        <div class="t-meta col-span-full space-y-2 text-ochre-ink md:col-start-2 md:col-span-2">
+          <p>
+            {c().lastError ?? "Sign in again to keep posting."}
+            <Show when={scheduled().length > 0}> {copies(scheduled().length)} will not go out.</Show>
+          </p>
+          {reconnectButton("md:hidden")}
+        </div>
+      </Show>
+      <Show when={error()}>{(m) => <p class="t-meta col-span-full text-rust-ink md:col-start-2 md:col-span-2">{m()}</p>}</Show>
       <Show when={bluesky()}>
         <BlueskyReconnect channel={c()} done={() => setBluesky(false)} />
       </Show>
@@ -302,6 +318,8 @@ export const Accounts = () => {
   const [search] = useSearchParams<{ error?: string; connected?: string; reconnected?: string; view?: string }>()
   const board = () => search.view === "board"
   const broken = () => channels().filter((c) => c.status === "needs_reconnect").length
+  // Accounts that need reconnecting lead the list; the rest keep their order.
+  const sorted = () => channels().toSorted((a, b) => Number(b.status === "needs_reconnect") - Number(a.status === "needs_reconnect"))
   const unconnected = () => offeredNetworks(health()).filter((n) => !channels().some((c) => c.network === n))
 
   // Names the account that came back, so a sign-in as the wrong account is seen at once.
@@ -318,9 +336,9 @@ export const Accounts = () => {
         title="Accounts"
         finding={
           <>
-            {channels().length} connected
+            {channels().length} {channels().length === 1 ? "account" : "accounts"} · {channels().length - broken()} connected
             <Show when={broken() > 0}>
-              {" "}· <span class="font-medium text-rust-ink">{broken()} needs reconnecting</span>
+              {" "}· <span class="font-medium text-ochre-ink">{broken()} needs reconnecting</span>
             </Show>
           </>
         }
@@ -337,13 +355,13 @@ export const Accounts = () => {
         <Show when={!board()} fallback={<AccountsBoard />}>
           <Show when={channels().length > 0} fallback={<p class="text-sm text-muted-foreground">No accounts yet. Use Add account to connect one.</p>}>
             <ul class="space-y-3">
-              <For each={channels()} keyed={(c) => c.id}>{(c) => <Row channel={c()} />}</For>
+              <For each={sorted()} keyed={(c) => c.id}>{(c) => <Row channel={c()} />}</For>
             </ul>
           </Show>
           <Groups channels={channels()} />
           <Show when={channels().length > 0 && unconnected().length > 0}>
             <section class="space-y-3" aria-labelledby="unconnected-heading">
-              <h2 class="font-semibold" id="unconnected-heading">Not connected</h2>
+              <h2 class="t-head" id="unconnected-heading">Not connected</h2>
               <ul class="flex flex-wrap gap-2">
                 <For each={unconnected()}>{(n) => <li><AddAccount variant="secondary" network={n} /></li>}</For>
               </ul>

@@ -5,18 +5,17 @@ import { api, getChannels, getGroups, getPublicationsBetween, messageWithProblem
 import { type CalendarFilter, CalendarFilterMenu, loadFilter, matches, saveFilter, withinAccounts } from "../components/CalendarFilter.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { AccountMark, CopyMark } from "../components/Marks.tsx"
-import { NewPostButton, PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
+import { NewPostButton, PageBody, PageHeader, PageLoading, ZoneNote } from "../components/PageHeader.tsx"
 import { ViewSwitch } from "../components/ViewSwitch.tsx"
 import { PostActions } from "../components/PostActions.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
-import { ReviewBadge, ReviewDot } from "../components/ReviewBadge.tsx"
+import { PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
 import { addDays, dayLabel, excerpt, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { placeInLanes } from "../lanes.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
-import { Badge, type BadgeVariant } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
 import { toast } from "../ui/toast.tsx"
@@ -38,23 +37,6 @@ const toBlocks = (publications: ReadonlyArray<Publication>) =>
     draggable: group.copies.every((c) => c.state === "scheduled"),
   }))
 
-/** The words a block's state gets, so it reads without relying on colour; a plain scheduled block says nothing. */
-const stateBadge = (block: Block): { readonly label: string; readonly variant: BadgeVariant } | undefined => {
-  switch (block.state) {
-    case "failed":
-    case "unconfirmed":
-      return { label: `${block.visible.filter((c) => c.state === "failed" || c.state === "unconfirmed").length} failed`, variant: "destructive" }
-    case "claimed":
-    case "publishing":
-    case "processing":
-      return { label: "Publishing", variant: "ochre" }
-    case "published":
-      return { label: "Published", variant: "moss" }
-    default:
-      return undefined
-  }
-}
-
 const EDGE: Record<Publication["state"], string> = {
   scheduled: "border-l-primary bg-white",
   claimed: "border-l-ochre bg-ochre-soft",
@@ -66,6 +48,9 @@ const EDGE: Record<Publication["state"], string> = {
   cancelled: "border-l-control text-muted-foreground",
 }
 
+/** A block held for approval keeps its ochre edge: it will not go out until a reviewer approves. */
+const edge = (block: Block) => (block.state === "scheduled" && block.copies.some((c) => c.held) ? "border-l-ochre bg-white" : EDGE[block.state])
+
 const HOUR_FIRST = 6
 const HOUR_LAST = 22
 const HOURS = Array.from({ length: HOUR_LAST - HOUR_FIRST }, (_, i) => HOUR_FIRST + i)
@@ -75,8 +60,8 @@ const ROW = 50
 const GRID_HEIGHT = HOURS.length * ROW
 const SNAP_MS = 15 * 60_000
 
-/** What a week block takes, with its copy marks: posts closer than this share the column's width. */
-const BLOCK_HEIGHT = 72
+/** What a week block takes (time and marks, two lines of text, the state chip): posts closer than this share the column's width. */
+const BLOCK_HEIGHT = 80
 
 /** Posts side by side before the rest of a cluster collapse into "+N". */
 const MAX_LANES = 3
@@ -87,7 +72,7 @@ const GUTTER = "[scrollbar-gutter:stable]"
 
 /** Month cells, in pixels: what a cell spends on its padding and day-number row, and what each post takes with its gap. */
 const MONTH_CELL_CHROME = 34
-const MONTH_EVENT = 42
+const MONTH_EVENT = 45
 
 const isoDay = (day: Date) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`
 
@@ -207,6 +192,7 @@ const CalendarPage = () => {
         {published > 0 && <> · {published} published</>}
         {failed > 0 && <> · <a class="font-medium text-rust-ink underline underline-offset-2" href="/agenda#attention" data-testid="calendar-failed">{failed} failed</a></>}
         {publishing > 0 && <> · {publishing} publishing</>}
+        <ZoneNote />
       </>
     )
   }
@@ -293,16 +279,18 @@ const CalendarPage = () => {
 
   // The wrapper is not draggable: the menu and its dialog sit beside the block, so a text field in the dialog is not inside a drag source.
   // On a phone the menu sits in its own 44px column beside the card, so it never covers the next card.
-  const Event = (props: { block: Block; compact?: boolean; networks?: boolean }) => (
+  // `kind` is where it is drawn: a month cell, a week column, or (neither) the phone's list.
+  const Event = (props: { block: Block; compact?: boolean; kind?: "month" | "week" }) => (
     <div class={narrow() ? "grid grid-cols-[minmax(0,1fr)_44px] items-center" : "relative"} data-row>
       <div
         class={[
-          "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 transition-opacity duration-150 ease-(--ease-out) rounded-lg border-l-[3px] px-1.5 py-1 text-xs leading-[1.3]",
+          "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 transition-opacity duration-150 ease-(--ease-out) rounded-lg border-l-[3px] px-1.5",
+          props.kind === "week" ? "gap-y-px py-[3px]" : "py-1",
           { "min-h-16 content-center": narrow() },
-          EDGE[props.block.state],
+          edge(props.block),
           { "cursor-grab active:cursor-grabbing": props.block.draggable, "opacity-60": pending()?.key === props.block.key || dragging() === props.block.key },
         ]}
-        title={props.block.text}
+        title={`${props.block.text}\n${props.block.visible.map((c) => c.handle).join(", ")}`}
         draggable={props.block.draggable ? "true" : "false"}
         onDragStart={(e) => dragStart(e, props.block)}
         onDragEnd={() => setDragging(null)}
@@ -312,27 +300,41 @@ const CalendarPage = () => {
         data-state={props.block.state}
         data-pending={pending()?.key === props.block.key || undefined}
       >
-        <span class={["inline-flex items-center gap-1", props.block.state === "failed" || props.block.state === "unconfirmed" ? "" : "text-muted-foreground"]}>
+        <span class={["t-meta inline-flex items-center gap-1", props.block.state === "failed" || props.block.state === "unconfirmed" ? "" : "text-muted-foreground"]}>
           {formatTime(props.block.dueAt)}
           <RepeatMark series={props.block.copies[0]?.series} />
         </span>
-        {/* The badge row stays one text line tall (-my-0.5 trims the 20px badge); outside the phone list it never wraps, since the block height is time-proportional. */}
-        <span class={["-my-0.5 flex max-w-full items-center gap-x-1 justify-self-end", narrow() ? "flex-wrap justify-end gap-y-0.5" : "overflow-hidden"]}>
-          <Show when={props.block.copies.some((c) => c.held)} fallback={<ReviewDot copies={props.block.copies} />}>
-            <ReviewBadge copies={props.block.copies} truncate={!narrow()} />
-          </Show>
-          <Show when={props.networks}>
-            <For each={props.block.visible} keyed={byId}>{(c) => <AccountMark network={c().network} size={16} />}</For>
-          </Show>
-          <Show when={stateBadge(props.block)}>{(badge) => <Badge variant={badge().variant} data-testid="calendar-state">{badge().label}</Badge>}</Show>
-        </span>
+        {/* The first row stays one text line tall (-my-0.5 trims the 20px chip). A week block has its chip and marks on a row of its own: "Needs approval" does not fit beside the time in a 7-column week. Outside the phone list nothing wraps, since the block height is time-proportional. */}
+        <Show when={props.kind !== "week"}>
+          <span class={["-my-0.5 flex min-w-0 max-w-full items-center gap-x-1 justify-self-end", narrow() ? "flex-wrap justify-end gap-y-0.5" : "overflow-hidden"]}>
+            <Show when={props.kind === "month"}>
+              <span class="flex min-w-0 shrink-[3] items-center gap-1 overflow-hidden">
+                <For each={props.block.visible} keyed={byId}>{(c) => <AccountMark network={c().network} size={16} />}</For>
+              </span>
+            </Show>
+            <PostChip copies={props.block.visible} truncate={!narrow()} />
+          </span>
+        </Show>
         <a
-          class={["col-span-2 font-medium", narrow() ? "line-clamp-2 [overflow-wrap:anywhere] [@media(pointer:coarse)]:min-h-11" : "truncate [@media(hover:none)]:pr-12"]}
+          class={[
+            "col-span-2 font-medium",
+            narrow() ? "t-task line-clamp-2 [overflow-wrap:anywhere] [@media(pointer:coarse)]:min-h-11" : "text-[13px] leading-[17px]",
+            props.kind === "week" ? "line-clamp-2 [overflow-wrap:anywhere]" : !narrow() && "truncate [@media(hover:none)]:pr-12",
+          ]}
           href={`/posts/${props.block.postId}`}
           draggable={false}
         >
-          {excerpt(props.block.text, narrow() ? 120 : props.compact ? 40 : 60)}
+          {excerpt(props.block.text, narrow() ? 120 : props.kind === "week" ? (props.compact ? 60 : 90) : props.compact ? 40 : 60)}
         </a>
+        <Show when={props.kind === "week"}>
+          <span class="col-span-2 flex items-center gap-1.5 pt-px">
+            <PostChip copies={props.block.visible} truncate />
+            {/* Side by side with other posts a lane has no room for the marks: the chip keeps it, and the block's title names the accounts. */}
+            <Show when={!props.compact}>
+              <span class="flex shrink-0 items-center gap-1"><For each={props.block.visible} keyed={byId}>{(c) => <CopyMark publication={c()} />}</For></span>
+            </Show>
+          </span>
+        </Show>
       </div>
       <PostActions
         copies={props.block.copies}
@@ -402,7 +404,7 @@ const CalendarPage = () => {
                         <AddOnDay day={day} />
                       </span>
                     </div>
-                    <For each={on(day).slice(0, fits())} keyed={byKey}>{(b) => <Event block={b()} compact networks />}</For>
+                    <For each={on(day).slice(0, fits())} keyed={byKey}>{(b) => <Event block={b()} compact kind="month" />}</For>
                   </div>
                 )}
               </For>
@@ -450,13 +452,7 @@ const CalendarPage = () => {
             {(p) => (
               <div class="absolute z-[2] min-w-0" style={{ top: `${p().top}px`, ...place(p().lane, p().lanes) }}>
                 <div class="rounded-lg shadow-[0_0_0_1px_var(--color-border)]">
-                  <Event block={p().item} compact={p().lanes > 1} />
-                  <div class="flex flex-wrap items-center gap-1 px-1.5 pb-1.5">
-                    <For each={p().item.visible} keyed={byId}>{(c) => <CopyMark publication={c()} />}</For>
-                    <Show when={p().item.visible.filter((c) => c.state === "failed").length}>
-                      {(n) => <span class="ml-0.5 text-xs font-medium text-rust-ink">{n()} of {p().item.visible.length} failed · <a class="underline" href={`/posts/${p().item.postId}`}>Open</a></span>}
-                    </Show>
-                  </div>
+                  <Event block={p().item} compact={p().lanes > 1} kind="week" />
                 </div>
               </div>
             )}
@@ -534,7 +530,7 @@ const CalendarPage = () => {
       <For each={cells().filter((d) => on(d).length > 0)} fallback={<p class="text-sm text-muted-foreground">Nothing on these days.</p>}>
         {(day) => (
           <section class={[cardClass, "p-3"]}>
-            <h2 class="mb-2 text-sm font-semibold">{dayLabel(day, now())}</h2>
+            <h2 class="mb-2 t-head">{dayLabel(day, now())}</h2>
             <div class="space-y-1">
               <For each={on(day)} keyed={byKey}>{(b) => <Event block={b()} />}</For>
             </div>
@@ -562,7 +558,7 @@ const CalendarPage = () => {
         <a class={buttonVariants({ class: "max-md:hidden" })} href="/compose" aria-keyshortcuts="N" title="New post (N)"><Icon name="compose" />New post</a>
       </PageHeader>
       <NewPostButton />
-      <PageBody class="flex min-h-0 flex-1 flex-col gap-3 max-md:pb-24">
+      <PageBody class="flex min-h-0 flex-1 flex-col gap-3 fab-clear">
         <Show when={narrow()} fallback={<Show when={view() === "month"} fallback={<WeekGrid />}><MonthGrid /></Show>}>
           <DayList />
         </Show>

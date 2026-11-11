@@ -471,8 +471,10 @@ test.describe("in the web app", () => {
     // The next occurrence departs and shows in History with its mark.
     await depart(request, seriesId)
     await page.goto("/history")
+    // The mark sits on the post's block; the copy lines under it carry the state.
     const done = row(page, handle).and(page.locator("[data-state=published]"))
-    await expect(done.getByTestId("repeat-mark")).toHaveText(words)
+    await expect(done).toBeVisible()
+    await expect(page.getByTestId("post-block").filter({ has: done }).getByTestId("repeat-mark")).toHaveText(words)
     await designShot(page, "recurring", "history-mark-1440.png")
     await page.setViewportSize({ width: 390, height: 844 })
     await designShot(page, "recurring", "history-mark-390.png")

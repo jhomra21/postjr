@@ -1,11 +1,11 @@
 import type { Publication } from "@j-post/domain/api"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, getUpcoming, usePublicationPages } from "../api.ts"
-import { supersededIn } from "../copies.ts"
+import { groupCopies, supersededIn } from "../copies.ts"
 import { BatchAction, createSelection } from "../components/DeletePost.tsx"
 import { LoadMore } from "../components/LoadMore.tsx"
 import { NewPostButton, PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
-import { byId, isLive, PublicationItem } from "../components/PublicationItem.tsx"
+import { byId, isLive, PostBlock } from "../components/PublicationItem.tsx"
 import { NETWORK_LABELS } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Badge } from "../ui/badge.tsx"
@@ -51,6 +51,8 @@ const HistoryPage = () => {
   const partial = () => search().trim() !== "" && pages.more()
   const count = (id: Tab) => (id === "all" ? matching().length : matching().filter((p) => p.state === id).length)
   const items = createMemo(() => (tab() === "all" ? matching() : matching().filter((p) => p.state === tab())))
+  // One block per post and time; the tab and the search have already narrowed which copies a block lists.
+  const blocks = createMemo(() => groupCopies(items()))
   const selection = createSelection(() => items().filter(isLive).map(byId))
   // Copies still on their way are not in this list, and a retry is one of them until it ends.
   const upcoming = createMemo(() => getUpcoming())
@@ -67,7 +69,7 @@ const HistoryPage = () => {
     <>
       <PageHeader title="History" finding={`${items().length} ${items().length === 1 ? "entry" : "entries"}`} />
       <NewPostButton />
-      <PageBody class="max-w-4xl space-y-4 max-md:pb-24">
+      <PageBody class="max-w-5xl space-y-4 fab-clear">
         <div class="flex flex-wrap items-center justify-between gap-3">
           {/* On a phone the filters stay one row you can scroll sideways, not a wrapped block; the mask fades the edge that has more behind it. */}
           <TabsList
@@ -108,9 +110,7 @@ const HistoryPage = () => {
         <Show when={items().length > 0} fallback={<p class="text-sm text-muted-foreground">{all().length === 0 ? "Nothing here yet." : partial() ? "No match yet." : "Nothing matches."}</p>}>
           <div role="tabpanel" aria-label={TABS.find(([id]) => id === tab())![1]} class={[cardClass, "px-4"]}>
             <ul>
-              <For each={items()} keyed={byId}>
-                {(p) => <PublicationItem publication={p()} superseded={superseded()} selection={{ selected: selection.has(p().id), toggle: () => selection.toggle(p().id) }} />}
-              </For>
+              <For each={blocks()} keyed={(g) => g.key}>{(group) => <PostBlock group={group()} superseded={superseded()} selection={selection} />}</For>
             </ul>
           </div>
         </Show>

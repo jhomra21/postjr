@@ -67,6 +67,8 @@ export const PostActions = (props: {
   extra?: ReadonlyArray<MenuAction>
   /** Shows the `quick` actions beside the "…". */
   inline?: boolean
+  /** Keeps the actions in view on a hovering pointer too, for a row whose next step is one of them (a failed copy's Retry). */
+  persist?: boolean
   /** Whether a later copy already replaced this one; Retry is not offered for it. */
   superseded?: (copy: Publication) => boolean
   class?: JSX.ClassValue
@@ -149,7 +151,7 @@ export const PostActions = (props: {
 
   return (
     <>
-      <div data-slot="row-actions" class={["flex items-center gap-1", props.class]}>
+      <div data-slot="row-actions" data-persist={props.persist || undefined} class={["flex items-center gap-1", props.class]}>
         <Show when={props.inline}>
           <For each={actions().filter((a) => a.quick)} keyed={byLabel}>
             {(a) =>

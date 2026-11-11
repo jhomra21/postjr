@@ -58,7 +58,8 @@ test("tabs count what they list, the search narrows the counts by text and accou
   await expect(tab("Failed")).toHaveAttribute("aria-selected", "true")
   await expect(rows(page)).toHaveCount(1)
   await expect(rows(page).first()).toHaveAttribute("data-state", "failed")
-  await expect(rows(page).first()).toContainText(`Did not go ${marker}`)
+  await expect(page.getByTestId("post-block").first()).toContainText(`Did not go ${marker}`)
+  await expect(page.getByTestId("post-summary").first()).toContainText("Failed")
   expect(await counts(page)).toEqual(["3", "1", "1", "1"])
 
   // The account narrows the same list: a's two copies, none failed. The Failed tab is empty and says nothing matches.

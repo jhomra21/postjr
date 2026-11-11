@@ -21,6 +21,18 @@ export const formatDayMonth = (date: Date) => dayMonth.format(date)
 /** "Mar 10 – 16" inside a month, "Mar 30 – Apr 5" across two; the order of day and month follows the locale. */
 export const formatDayRange = (first: Date, last: Date) => dayMonth.formatRange(first, last)
 
+const twoDigits = (n: number) => String(n).padStart(2, "0")
+
+/** The zone every time on screen is in, with its offset now: "America/New_York · UTC−04:00". UTC is just "UTC". */
+export const zoneLabel = (at = new Date()) => {
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
+  const offset = -at.getTimezoneOffset()
+
+  if (timeZone === "UTC" && offset === 0) return "UTC"
+
+  return `${timeZone} · UTC${offset < 0 ? "−" : "+"}${twoDigits(Math.floor(Math.abs(offset) / 60))}:${twoDigits(Math.abs(offset) % 60)}`
+}
+
 /** Local calendar day, for grouping the agenda. */
 export const dayKey = (ms: number) => {
   const d = new Date(ms)
@@ -132,12 +144,12 @@ export const REVIEW_LABELS: Record<ReviewState, string> = { none: "", waiting: "
 export const REVIEW_BADGES: Record<ReviewState, BadgeVariant> = { none: "outline", waiting: "ochre", approved: "moss", changes_requested: "destructive" }
 
 /** A scheduled copy held for approval is not "Scheduled": it will not go out until a reviewer approves. */
-export const HELD_LABEL = "Waiting for approval"
+export const HELD_LABEL = "Needs approval"
 
 /** The state a post reads as from a distance: a failure first, then work in flight, then what is still to come. */
 const STATE_RANK: Record<Publication["state"], number> = { failed: 0, unconfirmed: 0, claimed: 1, publishing: 1, processing: 1, scheduled: 2, published: 3, cancelled: 4 }
 
-export const worstState = (copies: ReadonlyArray<Publication>) =>
+export const worstState = (copies: ReadonlyArray<Pick<Publication, "state">>) =>
   copies.reduce<Publication["state"]>((worst, p) => (STATE_RANK[p.state] < STATE_RANK[worst] ? p.state : worst), "cancelled")
 
 /** First words of a text, for a calendar cell or a chip: cut at the last word boundary within `length`, with "…". A single word longer than that is cut where it falls. */

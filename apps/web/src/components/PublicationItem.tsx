@@ -1,7 +1,8 @@
 import type { Publication } from "@j-post/domain/api"
 import { CANNOT_DELETE, cannotDeleteMessage } from "@j-post/domain/networks"
-import { createSignal, Show } from "solid-js"
+import { createSignal, For, Show } from "solid-js"
 import { api, messageOf } from "../api.ts"
+import type { CopyGroup } from "../copies.ts"
 import { channelName, excerpt, formatDateTime, NETWORK_LABELS, STATE_BADGES, STATE_LABELS } from "../format.ts"
 import { AccountMark } from "./Marks.tsx"
 import { Badge } from "../ui/badge.tsx"
@@ -85,7 +86,8 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
   )
 }
 
-export const PublicationItem = (props: { publication: Publication; superseded: (copy: Publication) => boolean; selection?: { readonly selected: boolean; readonly toggle: () => void } }) => {
+/** One copy of a post, as a compact line under the post's block: the account, its state, Open, and the row's actions. */
+const CopyLine = (props: { publication: Publication; superseded: (copy: Publication) => boolean; selection?: { readonly selected: boolean; readonly toggle: () => void } }) => {
   const p = () => props.publication
   const [error, setError] = createSignal<string | null>(null)
   const [busy, setBusy] = createSignal(false)
@@ -104,9 +106,9 @@ export const PublicationItem = (props: { publication: Publication; superseded: (
   }
 
   return (
-    <li class="border-t border-rule py-3 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
+    <li class="border-t border-rule py-1.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
       {/* The actions keep the last column, so a long handle shortens beside them instead of pushing them onto a line of their own. */}
-      <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 text-sm">
+      <div class="t-task grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
         <div class="flex min-w-0 items-center gap-2">
           <Show when={props.selection && isLive(p())}>
             {/* The label is the touch target; the box keeps its size. */}
@@ -117,31 +119,65 @@ export const PublicationItem = (props: { publication: Publication; superseded: (
           </Show>
           <AccountMark network={p().network} size={20} />
           <span class="min-w-0 truncate font-medium" title={p().handle}>{p().handle}</span>
+          <Badge variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>
+          <a class="t-meta shrink-0 text-primary underline underline-offset-2 max-md:hidden" href={`/posts/${p().postId}`}>Open</a>
         </div>
-        <PostActions copies={[p()]} dueAt={p().dueAt} inline extra={deleteAction()} superseded={props.superseded} class="justify-end" />
+        <PostActions copies={[p()]} dueAt={p().dueAt} inline persist={p().state === "failed"} extra={deleteAction()} superseded={props.superseded} class="justify-end" />
       </div>
-      <p class="mt-1 flex items-center gap-1.5 text-[13px] text-muted-foreground">
-        <Badge variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>
-        <span aria-hidden="true">·</span>
-        <span>{formatDateTime(p().dueAt)}</span>
-      </p>
-      <p class="mt-2 line-clamp-3 whitespace-pre-wrap text-sm">{p().text}</p>
-      <RepeatMark series={p().series} words class="mt-1 flex" />
-      <Show when={p().deletion === "pending"}><p class="mt-2 text-sm text-muted-foreground">Deleting from {network()}…</p></Show>
+      <Show when={p().deletion === "pending"}><p class="t-meta mt-1 text-muted-foreground">Deleting from {network()}…</p></Show>
       <Show when={p().deletion === "deleted"}>
-        <p class="mt-2 text-sm text-muted-foreground">{CANNOT_DELETE.has(p().network) ? "Marked deleted" : `Deleted from ${network()}`}</p>
+        <p class="t-meta mt-1 text-muted-foreground">{CANNOT_DELETE.has(p().network) ? "Marked deleted" : `Deleted from ${network()}`}</p>
       </Show>
       <Show when={isMarkable(p())}><MarkDeleted publication={p()} /></Show>
       <Show when={deletable() && confirming()}>
-        <div class="mt-3 flex flex-wrap items-center gap-2 rounded-field bg-rust-soft p-3 text-sm text-rust-ink">
+        <div class="mt-2 flex flex-wrap items-center gap-2 rounded-field bg-rust-soft p-3 text-sm text-rust-ink">
           <span>Delete this post from {channelName(p())}? This cannot be undone.</span>
           <Button variant="destructive" type="button" onClick={() => (setConfirming(false), run(() => api.deletePublication(p().id)))}>Delete</Button>
           <Button variant="secondary" type="button" onClick={() => setConfirming(false)}>Keep</Button>
         </div>
       </Show>
-      <Show when={p().errorMessage}>{(message) => <p class="mt-2 text-sm text-rust-ink">{message()}</p>}</Show>
+      <Show when={p().errorMessage}>{(message) => <p class="mt-1 text-[13px] leading-[18px] text-rust-ink">{message()}</p>}</Show>
       <Show when={p().state === "unconfirmed"}><ResolveUnconfirmed publication={p()} /></Show>
-      <Show when={error()}>{(message) => <p class="mt-2 text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
+      <Show when={error()}>{(message) => <p class="mt-1 text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
     </li>
   )
 }
+
+/** What a block's copies came to, in words: "Published to 2 of 3 accounts", "1 failed". `bad` marks the part that needs a look. */
+const outcome = (copies: ReadonlyArray<Publication>) => {
+  const n = copies.length
+  const count = (state: Publication["state"]) => copies.filter((c) => c.state === state).length
+  const [published, failed, cancelled] = [count("published"), count("failed"), count("cancelled")]
+  const accounts = n === 1 ? "account" : "accounts"
+  const rest = published > 0
+
+  return [
+    published > 0 && { text: `Published to ${published < n ? `${published} of ${n}` : published} ${accounts}`, bad: false },
+    failed > 0 && { text: rest ? `${failed} failed` : failed === n ? (n === 1 ? "Failed" : `Failed on all ${n} accounts`) : `${failed} of ${n} failed`, bad: true },
+    cancelled > 0 && { text: published + failed > 0 ? `${cancelled} cancelled` : cancelled === n ? (n === 1 ? "Cancelled" : `All ${n} cancelled`) : `${cancelled} of ${n} cancelled`, bad: false },
+  ].filter((part) => part !== false)
+}
+
+/** A post's copies that went out together: its text and time once, a summary, then one line per account. */
+export const PostBlock = (props: { group: CopyGroup; superseded: (copy: Publication) => boolean; selection?: { readonly has: (id: string) => boolean; readonly toggle: (id: string) => void } }) => (
+  <li class="border-t border-rule py-3 first:border-t-0" data-testid="post-block" data-post={props.group.postId}>
+    <a class="t-task line-clamp-3 font-medium whitespace-pre-wrap [@media(pointer:coarse)]:min-h-11" href={`/posts/${props.group.postId}`}>{props.group.text}</a>
+    <p class="t-meta mt-0.5 text-muted-foreground" data-testid="post-summary">
+      <For each={outcome(props.group.copies)}>
+        {(part, i) => (
+          <>
+            {i() > 0 && " · "}
+            <span class={part.bad ? "font-medium text-rust-ink" : undefined}>{part.text}</span>
+          </>
+        )}
+      </For>
+      {" · "}{formatDateTime(props.group.dueAt)}
+    </p>
+    <RepeatMark series={props.group.copies[0]?.series} words class="mt-0.5 flex" />
+    <ul class="mt-1.5">
+      <For each={props.group.copies} keyed={byId}>
+        {(p) => <CopyLine publication={p()} superseded={props.superseded} selection={props.selection && { selected: props.selection.has(p().id), toggle: () => props.selection!.toggle(p().id) }} />}
+      </For>
+    </ul>
+  </li>
+)

@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web"
 import { Loading } from "solid-js"
+import { zoneLabel } from "../format.ts"
 import { Skeleton } from "../ui/skeleton.tsx"
 import { Icon } from "./Icons.tsx"
 
@@ -23,14 +24,18 @@ export const PageHeader = (props: { title: string; finding?: JSX.Element; before
       </div>
       {props.children && <div class={`flex flex-wrap items-center gap-2 ${props.inline ? "max-md:col-start-2 max-md:row-start-1 max-md:flex-nowrap max-md:gap-1" : ""}`}>{props.children}</div>}
     </header>
-    <div class="wave mx-5 mb-2.5 opacity-45 md:mx-7" aria-hidden="true" />
+    {/* Three of the wave's 28px tiles: an accent under the title, not a rule across the page. */}
+    <div class="wave mx-5 mb-2.5 w-[84px] opacity-45 md:mx-7" aria-hidden="true" />
   </>
 )
+
+/** The zone the page's times are in, under its line of facts. */
+export const ZoneNote = () => <span class="mt-0.5 block t-meta" data-testid="zone">{zoneLabel()}</span>
 
 /**
  * On a phone, the page's primary action: a 56px button over the bottom-right
  * corner, clear of the home indicator. A page that shows it pads its body
- * with `max-md:pb-24` so the button never covers the last item.
+ * with `fab-clear` so the button never covers the last item.
  */
 export const NewPostButton = () => (
   <a

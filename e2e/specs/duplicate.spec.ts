@@ -64,13 +64,13 @@ test("Duplicate from an Agenda row saves a draft with the same text, picture and
   await row.getByRole("button", { name: /^Actions for/ }).click()
   await designShot(page, "duplicate", "menu.png")
   await page.getByRole("menuitem", { name: "Duplicate" }).click()
-  const id = await expectDuplicate(page, request, source, handle)
+  await expectDuplicate(page, request, source, handle)
   await expect(page.locator("textarea").first()).toHaveValue(`Shared text ${handle}`)
   await designShot(page, "duplicate", "duplicate-opened.png")
 
   // It is a draft of its own: the Agenda lists it among the drafts, beside the original's scheduled row.
   await page.goto("/agenda")
-  await expect(page.getByRole("region", { name: "Drafts" }).locator(`a[href="/posts/${id}"]`)).toBeVisible()
+  await expect(page.getByRole("region", { name: "Drafts" }).getByRole("link", { name: `Shared text ${handle}` })).toBeVisible()
   await expect(row).toBeVisible()
 })
 
@@ -95,7 +95,7 @@ test("Duplicate is in the menu of a Calendar block and of a History row too", as
   await untilState(request, copy!.id, ["published"])
   await page.goto("/history")
   await page.getByRole("searchbox", { name: "Search history" }).fill(published)
-  const row = page.getByTestId("publication").filter({ hasText: `Went out ${published}` })
+  const row = page.getByTestId("post-block").filter({ hasText: `Went out ${published}` }).getByTestId("publication")
   await expect(row).toBeVisible()
   await duplicateFrom(page, row)
   await expect(page).toHaveURL(/\/posts\/[0-9A-Z]{26}$/)
