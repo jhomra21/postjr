@@ -116,7 +116,8 @@ test("a TikTok account connects through its consent page; a denied, replayed or 
   await page.getByRole("button", { name: "Continue to TikTok" }).click()
   await page.getByLabel("TikTok handle").fill(handle)
   await page.getByRole("button", { name: "Approve" }).click()
-  await expect(page.getByText(`Fake ${handle}`)).toBeVisible()
+  // The display name only repeats the handle, so the account shows the handle alone.
+  await expect(page.getByTestId("channel").filter({ hasText: `@${handle}` })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("tiktok-connected.png"), fullPage: true })
   const channels = await json(await request.get("/v1/channels"), Schema.Array(Channel))
   expect(channels).toContainEqual(expect.objectContaining({ network: "tiktok", handle: `@${handle}`, displayName: `Fake ${handle}`, avatarUrl: null }))

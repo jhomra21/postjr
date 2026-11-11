@@ -56,7 +56,7 @@ test("the board shows each group as a column, and accounts in no group under Ung
   await expect(page.getByLabel("New group name")).toHaveCount(0)
 
   const column = (name: string) => board.getByRole("region", { name, exact: true })
-  const handles = (name: string) => column(name).getByTestId("board-account").evaluateAll((cards) => cards.map((card) => card.querySelector("p + p")?.textContent?.split(" · ")[0]))
+  const handles = (name: string) => column(name).getByTestId("board-account").evaluateAll((cards) => cards.map((card) => card.querySelector("p")?.textContent))
   await expect.poll(() => handles(personal)).toEqual([a, b])
   await expect.poll(() => handles(work)).toEqual([b])
   await expect(column(personal).getByText("Offered")).toBeVisible()

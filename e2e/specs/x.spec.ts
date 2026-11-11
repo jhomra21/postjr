@@ -132,7 +132,8 @@ test("an X account connects with PKCE; a denied, replayed or permission-less con
   await page.getByRole("button", { name: "Continue to X" }).click()
   await page.getByLabel("X handle").fill(handle)
   await page.getByRole("button", { name: "Approve" }).click()
-  await expect(page.getByText(`Fake ${handle}`)).toBeVisible()
+  // The display name only repeats the handle, so the account shows the handle alone.
+  await expect(page.getByTestId("channel").filter({ hasText: `@${handle}` })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("x-connected.png"), fullPage: true })
   const channels = await json(await request.get("/v1/channels"), Schema.Array(Channel))
   expect(channels).toContainEqual(expect.objectContaining({ network: "x", handle: `@${handle}`, displayName: `Fake ${handle}`, avatarUrl: expect.stringContaining(handle) }))

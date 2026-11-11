@@ -68,7 +68,7 @@ test("tabs count what they list, the search narrows the counts by text and accou
   await expect(page.getByText("Nothing matches.")).toBeVisible()
   await tab("All").click()
   await expect(rows(page)).toHaveCount(2)
-  await expect(page.getByText("2 entries", { exact: true })).toBeVisible()
+  await expect(page.getByText(/^\d+ posts? · 2 network publications$/)).toBeVisible()
 
   // The other account, typed in capitals; then text that nothing holds.
   await search(page).fill(b.toUpperCase())
@@ -258,12 +258,12 @@ test("on a phone a long handle is cut short beside its row actions, and nothing 
   const row = rows(phone).first()
   await expect(row).toHaveAttribute("data-state", "failed")
   expect(await phone.evaluate(() => document.querySelector("main")!.scrollWidth)).toBeLessThanOrEqual(360)
-  const [rowBox, actions, name] = [(await row.boundingBox())!, (await row.locator("[data-slot=row-actions]").boundingBox())!, row.locator("span.truncate").first()]
+  const [rowBox, actions, name] = [(await row.boundingBox())!, (await row.locator("[data-slot=row-actions]").boundingBox())!, row.locator("a span.font-medium").first()]
   expect(actions.x + actions.width).toBeLessThanOrEqual(rowBox.x + rowBox.width)
-  expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
-  // The actions share the first line with the handle instead of taking a line of their own.
+  // Below 640px the account line has two rows: the handle wraps to two lines and is cut there, the state and the actions follow on the second row.
+  expect(await name.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
   const nameBox = (await name.boundingBox())!
-  expect(actions.y).toBeLessThan(nameBox.y + nameBox.height)
+  expect(actions.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height - 1)
   await designShot(phone, "round-3", "history-phone-long-handle.png")
   await context.close()
 })
