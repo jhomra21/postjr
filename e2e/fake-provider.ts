@@ -31,6 +31,10 @@
  * the handle's newest TikTok or X refresh token, so a test can use it up as
  * a lost refresh answer would.
  *
+ * POST /__persona { handle, displayName, avatar, rejection? } gives one handle a real-looking profile: GET /me then answers that
+ * name and, when `avatar` is true, a generated portrait served at GET /avatar/<handle>.svg. `rejection` replaces the text of a
+ * `reject` answer for that handle. Other handles are unaffected.
+ *
  * DELETE /posts/:id removes the handle's post (404 when it is gone), after
  * `delayMs` like a publish. `publish` set to reject, rate-limit, unauthorized
  * or error makes deletes fail the same way.
@@ -42,6 +46,7 @@ import { dirname } from "node:path"
 import { instagramFake } from "./fake/instagram.ts"
 import { mastodonFake } from "./fake/mastodon.ts"
 import { feedsFake } from "./fake/feeds.ts"
+import { avatar, type Persona, SentPersona } from "./fake/persona.ts"
 import { mediaUrl } from "./fake/media-url.ts"
 import type { ReceiptEntry } from "./fake/meta.ts"
 import { threadsFake } from "./fake/threads.ts"
@@ -154,6 +159,9 @@ const DEFAULT: Behavior = {
 
 let fallback: Behavior = DEFAULT
 const perHandle = new Map<string, Behavior>()
+
+/** Handles that answer GET /me with a real-looking profile (POST /__persona); every other handle stays "Fake <handle>" with no avatar. */
+const personas = new Map<string, Persona>()
 let posts: Array<FakePost> = []
 const descriptions: Array<{ assetId: string; imageBytes: number; mime: string; width: number; height: number; language: string; status: number }> = []
 
@@ -226,9 +234,19 @@ const server = Bun.serve({
       return Response.json({ handle: handle ?? null, ...behavior })
     }
 
+    if (route === "POST /__persona") {
+      const { handle, ...persona } = Schema.decodeUnknownSync(SentPersona)(await req.json())
+      personas.set(handle, persona)
+
+      return Response.json({ handle })
+    }
+
+    if (req.method === "GET" && url.pathname.startsWith("/avatar/")) return avatar(decodeURIComponent(url.pathname.slice("/avatar/".length).replace(/\.svg$/, "")), personas)
+
     if (route === "POST /__reset") {
       fallback = DEFAULT
       perHandle.clear()
+      personas.clear()
       posts = []
       threads.reset()
       instagram.reset()
@@ -338,7 +356,14 @@ const server = Bun.serve({
 
       if (unauthorized) return new Response("unauthorized", { status: 401 })
 
-      return Response.json({ externalId: `fake:${handle}`, handle, displayName: `Fake ${handle}`, avatarUrl: null })
+      const persona = personas.get(handle)
+
+      return Response.json({
+        externalId: `fake:${handle}`,
+        handle,
+        displayName: persona ? persona.displayName : `Fake ${handle}`,
+        avatarUrl: persona?.avatar ? `http://127.0.0.1:${port}/avatar/${encodeURIComponent(handle)}.svg` : null,
+      })
     }
 
     if (route === "GET /posts") {
@@ -438,7 +463,7 @@ const server = Bun.serve({
         case "reject":
           record(400)
 
-          return Response.json({ error: "invalid_post", message: "The fake network rejected this post." }, { status: 400 })
+          return Response.json({ error: "invalid_post", message: personas.get(handle)?.rejection ?? "The fake network rejected this post." }, { status: 400 })
         case "unauthorized":
           record(401)
 

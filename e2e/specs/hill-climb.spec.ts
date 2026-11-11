@@ -3,7 +3,14 @@
  * the next round is judged on the same set. Run it with a label: `HILL_LABEL=baseline bun run --cwd e2e test specs/hill-climb.spec.ts`.
  * Without HILL_LABEL it is skipped, so `bun run e2e` does not rewrite the committed shots.
  *
- * Output: docs/design/hill-climb/<label>/<screen>-<theme>-<width>.png and checks.json. A second run with the same label overwrites.
+ * Output in docs/design/hill-climb/<label>/ (a second run with the same label overwrites):
+ * - <screen>-1440.png: the desktop viewport (1440x900); settings and review are full page so the foot of the page is in the set.
+ * - <screen>-390.png (390x844, the first screen a phone shows) and <screen>-390-full.png (the whole page).
+ * - open states at both widths: composer-accounts-open, calendar-more-open, agenda-menu-open.
+ * - sheet-desktop.png and sheet-phone.png: every 1440 shot, and every 390 first-viewport shot, tiled and labelled, so the set reads in two images.
+ * - checks.json.
+ * Seeded media are drawn photos (e2e/render-hill-climb-photos.ts); the accounts have generated avatars and real-looking names from the
+ * fake network's persona (POST /__persona), except the Mastodon account, which has none, so the fallback mark shows too.
  *
  * Why the shots repeat byte for byte:
  * - One fresh workspace per run, with a fixed account and fixed post ids (01HC...), so rows sort the same way.
@@ -13,7 +20,8 @@
  *   It also gives the fake channels their network (X, Bluesky, Threads, Instagram, Mastodon), after publishing, which the fake network handles.
  * - Reduced motion, animations and caret off, a device scale factor of 1, and fonts and images awaited before each shot.
  * Not seeded: an RSS feed draft (it needs a feed server) and LinkedIn (J-Post has no LinkedIn adapter).
- * The app has one theme today and ignores prefers-color-scheme, so each dark shot equals its light shot until a dark theme exists.
+ * The app has one theme and ignores prefers-color-scheme, so only the light set is shot. When a dark theme exists, loop THEMES over
+ * the contexts' colorScheme and put the theme back in the file names.
  *
  * Measured checks (checks.json), evaluated in the page for every shot:
  * - contrast: each element with its own text, rendered and inside the viewport, not disabled. Text colour (with the opacity of
@@ -22,6 +30,10 @@
  *   An element with a background image or gradient on the way up is skipped and counted as `unknownBackground`.
  * - overflow: elements whose scrollWidth exceeds clientWidth by more than 1px that are not scrollers (overflow-x auto or scroll)
  *   and do not truncate on purpose (text-overflow: ellipsis); and whether the document is wider than the viewport.
+ * - truncatedText / truncatedEssential: elements with text that clip it on purpose or by accident (overflow hidden or clipped with scrollWidth
+ *   past clientWidth, or a line clamp with scrollHeight past clientHeight), over the whole page. The essential count is the subset inside
+ *   a [data-essential] element (text a person needs: a title, a time, a state, an account), which should never be cut.
+ * - typePairs: the distinct font-size / line-height pairs among rendered text, with how many elements use each.
  * - tap targets (390 wide only): button, a[href], [role=button], input, select under 44x44 CSS px. Inline links inside text,
  *   hidden inputs and 1-2px visually hidden controls are skipped; a checkbox or radio inside a label counts as the label.
  * Contrast looks at the viewport (what the shot shows); overflow and tap targets look at every rendered element.
@@ -35,11 +47,11 @@
  */
 import { Schema } from "effect"
 import { execFileSync } from "node:child_process"
-import { mkdir, writeFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { CreatePostInput, Media, Post, Publication } from "../../packages/domain/src/api.ts"
-import { LANDSCAPE_PNG, SQUARE_JPG } from "../fixtures.ts"
-import { connectFake, expect, fakeFor, json, OWNER, passwordAccount, publication, SIGNED_OUT, stateDir, test, tick } from "../support.ts"
+import { HILL_CLIMB_PHOTOS } from "../fixtures.ts"
+import { connectFake, expect, FAKE, fakeFor, json, OWNER, passwordAccount, publication, SIGNED_OUT, stateDir, test, tick } from "../support.ts"
 import type { APIRequestContext, Page } from "../support.ts"
 
 const LABEL = process.env.HILL_LABEL
@@ -49,7 +61,6 @@ test.skip(!LABEL, "Set HILL_LABEL to capture the hill-climb set")
 const NOW = Date.UTC(2031, 2, 12, 10, 0, 0)
 const WEEK = "2031-03-12"
 const OUT = new URL(`../../docs/design/hill-climb/${LABEL ?? "current"}/`, import.meta.url)
-const THEMES = ["dark", "light"] as const
 const WIDTHS = [1440, 390] as const
 const HEIGHTS = { 1440: 900, 390: 844 } as const
 
@@ -67,6 +78,19 @@ const HANDLES = {
   mastodon: "jordan@hachyderm.io",
 } as const
 
+/** What each account's profile reads on its network. Mastodon has no avatar on purpose: its fallback mark is part of the set. */
+const PERSONAS = {
+  x: { displayName: "Jordan Makes", avatar: true },
+  bluesky: { displayName: "Jordan Ellis", avatar: true },
+  threads: { displayName: "Jordan Makes Studio", avatar: true },
+  instagram: {
+    displayName: "Jordan Makes Studio",
+    avatar: true,
+    rejection: "Instagram rejected the image: aspect ratio must be between 4:5 and 1.91:1",
+  },
+  mastodon: { displayName: "Jordan Ellis", avatar: false },
+} as const satisfies Record<keyof typeof HANDLES, { displayName: string; avatar: boolean; rejection?: string }>
+
 const LONG = "We rebuilt the scheduler from the ground up this quarter, and I want to write down what we learned before the details fade. "
   + "The old version polled every minute and held a lock for the whole run, so one slow network could delay every other post. "
   + "The new one claims a single copy at a time, publishes it with an idempotency key, and reads the result back before it marks anything done. "
@@ -76,11 +100,11 @@ const WRITES = [
   "Shipping notes for the week: calendar drag and drop, faster agenda, and a cleaner failed-post view.",
   "Tuesday tip: write the first line for the feed, not for the post. Nobody reads past it if it starts with \"Excited to announce\".",
   "Behind the scenes: our release checklist is 11 lines long and every line has a story. Thread below.",
-  "新機能のお知らせ 🎉 予約投稿がもっと見やすくなりました。ぜひ試してみてください！ ✨🚀",
-  "Our status page was green for 90 days straight. 🟢 Quiet is the feature.",
-  "Reminder: office hours are tomorrow at 15:00 UTC. Bring your hardest scheduling question. ☕",
+  "æ–°æ©Ÿèƒ½ã®ãŠçŸ¥ã‚‰ã› ðŸŽ‰ äºˆç´„æŠ•ç¨¿ãŒã‚‚ã£ã¨è¦‹ã‚„ã™ããªã‚Šã¾ã—ãŸã€‚ãœã²è©¦ã—ã¦ã¿ã¦ãã ã•ã„ï¼ âœ¨ðŸš€",
+  "Our status page was green for 90 days straight. ðŸŸ¢ Quiet is the feature.",
+  "Reminder: office hours are tomorrow at 15:00 UTC. Bring your hardest scheduling question. â˜•",
   "A small thing that made a big difference: showing the time zone next to every scheduled post.",
-  "Launch day. Two years of work, one button. Come and see what we built. 🚀",
+  "Launch day. Two years of work, one button. Come and see what we built. ðŸš€",
 ] as const
 
 const NOTE = "Launch checklist\n- Final copy approved by Ana\n- Image: team photo, alt text reviewed\n- Post at 09:00 local on each network\n- Reply to the first ten comments within the hour"
@@ -95,8 +119,13 @@ interface OverflowItem { selector: string; scrollWidth: number; clientWidth: num
 
 interface TapItem { selector: string; label: string; width: number; height: number }
 
+interface ClippedItem { selector: string; text: string; scrollWidth: number; clientWidth: number; scrollHeight: number; clientHeight: number }
+
 interface Audit {
   contrast: { checked: number; unknownBackground: number; failing: number; items: Array<ContrastItem> }
+  truncatedEssential: { count: number; items: Array<ClippedItem> }
+  truncatedText: { count: number; items: Array<ClippedItem> }
+  typePairs: { count: number; pairs: Array<{ pair: string; elements: number }> }
   overflow: { documentWider: boolean; documentWidth: number; viewportWidth: number; elements: number; items: Array<OverflowItem> }
   tapTargets: { checked: number; small: number; items: Array<TapItem> } | null
 }
@@ -228,6 +257,33 @@ const audit = (options: { phone: boolean }): Audit => {
     overflow.elements.push({ selector: selector(el), scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, overflowX: cs.overflowX })
   }
 
+  const clipped = new Array<ClippedItem>()
+  const essential = new Array<ClippedItem>()
+  const pairs = new Map<string, number>()
+
+  for (const el of document.body.querySelectorAll("*")) {
+    if (el.closest("svg") || !rendered(el)) continue
+    const cs = getComputedStyle(el)
+
+    if ([...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() !== "")) {
+      const pair = `${cs.fontSize}/${cs.lineHeight}`
+      pairs.set(pair, (pairs.get(pair) ?? 0) + 1)
+    }
+
+    const text = (el.textContent ?? "").trim()
+
+    if (text === "" || el.clientWidth <= 1) continue
+    const cutAcross = el.scrollWidth - el.clientWidth > 1 && cs.overflowX !== "visible" && cs.overflowX !== "auto" && cs.overflowX !== "scroll"
+    const cutDown = cs.webkitLineClamp !== "none" && el.scrollHeight - el.clientHeight > 1
+
+    if (cutAcross || cutDown) {
+      const item = { selector: selector(el), text: text.slice(0, 60), scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }
+      clipped.push(item)
+
+      if (el.closest("[data-essential]")) essential.push(item)
+    }
+  }
+
   const taps = { checked: 0, small: new Array<TapItem>() }
 
   if (options.phone) {
@@ -247,6 +303,9 @@ const audit = (options: { phone: boolean }): Audit => {
 
   return {
     contrast: { checked: contrast.checked, unknownBackground: contrast.unknownBackground, failing: contrast.failing.length, items: cap(contrast.failing) },
+    truncatedEssential: { count: essential.length, items: cap(essential) },
+    truncatedText: { count: clipped.length, items: clipped.slice(0, 20) },
+    typePairs: { count: pairs.size, pairs: [...pairs].map(([pair, elements]) => ({ pair, elements })).sort((a, b) => b.elements - a.elements) },
     overflow: { documentWider: overflow.documentWider, documentWidth: overflow.documentWidth, viewportWidth: overflow.viewportWidth, elements: overflow.elements.length, items: cap(overflow.elements) },
     tapTargets: options.phone ? { checked: taps.checked, small: taps.small.length, items: cap(taps.small) } : null,
   }
@@ -267,11 +326,19 @@ interface Seed {
 
 /** Seeds one workspace; every time the Worker stamps is then moved to a fixed value. */
 const seed = async (api: APIRequestContext): Promise<Seed> => {
+  // The profile is read when the account connects, so each persona is set first.
+  for (const network of ["x", "bluesky", "threads", "instagram", "mastodon"] as const) {
+    const persona = await api.post(`${FAKE()}/__persona`, { data: { handle: HANDLES[network], ...PERSONAS[network] } })
+    expect(persona.ok(), await persona.text()).toBe(true)
+  }
+
   const channels = Object.fromEntries(await Promise.all(Object.entries(HANDLES).map(async ([network, handle]) => [network, (await connectFake(api, handle)).id] as const)))
-  const square = await upload(api, SQUARE_JPG, "image/jpeg")
-  const landscape = await upload(api, LANDSCAPE_PNG, "image/png")
-  const team = [{ assetId: landscape.id, alt: "The team at the launch party, laughing" }]
-  const photo = [{ assetId: square.id, alt: "A desk with a laptop and a notebook" }]
+  const [hills, desk, skyline, coast] = await Promise.all((["hills", "desk", "skyline", "coast"] as const).map((name) => upload(api, HILL_CLIMB_PHOTOS[name], "image/jpeg")))
+  const launch = [{ assetId: hills!.id, alt: "Morning light over the hills behind the studio" }]
+  const photo = [{ assetId: desk!.id, alt: "A desk with a laptop, a notebook and a mug of coffee" }]
+  const evening = [{ assetId: skyline!.id, alt: "The city skyline at dusk, windows lit" }]
+  // Three times as wide as tall: past Instagram's 1.91:1 limit, which is why the seeded Instagram posts are refused.
+  const wide = [{ assetId: coast!.id, alt: "A wide view of the coast at midday" }]
   const ch = (first: keyof typeof HANDLES, ...rest: Array<keyof typeof HANDLES>): [string, ...Array<string>] => [channels[first]!, ...rest.map((n) => channels[n]!)]
 
   const make = async (n: number, input: Partial<typeof CreatePostInput.Encoded>) => {
@@ -293,7 +360,7 @@ const seed = async (api: APIRequestContext): Promise<Seed> => {
   await make(44, { body: WRITES[4], ...plan(-4, "18:15", ["threads"]) })
   await make(45, { body: WRITES[3], ...plan(-3, "10:00", ["bluesky", "mastodon", "threads"]) })
   await make(46, { body: WRITES[5], ...plan(-2, "09:30", ["x"]) })
-  await make(48, { body: WRITES[7], media: team, ...plan(-1, "14:00", ["x", "threads", "bluesky"]) })
+  await make(48, { body: WRITES[7], media: launch, ...plan(-1, "14:00", ["x", "threads", "bluesky"]) })
   await make(49, { body: "Good morning from the studio. Coffee first, then the queue.", ...plan(0, "08:00", ["bluesky", "x"]) })
   await publishDue(settledCopies)
 
@@ -301,7 +368,7 @@ const seed = async (api: APIRequestContext): Promise<Seed> => {
   await fakeFor(api, HANDLES.instagram, { publish: "reject" })
 
   for (const [n, body, days, time] of [[42, "Spring sale starts today. Everything in the studio shop is 20% off until Sunday.", -7, "16:00"], [47, "New on the blog: how we test a scheduler without waiting for the clock.", -1, "11:00"]] as const) {
-    const refused = await make(n, { body, media: photo, ...plan(days, time, ["instagram"]) })
+    const refused = await make(n, { body, media: wide, ...plan(days, time, ["instagram"]) })
     await publishDue(async () => (await publication(api, refused.publications[0]!.id)).state === "failed")
   }
 
@@ -313,11 +380,13 @@ const seed = async (api: APIRequestContext): Promise<Seed> => {
   // Still to come, about two weeks of it.
   await make(10, { body: WRITES[2], ...plan(0, "11:30", ["bluesky", "x", "threads"]) })
   await make(11, { body: WRITES[6], ...plan(0, "17:00", ["mastodon"]) })
-  await make(12, { body: WRITES[7], media: photo, ...plan(1, "09:00", ["bluesky", "x", "threads", "instagram", "mastodon"]) })
-  const gated = await make(13, { body: "Q2 launch announcement: the new calendar, review links and recurring posts are live today. Details on the blog.", media: photo, needsApproval: true, ...plan(1, "13:00", ["x", "bluesky", "instagram"]) })
+  await make(12, { body: WRITES[7], media: launch, ...plan(1, "09:00", ["bluesky", "x", "threads", "instagram", "mastodon"]) })
+  const gated = await make(13, { body: "Q2 launch announcement: the new calendar, review links and recurring posts are live today. Details on the blog.", media: evening, needsApproval: true, ...plan(1, "13:00", ["x", "bluesky", "instagram"]) })
   await make(14, { body: LONG, ...plan(2, "10:30", ["mastodon"]) })
+  // Starts 45 minutes after post 14: the week view stacks the two, so one card carries a "+1 more" list.
+  await make(23, { body: "Friday question box is open: ask us anything about scheduling, drafts or review links.", ...plan(2, "11:15", ["x", "threads"]) })
   await make(15, { body: WRITES[3], ...plan(3, "08:00", ["bluesky", "mastodon"]) })
-  await make(16, { body: "Weekend project: a dashboard for our own posting habits.", media: photo, ...plan(4, "16:45", ["threads", "instagram"]) })
+  await make(16, { body: "Weekend project: a dashboard for our own posting habits.", media: evening, ...plan(4, "16:45", ["threads", "instagram"]) })
   await make(17, { body: WRITES[0], ...plan(6, "09:00", ["bluesky", "x"]) })
   await make(18, { body: WRITES[1], ...plan(8, "12:00", ["x", "threads"]) })
   await make(19, { body: WRITES[5], ...plan(10, "18:00", ["bluesky"]) })
@@ -338,7 +407,7 @@ const seed = async (api: APIRequestContext): Promise<Seed> => {
   })
 
   await make(3, { body: "Untitled thought about scheduling." })
-  await make(4, { body: "Photo dump from the offsite, captions still to write.", media: photo, channelIds: ch("instagram") })
+  await make(4, { body: "Photo dump from the offsite, captions still to write.", media: evening, channelIds: ch("instagram") })
 
   const group = await api.post("/v1/groups", { data: { name: "Launch channels", publishTarget: true, channelIds: ch("x", "bluesky", "threads") } })
   expect(group.ok(), await group.text()).toBe(true)
@@ -396,47 +465,113 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
     { name: "review", path: reviewUrl, public: true, fullPage: true, ready: (page: Page) => expect(page.getByRole("heading", { name: "Review this post" })).toBeVisible() },
   ]
 
+  // Open states: the same page as its base screen, with one popover opened before the shot.
+  const opens = [
+    {
+      name: "composer-accounts-open",
+      base: "composer",
+      open: async (page: Page) => {
+        await page.getByTestId("to-row").locator("button[aria-haspopup=dialog]").click()
+        await expect(page.getByRole("dialog", { name: "Accounts and groups" })).toBeVisible()
+      },
+    },
+    {
+      name: "calendar-more-open",
+      base: "calendar-week",
+      // The phone's week is a list of days with every post in full, so it has no "+N more".
+      desktopOnly: true,
+      open: async (page: Page) => {
+        await page.getByTestId("calendar-lane-more").first().click()
+        await expect(page.getByTestId("calendar-lane-list")).toBeVisible()
+      },
+    },
+    {
+      name: "agenda-menu-open",
+      base: "agenda",
+      open: async (page: Page) => {
+        await page.getByTestId("agenda-row").first().getByRole("button", { name: /^Actions for/ }).click()
+        await expect(page.getByRole("menu")).toBeVisible()
+      },
+    },
+  ]
+
   const results: Array<ScreenResult> = []
 
-  for (const theme of THEMES) {
-    for (const width of WIDTHS) {
-      const phone = width === 390
+  for (const width of WIDTHS) {
+    const phone = width === 390
 
-      const common = {
-        baseURL: origin,
-        viewport: { width, height: HEIGHTS[width] },
-        deviceScaleFactor: 1,
-        colorScheme: theme,
-        reducedMotion: "reduce" as const,
-        timezoneId: "UTC",
-        locale: "en-US",
-        hasTouch: phone,
-        isMobile: phone,
-        extraHTTPHeaders: ip,
-      }
-
-      const signedIn = await browser.newContext({ ...common, storageState: session })
-      // The drag hint shows once per browser; a returning user's screens do not carry its toast.
-      await signedIn.addInitScript(() => localStorage.setItem("j-post.drag-hint-seen", "1"))
-      const guest = await browser.newContext({ ...common, storageState: SIGNED_OUT })
-
-      for (const screen of screens) {
-        const context = screen.public ? guest : signedIn
-        await context.clock.setFixedTime(NOW)
-        const page = await context.newPage()
-        await page.goto(screen.path)
-        await screen.ready(page)
-        await loaded(page)
-        const file = `${screen.name}-${theme}-${width}.png`
-        await page.screenshot({ path: fileURLToPath(new URL(file, OUT)), animations: "disabled", caret: "hide", fullPage: screen.fullPage === true })
-        results.push({ screen: screen.name, theme, width, file, ...(await page.evaluate(audit, { phone })) })
-        await page.close()
-      }
-
-      await signedIn.close()
-      await guest.close()
+    const common = {
+      baseURL: origin,
+      viewport: { width, height: HEIGHTS[width] },
+      deviceScaleFactor: 1,
+      colorScheme: "light" as const,
+      reducedMotion: "reduce" as const,
+      timezoneId: "UTC",
+      locale: "en-US",
+      hasTouch: phone,
+      isMobile: phone,
+      extraHTTPHeaders: ip,
     }
+
+    const signedIn = await browser.newContext({ ...common, storageState: session })
+    // The drag hint shows once per browser; a returning user's screens do not carry its toast.
+    await signedIn.addInitScript(() => localStorage.setItem("j-post.drag-hint-seen", "1"))
+    const guest = await browser.newContext({ ...common, storageState: SIGNED_OUT })
+
+    const shoot = (page: Page, file: string, fullPage: boolean) => page.screenshot({ path: fileURLToPath(new URL(file, OUT)), animations: "disabled", caret: "hide", fullPage })
+
+    const visit = async (screen: (typeof screens)[number], name: string, open?: (page: Page) => Promise<void>) => {
+      const context = screen.public ? guest : signedIn
+      await context.clock.setFixedTime(NOW)
+      const page = await context.newPage()
+      await page.goto(screen.path)
+      await screen.ready(page)
+      await loaded(page)
+      await open?.(page)
+      const file = `${name}-${width}.png`
+      await shoot(page, file, !phone && !open && screen.fullPage === true)
+      results.push({ screen: name, theme: "light", width, file, ...(await page.evaluate(audit, { phone })) })
+
+      // A phone shows its first screen and the whole page; an open popover is only meaningful in the first.
+      if (phone && !open) await shoot(page, `${name}-${width}-full.png`, true)
+      await page.close()
+    }
+
+    for (const screen of screens) await visit(screen, screen.name)
+
+    for (const { name, base, open } of opens.filter((o) => !phone || !o.desktopOnly)) await visit(screens.find((s) => s.name === base)!, name, open)
+
+    await signedIn.close()
+    await guest.close()
   }
+
+  const sheet = async (file: string, width: (typeof WIDTHS)[number], columns: number, tile: number) => {
+    const shots = results.filter((r) => r.width === width)
+    const height = Math.round((tile * HEIGHTS[width]) / width)
+
+    const tiles = await Promise.all(shots.map(async (r) => {
+      const data = (await readFile(fileURLToPath(new URL(r.file, OUT)))).toString("base64")
+
+      return `<figure><figcaption>${r.file.replace(".png", "")}</figcaption><img src="data:image/png;base64,${data}"></figure>`
+    }))
+
+    const gap = 6
+    const page = await browser.newPage({ viewport: { width: columns * tile + (columns + 1) * gap, height: 400 }, deviceScaleFactor: 1 })
+
+    await page.setContent(`<style>
+      body { margin: 0; padding: ${gap}px; background: #fff; font: 600 15px/24px system-ui, sans-serif; display: grid; grid-template-columns: repeat(${columns}, ${tile}px); gap: ${gap}px }
+      figure { margin: 0; outline: 1px solid #999 }
+      figcaption { height: 24px; padding: 0 6px; background: #222; color: #fff; overflow: hidden; white-space: nowrap }
+      img { display: block; width: ${tile}px; height: ${height}px; object-fit: cover; object-position: top }
+    </style>${tiles.join("")}`)
+    await page.evaluate(() => Promise.all([...document.images].map((img) => img.decode())))
+    await page.screenshot({ path: fileURLToPath(new URL(file, OUT)), fullPage: true })
+    await page.close()
+  }
+
+  // Desktop: 4 columns of 590px is 2390px wide. Phone: 5 columns of 360px is 1836px wide, two rows 1620px tall.
+  await sheet("sheet-desktop.png", 1440, 4, 590)
+  await sheet("sheet-phone.png", 390, 5, 360)
 
   const sum = (pick: (r: ScreenResult) => number) => results.reduce((total, r) => total + pick(r), 0)
 
@@ -446,6 +581,9 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
       overflowElements: r.overflow.elements,
       documentWiderThanViewport: r.overflow.documentWider,
       smallTapTargets: r.tapTargets?.small ?? null,
+      truncatedEssential: r.truncatedEssential.count,
+      truncatedText: r.truncatedText.count,
+      typePairs: r.typePairs.count,
     }])),
     totals: {
       screens: results.length,
@@ -453,6 +591,8 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
       overflowElements: sum((r) => r.overflow.elements),
       documentsWiderThanViewport: sum((r) => (r.overflow.documentWider ? 1 : 0)),
       smallTapTargets: sum((r) => r.tapTargets?.small ?? 0),
+      truncatedEssential: sum((r) => r.truncatedEssential.count),
+      truncatedText: sum((r) => r.truncatedText.count),
     },
   }
 

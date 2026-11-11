@@ -15,6 +15,14 @@ export const TALL_JPG = fixture("tall.jpg")
 export const CLIP_MP4 = fixture("clip.mp4")
 export const LARGE_SQUARE_WEBM = fixture("large-square.webm")
 
+/** Drawn photo stand-ins for the hill-climb capture; see e2e/render-hill-climb-photos.ts. */
+export const HILL_CLIMB_PHOTOS = {
+  hills: fixture("hill-climb-hills.jpg"),
+  desk: fixture("hill-climb-desk.jpg"),
+  skyline: fixture("hill-climb-skyline.jpg"),
+  coast: fixture("hill-climb-coast.jpg"),
+}
+
 /** The raw response, for specs that assert a refusal or read headers. */
 export const uploadRaw = (request: APIRequestContext, data: Buffer, headers: Record<string, string>): Promise<APIResponse> =>
   request.post("/v1/media", { data, headers })
