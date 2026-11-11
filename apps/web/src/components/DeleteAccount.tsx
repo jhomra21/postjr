@@ -89,18 +89,18 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
         </p>
       </Show>
       <form
-        class="grid gap-3 sm:max-w-sm"
+        class="grid gap-3"
         onSubmit={(event) => {
           event.preventDefault()
           void remove(hasPassword() ? field(event.currentTarget, "password") : null)
         }}
       >
-        <label class="text-sm">
+        <label class="text-sm sm:max-w-sm">
           <span class="label">Type DELETE to confirm</span>
           <Input name="confirm" autocomplete="off" value={confirm()} onInput={(e) => setConfirm(e.currentTarget.value)} disabled={busy() !== null} />
         </label>
         <Show when={hasPassword()}>
-          <label class="text-sm">
+          <label class="text-sm sm:max-w-sm">
             <span class="label">Password</span>
             <Input name="password" type="password" autocomplete="current-password" required disabled={busy() !== null} />
           </label>
@@ -110,7 +110,9 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
         <Show when={needsSignIn() && confirm() === "DELETE"}>
           <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={() => remove(null)} />
         </Show>
-        <Button variant="destructive" class="justify-self-start" type="submit" disabled={busy() !== null || deleting() > 0 || confirm() !== "DELETE"}>Delete account</Button>
+        <div class="flex justify-end border-t border-rust-line pt-3">
+          <Button variant="destructive" type="submit" disabled={busy() !== null || deleting() > 0 || confirm() !== "DELETE"}>Delete account</Button>
+        </div>
       </form>
     </section>
   )

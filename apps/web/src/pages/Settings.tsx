@@ -162,23 +162,25 @@ const PasswordChange = (props: { email: string }) => {
   return (
     <section id="password" class={[cardClass, "scroll-mt-4 space-y-4 p-4"]} aria-labelledby="password-heading">
       <h2 class="font-semibold" id="password-heading">Password</h2>
-      <form class="grid gap-3 sm:max-w-sm" onSubmit={submit}>
-        <label class="text-sm">
+      <form class="grid gap-3" onSubmit={submit}>
+        <label class="text-sm sm:max-w-sm">
           <span class="label">Current password</span>
           <Input name="current-password" type="password" autocomplete="current-password" required disabled={busy()} />
         </label>
-        <label class="text-sm">
+        <label class="text-sm sm:max-w-sm">
           <span class="label">New password</span>
           <Input name="new-password" type="password" minlength="8" autocomplete="new-password" required disabled={busy()} />
         </label>
-        <label class="text-sm">
+        <label class="text-sm sm:max-w-sm">
           <span class="label">Repeat new password</span>
           <Input name="repeat-password" type="password" minlength="8" autocomplete="new-password" required disabled={busy()} />
         </label>
         <Show when={result()}>
           {(r) => <p class={`text-sm ${r().ok ? "text-moss-ink" : "text-rust-ink"}`} role={r().ok ? "status" : "alert"}>{r().message}</p>}
         </Show>
-        <Button variant="secondary" class="justify-self-start" type="submit" disabled={busy()}>{busy() ? "Please wait…" : "Change password"}</Button>
+        <div class="flex justify-end border-t border-rule pt-3">
+          <Button variant="secondary" type="submit" disabled={busy()}>{busy() ? "Please wait…" : "Change password"}</Button>
+        </div>
       </form>
     </section>
   )

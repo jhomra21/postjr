@@ -3,6 +3,7 @@ import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getGroups, getHealth, getUpcoming } from "../api.ts"
 import { AccountsBoard } from "../components/AccountsBoard.tsx"
+import { ActionMenu } from "../components/ActionMenu.tsx"
 import { AddAccount } from "../components/AddAccount.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
@@ -203,6 +204,14 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
     },
   )
 
+  const [renaming, setRenaming] = createSignal(false)
+  const [deleting, setDeleting] = createSignal(false)
+  let nameInput: HTMLInputElement | undefined
+
+  createEffect(renaming, (on) => {
+    if (on) nameInput?.focus()
+  })
+
   const members = () => {
     const ids = new Set(g().channelIds)
 
@@ -221,23 +230,42 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
 
   return (
     <li class={[cardClass, "flex min-w-0 flex-col gap-2.5 p-4"]} data-testid="group">
-      <div class="flex items-center gap-2">
-        <Input
-          class="h-8 border-transparent bg-transparent px-1.5 font-semibold hover:border-input focus-visible:bg-card"
-          aria-label={`Group name: ${g().name}`}
-          title={g().name}
-          value={g().name}
-          disabled={busy()}
-          onChange={(e) => {
-            const name = e.currentTarget.value.trim()
+      <div class="flex items-start gap-1">
+        <Show
+          when={renaming()}
+          fallback={
+            <>
+              <h3 class="min-w-0 py-1 text-base leading-6 font-semibold wrap-anywhere" title={g().name}>{g().name}</h3>
+              <Button variant="ghost" size="icon-sm" class="shrink-0" type="button" disabled={busy()} aria-label={`Rename group ${g().name}`} title="Rename" onClick={() => setRenaming(true)}>
+                <Icon name="compose" class="size-3.5" />
+              </Button>
+            </>
+          }
+        >
+          <Input
+            ref={(el) => (nameInput = el)}
+            class="h-8 font-semibold"
+            aria-label={`Group name: ${g().name}`}
+            title={g().name}
+            value={g().name}
+            disabled={busy()}
+            onChange={(e) => {
+              const name = e.currentTarget.value.trim()
 
-            if (name && name !== g().name) void save({ name })
-            // A blank name is not saved; the field goes back to the saved one so it does not look saved.
-            else e.currentTarget.value = g().name
-          }}
+              if (name && name !== g().name) void save({ name })
+              // A blank name is not saved; the field goes back to the saved one so it does not look saved.
+              else e.currentTarget.value = g().name
+            }}
+            onBlur={() => setRenaming(false)}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          />
+        </Show>
+        <ActionMenu
+          class="ml-auto [@media(pointer:coarse)]:size-11!"
+          label={`Actions for group ${g().name}`}
+          actions={[{ label: "Delete group", destructive: true, disabled: busy(), onSelect: () => setDeleting(true) }]}
         />
-        <Dialog>
-          <DialogTrigger class={buttonVariants({ variant: "ghost", size: "sm", class: "ml-auto" })} disabled={busy()} aria-label={`Delete group ${g().name}`}>Delete</DialogTrigger>
+        <Dialog open={deleting()} onOpenChange={setDeleting}>
           <DialogContent role="alertdialog" class="overflow-x-hidden">
             <DialogHeader>
               <DialogTitle class="wrap-anywhere">Delete group {g().name}?</DialogTitle>
@@ -261,7 +289,7 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
       <div class="flex items-center justify-between gap-2">
         <label class="flex items-center gap-2.5 text-sm">
           <Switch checked={g().publishTarget} disabled={busy()} onChange={(e) => void save({ publishTarget: e.currentTarget.checked })} />
-          Offered when composing
+          Show in composer
         </label>
         <Popover>
           <PopoverTrigger class={buttonVariants({ variant: "ghost", size: "sm" })}>Edit members</PopoverTrigger>

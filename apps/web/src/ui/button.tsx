@@ -10,7 +10,7 @@ const VARIANTS = {
   default: "border-transparent bg-primary text-primary-foreground hover:bg-primary-hover",
   secondary: "border-control bg-secondary text-secondary-foreground hover:bg-accent",
   outline: "border-control bg-transparent hover:bg-accent hover:text-accent-foreground",
-  destructive: "border-rust-line bg-card text-rust-ink hover:bg-rust-bg",
+  destructive: "border-rust-ink/45 bg-card text-rust-ink hover:bg-rust-bg",
   ghost: "border-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground",
   link: "border-transparent text-primary underline underline-offset-2 hover:text-primary-hover",
 }
