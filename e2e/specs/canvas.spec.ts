@@ -62,13 +62,13 @@ test("a file dropped on the stage is kept with the draft, survives a reload, and
   // The drop goes to the canvas, not the post's media.
   await expect(page.locator("li img")).toHaveCount(0)
   expect((await saved).ok()).toBe(true)
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   await expect(page).toHaveURL(/\/posts\/[0-9A-Z]{26}$/)
   // The composer kept running through the first save: the account chosen before the drop is still chosen.
   await expect(page.getByTestId("to-row").getByRole("button", { name: `Remove ${handle}` })).toBeVisible()
   const postId = new URL(page.url()).pathname.split("/").pop()!
   await page.getByLabel("Text", { exact: true }).fill("Three shots from the harbour walk")
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   const position = await worldPosition(item)
   const stored = await json(await request.get(`/v1/posts/${postId}`), Post)
   expect(stored.canvas).toHaveLength(1)
@@ -88,7 +88,7 @@ test("a file dropped on the stage is kept with the draft, survives a reload, and
     document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
   }, [...SQUARE_JPG])
   await expect(item).toHaveCount(2)
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   await page.getByRole("button", { name: "Remove image 2 from the canvas" }).click()
   await expect(item).toHaveCount(1)
 
@@ -163,7 +163,7 @@ test("Ctrl+wheel zooms around the pointer, dragging the background pans, a doubl
   await page.mouse.move(before.x + before.width / 2 + 25, before.y + before.height / 2 + 15, { steps: 3 })
   await page.mouse.move(before.x + before.width / 2 + 50, before.y + before.height / 2 + 30, { steps: 3 })
   await page.mouse.up()
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   const dragged = { x: Math.round(100 + 50 / zoom), y: Math.round(100 + 30 / zoom) }
   expect(await canvasOf()).toMatchObject(dragged)
 
@@ -308,7 +308,7 @@ test("an item dragged past the composer stays in reach above it", async ({ page,
   await page.mouse.move(start.x + 40, start.y + 400, { steps: 6 })
   await page.mouse.move(start.x + 40, 880, { steps: 6 })
   await page.mouse.up()
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   const dragged = await box(item)
   expect(dragged.y).toBeLessThanOrEqual(dock.y - 90)
   await page.screenshot({ path: `${SHOTS}/drag-clamped-1440.png` })

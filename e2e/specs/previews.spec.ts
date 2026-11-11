@@ -69,7 +69,7 @@ test("one whole preview and a row per other account, a preview marks text over t
   await compare(page).click()
   await expect(compare(page)).toHaveAttribute("aria-pressed", "true")
   await expect(previews(page)).toHaveCount(2)
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   await page.reload()
   await expect(compare(page)).toHaveAttribute("aria-pressed", "true")
   await expect(previews(page)).toHaveCount(2)
@@ -182,7 +182,7 @@ test("editing a preview makes that account's own copy; the composer keeps updati
   await page.screenshot({ path: test.info().outputPath("preview-edited.png") })
 
   // Autosaved: the edited copy as a variant, nothing for the account on the shared text.
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   await expect(page).toHaveURL(/\/posts\/[0-9A-Z]{26}$/)
   const post = await json(await request.get(`/v1/posts/${new URL(page.url()).pathname.split("/").pop()}`), Post)
   expect(post.body).toBe("Shared text, revised")

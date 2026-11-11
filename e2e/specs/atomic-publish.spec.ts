@@ -49,7 +49,7 @@ const prepare = async (page: Page, handle: string) => {
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Atomic publish")
   await addAccounts(page, handle)
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   await postNow(page)
 }
 
@@ -230,7 +230,7 @@ test("composer publishes an existing draft with one revision-checked update", as
   await page.getByLabel("Text", { exact: true }).fill("Published edit")
   await addAccounts(page, handle)
   // The edit autosaved; the publish edits the revision that left.
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   await postNow(page)
   const current = await json(await request.get(`/v1/posts/${draft.id}`), Post)
   expect(current).toMatchObject({ body: "Published edit", channelIds: expect.arrayContaining([expect.any(String)]) })

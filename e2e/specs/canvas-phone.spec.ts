@@ -5,7 +5,7 @@
  * and a composer that stays reachable with the on-screen keyboard open.
  *
  * Failure modes guarded against:
- * - the previews show before the "Preview · handle" disclosure is opened, or the disclosure is under 44 px
+ * - the previews show before the "Preview N versions" disclosure is opened, or the disclosure is under 44 px
  * - the alt badge and the remove button of a thumbnail overlap, or sit closer than 8 px
  * - the stage or the desktop previews row still render under 768px, or the strip and folded cards render from 768px up
  * - the strip does not snap, lists items in the order they were saved instead of left to right by position, or scrolls the page sideways
@@ -92,7 +92,7 @@ test("the strip lists the canvas left to right and snaps; a tap puts an item in 
   // Add: the file lands on the canvas to the right of the others and the draft saves it.
   await page.getByTestId("strip-upload").setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: JPG })
   await expect(items).toHaveCount(4)
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   const post = await stored(request, id)
   expect(post.canvas).toHaveLength(4)
   expect(Math.max(...post.canvas.map((i) => i.x))).toBeGreaterThan(700)
@@ -108,7 +108,7 @@ test("on a phone one preview is whole and the others are rows; a row opens to ed
   await addAccounts(page, a, b)
   await page.getByLabel("Text", { exact: true }).fill("Shared on the phone")
   // The disclosure names the first account and the count; opened, the tightest (a tie goes to the first) is whole.
-  await page.getByRole("button", { name: `Preview · ${a} +1` }).tap()
+  await page.getByRole("button", { name: "Preview 2 versions" }).tap()
   const cards = page.getByRole("article", { name: /^Preview for / })
   await expect(cards).toHaveCount(1)
   const card = (id: string) => page.getByTestId(`preview-${id}`)
@@ -143,9 +143,9 @@ test("on a phone one preview is whole and the others are rows; a row opens to ed
   await disclosure.tap()
   await expect(disclosure).toHaveAttribute("aria-expanded", "false")
   await page.getByLabel("Text", { exact: true }).fill("Shared on the phone")
-  await expect(page.getByRole("button", { name: `Preview · ${a} +1` })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Preview 2 versions" })).toBeVisible()
 
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   const post = await json(await request.get(`/v1/posts/${new URL(page.url()).pathname.split("/").pop()}`), Post)
   expect(post.variants).toEqual([{ channelId: second.id, body: "Only for the second account" }])
   await context.close()
@@ -233,7 +233,7 @@ test("opened on a phone the previews are one whole preview and rows; a row opens
   const { context, page } = await phone(browser, baseURL)
   await page.goto("/compose")
   await addAccounts(page, a, b)
-  await page.getByRole("button", { name: /^Preview · / }).tap()
+  await page.getByRole("button", { name: /^Preview \d+ version/ }).tap()
   const row = page.getByTestId("previews").getByRole("button", { name: new RegExp(b) })
   await expect(page.getByTestId(`preview-${first.id}`)).toBeVisible()
   await expect(row).toHaveAttribute("aria-expanded", "false")
@@ -350,9 +350,9 @@ test("a desktop window in Canvas view has the stage and unfolded previews; cross
 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByTestId("stage")).toHaveCount(0)
-  await expect(page.getByTestId("media-strip")).toBeVisible()
+  await expect(page.getByTestId("media-strip")).toHaveCount(0)
   await expect(page.getByRole("article", { name: /^Preview for / })).toHaveCount(0)
-  await page.getByRole("button", { name: /^Preview · / }).click()
+  await page.getByRole("button", { name: /^Preview \d+ version/ }).click()
   // The disclosure opens the destination being edited, so one tap shows its card.
   await expect(page.getByRole("article", { name: /^Preview for / })).toHaveCount(1)
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue("Typed on the desktop")

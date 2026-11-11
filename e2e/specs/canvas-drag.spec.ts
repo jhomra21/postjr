@@ -68,7 +68,7 @@ test("a canvas item dragged onto the media row joins the post and keeps its plac
   await expect(row).toHaveAttribute("data-over", "false")
   // The item went back where it was, and the saved draft carries the attachment with the canvas untouched.
   expect(await item.evaluate((el) => [el.style.left, el.style.top])).toEqual(["100px", "100px"])
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   await expect.poll(() => stored(request, id)).toMatchObject({ media: [{ assetId: asset }], canvas: [{ assetId: asset, x: 100, y: 100 }] })
   // The open alt text made the composer taller; Fit brings the item back into what the previews leave.
   await page.getByRole("button", { name: "Fit" }).click()
@@ -151,7 +151,7 @@ test("a thumbnail dragged onto the stage becomes one canvas item under the point
   await expect(badge).toHaveAttribute("aria-pressed", "true")
   // The text and the attachment autosave on their own; the drop is the save under test.
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.")
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   // With the drafts rail folded, the stage shows beside the composer's column whatever the composer's height.
   await page.getByRole("button", { name: "Hide drafts" }).click()
   const stage = await box(page.getByTestId("stage"))

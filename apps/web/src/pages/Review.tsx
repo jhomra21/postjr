@@ -83,13 +83,8 @@ const createFeedback = (props: {
   let field: HTMLTextAreaElement | undefined
 
   const [unnamed, setUnnamed] = createSignal(false)
-
-  /** A phone mounts the field only once a name is asked for, after named() has looked for it. */
-  const focusName = (el: HTMLInputElement) => {
-    name = el
-
-    if (unnamed()) el.focus()
-  }
+  /** "Request changes" with nothing written: the comment field is asked for instead of sending a bare decision. */
+  const [uncommented, setUncommented] = createSignal(false)
 
   const total = () => props.page.targets.length
   const unviewed = () => total() - props.viewed
@@ -110,7 +105,7 @@ const createFeedback = (props: {
     return versions > 1 ? `Approve all ${versions} versions` : versions === 1 ? "Approve this version" : "Approve"
   }
 
-  // The fixed bar's height, read when it is laid out and when it changes (the name field joins it), never on a timer.
+  // The fixed bar's height, read when it is laid out and when it changes (the unopened-versions prompt replaces its buttons), never on a timer.
   const [barHeight, setBarHeight] = createSignal(0)
   /** A phone's keyboard covers the bottom edge, so the bar steps aside while the comment is being written. */
   const [typing, setTyping] = createSignal(false)
@@ -126,17 +121,14 @@ const createFeedback = (props: {
     const missing = !author().trim()
     setUnnamed(missing)
 
-    if (missing) {
-      // The bar (and its name field on a phone) is hidden while the comment has focus.
-      field?.blur()
-      name?.focus()
-    }
+    if (missing) name?.focus()
 
     return !missing
   }
 
+  /** Whether the comment landed; an empty comment is not sent and is not a failure. */
   const send = async () => {
-    if (!named() || !body().trim()) return
+    if (!named() || !body().trim()) return false
     const ok = await comment.run(() => api.comment(props.token, { id: commentId(), author: author().trim(), body: body().trim() }))
 
     if (ok) {
@@ -146,6 +138,23 @@ const createFeedback = (props: {
       // Sending keeps the field focused (so the bar does not jump over the button); once sent, the bar returns.
       field?.blur()
     }
+
+    return ok
+  }
+
+  /** Changes need saying: the comment goes first, then the decision; with no comment the field is brought into view. */
+  const requestChanges = async () => {
+    if (!named()) return
+
+    if (!body().trim()) {
+      setUncommented(true)
+      field?.focus()
+      field?.scrollIntoView({ block: "center" })
+
+      return
+    }
+
+    if (await send()) await decide("changes_requested")
   }
 
   const decide = async (value: "approved" | "changes_requested") => {
@@ -163,12 +172,12 @@ const createFeedback = (props: {
     if (ok) setSent(value === "approved" ? "You approved this post." : "You asked for changes.")
   }
 
-  /** One name for the comment and the decision: above the comment in a window, on the decision bar once it is wanted on a phone. */
+  /** One name for the comment and the decision, above the comment on every screen. */
   const nameField = () => (
     <>
       <label class="block md:max-w-xs">
         <span class="label">Your name</span>
-        <Input ref={focusName} class={FIELD} autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), setUnnamed(false))} />
+        <Input ref={(el) => (name = el)} class={FIELD} autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), setUnnamed(false))} />
       </label>
       <Show when={unnamed()}><p class="text-sm text-rust-ink" role="alert">Add your name first.</p></Show>
     </>
@@ -185,7 +194,6 @@ const createFeedback = (props: {
           : "sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-border bg-background/95 py-2.5 backdrop-blur"}
         data-testid="decision-bar"
       >
-        <Show when={narrow() && (unnamed() || author() !== "")}>{nameField()}</Show>
         <p class="min-w-0 text-[13px] text-muted-foreground md:flex-1 md:whitespace-nowrap">
           <Show when={total() > 1}><span class="block text-sm font-medium text-foreground" data-testid="review-viewed">Viewed {props.viewed} of {total()} versions</span></Show>
           Applies to every version
@@ -195,7 +203,7 @@ const createFeedback = (props: {
           fallback={
             <div class="flex gap-2">
               <Button type="button" size="lg" class="h-11 min-w-0 flex-1 md:h-10" disabled={decision.busy()} onClick={approve}><Show when={!narrow()}><Icon name="check" /></Show>{approveLabel()}</Button>
-              <Button type="button" size="lg" variant="outline" class="h-11 border border-input! md:h-10" disabled={decision.busy()} onClick={() => void decide("changes_requested")}><Icon name="compose" />Request changes</Button>
+              <Button type="button" size="lg" variant="outline" class="h-11 border border-input! md:h-10" disabled={decision.busy() || comment.busy()} onClick={() => void requestChanges()}><Icon name="compose" />Request changes</Button>
             </div>
           }
         >
@@ -215,19 +223,21 @@ const createFeedback = (props: {
     <section class="space-y-4" aria-labelledby="feedback">
       <h2 id="feedback" class="text-base font-semibold">Your feedback</h2>
       <form class="space-y-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
-        <Show when={!narrow()}>{nameField()}</Show>
+        {nameField()}
         <label class="block">
           <span class="label">Comment</span>
           <textarea
             ref={(el) => (field = el)}
             class={[inputClass, "min-h-24 [@media(hover:none)]:text-base!"]}
             maxlength={REVIEW.commentChars}
+            aria-invalid={uncommented() ? "true" : undefined}
             value={body()}
             onFocus={() => setTyping(true)}
             onBlur={() => setTyping(false)}
-            onInput={(e) => { setBody(e.currentTarget.value); setCommentId(ulid()) }}
+            onInput={(e) => { setBody(e.currentTarget.value); setCommentId(ulid()); setUncommented(false) }}
           />
         </label>
+        <Show when={uncommented()}><p class="text-sm text-rust-ink" role="alert">Say what to change, then request changes.</p></Show>
         <div class="flex items-center justify-between gap-2">
           <span class="text-[13px] text-muted-foreground tabular-nums">{body().length}/{REVIEW.commentChars}</span>
           <Button type="submit" variant="outline" class="border border-input! [@media(hover:none)]:h-11" onMouseDown={(e) => e.preventDefault()} disabled={comment.busy() || !body().trim()}>Send comment</Button>

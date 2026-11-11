@@ -84,7 +84,7 @@ test("typing, copies, media and accounts autosave; the first save gives the draf
   const text = page.getByLabel("Text", { exact: true })
   await text.fill("Saved as I write")
   await expect(state(page)).toHaveText("Saving…")
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   await expect(page).toHaveURL(/\/posts\/[0-9A-Z]{26}$/)
   const id = new URL(page.url()).pathname.split("/").pop()!
   expect(sent).toEqual(["POST /v1/posts"])
@@ -99,7 +99,7 @@ test("typing, copies, media and accounts autosave; the first save gives the draf
   await page.getByRole("button", { name: "Customize", exact: true }).click()
   await page.getByTestId(`variant-${second.id}`).getByLabel(`Text for ${b} on Test network`).fill("Only for the second")
   await expect(state(page)).toHaveText("Saving…")
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   expect((await saved(request, id)).variants).toEqual([{ channelId: second.id, body: "Only for the second" }])
 
   // An attachment, once its alt text has arrived.
@@ -107,13 +107,13 @@ test("typing, copies, media and accounts autosave; the first save gives the draf
   await page.getByRole("button", { name: "Use image" }).click()
   await page.getByRole("button", { name: "Alt text for image 1" }).click()
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.")
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   expect((await saved(request, id)).media).toHaveLength(1)
 
   // Removing an account.
   await page.getByTestId("to-row").getByRole("button", { name: `Remove ${a}` }).click()
   await expect(state(page)).toHaveText("Saving…")
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   expect((await saved(request, id)).channelIds).toEqual([second.id])
   expect(sent.filter((w) => w.startsWith("POST"))).toEqual(["POST /v1/posts"])
 
@@ -161,7 +161,7 @@ test("leaving a draft with an edit pending and coming straight back keeps saving
   await addAccounts(page, handle)
   const text = page.getByLabel("Text", { exact: true })
   await text.fill("First words")
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   const id = new URL(page.url()).pathname.split("/").pop()!
 
   // The save sent as the composer closes is slow, so the reopened composer loads before it lands.
@@ -182,7 +182,7 @@ test("leaving a draft with an edit pending and coming straight back keeps saving
   // The reopened composer waited for that save: it shows it, and its own next save is not refused.
   await expect(text).toHaveValue("Second words")
   await text.fill("Third words")
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   await expect(page.getByText("edited elsewhere")).toHaveCount(0)
   await expect.poll(async () => (await saved(request, id)).body).toBe("Third words")
 })
@@ -194,7 +194,7 @@ test("leaving while a save is in flight and another edit waits: the newer text s
   await addAccounts(page, handle)
   const text = page.getByLabel("Text", { exact: true })
   await text.fill("First words")
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   const id = new URL(page.url()).pathname.split("/").pop()!
 
   const hold = await holdFirst(page, `**/v1/posts/${id}`, "PATCH")
@@ -212,7 +212,7 @@ test("leaving while a save is in flight and another edit waits: the newer text s
   await page.goBack()
   await expect(text).toHaveValue("Third words")
   await text.fill("Fourth words")
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   await expect(page.getByText("edited elsewhere")).toHaveCount(0)
   await expect.poll(async () => (await saved(request, id)).body).toBe("Fourth words")
   await page.screenshot({ path: test.info().outputPath("autosave-race.png") })
@@ -243,7 +243,7 @@ test("a new draft leaves while its first save is in flight: the newer text lands
   await page.goto(`/posts/${id}`)
   await expect(text).toHaveValue("Second words")
   await text.fill("Third words")
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   await expect(page.getByText("edited elsewhere")).toHaveCount(0)
   await expect.poll(async () => (await saved(request, id)).body).toBe("Third words")
 })
@@ -286,7 +286,7 @@ test("an autosave refetches the drafts list, and no other list or the open post"
   })
 
   await text.fill("Quiet save, revised")
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   await expect.poll(() => reads.filter((p) => p === "/v1/posts")).toHaveLength(1)
   // Negative: nothing else is read in the 500 ms after the save.
   await page.waitForTimeout(500)
@@ -303,14 +303,14 @@ test("a draft autosaved, left and reopened at once shows what was saved, and kee
   const text = page.getByLabel("Text", { exact: true })
   const rail = page.getByTestId("drafts-rail")
   await text.fill(`${marker} mine, saved`)
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
 
   await rail.locator(`[data-post="${other.id}"]`).click()
   await expect(text).toHaveValue(`${marker} other`)
   await rail.locator(`[data-post="${mine.id}"]`).click()
   await expect(text).toHaveValue(`${marker} mine, saved`)
   await text.fill(`${marker} mine, saved again`)
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   await expect(page.getByText("edited elsewhere")).toHaveCount(0)
   await expect.poll(async () => (await saved(request, mine.id)).body).toBe(`${marker} mine, saved again`)
 })
@@ -347,7 +347,7 @@ test("Save draft pressed with an autosave in flight and another queued never ove
 
   // Wait for the explicit save to finish first: polling alone could read C between the autosave and the save that follows it.
   await expect(page.getByText("Draft saved")).toBeVisible()
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   expect((await saved(request, draft.id)).body).toBe("Words C")
   await expect(page.getByText("edited elsewhere")).toHaveCount(0)
 })
@@ -359,7 +359,7 @@ test("Schedule with an autosave in flight sends the text from the click, and a l
   await page.goto(`/posts/${draft.id}`)
   await addAccounts(page, handle)
   await scheduleAt(page, "2027-12-01T09:00")
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
 
   const bodies = await raceExplicitSave(page, draft.id, /^Schedule · /)
 
@@ -406,7 +406,7 @@ test("an explicit save that fails after an autosave landed does not leave the in
   // The edit stays owed: the next save carries it.
   failing = false
   await page.getByRole("button", { name: "Save draft", exact: true }).click()
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   expect((await saved(request, draft.id)).body).toBe("Words B")
 })
 
@@ -415,7 +415,7 @@ test("a draft saved, left for another page and reopened later opens at the saved
   await page.goto(`/posts/${draft.id}`)
   const text = page.getByLabel("Text", { exact: true })
   await text.fill("Saved before leaving")
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
 
   await page.getByRole("link", { name: "Calendar" }).click()
   await expect(page).toHaveURL(/\/calendar/)
@@ -423,7 +423,7 @@ test("a draft saved, left for another page and reopened later opens at the saved
   await page.goBack()
   await expect(text).toHaveValue("Saved before leaving")
   await text.fill("Saved after returning")
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   await expect(page.getByText("edited elsewhere")).toHaveCount(0)
   await expect.poll(async () => (await saved(request, draft.id)).body).toBe("Saved after returning")
 })
@@ -464,7 +464,7 @@ test("a failed autosave retries on its own after a pause, and at once when the b
 
   await text.fill("Retried by itself")
   await expect(state(page)).toHaveText("Not saved")
-  await expect(state(page)).toHaveText("Saved", { timeout: 10_000 })
+  await expect(state(page)).toHaveText("All changes saved", { timeout: 10_000 })
   expect((await saved(request, draft.id)).body).toBe("Retried by itself")
 
   // Offline: every write is refused until the network is back, then the online event sends the edit at once.
@@ -475,7 +475,7 @@ test("a failed autosave retries on its own after a pause, and at once when the b
   await expect(state(page)).toHaveText("Not saved")
   offline = false
   await page.evaluate(() => window.dispatchEvent(new Event("online")))
-  await expect(state(page)).toHaveText("Saved", { timeout: 1_500 })
+  await expect(state(page)).toHaveText("All changes saved", { timeout: 1_500 })
   expect((await saved(request, draft.id)).body).toBe("Sent when online again")
 })
 
@@ -487,11 +487,11 @@ test("a refused publish does not leave the indicator on Not saved", async ({ pag
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Refused for its time")
   await addAccounts(page, handle)
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   await scheduleAt(page, "2020-01-01T09:00")
   await page.getByRole("button", { name: /^Schedule · / }).click()
   await expect(page.getByRole("alert")).toBeVisible()
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
 })
 
 test("command text is not autosaved while the slash menu is open, and is once it closes", async ({ page, request }) => {
@@ -505,6 +505,6 @@ test("command text is not autosaved while the slash menu is open, and is once it
   await pause(1500)
   expect((await saved(request, draft.id)).body).toBe("Original")
   await page.keyboard.press("Escape")
-  await expect(state(page)).toHaveText("Saved")
+  await expect(state(page)).toHaveText("All changes saved")
   expect((await saved(request, draft.id)).body).toBe("Ready for tomorrow /to editor")
 })

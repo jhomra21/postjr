@@ -30,9 +30,9 @@ export const MediaStrip = (props: {
 
   return (
     <div class="flex items-center gap-2" data-testid="media-strip">
-      <Button variant="secondary" class="shrink-0 self-stretch" type="button" aria-label="Add to the canvas" onClick={() => input.click()}>
+      <Button variant="secondary" class="size-24 shrink-0 flex-col gap-1 whitespace-normal" type="button" aria-label="Add to the canvas" onClick={() => input.click()}>
         <Icon name="plus" />
-        Add
+        Add to canvas
       </Button>
       <input
         ref={(el) => (input = el)}

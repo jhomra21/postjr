@@ -8,9 +8,6 @@ import { Icon } from "../Icons.tsx"
 import { AccountMark } from "../Marks.tsx"
 import { Carousel, InstagramFrame, MediaGrid, TikTokFrame } from "./PreviewMedia.tsx"
 
-/** Networks whose posts carry a display name over the handle. */
-const NAMED = new Set(["bluesky", "mastodon", "x", "fake"])
-
 /** The account's picture, or its network mark when there is none or it does not load. */
 const Avatar = (props: { readonly channel: Channel }) => {
   const [broken, setBroken] = createSignal(false)
@@ -81,14 +78,15 @@ export const Preview = (props: {
   const network = () => props.channel.network
   const open = () => props.open === true
   const folded = () => props.collapsible === true && !open()
-  const named = () => NAMED.has(network()) && !props.collapsible
+  /** Every network shows the same header, avatar then name over handle, so cards side by side start alike. A folded phone row is the handle alone. */
+  const named = () => !props.collapsible
 
   const identity = (
     <>
       <Avatar channel={props.channel} />
       <div class="min-w-0 flex-1 leading-tight">
         <Show when={named()}>
-          <div class="truncate text-[13px] font-semibold">{props.channel.displayName ?? props.channel.handle}</div>
+          <div class="truncate text-[13px] font-semibold">{props.channel.displayName ?? props.channel.handle.replace(/^@/, "")}</div>
         </Show>
         <div class={`truncate ${named() ? "text-xs text-muted-foreground" : "text-[13px] font-semibold"}`}>{handle()}</div>
         <Show when={props.collapsible}>
@@ -149,7 +147,6 @@ export const Preview = (props: {
       <Show when={!folded()}>
         <Show when={network() === "instagram"}>
           <div class="mt-2 shrink-0"><InstagramFrame media={media()} /></div>
-          <div class="px-3 pt-2 text-[13px] font-semibold">{props.channel.handle}</div>
         </Show>
         <Show when={network() === "tiktok"}><div class="shrink-0"><TikTokFrame media={media()} /></div></Show>
         {body}

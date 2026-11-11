@@ -1,4 +1,5 @@
 
+import type { Network } from "@j-post/domain/networks"
 import { xCostCents } from "@j-post/domain/text"
 import { createSignal, For, onCleanup, Show } from "solid-js"
 import { AccountPicker } from "../AccountPicker.tsx"
@@ -61,8 +62,18 @@ export const Composer = (props: {
   /** The phone's send bar, measured: the spacer under the page is as tall as the bar is. */
   const [barHeight, setBarHeight] = createSignal(0)
 
-  /** The tab's account, or the first chosen: who the disclosure names. */
-  const edited = () => selectedChannels().find((c) => c.id === copyId()) ?? selectedChannels()[0]
+  /** A phone's tool row shows one counter, behind which the rest open. */
+  const [countsOpen, setCountsOpen] = createSignal(false)
+  const [detailsOpen, setDetailsOpen] = createSignal(false)
+
+  /** The network the tab edits, or on All accounts the one with the least room left. */
+  const leadNetwork = () => {
+    const tab = selectedChannels().find((c) => c.id === copyId())
+
+    return tab?.network ?? networks().reduce<Network | undefined>((best, n) => (best === undefined || room(n) < room(best) ? n : best), undefined)
+  }
+
+  const roomText = (network: Network) => (room(network) < 0 ? `${-room(network)} over` : `${room(network)} left`)
 
   /** Versions that cannot be sent as they are; the disclosure says so while closed. */
   const failing = () => selectedChannels().filter((c) => statusOf(c, draft)?.level === "error").length
@@ -100,6 +111,13 @@ export const Composer = (props: {
     <Button variant="ghost" class="[@media(hover:none)]:h-11" type="button" disabled={busy()} onClick={() => void save(false)}>
       Save draft
     </Button>
+  )
+
+  /** What autosave is doing, in one place that stays put: beside Save draft in a window, on the notes line on a phone. */
+  const saveState = () => (
+    <Show when={session.state() !== "idle"}>
+      <span class={`whitespace-nowrap text-sm ${session.state() === "failed" || session.state() === "conflict" ? "text-rust-ink" : "text-muted-foreground"}`} data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
+    </Show>
   )
 
   return (
@@ -239,39 +257,76 @@ export const Composer = (props: {
           onNoteDragAt={onNoteDragAt}
           onNoteDrop={onNoteDrop}
         />
-        <Show when={props.strip}>
+        {/* A phone's canvas strip is the library of what was placed on the stage; with nothing on the canvas the paperclip below is the one way to attach. */}
+        <Show when={props.strip && (!narrow() || draft.canvas.length > 0)}>
           <div class="border-t border-rule px-3 py-2.5">
             <MediaStrip items={draft.canvas} files={files} notes={draft.notes} attachedNotes={draft.attachedNotes} onToggleNote={toggleNote} inPost={inPost} onToggle={togglePost} onRemove={removeItem} onFiles={addToStrip} />
           </div>
         </Show>
 
-        {/* Only what belongs to the writing: attach on the left, what each network has room for on the right. 7px left puts the icon button's glyph (9px in) on the text's 16px inset. */}
-        <div class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule py-1.5 pr-4 pl-[7px]">
-          <Tooltip>
-            <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} type="button" aria-label="Attach media" disabled={picked() !== null} onClick={openFilePicker}>
-              <Icon name="paperclip" />
-            </TooltipTrigger>
-            <TooltipContent>Attach media</TooltipContent>
-          </Tooltip>
-          <div class="ml-auto flex flex-wrap items-center justify-end gap-x-3.5 gap-y-1 text-[13px]">
-            <For each={networks()}>
-              {(network) => (
-                <span class="inline-flex items-center gap-1.5">
-                  <AccountMark network={network} size={14} />
-                  <span class="text-muted-foreground">{NETWORK_LABELS[network]}</span>
-                  <span class={room(network) < 0 ? "font-semibold text-rust-ink" : "tabular-nums"} data-testid="counter" data-network={network}>
-                    {room(network) < 0 ? `${-room(network)} over` : `${room(network)} left`}
-                  </span>
-                </span>
-              )}
-            </For>
+        {/* Only what belongs to the writing: attach on the left, what the networks have room for on the right. 7px left puts the icon button's glyph (9px in) on the text's 16px inset. A phone shows one counter, with the others behind it. */}
+        <div class="mt-auto border-t border-rule">
+          <div class="flex items-center gap-x-3 py-1.5 pr-4 pl-[7px] md:flex-wrap md:gap-y-1">
+            <Tooltip>
+              <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon", class: "[@media(pointer:coarse)]:size-11" })} type="button" aria-label="Attach media" disabled={picked() !== null} onClick={openFilePicker}>
+                <Icon name="paperclip" />
+              </TooltipTrigger>
+              <TooltipContent>Attach media</TooltipContent>
+            </Tooltip>
+            <Show
+              when={narrow()}
+              fallback={
+                <div class="ml-auto flex flex-wrap items-center justify-end gap-x-3.5 gap-y-1 text-sm">
+                  <For each={networks()}>
+                    {(network) => (
+                      <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <AccountMark network={network} size={14} />
+                        <span class="text-muted-foreground">{NETWORK_LABELS[network]}</span>
+                        <span class={room(network) < 0 ? "font-semibold text-rust-ink" : "tabular-nums"} data-testid="counter" data-network={network}>{roomText(network)}</span>
+                      </span>
+                    )}
+                  </For>
+                </div>
+              }
+            >
+              <Show when={leadNetwork()}>
+                {(network) => (
+                  <button
+                    class="-mr-2 ml-auto inline-flex h-11 min-w-0 items-center gap-1.5 rounded-full px-2 text-sm whitespace-nowrap"
+                    type="button"
+                    aria-expanded={countsOpen() ? "true" : "false"}
+                    aria-controls="network-counts"
+                    onClick={() => setCountsOpen(!countsOpen())}
+                  >
+                    <AccountMark network={network()} size={14} />
+                    <span class="text-muted-foreground">{NETWORK_LABELS[network()]}</span>
+                    <span class={`tabular-nums whitespace-nowrap ${room(network()) < 0 ? "font-semibold text-rust-ink" : ""}`} data-testid="counter" data-network={network()}>{roomText(network())}</span>
+                    <Icon name="chevron" class={`size-4 shrink-0 text-muted-foreground transition-transform ${countsOpen() ? "rotate-180" : ""}`} />
+                  </button>
+                )}
+              </Show>
+            </Show>
           </div>
+          <Show when={narrow() && countsOpen()}>
+            <ul id="network-counts" class="flex flex-wrap gap-x-4 gap-y-1 px-4 pb-3 text-sm" aria-label="Room left by network">
+              <For each={networks()}>
+                {(network) => (
+                  <li class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <AccountMark network={network} size={14} />
+                    <span class="text-muted-foreground">{NETWORK_LABELS[network]}</span>
+                    <span class={`tabular-nums whitespace-nowrap ${room(network) < 0 ? "font-semibold text-rust-ink" : ""}`}>{roomText(network)}</span>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
         </div>
 
         {/* A window's send controls belong to the card: Save draft on the left, the time beside the primary action. A phone has its own bar. */}
         <Show when={!narrow()}>
           <div class="flex items-center gap-2 border-t border-rule px-4 py-3" data-testid="schedule-footer">
             {saveDraft()}
+            {saveState()}
             <div class="ml-auto flex min-w-0 items-center gap-2">
               {whenField({ bare: true })}
               {publishButton({ class: "shrink-0" })}
@@ -282,32 +337,47 @@ export const Composer = (props: {
 
       {/* One quiet line under the card: the delivery notes on the left, what the draft is doing and the review link on the right. Its height does not depend on either, so a save landing does not move the page. */}
       <div class="flex items-start gap-2">
-      <details class="group min-w-0 flex-1 text-[13px] text-muted-foreground">
-        <summary class="inline-flex h-7 cursor-pointer list-none items-center gap-1 rounded-full px-2 hover:text-foreground [&::-webkit-details-marker]:hidden [@media(pointer:coarse)]:h-11">
-          Delivery details
-          <Icon name="chevron" class="size-3 transition-transform group-open:rotate-180" />
-        </summary>
-        <div class="space-y-1 px-2 pt-1 pb-2">
-          <For each={selectedChannels().filter((c) => c.network === "x")}>
-            {(c) => (
-              <p class="tabular-nums" data-testid="x-cost" title={X_COST_NOTE}>
-                Posting to X costs about {xCostCents(copyOf(draft, c.id), draft.media.filter((m) => m.alt.trim()).length)}¢
-              </p>
-            )}
-          </For>
-          <p>Times are in {zoneLabel()}. Drafts save as you write.</p>
-          <p class="[@media(hover:none)]:hidden">Type / for commands · Ctrl or Cmd + Enter {!timeChosen(draft.when, draft.at) ? "sends once a time is chosen" : draft.when === "now" ? "publishes" : "schedules"}.</p>
+      <div class="min-w-0 flex-1 text-[13px] text-muted-foreground">
+        <div class="flex min-h-9 items-center gap-x-1 [@media(pointer:coarse)]:min-h-11">
+          <button
+            class="inline-flex h-7 items-center gap-1 rounded-full px-2 text-sm hover:text-foreground [@media(pointer:coarse)]:h-11"
+            type="button"
+            aria-expanded={detailsOpen() ? "true" : "false"}
+            aria-controls="delivery-details"
+            onClick={() => setDetailsOpen(!detailsOpen())}
+          >
+            Delivery details
+            <Icon name="chevron" class={`size-3 transition-transform ${detailsOpen() ? "rotate-180" : ""}`} />
+          </button>
+          <Show when={session.revision() !== null}><ReviewPanel postId={id} /></Show>
+          <Show when={narrow()}><span class="ml-auto pr-1">{saveState()}</span></Show>
         </div>
-      </details>
-      <div class="flex min-h-9 shrink-0 items-center gap-2 [@media(pointer:coarse)]:min-h-11">
-        <Show when={session.state() !== "idle"}>
-          <span class="text-[13px] text-muted-foreground" data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
-        </Show>
-        <Show when={session.revision() !== null}><ReviewPanel postId={id} /></Show>
+        {/* Rendered while closed too, so the cost note is in the page for tools that read it. */}
+        <div id="delivery-details" class="space-y-1 px-2 pt-1 pb-2" hidden={!detailsOpen()}>
+            <For each={selectedChannels().filter((c) => c.network === "x")}>
+              {(c) => (
+                <p class="tabular-nums" data-testid="x-cost" title={X_COST_NOTE}>
+                  Posting to X costs about {xCostCents(copyOf(draft, c.id), draft.media.filter((m) => m.alt.trim()).length)}¢
+                </p>
+              )}
+            </For>
+            <p>Times are in {zoneLabel()}. Drafts save as you write.</p>
+            <p class="[@media(hover:none)]:hidden">Type / for commands · Ctrl or Cmd + Enter {!timeChosen(draft.when, draft.at) ? "sends once a time is chosen" : draft.when === "now" ? "publishes" : "schedules"}.</p>
+        </div>
       </div>
       </div>
 
+      <Show when={error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
+      <Show when={busy()}><p class="text-sm text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
+      {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
+      <Show when={markable().length > 0}>
+        <div class="space-y-3 border-t border-rule pt-4">
+          <For each={markable()} keyed={byId}>{(p) => <MarkDeleted publication={p()} />}</For>
+        </div>
+      </Show>
+      <DeletePostDialog postId={id} everywhere={everywhere()} open={deleting()} onOpenChange={setDeleting} onDeleted={() => navigate("/agenda")} />
 
+      {/* Last in the page's flow, so on a phone it sits right above the send bar. */}
       <Show when={narrow() && selectedChannels().length > 0}>
         <div>
           <button
@@ -318,7 +388,7 @@ export const Composer = (props: {
             onClick={() => setPreviewsOpen(!previewsOpen())}
           >
             <span class="min-w-0 truncate">
-              {failing() > 0 ? `Preview · ${failing()} ${selectedChannels().every((c) => statusOf(c, draft)?.level !== "error" || overBy(c, draft) > 0) ? "over limit" : "to fix"}` : `Preview · ${edited()?.handle}${selectedChannels().length > 1 ? ` +${selectedChannels().length - 1}` : ""}`}
+              {failing() > 0 ? `Preview · ${failing()} ${selectedChannels().every((c) => statusOf(c, draft)?.level !== "error" || overBy(c, draft) > 0) ? "over limit" : "to fix"}` : `Preview ${selectedChannels().length} ${selectedChannels().length === 1 ? "version" : "versions"}`}
             </span>
             <Icon name="chevron" class={`size-4 shrink-0 transition-transform ${failing() > 0 ? "" : "text-muted-foreground"} ${previewsOpen() ? "rotate-180" : ""}`} />
           </button>
@@ -334,16 +404,6 @@ export const Composer = (props: {
           </Show>
         </div>
       </Show>
-
-      <Show when={error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
-      <Show when={busy()}><p class="text-sm text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
-      {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
-      <Show when={markable().length > 0}>
-        <div class="space-y-3 border-t border-rule pt-4">
-          <For each={markable()} keyed={byId}>{(p) => <MarkDeleted publication={p()} />}</For>
-        </div>
-      </Show>
-      <DeletePostDialog postId={id} everywhere={everywhere()} open={deleting()} onOpenChange={setDeleting} onDeleted={() => navigate("/agenda")} />
 
       {/* A phone's send bar stays in reach and rides above the keyboard: the time on a row of its own, so it never truncates, then Save draft and the primary action. The spacer takes the bar's measured height. */}
       <Show when={narrow()}>

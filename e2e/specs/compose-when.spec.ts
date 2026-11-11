@@ -21,7 +21,7 @@ test("a new post with no time chosen cannot be sent by the button or the shortcu
   const text = page.getByLabel("Text", { exact: true })
   await text.fill("No time yet")
   await addAccounts(page, handle)
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   const scheduling: Array<string> = []
 
   page.on("request", (r) => {
@@ -57,7 +57,7 @@ test("scheduling with the date cleared asks for a time and sends nothing", async
   await addAccounts(page, handle)
   await scheduleAt(page, "")
   // The draft autosaves as it is written; only the Schedule click is under test.
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   const writes: Array<string> = []
   page.on("request", (r) => { if (["POST", "PATCH"].includes(r.method()) && new URL(r.url()).pathname.startsWith("/v1/posts")) writes.push(r.url()) })
   // With no time the primary button asks for one instead of sending.
@@ -173,7 +173,7 @@ test("Save draft keeps the chosen time, so a reopened draft still says Schedule 
   await page.getByRole("button", { name: "Choose when to post" }).click()
   await page.getByRole("radio", { name: "Post now" }).check()
   await page.keyboard.press("Escape")
-  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   expect((await json(await request.get(`/v1/posts/${id}`), Post)).plannedAt).toBeNull()
   expect(await fakePosts(request, handle)).toHaveLength(0)
 })

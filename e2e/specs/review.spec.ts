@@ -672,7 +672,16 @@ test("F13 F16 F17 the owner shares from the composer, a reviewer with no account
   await expect(panel.getByTestId("review-comment").getByText("Ana Reyes")).toBeVisible()
   await designShot(owner, "review", "composer-comments-1440.png")
 
+  // Changes need saying: with nothing written the field is asked for and no decision is sent.
   await phone.page.getByRole("button", { name: "Request changes" }).click()
+  await expect(phone.page.getByRole("textbox", { name: "Comment" })).toBeFocused()
+  await expect(phone.page.getByText("Say what to change, then request changes.")).toBeVisible()
+  await expect(phone.page.getByTestId("review-page-state")).not.toHaveAttribute("data-state", "changes_requested")
+  // With a comment, the comment is sent and then the decision.
+  await phone.page.getByRole("textbox", { name: "Comment" }).fill("Please cut the second paragraph.")
+  await phone.page.getByRole("textbox", { name: "Comment" }).blur()
+  await phone.page.getByRole("button", { name: "Request changes" }).click()
+  await expect(phone.page.getByTestId("review-thread-comment").filter({ hasText: "Please cut the second paragraph." })).toBeVisible()
   await expect(phone.page.getByTestId("review-page-state")).toHaveAttribute("data-state", "changes_requested")
   await expect(panel.getByTestId("review-state")).toHaveAttribute("data-state", "changes_requested")
   await expect(owner.locator('[data-slot="toast"]').filter({ hasText: "Ana Reyes asked for changes" })).toBeVisible()
@@ -681,12 +690,13 @@ test("F13 F16 F17 the owner shares from the composer, a reviewer with no account
   await expect(panel.getByTestId("review-decisions")).toContainText("Ana Reyes approved")
   await expect(panel.getByTestId("review-state")).toHaveAttribute("data-state", "approved")
 
-  await panel.getByRole("button", { name: "Resolve" }).click()
-  await expect(panel.getByTestId("review-comment")).toHaveAttribute("data-resolved", "true")
+  const first = panel.getByTestId("review-comment").filter({ hasText: "Could the second line be shorter?" })
+  await first.getByRole("button", { name: "Resolve" }).click()
+  await expect(first).toHaveAttribute("data-resolved", "true")
   await phone.page.reload()
   await expect(phone.page.getByTestId("review-thread-comment").getByText("Resolved")).toBeVisible()
-  await panel.getByRole("button", { name: "Reopen" }).click()
-  await expect(panel.getByTestId("review-comment")).toHaveAttribute("data-resolved", "false")
+  await first.getByRole("button", { name: "Reopen" }).click()
+  await expect(first).toHaveAttribute("data-resolved", "false")
 
   // Revoke from the panel: the reviewer's next action is refused in words.
   await panel.getByRole("button", { name: "Revoke" }).click()

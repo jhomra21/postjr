@@ -220,7 +220,7 @@ test("on a phone the composer takes the full width and the primary action stays 
   const spacer = await bar.evaluate((el) => el.previousElementSibling?.getBoundingClientRect().height ?? 0)
   expect(spacer).toBe(Math.round(barBox.height))
   // Previews wait behind one 44px disclosure; the editor and the publish button come first.
-  const disclosure = page.getByRole("button", { name: `Preview · ${handle}` })
+  const disclosure = page.getByRole("button", { name: "Preview 1 version" })
   await expect(disclosure).toBeVisible()
   expect((await disclosure.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await expect(page.getByTestId("previews")).toHaveCount(0)

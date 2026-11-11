@@ -15,7 +15,7 @@ const retriable = (cause: unknown) => cause instanceof NetworkError || (cause in
 
 export type Autosave = "idle" | "saving" | "saved" | "failed" | "conflict"
 
-export const AUTOSAVE_LABELS: Record<Autosave, string> = { idle: "", saving: "Saving…", saved: "Saved", failed: "Not saved", conflict: "Not saved" }
+export const AUTOSAVE_LABELS: Record<Autosave, string> = { idle: "", saving: "Saving…", saved: "All changes saved", failed: "Not saved", conflict: "Not saved" }
 
 const EDITED_ELSEWHERE = "This post was edited elsewhere. Reload it to keep editing."
 
