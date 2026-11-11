@@ -152,7 +152,7 @@ export const SignIn = () => {
             />
           </div>
         </Show>
-        <Show when={error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+        <Show when={error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
         <Show when={notice()}>{(message) => <p class="text-sm text-foreground" role="status">{message()}</p>}</Show>
         <Button class="w-full" type="submit" disabled={busy()}>
           {busy() ? "Please wait…" : SUBMITS[mode()]}

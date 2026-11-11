@@ -47,7 +47,7 @@ const Links = (props: { postId: string }) => {
         </label>
         <Button type="submit" variant="secondary" class="[@media(hover:none)]:h-11" disabled={make.busy() || !(Number(days()) >= 1)}>Create link</Button>
       </form>
-      <Show when={make.error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+      <Show when={make.error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
       <Show when={created()}>
         {(link) => (
           <div class="space-y-1 rounded-field bg-sea-soft p-2.5 text-sm" data-testid="review-link-created">
@@ -78,7 +78,7 @@ const Links = (props: { postId: string }) => {
           }}
         </For>
       </ul>
-      <Show when={revoke.error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+      <Show when={revoke.error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
     </section>
   )
 }
@@ -109,7 +109,7 @@ const Comments = (props: { postId: string }) => {
           )}
         </For>
       </ul>
-      <Show when={resolve.error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+      <Show when={resolve.error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
       <Show when={review().decisions.length > 0}>
         <h3 class="pt-1 text-sm font-medium">Decisions</h3>
         <ul class="space-y-1 text-sm" data-testid="review-decisions">
@@ -141,7 +141,7 @@ const Body = (props: { postId: string }) => {
           <span class="block text-muted-foreground">Scheduled copies wait until a reviewer approves. An edit after approval asks again.</span>
         </span>
       </label>
-      <Show when={gate.error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+      <Show when={gate.error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
       <Links postId={props.postId} />
       <Comments postId={props.postId} />
     </div>

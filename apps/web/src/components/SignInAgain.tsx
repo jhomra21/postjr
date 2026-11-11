@@ -63,7 +63,7 @@ export const SignInAgain = (props: { email: string; providers: ReadonlySet<strin
           )}
         </For>
       </div>
-      <Show when={error()}>{(message) => <p class="text-destructive" role="alert">{message()}</p>}</Show>
+      <Show when={error()}>{(message) => <p class="text-rust-ink" role="alert">{message()}</p>}</Show>
     </div>
   )
 }

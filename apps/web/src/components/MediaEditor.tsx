@@ -250,7 +250,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
         </Show>
       </div>
 
-      <Show when={trimError() ?? error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+      <Show when={trimError() ?? error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
 
       <div class="flex items-center gap-2">
         <Button type="button" disabled={status() !== null || trimError() !== null} onClick={() => void use()}>

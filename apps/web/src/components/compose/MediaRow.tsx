@@ -50,7 +50,7 @@ const Thumbnail = (props: {
     <Show when={props.item.kind === "video"} fallback={<img src={props.item.url} alt="" draggable="false" class="size-full rounded-field border border-border object-cover" />}>
       <video src={props.item.url} preload="metadata" muted class="size-full rounded-field border border-border object-cover" />
     </Show>
-    <button class={`touch-target absolute bottom-1 left-1 rounded px-1 text-[10px] font-semibold ${props.item.describeFailed ? "bg-rust-bg text-destructive" : props.item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`} title={props.item.describeFailed ? "The description could not be written" : undefined} type="button" aria-label={`Alt text for ${props.item.kind} ${props.index + 1}`} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
+    <button class={`touch-target absolute bottom-1 left-1 rounded px-1 text-[10px] font-semibold ${props.item.describeFailed ? "bg-rust-bg text-rust-ink" : props.item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`} title={props.item.describeFailed ? "The description could not be written" : undefined} type="button" aria-label={`Alt text for ${props.item.kind} ${props.index + 1}`} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
       if (!event.altKey || !["ArrowLeft", "ArrowRight"].includes(event.key)) {
         if (!event.altKey && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
           event.preventDefault()
@@ -150,7 +150,7 @@ export const MediaRow = (props: {
       <label class="sr-only" for={`alt-${item().assetId}`}>Alt text</label>
       <Textarea ref={(element) => element.focus()} id={`alt-${item().assetId}`} class="min-h-16" placeholder={item().describing ? "Writing a description…" : `Describe the ${item().kind} for people who cannot see it`} value={item().alt} onInput={(e) => props.onAlt(props.altIndex(), e.currentTarget.value)} onKeyDown={closeOnEscape} />
       <Show when={item().describeFailed}>
-        <p class="mt-1.5 flex items-center gap-2 text-xs text-destructive" role="status">
+        <p class="mt-1.5 flex items-center gap-2 text-xs text-rust-ink" role="status">
           The description could not be written.
           <Show when={item().kind === "image"}>
             <button class="rounded-full bg-rust-bg px-2 py-0.5 font-medium hover:bg-rust-bg/70" type="button" onClick={() => props.onRetryDescribe(item().assetId)}>Retry</button>

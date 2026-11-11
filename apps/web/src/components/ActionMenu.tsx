@@ -60,7 +60,7 @@ export const ActionMenu = (props: { label: string; actions: ReadonlyArray<MenuAc
             <button
               role="menuitem"
               type="button"
-              class={[item, "disabled:opacity-60", { "text-destructive": action().destructive }]}
+              class={[item, "disabled:opacity-60", { "text-rust-ink": action().destructive }]}
               disabled={action().disabled}
               autofocus={i() === 0}
               onClick={(e) => {

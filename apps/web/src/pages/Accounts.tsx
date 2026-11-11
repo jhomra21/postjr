@@ -10,6 +10,7 @@ import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId } from "../components/PublicationItem.tsx"
 import { channelName, excerpt, formatDateTime, NETWORK_LABELS, offeredNetworks } from "../format.ts"
 import { field, useAction } from "../form.ts"
+import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog.tsx"
@@ -37,7 +38,7 @@ const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
     >
       <Input class="max-w-xs" name="password" type="password" placeholder="New app password" aria-label={`New app password for ${props.channel.handle}`} required />
       <Button type="submit" disabled={busy()}>Reconnect</Button>
-      <Show when={error()}>{(m) => <p class="w-full text-sm text-destructive" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="w-full text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
     </form>
   )
 }
@@ -65,7 +66,6 @@ const Row = (props: { channel: Channel }) => {
         <p class="font-medium wrap-anywhere">{c().displayName ?? c().handle}</p>
         <p class="text-sm wrap-anywhere text-muted-foreground">
           {c().handle} · {NETWORK_LABELS[c().network]}
-          <Show when={c().lastCheckedAt}>{(at) => <> · checked {formatDateTime(at())}</>}</Show>
         </p>
         <Show when={broken()}>
           <p class="mt-1 text-sm text-ochre-ink">
@@ -73,11 +73,13 @@ const Row = (props: { channel: Channel }) => {
             <Show when={scheduled().length > 0}> {copies(scheduled().length)} will not go out.</Show>
           </p>
         </Show>
-        <Show when={error()}>{(m) => <p class="mt-1 text-sm text-destructive">{m()}</p>}</Show>
+        <Show when={error()}>{(m) => <p class="mt-1 text-sm text-rust-ink">{m()}</p>}</Show>
       </div>
       <div class="ml-auto flex shrink-0 items-center gap-2">
-        <Show when={broken() && c().network !== "fake"}>
-          <Button type="button" disabled={busy()} onClick={reconnect}>Reconnect</Button>
+        <Show when={broken()} fallback={<Badge variant="moss" title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>Connected</Badge>}>
+          <Show when={c().network !== "fake"}>
+            <Button type="button" disabled={busy()} onClick={reconnect}>Reconnect</Button>
+          </Show>
         </Show>
         <Popover>
           <PopoverTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} aria-label={`More actions for ${c().handle}`}>
@@ -109,7 +111,7 @@ const Row = (props: { channel: Channel }) => {
               </button>
             </Show>
             <Dialog>
-              <DialogTrigger class={`${menuItem} text-destructive`} disabled={busy()}>Disconnect</DialogTrigger>
+              <DialogTrigger class={`${menuItem} text-rust-ink`} disabled={busy()}>Disconnect</DialogTrigger>
               <DialogContent role="alertdialog" class="overflow-x-hidden">
                 <DialogHeader>
                   <DialogTitle class="wrap-anywhere">Disconnect {channelName(c())}?</DialogTitle>
@@ -246,7 +248,7 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
           </PopoverContent>
         </Popover>
       </div>
-      <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
     </li>
   )
 }
@@ -278,12 +280,15 @@ const Groups = (props: { channels: ReadonlyArray<Channel> }) => {
               }}
             >
               <Input name="name" placeholder="Group name, e.g. Personal" aria-label="New group name" required />
-              <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
+              <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
               <Button type="submit" disabled={busy()}>Create group</Button>
             </form>
           </PopoverContent>
         </Popover>
       </div>
+      <Show when={groups().length === 0}>
+        <p class="text-sm text-muted-foreground">Group accounts to pick them together when you write.</p>
+      </Show>
       <ul class="grid gap-3 md:grid-cols-2">
         <For each={groups()} keyed={(g) => g.id}>{(g) => <GroupCard group={g()} channels={props.channels} />}</For>
       </ul>
@@ -315,7 +320,7 @@ export const Accounts = () => {
           <>
             {channels().length} connected
             <Show when={broken() > 0}>
-              {" "}· <span class="font-medium text-destructive">{broken()} needs reconnecting</span>
+              {" "}· <span class="font-medium text-rust-ink">{broken()} needs reconnecting</span>
             </Show>
           </>
         }
@@ -328,7 +333,7 @@ export const Accounts = () => {
       </PageHeader>
       <PageBody class="space-y-8">
         <Show when={search.error}>{(m) => <p class="rounded-field bg-rust-soft p-3 text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
-        <Show when={outcome()}>{(m) => <p class="rounded-field bg-moss-soft p-3 text-sm text-moss" role="status">{m()}</p>}</Show>
+        <Show when={outcome()}>{(m) => <p class="rounded-field bg-moss-soft p-3 text-sm text-moss-ink" role="status">{m()}</p>}</Show>
         <Show when={!board()} fallback={<AccountsBoard />}>
           <Show when={channels().length > 0} fallback={<p class="text-sm text-muted-foreground">No accounts yet. Use Add account to connect one.</p>}>
             <ul class="space-y-3">
@@ -337,7 +342,12 @@ export const Accounts = () => {
           </Show>
           <Groups channels={channels()} />
           <Show when={channels().length > 0 && unconnected().length > 0}>
-            <p class="text-xs text-muted-foreground">Not connected: {unconnected().map((n) => NETWORK_LABELS[n]).join(", ")}.</p>
+            <section class="space-y-3" aria-labelledby="unconnected-heading">
+              <h2 class="font-semibold" id="unconnected-heading">Not connected</h2>
+              <ul class="flex flex-wrap gap-2">
+                <For each={unconnected()}>{(n) => <li><AddAccount variant="secondary" network={n} /></li>}</For>
+              </ul>
+            </section>
           </Show>
         </Show>
       </PageBody>

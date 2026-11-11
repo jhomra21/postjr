@@ -1,6 +1,7 @@
 import type { Publication } from "@j-post/domain/api"
 import type { Network } from "@j-post/domain/networks"
-import { NETWORK_COLORS, NETWORK_GLYPHS, NETWORK_LABELS, STATE_LABELS } from "../format.ts"
+import { NETWORK_COLORS, NETWORK_LABELS, STATE_LABELS } from "../format.ts"
+import { NETWORK_LOGOS } from "./network-logos.ts"
 
 /** A ferry seen from the side, on one wave: the product mark. */
 export const FerryMark = (props: { size?: number }) => (
@@ -12,33 +13,38 @@ export const FerryMark = (props: { size?: number }) => (
   </svg>
 )
 
-/** A network letter in a pale tint of the network's own colour: identity, not status. `off` is a network with no account connected. */
+/** Smallest logo drawn: below this a network reads as a blob. */
+const MIN_GLYPH = 16
+
+/**
+ * The network's one-colour logo: identity, not status. Under 24px it is the bare logo (never under 16px);
+ * from 24px up it sits in a pale disc of the network colour. `off` is a network with no account connected.
+ */
 export const AccountMark = (props: { network: Network; size?: number; off?: boolean }) => {
   const size = () => props.size ?? 20
-  const colour = () => NETWORK_COLORS[props.network]
-  /** An "off" mark (an account not connected) keeps the dashed outline alone, without the network's colour. */
-  const tint = () => (props.off ? undefined : { background: `color-mix(in srgb, ${colour()} 16%, var(--color-card))`, color: `color-mix(in srgb, ${colour()} 70%, var(--color-foreground))` })
+  const disc = () => size() >= 24
+  const glyph = () => (disc() ? Math.max(MIN_GLYPH, Math.round(size() * 0.6)) : Math.max(MIN_GLYPH, size()))
+  const colour = () => (props.off ? "var(--color-muted-foreground)" : NETWORK_COLORS[props.network])
 
   return (
     <span
-      class={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${props.off ? "border border-dashed border-control text-muted-foreground" : ""}`}
+      role="img"
+      aria-label={NETWORK_LABELS[props.network]}
+      class="inline-flex shrink-0 items-center justify-center rounded-full"
       style={{
-        width: `${size()}px`,
-        height: `${size()}px`,
-        "font-size": `${size() * 0.5}px`,
-        ...tint(),
+        width: `${disc() ? size() : glyph()}px`,
+        height: `${disc() ? size() : glyph()}px`,
+        color: colour(),
+        background: disc() && !props.off ? `color-mix(in srgb, ${colour()} 14%, var(--color-card))` : undefined,
       }}
       title={NETWORK_LABELS[props.network]}
     >
-      {NETWORK_GLYPHS[props.network]}
+      <svg viewBox="0 0 24 24" width={glyph()} height={glyph()} fill="currentColor" aria-hidden="true">
+        <path d={NETWORK_LOGOS[props.network]} />
+      </svg>
     </span>
   )
 }
-
-/** A small dot in the network's colour, for a calendar cell. */
-export const NetworkDot = (props: { network: Network }) => (
-  <i class="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: NETWORK_COLORS[props.network] }} />
-)
 
 const RING: Partial<Record<Publication["state"], string>> = {
   published: "ring-2 ring-moss",

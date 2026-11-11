@@ -41,8 +41,8 @@ export const MarkDeleted = (props: { publication: Publication }) => {
   return (
     <div class="mt-2 flex flex-wrap items-center gap-3 text-sm">
       <span class="text-muted-foreground">{channelName(props.publication)}: {cannotDeleteMessage(props.publication.network)}</span>
-      <button class="text-destructive underline" type="button" disabled={busy()} onClick={mark}>Mark as deleted</button>
-      <Show when={error()}>{(message) => <span class="text-destructive" role="alert">{message()}</span>}</Show>
+      <button class="text-rust-ink underline" type="button" disabled={busy()} onClick={mark}>Mark as deleted</button>
+      <Show when={error()}>{(message) => <span class="text-rust-ink" role="alert">{message()}</span>}</Show>
     </div>
   )
 }
@@ -80,7 +80,7 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
         <Button variant="secondary" type="button" disabled={busy()} onClick={() => run({ retry: true })}>Publish again</Button>
         <Button variant="destructive" type="button" disabled={busy()} onClick={() => run({ cancel: true })}>Cancel</Button>
       </div>
-      <Show when={error()}>{(message) => <p class="text-destructive" role="alert">{message()}</p>}</Show>
+      <Show when={error()}>{(message) => <p class="text-rust-ink" role="alert">{message()}</p>}</Show>
     </div>
   )
 }
@@ -106,20 +106,25 @@ export const PublicationItem = (props: { publication: Publication; superseded: (
   return (
     <li class="border-t border-rule py-3 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
       {/* The actions keep the last column, so a long handle shortens beside them instead of pushing them onto a line of their own. */}
-      <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-sm">
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
+      <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 text-sm">
+        <div class="flex min-w-0 items-center gap-2">
           <Show when={props.selection && isLive(p())}>
-            <input type="checkbox" aria-label={`Select publication: ${excerpt(p().text)} (${channelName(p())})`}
-              checked={props.selection!.selected} onChange={() => props.selection!.toggle()} />
+            {/* The label is the touch target; the box keeps its size. */}
+            <label class="flex size-5 shrink-0 items-center justify-center [@media(pointer:coarse)]:size-11">
+              <input type="checkbox" aria-label={`Select publication: ${excerpt(p().text)} (${channelName(p())})`}
+                checked={props.selection!.selected} onChange={() => props.selection!.toggle()} />
+            </label>
           </Show>
-          <Badge variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>
-          <AccountMark network={p().network} size={18} />
+          <AccountMark network={p().network} size={20} />
           <span class="min-w-0 truncate font-medium" title={p().handle}>{p().handle}</span>
-          <span class="text-muted-foreground">{NETWORK_LABELS[p().network]}</span>
-          <span class="ml-auto text-muted-foreground">{formatDateTime(p().dueAt)}</span>
         </div>
         <PostActions copies={[p()]} dueAt={p().dueAt} inline extra={deleteAction()} superseded={props.superseded} class="justify-end" />
       </div>
+      <p class="mt-1 flex items-center gap-1.5 text-[13px] text-muted-foreground">
+        <Badge variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>
+        <span aria-hidden="true">·</span>
+        <span>{formatDateTime(p().dueAt)}</span>
+      </p>
       <p class="mt-2 line-clamp-3 whitespace-pre-wrap text-sm">{p().text}</p>
       <RepeatMark series={p().series} words class="mt-1 flex" />
       <Show when={p().deletion === "pending"}><p class="mt-2 text-sm text-muted-foreground">Deleting from {network()}…</p></Show>
@@ -134,9 +139,9 @@ export const PublicationItem = (props: { publication: Publication; superseded: (
           <Button variant="secondary" type="button" onClick={() => setConfirming(false)}>Keep</Button>
         </div>
       </Show>
-      <Show when={p().errorMessage}>{(message) => <p class="mt-2 text-sm text-destructive">{message()}</p>}</Show>
+      <Show when={p().errorMessage}>{(message) => <p class="mt-2 text-sm text-rust-ink">{message()}</p>}</Show>
       <Show when={p().state === "unconfirmed"}><ResolveUnconfirmed publication={p()} /></Show>
-      <Show when={error()}>{(message) => <p class="mt-2 text-sm text-destructive" role="alert">{message()}</p>}</Show>
+      <Show when={error()}>{(message) => <p class="mt-2 text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
     </li>
   )
 }

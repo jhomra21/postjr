@@ -38,7 +38,7 @@ const NewKey = (props: { secret: string | null; onClose: () => void }) => {
         </DialogHeader>
         <code class="rounded-field bg-moss-soft p-3 text-sm break-all" data-testid="new-api-key">{props.secret}</code>
         <Show when={failed()}>
-          <p class="text-sm text-destructive" role="alert">Could not copy. Select the key and copy it by hand.</p>
+          <p class="text-sm text-rust-ink" role="alert">Could not copy. Select the key and copy it by hand.</p>
         </Show>
         <DialogFooter>
           <Button variant="secondary" onClick={copy}>{copied() ? "Copied" : "Copy"}</Button>
@@ -71,7 +71,7 @@ const KeyRow = (props: { apiKey: ApiKey }) => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Show when={error()}>{(m) => <p class="w-full text-destructive" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="w-full text-rust-ink" role="alert">{m()}</p>}</Show>
     </li>
   )
 }
@@ -102,7 +102,7 @@ export const ApiKeys = () => {
         <Button class="shrink-0" type="submit" disabled={busy()}>{busy() ? "Creating…" : "Create key"}</Button>
       </form>
       <NewKey secret={created()} onClose={() => setCreated(null)} />
-      <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
       <ul class="divide-y divide-rule text-sm">
         <For each={keys()}>{(k) => <KeyRow apiKey={k} />}</For>
       </ul>

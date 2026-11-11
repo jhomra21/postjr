@@ -4,17 +4,18 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "so
 import { api, getChannels, getGroups, getPublicationsBetween, messageWithProblems } from "../api.ts"
 import { type CalendarFilter, CalendarFilterMenu, loadFilter, matches, saveFilter, withinAccounts } from "../components/CalendarFilter.tsx"
 import { Icon } from "../components/Icons.tsx"
-import { CopyMark, NetworkDot } from "../components/Marks.tsx"
+import { AccountMark, CopyMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
-import { ReviewDot } from "../components/ReviewBadge.tsx"
+import { ReviewBadge, ReviewDot } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
 import { addDays, dayLabel, excerpt, formatDayMonth, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { placeInLanes } from "../lanes.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
+import { Badge, type BadgeVariant } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
 import { toast } from "../ui/toast.tsx"
@@ -36,7 +37,22 @@ const toBlocks = (publications: ReadonlyArray<Publication>) =>
     draggable: group.copies.every((c) => c.state === "scheduled"),
   }))
 
-const FLAG: Partial<Record<Publication["state"], string>> = { failed: "!", unconfirmed: "!", processing: "…", claimed: "…", publishing: "…", published: "✓" }
+/** The words a block's state gets, so it reads without relying on colour; a plain scheduled block says nothing. */
+const stateBadge = (block: Block): { readonly label: string; readonly variant: BadgeVariant } | undefined => {
+  switch (block.state) {
+    case "failed":
+    case "unconfirmed":
+      return { label: `${block.visible.filter((c) => c.state === "failed" || c.state === "unconfirmed").length} failed`, variant: "destructive" }
+    case "claimed":
+    case "publishing":
+    case "processing":
+      return { label: "Sending", variant: "ochre" }
+    case "published":
+      return { label: "Sent", variant: "moss" }
+    default:
+      return undefined
+  }
+}
 
 const EDGE: Record<Publication["state"], string> = {
   scheduled: "border-l-primary bg-white",
@@ -59,7 +75,7 @@ const GRID_HEIGHT = HOURS.length * ROW
 const SNAP_MS = 15 * 60_000
 
 /** What a week block takes, with its copy marks: posts closer than this share the column's width. */
-const BLOCK_HEIGHT = 72
+const BLOCK_HEIGHT = 88
 
 /** Posts side by side before the rest of a cluster collapse into "+N". */
 const MAX_LANES = 3
@@ -70,7 +86,7 @@ const GUTTER = "[scrollbar-gutter:stable]"
 
 /** Month cells, in pixels: what a cell spends on its padding and day-number row, and what each post takes with its gap. */
 const MONTH_CELL_CHROME = 34
-const MONTH_EVENT = 42
+const MONTH_EVENT = 58
 
 const isoDay = (day: Date) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`
 
@@ -185,7 +201,7 @@ const CalendarPage = () => {
     return (
       <>
         <b class="font-medium text-foreground">{blocks().length} {blocks().length === 1 ? "post" : "posts"}</b>, {copies.length} {copies.length === 1 ? "copy" : "copies"} · {count(["published"])} out
-        {failed > 0 && <> · <span class="font-medium text-destructive">{failed} failed</span></>}
+        {failed > 0 && <> · <span class="font-medium text-rust-ink">{failed} failed</span></>}
         {flight > 0 && <> · {flight} in flight</>}
       </>
     )
@@ -277,11 +293,13 @@ const CalendarPage = () => {
   }
 
   // The wrapper is not draggable: the menu and its dialog sit beside the block, so a text field in the dialog is not inside a drag source.
-  const Event = (props: { block: Block; compact?: boolean }) => (
-    <div class="relative" data-row>
+  // On a phone the menu sits in its own 44px column beside the card, so it never covers the next card.
+  const Event = (props: { block: Block; compact?: boolean; networks?: boolean }) => (
+    <div class={narrow() ? "grid grid-cols-[minmax(0,1fr)_44px] items-center" : "relative"} data-row>
       <div
         class={[
-          "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 transition-opacity duration-150 ease-(--ease-out) rounded-lg border-l-[3px] px-1.5 py-1 text-xs leading-[1.3]",
+          "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 transition-opacity duration-150 ease-(--ease-out) rounded-lg border-l-[3px] px-1.5 py-1 text-xs leading-[1.3]",
+          { "min-h-16 content-center": narrow() },
           EDGE[props.block.state],
           { "cursor-grab active:cursor-grabbing": props.block.draggable, "opacity-60": pending()?.key === props.block.key || dragging() === props.block.key },
         ]}
@@ -299,14 +317,23 @@ const CalendarPage = () => {
           {formatTime(props.block.dueAt)}
           <RepeatMark series={props.block.copies[0]?.series} />
         </span>
-        <span class="flex items-center justify-self-end gap-[3px]">
-          <ReviewDot copies={props.block.copies} />
-          <For each={props.block.visible} keyed={byId}>{(c) => <NetworkDot network={c().network} />}</For>
-          {FLAG[props.block.state] && <span class="ml-0.5 font-semibold">{FLAG[props.block.state]}</span>}
+        <span class="flex min-w-0 flex-wrap items-center justify-end gap-x-1 gap-y-0.5">
+          <Show when={props.block.copies.some((c) => c.held)} fallback={<ReviewDot copies={props.block.copies} />}>
+            <ReviewBadge copies={props.block.copies} />
+          </Show>
+          <Show when={props.networks}>
+            <For each={props.block.visible} keyed={byId}>{(c) => <AccountMark network={c().network} size={16} />}</For>
+          </Show>
+          <Show when={stateBadge(props.block)}>{(badge) => <Badge variant={badge().variant} data-testid="calendar-state">{badge().label}</Badge>}</Show>
         </span>
-        <a class="col-span-2 truncate font-medium [@media(hover:none)]:pr-12" href={`/posts/${props.block.postId}`} draggable={false}>{excerpt(props.block.text, props.compact ? 40 : 60)}</a>
+        <a class={["col-span-2 line-clamp-2 font-medium [overflow-wrap:anywhere] [@media(pointer:coarse)]:min-h-11", { "[@media(hover:none)]:pr-12": !narrow() }]} href={`/posts/${props.block.postId}`} draggable={false}>{excerpt(props.block.text, 120)}</a>
       </div>
-      <PostActions copies={props.block.copies} dueAt={props.block.dueAt} superseded={superseded()} class="absolute right-0.5 bottom-0.5 z-10 rounded-full bg-card shadow-[0_0_0_1px_var(--color-border)]" />
+      <PostActions
+        copies={props.block.copies}
+        dueAt={props.block.dueAt}
+        superseded={superseded()}
+        class={narrow() ? "justify-center" : "absolute right-0.5 bottom-0.5 z-10 rounded-full bg-card shadow-[0_0_0_1px_var(--color-border)]"}
+      />
     </div>
   )
 
@@ -369,7 +396,7 @@ const CalendarPage = () => {
                         <AddOnDay day={day} />
                       </span>
                     </div>
-                    <For each={on(day).slice(0, fits())} keyed={byKey}>{(b) => <Event block={b()} compact />}</For>
+                    <For each={on(day).slice(0, fits())} keyed={byKey}>{(b) => <Event block={b()} compact networks />}</For>
                   </div>
                 )}
               </For>
@@ -421,7 +448,7 @@ const CalendarPage = () => {
                   <div class="flex flex-wrap items-center gap-1 px-1.5 pb-1.5">
                     <For each={p().item.visible} keyed={byId}>{(c) => <CopyMark publication={c()} />}</For>
                     <Show when={p().item.visible.filter((c) => c.state === "failed").length}>
-                      {(n) => <span class="ml-0.5 text-[11px] font-medium text-destructive">{n()} of {p().item.visible.length} failed · <a class="underline" href={`/posts/${p().item.postId}`}>Open</a></span>}
+                      {(n) => <span class="ml-0.5 text-xs font-medium text-rust-ink">{n()} of {p().item.visible.length} failed · <a class="underline" href={`/posts/${p().item.postId}`}>Open</a></span>}
                     </Show>
                   </div>
                 </div>

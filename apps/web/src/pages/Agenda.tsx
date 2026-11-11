@@ -91,7 +91,7 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; nameOf: (post
             <Input type="datetime-local" aria-label="Schedule selected at" min={toLocalInput(Date.now())} value={when()} onInput={(e) => setWhen(e.currentTarget.value)} />
           </label>
           <Button type="button" disabled={busy() || targets().size === 0} onClick={schedule}>{when() ? "Schedule" : "Publish"} {props.postIds.length}</Button>
-          <Show when={problems().length > 0}><ul class="list-disc pl-5 text-destructive" role="alert">{problems().map((m) => <li>{m}</li>)}</ul></Show>
+          <Show when={problems().length > 0}><ul class="list-disc pl-5 text-rust-ink" role="alert">{problems().map((m) => <li>{m}</li>)}</ul></Show>
         </div>
       </SheetContent>
     </Sheet>
@@ -105,16 +105,16 @@ const Chip = (props: { publication: Publication; channel?: Channel }) => {
   const note = () => {
     switch (p().state) {
       case "failed":
-        return <em class="font-medium text-destructive not-italic">failed{p().errorMessage ? ` · ${p().errorMessage}` : ""}</em>
+        return <em class="font-medium text-rust-ink not-italic">failed{p().errorMessage ? ` · ${p().errorMessage}` : ""}</em>
       case "unconfirmed":
-        return <em class="font-medium text-destructive not-italic">needs review</em>
+        return <em class="font-medium text-rust-ink not-italic">needs review</em>
       case "claimed":
       case "publishing":
         return <em class="font-medium text-ochre-ink not-italic">publishing</em>
       case "processing":
         return <em class="font-medium text-ochre-ink not-italic">waiting on the network</em>
       case "published":
-        return <em class="font-semibold text-moss not-italic transition-opacity duration-150 ease-(--ease-out) starting:opacity-0 motion-reduce:transition-none">✓</em>
+        return <em class="font-semibold text-moss-ink not-italic transition-opacity duration-150 ease-(--ease-out) starting:opacity-0 motion-reduce:transition-none">✓</em>
       case "scheduled":
         if (props.channel?.status === "needs_reconnect") return <em class="font-medium text-ochre-ink not-italic">needs reconnect</em>
 
@@ -218,7 +218,7 @@ const Drafts = (props: { drafts: ReadonlyArray<Post>; posts: Pages<Post>; select
                 <p class="line-clamp-2 text-sm font-medium whitespace-pre-wrap">{post().body || <span class="text-faint">No text</span>}</p>
                 <div class="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                   <span>Saved {formatDateTime(post().updatedAt)}</span>
-                  <a class="py-2 underline" href={`/posts/${post().id}`}>Open</a>
+                  <a class="inline-flex items-center justify-center py-2 underline [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11" href={`/posts/${post().id}`}>Open</a>
                   <DeletePost postId={post().id} />
                 </div>
               </div>
@@ -288,7 +288,7 @@ const AgendaPage = () => {
     return (
       <>
         Next 14 days · <b class="font-medium text-foreground">{soon().length} {soon().length === 1 ? "post" : "posts"}</b>, {copies.length} {copies.length === 1 ? "copy" : "copies"}
-        {needing() > 0 && <> · <span class="font-medium text-destructive">{needing()} need{needing() === 1 ? "s" : ""} attention</span></>}
+        {needing() > 0 && <> · <span class="font-medium text-rust-ink">{needing()} need{needing() === 1 ? "s" : ""} attention</span></>}
       </>
     )
   }
@@ -311,7 +311,7 @@ const AgendaPage = () => {
             <div class="min-w-0 space-y-5 text-sm">
               <Show when={attention().length > 0}>
                 <section class="rounded-card border border-rust-line bg-rust-bg px-3.5 pt-3 pb-1" aria-labelledby="attention-heading">
-                  <h2 class="mb-1 flex items-baseline gap-2 text-[13px] font-semibold text-destructive" id="attention-heading">Needs attention <span class="text-xs font-normal">{needing()}</span></h2>
+                  <h2 class="mb-1 flex items-baseline gap-2 text-[13px] font-semibold text-rust-ink" id="attention-heading">Needs attention <span class="text-xs font-normal">{needing()}</span></h2>
                   <For each={attention()} keyed={byId}>{(p) => <Attention publication={p()} channels={channels()} superseded={superseded()} />}</For>
                   <Show when={needing() > attention().length}>
                     <p class="border-t border-rust-line py-2.5 text-xs text-muted-foreground">+{needing() - attention().length} more in <a class="link" href="/history">History</a></p>
@@ -343,7 +343,7 @@ const AgendaPage = () => {
                 <div class="grid grid-cols-3">
                   <div class="flex flex-col"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().length}</span><span class="text-xs text-muted-foreground">posts</span></div>
                   <div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().flatMap((r) => r.copies).length}</span><span class="text-xs text-muted-foreground">copies</span></div>
-                  <div class="flex flex-col border-l border-rule pl-3" data-testid="attention-rail"><span class="text-2xl font-medium tracking-[-0.01em] text-destructive">{needing()}</span><span class="text-xs text-muted-foreground">need attention</span></div>
+                  <div class="flex flex-col border-l border-rule pl-3" data-testid="attention-rail"><span class="text-2xl font-medium tracking-[-0.01em] text-rust-ink">{needing()}</span><span class="text-xs text-muted-foreground">need attention</span></div>
                 </div>
               </Card>
               <Show when={perAccount().length > 0}>

@@ -112,7 +112,7 @@ const Feedback = (props: { token: string; page: Page }) => {
         <span class="label">Your name</span>
         <Input ref={(el: HTMLInputElement) => (name = el)} class={FIELD} autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), setUnnamed(false))} />
       </label>
-      <Show when={unnamed()}><p class="-mt-2 text-sm text-destructive" role="alert">Add your name first.</p></Show>
+      <Show when={unnamed()}><p class="-mt-2 text-sm text-rust-ink" role="alert">Add your name first.</p></Show>
       <form class="space-y-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
         <label class="block">
           <span class="label">Comment</span>
@@ -127,10 +127,10 @@ const Feedback = (props: { token: string; page: Page }) => {
           <span class="text-xs text-muted-foreground tabular-nums">{body().length}/{REVIEW.commentChars}</span>
           <Button type="submit" variant="secondary" class="[@media(hover:none)]:h-11" disabled={comment.busy() || !body().trim()}>Send comment</Button>
         </div>
-        <Show when={comment.error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+        <Show when={comment.error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
       </form>
-      <Show when={sent()}>{(message) => <p class="text-sm text-moss" role="status" data-testid="review-sent">{message()}</p>}</Show>
-      <Show when={decision.error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+      <Show when={sent()}>{(message) => <p class="text-sm text-moss-ink" role="status" data-testid="review-sent">{message()}</p>}</Show>
+      <Show when={decision.error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
       {/* On a phone the decision stays in reach while the page scrolls. */}
       <div class={["flex gap-2", narrow() ? "fixed inset-x-0 bottom-0 z-10 border-t border-border bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" : ""]}>
         <Button type="button" class="flex-1 [@media(hover:none)]:h-11" disabled={decision.busy()} onClick={() => void decide("approved")}>Approve</Button>
@@ -152,7 +152,7 @@ const Conversation = (props: { page: Page }) => (
               <span class="shrink-0">{formatDateTime(c.createdAt)}</span>
             </div>
             <p class="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{c.body}</p>
-            <Show when={c.resolved}><span class="mt-1 block text-xs text-moss">Resolved</span></Show>
+            <Show when={c.resolved}><span class="mt-1 block text-xs text-moss-ink">Resolved</span></Show>
           </li>
         )}
       </For>

@@ -79,7 +79,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
       <Loading fallback={<p class="text-muted-foreground">Reading your TikTok settings…</p>}>
         <Show when={creator()} keyed>
           {(r) => {
-            if (!r.ok) return <p class="text-destructive" role="alert">TikTok did not answer: {r.error}</p>
+            if (!r.ok) return <p class="text-rust-ink" role="alert">TikTok did not answer: {r.error}</p>
             const c = r.creator
             const chosen = () => d().privacy !== ""
 
@@ -131,7 +131,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                   </Show>
                 </div>
                 <Toggle label="AI-generated content" checked={d().aiGenerated} onChange={(v) => props.onChange({ aiGenerated: v })} />
-                <p class={props.videoMs !== null && props.videoMs > c.maxDurationSec * 1000 ? "text-destructive" : "text-muted-foreground"}>
+                <p class={props.videoMs !== null && props.videoMs > c.maxDurationSec * 1000 ? "text-rust-ink" : "text-muted-foreground"}>
                   This account can post videos up to {Math.floor(c.maxDurationSec / 60)} minutes{c.maxDurationSec % 60 ? ` ${c.maxDurationSec % 60} seconds` : ""}.
                 </p>
                 <p class="text-muted-foreground">

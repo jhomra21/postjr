@@ -8,7 +8,7 @@ const VARIANTS = {
   destructive: "bg-rust-soft text-rust-ink",
   outline: "border border-control font-medium text-muted-foreground",
   sea: "bg-sea-soft text-primary",
-  moss: "bg-moss-soft text-moss",
+  moss: "bg-moss-soft text-moss-ink",
   ochre: "bg-ochre-soft text-ochre-ink",
 }
 
@@ -19,6 +19,6 @@ export const Badge = (props: JSX.HTMLAttributes<HTMLSpanElement> & { readonly va
     data-slot="badge"
     data-variant={props.variant ?? "default"}
     {...omit(props, "variant", "class")}
-    class={["inline-flex h-5 w-fit shrink-0 items-center gap-1 rounded-full px-[7px] text-[11px] font-semibold whitespace-nowrap [&>svg]:size-3", VARIANTS[props.variant ?? "default"], props.class]}
+    class={["inline-flex h-5 w-fit shrink-0 items-center gap-1 rounded-full px-[7px] text-xs font-semibold whitespace-nowrap [&>svg]:size-3", VARIANTS[props.variant ?? "default"], props.class]}
   />
 )

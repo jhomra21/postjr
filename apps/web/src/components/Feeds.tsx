@@ -94,7 +94,7 @@ const FeedForm = (props: { readonly feed?: Feed; readonly onDone: () => void }) 
             </Button>
           </div>
         </label>
-        <Show when={probe.error()}>{(m) => <p class="text-sm text-destructive" role="alert" data-testid="preview-error">{m()}</p>}</Show>
+        <Show when={probe.error()}>{(m) => <p class="text-sm text-rust-ink" role="alert" data-testid="preview-error">{m()}</p>}</Show>
         <Show when={preview()}>
           {(p) => (
             <div class="grid gap-1.5 rounded-field bg-muted p-3" data-testid="feed-preview">
@@ -142,7 +142,7 @@ const FeedForm = (props: { readonly feed?: Feed; readonly onDone: () => void }) 
           </select>
         </label>
       </Show>
-      <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert" data-testid="feed-error">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert" data-testid="feed-error">{m()}</p>}</Show>
       <DialogFooter>
         <DialogClose class={phoneButton} variant="secondary">Cancel</DialogClose>
         <Button class={phoneButton} type="submit" disabled={busy()}>{busy() ? "Saving…" : editing() ? "Save" : "Follow feed"}</Button>
@@ -220,7 +220,7 @@ const FeedRow = (props: { readonly feed: Feed; readonly groupName: (id: string) 
           </DialogContent>
         </Dialog>
       </div>
-      <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
     </li>
   )
 }

@@ -25,7 +25,7 @@ export const ReviewBadge = (props: { copies: Copies }) => {
 
   return (
     <Show when={r().label}>
-      <Badge variant={r().variant} data-testid="review-badge" data-review={r().state} data-held={r().held ? "true" : "false"}>{r().label}</Badge>
+      <Badge variant={r().variant} title={r().label} data-testid="review-badge" data-review={r().state} data-held={r().held ? "true" : "false"}>{r().label}</Badge>
     </Show>
   )
 }

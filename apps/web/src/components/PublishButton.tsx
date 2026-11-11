@@ -102,7 +102,7 @@ export const PublishButton = (props: {
             value={props.at}
             onInput={(e) => props.onAt(e.currentTarget.value)}
           />
-          <p id="publish-at-note" class={`px-2.5 pt-1 text-xs empty:hidden ${passed(props.at) ? "text-destructive" : "text-muted-foreground"}`}>
+          <p id="publish-at-note" class={`px-2.5 pt-1 text-xs empty:hidden ${passed(props.at) ? "text-rust-ink" : "text-muted-foreground"}`}>
             {passed(props.at) ? "That time has already passed." : shifted(props.at)}
           </p>
           <RepeatControl

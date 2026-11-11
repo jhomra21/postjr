@@ -45,7 +45,7 @@ const BlueskyForm = (props: { done: () => void }) => {
         <summary class="cursor-pointer text-muted-foreground">Self-hosted PDS</summary>
         <Input class="mt-2" name="service" placeholder="https://bsky.social" aria-label="PDS URL" />
       </details>
-      <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
       <Button type="submit" disabled={busy()}>Connect Bluesky</Button>
     </form>
   )
@@ -66,7 +66,7 @@ const MastodonForm = () => {
       }}
     >
       <Input name="instance" placeholder="mastodon.social" aria-label="Mastodon server" required />
-      <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
       <Button type="submit" disabled={busy()}>Continue to Mastodon</Button>
     </form>
   )
@@ -78,7 +78,7 @@ const OAuthConnect = (props: { network: typeof OAuthNetwork.Type }) => {
 
   return (
     <div class="space-y-3">
-      <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
       <Button
         type="button"
         disabled={busy()}
@@ -107,7 +107,7 @@ const FakeForm = (props: { done: () => void }) => {
       }}
     >
       <Input name="handle" placeholder="handle" aria-label="Test handle" required />
-      <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
       <Button type="submit" disabled={busy()}>Connect test channel</Button>
     </form>
   )
@@ -127,22 +127,21 @@ const ConnectForm = (props: { network: Network; done: () => void }) => (
  * that network's own sign-in. OAuth networks leave for the network's page and
  * come back to Accounts; Bluesky and the test network finish here.
  */
-export const AddAccount = (props: { variant?: ButtonVariant }) => {
+export const AddAccount = (props: { variant?: ButtonVariant; /** Opens on this network's sign-in, and the button names it. */ network?: Network }) => {
   const health = createMemo(() => getHealth())
   const [open, setOpen] = createSignal(false)
   const [network, setNetwork] = createSignal<Network | null>(null)
 
-  /** Closing, by any route, returns to the list of networks for the next opening. */
+  /** Opening starts on the chosen network, or the list; closing, by any route, returns to that start for the next opening. */
   const change = (next: boolean) => {
-    if (next) setNetwork(null)
+    if (next) setNetwork(props.network ?? null)
     setOpen(next)
   }
 
   return (
     <Sheet open={open()} onOpenChange={change}>
       <SheetTrigger class={buttonVariants({ variant: props.variant })}>
-        <Icon name="plus" />
-        Add account
+        <Show when={props.network} fallback={<><Icon name="plus" />Add account</>}>{(n) => <>Connect {NETWORK_LABELS[n()]}</>}</Show>
       </SheetTrigger>
       <SheetContent class="w-[26rem]!">
         <div class="grid gap-4 p-5">

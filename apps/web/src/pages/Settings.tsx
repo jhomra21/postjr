@@ -73,7 +73,7 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
         {(name) => <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={async () => void (await add(name()))} />}
       </Show>
       <Show when={error() || list().error?.message}>
-        {(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}
+        {(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}
       </Show>
       <Show when={!list().isPending} fallback={<p class="text-sm text-muted-foreground" role="status">Loading passkeys…</p>}>
         <ul class="divide-y divide-rule text-sm">
@@ -117,7 +117,7 @@ const VerifyEmail = (props: { email: string }) => {
       }>
         <span role="status">Sent. Open the link in this browser within the hour.</span>
       </Show>
-      <Show when={error()}>{(m) => <span class="text-destructive" role="alert">{m()}</span>}</Show>
+      <Show when={error()}>{(m) => <span class="text-rust-ink" role="alert">{m()}</span>}</Show>
     </div>
   )
 }
@@ -173,7 +173,7 @@ const PasswordChange = (props: { email: string }) => {
           <Input name="repeat-password" type="password" minlength="8" autocomplete="new-password" required disabled={busy()} />
         </label>
         <Show when={result()}>
-          {(r) => <p class={`text-sm ${r().ok ? "text-moss" : "text-destructive"}`} role={r().ok ? "status" : "alert"}>{r().message}</p>}
+          {(r) => <p class={`text-sm ${r().ok ? "text-moss-ink" : "text-rust-ink"}`} role={r().ok ? "status" : "alert"}>{r().message}</p>}
         </Show>
         <Button class="justify-self-start" type="submit" disabled={busy()}>{busy() ? "Please wait…" : "Change password"}</Button>
       </form>
@@ -214,7 +214,7 @@ export const Settings = () => {
         <Show when={!me().emailVerified && health().mail}>
           <VerifyEmail email={me().email} />
         </Show>
-        <Show when={linkError}>{(message) => <p class="text-destructive" role="alert">{message()}</p>}</Show>
+        <Show when={linkError}>{(message) => <p class="text-rust-ink" role="alert">{message()}</p>}</Show>
       </section>
 
       <Show when={providers().has("credential")}>

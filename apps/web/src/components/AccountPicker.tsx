@@ -27,11 +27,11 @@ export const AccountPicker = (props: {
       <span class="text-sm text-muted-foreground">To</span>
       <For each={props.selected}>
         {(channel) => (
-          <span class="inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-control bg-card pr-1 pl-1.5 text-[13px]">
+          <span class="inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-control bg-card pr-1 pl-1.5 text-[13px] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:pr-0">
             <AccountMark network={channel.network} size={18} />
             <span class="min-w-0 truncate font-medium" title={channel.handle}>{channel.handle}</span>
             <button
-              class="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+              class="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground [@media(pointer:coarse)]:size-11 hover:bg-accent hover:text-foreground"
               type="button"
               aria-label={`Remove ${channel.handle}`}
               onClick={() => props.onToggle(channel.id)}
@@ -43,7 +43,7 @@ export const AccountPicker = (props: {
       </For>
       <Show when={props.active.length > 0} fallback={<span class="text-sm text-muted-foreground">No connected accounts. <a class="link" href="/accounts">Connect one</a>.</span>}>
         <Popover>
-          <PopoverTrigger class="inline-flex h-8 items-center gap-1 rounded-full border border-dashed border-input px-3 text-[13px] text-muted-foreground hover:bg-accent/60 hover:text-foreground">
+          <PopoverTrigger class="inline-flex h-8 items-center gap-1 [@media(pointer:coarse)]:h-11 rounded-full border border-dashed border-input px-3 text-[13px] text-muted-foreground hover:bg-accent/60 hover:text-foreground">
             <Icon name="plus" class="size-3" />
             Account or group
           </PopoverTrigger>

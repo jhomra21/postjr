@@ -42,7 +42,7 @@ const MoveForm = (props: { postId: string; channelIds: ReadonlyArray<string>; du
         <span class="label">New time</span>
         <Input type="datetime-local" value={at()} onInput={(e) => setAt(e.currentTarget.value)} required />
       </label>
-      <Show when={error()}>{(m) => <p class="text-sm text-destructive" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
       <DialogFooter>
         <DialogClose variant="secondary" disabled={busy()}>Keep</DialogClose>
         <Button type="submit" disabled={busy()}>Move</Button>
@@ -155,7 +155,7 @@ export const PostActions = (props: {
               a().href ? (
                 <a class={buttonVariants({ variant: "ghost", size: "sm" })} href={a().href}>{a().label}</a>
               ) : (
-                <Button variant="ghost" size="sm" class={{ "text-destructive": a().destructive }} disabled={a().disabled} onClick={() => a().onSelect?.()}>{a().label}</Button>
+                <Button variant="ghost" size="sm" class={{ "text-rust-ink": a().destructive }} disabled={a().disabled} onClick={() => a().onSelect?.()}>{a().label}</Button>
               )}
           </For>
         </Show>

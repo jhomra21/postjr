@@ -60,7 +60,7 @@ export const BatchAction = (props: { label: string; question: string; run: () =>
         </span>
       </Show>
       <Show when={problems().length > 0}>
-        <ul class="mt-1 list-disc pl-5 text-destructive" role="alert">{problems().map((m) => <li>{m}</li>)}</ul>
+        <ul class="mt-1 list-disc pl-5 text-rust-ink" role="alert">{problems().map((m) => <li>{m}</li>)}</ul>
       </Show>
     </div>
   )
@@ -91,7 +91,7 @@ export const DeletePost = (props: { postId: string; onDeleted?: () => void }) =>
     <div class="text-sm">
       <Show
         when={confirming()}
-        fallback={<button class="py-2 text-destructive underline" type="button" onClick={() => setConfirming(true)}>Delete post</button>}
+        fallback={<button class="py-2 text-rust-ink underline [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => setConfirming(true)}>Delete post</button>}
       >
         <span class="inline-flex flex-wrap items-center gap-2">
           <span>Delete this post? It cannot be undone.</span>
@@ -99,7 +99,7 @@ export const DeletePost = (props: { postId: string; onDeleted?: () => void }) =>
           <Button variant="secondary" type="button" disabled={busy()} onClick={() => setConfirming(false)}>Keep</Button>
         </span>
       </Show>
-      <Show when={error()}>{(message) => <p class="mt-1 text-destructive" role="alert">{message()}</p>}</Show>
+      <Show when={error()}>{(message) => <p class="mt-1 text-rust-ink" role="alert">{message()}</p>}</Show>
     </div>
   )
 }
@@ -142,7 +142,7 @@ export const DeletePostDialog = (props: { postId: string; everywhere: boolean; o
           <DialogTitle>{props.everywhere ? "Delete this post everywhere?" : "Delete this post?"}</DialogTitle>
           <DialogDescription>{props.everywhere ? "It is deleted from every network, then from J-Post. This cannot be undone." : "This cannot be undone."}</DialogDescription>
         </DialogHeader>
-        <Show when={error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+        <Show when={error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
         <DialogFooter>
           <DialogClose variant="secondary" disabled={busy()}>Keep</DialogClose>
           <Button variant="destructive" type="button" disabled={busy()} onClick={remove}>Delete</Button>

@@ -133,7 +133,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
         </div>
 
         <Show when={issues().length > 0}>
-          <ul class="space-y-1 px-4 pb-3 text-sm wrap-anywhere text-destructive" data-testid="issues">
+          <ul class="space-y-1 px-4 pb-3 text-sm wrap-anywhere text-rust-ink" data-testid="issues">
             <For each={issues()}>{({ handle, issue }) => <li>{handle}: {issue}</li>}</For>
           </ul>
         </Show>
@@ -189,7 +189,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
               {(network) => (
                 <span class="inline-flex items-center gap-1" title={NETWORK_LABELS[network]}>
                   <AccountMark network={network} size={14} />
-                  <span class={room(network) < 0 ? "font-semibold text-destructive" : "text-muted-foreground"} data-testid="counter" data-network={network}>
+                  <span class={room(network) < 0 ? "font-semibold text-rust-ink" : "text-muted-foreground"} data-testid="counter" data-network={network}>
                     {room(network) < 0 ? `${-room(network)} over` : `${room(network)} left`}
                   </span>
                 </span>
@@ -230,7 +230,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
         </div>
       </div>
 
-      <Show when={error()}>{(message) => <p class="text-sm text-destructive" role="alert">{message()}</p>}</Show>
+      <Show when={error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
       <Show when={busy()}><p class="text-sm text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
       <p class="px-1 text-xs text-muted-foreground">Type / for commands · Ctrl or Cmd + Enter {draft.when === "now" ? "publishes" : "schedules"} · drafts save as you write</p>
 

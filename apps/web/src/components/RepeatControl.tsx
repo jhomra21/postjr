@@ -90,7 +90,7 @@ export const RepeatControl = (props: {
             times
           </label>
         </Show>
-        <p class={`text-xs ${props.problem ? "text-destructive" : "text-muted-foreground"}`} data-testid="repeat-summary" role={props.problem ? "alert" : undefined}>
+        <p class={`text-xs ${props.problem ? "text-rust-ink" : "text-muted-foreground"}`} data-testid="repeat-summary" role={props.problem ? "alert" : undefined}>
           {props.problem ?? props.summary}
         </p>
       </Show>

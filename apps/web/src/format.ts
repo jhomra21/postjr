@@ -76,18 +76,16 @@ export const NETWORK_LABELS: Record<Network, string> = {
   x: "X",
 }
 
-/** Identity colour per network for marks and dots; dark greys for the black-logo networks so they still read apart from a status. */
+/** Logo colour per network, each at 3:1 or better on cream; ink for the black-logo networks. */
 export const NETWORK_COLORS: Record<Network, string> = {
-  fake: "#3a8f8a",
-  bluesky: "#1185fe",
-  mastodon: "#6364ff",
-  threads: "#6b6b6b",
-  instagram: "#e1306c",
-  tiktok: "#2a2a2a",
-  x: "#8a8a8a",
+  fake: "#2f7772",
+  bluesky: "#0b78e6",
+  mastodon: "#5a5bf0",
+  threads: "#1f2a37",
+  instagram: "#c2255c",
+  tiktok: "#1f2a37",
+  x: "#1f2a37",
 }
-
-export const NETWORK_GLYPHS: Record<Network, string> = { fake: "F", bluesky: "B", mastodon: "M", threads: "Th", instagram: "Ig", tiktok: "T", x: "X" }
 
 /** Networks this instance can connect, most used first. */
 export const offeredNetworks = (health: Pick<typeof Health.Type, "networks" | "testNetwork">): ReadonlyArray<Network> => [
@@ -139,8 +137,18 @@ const STATE_RANK: Record<Publication["state"], number> = { failed: 0, unconfirme
 export const worstState = (copies: ReadonlyArray<Publication>) =>
   copies.reduce<Publication["state"]>((worst, p) => (STATE_RANK[p.state] < STATE_RANK[worst] ? p.state : worst), "cancelled")
 
-/** First words of a text, for a calendar cell or a chip. */
-export const excerpt = (text: string, length = 80) => text.trim().replace(/\s+/g, " ").slice(0, length) || "Untitled post"
+/** First words of a text, for a calendar cell or a chip: cut at the last word boundary within `length`, with "…". A single word longer than that is cut where it falls. */
+export const excerpt = (text: string, length = 80) => {
+  const flat = text.trim().replace(/\s+/g, " ")
+
+  if (flat.length <= length) return flat || "Untitled post"
+  const head = flat.slice(0, length)
+  // Slicing between a surrogate pair leaves a lone half; a cut that lands on a space is already clean.
+  const clean = /[\uD800-\uDBFF]$/.test(head) ? head.slice(0, -1) : head
+  const space = flat[length] === " " ? length : clean.lastIndexOf(" ")
+
+  return `${(space > 0 ? clean.slice(0, space) : clean).trimEnd()}…`
+}
 
 /** The times a Schedule chip offers, in the browser's zone. */
 export const QUICK_TIMES = ["In 1 hour", "Tomorrow 9:00", "Next Monday 9:00"] as const

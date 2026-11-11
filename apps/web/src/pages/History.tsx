@@ -59,7 +59,8 @@ const HistoryPage = () => {
       <PageHeader title="History" finding={`${items().length} ${items().length === 1 ? "copy" : "copies"}`} />
       <PageBody class="max-w-4xl space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <TabsList aria-label="State">
+          {/* On a phone the filters stay one row you can scroll sideways, not a wrapped block. */}
+          <TabsList aria-label="State" class="max-w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:[scrollbar-width:none]">
             <For each={TABS}>
               {([id, label]) => (
                 <TabsTrigger selected={tab() === id} onClick={() => setTab(id)}>

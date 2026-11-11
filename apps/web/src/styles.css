@@ -41,7 +41,7 @@
   --color-secondary: #fffbf2;
   --color-secondary-foreground: #1f2a37;
   --color-muted: #e8dec8;
-  --color-muted-foreground: #5a6473;
+  --color-muted-foreground: #556070;
   --color-accent: #e8dec8;
   --color-accent-foreground: #1f2a37;
   --color-destructive: #c7482c;
@@ -71,6 +71,8 @@
   --color-rust-bg: #fdf4f2;
   --color-moss: #2e7d4f;
   --color-moss-soft: #e4f1e8;
+  /* Text only; 6.3:1 on moss-soft, where `moss` itself is 4.3:1. */
+  --color-moss-ink: #23633e;
   /* Dots and rings; text in ochre uses `ochre-ink` (5.0:1). */
   --color-ochre: #b7791f;
   --color-ochre-ink: #8a5a14;
@@ -117,10 +119,10 @@
 }
 /* A segmented control (Month | Week | Agenda): links in a pill, the active one in ink. */
 @utility seg {
-  @apply inline-flex h-[34px] overflow-hidden rounded-full border border-control bg-card;
+  @apply inline-flex h-[34px] overflow-hidden rounded-full border border-control bg-card [@media(pointer:coarse)]:h-auto;
 }
 @utility seg-item {
-  @apply flex items-center px-3 text-sm font-medium text-muted-foreground;
+  @apply flex items-center px-3 text-sm font-medium text-muted-foreground [@media(pointer:coarse)]:min-h-11;
 }
 /* Grows a small, absolutely placed control's tap area to 44px around its centre on touch screens without changing how it looks. */
 @utility touch-target {

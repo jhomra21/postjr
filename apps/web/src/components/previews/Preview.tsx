@@ -62,7 +62,7 @@ export const Preview = (props: {
   const named = () => NAMED.has(network()) && !props.collapsible
 
   const counter = (
-    <span class={`tabular-nums ${left() < 0 ? "font-semibold text-destructive" : ""}`} data-testid="preview-counter" data-network={network()}>
+    <span class={`tabular-nums ${left() < 0 ? "font-semibold text-rust-ink" : ""}`} data-testid="preview-counter" data-network={network()}>
       {left() < 0 ? `${-left()} over` : `${left()} left`}
     </span>
   )
@@ -132,7 +132,7 @@ export const Preview = (props: {
         <Show when={network() === "threads"}><div class="shrink-0"><Carousel media={media()} /></div></Show>
         <Show when={!["instagram", "tiktok", "threads"].includes(network())}><div class="shrink-0"><MediaGrid media={media()} /></div></Show>
         <Show when={issues().length > 0}>
-          <div class="space-y-0.5 px-3 pb-2 text-xs text-destructive">
+          <div class="space-y-0.5 px-3 pb-2 text-xs text-rust-ink">
             <For each={issues()}>{(issue) => <p>{issue}</p>}</For>
           </div>
         </Show>
