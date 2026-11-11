@@ -1,0 +1,38 @@
+import { For, Show } from "solid-js"
+import { zoneLabel } from "../format.ts"
+
+export interface Fact {
+  readonly value: string | number
+  readonly label: string
+  /** Makes the whole fact a link (the failed count opens the failures). */
+  readonly href?: string
+  /** `bad` draws a fact that needs a look in rust. */
+  readonly tone?: "bad"
+}
+
+/**
+ * A page's header metadata as separate facts, value then label ("13 posts this week"), spaced apart instead of
+ * dot-joined into one sentence. `zone` closes the row with a quiet "Times in UTC".
+ */
+export const Facts = (props: { readonly facts: ReadonlyArray<Fact>; readonly zone?: boolean }) => (
+  <ul class="t-meta flex flex-wrap gap-x-4 gap-y-0.5 text-muted-foreground" aria-label="Facts">
+    <For each={props.facts}>
+      {(fact) => {
+        const body = (
+          <>
+            <span class={`font-semibold tabular-nums ${fact.tone === "bad" ? "text-rust-ink" : "text-foreground"}`}>{fact.value}</span> {fact.label}
+          </>
+        )
+
+        return (
+          <li class="whitespace-nowrap">
+            <Show when={fact.href} fallback={body}>{(href) => <a class="link text-inherit" href={href()}>{body}</a>}</Show>
+          </li>
+        )
+      }}
+    </For>
+    <Show when={props.zone}>
+      <li class="whitespace-nowrap text-faint" data-testid="zone">Times in {zoneLabel()}</li>
+    </Show>
+  </ul>
+)
