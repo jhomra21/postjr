@@ -2,15 +2,21 @@ import type { Channel, Group } from "@j-post/domain/api"
 import { For, Show } from "solid-js"
 import { NETWORK_LABELS } from "../format.ts"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
+import { Avatar, AccountStack } from "./Account.tsx"
 import { Icon } from "./Icons.tsx"
-import { AccountMark } from "./Marks.tsx"
 
 const MARKS_SHOWN = 4
 
-const option = "flex min-w-0 cursor-pointer items-center gap-2 rounded-field px-2.5 py-1.5 text-sm hover:bg-accent/60"
+const option = "t-body flex min-w-0 cursor-pointer items-center gap-2.5 rounded-field px-2.5 py-1.5 hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
+
+const none = () => (
+  <span class="t-meta text-muted-foreground">No connected accounts. <a class="link" href="/accounts">Connect one</a>.</span>
+)
+
+const count = (n: number) => `${n} ${n === 1 ? "account" : "accounts"}`
 
 /**
- * The composer's "To" row: a chip for each account the post goes to, and a menu
+ * The composer's "To" row: the accounts the post goes to, and a menu
  * to add accounts or groups. A group is one choice over its members: on adds
  * them all, off removes them all.
  */
@@ -21,7 +27,7 @@ export const AccountPicker = (props: {
   groups: ReadonlyArray<{ group: Group; members: ReadonlyArray<string> }>
   onToggle: (id: string) => void
   onToggleGroup: (members: ReadonlyArray<string>) => void
-  /** One row of marks that opens the picker, for a phone. */
+  /** Avatars and a count in one button that opens the picker, for a phone. */
   compact?: boolean
 }) => {
   const chosen = (id: string) => props.selected.some((c) => c.id === id)
@@ -35,7 +41,7 @@ export const AccountPicker = (props: {
               <label class={option}>
                 <input class="accent-primary" type="checkbox" checked={members.every(chosen)} aria-label={`Group: ${group.name}`} onChange={() => props.onToggleGroup(members)} />
                 <span class="min-w-0 truncate font-medium">{group.name}</span>
-                <span class="shrink-0 text-muted-foreground">{members.length} {members.length === 1 ? "account" : "accounts"}</span>
+                <span class="t-meta shrink-0 text-muted-foreground">{count(members.length)}</span>
               </label>
             </li>
           )}
@@ -48,9 +54,9 @@ export const AccountPicker = (props: {
           <li>
             <label class={option}>
               <input class="accent-primary" type="checkbox" checked={chosen(channel.id)} onChange={() => props.onToggle(channel.id)} />
-              <AccountMark network={channel.network} size={18} />
+              <Avatar channel={channel} size="sm" decorative />
               <span class="min-w-0 truncate font-medium">{channel.handle}</span>
-              <span class="shrink-0 text-muted-foreground">{NETWORK_LABELS[channel.network]}</span>
+              <span class="t-meta shrink-0 text-muted-foreground">{NETWORK_LABELS[channel.network]}</span>
             </label>
           </li>
         )}
@@ -58,43 +64,34 @@ export const AccountPicker = (props: {
     </ul>
   </>
 
-  const shown = () => props.selected.slice(0, MARKS_SHOWN)
+  const menu = () => <PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] min-w-64" aria-label="Accounts and groups">{choices()}</PopoverContent>
 
   const compact = () => (
-    <div class="min-w-0" data-testid="to-row">
-      <div class="flex min-w-0 items-center gap-2">
-        <span class="text-sm text-muted-foreground">To</span>
-        <Show when={props.active.length > 0} fallback={<span class="text-sm text-muted-foreground">No connected accounts. <a class="link" href="/accounts">Connect one</a>.</span>}>
-          <Popover>
-            <PopoverTrigger class="inline-flex h-11 min-w-0 items-center gap-1.5 rounded-field border border-control bg-card px-3 text-[13px]" aria-label={`Accounts: ${props.selected.length} chosen`}>
-              <span class="flex shrink-0 items-center gap-1"><For each={shown()}>{(channel) => <AccountMark network={channel.network} size={18} />}</For></span>
-              <Show when={props.selected[0]} fallback={<span class="text-muted-foreground">Choose accounts</span>}>
-                {(first) => (
-                  <span class="flex min-w-0 items-baseline gap-1">
-                    <span class="min-w-0 truncate font-medium" data-essential>{first().handle}</span>
-                    <Show when={props.selected.length > 1}><span class="shrink-0 text-muted-foreground">· {props.selected.length} accounts</span></Show>
-                  </span>
-                )}
-              </Show>
-              <Icon name="chevron" class="size-3 shrink-0 text-muted-foreground" />
-            </PopoverTrigger>
-            <PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] min-w-64" aria-label="Accounts and groups">{choices()}</PopoverContent>
-          </Popover>
-        </Show>
-      </div>
+    <div class="flex min-w-0 items-center gap-2" data-testid="to-row">
+      <span class="t-meta text-muted-foreground">To</span>
+      <Show when={props.active.length > 0} fallback={none()}>
+        <Popover>
+          <PopoverTrigger class="t-meta inline-flex h-11 min-w-0 items-center gap-2 rounded-field border border-control bg-card px-3" aria-label={`Accounts: ${props.selected.length} chosen`}>
+            <AccountStack channels={props.selected} size="sm" max={MARKS_SHOWN} />
+            <span class="font-medium whitespace-nowrap" data-essential>{props.selected.length > 0 ? count(props.selected.length) : "Choose accounts"}</span>
+            <Icon name="chevron" class="size-3 shrink-0 text-muted-foreground" />
+          </PopoverTrigger>
+          {menu()}
+        </Popover>
+      </Show>
     </div>
   )
 
   const full = () => (
     <div class="flex flex-wrap items-center gap-2" data-testid="to-row">
-      <span class="text-sm text-muted-foreground">To</span>
+      <span class="t-meta text-muted-foreground">To</span>
       <For each={props.selected}>
         {(channel) => (
-          <span class="inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-control bg-card pr-1 pl-1.5 text-[13px] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:pr-0">
-            <AccountMark network={channel.network} size={18} />
+          <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-2 rounded-field border border-control bg-card pr-1 pl-2 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:pr-0">
+            <Avatar channel={channel} size="sm" decorative />
             <span class="min-w-0 truncate font-medium" title={channel.handle} data-essential>{channel.handle}</span>
             <button
-              class="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground [@media(pointer:coarse)]:size-11 hover:bg-accent hover:text-foreground"
+              class="inline-flex size-6 shrink-0 items-center justify-center rounded-field text-muted-foreground [@media(pointer:coarse)]:size-11 hover:bg-accent hover:text-foreground"
               type="button"
               aria-label={`Remove ${channel.handle}`}
               onClick={() => props.onToggle(channel.id)}
@@ -104,15 +101,13 @@ export const AccountPicker = (props: {
           </span>
         )}
       </For>
-      <Show when={props.active.length > 0} fallback={<span class="text-sm text-muted-foreground">No connected accounts. <a class="link" href="/accounts">Connect one</a>.</span>}>
+      <Show when={props.active.length > 0} fallback={none()}>
         <Popover>
-          <PopoverTrigger class="inline-flex h-8 items-center gap-1 [@media(pointer:coarse)]:h-11 rounded-field border border-dashed border-input px-3 text-[13px] text-muted-foreground hover:bg-accent/60 hover:text-foreground">
+          <PopoverTrigger class="t-meta inline-flex h-8 items-center gap-1 [@media(pointer:coarse)]:h-11 rounded-field border border-dashed border-input px-3 text-muted-foreground hover:bg-accent/60 hover:text-foreground">
             <Icon name="plus" class="size-3" />
             Account or group
           </PopoverTrigger>
-          <PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] min-w-64" aria-label="Accounts and groups">
-            {choices()}
-          </PopoverContent>
+          {menu()}
         </Popover>
       </Show>
     </div>

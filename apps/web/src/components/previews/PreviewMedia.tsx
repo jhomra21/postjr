@@ -58,7 +58,7 @@ export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia
     <div class="px-3">
       {/* Sized from the height cap, so the frame hugs the media's shape instead of sitting in a wide band. */}
       <div class="mx-auto overflow-hidden rounded-lg bg-muted" style={{ "aspect-ratio": `${aspect()}`, width: `min(100%, ${aspect() * FRAME_HEIGHT_REM}rem)` }}>
-        <Show when={first()} fallback={<div class="flex size-full items-center justify-center text-xs text-muted-foreground">No image yet</div>}>{(m) => <Tile media={m()} />}</Show>
+        <Show when={first()} fallback={<div class="t-meta flex size-full items-center justify-center text-muted-foreground">No image yet</div>}>{(m) => <Tile media={m()} />}</Show>
       </div>
       <Show when={props.media.length > 1}>
         <div class="flex justify-center gap-1 py-1.5">
@@ -75,7 +75,7 @@ export const TikTokFrame = (props: { readonly media: ReadonlyArray<DraftMedia> }
 
   return (
     <div class="mx-auto my-2 aspect-[9/16] h-40 overflow-hidden rounded-lg bg-[#111]">
-      <Show when={video()} fallback={<div class="flex size-full items-center justify-center text-xs text-white/60">No video yet</div>}>{(m) => <Tile media={m()} />}</Show>
+      <Show when={video()} fallback={<div class="t-meta flex size-full items-center justify-center text-white/60">No video yet</div>}>{(m) => <Tile media={m()} />}</Show>
     </div>
   )
 }

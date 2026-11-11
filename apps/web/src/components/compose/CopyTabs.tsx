@@ -3,20 +3,20 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "so
 import type { Draft } from "../../compose/draft.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { Button } from "../../ui/button.tsx"
-import { AccountMark } from "../Marks.tsx"
+import { Avatar } from "../Account.tsx"
 import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel } from "../TikTokSettings.tsx"
 
-export const bodyClass = "block w-full min-h-[160px] grow resize-none bg-transparent px-4 pt-4 pb-3 text-base outline-none [field-sizing:content] placeholder:text-faint"
+export const bodyClass = "t-input block w-full min-h-[160px] grow resize-none bg-transparent px-4 pt-4 pb-3 outline-none [field-sizing:content] placeholder:text-faint"
 
 const tabClass = (on: boolean) =>
-  `relative inline-flex h-7 [@media(hover:none)]:h-11 max-w-[220px] shrink-0 snap-start items-center gap-1.5 rounded-full px-2.5 text-sm font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
+  `t-meta relative inline-flex h-8 [@media(hover:none)]:h-11 max-w-[220px] shrink-0 snap-start items-center gap-1.5 rounded-field px-2.5 font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
 
 /** The one sign of an account's own text: tabs, the heading over the editor and the previews all show it. */
 export const CustomMark = () => <i class="size-1.5 shrink-0 rounded-full bg-ochre" aria-hidden="true" />
 
 /** Names the text the editor holds, so a reader never has to guess whether a keystroke reaches every account. */
 export const CopyHeading = (props: { channel: Channel | undefined; custom: boolean }) => (
-  <h3 class="flex items-center gap-1.5 px-4 pt-2 text-[13px] font-semibold" data-testid="copy-heading">
+  <h3 class="t-meta flex items-center gap-1.5 px-4 pt-2 font-semibold" data-testid="copy-heading">
     <Show when={props.channel && props.custom} fallback="Shared copy">
       <CustomMark />
       {NETWORK_LABELS[props.channel!.network]} · custom copy
@@ -99,13 +99,13 @@ export const CopyTabs = (props: {
     if (by !== 0) row.scrollBy({ left: by })
   })
 
-  // Tabs pad 10px inside, so 6px here puts their labels on the text's 16px inset. The row scrolls rather than wrapping, its edge fading while more sits behind it. On touch a "+N" chip over the edge says how many are out of view and scrolls to them; the row's end padding keeps the last tab clear of it.
-  return <div class="relative">
+  // Tabs pad 10px inside, so 6px here puts their labels on the text's 16px inset. The row scrolls rather than wrapping, its edge fading while more sits behind it. On touch a "+N" chip beside the row (never over it) says how many are out of view and scrolls to them.
+  return <div class="flex items-start pr-1.5">
   <div
     ref={watch}
     role="tablist"
     aria-label="Copy"
-    class="flex snap-x gap-1.5 overflow-x-auto px-1.5 pt-3 pb-1 [scrollbar-width:none] [@media(pointer:coarse)]:pt-2 [@media(pointer:coarse)]:pr-14"
+    class="flex min-w-0 flex-1 snap-x gap-1.5 overflow-x-auto px-1.5 pt-3 pb-1 [scrollbar-width:none] [@media(pointer:coarse)]:pt-2"
     style={{ "mask-image": hidden() > 0 ? "linear-gradient(to right, #000 calc(100% - 32px), transparent)" : undefined }}
     onScroll={measure}
     onKeyDown={onKeyDown}
@@ -116,7 +116,7 @@ export const CopyTabs = (props: {
     <For each={props.channels}>
       {(c) => (
         <button class={tabClass(props.copyId() === c.id)} type="button" role="tab" title={c.handle} tabindex={current() === c.id ? 0 : -1} aria-selected={props.copyId() === c.id ? "true" : "false"} onClick={() => props.onTab(c.id)}>
-          <AccountMark network={c.network} size={16} />
+          <Avatar channel={c} size="sm" decorative />
           <span class="shrink-0">{NETWORK_LABELS[c.network]}</span>
           <span class={shared().has(c.network) ? "min-w-0 truncate font-normal opacity-80" : "sr-only"}>{c.handle}</span>
           <Show when={props.overrides[c.id] !== undefined}>
@@ -133,7 +133,7 @@ export const CopyTabs = (props: {
   </div>
   <Show when={hidden() > 0}>
     <button
-      class="absolute top-2 right-1.5 hidden h-11 min-w-11 items-center justify-center rounded-field border border-control bg-card px-2 text-sm font-medium tabular-nums whitespace-nowrap [@media(pointer:coarse)]:inline-flex"
+      class="t-meta mt-2 hidden h-11 min-w-11 shrink-0 items-center justify-center rounded-field border border-control bg-card px-2 font-medium tabular-nums whitespace-nowrap [@media(pointer:coarse)]:inline-flex"
       type="button"
       aria-label={`${hidden()} more ${hidden() === 1 ? "version" : "versions"}`}
       onClick={() => row?.scrollBy({ left: row.clientWidth * 0.75, behavior: "smooth" })}
@@ -160,12 +160,12 @@ export const ChannelCopy = (props: {
         when={override() !== undefined}
         fallback={
           <div class="min-h-[160px] flex-1 px-4 pt-4 pb-3">
-            <p class="whitespace-pre-wrap text-base">{props.draft.body || <span class="text-faint">Nothing yet</span>}</p>
+            <p class="t-body whitespace-pre-wrap">{props.draft.body || <span class="text-faint">Nothing yet</span>}</p>
             <div class="mt-3 flex items-center gap-3">
               <Button variant="secondary" type="button" onClick={() => props.onOverride(props.draft.body)}>
                 Customize
               </Button>
-              <span class="text-sm text-muted-foreground">Posts the text from All accounts.</span>
+              <span class="t-meta text-muted-foreground">Posts the text from All accounts.</span>
             </div>
           </div>
         }
@@ -178,7 +178,7 @@ export const ChannelCopy = (props: {
           onKeyDown={props.onKeyDown}
         />
         <div class="px-4 pb-2">
-          <button class="text-sm text-muted-foreground underline" type="button" onClick={() => props.onOverride(null)}>
+          <button class="t-meta text-muted-foreground underline [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => props.onOverride(null)}>
             Use shared text
           </button>
         </div>

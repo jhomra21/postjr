@@ -42,8 +42,9 @@ export const Avatar = (props: { readonly channel: AccountChannel; readonly size?
         when={picture()}
         fallback={
           <span
-            class={`flex size-full items-center justify-center rounded-full font-semibold text-foreground ${size().text}`}
-            style={{ background: `color-mix(in srgb, ${colour()} 18%, var(--color-card))` }}
+            class={`flex size-full items-center justify-center rounded-full font-semibold text-foreground ring-1 ring-foreground/10 ring-inset ${size().text}`}
+            // The badge takes the lower right; the initial is centred in what is left.
+            style={{ background: `color-mix(in srgb, ${colour()} 18%, var(--color-card))`, "padding-right": `${size().badge / 2}px`, "padding-bottom": `${size().badge / 2}px` }}
             aria-hidden="true"
           >
             {initialOf(props.channel)}

@@ -40,7 +40,7 @@ export const createSlashMenu = (deps: {
 
     if (command === "to") return deps.channels().filter((channel) => matches(`${channel.handle} ${channel.displayName ?? ""}`, query)).map((channel) => ({
       id: channel.id, label: channel.handle, detail: `${NETWORK_LABELS[channel.network]}${draft.selected.includes(channel.id) ? " · Chosen" : ""}${channel.status !== "active" ? " · Needs reconnect" : ""}`,
-      network: channel.network, selected: ticks().includes(channel.id) || draft.selected.includes(channel.id), disabled: channel.status !== "active",
+      channel, selected: ticks().includes(channel.id) || draft.selected.includes(channel.id), disabled: channel.status !== "active",
     }))
 
     if (command === "group") return deps.targets().filter(({ group }) => matches(group.name, query)).map(({ group, members }) => ({
@@ -49,7 +49,7 @@ export const createSlashMenu = (deps: {
     }))
 
     if (command === "copy") return deps.selectedChannels().filter((channel) => matches(`${channel.handle} ${channel.displayName ?? ""}`, query)).map((channel) => ({
-      id: channel.id, label: channel.handle, detail: NETWORK_LABELS[channel.network], network: channel.network,
+      id: channel.id, label: channel.handle, detail: NETWORK_LABELS[channel.network], channel,
     }))
 
     if (command === "schedule") {

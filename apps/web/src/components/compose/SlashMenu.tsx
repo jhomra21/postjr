@@ -1,14 +1,14 @@
 import { createEffect, createSignal, For } from "solid-js"
-import type { Network } from "@j-post/domain/networks"
 import { caretLine } from "../../compose/caret.ts"
 import { visibleArea } from "../../viewport.ts"
-import { AccountMark } from "../Marks.tsx"
+import { type AccountChannel, Avatar } from "../Account.tsx"
 
 export interface SlashOption {
   readonly id: string
   readonly label: string
   readonly detail?: string
-  readonly network?: Network
+  /** The account an option names, shown as its avatar. */
+  readonly channel?: AccountChannel
   readonly selected?: boolean
   readonly disabled?: boolean
 }
@@ -77,15 +77,15 @@ export const SlashMenu = (props: {
 
   return (
     <div ref={(el) => { panel = el; props.presenceRef(el) }} popover="manual" data-slot="slash-menu" data-state="open" data-side="top" id="slash-menu" class="fixed top-auto right-auto m-0 overflow-y-auto rounded-field border border-border bg-popover p-1.5 text-popover-foreground shadow-[0_8px_28px_rgba(31,42,55,.16)]" role="listbox" aria-label="Composer commands" aria-multiselectable={props.multi ? "true" : undefined}>
-      {options().length === 0 ? <div id="slash-option-0" role="option" aria-selected="false" class="px-2.5 py-1.5 text-sm text-muted-foreground">No matches</div> : null}
+      {options().length === 0 ? <div id="slash-option-0" role="option" aria-selected="false" class="t-meta px-2.5 py-1.5 text-muted-foreground">No matches</div> : null}
       <For each={options()}>{(option, index) => (
         <div id={`slash-option-${index()}`} role="option" aria-selected={option.selected ? "true" : "false"} aria-disabled={option.disabled ? "true" : undefined}
-          class={`flex min-w-0 items-center gap-2 rounded-field px-2.5 py-1.5 text-sm ${props.active === index() ? "bg-accent" : ""} ${option.disabled ? "opacity-50" : "cursor-pointer hover:bg-accent/60"}`}
+          class={`t-body flex min-w-0 items-center gap-2.5 rounded-field px-2.5 py-1.5 ${props.active === index() ? "bg-accent" : ""} ${option.disabled ? "opacity-50" : "cursor-pointer hover:bg-accent/60"}`}
           onMouseEnter={() => props.onHover(index())} onMouseDown={(event) => event.preventDefault()} onClick={() => props.onChoose(index())}>
-          {option.network ? <AccountMark network={option.network} size={18} /> : null}
+          {option.channel ? <Avatar channel={option.channel} size="sm" decorative /> : null}
           {props.multi ? <span aria-hidden="true">{option.selected ? "✓" : " "}</span> : null}
           <span class="min-w-0 truncate font-medium">{option.label}</span>
-          {option.detail ? <span class="ml-auto shrink-0 text-muted-foreground">{option.detail}</span> : null}
+          {option.detail ? <span class="t-meta ml-auto shrink-0 text-muted-foreground">{option.detail}</span> : null}
         </div>
       )}</For>
     </div>

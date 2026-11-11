@@ -19,7 +19,7 @@ const tile = "group relative size-16 [@media(pointer:coarse)]:size-24"
 
 const RemoveButton = (props: { label: string; onRemove: () => void }) => (
   <button class="absolute top-0 right-0 hidden items-start justify-end p-1 group-hover:flex group-focus-within:flex [@media(hover:none)]:flex [@media(pointer:coarse)]:size-11" type="button" aria-label={props.label} onClick={props.onRemove}>
-    <span class="flex size-5 items-center justify-center rounded-full bg-card text-xs" aria-hidden="true">×</span>
+    <span class="t-meta flex size-5 items-center justify-center rounded-full bg-card" aria-hidden="true">×</span>
   </button>
 )
 
@@ -59,7 +59,7 @@ const Thumbnail = (props: {
     <Show when={props.item.kind === "video"} fallback={<img src={props.item.url} alt="" draggable="false" class="size-full rounded-field border border-border object-cover" />}>
       <video src={props.item.url} preload="metadata" muted class="size-full rounded-field border border-border object-cover" />
     </Show>
-    <button class="absolute bottom-0 left-0 flex items-end p-1 text-[10px] font-semibold [@media(pointer:coarse)]:size-11" title={props.item.describeFailed ? "The description could not be written" : undefined} type="button" aria-label={`Alt text for ${props.item.kind} ${props.index + 1}`} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
+    <button class="t-micro absolute bottom-0 left-0 flex items-end p-1 font-semibold [@media(pointer:coarse)]:size-11" title={props.item.describeFailed ? "The description could not be written" : undefined} type="button" aria-label={`Alt text for ${props.item.kind} ${props.index + 1}`} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
       if (!event.altKey || !["ArrowLeft", "ArrowRight"].includes(event.key)) {
         if (!event.altKey && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
           event.preventDefault()
@@ -159,7 +159,7 @@ export const MediaRow = (props: {
       <label class="sr-only" for={`alt-${item().assetId}`}>Alt text</label>
       <Textarea ref={(element) => element.focus()} id={`alt-${item().assetId}`} class="min-h-16" placeholder={item().describing ? "Writing a description…" : `Describe the ${item().kind} for people who cannot see it`} value={item().alt} onInput={(e) => props.onAlt(props.altIndex(), e.currentTarget.value)} onKeyDown={closeOnEscape} />
       <Show when={item().describeFailed}>
-        <p class="mt-1.5 flex items-center gap-2 text-xs text-rust-ink" role="status">
+        <p class="t-meta mt-1.5 flex items-center gap-2 text-rust-ink" role="status">
           The description could not be written.
           <Show when={item().kind === "image"}>
             <button class="rounded-field bg-rust-bg px-2 py-0.5 font-medium hover:bg-rust-bg/70" type="button" onClick={() => props.onRetryDescribe(item().assetId)}>Retry</button>
@@ -230,7 +230,7 @@ const NoteTile = (props: {
           tiles[tiles.indexOf(event.currentTarget) + direction]?.focus()
         }
       }
-    }}><span class="text-xl" aria-hidden="true">▤</span><span class="text-[9px] font-bold">{/\.md$/i.test(props.note.name) ? "MD" : "TXT"}</span><span class="max-w-full truncate text-[9px]">{props.note.name}</span></div>
+    }}><span class="t-head" aria-hidden="true">▤</span><span class="t-micro font-bold">{/\.md$/i.test(props.note.name) ? "MD" : "TXT"}</span><span class="t-micro max-w-full truncate">{props.note.name}</span></div>
     <RemoveButton label={`Remove ${props.note.name}`} onRemove={props.onRemove} />
   </li>
 }

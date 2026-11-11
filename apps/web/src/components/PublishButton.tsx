@@ -9,8 +9,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Icon } from "./Icons.tsx"
 import { RepeatControl } from "./RepeatControl.tsx"
 
-const option = "flex cursor-pointer items-center gap-2 rounded-field px-2.5 py-1.5 text-sm hover:bg-accent/60"
-const chip = "inline-flex h-7 items-center rounded-field border border-control bg-card px-2.5 text-xs font-medium hover:bg-accent"
+const option = "t-body flex cursor-pointer items-center gap-2 rounded-field px-2.5 py-1.5 hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
+const chip = "t-meta inline-flex h-7 items-center rounded-field border border-control bg-card px-2.5 font-medium hover:bg-accent [@media(pointer:coarse)]:h-11"
 
 /** "Tomorrow 09:30" or "Sat 1 Jun 09:30", or a prompt while the field holds no valid time. */
 const slot = (at: string) => {
@@ -67,10 +67,10 @@ export const WhenField = (props: {
 
   return (
   <div ref={(el) => props.openRef?.(() => el.querySelector("button")?.click())} class={["flex min-w-0 items-center gap-2", props.class]}>
-    <Show when={!props.bare}><span class="text-sm text-muted-foreground">When</span></Show>
+    <Show when={!props.bare}><span class="t-meta text-muted-foreground">When</span></Show>
     <Popover>
       <PopoverTrigger
-        class={`inline-flex h-9 min-w-0 items-center gap-1.5 rounded-field border border-control bg-card px-3 text-[13px] font-medium whitespace-nowrap tabular-nums hover:bg-accent [@media(pointer:coarse)]:h-11 ${props.block ? "w-full justify-between" : ""}`}
+        class={`t-meta inline-flex h-9 min-w-0 items-center gap-1.5 rounded-field border border-control bg-card px-3 font-medium whitespace-nowrap tabular-nums hover:bg-accent [@media(pointer:coarse)]:h-11 ${props.block ? "w-full justify-between" : ""}`}
         aria-label="Choose when to post"
         data-testid="send-time"
         data-essential
@@ -116,7 +116,7 @@ export const WhenField = (props: {
             value={props.at}
             onInput={(e) => props.onAt(e.currentTarget.value)}
           />
-          <p id="publish-at-note" class={`px-2.5 pt-1 text-xs empty:hidden ${passed(props.at) ? "text-rust-ink" : "text-muted-foreground"}`}>
+          <p id="publish-at-note" class={`t-meta px-2.5 pt-1 empty:hidden ${passed(props.at) ? "text-rust-ink" : "text-muted-foreground"}`}>
             {passed(props.at) ? "That time has already passed." : shifted(props.at)}
           </p>
           <RepeatControl

@@ -13,7 +13,7 @@ export const ModeSwitch = (props: { mode: ComposeMode; onMode: (mode: ComposeMod
     <For each={MODES}>
       {({ mode, label }) => (
         <button
-          class={`h-7 rounded-lg px-3 text-[13px] font-medium ${props.mode === mode ? "bg-sea-soft text-primary" : "text-muted-foreground hover:text-foreground"}`}
+          class={`t-meta h-7 rounded-lg px-3 font-medium ${props.mode === mode ? "bg-sea-soft text-primary" : "text-muted-foreground hover:text-foreground"}`}
           type="button"
           aria-pressed={props.mode === mode ? "true" : "false"}
           onClick={() => props.onMode(mode)}

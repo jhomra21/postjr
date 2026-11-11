@@ -163,7 +163,7 @@ const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void; dr
     <Show
       when={id()}
       keyed
-      fallback={<p class="p-7 text-sm text-muted-foreground">This post was deleted. <a class="link" href="/agenda">Back to the agenda</a></p>}
+      fallback={<p class="t-body p-7 text-muted-foreground">This post was deleted. <a class="link" href="/agenda">Back to the agenda</a></p>}
     >
       {(postId) => {
         const loaded = createMemo(async () => {

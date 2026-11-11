@@ -116,7 +116,7 @@ export const Composer = (props: {
   /** What autosave is doing, in one place that stays put: beside Save draft in a window, on the notes line on a phone. */
   const saveState = () => (
     <Show when={session.state() !== "idle"}>
-      <span class={`whitespace-nowrap text-sm ${session.state() === "failed" || session.state() === "conflict" ? "text-rust-ink" : "text-muted-foreground"}`} data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
+      <span class={`t-meta whitespace-nowrap ${session.state() === "failed" || session.state() === "conflict" ? "text-rust-ink" : "text-muted-foreground"}`} data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
     </Show>
   )
 
@@ -135,7 +135,7 @@ export const Composer = (props: {
 
       <div
         class={[
-          "flex flex-col rounded-2xl border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring",
+          "flex flex-col rounded-card border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring",
           dragging() || dropping() === "post" ? "border-ring ring-2 ring-ring/20" : "border-border",
         ]}
         data-drop="post"
@@ -215,7 +215,7 @@ export const Composer = (props: {
         </div>
 
         <Show when={issues().length > 0}>
-          <ul class="space-y-1 px-4 pb-3 text-sm wrap-anywhere text-rust-ink" data-testid="issues">
+          <ul class="t-meta space-y-1 px-4 pb-3 wrap-anywhere text-rust-ink" data-testid="issues">
             <For each={issues()}>{({ handle, issue }) => <li>{handle}: {issue}</li>}</For>
           </ul>
         </Show>
@@ -276,7 +276,7 @@ export const Composer = (props: {
             <Show
               when={narrow()}
               fallback={
-                <div class="ml-auto flex flex-wrap items-center justify-end gap-x-3.5 gap-y-1 text-sm">
+                <div class="t-meta ml-auto flex flex-wrap items-center justify-end gap-x-3.5 gap-y-1">
                   <For each={networks()}>
                     {(network) => (
                       <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -292,7 +292,7 @@ export const Composer = (props: {
               <Show when={leadNetwork()}>
                 {(network) => (
                   <button
-                    class="-mr-2 ml-auto inline-flex h-11 min-w-0 items-center gap-1.5 rounded-full px-2 text-sm whitespace-nowrap"
+                    class="t-meta -mr-2 ml-auto inline-flex h-11 min-w-0 items-center gap-1.5 rounded-field px-2 whitespace-nowrap"
                     type="button"
                     aria-expanded={countsOpen() ? "true" : "false"}
                     aria-controls="network-counts"
@@ -308,7 +308,7 @@ export const Composer = (props: {
             </Show>
           </div>
           <Show when={narrow() && countsOpen()}>
-            <ul id="network-counts" class="flex flex-wrap gap-x-4 gap-y-1 px-4 pb-3 text-sm" aria-label="Room left by network">
+            <ul id="network-counts" class="t-meta flex flex-wrap gap-x-4 gap-y-1 px-4 pb-3" aria-label="Room left by network">
               <For each={networks()}>
                 {(network) => (
                   <li class="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -337,17 +337,17 @@ export const Composer = (props: {
 
       {/* One quiet line under the card: the delivery notes on the left, what the draft is doing and the review link on the right. Its height does not depend on either, so a save landing does not move the page. */}
       <div class="flex items-start gap-2">
-      <div class="min-w-0 flex-1 text-[13px] text-muted-foreground">
-        <div class="flex min-h-9 items-center gap-x-1 [@media(pointer:coarse)]:min-h-11">
+      <div class="t-meta min-w-0 flex-1 text-muted-foreground">
+        <div class="flex min-h-9 items-center gap-2 [@media(pointer:coarse)]:min-h-11">
           <button
-            class="inline-flex h-7 items-center gap-1 rounded-full px-2 text-sm hover:text-foreground [@media(pointer:coarse)]:h-11"
+            class={buttonVariants({ variant: "secondary", class: "gap-1.5 pr-2.5 pl-3" })}
             type="button"
             aria-expanded={detailsOpen() ? "true" : "false"}
             aria-controls="delivery-details"
             onClick={() => setDetailsOpen(!detailsOpen())}
           >
             Delivery details
-            <Icon name="chevron" class={`size-3 transition-transform ${detailsOpen() ? "rotate-180" : ""}`} />
+            <Icon name="chevron" class={`size-4 text-muted-foreground transition-transform ${detailsOpen() ? "rotate-180" : ""}`} />
           </button>
           <Show when={session.revision() !== null}><ReviewPanel postId={id} /></Show>
           <Show when={narrow()}><span class="ml-auto pr-1">{saveState()}</span></Show>
@@ -367,8 +367,8 @@ export const Composer = (props: {
       </div>
       </div>
 
-      <Show when={error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
-      <Show when={busy()}><p class="text-sm text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
+      <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
+      <Show when={busy()}><p class="t-meta text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
       {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
       <Show when={markable().length > 0}>
         <div class="space-y-3 border-t border-rule pt-4">
@@ -381,7 +381,7 @@ export const Composer = (props: {
       <Show when={narrow() && selectedChannels().length > 0}>
         <div>
           <button
-            class={`flex h-11 w-full items-center justify-between gap-2 rounded-field border bg-card px-3 text-sm font-medium ${failing() > 0 ? "border-rust-line text-rust-ink" : "border-control"}`}
+            class={`t-meta flex h-11 w-full items-center justify-between gap-2 rounded-field border bg-card px-3 font-medium ${failing() > 0 ? "border-rust-line text-rust-ink" : "border-control"}`}
             type="button"
             aria-expanded={previewsOpen() ? "true" : "false"}
             aria-controls="phone-previews"

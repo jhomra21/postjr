@@ -4,7 +4,7 @@ import type { Draft } from "../../compose/draft.ts"
 import { roomLeft, statusOf } from "../../compose/preview-status.ts"
 import { NETWORK_LABELS } from "../../format.ts"
 import { readStored, writeStored } from "../../storage.ts"
-import { AccountMark } from "../Marks.tsx"
+import { Account } from "../Account.tsx"
 import { Preview } from "./Preview.tsx"
 
 /** The choice is a layout preference only: no tokens or text are stored. */
@@ -98,14 +98,13 @@ export const PreviewColumn = (props: {
 
     return (
       <button
-        class="flex h-9 w-full items-center gap-2 rounded-lg border border-border bg-card px-3 text-left text-[13px] hover:bg-accent/60 [@media(pointer:coarse)]:h-11"
+        class="t-meta flex h-9 w-full items-center gap-2 rounded-field border border-border bg-card px-3 text-left hover:bg-accent/60 [@media(pointer:coarse)]:h-11"
         type="button"
         aria-expanded={entry().mode === "open" ? "true" : "false"}
         onClick={() => toggleRow(entry().channel.id)}
       >
-        <AccountMark network={entry().channel.network} size={16} />
-        <span class="min-w-0 flex-1 truncate">{entry().channel.handle}</span>
-        <Show when={status()}>{(s) => <span class={`shrink-0 text-xs ${statusClass(s().level)}`}>{s().text}</span>}</Show>
+        <Account channel={entry().channel} size="sm" label class="flex-1" />
+        <Show when={status()}>{(s) => <span class={`shrink-0 ${statusClass(s().level)}`}>{s().text}</span>}</Show>
       </button>
     )
   }
@@ -114,10 +113,10 @@ export const PreviewColumn = (props: {
     <>
       <div class="mb-2 flex items-center justify-between gap-2 px-1">
         {/* The aside is already labelled "Previews"; a heading here would add a page heading the composer does not have. */}
-        <span class={props.phone ? "sr-only" : "text-[13px] font-semibold text-muted-foreground"} aria-hidden="true">Previews</span>
+        <span class={props.phone ? "sr-only" : "t-meta font-semibold text-muted-foreground"} aria-hidden="true">Previews</span>
         <Show when={props.channels.length > 1}>
           <button
-            class="inline-flex h-7 items-center rounded-field border border-control bg-card px-2.5 text-xs font-medium hover:bg-accent aria-pressed:bg-sea-soft aria-pressed:text-primary [@media(pointer:coarse)]:h-11"
+            class="t-meta inline-flex h-7 items-center rounded-field border border-control bg-card px-2.5 font-medium hover:bg-accent aria-pressed:bg-sea-soft aria-pressed:text-primary [@media(pointer:coarse)]:h-11"
             type="button"
             aria-pressed={compare() ? "true" : "false"}
             onClick={toggleCompare}
@@ -127,7 +126,7 @@ export const PreviewColumn = (props: {
         </Show>
       </div>
       <p class="sr-only" role="status">{announcement()}</p>
-      <Show when={entries().length > 0} fallback={<p class="px-1 text-[13px] text-muted-foreground">Choose an account to see its preview.</p>}>
+      <Show when={entries().length > 0} fallback={<p class="t-meta px-1 text-muted-foreground">Choose an account to see its preview.</p>}>
         <div class="flex flex-col gap-2 pb-8" data-testid="previews">
           <For each={entries()} keyed={(entry) => entry.channel.id}>
             {(entry) => (
