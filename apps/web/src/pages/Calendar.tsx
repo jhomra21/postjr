@@ -542,14 +542,14 @@ const CalendarPage = () => {
     const MoreOnDay = (props: { day: Date; blocks: ReadonlyArray<Block> }) => (
       <Popover>
         <PopoverTrigger
-          class="t-meta inline-flex min-h-6 items-center rounded-full bg-accent px-2 font-medium whitespace-nowrap text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
+          class="t-meta inline-flex min-h-6 items-center rounded-full bg-accent px-2 font-medium whitespace-nowrap text-primary-hover hover:underline [@media(pointer:coarse)]:min-h-11"
           data-testid="calendar-lane-more"
           data-posts={props.blocks.map((b) => b.postId).join(" ")}
           aria-label={`${props.blocks.length - 1} more posts around ${formatTime(props.blocks[0]!.dueAt)} on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`}
         >
           +{props.blocks.length - 1} more
         </PopoverTrigger>
-        <PopoverContent align="end" class="w-80" aria-label={`Posts on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`} data-testid="calendar-lane-list">
+        <PopoverContent align="end" class="w-80!" aria-label={`Posts on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`} data-testid="calendar-lane-list">
           <ul>
             <For each={props.blocks} keyed={byKey}>
               {(b) => (

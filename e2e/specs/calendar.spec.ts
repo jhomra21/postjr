@@ -288,6 +288,8 @@ test("posts at the same time show one readable card in Week, and the rest are li
   await column.getByTestId("calendar-lane-more").click()
   const list = page.getByTestId("calendar-lane-list")
   await expect(list.getByRole("listitem")).toHaveCount(5)
+  // A popover beside its chip, not a bar across the page.
+  expect((await list.boundingBox())!.width).toBeLessThanOrEqual(330)
 
   for (const i of [0, 1, 2, 3, 4]) await expect(list.getByRole("link", { name: `Same time ${i} ${handle}` })).toBeVisible()
   await expect(list.getByText(handle, { exact: true })).toHaveCount(5)

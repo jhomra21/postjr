@@ -261,6 +261,8 @@ test("on a phone a long handle is cut short beside its row actions, and nothing 
   expect(await phone.evaluate(() => document.querySelector("main")!.scrollWidth)).toBeLessThanOrEqual(360)
   const [rowBox, actions, name, badge] = [(await row.boundingBox())!, (await row.locator("[data-slot=row-actions]").boundingBox())!, row.locator("p span.truncate").first(), row.getByText("Failed", { exact: true })]
   expect(actions.x + actions.width).toBeLessThanOrEqual(rowBox.x + rowBox.width)
+  // The words wrap at any point, so the unbroken handle inside them never runs sideways.
+  expect(await row.getByRole("link", { name: /^Long handle/ }).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   // The handle is cut to one line under the words; the state and the actions share the row below it.
   expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
   expect(await badge.isVisible()).toBe(true)
