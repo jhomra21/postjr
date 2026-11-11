@@ -34,6 +34,8 @@ export const Stage = (props: {
   /** Something dragged from the composer is over the stage, which highlights like a file drag. */
   readonly over?: boolean
   readonly ref?: (stage: StageHandle) => void
+  /** Controls drawn beside the zoom control. */
+  readonly toolbar?: JSX.Element
   /** The items, drawn in world space with the camera they can read the scale from. */
   readonly children: (camera: () => Camera) => JSX.Element
 }) => {
@@ -141,11 +143,14 @@ export const Stage = (props: {
       <div ref={(el) => (world = el)} class="absolute top-0 left-0 origin-top-left" style={{ transform: `translate(${camera().x}px, ${camera().y}px) scale(${camera().z})` }} data-testid="world">
         {props.children(camera)}
       </div>
-      <div class="absolute top-3 right-3 flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-sm">
-        <Button variant="ghost" size="icon-sm" type="button" aria-label="Zoom out" disabled={camera().z <= ZOOM.min} onClick={() => zoomBy(1 / 1.25)}>−</Button>
-        <span class="min-w-11 text-center text-xs tabular-nums text-muted-foreground">{Math.round(camera().z * 100)}%</span>
-        <Button variant="ghost" size="icon-sm" type="button" aria-label="Zoom in" disabled={camera().z >= ZOOM.max} onClick={() => zoomBy(1.25)}>+</Button>
-        <Button variant="ghost" size="sm" type="button" onClick={fitAll}>Fit</Button>
+      <div class="absolute top-3 right-3 flex items-center gap-2">
+        {props.toolbar}
+        <div class="flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-sm">
+          <Button variant="ghost" size="icon-sm" type="button" aria-label="Zoom out" disabled={camera().z <= ZOOM.min} onClick={() => zoomBy(1 / 1.25)}>−</Button>
+          <span class="min-w-11 text-center text-xs tabular-nums text-muted-foreground">{Math.round(camera().z * 100)}%</span>
+          <Button variant="ghost" size="icon-sm" type="button" aria-label="Zoom in" disabled={camera().z >= ZOOM.max} onClick={() => zoomBy(1.25)}>+</Button>
+          <Button variant="ghost" size="sm" type="button" onClick={fitAll}>Fit</Button>
+        </div>
       </div>
     </div>
   )

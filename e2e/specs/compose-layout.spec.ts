@@ -2,13 +2,15 @@
  * The composer's layout: one centered column with no page heading, the same for a new post and an edit.
  *
  * Failure modes guarded against:
+ * - a window opens on the canvas instead of the editor, the editor is wider than 680 px or not on top, or the previews sit under the editor, off the right edge, or without their own column
+ * - Canvas (the stage) is not reachable from Write, or the choice is lost on reload
  * - a page heading or revision line comes back above the "To" row, or the sidebar offers Compose twice
  * - removing a chip, or adding an account from the menu, leaves the selection and the chips out of step
  * - a customized copy shows no marker on its tab, or "Use shared text" leaves the marker behind
  * - the split button says Publish while a time is set, or shows no time
  * - a file dropped or pasted on the card is ignored, or an attachment has no way to open its alt text
  * - on a phone the primary action falls outside the screen, or the page scrolls sideways
- * - a long handle pushes a chip's Remove button, a copy tab or an account row's network label past the screen edge, or the tabs wrap into rows instead of scrolling
+ * - on a phone the accounts take more than one row, or a long handle pushes a copy tab or an account row's network label past the screen edge, or the tabs wrap into rows instead of scrolling
  * - the arrow keys, Home and End do nothing on the copy tabs, or every tab is a tab stop
  */
 import { addAccounts, connectFake, createPost, expect, ownerState, scheduleAt, settled, test, unique } from "../support.ts"
@@ -81,27 +83,62 @@ test("a new post and an edit share one composer with no page heading", async ({ 
   await page.screenshot({ path: test.info().outputPath("compose-edit-desktop.png"), fullPage: true })
 })
 
+test("a window opens in Write view: the editor on top at 680 px, previews in a column to its right, and Canvas is a choice that survives a reload", async ({ page, request }) => {
+  const [a, b] = [unique("write-a"), unique("write-b")]
+  await connectFake(request, a)
+  await connectFake(request, b)
+  // The drafts rail folded, as a 1440px window starts it.
+  await page.addInitScript(() => localStorage.setItem("j-post.drafts-rail", "0"))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/compose")
+  await addAccounts(page, a, b)
+  await page.getByLabel("Text", { exact: true }).fill("Editor first")
+  await expect(page.getByTestId("stage")).toHaveCount(0)
+
+  const editor = (await page.locator("[data-composer]").boundingBox())!
+  const column = (await page.getByRole("complementary", { name: "Previews" }).boundingBox())!
+  expect(editor.width).toBeGreaterThanOrEqual(640)
+  expect(editor.width).toBeLessThanOrEqual(680)
+  expect(editor.y).toBeLessThan(120)
+  expect(column.x).toBeGreaterThanOrEqual(editor.x + editor.width)
+  expect(column.width).toBeGreaterThanOrEqual(320)
+  expect(column.width).toBeLessThanOrEqual(360)
+  expect(column.x + column.width).toBeLessThanOrEqual(1440)
+  await expect(page.getByTestId("previews").getByRole("article", { name: /^Preview for / })).toHaveCount(2)
+  await page.screenshot({ path: test.info().outputPath("compose-write.png") })
+
+  await page.getByRole("button", { name: "Canvas", exact: true }).click()
+  await expect(page.getByTestId("stage")).toBeVisible()
+  await page.reload()
+  await expect(page.getByTestId("stage")).toBeVisible()
+  await page.getByRole("button", { name: "Write", exact: true }).click()
+  await expect(page.getByTestId("stage")).toHaveCount(0)
+})
+
 for (const width of [360, 390]) {
-  test(`at ${width} px a long handle and four accounts stay on screen: the chip truncates, the tabs scroll in one row, the picker rows truncate`, async ({ browser, baseURL, request }) => {
+  test(`at ${width} px a long handle and five accounts stay on screen: the accounts are one row of marks with +1, the tabs scroll in one row, the picker rows truncate`, async ({ browser, baseURL, request }) => {
     const long = unique("bartholomew.fitzgerald@very.long.instance.social")
-    const handles = [long, unique("short-a"), unique("short-b"), unique("short-c")]
+    const handles = [long, unique("short-a"), unique("short-b"), unique("short-c"), unique("short-d")]
     await Promise.all(handles.map((handle) => connectFake(request, handle)))
     const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width, height: 800 } })
     const page = await context.newPage()
     await page.goto("/compose")
     await addAccounts(page, ...handles)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
-    const remove = (await page.getByRole("button", { name: `Remove ${long}` }).boundingBox())!
-    expect(remove.x + remove.width).toBeLessThanOrEqual(width)
+    // The accounts are one 44px row: marks and "+1", whatever the handles are; the handles show in the picker.
+    const picker = page.getByRole("button", { name: "Accounts: 5 chosen" })
+    await expect(picker).toContainText("+1")
+    expect((await page.getByTestId("to-row").boundingBox())!.height).toBeLessThanOrEqual(48)
+    expect((await picker.boundingBox())!.height).toBeGreaterThanOrEqual(44)
 
-    // Five tabs would wrap into several rows; they stay in one and scroll.
+    // Six tabs would wrap into several rows; they stay in one and scroll.
     const tabs = page.getByRole("tablist", { name: "Copy" })
     await expect(tabs).toHaveCSS("overflow-x", "auto")
     expect((await tabs.boundingBox())!.height).toBeLessThan(56)
     expect(await tabs.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
     await page.screenshot({ path: `results/round3-compose/long-handle-${width}.png` })
 
-    await page.getByRole("button", { name: "Account or group" }).click()
+    await picker.click()
     const menu = page.getByRole("dialog", { name: "Accounts and groups" })
     await settled(menu)
     expect(await menu.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -147,6 +184,13 @@ test("on a phone the composer takes the full width and the primary action stays 
   await addAccounts(page, handle)
   await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeInViewport()
   await expect(page.getByRole("button", { name: "Save draft" })).toBeInViewport()
+  // Previews wait behind one 44px disclosure; the editor and the publish button come first.
+  const disclosure = page.getByRole("button", { name: "Preview · 1 account" })
+  await expect(disclosure).toBeVisible()
+  expect((await disclosure.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await expect(page.getByTestId("previews")).toHaveCount(0)
+  await disclosure.click()
+  await expect(page.getByTestId("previews")).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
   await page.screenshot({ path: test.info().outputPath("compose-phone.png"), fullPage: true })
   await context.close()

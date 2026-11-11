@@ -15,6 +15,14 @@ const insertionIndex = (row: HTMLUListElement, x: number, y: number) => {
     : tiles.findIndex((tile) => x < tile.getBoundingClientRect().left + tile.getBoundingClientRect().width / 2)
 }
 
+const tile = "group relative size-16 [@media(pointer:coarse)]:size-24"
+
+const RemoveButton = (props: { label: string; onRemove: () => void }) => (
+  <button class="absolute top-0 right-0 hidden items-start justify-end p-1 group-hover:flex group-focus-within:flex [@media(hover:none)]:flex [@media(pointer:coarse)]:size-11" type="button" aria-label={props.label} onClick={props.onRemove}>
+    <span class="flex size-5 items-center justify-center rounded-full bg-card text-xs" aria-hidden="true">×</span>
+  </button>
+)
+
 const Thumbnail = (props: {
   item: DraftMedia
   index: number
@@ -44,13 +52,14 @@ const Thumbnail = (props: {
     },
   })))
 
-  return <li ref={(node) => (el = node)} class="group relative size-16 touch-none" data-attachment-index={props.index} data-asset-id={props.item.assetId}>
+  // On touch the tile is 96px so Alt (bottom left) and Remove (top right) are two 44px squares with an 8px gap between them.
+  return <li ref={(node) => (el = node)} class={`${tile} touch-none`} data-attachment-index={props.index} data-asset-id={props.item.assetId}>
     {props.insert ? <span data-testid="reorder-indicator" class="pointer-events-none absolute -left-[5px] top-0 z-[60] h-full w-0.5 bg-ring" aria-hidden="true" /> : null}
     {props.insertEnd ? <span data-testid="reorder-indicator" class="pointer-events-none absolute -right-[5px] top-0 z-[60] h-full w-0.5 bg-ring" aria-hidden="true" /> : null}
     <Show when={props.item.kind === "video"} fallback={<img src={props.item.url} alt="" draggable="false" class="size-full rounded-field border border-border object-cover" />}>
       <video src={props.item.url} preload="metadata" muted class="size-full rounded-field border border-border object-cover" />
     </Show>
-    <button class={`touch-target absolute bottom-1 left-1 rounded px-1 text-[10px] font-semibold ${props.item.describeFailed ? "bg-rust-bg text-rust-ink" : props.item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`} title={props.item.describeFailed ? "The description could not be written" : undefined} type="button" aria-label={`Alt text for ${props.item.kind} ${props.index + 1}`} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
+    <button class="absolute bottom-0 left-0 flex items-end p-1 text-[10px] font-semibold [@media(pointer:coarse)]:size-11" title={props.item.describeFailed ? "The description could not be written" : undefined} type="button" aria-label={`Alt text for ${props.item.kind} ${props.index + 1}`} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
       if (!event.altKey || !["ArrowLeft", "ArrowRight"].includes(event.key)) {
         if (!event.altKey && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
           event.preventDefault()
@@ -64,8 +73,8 @@ const Thumbnail = (props: {
       event.preventDefault()
       const direction = event.key === "ArrowLeft" ? -1 : 1
       props.onMove(direction)
-    }}>{props.item.describing ? "…" : props.item.describeFailed ? "Failed" : "ALT"}</button>
-    <button class="touch-target absolute right-0 top-0 hidden size-5 rounded-full bg-card text-xs group-hover:block group-focus-within:block [@media(hover:none)]:block" type="button" aria-label={`Remove ${props.item.kind} ${props.index + 1}`} onClick={props.onRemove}>×</button>
+    }}><span class={`rounded px-1 ${props.item.describeFailed ? "bg-rust-bg text-rust-ink" : props.item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`}>{props.item.describing ? "…" : props.item.describeFailed ? "Failed" : "ALT"}</span></button>
+    <RemoveButton label={`Remove ${props.item.kind} ${props.index + 1}`} onRemove={props.onRemove} />
   </li>
 }
 
@@ -200,7 +209,7 @@ const NoteTile = (props: {
     },
   })))
 
-  return <li ref={(node) => (el = node)} class="group relative size-16 touch-none" data-testid="note-tile" data-attachment-index={props.index} onClick={(event) => {
+  return <li ref={(node) => (el = node)} class={`${tile} touch-none`} data-testid="note-tile" data-attachment-index={props.index} onClick={(event) => {
     if (!(event.target instanceof Element) || !event.target.closest("button")) props.onToggle()
   }}>
     {props.insert ? <span data-testid="reorder-indicator" class="pointer-events-none absolute -left-[5px] top-0 z-[60] h-full w-0.5 bg-ring" aria-hidden="true" /> : null}
@@ -222,6 +231,6 @@ const NoteTile = (props: {
         }
       }
     }}><span class="text-xl" aria-hidden="true">▤</span><span class="text-[9px] font-bold">{/\.md$/i.test(props.note.name) ? "MD" : "TXT"}</span><span class="max-w-full truncate text-[9px]">{props.note.name}</span></div>
-    <button class="touch-target absolute right-0 top-0 hidden size-5 rounded-full bg-card text-xs group-hover:block group-focus-within:block [@media(hover:none)]:block" type="button" aria-label={`Remove ${props.note.name}`} onClick={props.onRemove}>×</button>
+    <RemoveButton label={`Remove ${props.note.name}`} onRemove={props.onRemove} />
   </li>
 }

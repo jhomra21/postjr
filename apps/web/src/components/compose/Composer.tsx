@@ -27,7 +27,11 @@ import type { Composer as ComposerSession } from "../../compose/session.ts"
 const MEDIA_ACCEPT = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
 const TEXT_ACCEPT = "text/plain,text/markdown,.txt,.md"
 
-export const Composer = (props: { composer: ComposerSession }) => {
+export const Composer = (props: {
+  composer: ComposerSession
+  /** Shows the canvas media strip in the card: where the stage is not on screen to hold those items. */
+  strip: boolean
+}) => {
   const {
     editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, busy, publishing,
     picked, setPicked, setTab, altOpen, setAltOpen, noteOpen, setNoteOpen, dragging, setDragging, dropping,
@@ -41,19 +45,12 @@ export const Composer = (props: { composer: ComposerSession }) => {
   const slashPresence = createPresence(() => !!slashMenu.state())
   /** On a phone one folded preview opens at a time, so two do not push the composer off screen. */
   const [openPreview, setOpenPreview] = createSignal<string | null>(null)
+  /** The phone's previews sit behind one disclosure, so the editor and the publish button stay in the first screens. */
+  const [previewsOpen, setPreviewsOpen] = createSignal(false)
 
   return (
-    <div class="mx-auto max-w-[760px] space-y-3 md:pointer-events-auto">
-      <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} />
-
-      <Show when={narrow()}>
-        <Show when={selectedChannels().length > 0}>
-          <div class="space-y-2" data-testid="previews">
-            <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview collapsible open={openPreview() === c().id} onToggle={() => setOpenPreview(openPreview() === c().id ? null : c().id)} channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onKeyDown={shortcut} />}</For>
-          </div>
-        </Show>
-        <MediaStrip items={draft.canvas} files={files} notes={draft.notes} attachedNotes={draft.attachedNotes} onToggleNote={toggleNote} inPost={inPost} onToggle={togglePost} onRemove={removeItem} onFiles={addToStrip} />
-      </Show>
+    <div class="mx-auto max-w-[680px] space-y-3 md:pointer-events-auto">
+      <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} compact={narrow()} />
 
       <div
         class={[
@@ -175,6 +172,11 @@ export const Composer = (props: { composer: ComposerSession }) => {
           onNoteDragAt={onNoteDragAt}
           onNoteDrop={onNoteDrop}
         />
+        <Show when={props.strip}>
+          <div class="border-t border-rule px-3 py-2.5">
+            <MediaStrip items={draft.canvas} files={files} notes={draft.notes} attachedNotes={draft.attachedNotes} onToggleNote={toggleNote} inPost={inPost} onToggle={togglePost} onRemove={removeItem} onFiles={addToStrip} />
+          </div>
+        </Show>
 
         {/* 7px left puts the icon button's glyph (9px in) on the text's 16px inset. */}
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-rule py-2.5 pr-3 pl-[7px]">
@@ -229,6 +231,26 @@ export const Composer = (props: { composer: ComposerSession }) => {
           </div>
         </div>
       </div>
+
+      <Show when={narrow() && selectedChannels().length > 0}>
+        <div>
+          <button
+            class="flex h-11 w-full items-center justify-between rounded-field border border-control bg-card px-3 text-sm font-medium"
+            type="button"
+            aria-expanded={previewsOpen() ? "true" : "false"}
+            aria-controls="phone-previews"
+            onClick={() => setPreviewsOpen(!previewsOpen())}
+          >
+            Preview · {selectedChannels().length} {selectedChannels().length === 1 ? "account" : "accounts"}
+            <Icon name="chevron" class={`size-4 text-muted-foreground transition-transform ${previewsOpen() ? "rotate-180" : ""}`} />
+          </button>
+          <Show when={previewsOpen()}>
+            <div id="phone-previews" class="mt-2 space-y-2" data-testid="previews">
+              <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview collapsible open={openPreview() === c().id} onToggle={() => setOpenPreview(openPreview() === c().id ? null : c().id)} channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onKeyDown={shortcut} />}</For>
+            </div>
+          </Show>
+        </div>
+      </Show>
 
       <Show when={error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
       <Show when={busy()}><p class="text-sm text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>

@@ -92,7 +92,7 @@ test("the schedule field starts at now, flags a past time inline and holds Sched
   await expect(page.getByRole("button", { name: "Schedule", exact: true })).toBeEnabled()
   await page.getByRole("button", { name: "Choose when to post" }).click()
   await page.getByRole("button", { name: "Tomorrow 9:00" }).click()
-  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toHaveText(/^\s*Tomorrow\s*09:00$/)
+  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toHaveText(/^\s*Schedule · Tomorrow\s*09:00$/)
 })
 
 test("a time inside a clock change's gap says when it will really post", async ({ browser, baseURL, request }) => {

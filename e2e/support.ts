@@ -1,4 +1,4 @@
-import { type APIRequestContext, type APIResponse, type Browser, expect, type Locator, type Page, type PlaywrightWorkerArgs, test as playwrightTest } from "@playwright/test"
+import { type APIRequestContext, type APIResponse, type Browser, type BrowserContext, expect, type Locator, type Page, type PlaywrightWorkerArgs, test as playwrightTest } from "@playwright/test"
 import { Schema } from "effect"
 import { spawn, type ChildProcess } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
@@ -45,7 +45,17 @@ export const ownerState = () => workerPaths(parallelIndex()).owner
 export const uiOwnerState = () => ownerState().replace("owner-", "ui-owner-")
 export const stateDir = () => workerPaths(parallelIndex()).state
 
+/** The drafts rail starts open only from 1536px wide (so the editor keeps its width), but most specs read its rows at a smaller window: they start with it open, unless a spec has already set it. */
+const openRail = (context: BrowserContext) =>
+  context.addInitScript(() => {
+    if (localStorage.getItem("j-post.drafts-rail") === null) localStorage.setItem("j-post.drafts-rail", "1")
+  })
+
 export const test = playwrightTest.extend<{}, { workerStack: void; baseURL: string; storageState: string }>({
+  context: async ({ context }, use) => {
+    await openRail(context)
+    await use(context)
+  },
   workerStack: [async ({ playwright }, use, workerInfo) => {
     const index = workerInfo.parallelIndex
     const paths = workerPaths(index)
@@ -305,6 +315,7 @@ export const freshUser = async (browser: Browser, baseURL: string, viewport = { 
     extraHTTPHeaders: { "cf-connecting-ip": `192.0.2.${100 + Math.floor(Math.random() * 150)}` },
   })
 
+  await openRail(context)
   const account = { email: `${unique("fresh")}@example.com`, password: OWNER.password, name: "Ferry" }
   const response = await context.request.post("/api/auth/sign-up/email", { data: await passwordAccount(account, baseURL), headers: { origin: baseURL } })
   expect(response.ok(), await response.text()).toBe(true)
@@ -312,13 +323,17 @@ export const freshUser = async (browser: Browser, baseURL: string, viewport = { 
   return { context, request: context.request, page: await context.newPage() }
 }
 
+/** Opens the composer in its Canvas view (the stage behind a docked editor), which is a choice a window makes: Write is the default. Call before the first goto. */
+export const canvasMode = (page: Page) => page.addInitScript(() => localStorage.setItem("j-post.compose-mode", "canvas"))
+
 /** Adds accounts to the composer through its "Account or group" menu, then closes the menu. */
 export const addAccounts = async (page: Page, ...handles: Array<string>) => {
   const menu = page.getByRole("dialog", { name: "Accounts and groups" })
 
   for (const handle of handles) {
     // Other tests share the workspace; a live channels refetch can close the menu between two picks.
-    if (!(await menu.isVisible())) await page.getByRole("button", { name: "Account or group" }).click()
+    // A phone's picker is one row of marks named by its count; a window's is the "Account or group" chip.
+    if (!(await menu.isVisible())) await page.getByRole("button", { name: /^(Account or group|Accounts: \d+ chosen)$/ }).click()
     await menu.getByRole("checkbox", { name: new RegExp(handle) }).check()
   }
 

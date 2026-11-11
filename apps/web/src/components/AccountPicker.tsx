@@ -5,6 +5,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Icon } from "./Icons.tsx"
 import { AccountMark } from "./Marks.tsx"
 
+const MARKS_SHOWN = 4
+
 const option = "flex min-w-0 cursor-pointer items-center gap-2 rounded-field px-2.5 py-1.5 text-sm hover:bg-accent/60"
 
 /**
@@ -19,10 +21,63 @@ export const AccountPicker = (props: {
   groups: ReadonlyArray<{ group: Group; members: ReadonlyArray<string> }>
   onToggle: (id: string) => void
   onToggleGroup: (members: ReadonlyArray<string>) => void
+  /** One row of marks that opens the picker, for a phone. */
+  compact?: boolean
 }) => {
   const chosen = (id: string) => props.selected.some((c) => c.id === id)
 
-  return (
+  const choices = () => <>
+    <Show when={props.groups.length > 0}>
+      <ul class="mb-1.5 border-b border-rule pb-1.5">
+        <For each={props.groups}>
+          {({ group, members }) => (
+            <li>
+              <label class={option}>
+                <input class="accent-primary" type="checkbox" checked={members.every(chosen)} aria-label={`Group: ${group.name}`} onChange={() => props.onToggleGroup(members)} />
+                <span class="min-w-0 truncate font-medium">{group.name}</span>
+                <span class="shrink-0 text-muted-foreground">{members.length} {members.length === 1 ? "account" : "accounts"}</span>
+              </label>
+            </li>
+          )}
+        </For>
+      </ul>
+    </Show>
+    <ul>
+      <For each={props.active}>
+        {(channel) => (
+          <li>
+            <label class={option}>
+              <input class="accent-primary" type="checkbox" checked={chosen(channel.id)} onChange={() => props.onToggle(channel.id)} />
+              <AccountMark network={channel.network} size={18} />
+              <span class="min-w-0 truncate font-medium">{channel.handle}</span>
+              <span class="shrink-0 text-muted-foreground">{NETWORK_LABELS[channel.network]}</span>
+            </label>
+          </li>
+        )}
+      </For>
+    </ul>
+  </>
+
+  const shown = () => props.selected.slice(0, MARKS_SHOWN)
+
+  const compact = () => (
+      <div class="flex items-center gap-2" data-testid="to-row">
+        <span class="text-sm text-muted-foreground">To</span>
+        <Show when={props.active.length > 0} fallback={<span class="text-sm text-muted-foreground">No connected accounts. <a class="link" href="/accounts">Connect one</a>.</span>}>
+          <Popover>
+            <PopoverTrigger class="inline-flex h-11 min-w-0 items-center gap-1.5 rounded-full border border-control bg-card px-3 text-[13px]" aria-label={`Accounts: ${props.selected.length} chosen`}>
+              <For each={shown()}>{(channel) => <AccountMark network={channel.network} size={20} />}</For>
+              <Show when={props.selected.length > MARKS_SHOWN}><span class="font-medium text-muted-foreground">+{props.selected.length - MARKS_SHOWN}</span></Show>
+              <Show when={props.selected.length === 0}><span class="text-muted-foreground">Choose accounts</span></Show>
+              <Icon name="chevron" class="size-3 text-muted-foreground" />
+            </PopoverTrigger>
+            <PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] min-w-64" aria-label="Accounts and groups">{choices()}</PopoverContent>
+          </Popover>
+        </Show>
+      </div>
+  )
+
+  const full = () => (
     <div class="flex flex-wrap items-center gap-2" data-testid="to-row">
       <span class="text-sm text-muted-foreground">To</span>
       <For each={props.selected}>
@@ -48,38 +103,12 @@ export const AccountPicker = (props: {
             Account or group
           </PopoverTrigger>
           <PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] min-w-64" aria-label="Accounts and groups">
-            <Show when={props.groups.length > 0}>
-              <ul class="mb-1.5 border-b border-rule pb-1.5">
-                <For each={props.groups}>
-                  {({ group, members }) => (
-                    <li>
-                      <label class={option}>
-                        <input class="accent-primary" type="checkbox" checked={members.every(chosen)} aria-label={`Group: ${group.name}`} onChange={() => props.onToggleGroup(members)} />
-                        <span class="min-w-0 truncate font-medium">{group.name}</span>
-                        <span class="shrink-0 text-muted-foreground">{members.length} {members.length === 1 ? "account" : "accounts"}</span>
-                      </label>
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </Show>
-            <ul>
-              <For each={props.active}>
-                {(channel) => (
-                  <li>
-                    <label class={option}>
-                      <input class="accent-primary" type="checkbox" checked={chosen(channel.id)} onChange={() => props.onToggle(channel.id)} />
-                      <AccountMark network={channel.network} size={18} />
-                      <span class="min-w-0 truncate font-medium">{channel.handle}</span>
-                      <span class="shrink-0 text-muted-foreground">{NETWORK_LABELS[channel.network]}</span>
-                    </label>
-                  </li>
-                )}
-              </For>
-            </ul>
+            {choices()}
           </PopoverContent>
         </Popover>
       </Show>
     </div>
   )
+
+  return <Show when={props.compact} fallback={full()}>{compact()}</Show>
 }

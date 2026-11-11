@@ -8,10 +8,14 @@ import { CanvasMedia } from "../components/canvas/CanvasMedia.tsx"
 import { CanvasNote } from "../components/canvas/CanvasNote.tsx"
 import { Stage } from "../components/canvas/Stage.tsx"
 import { DraftsRail, rememberDraft, useRailOpen } from "../components/DraftsRail.tsx"
+import { type ComposeMode, ModeSwitch } from "../components/compose/ModeSwitch.tsx"
 import { Preview } from "../components/previews/Preview.tsx"
+import { readStored, writeStored } from "../storage.ts"
 import { pendingSave } from "../compose/autosave.ts"
 import { toDraft } from "../compose/draft.ts"
 import { useNarrow } from "../viewport.ts"
+
+const MODE_KEY = "j-post.compose-mode"
 
 const Compose = (props: ComposerProps) => {
   const composer = createComposer(props)
@@ -24,12 +28,22 @@ const Compose = (props: ComposerProps) => {
 
   let previewsRow: HTMLDivElement | undefined
 
+  const [mode, setMode] = createSignal<ComposeMode>(readStored(MODE_KEY) === "canvas" ? "canvas" : "write")
+
+  const chooseMode = (next: ComposeMode) => {
+    setMode(next)
+    writeStored(MODE_KEY, next)
+  }
+
+  const canvas = () => !narrow() && mode() === "canvas"
+
   return (
-    // From md up the page is the stage with the composer docked over its bottom edge and the previews above it; on a phone the composer alone, in flow.
-    <div class="relative min-w-0 md:h-dvh md:flex-1 md:overflow-hidden">
-      <Show when={!narrow()}>
+    // From md up the page is the editor with its previews beside it; in Canvas mode it is the stage with the editor docked over its bottom edge and the previews above it. A phone gets the editor alone, in flow.
+    <div class={`relative min-w-0 md:h-dvh md:flex-1 ${canvas() ? "md:overflow-hidden" : "md:overflow-y-auto"}`}>
+      <Show when={canvas()}>
         <Stage
           ref={setStage}
+          toolbar={<ModeSwitch mode={mode()} onMode={chooseMode} />}
           items={draft.canvas}
           over={dropping() === "canvas"}
           onFiles={(dropped, at) => void addFiles(dropped, "canvas", at)}
@@ -73,7 +87,7 @@ const Compose = (props: ComposerProps) => {
           </>}
         </Stage>
       </Show>
-      <Show when={selectedChannels().length > 0 && !narrow()}>
+      <Show when={selectedChannels().length > 0 && canvas()}>
         <div class="pointer-events-none absolute inset-x-0 top-0 flex min-h-0 flex-col items-center justify-end overflow-hidden" style={{ bottom: `${dockHeight()}px` }}>
           {/* Only the cards take the pointer; the row's empty space leaves the canvas under it reachable. */}
           <div ref={(el) => (previewsRow = el)} class="*:pointer-events-auto flex min-h-0 max-h-[min(40dvh,100%)] max-w-full items-end gap-3 overflow-x-auto overflow-y-auto px-7 pt-3 pb-2" data-testid="previews">
@@ -91,14 +105,30 @@ const Compose = (props: ComposerProps) => {
           </div>
         )}
       </Show>
-      {/* The dock spans the width for its scroll; beside the column the stage still takes the pointer. */}
-      <div
-        ref={setDock}
-        class="px-5 pt-5 pb-7 md:pointer-events-none md:absolute md:inset-x-0 md:bottom-0 md:max-h-[78dvh] md:overflow-y-auto md:px-7 md:pb-5"
-        style={{ "padding-bottom": narrow() && keyboard() > 0 ? `calc(1.75rem + ${keyboard()}px)` : undefined }}
-        data-composer
-      >
-        <Composer composer={composer} />
+      {/* In Write mode this column is the editor (top aligned, 680px) with the previews in a column to its right; in Canvas mode it does not lay anything out, and the dock below sits over the stage. */}
+      <div class={canvas() ? "contents" : "md:mx-auto md:flex md:max-w-[1076px] md:flex-wrap md:items-start md:justify-center md:gap-x-8 md:px-8 md:pt-4"}>
+        <Show when={!narrow() && !canvas()}>
+          <div class="hidden w-full justify-end md:flex"><ModeSwitch mode={mode()} onMode={chooseMode} /></div>
+        </Show>
+        {/* The dock spans the width for its scroll; beside the column the stage still takes the pointer. */}
+        <div
+          ref={setDock}
+          class={canvas()
+            ? "px-5 pt-5 pb-7 md:pointer-events-none md:absolute md:inset-x-0 md:bottom-0 md:max-h-[78dvh] md:overflow-y-auto md:px-7 md:pb-5"
+            : "min-w-0 px-5 pt-5 pb-7 md:max-w-[680px] md:flex-1 md:basis-[560px] md:px-0 md:pt-3 md:pb-10"}
+          style={{ "padding-bottom": narrow() && keyboard() > 0 ? `calc(1.75rem + ${keyboard()}px)` : undefined }}
+          data-composer
+        >
+          <Composer composer={composer} strip={narrow() || (!canvas() && draft.canvas.length > 0)} />
+        </div>
+        <Show when={selectedChannels().length > 0 && !narrow() && !canvas()}>
+          {/* Cards stack and scroll here, in the column's own height, so none sits under the editor or a control. */}
+          <aside class="mt-3 w-full md:basis-[340px] md:shrink-0 md:grow-0 md:w-[340px] lg:sticky lg:top-4 lg:mt-3 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto" aria-label="Previews">
+            <div class="flex flex-col gap-3 pb-8" data-testid="previews">
+              <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview fill channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onKeyDown={shortcut} />}</For>
+            </div>
+          </aside>
+        </Show>
       </div>
     </div>
   )

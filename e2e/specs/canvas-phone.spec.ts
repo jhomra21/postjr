@@ -1,9 +1,12 @@
 /**
- * The compose page on a phone (390x844): no stage, a snap-scrolling strip of
- * the draft's canvas media above the composer, the previews as folded cards,
+ * The compose page on a phone (390x844): no stage, the accounts in one row,
+ * the editor, a snap-scrolling strip of the draft's canvas media in its card,
+ * the publish row, then the previews as folded cards behind one disclosure,
  * and a composer that stays reachable with the on-screen keyboard open.
  *
  * Failure modes guarded against:
+ * - the previews show before the "Preview · N accounts" disclosure is opened, or the disclosure is under 44 px
+ * - the alt badge and the remove button of a thumbnail overlap, or sit closer than 8 px
  * - the stage or the desktop previews row still render under 768px, or the strip and folded cards render from 768px up
  * - the strip does not snap, lists items in the order they were saved instead of left to right by position, or scrolls the page sideways
  * - a tap on a strip item does not add it to the post, or a second tap does not take it out, or the tick does not follow
@@ -17,7 +20,7 @@
  * - changing the window width across 768px loses what was typed
  */
 import { Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, connectFake, expect, json, ownerState, settled, test, unique, type APIRequestContext, type Browser } from "../support.ts"
+import { addAccounts, canvasMode, connectFake, expect, json, ownerState, settled, test, unique, type APIRequestContext, type Browser } from "../support.ts"
 import { LANDSCAPE_PNG as PNG, SQUARE_JPG as JPG, TALL_JPG as TALL, uploadImage } from "../fixtures.ts"
 
 const upload = async (request: APIRequestContext, data: Buffer, mime: string) => (await uploadImage(request, data, mime)).id
@@ -104,6 +107,7 @@ test("previews are folded cards; one opens to edit that account's own copy", asy
   await page.goto("/compose")
   await addAccounts(page, a, b)
   await page.getByLabel("Text", { exact: true }).fill("Shared on the phone")
+  await page.getByRole("button", { name: "Preview · 2 accounts" }).tap()
   const cards = page.getByRole("article", { name: /^Preview for / })
   await expect(cards).toHaveCount(2)
   const card = (id: string) => page.getByTestId(`preview-${id}`)
@@ -223,6 +227,7 @@ test("opening a preview folds the one that was open", async ({ browser, baseURL,
   const { context, page } = await phone(browser, baseURL)
   await page.goto("/compose")
   await addAccounts(page, a, b)
+  await page.getByRole("button", { name: "Preview · 2 accounts" }).tap()
   const toggle = (id: string) => page.getByTestId(`preview-${id}`).getByRole("button", { name: /^Preview for / })
   await toggle(first.id).tap()
   await expect(toggle(first.id)).toHaveAttribute("aria-expanded", "true")
@@ -307,13 +312,21 @@ test("phone controls have a 44 px touch target", async ({ browser, baseURL, requ
   }
 
   expect(missed.flat()).toEqual([])
+
+  // Alt and Remove are two separate 44 px squares on the thumbnail, 8 px apart, so neither takes the other's taps.
+  const alt = (await page.getByRole("button", { name: "Alt text for image 1" }).boundingBox())!
+  const remove = (await page.getByRole("button", { name: "Remove image 1", exact: true }).boundingBox())!
+  expect(Math.min(alt.width, alt.height, remove.width, remove.height)).toBeGreaterThanOrEqual(44)
+  const gap = Math.max(remove.x - (alt.x + alt.width), alt.x - (remove.x + remove.width), remove.y + remove.height <= alt.y ? alt.y - (remove.y + remove.height) : -Infinity, alt.y + alt.height <= remove.y ? remove.y - (alt.y + alt.height) : -Infinity)
+  expect(gap).toBeGreaterThanOrEqual(8)
   await page.screenshot({ path: "results/round3-compose/phone-touch-targets-390.png", fullPage: true })
   await context.close()
 })
 
-test("a desktop window has the stage and unfolded previews; crossing 768px swaps the layout and keeps what was typed", async ({ page, request }) => {
+test("a desktop window in Canvas view has the stage and unfolded previews; crossing 768px swaps the layout and keeps what was typed", async ({ page, request }) => {
   const handle = unique("swap")
   await connectFake(request, handle)
+  await canvasMode(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/compose")
   await addAccounts(page, handle)
@@ -326,6 +339,8 @@ test("a desktop window has the stage and unfolded previews; crossing 768px swaps
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByTestId("stage")).toHaveCount(0)
   await expect(page.getByTestId("media-strip")).toBeVisible()
+  await expect(page.getByRole("article", { name: /^Preview for / })).toHaveCount(0)
+  await page.getByRole("button", { name: "Preview · 1 account" }).click()
   await expect(page.getByRole("article", { name: /^Preview for / }).getByRole("button", { name: /^Preview for / })).toHaveAttribute("aria-expanded", "false")
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue("Typed on the desktop")
 

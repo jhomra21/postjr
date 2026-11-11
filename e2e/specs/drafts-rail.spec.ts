@@ -7,8 +7,8 @@
  * - the rail lists posts that are not drafts, misses a draft, or shows no account marks for the accounts a draft is addressed to
  * - the open draft is not marked, or clicking a draft while an autosave is pending loses the text typed last
  * - "New post" reopens the last draft instead of a fresh composer, or the fresh composer offers no way back to it
- * - the rail covers the stage's working area, or folding it does not survive a reload
- * - at 1024 px the open rail and the sidebar leave the canvas about half the width
+ * - the rail covers the editor, or folding it does not survive a reload
+ * - below 1536 px an open rail and the sidebar leave the editor under 640 px
  * - on a phone the list hides the composer, or a draft cannot be opened from it
  */
 import { Post } from "../../packages/domain/src/api.ts"
@@ -35,9 +35,9 @@ test("the rail lists drafts with their accounts, marks the open one, and switchi
   await expect(row(page, scheduled.id)).toHaveCount(0)
   await expect(row(page, addressed.id).locator("span[title='Test network']")).toHaveCount(1)
   await expect(row(page, plain.id).locator("span[title='Test network']")).toHaveCount(0)
-  // The rail is its own column: the stage starts where it ends.
-  const [railBox, stageBox] = [await rail(page).boundingBox(), await page.getByTestId("stage").boundingBox()]
-  expect(stageBox!.x).toBeGreaterThanOrEqual(railBox!.x + railBox!.width)
+  // The rail is its own column: the editor starts where it ends.
+  const [railBox, editorBox] = [await rail(page).boundingBox(), await page.locator("[data-composer]").boundingBox()]
+  expect(editorBox!.x).toBeGreaterThanOrEqual(railBox!.x + railBox!.width)
   await page.screenshot({ path: test.info().outputPath("drafts-rail.png") })
 
   // Typed, then switched at once: the pending save goes first, and the other draft opens.
@@ -70,7 +70,7 @@ test("the rail lists drafts with their accounts, marks the open one, and switchi
   await expect(row(page, addressed.id)).toBeVisible()
 })
 
-test("below 1280 px the rail starts folded to its strip so the canvas keeps most of the width; from 1280 it starts open", async ({ browser, baseURL }) => {
+test("below 1536 px the rail starts folded to its strip so the editor keeps its width; from 1536 it starts open", async ({ browser, baseURL }) => {
   const open = async (width: number) => {
     const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width, height: 900 } })
     const page = await context.newPage()
@@ -82,11 +82,15 @@ test("below 1280 px the rail starts folded to its strip so the canvas keeps most
 
   const small = await open(1024)
   await expect(rail(small.page)).toHaveAttribute("data-state", "closed")
-  expect((await small.page.getByTestId("stage").boundingBox())!.width).toBeGreaterThanOrEqual(700)
+  expect((await small.page.locator("[data-composer]").boundingBox())!.width).toBeGreaterThanOrEqual(640)
   await small.page.screenshot({ path: "results/round3-compose/rail-1024.png" })
   await small.context.close()
 
-  const wide = await open(1280)
+  const medium = await open(1280)
+  await expect(rail(medium.page)).toHaveAttribute("data-state", "closed")
+  await medium.context.close()
+
+  const wide = await open(1536)
   await expect(rail(wide.page)).toHaveAttribute("data-state", "open")
   await wide.context.close()
 })

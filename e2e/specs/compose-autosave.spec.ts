@@ -234,7 +234,12 @@ test("a new draft leaves while its first save is in flight: the newer text lands
   hold.release()
   await page.unrouteAll({ behavior: "wait" })
 
-  await expect.poll(async () => (await saved(request, id)).body).toBe("Second words")
+  // The released create may not have landed yet: until it does the post is a 404, which is not yet the answer.
+  await expect.poll(async () => {
+    const response = await request.get(`/v1/posts/${id}`)
+
+    return response.ok() ? (await json(response, Post)).body : null
+  }).toBe("Second words")
   await page.goto(`/posts/${id}`)
   await expect(text).toHaveValue("Second words")
   await text.fill("Third words")

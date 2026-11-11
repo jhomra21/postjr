@@ -59,7 +59,7 @@ export const PublishButton = (props: {
     >
       <Show when={props.when === "later"} fallback="Publish">
         <Icon name={repeating() ? "repeat" : "clock"} />
-        {slot(props.at)}
+        Schedule · {slot(props.at)}
       </Show>
     </button>
     <Popover>

@@ -16,12 +16,15 @@
  * - the pointer lifting after a thumbnail drag also counts as a click that toggles its alt text
  */
 import { Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, connectFake, expect, json, test, unique, type APIRequestContext, type Locator, type Page } from "../support.ts"
+import { addAccounts, canvasMode, connectFake, expect, json, test, unique, type APIRequestContext, type Locator, type Page } from "../support.ts"
 import { fixture, SQUARE_JPG, uploadImage } from "../fixtures.ts"
 
 const upload = async (request: APIRequestContext, data: Buffer, mime: string) => (await uploadImage(request, data, mime)).id
 
 const box = async (locator: Locator) => (await locator.boundingBox())!
+
+// The stage is the Canvas view, not the default one.
+test.beforeEach(({ page }) => canvasMode(page))
 
 const centre = async (locator: Locator) => {
   const b = await box(locator)
