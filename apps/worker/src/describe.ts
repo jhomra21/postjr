@@ -1,4 +1,5 @@
 import { Invalid, NO_ALT_TEXT } from "@j-post/domain/api"
+import { DESCRIBE_MAX_SIDE } from "@j-post/domain/networks"
 import { Effect, Schema } from "effect"
 import { run } from "./db.ts"
 import { env } from "./env.ts"
@@ -48,19 +49,22 @@ export const describeAsset = (row: AssetRow, frame?: Uint8Array<ArrayBuffer>, la
     })
 
     if (!("width" in jpegInfo)) return yield* problem("Invalid", NO_ALT_TEXT)
-    const scale = Math.min(1, 1024 / Math.max(jpegInfo.width, jpegInfo.height))
+    const scale = Math.min(1, DESCRIBE_MAX_SIDE / Math.max(jpegInfo.width, jpegInfo.height))
     const width = Math.max(1, Math.round(jpegInfo.width * scale))
     const height = Math.max(1, Math.round(jpegInfo.height * scale))
 
-    const jpeg = yield* Effect.tryPromise({
-      try: async () => {
-        const input = env.IMAGES.input(frame ? streamOf(frame) : (await fetchObject(row.r2_key)).body)
-        const output = await input.transform({ width, height, fit: "scale-down" }).output({ format: "image/jpeg" })
+    // A supplied frame is a JPEG (readFrame checked its magic) that the composer already sized for the model, so resizing it again is a billed Images transformation for nothing.
+    const jpeg = frame && scale === 1
+      ? frame
+      : yield* Effect.tryPromise({
+        try: async () => {
+          const input = env.IMAGES.input(frame ? streamOf(frame) : (await fetchObject(row.r2_key)).body)
+          const output = await input.transform({ width, height, fit: "scale-down" }).output({ format: "image/jpeg" })
 
-        return new Uint8Array(await output.response().arrayBuffer())
-      },
-      catch: noAltText,
-    })
+          return new Uint8Array(await output.response().arrayBuffer())
+        },
+        catch: noAltText,
+      })
 
     const dimensions = { width, height }
     let alt: string

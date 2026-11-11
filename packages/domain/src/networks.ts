@@ -154,6 +154,9 @@ export interface NetworkRules {
  */
 export const IMAGE_TARGET = { maxSide: 2048, maxBytes: 976 * 1024, mime: "image/jpeg" } as const
 
+/** The longest side, in pixels, of the JPEG the description model sees. The composer makes one this size; the server resizes any larger one. */
+export const DESCRIBE_MAX_SIDE = 1024
+
 /**
  * The composer's video output: H.264 and AAC in MP4, within maxSide on the
  * long side and maxShortSide on the short side (what the networks display).

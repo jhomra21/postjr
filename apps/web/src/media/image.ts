@@ -1,4 +1,4 @@
-import { IMAGE_TARGET } from "@j-post/domain/networks"
+import { DESCRIBE_MAX_SIDE, IMAGE_TARGET } from "@j-post/domain/networks"
 import { encodeJpeg } from "@j-post/image"
 import { stripImageLocation } from "@j-post/image/metadata"
 import type { CropRect } from "./crop.ts"
@@ -19,6 +19,25 @@ export const probeImage = async (file: Blob): Promise<{ width: number; height: n
     return { width: bitmap.width, height: bitmap.height }
   } finally {
     bitmap.close()
+  }
+}
+
+/**
+ * The JPEG the description model reads: the image scaled to DESCRIBE_MAX_SIDE
+ * on its long side. Null when the browser cannot decode or encode it; the
+ * server then makes the same picture itself.
+ */
+export const describeFrame = async (file: Blob): Promise<Blob | null> => {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" })
+
+    try {
+      return (await encodeJpeg(bitmap, { crop: null, maxSide: DESCRIBE_MAX_SIDE, quality: 0.85 })).blob
+    } finally {
+      bitmap.close()
+    }
+  } catch {
+    return null
   }
 }
 

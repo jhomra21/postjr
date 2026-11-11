@@ -129,12 +129,19 @@ export const createComposerMedia = (deps: {
     }
   }
 
+  /** The small JPEG the browser made of each upload, so the model reads it without the server resizing the stored file. */
+  const frames = new Map<string, Blob>()
+
+  const remember = (assetId: string, frame: Blob | null) => {
+    if (frame) frames.set(assetId, frame)
+  }
+
   /** Asks for alt text and fills it in unless the owner wrote some first. */
-  const describe = async (assetId: string, frame: Blob | undefined) => {
+  const describe = async (assetId: string) => {
     let alt: string | null = null
 
     try {
-      alt = (await api.describe(assetId, frame, navigator.language)).alt
+      alt = (await api.describe(assetId, frames.get(assetId), navigator.language)).alt
     } catch {
       alt = null
     }
@@ -158,11 +165,12 @@ export const createComposerMedia = (deps: {
       if (item) Object.assign(item, { describing: true, describeFailed: false })
     })
 
-    await describe(assetId, undefined)
+    await describe(assetId)
   }
 
   const attach = async (prepared: Prepared) => {
     const media = await api.upload(prepared.blob, prepared.video ?? undefined)
+    remember(media.id, prepared.frame)
     const initialAlt = prepared.caption ?? ""
     const canDescribe = !prepared.video || prepared.frame !== null
     setDraft((d) => {
@@ -171,7 +179,7 @@ export const createComposerMedia = (deps: {
     setFiles((f) => void (f[media.id] = media))
     setPicked(null)
 
-    if (!initialAlt && canDescribe) await describe(media.id, prepared.frame ?? undefined)
+    if (!initialAlt && canDescribe) await describe(media.id)
   }
 
   /**
@@ -195,7 +203,7 @@ export const createComposerMedia = (deps: {
     const canDescribe = media.kind === "image"
     setDraft((d) => void d.media.push({ ...toDraft(media, ""), describing: canDescribe }))
 
-    if (canDescribe) await describe(assetId, undefined)
+    if (canDescribe) await describe(assetId)
   }
 
   const move = (index: number, by: number) =>
@@ -269,6 +277,7 @@ export const createComposerMedia = (deps: {
 
         const prepared = await prepareForUpload(file, signal)
         const media = await api.upload(prepared.blob, prepared.video ?? undefined)
+        remember(media.id, prepared.frame)
 
         if (!signal.aborted) placeItem(media, at, i)
       } catch (e) {

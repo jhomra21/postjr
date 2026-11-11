@@ -3,7 +3,7 @@ import { readImageCaption } from "@j-post/image/metadata"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { messageOf, type VideoFacts } from "../api.ts"
 import { CROP_PRESETS, cropFor, type CropPreset } from "../media/crop.ts"
-import { prepareImage, probeImage } from "../media/image.ts"
+import { describeFrame, prepareImage, probeImage } from "../media/image.ts"
 import { newCheckpoint, prepareVideo, probeVideo, videoFrame, type VideoProbe } from "../media/video.ts"
 import { Button } from "../ui/button.tsx"
 import { Card } from "../ui/card.tsx"
@@ -110,7 +110,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
         try {
           const prepared: Prepared =
             picked.kind === "image"
-              ? { blob: (await prepareImage(picked.file, crop())).blob, video: null, caption: picked.caption, frame: null }
+              ? await prepareImage(picked.file, crop()).then(async ({ blob }) => ({ blob, video: null, caption: picked.caption, frame: await describeFrame(blob) }))
               : await prepareVideo(
                   picked.file,
                   { trim: trim(), crop: crop() ?? undefined, frameRate: frameRate() },

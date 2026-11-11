@@ -1,7 +1,7 @@
 import { IMAGE_MIME_TYPES } from "@j-post/domain/networks"
 import type { VideoFacts } from "../api.ts"
 import type { Prepared } from "../components/MediaEditor.tsx"
-import { prepareImage } from "../media/image.ts"
+import { describeFrame, prepareImage } from "../media/image.ts"
 import { prepareVideo } from "../media/video.ts"
 
 export type FileKind = "image" | "video" | "text" | "refused"
@@ -35,5 +35,5 @@ export const prepareForUpload = async (file: File, signal: AbortSignal): Promise
 
   const image = await prepareImage(file, null)
 
-  return { ...image, video: null, caption: null, frame: null }
+  return { ...image, video: null, caption: null, frame: await describeFrame(image.blob) }
 }

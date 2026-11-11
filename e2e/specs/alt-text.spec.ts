@@ -128,9 +128,17 @@ test("composer keeps a source caption and generates alt before publishing an emp
   await page.getByLabel("Text", { exact: true }).fill("Photo without a caption")
   await addAccounts(page, generatedHandle)
   await page.locator('input[type="file"]').setInputFiles({ name: "landscape.png", mimeType: "image/png", buffer: PNG })
+  const used = Date.now()
+  // The composer sends its own JPEG of the image, so the server has nothing to resize.
+  const described = page.waitForRequest((r) => r.method() === "POST" && /\/v1\/media\/[^/]+\/describe$/.test(r.url()))
   await page.getByRole("button", { name: "Use image" }).click()
+  const frame = await described
+  const headers = await frame.allHeaders()
+  expect(headers["content-type"]).toBe("image/jpeg")
+  expect(Number(headers["content-length"])).toBeGreaterThan(0)
   await page.getByRole("button", { name: "Alt text for image 1" }).click()
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.")
+  await test.info().attach("describe-timing.json", { body: JSON.stringify({ useImageToAltTextMs: Date.now() - used }), contentType: "application/json" })
   await page.getByRole("textbox", { name: "Alt text" }).fill("")
   await page.getByRole("button", { name: "Publish" }).click()
   await expect.poll(async () => (await (await request.get(`${FAKE()}/__posts`)).json()).posts.find((p: { handle: string }) => p.handle === generatedHandle)?.images[0]?.alt).toBe("A fake description of the image.")
