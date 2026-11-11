@@ -144,8 +144,8 @@ export const Composer = (props: {
           <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} tiktok={draft.tiktok} />
         </Show>
 
-        {/* The text takes the card's spare height, so the media and actions sit at its foot. */}
-        <div ref={(el) => (editor = el)} class="relative flex flex-1 flex-col" role="tabpanel">
+        {/* The text takes the card's spare height until media is attached; then the media follows the text and the spare height sits above the tools row. */}
+        <div ref={(el) => (editor = el)} class={["relative flex flex-col", draft.media.length === 0 && "flex-1"]} role="tabpanel">
           <Show when={selectedChannels().length > 0}>
             <CopyHeading channel={selectedChannels().find((c) => c.id === copyId())} custom={copyId() !== undefined && draft.overrides[copyId()!] !== undefined} />
           </Show>
@@ -247,7 +247,7 @@ export const Composer = (props: {
         </Show>
 
         {/* Only what belongs to the writing: attach on the left, what each network has room for on the right. 7px left puts the icon button's glyph (9px in) on the text's 16px inset. */}
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule py-1.5 pr-4 pl-[7px]">
+        <div class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule py-1.5 pr-4 pl-[7px]">
           <Tooltip>
             <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} type="button" aria-label="Attach media" disabled={picked() !== null} onClick={openFilePicker}>
               <Icon name="paperclip" />
