@@ -12,20 +12,20 @@ import { Icon } from "./Icons.tsx"
 export const PageHeader = (props: { title: string; finding?: JSX.Element; before?: JSX.Element; after?: JSX.Element; inline?: boolean; children?: JSX.Element }) => (
   <>
     {/* `inline`: on a phone the title and the page's controls share one row. `before` and `after` flank the title (the calendar's ‹ ›), the controls follow it. Without it the controls wrap under the title. */}
-    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 px-5 pt-5 pb-2 md:gap-x-4 md:px-7 md:pt-[22px] ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-y-1 max-md:pt-3" : ""}`}>
-      {/* An inline phone grid takes the title row and the facts line as its own cells (`contents`), so the controls sit beside the title and the facts run the full width under both. */}
+    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 px-5 pt-5 pb-3 md:gap-x-4 md:px-7 md:pt-[22px] ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-y-0 max-md:pt-3" : ""}`}>
+      {/* An inline phone grid takes the title row, the wave and the facts line as its own cells (`contents`), so the controls sit beside the title and the facts run the full width under both. */}
       <div class={`min-w-0 ${props.inline ? "max-md:contents" : ""}`}>
         <div class="flex items-center gap-1 max-md:col-start-1 max-md:row-start-1">
           {props.before}
           <h1 class={`title ${props.inline ? "max-md:text-xl max-md:whitespace-nowrap" : ""}`}>{props.title}</h1>
           {props.after}
         </div>
-        {props.finding && <p class="mt-0.5 text-sm wrap-anywhere text-muted-foreground max-md:col-span-2 max-md:row-start-2">{props.finding}</p>}
+        {/* Three of the wave's 28px tiles: an accent under the title itself, so it never lands under the page's controls. */}
+        <div class="wave mt-1 mb-1.5 w-[84px] opacity-45 max-md:col-start-1 max-md:row-start-2" aria-hidden="true" />
+        {props.finding && <p class="text-sm wrap-anywhere text-muted-foreground max-md:col-span-2 max-md:row-start-3">{props.finding}</p>}
       </div>
       {props.children && <div class={`flex flex-wrap items-center gap-2 ${props.inline ? "max-md:col-start-2 max-md:row-start-1 max-md:flex-nowrap max-md:gap-1" : ""}`}>{props.children}</div>}
     </header>
-    {/* Three of the wave's 28px tiles: an accent under the title, not a rule across the page. */}
-    <div class="wave mx-5 mb-2.5 w-[84px] opacity-45 md:mx-7" aria-hidden="true" />
   </>
 )
 
@@ -66,8 +66,8 @@ export const PageSkeleton = () => (
   </div>
 )
 
-/** The page body under the header, with the mockups' 28px side padding. */
-export const PageBody = (props: { class?: string; children?: JSX.Element }) => <div class={`px-5 pb-7 md:px-7 ${props.class ?? ""}`}>{props.children}</div>
+/** The page body under the header, with the mockups' 28px side padding. `narrow` is the one reading width every one-column page shares. */
+export const PageBody = (props: { class?: string; narrow?: boolean; children?: JSX.Element }) => <div class={`px-5 pb-7 md:px-7 ${props.narrow ? "page-narrow" : ""} ${props.class ?? ""}`}>{props.children}</div>
 
 /** Holds the page's title on screen while its data loads, with the rows' skeletons under it. */
 export const PageLoading = (props: { title: string; children: JSX.Element }) => (

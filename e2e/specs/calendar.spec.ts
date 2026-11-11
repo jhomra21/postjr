@@ -260,7 +260,7 @@ test.describe("across a clock change (America/New_York, 14 March 2027)", () => {
   })
 })
 
-test("posts at the same time sit side by side in Week, three at most, and the rest are counted in a +N that opens the Agenda", async ({ page, request }) => {
+test("posts at the same time sit side by side in Week, two at most, and the rest are counted in a +N that opens the Agenda", async ({ page, request }) => {
   const handle = unique("lanes")
   const channel = await connectFake(request, handle)
   const due = local(`${dateKey(dayStart(40))}T10:00`)
@@ -271,11 +271,11 @@ test("posts at the same time sit side by side in Week, three at most, and the re
   await onlyAccount(page, handle)
   const column = page.locator(`[data-testid=calendar-column][data-date="${dateKey(due)}"]`)
   const shown = column.getByTestId("calendar-post")
-  await expect(shown).toHaveCount(3)
-  await expect(column.getByTestId("calendar-lane-more")).toHaveText("+2")
+  await expect(shown).toHaveCount(2)
+  await expect(column.getByTestId("calendar-lane-more")).toHaveText("+3")
 
   // No block covers another: each one has its own stretch of the column.
-  const boxes = await Promise.all([0, 1, 2].map(async (i) => (await shown.nth(i).boundingBox())!))
+  const boxes = await Promise.all([0, 1].map(async (i) => (await shown.nth(i).boundingBox())!))
   const byLeft = boxes.toSorted((a, b) => a.x - b.x)
 
   for (const [i, box] of byLeft.slice(1).entries()) expect(box.x).toBeGreaterThanOrEqual(byLeft[i]!.x + byLeft[i]!.width - 1)

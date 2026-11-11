@@ -2,7 +2,8 @@ import type { Health, Post, Publication } from "@j-post/domain/api"
 import type { Network } from "@j-post/domain/networks"
 import type { BadgeVariant } from "./ui/badge.tsx"
 
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" })
+// Every clock time on screen is 24-hour, "09:55" or "13:38": `time` and `dateTime` share the hour cycle so a row never mixes the two styles.
+const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", hourCycle: "h23" })
 const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" })
 const monthYear = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" })
@@ -10,7 +11,7 @@ const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "sh
 
 export const formatDateTime = (ms: number) => dateTime.format(ms)
 
-/** "09:30", always 24-hour, for calendar cells where the width is tight. */
+/** "09:30", 24-hour. */
 export const formatTime = (ms: number) => time.format(ms)
 export const formatWeekday = (date: Date) => weekday.format(date)
 export const formatMonth = (date: Date) => monthYear.format(date)

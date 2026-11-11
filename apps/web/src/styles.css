@@ -126,8 +126,8 @@
 }
 /*
  * Operational text: a task (a post's words) 14/20, a section heading 16/22,
- * metadata 12/16 and 13/18 on a phone. 11px stays for optional annotations
- * (the calendar's hour labels).
+ * metadata people act on (times, handles, counts) 13/18, 14/20 on a phone.
+ * 11px stays for the calendar's hour labels.
  */
 @utility t-task {
   font-size: 14px;
@@ -139,12 +139,16 @@
   font-weight: 600;
 }
 @utility t-meta {
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 18px;
   @media (width < 48rem) {
-    font-size: 13px;
-    line-height: 18px;
+    font-size: 14px;
+    line-height: 20px;
   }
+}
+/* One-column pages (History, Settings, Accounts) share this reading width; only Calendar and Agenda run wider. */
+@utility page-narrow {
+  max-width: 960px;
 }
 /* The bottom padding of a page that shows the phone's New post button, so the button never covers its last item. */
 @utility fab-clear {

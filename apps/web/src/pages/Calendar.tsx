@@ -9,7 +9,7 @@ import { NewPostButton, PageBody, PageHeader, PageLoading, ZoneNote } from "../c
 import { ViewSwitch } from "../components/ViewSwitch.tsx"
 import { PostActions } from "../components/PostActions.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
-import { PostChip } from "../components/ReviewBadge.tsx"
+import { PostChip, PostStatusIcon } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
 import { addDays, dayLabel, excerpt, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
@@ -63,8 +63,11 @@ const SNAP_MS = 15 * 60_000
 /** What a week block takes (time and marks, two lines of text, the state chip): posts closer than this share the column's width. */
 const BLOCK_HEIGHT = 80
 
-/** Posts side by side before the rest of a cluster collapse into "+N". */
-const MAX_LANES = 3
+/** Posts side by side before the rest of a cluster collapse into "+N": a third lane would leave each block a sliver. */
+const MAX_LANES = 2
+
+/** The strip at a cluster's right edge that holds its "+N", in pixels. */
+const MORE_WIDTH = 32
 
 /** `minmax(0, 1fr)`: a plain `1fr` lets a header's content widen its column, so the header drifts from the body. */
 const WEEK_TRACKS = "grid-cols-[56px_repeat(7,minmax(0,1fr))]"
@@ -328,10 +331,16 @@ const CalendarPage = () => {
         </a>
         <Show when={props.kind === "week"}>
           <span class="col-span-2 flex items-center gap-1.5 pt-px">
-            <PostChip copies={props.block.visible} truncate />
+            {/* Under 120px the chip's word does not fit: the block's 3px edge carries the status colour, a 12px icon the meaning, and one account mark stands for the accounts. */}
+            <span class="flex min-w-0 @max-[119px]:hidden"><PostChip copies={props.block.visible} truncate /></span>
+            <span class="hidden items-center gap-1 @max-[119px]:flex">
+              <PostStatusIcon copies={props.block.visible} />
+              <AccountMark network={props.block.visible[0]!.network} size={16} />
+              <Show when={props.block.visible.length > 1}><span class="t-meta font-medium">+{props.block.visible.length - 1}</span></Show>
+            </span>
             {/* Side by side with other posts a lane has no room for the marks: the chip keeps it, and the block's title names the accounts. */}
             <Show when={!props.compact}>
-              <span class="flex shrink-0 items-center gap-1"><For each={props.block.visible} keyed={byId}>{(c) => <CopyMark publication={c()} />}</For></span>
+              <span class="flex shrink-0 items-center gap-1 @max-[119px]:hidden"><For each={props.block.visible} keyed={byId}>{(c) => <CopyMark publication={c()} />}</For></span>
             </Show>
           </span>
         </Show>
@@ -429,9 +438,6 @@ const CalendarPage = () => {
 
     const Column = (props: { day: Date }) => {
       const placed = createMemo(() => placeInLanes(on(props.day).map((b) => [b, blockY(new Date(b.dueAt))] as const), BLOCK_HEIGHT))
-      // A cluster with more lanes than fit keeps the first lanes and gives the rest one "+N" slot.
-      const slots = (lanes: number) => Math.min(lanes, MAX_LANES + 1)
-
       const hidden = createMemo(() => {
         const clusters = new Map<number, { top: number; lanes: number; count: number }>()
 
@@ -444,13 +450,20 @@ const CalendarPage = () => {
         return [...clusters]
       })
 
-      const place = (lane: number, lanes: number) => ({ left: `calc(${(lane / slots(lanes)) * 100}% + 4px)`, width: `calc(${100 / slots(lanes)}% - 6px)` })
+      // A cluster with more lanes than fit keeps the first lanes and gives the rest a "+N" strip at its right edge.
+      const place = (lane: number, lanes: number) => {
+        const slots = Math.min(lanes, MAX_LANES)
+        const room = lanes > MAX_LANES ? `(100% - ${MORE_WIDTH}px)` : "100%"
+
+        return { left: `calc(${room} * ${lane / slots} + 4px)`, width: `calc(${room} / ${slots} - 6px)` }
+      }
 
       return (
         <>
           <For each={placed().filter((p) => p.lane < MAX_LANES)} keyed={(p) => p.item.key}>
             {(p) => (
-              <div class="absolute z-[2] min-w-0" style={{ top: `${p().top}px`, ...place(p().lane, p().lanes) }}>
+              // A container, so a block narrower than 120px can drop its status word without measuring anything in script.
+              <div class="absolute z-[2] min-w-0 @container" style={{ top: `${p().top}px`, ...place(p().lane, p().lanes) }}>
                 <div class="rounded-lg shadow-[0_0_0_1px_var(--color-border)]">
                   <Event block={p().item} compact={p().lanes > 1} kind="week" />
                 </div>
@@ -461,7 +474,7 @@ const CalendarPage = () => {
             {(entry) => (
               <a
                 class="absolute z-[2] flex h-6 items-center justify-center rounded-lg bg-accent text-xs font-medium text-primary hover:underline"
-                style={{ top: `${entry()[1].top}px`, ...place(MAX_LANES, entry()[1].lanes) }}
+                style={{ top: `${entry()[1].top}px`, left: `calc(100% - ${MORE_WIDTH - 2}px)`, width: `${MORE_WIDTH - 6}px` }}
                 href="/agenda"
                 title="Open the Agenda for the rest"
                 data-testid="calendar-lane-more"
