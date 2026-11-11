@@ -1,9 +1,9 @@
-// Button from shadcn/ui (MIT, https://ui.shadcn.com/docs/components/button), ported to Solid 2 with the Ferry sizes: a 34px pill (44px on a coarse pointer).
+// Button from shadcn/ui (MIT, https://ui.shadcn.com/docs/components/button), ported to Solid 2 with the Ferry sizes: a 34px rounded-field control (44px on a coarse pointer).
 import type { JSX } from "@solidjs/web"
 import { omit } from "solid-js"
 
 const BASE =
-  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border text-sm font-medium whitespace-nowrap transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-field border text-sm font-medium whitespace-nowrap transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
 
 const VARIANTS = {
   // Each variant sets its own border colour: a transparent default in BASE would compete with `border-control` on equal specificity.

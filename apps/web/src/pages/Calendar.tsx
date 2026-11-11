@@ -250,7 +250,7 @@ const CalendarPage = () => {
           <a
             data-slot="row-actions"
             data-testid="calendar-add"
-            class="inline-flex size-[22px] items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+            class="inline-flex size-[22px] items-center justify-center rounded-field text-muted-foreground hover:bg-accent hover:text-foreground"
             href={`/compose?at=${encodeURIComponent(time().toISOString())}`}
             aria-label={`New post on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`}
           >

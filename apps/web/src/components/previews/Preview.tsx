@@ -167,11 +167,11 @@ export const Preview = (props: {
             <span class="ml-1 inline-flex items-center gap-1.5 text-ochre-ink"><CustomMark />Custom copy</span>
           </Show>
           <Show when={props.onEdit}>
-            <button class="ml-auto rounded-full px-1.5 py-0.5 font-medium text-foreground hover:bg-accent [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onEdit}>
+            <button class="ml-auto rounded-field px-1.5 py-0.5 font-medium text-foreground hover:bg-accent [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onEdit}>
               Edit this version
             </button>
             <Show when={edited()}>
-              <button class="rounded-full bg-ochre-soft px-2 py-0.5 font-medium text-ochre-ink hover:bg-ochre/20 [@media(pointer:coarse)]:min-h-11" type="button" aria-label={`Reset ${props.channel.handle} to the shared text`} onClick={() => props.onText?.(null)}>
+              <button class="rounded-field bg-ochre-soft px-2 py-0.5 font-medium text-ochre-ink hover:bg-ochre/20 [@media(pointer:coarse)]:min-h-11" type="button" aria-label={`Reset ${props.channel.handle} to the shared text`} onClick={() => props.onText?.(null)}>
                 Reset to shared
               </button>
             </Show>

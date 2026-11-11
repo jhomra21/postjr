@@ -221,7 +221,7 @@ export const PostBlock = (props: { group: CopyGroup; superseded: (copy: Publicat
             </p>
             <Show when={settled() && props.selection === undefined}>
               <button
-                class="inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground max-md:w-7 max-md:justify-center max-md:px-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+                class="inline-flex h-7 shrink-0 items-center gap-1 rounded-field px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground max-md:w-7 max-md:justify-center max-md:px-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
                 type="button"
                 aria-expanded={open() ? "true" : "false"}
                 onClick={() => setOpen(!open())}

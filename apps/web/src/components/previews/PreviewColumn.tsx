@@ -117,7 +117,7 @@ export const PreviewColumn = (props: {
         <span class={props.phone ? "sr-only" : "text-[13px] font-semibold text-muted-foreground"} aria-hidden="true">Previews</span>
         <Show when={props.channels.length > 1}>
           <button
-            class="inline-flex h-7 items-center rounded-full border border-control bg-card px-2.5 text-xs font-medium hover:bg-accent aria-pressed:bg-sea-soft aria-pressed:text-primary [@media(pointer:coarse)]:h-11"
+            class="inline-flex h-7 items-center rounded-field border border-control bg-card px-2.5 text-xs font-medium hover:bg-accent aria-pressed:bg-sea-soft aria-pressed:text-primary [@media(pointer:coarse)]:h-11"
             type="button"
             aria-pressed={compare() ? "true" : "false"}
             onClick={toggleCompare}

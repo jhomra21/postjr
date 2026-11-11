@@ -103,7 +103,7 @@ export const DraftsButton = (props: { onToggle: () => void }) => {
 
   return (
     <button
-      class="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[13px] font-medium shadow-sm hover:bg-accent/60"
+      class="inline-flex h-7 items-center gap-1.5 rounded-field border border-border bg-card px-3 text-[13px] font-medium shadow-sm hover:bg-accent/60"
       type="button"
       aria-label="Show drafts"
       aria-expanded="false"

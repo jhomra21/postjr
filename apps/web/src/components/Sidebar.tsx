@@ -296,7 +296,7 @@ export const Sidebar = (props: SidebarProps) => {
           <For each={NAV}>
             {([href, label, icon]) => (
               <RailLink
-                class="relative flex h-[34px] items-center gap-2.5 rounded-full px-2.5 text-sm text-[#3d4756] hover:bg-accent/60 group-data-[state=collapsed]/sidebar:mx-auto group-data-[state=collapsed]/sidebar:size-9 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0"
+                class="relative flex h-[34px] items-center gap-2.5 rounded-field px-2.5 text-sm text-[#3d4756] hover:bg-accent/60 group-data-[state=collapsed]/sidebar:mx-auto group-data-[state=collapsed]/sidebar:size-9 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0"
                 href={href}
                 tip={
                   href === "/agenda" || href === "/accounts" ? (

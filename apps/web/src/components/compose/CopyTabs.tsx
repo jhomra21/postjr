@@ -133,7 +133,7 @@ export const CopyTabs = (props: {
   </div>
   <Show when={hidden() > 0}>
     <button
-      class="absolute top-2 right-1.5 hidden h-11 min-w-11 items-center justify-center rounded-full border border-control bg-card px-2 text-sm font-medium tabular-nums whitespace-nowrap [@media(pointer:coarse)]:inline-flex"
+      class="absolute top-2 right-1.5 hidden h-11 min-w-11 items-center justify-center rounded-field border border-control bg-card px-2 text-sm font-medium tabular-nums whitespace-nowrap [@media(pointer:coarse)]:inline-flex"
       type="button"
       aria-label={`${hidden()} more ${hidden() === 1 ? "version" : "versions"}`}
       onClick={() => row?.scrollBy({ left: row.clientWidth * 0.75, behavior: "smooth" })}

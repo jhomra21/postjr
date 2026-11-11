@@ -121,12 +121,12 @@
   height: 10px;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='10' viewBox='0 0 28 10'%3E%3Cpath d='M0 5c3.5 0 3.5-3 7-3s3.5 3 7 3 3.5-3 7-3 3.5 3 7 3' fill='none' stroke='%232b6c9c' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x;
 }
-/* A segmented control (Month | Week | Agenda): links on a sand track, the active one lifted on a cream pill. */
+/* A segmented control (Month | Week | Agenda): links on a sand track, the active one lifted on a cream tile. */
 @utility seg {
-  @apply inline-flex h-[34px] items-stretch gap-0.5 rounded-full border border-control bg-accent p-0.5 [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:gap-0 [@media(pointer:coarse)]:p-0;
+  @apply inline-flex h-[34px] items-stretch gap-0.5 rounded-field border border-control bg-accent p-0.5 [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:gap-0 [@media(pointer:coarse)]:p-0;
 }
 @utility seg-item {
-  @apply flex items-center rounded-full px-3 text-sm font-medium text-muted-foreground [@media(pointer:coarse)]:min-h-11;
+  @apply flex items-center rounded-lg px-3 text-sm font-medium text-muted-foreground [@media(pointer:coarse)]:min-h-11;
 }
 /*
  * Type roles. Pages say what the text is, never a size: `title` (above) names

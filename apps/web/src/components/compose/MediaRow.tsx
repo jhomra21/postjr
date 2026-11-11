@@ -162,7 +162,7 @@ export const MediaRow = (props: {
         <p class="mt-1.5 flex items-center gap-2 text-xs text-rust-ink" role="status">
           The description could not be written.
           <Show when={item().kind === "image"}>
-            <button class="rounded-full bg-rust-bg px-2 py-0.5 font-medium hover:bg-rust-bg/70" type="button" onClick={() => props.onRetryDescribe(item().assetId)}>Retry</button>
+            <button class="rounded-field bg-rust-bg px-2 py-0.5 font-medium hover:bg-rust-bg/70" type="button" onClick={() => props.onRetryDescribe(item().assetId)}>Retry</button>
           </Show>
         </p>
       </Show>
