@@ -8,20 +8,19 @@ import { BatchAction, createSelection, DeletePostDialog, isDraft } from "../comp
 import { FirstRun } from "../components/FirstRun.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { LoadMore } from "../components/LoadMore.tsx"
-import { AccountMark, CopyMark } from "../components/Marks.tsx"
-import { NewPostButton, PageBody, PageHeader, PageLoading, ZoneNote } from "../components/PageHeader.tsx"
+import { Account, type AccountChannel } from "../components/Account.tsx"
+import { Facts } from "../components/Facts.tsx"
+import { NewPostButton, PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
-import { PostThumb } from "../components/PostThumb.tsx"
 import { SelectToggle } from "../components/SelectToggle.tsx"
 import { ViewSwitch } from "../components/ViewSwitch.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
-import { byId, ResolveUnconfirmed } from "../components/PublicationItem.tsx"
+import { byId, PostEntry, ResolveUnconfirmed, useAccountOf } from "../components/PublicationItem.tsx"
 import { PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
 import { addDays, channelName, dayKey, dayLabel, excerpt, formatDateTime, formatDayMonth, formatTime, formatWeekday, startOfDay, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
-import { cardClass } from "../ui/card.tsx"
 import { Input } from "../ui/input.tsx"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../ui/sheet.tsx"
 import { useNarrow } from "../viewport.ts"
@@ -78,7 +77,7 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; nameOf: (post
     <Sheet open={open()} onOpenChange={setOpen}>
       <SheetTrigger class={buttonVariants({ variant: "secondary" })}>Schedule selected</SheetTrigger>
       <SheetContent side="right">
-        <div class="space-y-4 p-5 pt-6 text-sm">
+        <div class="space-y-4 p-5 pt-6 t-body">
           <SheetTitle>Schedule {props.postIds.length} {props.postIds.length === 1 ? "draft" : "drafts"}</SheetTitle>
           <fieldset class="space-y-1">
             <legend class="mb-1 font-medium">Publish to</legend>
@@ -104,20 +103,24 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; nameOf: (post
   )
 }
 
+/** A copy that needs a word beside its account whatever else is folded: failed, unconfirmed, held back by its account or put back by a rate limit. */
+const urgent = (p: Publication, channel?: Channel) => p.state === "failed" || p.state === "unconfirmed" || (p.state === "scheduled" && (channel?.status === "needs_reconnect" || p.attemptCount > 0))
+
 /**
  * One copy as plain text in its row: the account, and what is special about this copy's state. The row's chip already says the post's state,
- * so a copy in that same state does not say it again (a failed copy keeps its reason).
+ * so a copy in that same state does not say it again (a failed copy keeps its reason). `list` draws the account as a row of its own (picture
+ * and handle) where the copies are listed one by one; a post with one copy names its handle beside the row's picture.
  */
-const Chip = (props: { publication: Publication; channel?: Channel; status: Publication["state"] }) => {
+const Chip = (props: { publication: Publication; account: AccountChannel; channel?: Channel; status: Publication["state"]; list?: boolean }) => {
   const p = () => props.publication
   const said = () => STATE_LABELS[p().state] === STATE_LABELS[props.status]
 
   const note = () => {
     switch (p().state) {
       case "failed":
-        if (said()) return p().errorMessage ? <em class="font-medium text-rust-ink not-italic" data-essential>{p().errorMessage}</em> : null
+        if (said()) return p().errorMessage ? <em class="min-w-0 font-medium text-rust-ink not-italic wrap-anywhere" data-essential>{p().errorMessage}</em> : null
 
-        return <em class="font-medium text-rust-ink not-italic" data-essential>failed{p().errorMessage ? ` · ${p().errorMessage}` : ""}</em>
+        return <em class="min-w-0 font-medium text-rust-ink not-italic wrap-anywhere" data-essential>failed{p().errorMessage ? ` · ${p().errorMessage}` : ""}</em>
       case "unconfirmed":
         return said() ? null : <em class="font-medium text-rust-ink not-italic">unconfirmed</em>
       case "claimed":
@@ -137,34 +140,67 @@ const Chip = (props: { publication: Publication; channel?: Channel; status: Publ
   }
 
   return (
-    <span class="t-meta inline-flex max-w-full items-center gap-1.5 text-muted-foreground" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <AccountMark network={p().network} size={16} />
-      <span class="truncate">{p().handle}</span>
+    <span class="t-meta flex max-w-full flex-wrap items-center gap-x-1.5 text-muted-foreground" data-testid="publication" data-state={p().state} data-handle={p().handle}>
+      <Show when={props.list} fallback={<span class="max-w-full truncate" title={p().handle}>{p().handle}</span>}>
+        <Account channel={props.account} size="sm" label class="max-w-full" />
+      </Show>
       {note()}
     </span>
   )
 }
 
-/** On a phone the "…" sits in the row's top-right corner (the title leaves room for it, the picture sits under it) and the quick actions fold into it. */
-const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyArray<Channel> }) => {
+/**
+ * One post of the schedule: its send time, then the shared row (`PostEntry`): picture, words, accounts as one stack, state in words. A post
+ * with one copy names its handle under the words; with several, a toggle opens the copies one by one, and a copy with something to say
+ * (a failure, an account to reconnect) is listed whatever the toggle says. On a phone the "…" sits in the row's top-right corner (the words
+ * leave room for it) and the quick actions fold into it.
+ */
+const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channel>; accountOf: (p: Publication) => AccountChannel }) => {
   const narrow = useNarrow()
+  const [open, setOpen] = createSignal(false)
+  const copies = () => props.row.copies
+  const multi = () => copies().length > 1
+  const status = () => worstState(copies())
+  const channelOf = (p: Publication) => props.channels.get(p.channelId)
+  const folded = (p: Publication) => multi() && !open() && !urgent(p, channelOf(p))
 
   return (
     <div class="relative grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-rule py-2.5 pb-3 sm:grid-cols-[52px_minmax(0,1fr)_auto]" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
-      <div class="t-task pt-px text-muted-foreground">{formatTime(props.row.dueAt)}</div>
-      <div class="flex min-w-0 items-start gap-3">
-        <div class="min-w-0 flex-1">
-          <div class="max-sm:pr-8"><a class="text-[15px] leading-5 font-medium [overflow-wrap:anywhere]" href={`/posts/${props.row.postId}`}>{excerpt(props.row.text)}</a></div>
-          <RepeatMark series={props.row.copies[0]?.series} words class="mt-0.5 flex" />
-          <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <PostChip copies={props.row.copies} />
-            <For each={props.row.copies} keyed={byId}>{(p) => <Chip publication={p()} channel={props.channels.find((c) => c.id === p().channelId)} status={worstState(props.row.copies)} />}</For>
-          </div>
-        </div>
-        <Show when={props.row.copies[0]?.media}><div class="max-sm:mt-7"><PostThumb media={props.row.copies[0]?.media} /></div></Show>
+      <div class="t-task pt-px text-muted-foreground" data-essential>{formatTime(props.row.dueAt)}</div>
+      <div class="min-w-0 max-sm:pr-8">
+        <PostEntry
+          text={excerpt(props.row.text)}
+          href={`/posts/${props.row.postId}`}
+          media={copies()[0]?.media}
+          accounts={copies().map(props.accountOf)}
+          badge={<PostChip copies={copies()} />}
+          toggle={
+            <Show when={multi()}>
+              <button
+                class="t-meta inline-flex h-7 shrink-0 items-center gap-1 rounded-field px-2 font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground max-md:w-7 max-md:justify-center max-md:px-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+                type="button"
+                aria-expanded={open() ? "true" : "false"}
+                onClick={() => setOpen(!open())}
+              >
+                <span class="max-md:sr-only">{open() ? "Hide accounts" : `${copies().length} accounts`}</span>
+                <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${open() ? "rotate-180" : ""}`} />
+              </button>
+            </Show>
+          }
+        >
+          <RepeatMark series={copies()[0]?.series} words class="mt-0.5 flex" />
+          {/* Hidden, not removed: a copy's state keeps updating in the page while its line is folded. */}
+          <For each={copies()} keyed={byId}>
+            {(p) => (
+              <div class="mt-0.5" hidden={folded(p())}>
+                <Chip publication={p()} account={props.accountOf(p())} channel={channelOf(p())} status={status()} list={multi()} />
+              </div>
+            )}
+          </For>
+        </PostEntry>
       </div>
       <PostActions
-        copies={props.row.copies}
+        copies={copies()}
         dueAt={props.row.dueAt}
         inline={!narrow()}
         class={narrow() ? "absolute top-0 right-0 z-10" : "col-start-2 -mt-1 sm:col-start-3"}
@@ -173,37 +209,23 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyArray<Channel> }) 
   )
 }
 
-/** A failed or unconfirmed copy, with what to do about it. */
-const Attention = (props: { publication: Publication; channels: ReadonlyArray<Channel>; superseded: (copy: Publication) => boolean; compact?: boolean }) => {
+/**
+ * A failed or unconfirmed copy, with what to do about it. The reason is its own line, whole, on a phone as well; the account is the
+ * meta line's, beside when it happened (a phone leaves the date to the post).
+ */
+const Attention = (props: { publication: Publication; account: AccountChannel; channel?: Channel; superseded: (copy: Publication) => boolean }) => {
   const p = () => props.publication
-  const channel = () => props.channels.find((c) => c.id === p().channelId)
-  const reason = () => p().errorMessage ?? STATE_LABELS[p().state]
 
   return (
     <div class="border-t border-rust-line py-2.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <div class={["grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto]", props.compact && "max-sm:grid-cols-[minmax(0,1fr)_auto]"]}>
+      <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
         <div class="min-w-0 [overflow-wrap:anywhere]">
-          <div class={props.compact ? "truncate" : undefined}><a class="text-[15px] leading-5 font-medium" href={`/posts/${p().postId}`}>{excerpt(p().text, 80)}</a></div>
-          {/* A phone's card is one line of account and reason: the time and the rest are one tap away on the post. */}
-          <Show
-            when={props.compact}
-            fallback={
-              <>
-                <div class="t-meta mt-0.5 flex items-center gap-1.5 text-[13px] text-muted-foreground">
-                  <CopyMark publication={p()} size={16} />
-                  <span class="min-w-0 truncate" title={p().handle}>{p().handle}</span>
-                </div>
-                <div class="t-meta text-[13px] text-muted-foreground">{p().state === "failed" ? `Failed ${formatDateTime(p().updatedAt)}` : `Unconfirmed since ${formatDateTime(p().updatedAt)}`}</div>
-                <Show when={p().errorMessage}>{(message) => <p class="mt-0.5 text-[13px] leading-[18px] text-rust-ink" data-essential>{message()}</p>}</Show>
-              </>
-            }
-          >
-            <div class="t-meta flex items-center gap-1.5 text-muted-foreground">
-              <CopyMark publication={p()} size={16} />
-              <span class="max-w-[60%] shrink-0 truncate" title={p().handle}>{p().handle}</span>
-              <span class="min-w-0 flex-1 truncate text-rust-ink" title={reason()}>· {reason()}</span>
-            </div>
-          </Show>
+          <div class="truncate sm:whitespace-normal"><a class="t-task" href={`/posts/${p().postId}`}>{excerpt(p().text, 80)}</a></div>
+          <div class="t-meta mt-0.5 flex min-w-0 items-center gap-1.5 text-muted-foreground">
+            <Account channel={props.account} size="sm" label class="shrink" />
+            <span class="shrink-0 whitespace-nowrap" data-essential>· {p().state === "failed" ? "Failed" : "Unconfirmed"}<span class="max-sm:hidden"> {p().state === "failed" ? "" : "since "}{formatDateTime(p().updatedAt)}</span></span>
+          </div>
+          <Show when={p().errorMessage}>{(message) => <p class="t-meta mt-0.5 text-rust-ink" data-essential>{message()}</p>}</Show>
         </div>
         <PostActions
           copies={[p()]}
@@ -211,8 +233,7 @@ const Attention = (props: { publication: Publication; channels: ReadonlyArray<Ch
           inline
           persist
           superseded={props.superseded}
-          extra={channel()?.status === "needs_reconnect" ? [{ label: "Reconnect account", href: "/accounts", quick: true }] : []}
-          class="sm:col-start-2"
+          extra={props.channel?.status === "needs_reconnect" ? [{ label: "Reconnect account", href: "/accounts", quick: true }] : []}
         />
       </div>
       <Show when={p().state === "unconfirmed"}><ResolveUnconfirmed publication={p()} /></Show>
@@ -264,7 +285,7 @@ const Drafts = (props: { drafts: ReadonlyArray<Post>; posts: Pages<Post>; select
   const select = () => <SelectToggle on={props.selecting} onToggle={() => props.onSelecting(!props.selecting)} />
 
   return (
-    <section class={[cardClass, props.fold ? "px-4" : "p-4"]} aria-labelledby="drafts-heading">
+    <section class={props.fold ? "card-surface px-card" : "card"} aria-labelledby="drafts-heading">
       <Show
         when={props.fold}
         fallback={
@@ -309,7 +330,9 @@ const AgendaPage = () => {
   const review = createMemo(() => getPublications("unconfirmed"))
   const failed = createMemo(() => getPublications("failed"))
   const posts = usePostPages()
-  const channels = createMemo(() => getChannels())
+  const channelList = createMemo(() => getChannels())
+  const channels = createMemo(() => new Map(channelList().map((c) => [c.id, c])))
+  const accountOf = useAccountOf()
   // The clock the day labels and the 14-day window use: read when the data arrives, never on a timer.
   const now = createMemo(() => (upcoming(), new Date()))
   /**
@@ -348,11 +371,13 @@ const AgendaPage = () => {
   const empty = () => rows().length === 0 && attention().length === 0 && drafts().length === 0 && !posts.more()
 
   const facts = () => (
-    <>
-      Next 14 days · <b class="font-medium text-foreground">{soon().length} {soon().length === 1 ? "post" : "posts"}</b>
-      {needing() > 0 && <> · <span class="font-medium text-rust-ink">{needing()} need{needing() === 1 ? "s" : ""} attention</span></>}
-      <ZoneNote />
-    </>
+    <Facts
+      facts={[
+        { value: soon().length, label: `${soon().length === 1 ? "post" : "posts"} in the next 14 days` },
+        ...(needing() > 0 ? [{ value: needing(), label: needing() === 1 ? "needs attention" : "need attention", tone: "bad" as const }] : []),
+      ]}
+      zone
+    />
   )
 
   const draftsCard = (fold?: boolean) => <Drafts drafts={drafts()} posts={posts} selecting={selecting()} onSelecting={select} selection={selection} fold={fold} />
@@ -366,23 +391,23 @@ const AgendaPage = () => {
       <NewPostButton />
       <PageBody class="fab-clear">
         <FirstRun />
-        <Show when={!empty()} fallback={<p class="text-sm text-muted-foreground">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>
+        <Show when={!empty()} fallback={<p class="t-body text-muted-foreground">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>
           {/* An explicit first track: the implicit `auto` one grows to its content's width and carries a long handle past the screen. */}
           <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <div class="min-w-0 space-y-5 text-sm">
+            <div class="min-w-0 space-y-5">
               <Show when={attention().length > 0}>
-                <section id="attention" class="rounded-card border border-rust-line bg-rust-bg px-3.5 pt-3 pb-1" aria-labelledby="attention-heading">
+                <section id="attention" class="rounded-card border border-rust-line bg-rust-bg px-card pt-3 pb-1" aria-labelledby="attention-heading">
                   <div class="mb-1 flex items-center justify-between gap-2">
                     <h2 class="flex items-baseline gap-2 t-head text-rust-ink" id="attention-heading">Needs attention <span class="t-meta font-normal">{needing()}</span></h2>
                     {/* A phone shows the first failure and keeps the rest one tap away, so the day's posts stay on the first screen. */}
                     <Show when={narrow() && attention().length > 1}>
-                      <button type="button" class="inline-flex min-h-11 shrink-0 items-center text-sm font-medium whitespace-nowrap text-rust-ink underline underline-offset-2" aria-expanded={allIssues() ? "true" : "false"} aria-controls="attention-list" onClick={() => setAllIssues(!allIssues())}>
+                      <button type="button" class="inline-flex min-h-11 shrink-0 items-center t-meta font-medium whitespace-nowrap text-rust-ink underline underline-offset-2" aria-expanded={allIssues() ? "true" : "false"} aria-controls="attention-list" onClick={() => setAllIssues(!allIssues())}>
                         {allIssues() ? "Show less" : attention().length === 2 ? "View both issues" : `View all ${attention().length}`}
                       </button>
                     </Show>
                   </div>
                   <div id="attention-list">
-                    <For each={narrow() && !allIssues() ? attention().slice(0, 1) : attention()} keyed={byId}>{(p) => <Attention publication={p()} channels={channels()} superseded={superseded()} compact={narrow()} />}</For>
+                    <For each={narrow() && !allIssues() ? attention().slice(0, 1) : attention()} keyed={byId}>{(p) => <Attention publication={p()} account={accountOf(p())} channel={channels().get(p().channelId)} superseded={superseded()} />}</For>
                   </div>
                   <Show when={needing() > attention().length}>
                     <p class="t-meta border-t border-rust-line py-2.5 text-muted-foreground">+{needing() - attention().length} more in <a class="link" href="/history">History</a></p>
@@ -397,14 +422,14 @@ const AgendaPage = () => {
                   const day = () => startOfDay(group()[0]!.dueAt)
 
                   return (
-                    <section class={[cardClass, "px-3.5 pt-3"]} aria-label={dayLabel(day(), now())}>
+                    <section class="card-surface px-card pt-card" aria-label={dayLabel(day(), now())}>
                       <h2 class="flex items-baseline gap-2 pb-2 t-head">
                         {dayLabel(day(), now())}
                         <Show when={dayLabel(day(), now()) !== `${formatWeekday(day())} ${formatDayMonth(day())}`}>
                           <span class="t-meta font-normal text-muted-foreground">{formatWeekday(day())} {formatDayMonth(day())}</span>
                         </Show>
                       </h2>
-                      <For each={group()} keyed={(r) => r.key}>{(row) => <AgendaRow row={row()} channels={channels()} />}</For>
+                      <For each={group()} keyed={(r) => r.key}>{(row) => <AgendaRow row={row()} channels={channels()} accountOf={accountOf} />}</For>
                     </section>
                   )
                 }}
@@ -418,7 +443,7 @@ const AgendaPage = () => {
       <Show when={selection.ids().size > 0}>
         {/* A child of <main>, which is at least a screen tall: the bar rests at the bottom and stays in view while the page scrolls. */}
         <div
-          class="transition-[opacity,translate] duration-200 ease-(--ease-out) starting:translate-y-2 starting:opacity-0 motion-reduce:duration-120 motion-reduce:starting:translate-y-0 sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 mx-auto mt-auto mb-4 flex max-w-[calc(100%-2rem)] flex-wrap items-start gap-2 rounded-card border border-border bg-card p-2 pl-4 text-sm shadow-[0_8px_28px_rgba(31,42,55,.16)]"
+          class="transition-[opacity,translate] duration-200 ease-(--ease-out) starting:translate-y-2 starting:opacity-0 motion-reduce:duration-120 motion-reduce:starting:translate-y-0 sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 mx-auto mt-auto mb-4 flex max-w-[calc(100%-2rem)] flex-wrap items-start gap-2 card-surface p-2 pl-4 t-body shadow-[0_8px_28px_rgba(31,42,55,.16)]"
           role="toolbar"
           aria-label="Selected drafts"
         >
