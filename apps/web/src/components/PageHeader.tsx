@@ -29,8 +29,8 @@ export const PageHeader = (props: { title: string; finding?: JSX.Element; before
   </>
 )
 
-/** The zone the page's times are in, under its line of facts. */
-export const ZoneNote = () => <span class="mt-0.5 block t-meta" data-testid="zone">{zoneLabel()}</span>
+/** The zone the page's times are in, closing its line of facts. */
+export const ZoneNote = () => <> · <span class="whitespace-nowrap" data-testid="zone">times in {zoneLabel()}</span></>
 
 /**
  * On a phone, the page's primary action: a 56px button over the bottom-right

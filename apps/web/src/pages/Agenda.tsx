@@ -136,7 +136,7 @@ const Chip = (props: { publication: Publication; channel?: Channel; status: Publ
   }
 
   return (
-    <span class="t-meta inline-flex max-w-full items-center gap-1.5" data-testid="publication" data-state={p().state} data-handle={p().handle}>
+    <span class="t-meta inline-flex max-w-full items-center gap-1.5 text-muted-foreground" data-testid="publication" data-state={p().state} data-handle={p().handle}>
       <AccountMark network={p().network} size={16} />
       <span class="truncate">{p().handle}</span>
       {note()}
@@ -149,7 +149,7 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyArray<Channel> }) 
     <div class="t-task pt-px text-muted-foreground">{formatTime(props.row.dueAt)}</div>
     <div class="flex min-w-0 items-start gap-3">
       <div class="min-w-0 flex-1">
-        <a class="t-task font-medium [overflow-wrap:anywhere]" href={`/posts/${props.row.postId}`}>{excerpt(props.row.text)}</a>
+        <a class="text-[15px] leading-5 font-medium [overflow-wrap:anywhere]" href={`/posts/${props.row.postId}`}>{excerpt(props.row.text)}</a>
         <RepeatMark series={props.row.copies[0]?.series} words class="mt-0.5 flex" />
         <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
           <PostChip copies={props.row.copies} />
@@ -169,11 +169,14 @@ const Attention = (props: { publication: Publication; channels: ReadonlyArray<Ch
 
   return (
     <div class="border-t border-rust-line py-2.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
-        <CopyMark publication={p()} size={18} />
+      <div class="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto]">
         <div class="min-w-0 [overflow-wrap:anywhere]">
-          <div class="t-task font-medium">{p().handle} · <a href={`/posts/${p().postId}`}>{excerpt(p().text, 60)}</a></div>
-          <div class="t-meta text-muted-foreground">{p().state === "failed" ? `Failed ${formatDateTime(p().updatedAt)}` : `Unconfirmed since ${formatDateTime(p().updatedAt)}`}</div>
+          <a class="text-[15px] leading-5 font-medium" href={`/posts/${p().postId}`}>{excerpt(p().text, 80)}</a>
+          <div class="t-meta mt-0.5 flex items-center gap-1.5 text-[13px] text-muted-foreground">
+            <CopyMark publication={p()} size={16} />
+            <span class="min-w-0 truncate" title={p().handle}>{p().handle}</span>
+          </div>
+          <div class="t-meta text-[13px] text-muted-foreground">{p().state === "failed" ? `Failed ${formatDateTime(p().updatedAt)}` : `Unconfirmed since ${formatDateTime(p().updatedAt)}`}</div>
           <Show when={p().errorMessage}>{(reason) => <p class="mt-0.5 text-[13px] leading-[18px] text-rust-ink">{reason()}</p>}</Show>
         </div>
         <PostActions
@@ -183,7 +186,7 @@ const Attention = (props: { publication: Publication; channels: ReadonlyArray<Ch
           persist
           superseded={props.superseded}
           extra={channel()?.status === "needs_reconnect" ? [{ label: "Reconnect account", href: "/accounts", quick: true }] : []}
-          class="col-start-2 sm:col-start-3"
+          class="sm:col-start-2"
         />
       </div>
       <Show when={p().state === "unconfirmed"}><ResolveUnconfirmed publication={p()} /></Show>
@@ -316,6 +319,8 @@ const AgendaPage = () => {
   const rows = createMemo(() => toRows([...upcoming(), ...justPublished()]))
   const horizon = () => addDays(startOfDay(now().getTime()), 14).getTime()
   const soon = () => rows().filter((r) => r.dueAt < horizon())
+  // The earliest copy still waiting; a post published in the last hour is not "next".
+  const next = () => upcoming().filter((p) => p.state === "scheduled" && p.dueAt > now().getTime()).reduce<number | undefined>((least, p) => Math.min(least ?? p.dueAt, p.dueAt), undefined)
 
   const perAccount = () => {
     const copies = soon().flatMap((r) => r.copies)
@@ -387,7 +392,14 @@ const AgendaPage = () => {
                 <div class="grid grid-cols-3">
                   <div class="flex flex-col"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().length}</span><span class="text-xs text-muted-foreground">posts</span></div>
                   <div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em]">{perAccount().filter((a) => a.n > 0).length}</span><span class="text-xs text-muted-foreground">accounts</span></div>
-                  <div class="flex flex-col border-l border-rule pl-3" data-testid="attention-rail"><span class="text-2xl font-medium tracking-[-0.01em] text-rust-ink">{needing()}</span><span class="text-xs text-muted-foreground">need attention</span></div>
+                  <Show when={next()} fallback={<div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em]">–</span><span class="text-xs text-muted-foreground">next post</span></div>}>
+                    {(due) => (
+                      <div class="flex flex-col border-l border-rule pl-3" data-testid="next-post">
+                        <span class="text-2xl font-medium tracking-[-0.01em]">{formatTime(due())}</span>
+                        <span class="text-xs text-muted-foreground">next · {dayLabel(startOfDay(due()), now())}</span>
+                      </div>
+                    )}
+                  </Show>
                 </div>
               </Card>
               <Show when={perAccount().length > 0}>

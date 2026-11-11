@@ -67,8 +67,8 @@ test("groups are made on the Accounts page, and a group is one choice in the com
   const name = unique("Personal")
   await page.goto("/accounts")
   await expect(page.getByRole("heading", { name: "Accounts" })).toBeVisible()
-  // The sidebar shows the networks this instance offers but has no account on yet.
-  await expect(page.getByRole("link", { name: /Bluesky\s+Connect/ })).toHaveAttribute("href", "/accounts")
+  // The sidebar folds the networks this instance offers but has no account on into one row.
+  await expect(page.getByTestId("sidebar-connect")).toHaveAttribute("href", "/accounts")
 
   const groups = page.getByRole("region", { name: "Groups" })
   await groups.getByRole("button", { name: "New group" }).click()
@@ -173,7 +173,6 @@ test("the Agenda and the sidebar count the same copies as needing attention, and
   const card = page.getByRole("region", { name: /Needs attention/ })
   await expect(card.getByRole("heading")).toHaveText(`Needs attention ${total}`)
   await expect(page.getByText(`${total} need attention`).first()).toBeVisible()
-  await expect(page.getByTestId("attention-rail")).toContainText(`${total}need attention`)
   const listed = await card.getByTestId("publication").count()
   expect(listed).toBeLessThan(total)
   await expect(card.getByText(`+${total - listed} more in`)).toBeVisible()
