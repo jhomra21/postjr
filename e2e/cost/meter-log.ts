@@ -79,12 +79,17 @@ export const count = (records: ReadonlyArray<MeterRecord>, window: Window): Coun
     switch (record.u) {
       case "worker.fetch":
         if (record.upgrade) add(units, "workers.upgrades", 1)
-        else add(units, "workers.requests", 1)
+        else {
+          add(units, "workers.requests", 1)
+          add(units, "workers.requests.fetch", 1)
+        }
+
         add(units, "workers.wallMs", Number(record.ms))
         break
       case "worker.scheduled":
       case "worker.queue":
         add(units, "workers.requests", 1)
+        add(units, `workers.requests.${record.u === "worker.queue" ? "queue" : "scheduled"}`, 1)
         add(units, "workers.wallMs", Number(record.ms))
 
         if (record.u === "worker.queue") {

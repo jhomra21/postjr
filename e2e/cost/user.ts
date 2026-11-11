@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { Created, PostView, postId, randomPng, Waited, type Session, type Tag } from "./client.ts"
+import { Created, FRAME_JPEG, PostView, postId, randomJpeg, Waited, type Session, type Tag } from "./client.ts"
 import { pageViewsPerSession, type Profile } from "./profiles.ts"
 
 /**
@@ -10,8 +10,10 @@ import { pageViewsPerSession, type Profile } from "./profiles.ts"
  * - load: the sidebar (me, health, channels, upcoming copies, failed, unconfirmed) and the agenda (published, one page
  *   of posts). The tab's socket opening then revalidates every active query once more (events.ts, RECOVER), so a load is
  *   two waves of the same eight reads.
- * - event: one coalesced batch of socket messages revalidates the live keys (events.ts, KEYS): upcoming, failed,
- *   unconfirmed, published, posts and channels. Each `published` event also reads that publication for the toast.
+ * - event: one coalesced batch of socket messages revalidates the union of what each event can change (events.ts,
+ *   keysFor): an in-flight copy only the upcoming list and posts, a scheduled one every list, a failed, unconfirmed or
+ *   published one also channels. A publishing event right after claimed reads nothing. Each `published` event also
+ *   reads that publication for the toast.
  * - action: opening the composer reads channels, groups and one page of posts; each autosave revalidates the post
  *   list; scheduling revalidates the publication lists and the post list (api.ts, mutate).
  * - page view: calendar, history or accounts, one every MINUTES_PER_PAGE_VIEW minutes the app is open.
@@ -37,7 +39,15 @@ const READS = {
 type Read = keyof typeof READS | "calendar"
 
 const LOAD: ReadonlyArray<Read> = ["me", "health", "channels", "upcoming", "failed", "unconfirmed", "published", "posts"]
+
+/** What one socket event refetches among the live queries (events.ts, keysFor): an in-flight copy only moves between the lists that draw in-flight copies; a failed, unconfirmed or published one may also change its channel. */
 const EVENT: ReadonlyArray<Read> = ["upcoming", "failed", "unconfirmed", "published", "posts", "channels"]
+
+const IN_FLIGHT = new Set(["claimed", "publishing", "processing"])
+
+const eventReads = (state: string): ReadonlyArray<Read> =>
+  IN_FLIGHT.has(state) ? ["upcoming", "posts"] : ["failed", "unconfirmed", "published"].includes(state) ? EVENT : EVENT.filter((read) => read !== "channels")
+
 const AFTER_SCHEDULE: ReadonlyArray<Read> = ["upcoming", "failed", "unconfirmed", "posts"]
 const PAGE_VIEWS: ReadonlyArray<ReadonlyArray<Read>> = [["channels", "groups", "calendar"], ["history", "upcoming"], ["channels", "health", "upcoming", "groups"]]
 
@@ -68,6 +78,8 @@ export interface DayResult {
   readonly expected: number
   readonly finished: number
   readonly wsMessages: number
+  /** Milliseconds from each copy's due time to the socket's `published` event for it, for the copies that reported one. */
+  readonly publishLatenciesMs: ReadonlyArray<number>
 }
 
 /** Onboarding: the user connects the channels they will post to. */
@@ -88,10 +100,14 @@ export const playDay = async (base: string, session: Session, profile: Profile, 
   const window = profile.windowMs
   const start = t0 + random() * 0.1 * window
   const finals = new Map<string, string>()
+  const dueAt = new Map<string, number>()
+  const publishedAt = new Map<string, number>()
   const expectedIds = new Set<string>()
   let messages = 0
   let pending: ReturnType<typeof setTimeout> | undefined
   let seenProgress = false
+  const wanted = new Set<Read>()
+  const claimed = new Set<string>()
   const toasts: Array<Promise<unknown>> = []
   let allDone: (() => void) | undefined
   const done = new Promise<void>((resolve) => (allDone = resolve))
@@ -112,25 +128,43 @@ export const playDay = async (base: string, session: Session, profile: Profile, 
     messages++
 
     for (const event of decodeEvents(String(message.data))) {
-      if (event.type !== "publication" || !event.publicationId || !event.state) continue
+      if (event.type !== "publication" || !event.publicationId || !event.state) {
+        for (const read of EVENT) wanted.add(read)
+        continue
+      }
 
       finals.set(event.publicationId, event.state)
 
-      if (event.state !== "scheduled") seenProgress = true
+      if (event.state === "published") publishedAt.set(event.publicationId, Date.now())
 
       if (event.state === "published") toasts.push(session.call("GET", `/v1/publications/${event.publicationId}`, "tab-event").then((r) => r.arrayBuffer()))
+      // A copy's publishing event draws the same as its claimed one, so the web app does not refetch for it (events.ts, keysOf).
+      const unchanged = event.state === "publishing" && claimed.delete(event.publicationId)
+
+      if (event.state === "claimed") claimed.add(event.publicationId)
+      else claimed.delete(event.publicationId)
+
+      if (unchanged) continue
+
+      for (const read of eventReads(event.state)) wanted.add(read)
+
+      if (event.state !== "scheduled") seenProgress = true
     }
 
     check()
 
     // Timer justified: the web app coalesces a burst of events into one refetch after 100 ms (events.ts, COALESCE_MS).
-    pending ??= setTimeout(() => {
-      pending = undefined
-      // A schedule's own announcement reaches a tab that is certainly open; progress events reach it only when it is.
-      const tag: Tag = seenProgress ? "tab-event" : "tab-own"
-      seenProgress = false
-      toasts.push(reads(session, EVENT, tag))
-    }, 100)
+    if (pending === undefined && wanted.size > 0) {
+      pending = setTimeout(() => {
+        pending = undefined
+        // A schedule's own announcement reaches a tab that is certainly open; progress events reach it only when it is.
+        const tag: Tag = seenProgress ? "tab-event" : "tab-own"
+        const set = [...wanted]
+        seenProgress = false
+        wanted.clear()
+        toasts.push(reads(session, set, tag))
+      }, 100)
+    }
   }
 
   let giveUp: ReturnType<typeof setTimeout> | undefined
@@ -167,12 +201,19 @@ export const playDay = async (base: string, session: Session, profile: Profile, 
 
         if (profile.imageEvery > 0 && (k + 1) % profile.imageEvery === 0) {
           images++
-          const upload = await session.call("POST", "/v1/media", "action", randomPng(), "image/png")
+          // The composer re-encodes every image to a JPEG before it uploads one.
+          const upload = await session.call("POST", "/v1/media", "action", randomJpeg(), "image/jpeg")
           const asset = upload.ok ? Schema.decodeUnknownSync(Created)(await upload.json()) : undefined
-          // Every describeEvery-th image has no alt text, which scheduling then asks the model for.
+          // Every describeEvery-th image has no caption, so the composer asks for alt text as soon as it is uploaded, sending its own small JPEG of the image.
           const described = profile.describeEvery > 0 && images % profile.describeEvery === 0
+          let alt: string | undefined = "A photo from the day"
 
-          if (asset) media = [{ assetId: asset.id, alt: described ? undefined : "A photo from the day" }]
+          if (asset && described) {
+            const answer = await session.call("POST", `/v1/media/${asset.id}/describe`, "action", FRAME_JPEG, "image/jpeg")
+            alt = answer.ok ? Schema.decodeUnknownSync(Schema.Struct({ alt: Schema.String }))(await answer.json()).alt : undefined
+          }
+
+          if (asset) media = [{ assetId: asset.id, alt }]
         }
 
         const edited = await session.json(PostView, "PATCH", `/v1/posts/${id}`, "action", { body: `${body} More detail.`, channelIds: channels, media, expectedRevision: draft.revision })
@@ -196,7 +237,10 @@ export const playDay = async (base: string, session: Session, profile: Profile, 
 
         const ids = scheduled.publications.map((publication) => publication.id)
 
-        for (const publication of ids) expectedIds.add(publication)
+        for (const publication of ids) {
+          expectedIds.add(publication)
+          dueAt.set(publication, Math.round(due))
+        }
 
         if (profile.agent) {
           agents.push((async () => {
@@ -223,7 +267,9 @@ export const playDay = async (base: string, session: Session, profile: Profile, 
     await new Promise((resolve) => setTimeout(resolve, 150))
     await Promise.all([...agents, ...toasts])
 
-    return { expected: expectedIds.size, finished: [...expectedIds].filter((id) => finals.get(id) === "published").length, wsMessages: messages }
+    const publishLatenciesMs = [...dueAt].flatMap(([id, due]) => (publishedAt.has(id) ? [publishedAt.get(id)! - due] : []))
+
+    return { expected: expectedIds.size, finished: [...expectedIds].filter((id) => finals.get(id) === "published").length, wsMessages: messages, publishLatenciesMs }
   } finally {
     // On the error path too: a left-over timer or socket would keep the whole harness process alive.
     clearTimeout(pending)

@@ -1,4 +1,5 @@
-import { deflateSync } from "node:zlib"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { Schema } from "effect"
 import { derivePasswordKey } from "../../packages/domain/src/password.ts"
 
@@ -126,56 +127,23 @@ export const signUp = async (base: string, index: number, runId: string, harness
 /** A client-made post id: a canonical uppercase ULID, as the web app sends. */
 export const postId = () => `01${crypto.randomUUID().replaceAll("-", "").slice(0, 24).toUpperCase()}`
 
-const crcTable = Array.from({ length: 256 }, (_, n) => {
-  let c = n
-
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-
-  return c >>> 0
-})
-
-const crc32 = (bytes: Uint8Array) => {
-  let c = 0xffffffff
-
-  for (const byte of bytes) c = crcTable[(c ^ byte) & 0xff]! ^ (c >>> 8)
-
-  return (c ^ 0xffffffff) >>> 0
-}
-
-const chunk = (type: string, data: Uint8Array) => {
-  const out = new Uint8Array(12 + data.length)
-  const view = new DataView(out.buffer)
-  view.setUint32(0, data.length)
-  out.set(new TextEncoder().encode(type), 4)
-  out.set(data, 8)
-  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)))
-
-  return out
-}
+/** A small valid JPEG (the e2e fixture): what the web app sends as the description frame, and the base of its uploads. */
+export const FRAME_JPEG: Uint8Array<ArrayBuffer> = new Uint8Array(readFileSync(join(import.meta.dirname, "..", "fixtures", "square.jpg")))
 
 /**
- * A valid 256 x 256 RGB PNG of random pixels, about 190 KB like the fixture photo, different each call so the
- * workspace's SHA-256 de-duplication (media.ts, storeImage) stores a new object for each.
+ * What the web app uploads: a JPEG about 190 KB like the fixture photo. Three comment segments of random bytes follow
+ * the start marker, so each call differs and the workspace's SHA-256 de-duplication (media.ts, storeImage) stores a new object.
  */
-export const randomPng = (): Uint8Array<ArrayBuffer> => {
-  const size = 256
-  const raw = new Uint8Array(size * (size * 3 + 1))
+export const randomJpeg = (): Uint8Array<ArrayBuffer> => {
+  const comment = 65_000
 
-  for (let row = 0; row < size; row++) crypto.getRandomValues(raw.subarray(row * (size * 3 + 1) + 1, (row + 1) * (size * 3 + 1)))
-  const header = new Uint8Array(13)
-  const view = new DataView(header.buffer)
-  view.setUint32(0, size)
-  view.setUint32(4, size)
-  header.set([8, 2, 0, 0, 0], 8)
+  const parts = Array.from({ length: 3 }, () => {
+    const segment = new Uint8Array(4 + comment)
+    segment.set([0xff, 0xfe, (comment + 2) >> 8, (comment + 2) & 0xff])
+    crypto.getRandomValues(segment.subarray(4))
 
-  const parts = [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", deflateSync(raw)), chunk("IEND", new Uint8Array())]
-  const png = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0))
-  let offset = 0
+    return segment
+  })
 
-  for (const part of parts) {
-    png.set(part, offset)
-    offset += part.length
-  }
-
-  return png
+  return new Uint8Array([...FRAME_JPEG.subarray(0, 2), ...parts.flatMap((part) => [...part]), ...FRAME_JPEG.subarray(2)])
 }

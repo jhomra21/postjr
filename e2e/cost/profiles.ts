@@ -13,7 +13,7 @@ export interface Profile {
   readonly sessions: number
   /** Every n-th post carries a new image (0: none). */
   readonly imageEvery: number
-  /** Every n-th image is sent without alt text, so scheduling describes it (an image transformation and a Workers AI call); 0: none. */
+  /** Every n-th image has no embedded caption, so the composer asks the model for alt text when it uploads it (a Workers AI call; the composer sends its own JPEG, so no Images transformation); 0: none. */
   readonly describeEvery: number
   /** An agent calls wait_for_publications for each post until its copies are done. */
   readonly agent: boolean

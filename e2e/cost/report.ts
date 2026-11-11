@@ -9,7 +9,7 @@ const Receipt = Schema.fromJsonString(
     users: Schema.Finite,
     date: Schema.String,
     commit: Schema.String,
-    run: Schema.Struct({ valid: Schema.Boolean, publishedPublications: Schema.Finite, expectedPublications: Schema.Finite }),
+    run: Schema.Struct({ valid: Schema.Boolean, publishedPublications: Schema.Finite, expectedPublications: Schema.Finite, failureCount: Schema.optional(Schema.Finite), publishLatencyMs: Schema.optional(Schema.Struct({ p50: Schema.Finite, p95: Schema.Finite, max: Schema.Finite })) }),
     perUserDay: Schema.Record(Schema.String, Schema.Finite),
     projections: Schema.Array(
       Schema.Struct({
@@ -44,7 +44,7 @@ const latest = (dir: string): ReadonlyArray<Receipt> => {
 /** One self-contained HTML file: the data is embedded and the charts are drawn by the script below it. */
 export const writeReport = (resultsDir: string, out: string) => {
   const receipts = latest(resultsDir)
-  const data = JSON.stringify(receipts.map(({ profile, users, date, commit, run, perUserDay, projections }) => ({ profile, users, date, commit, valid: run.valid, published: run.publishedPublications, expected: run.expectedPublications, perUserDay, projections })))
+  const data = JSON.stringify(receipts.map(({ profile, users, date, commit, run, perUserDay, projections }) => ({ profile, users, date, commit, valid: run.valid, published: run.publishedPublications, expected: run.expectedPublications, failures: run.failureCount ?? 0, latency: run.publishLatencyMs ?? null, perUserDay, projections })))
 
   writeFileSync(out, `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>J-Post cost model</title>
@@ -58,7 +58,7 @@ button{font:inherit;padding:2px 10px;margin-right:6px;border:1px solid color-mix
 .note{color:color-mix(in srgb,CanvasText 70%,Canvas);font-size:13px}.bad{color:#d92d20;font-weight:600}
 </style></head><body>
 <h1>J-Post cost model</h1>
-<p class="note">Cloudflare Workers Paid plan, list prices (e2e/cost/prices.ts). Units are measured on a local instance with the fake networks; see docs/research/cost-model.md for what is measured and what is extrapolated. Totals leave out Workers CPU time, which a local run cannot measure (only wall time, an upper bound); the bar labels show it apart.</p>
+<p class="note">Cloudflare Workers Paid plan, list prices (e2e/cost/prices.ts). Units are measured on a local instance with the fake networks; see docs/research/cost-model.md for what is measured and what is extrapolated. Workers CPU time is an estimate from workerd profiles per request kind (model.ts, CPU_MS), not a local measurement; the bar labels also show what handler wall time would cost, for context only.</p>
 <div id="runs"></div>
 <h2>Monthly cost by number of users</h2><svg id="cost" viewBox="0 0 900 360"></svg><div class="legend" id="legend"></div>
 <h2>Cost split by service</h2><div id="tiers"></div><svg id="split" viewBox="0 0 900 220"></svg><div class="legend" id="services"></div>
@@ -72,7 +72,7 @@ const NS="http://www.w3.org/2000/svg";
 const el=(tag,attrs,text)=>{const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!==undefined)e.textContent=text;return e};
 const usd=v=>v>=100?"$"+Math.round(v).toLocaleString():"$"+v.toFixed(2);
 const num=v=>v>=1e6?(v/1e6).toFixed(1)+"M":v>=1e3?(v/1e3).toFixed(1)+"k":v>=10?v.toFixed(0):v.toFixed(2);
-document.getElementById("runs").innerHTML="<table><tr><th>Profile</th><th>Users</th><th>Date</th><th>Commit</th><th>Published</th><th>Valid</th></tr>"+data.map(d=>"<tr><td>"+d.profile+"</td><td>"+d.users+"</td><td>"+d.date+"</td><td>"+d.commit+"</td><td>"+d.published+" / "+d.expected+"</td><td class='"+(d.valid?"":"bad")+"'>"+(d.valid?"yes":"NO")+"</td></tr>").join("")+"</table>";
+document.getElementById("runs").innerHTML="<table><tr><th>Profile</th><th>Users</th><th>Date</th><th>Commit</th><th>Published</th><th>Failures</th><th>Publish latency p50 / p95 / max (s)</th><th>Valid</th></tr>"+data.map(d=>"<tr><td>"+d.profile+"</td><td>"+d.users+"</td><td>"+d.date+"</td><td>"+d.commit+"</td><td>"+d.published+" / "+d.expected+"</td><td>"+d.failures+"</td><td>"+(d.latency?[d.latency.p50,d.latency.p95,d.latency.max].map(v=>(v/1000).toFixed(2)).join(" / "):"not recorded")+"</td><td class='"+(d.valid?"":"bad")+"'>"+(d.valid?"yes":"NO")+"</td></tr>").join("")+"</table>";
 // 1. Monthly cost vs users, log-log.
 (()=>{const svg=document.getElementById("cost"),L=70,R=860,T=20,B=320;
 const tiers=data[0]?data[0].projections.map(p=>p.users):[];
@@ -92,11 +92,11 @@ const max=Math.max(...rows.map(r=>r.p.totalUsd));const L=90,W=480;
 rows.forEach((r,i)=>{const yy=30+i*60;svg.append(el("text",{x:L-10,y:yy+22,"text-anchor":"end","font-size":13},r.d.profile));let xx=L;
 const parts=[["Plan",r.p.baseUsd,"#999"],...SERVICES.map((s,k)=>[s,r.by[s],SCOLORS[k]])];
 parts.forEach(([n,v,c])=>{const w=v/max*W;if(w>0){svg.append(el("rect",{x:xx,y:yy,width:w,height:34,fill:c}),el("title",{},n+" "+usd(v)));xx+=w}});
-svg.append(el("text",{x:xx+8,y:yy+22,"font-size":13},usd(r.p.totalUsd)+(r.p.fitsFreePlan?" (fits the Free plan)":"")+" [CPU bound +"+usd(r.p.cpuUpperBoundUsd)+"]"))})};
+svg.append(el("text",{x:xx+8,y:yy+22,"font-size":13},usd(r.p.totalUsd)+(r.p.fitsFreePlan?" (fits the Free plan)":"")+" [wall-time CPU would be +"+usd(r.p.cpuUpperBoundUsd)+"]"))})};
 tiers.forEach(u=>{const b=document.createElement("button");b.textContent=u.toLocaleString()+" users";b.dataset.u=u;b.onclick=()=>{tier=u;draw()};box.append(b)});
 document.getElementById("services").innerHTML=["Plan",...SERVICES].map((s,k)=>"<span><i style='background:"+(k?SCOLORS[k-1]:"#999")+"'></i>"+s+"</span>").join("");draw()})();
 // 3. Units per user per day, log scale.
-(()=>{const svg=document.getElementById("units");const keys=["workers.requests","do.requests","do.durationGbSeconds","d1.queries","d1.rowsRead","d1.rowsWritten","queues.operations","r2.classA","r2.classB","images.transformations","ai.neurons","do.sqlRowsWritten"];
+(()=>{const svg=document.getElementById("units");const keys=["workers.requests","workers.cpuMs","do.requests","do.durationGbSeconds","d1.queries","d1.rowsRead","d1.rowsWritten","queues.operations","r2.classA","r2.classB","images.transformations","ai.neurons","do.sqlRowsWritten"];
 const vals=data.flatMap(d=>keys.map(k=>d.perUserDay[k]||0)).filter(v=>v>0);const lo=Math.floor(Math.log10(Math.min(...vals,1)))-0.3,hi=Math.ceil(Math.log10(Math.max(...vals)));
 const L=200,R=860,rowH=Math.min(40,480/keys.length);const x=v=>L+(Math.log10(Math.max(v,Math.pow(10,lo)))-lo)/(hi-lo)*(R-L);
 for(let e=Math.ceil(lo);e<=hi;e++)svg.append(el("line",{x1:x(Math.pow(10,e)),x2:x(Math.pow(10,e)),y1:10,y2:10+rowH*keys.length,class:"grid"}),el("text",{x:x(Math.pow(10,e)),y:22+rowH*keys.length,"text-anchor":"middle","font-size":11},num(Math.pow(10,e))));

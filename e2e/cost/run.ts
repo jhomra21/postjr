@@ -117,7 +117,7 @@ const cron = async (stack: Stack, time: number): Promise<Window> => {
     const records = parseMeterLog(stack.log)
     const sent = records.filter((r) => r.u === "queue.send").reduce((sum, r) => sum + Schema.decodeUnknownSync(Sizes)(r.sizes).length, 0)
     const consumed = records.filter((r) => r.u === "worker.queue").reduce((sum, r) => sum + Number(r.n), 0)
-    const last = Math.max(...records.map((r) => r.t))
+    const last = records.reduce((latest, r) => Math.max(latest, r.t), 0)
 
     return consumed >= sent && Date.now() - last > 2_000
   }, 120_000, 1_000)
@@ -157,6 +157,10 @@ const runProfile = async (profile: Profile, users: number, shift: number) => {
 
     const published = await verify(live.map((person) => person.session), results.map((r) => r.expected), harness)
     const fakePublishCalls = readFileSync(stack.receipts, "utf8").split("\n").filter((line) => line.includes('"path":"/posts"') && line.includes('"status":200')).length
+    // The local run answers descriptions from the fake network, so the Workers AI calls are the ones the fake received.
+    const describeCalls = readFileSync(stack.receipts, "utf8").split("\n").filter((line) => line.includes('"path":"/describe"') && line.includes('"status":200')).length
+    const latencies = results.flatMap((r) => r.publishLatenciesMs).sort((a, b) => a - b)
+    const at = (share: number) => latencies[Math.min(latencies.length - 1, Math.floor(share * latencies.length))] ?? 0
     const records = parseMeterLog(stack.log)
     const window = (w: Window): Counted => count(records, w)
     const d1 = records.filter((r) => r.u === "d1")
@@ -169,6 +173,7 @@ const runProfile = async (profile: Profile, users: number, shift: number) => {
       day: window({ from: dayStart, to: dayEnd }),
       cronFirst: window(cronFirst),
       cronSecond: window(cronSecond),
+      describeCalls,
       d1Sizes: { start: Number(d1[0]?.size ?? 0), afterOnboarding: sizeAt(onboardWindow.to), afterDay: sizeAt(dayEnd) },
     }
 
@@ -189,6 +194,8 @@ const runProfile = async (profile: Profile, users: number, shift: number) => {
         expectedPublications: expected,
         publishedPublications: published,
         fakePublishCalls,
+        describeCalls,
+        publishLatencyMs: { count: latencies.length, p50: at(0.5), p95: at(0.95), max: latencies.at(-1) ?? 0 },
         websocketMessagesReceived: results.reduce((sum, r) => sum + r.wsMessages, 0),
         harnessRequests: Object.fromEntries(harness.calls),
         meterLines: records.length,

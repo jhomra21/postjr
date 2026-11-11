@@ -14,6 +14,20 @@ export const TIERS = [100, 1_000, 10_000, 100_000] as const
  */
 export const DESCRIBE_TOKENS = { input: 360, output: 40 } as const
 
+/**
+ * Estimated Worker CPU per request, in ms. Measured on workerd (docs/effect-on-workers.md, "Where the CPU goes"): a warm
+ * `GET /v1/posts` took 3.0 ms and a warm queue message 3.5 ms (text) to 3.8 ms (one image); a cold one took 13.1 ms and
+ * 16.1 to 16.5 ms. The cron handler was not profiled and is priced like a queue message. Both are the profiler's
+ * estimate (0.5 ms resolution, one Windows machine), not Cloudflare's meter. Long lists cost more than the 20-row page
+ * that was profiled, so a busy day's average may be higher.
+ */
+export const CPU_MS = { fetch: { warm: 3.0, cold: 13.1 }, queue: { warm: 3.8, cold: 16.5 }, scheduled: { warm: 3.8, cold: 16.5 } } as const
+
+/** Assumed share of requests that start a new isolate and pay the cold figure. This one is a guess; no deployed measurement exists. */
+export const COLD_SHARE = 0.02
+
+const cpuMsPerRequest = (kind: keyof typeof CPU_MS) => CPU_MS[kind].warm + COLD_SHARE * (CPU_MS[kind].cold - CPU_MS[kind].warm)
+
 export const neuronsPerDescribe = () =>
   (DESCRIBE_TOKENS.input * PRICES.workersAi.gemma4.neuronsPerMillionInputTokens + DESCRIBE_TOKENS.output * PRICES.workersAi.gemma4.neuronsPerMillionOutputTokens) / 1_000_000
 
@@ -54,6 +68,8 @@ export interface Measured {
   readonly day: Counted
   readonly cronFirst: Counted
   readonly cronSecond: Counted
+  /** Descriptions the fake network answered in the day; each is one Workers AI call. */
+  readonly describeCalls: number
   /** D1 size_after before the first sign-up, after onboarding and after the day, in bytes. */
   readonly d1Sizes: { readonly start: number; readonly afterOnboarding: number; readonly afterDay: number }
 }
@@ -81,9 +97,12 @@ export const perUserDay = (measured: Measured): PerUserDay => {
   const doSeconds = activeSeconds(measured.day.doIntervals) + (activeSeconds(measured.cronSecond.doIntervals) + Math.max(0, activeSeconds(measured.cronFirst.doIntervals) - activeSeconds(measured.cronSecond.doIntervals)) / 7)
   const handled = (units: Units) => DO_REQUEST_HANDLERS.reduce((sum, op) => sum + get(units, `do.handler.${op}`), 0)
   const transformations = both("images.transformations")
+  // A socket's upgrade is a Worker request too, priced like a fetch.
+  const cpuMs = cpuMsPerRequest("fetch") * (both("workers.requests.fetch") + users * connects) + cpuMsPerRequest("queue") * both("workers.requests.queue") + cpuMsPerRequest("scheduled") * both("workers.requests.scheduled")
 
   const units: Units = {
     "workers.requests": (both("workers.requests") + users * connects) / users,
+    "workers.cpuMs": cpuMs / users,
     "workers.cpuMsUpperBound": both("workers.wallMs") / users,
     "do.requests": (handled(day) + handled(maintenance) + users * (connects + pings / PRICES.durableObjects.websocketMessagesPerRequest)) / users,
     "do.websocketRequests": connects + pings / PRICES.durableObjects.websocketMessagesPerRequest,
@@ -98,7 +117,7 @@ export const perUserDay = (measured: Measured): PerUserDay => {
     "r2.classA": both("r2.classA") / users,
     "r2.classB": both("r2.classB") / users,
     "images.transformations": transformations / users,
-    "ai.neurons": (transformations * neuronsPerDescribe()) / users,
+    "ai.neurons": (measured.describeCalls * neuronsPerDescribe()) / users,
   }
 
   return {
@@ -174,7 +193,8 @@ export const project = (day: PerUserDay, users: number): Projection => {
 
   const lines: ReadonlyArray<Line> = [
     line("Workers", "requests", "requests", month("workers.requests"), p.workers.requests.included, p.workers.requests.usdPerMillion, p.workers.requests.freePerDay, daily("workers.requests")),
-    { ...line("Workers", "CPU time (handler wall time, an upper bound)", "ms", month("workers.cpuMsUpperBound"), p.workers.cpuMs.included, p.workers.cpuMs.usdPerMillion, undefined, 0), counted: false },
+    line("Workers", "CPU time (estimated from workerd profiles)", "ms", month("workers.cpuMs"), p.workers.cpuMs.included, p.workers.cpuMs.usdPerMillion, undefined, 0),
+    { ...line("Workers", "CPU time if handler wall time were billed (context only)", "ms", month("workers.cpuMsUpperBound"), p.workers.cpuMs.included, p.workers.cpuMs.usdPerMillion, undefined, 0), counted: false },
     line("Durable Objects", "requests", "requests", month("do.requests"), p.durableObjects.requests.included, p.durableObjects.requests.usdPerMillion, p.durableObjects.requests.freePerDay, daily("do.requests"), MILLION),
     line("Durable Objects", "duration", "GB-s", month("do.durationGbSeconds"), p.durableObjects.durationGbSeconds.included, p.durableObjects.durationGbSeconds.usdPerMillion, p.durableObjects.durationGbSeconds.freePerDay, daily("do.durationGbSeconds"), MILLION),
     line("Durable Objects", "SQLite rows read", "rows", month("do.sqlRowsRead"), p.durableObjects.sqlRowsRead.included, p.durableObjects.sqlRowsRead.usdPerMillion, p.durableObjects.sqlRowsRead.freePerDay, daily("do.sqlRowsRead"), MILLION),
