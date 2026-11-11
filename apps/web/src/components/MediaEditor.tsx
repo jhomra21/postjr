@@ -167,7 +167,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
   }
 
   return (
-    <Card class="space-y-3 p-3" data-testid="media-editor">
+    <Card class="space-y-3" data-testid="media-editor">
       <div class="relative mx-auto w-fit max-w-full overflow-hidden rounded bg-foreground">
         <Show
           when={video()}

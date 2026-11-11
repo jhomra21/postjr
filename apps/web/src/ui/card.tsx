@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web"
 import { omit } from "solid-js"
 
 /** The card classes, for hosts that must stay a `section`, `li` or `form`. */
-export const cardClass = "rounded-card border border-border bg-card text-card-foreground"
+export const cardClass = "card-surface"
 
-export const Card = (props: JSX.HTMLAttributes<HTMLDivElement>) => <div data-slot="card" {...omit(props, "class")} class={[cardClass, props.class]} />
+/** The surface with the one card padding (`p-card`); pass `p-*` to override. */
+export const Card = (props: JSX.HTMLAttributes<HTMLDivElement>) => <div data-slot="card" {...omit(props, "class")} class={["card", props.class]} />

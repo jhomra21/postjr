@@ -82,6 +82,9 @@
   --color-notice-line: #ecd59a;
   --color-notice-ink: #6b4a0a;
 
+  --spacing-card: 16px;
+  --spacing-row: 8px;
+
   --radius-card: 14px;
   --radius-field: 10px;
 
@@ -126,26 +129,53 @@
   @apply flex items-center rounded-full px-3 text-sm font-medium text-muted-foreground [@media(pointer:coarse)]:min-h-11;
 }
 /*
- * Operational text: a task (a post's words) 14/20, a section heading 16/22,
- * metadata people act on (times, handles, counts) 13/18, 14/20 on a phone.
- * 11px stays for the calendar's hour labels.
+ * Type roles. Pages say what the text is, never a size: `title` (above) names
+ * a page; the rest are below. A raw `text-sm` or `text-[13px]` in a page is a
+ * missing role.
+ *   t-head  16/22 600: a section or card heading.
+ *   t-task  15/21 500: a post's words in a list, the thing a row is about.
+ *   t-body  15/22 400: editor text and running prose.
+ *   t-meta  13/18 400: what people act on beside a task (times, handles, counts); 14/20 on a phone.
+ *   t-micro 11/14: the calendar's hour labels and other dense coordinates; never for words to read.
  */
-@utility t-task {
-  font-size: 14px;
-  line-height: 20px;
-}
 @utility t-head {
   font-size: 16px;
   line-height: 22px;
   font-weight: 600;
 }
+@utility t-task {
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 500;
+}
+@utility t-body {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+}
 @utility t-meta {
   font-size: 13px;
   line-height: 18px;
+  font-weight: 400;
   @media (width < 48rem) {
     font-size: 14px;
     line-height: 20px;
   }
+}
+@utility t-micro {
+  font-size: 11px;
+  line-height: 14px;
+}
+/*
+ * Spacing: steps of 4, 8, 12, 16, 24. `p-card` is the padding inside a card
+ * (16px), `gap-row` the gap between rows in a list (8px).
+ */
+/* A card: the surface `cardClass` gives hosts that set their own padding, plus the one card padding. */
+@utility card-surface {
+  @apply rounded-card border border-border bg-card text-card-foreground;
+}
+@utility card {
+  @apply card-surface p-card;
 }
 /* One-column pages (History, Settings, Accounts) share this reading width; only Calendar and Agenda run wider. */
 @utility page-narrow {
