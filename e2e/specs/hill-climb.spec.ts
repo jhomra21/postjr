@@ -256,7 +256,8 @@ const audit = (options: { phone: boolean }): Audit => {
 const loaded = (page: Page) =>
   page.evaluate(async () => {
     await document.fonts.ready
-    await Promise.all([...document.images].map((img) => (img.complete ? Promise.resolve() : new Promise((resolve) => { img.onload = img.onerror = resolve }))))
+    // A lazy image inside a hidden box (a week card too narrow for its thumbnail) never loads, so only drawn images are waited for.
+    await Promise.all([...document.images].filter((img) => img.checkVisibility()).map((img) => (img.complete ? Promise.resolve() : new Promise((resolve) => { img.onload = img.onerror = resolve }))))
   })
 
 interface Seed {

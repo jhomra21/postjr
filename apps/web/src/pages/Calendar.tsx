@@ -68,6 +68,32 @@ const SNAP_MS = 15 * 60_000
  */
 const BLOCK_HEIGHT = 80
 
+/** The week scroller's top padding, which the first hour label (drawn 7px above its line) needs. */
+const GRID_TOP = 10
+
+/** A stack whose top is within this many pixels of the bottom edge counts as below the fold: its title would be cut. */
+const LATER_PEEK = 40
+
+const gridY = (date: Date) => (date.getHours() - HOUR_FIRST + date.getMinutes() / 60) * ROW
+
+/** A post outside the drawn hours sits at the nearest edge; its own time says when it is. */
+const blockY = (date: Date) => Math.min(Math.max(gridY(date), 0), GRID_HEIGHT - BLOCK_HEIGHT)
+
+/** One card per stretch of the day: the first post shows in full, and the posts that start under it wait in its "+N more" list. */
+const stackBlocks = (day: ReadonlyArray<Block>) => {
+  const out: Array<{ top: number; blocks: Array<Block> }> = []
+
+  for (const b of day.toSorted((a, c) => a.dueAt - c.dueAt)) {
+    const top = blockY(new Date(b.dueAt))
+    const last = out.at(-1)
+
+    if (last && top < last.top + BLOCK_HEIGHT) last.blocks.push(b)
+    else out.push({ top, blocks: [b] })
+  }
+
+  return out
+}
+
 /** `minmax(0, 1fr)`: a plain `1fr` lets a header's content widen its column, so the header drifts from the body. */
 const WEEK_TRACKS = "grid-cols-[56px_repeat(7,minmax(0,1fr))]"
 const GUTTER = "[scrollbar-gutter:stable]"
@@ -328,12 +354,12 @@ const CalendarPage = () => {
             }>{props.more}</Show>
           </span>
         </Show>
-        {/* On a phone's card the title shares its row with the post's 48px picture, when it has one. */}
-        <div class={narrow() ? "col-span-2 flex items-start gap-2" : "contents"}>
+        {/* The title shares its row with the post's picture, when it has one: 48px on a phone's card, 32px on a week card wide enough to spare it. */}
+        <div class={narrow() || props.kind === "week" ? "col-span-2 flex items-start gap-1.5" : "contents"}>
           <a
             class={[
               "col-span-2 font-medium",
-              narrow() ? "t-task line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere] [@media(pointer:coarse)]:min-h-11" : "text-[13px] leading-[17px]",
+              narrow() ? "t-task line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere] [@media(pointer:coarse)]:min-h-11" : props.kind === "week" ? "min-w-0 flex-1 text-sm leading-[18px]" : "text-[13px] leading-[17px]",
               props.kind === "week" ? "line-clamp-2 [overflow-wrap:anywhere]" : !narrow() && "truncate [@media(hover:none)]:pr-12",
             ]}
             href={`/posts/${props.block.postId}`}
@@ -342,6 +368,9 @@ const CalendarPage = () => {
             {excerpt(props.block.text, narrow() ? 120 : props.kind === "week" ? (props.compact ? 60 : 90) : props.compact ? 40 : 60)}
           </a>
           <Show when={narrow()}><PostThumb media={props.block.copies[0]?.media} /></Show>
+          <Show when={!narrow() && props.kind === "week"}>
+            <span class="hidden shrink-0 @min-[150px]:block"><PostThumb size="sm" media={props.block.copies[0]?.media} /></span>
+          </Show>
         </div>
         <Show when={props.kind === "week"}>
           <span class="col-span-2 flex items-center gap-1.5 pt-px">
@@ -434,10 +463,48 @@ const CalendarPage = () => {
     </div>
   )
 
+  /** The week grid's scroller and the bottom edge of what it shows, in grid pixels: what "+N later" counts against. */
+  let scroller: HTMLDivElement | undefined
+  const [viewBottom, setViewBottom] = createSignal(Infinity)
+  const measure = () => scroller && setViewBottom(scroller.scrollTop + scroller.clientHeight - GRID_TOP)
+
+  const scrollToY = (top: number, smooth = false) =>
+    scroller?.scrollTo({ top, behavior: smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto" })
+
+  const observeScroller = (el: HTMLDivElement) => {
+    scroller = el
+    // Resizes and scrolls are the only things that change what is below the fold; neither needs a timer.
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    onCleanup(() => ((scroller = undefined), observer.disconnect()))
+  }
+
+  /** The hour a week opens on: one hour above the earliest post or, in the current week, the current time, whichever is earlier; 09:00 when neither exists. */
+  const openingHour = () => {
+    const clock = (ms: number) => new Date(ms).getHours() + new Date(ms).getMinutes() / 60
+    const weekPosts = blocks().filter((b) => b.dueAt >= from() && b.dueAt < to()).map((b) => clock(b.dueAt))
+    const current = cells().some((d) => sameDay(d, now())) ? [clock(now().getTime())] : []
+    const first = Math.min(...weekPosts, ...current)
+
+    return (Number.isFinite(first) ? first : 9) - 1
+  }
+
+  /** "Now": the current week scrolls to the time line; another week goes to this one, whose opening scroll covers the time line. */
+  const jumpToNow = () => (cells().some((d) => sameDay(d, now())) ? scrollToY(Math.max(0, gridY(now()) - ROW), true) : today())
+
   const WeekGrid = () => {
-    const y = (date: Date) => (date.getHours() - HOUR_FIRST + date.getMinutes() / 60) * ROW
-    // A post outside the drawn hours sits at the nearest edge; its own time says when it is.
-    const blockY = (date: Date) => Math.min(Math.max(y(date), 0), GRID_HEIGHT - BLOCK_HEIGHT)
+    const y = gridY
+
+    // The scroll resets to the opening hour when the week changes, never on a live update: the effect's body reads the posts untracked.
+    createEffect(
+      () => cells()[0]!.getTime(),
+      () => scrollToY(Math.max(0, (openingHour() - HOUR_FIRST) * ROW)),
+    )
+
+    const stacksByDay = createMemo(() => new Map(cells().map((d) => [isoDay(d), stackBlocks(on(d))])))
+    const stacksOf = (day: Date) => stacksByDay().get(isoDay(day)) ?? []
+    // A stack whose card would not be seen above the fold: its top is within one title of the bottom edge, or past it.
+    const later = (day: Date) => stacksOf(day).filter((s) => s.top + LATER_PEEK > viewBottom())
 
     const timeAt = (day: Date, offsetY: number) => {
       // Rows are drawn by local hour, so the slot is a local clock time, not elapsed time since midnight (which is an hour off on a day that changes clocks).
@@ -447,23 +514,8 @@ const CalendarPage = () => {
     }
 
     const Column = (props: { day: Date }) => {
-      // One card per stretch of the day: the first post shows in full, and the posts that start under it wait in its "+N more" list.
-      const stacks = createMemo(() => {
-        const out: Array<{ top: number; blocks: Array<Block> }> = []
-
-        for (const b of on(props.day).toSorted((a, c) => a.dueAt - c.dueAt)) {
-          const top = blockY(new Date(b.dueAt))
-          const last = out.at(-1)
-
-          if (last && top < last.top + BLOCK_HEIGHT) last.blocks.push(b)
-          else out.push({ top, blocks: [b] })
-        }
-
-        return out
-      })
-
       return (
-        <For each={stacks()} keyed={(s) => s.blocks[0]!.key}>
+        <For each={stacksOf(props.day)} keyed={(s) => s.blocks[0]!.key}>
           {(s) => (
             <div class="absolute right-1 left-1 z-[2] min-w-0 @container" style={{ top: `${s().top}px` }}>
               <div class="rounded-lg shadow-[0_0_0_1px_var(--color-border)]">
@@ -526,12 +578,12 @@ const CalendarPage = () => {
           </For>
         </div>
         {/* Padding on the scroller, not the grid, so the first hour label (drawn 7px above its line) is not clipped and block positions stay exact. */}
-        <div class={["overflow-y-auto pt-2.5", GUTTER]}>
+        <div class={["min-h-0 flex-1 overflow-y-auto", GUTTER]} style={{ "padding-top": `${GRID_TOP}px` }} ref={observeScroller} onScroll={measure}>
           <div class={["relative grid", WEEK_TRACKS]} style={{ height: `${GRID_HEIGHT}px` }}>
             <div class="relative">
-              <For each={HOURS}>{(h) => <span class="absolute right-2 -translate-y-[7px] text-[11px] text-muted-foreground" style={{ top: `${(h - HOUR_FIRST) * ROW}px` }}>{String(h).padStart(2, "0")}:00</span>}</For>
+              <For each={HOURS}>{(h) => <span class="absolute right-2 -translate-y-[7px] text-xs text-muted-foreground" style={{ top: `${(h - HOUR_FIRST) * ROW}px` }}>{String(h).padStart(2, "0")}:00</span>}</For>
               <Show when={cells().some((d) => sameDay(d, now()))}>
-                <span class="absolute right-2 -translate-y-[7px] bg-card px-0.5 text-[11px] font-semibold text-primary" style={{ top: `${y(now())}px` }}>{formatTime(now().getTime())}</span>
+                <span class="absolute right-2 -translate-y-[7px] bg-card px-0.5 text-xs font-semibold text-primary" style={{ top: `${y(now())}px` }}>{formatTime(now().getTime())}</span>
               </Show>
             </div>
             <For each={cells()}>
@@ -553,6 +605,33 @@ const CalendarPage = () => {
             </For>
           </div>
         </div>
+        {/* A column's foot: the posts below the visible hours, one click from view. The row exists only while some column has them. */}
+        <Show when={cells().some((d) => later(d).length > 0)}>
+          <div class={["grid overflow-y-hidden border-t border-border", WEEK_TRACKS, GUTTER]} data-testid="calendar-later">
+            <div />
+            <For each={cells()}>
+              {(d) => {
+                const hidden = () => later(d)
+                const count = () => hidden().reduce((n, s) => n + s.blocks.length, 0)
+
+                return (
+                  <div class="flex min-h-8 min-w-0 items-center justify-end border-l border-rule px-2 py-0.5">
+                    <Show when={count() > 0}>
+                      <button
+                        class="inline-flex min-h-6 items-center rounded-full bg-accent px-2 text-xs font-medium whitespace-nowrap text-foreground hover:underline [@media(pointer:coarse)]:min-h-11"
+                        type="button"
+                        aria-label={`${count()} later ${count() === 1 ? "post" : "posts"} on ${formatWeekday(d)} ${formatDayMonth(d)}`}
+                        onClick={() => scrollToY(Math.max(0, hidden()[0]!.top - ROW / 2), true)}
+                      >
+                        +{count()} later
+                      </button>
+                    </Show>
+                  </div>
+                )
+              }}
+            </For>
+          </div>
+        </Show>
       </div>
     )
   }
@@ -585,10 +664,13 @@ const CalendarPage = () => {
           {prev()}
           <Button variant="secondary" type="button" aria-keyshortcuts="T" title="Today (T)" onClick={today}>Today</Button>
           {next()}
+          <Show when={view() === "week"}>
+            <Button variant="secondary" type="button" title="Scroll to the current time" onClick={jumpToNow}><Icon name="clock" />Now</Button>
+          </Show>
         </Show>
         <ViewSwitch current={view()} at={at()} onToday={narrow() ? today : undefined} />
         <CalendarFilterMenu channels={channels()} groups={groups()} value={filter()} onChange={setFilter} />
-        <a class={buttonVariants({ class: "max-md:hidden" })} href="/compose" aria-keyshortcuts="N" title="New post (N)"><Icon name="compose" />New post</a>
+        <a class={buttonVariants({ variant: "outline", class: "max-md:hidden" })} href="/compose" aria-keyshortcuts="N" title="New post (N)"><Icon name="compose" />New post</a>
       </PageHeader>
       <NewPostButton />
       <PageBody class="flex min-h-0 flex-1 flex-col gap-3 fab-clear">
