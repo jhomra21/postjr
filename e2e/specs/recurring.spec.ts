@@ -442,11 +442,18 @@ test.describe("in the web app", () => {
     await page.goto("/agenda")
     await expect(agendaRow(page, post.id).getByTestId("repeat-mark")).toHaveText(words)
     await designShot(page, "recurring", "agenda-mark-1440.png")
-    // The week view: in the month, a day other specs filled with posts folds this one behind "+N more".
+    // The week view: a post other specs scheduled just before this one folds it into that card's "+N more" list, which carries the same mark.
     await page.goto("/calendar/week")
     const block = page.locator(`[data-testid=calendar-post][data-post="${post.id}"]`)
-    await expect(block.getByTestId("repeat-mark")).toHaveAttribute("aria-label", `Repeats: ${words}`)
+    const folded = page.locator(`[data-testid=calendar-lane-more][data-posts~="${post.id}"]`)
+    await expect(block.or(folded).first()).toBeVisible()
+
+    if ((await block.count()) === 0) await folded.click()
+
+    const shown = (await block.count()) > 0 ? block : page.getByTestId("calendar-lane-list").locator(`[data-post="${post.id}"]`)
+    await expect(shown.getByTestId("repeat-mark")).toHaveAttribute("aria-label", `Repeats: ${words}`)
     await designShot(page, "recurring", "calendar-mark-1440.png")
+    await page.keyboard.press("Escape")
 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto("/agenda")

@@ -481,6 +481,7 @@ const CalendarPage = () => {
         <PopoverTrigger
           class="inline-flex min-h-6 items-center rounded-full bg-accent px-2 text-xs font-medium whitespace-nowrap text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
           data-testid="calendar-lane-more"
+          data-posts={props.blocks.map((b) => b.postId).join(" ")}
           aria-label={`${props.blocks.length - 1} more posts around ${formatTime(props.blocks[0]!.dueAt)} on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`}
         >
           +{props.blocks.length - 1} more
@@ -489,9 +490,9 @@ const CalendarPage = () => {
           <ul>
             <For each={props.blocks} keyed={byKey}>
               {(b) => (
-                <li class="border-t border-rule px-2 py-2 first:border-t-0">
+                <li class="border-t border-rule px-2 py-2 first:border-t-0" data-post={b().postId}>
                   <a class="block rounded" href={`/posts/${b().postId}`}>
-                    <span class="t-meta text-muted-foreground">{formatTime(b().dueAt)}</span>
+                    <span class="t-meta flex items-center gap-1.5 text-muted-foreground">{formatTime(b().dueAt)}<RepeatMark series={b().copies[0]?.series} /></span>
                     <span class="block line-clamp-3 text-sm font-medium [overflow-wrap:anywhere]">{b().text}</span>
                   </a>
                   <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
