@@ -292,15 +292,19 @@ test("phone controls have a 44 px touch target", async ({ browser, baseURL, requ
     page.getByRole("button", { name: "Publish", exact: true }),
   ]
 
-  for (const control of controls) await control.scrollIntoViewIfNeeded()
-
   // A 44 px square around the control's centre belongs to the control: its edge midpoints hit it, not what lies under it.
-  const missed = await Promise.all(controls.map((control) => control.evaluate((el) => {
-    const box = el.getBoundingClientRect()
-    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+  // Each control is measured where it was scrolled to: the page is taller than the screen, so a later scroll would carry earlier controls out of view.
+  const missed: Array<Array<string | null>> = []
 
-    return [[x - 21, y], [x + 21, y], [x, y - 21], [x, y + 21]].flatMap(([px, py]) => el.contains(document.elementFromPoint(px!, py!)) ? [] : [el.getAttribute("aria-label") ?? el.textContent])
-  })))
+  for (const control of controls) {
+    await control.scrollIntoViewIfNeeded()
+    missed.push(await control.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+
+      return [[x - 21, y], [x + 21, y], [x, y - 21], [x, y + 21]].flatMap(([px, py]) => el.contains(document.elementFromPoint(px!, py!)) ? [] : [el.getAttribute("aria-label") ?? el.textContent])
+    }))
+  }
 
   expect(missed.flat()).toEqual([])
   await page.screenshot({ path: "results/round3-compose/phone-touch-targets-390.png", fullPage: true })
