@@ -220,7 +220,8 @@ const audit = (options: { phone: boolean }): Audit => {
   const overflow = { documentWider: document.documentElement.scrollWidth > innerWidth, documentWidth: document.documentElement.scrollWidth, viewportWidth: innerWidth, elements: new Array<OverflowItem>() }
 
   for (const el of document.body.querySelectorAll("*")) {
-    if (el.clientWidth === 0 || el.scrollWidth - el.clientWidth <= 1 || !rendered(el)) continue
+    // A 1px box is a visually hidden label (sr-only, a folded rail's text), not content that spills.
+    if (el.clientWidth <= 1 || el.scrollWidth - el.clientWidth <= 1 || !rendered(el)) continue
     const cs = getComputedStyle(el)
 
     if (cs.overflowX === "auto" || cs.overflowX === "scroll" || cs.textOverflow === "ellipsis") continue
@@ -381,7 +382,7 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
   const screens = [
     { name: "calendar-week", path: `/calendar/week?at=${WEEK}`, ready: (page: Page) => expect(page.getByTestId("calendar-post").first()).toBeVisible() },
     { name: "agenda", path: "/agenda", ready: (page: Page) => expect(page.getByTestId("agenda-row").first()).toBeVisible() },
-    { name: "composer", path: `/posts/${composerId}`, ready: (page: Page) => expect(page.locator('[data-testid^="preview-"]').first()).toBeVisible() },
+    { name: "composer", path: `/posts/${composerId}`, ready: (page: Page) => expect(page.locator("[data-composer]").getByRole("textbox", { name: "Text" })).toBeVisible() },
     { name: "history", path: "/history", ready: (page: Page) => expect(page.getByTestId("publication").first()).toBeVisible() },
     { name: "accounts", path: "/accounts", ready: (page: Page) => expect(page.getByTestId("channel")).toHaveCount(5) },
     { name: "settings", path: "/settings", ready: (page: Page) => expect(page.getByText("Agent laptop").first()).toBeVisible() },
@@ -408,6 +409,8 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
       }
 
       const signedIn = await browser.newContext({ ...common, storageState: session })
+      // The drag hint shows once per browser; a returning user's screens do not carry its toast.
+      await signedIn.addInitScript(() => localStorage.setItem("j-post.drag-hint-seen", "1"))
       const guest = await browser.newContext({ ...common, storageState: SIGNED_OUT })
 
       for (const screen of screens) {
