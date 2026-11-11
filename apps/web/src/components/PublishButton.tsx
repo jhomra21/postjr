@@ -62,11 +62,9 @@ export const WhenField = (props: {
 }) => {
   const repeating = () => props.when === "later" && props.repeat.frequency !== "none"
   const rule = () => ruleOf(props.repeat, props.at)
-  let trigger!: HTMLDivElement
-  props.openRef?.(() => trigger.querySelector("button")?.click())
 
   return (
-  <div ref={trigger} class={["flex min-w-0 items-center gap-2", props.class]}>
+  <div ref={(el) => props.openRef?.(() => el.querySelector("button")?.click())} class={["flex min-w-0 items-center gap-2", props.class]}>
     <Show when={!props.bare}><span class="text-sm text-muted-foreground">When</span></Show>
     <Popover>
       <PopoverTrigger

@@ -105,7 +105,9 @@ test("a window opens in Write view: the editor on top at 680 px, previews in a c
   expect(column.width).toBeGreaterThanOrEqual(320)
   expect(column.width).toBeLessThanOrEqual(360)
   expect(column.x + column.width).toBeLessThanOrEqual(1440)
-  await expect(page.getByTestId("previews").getByRole("article", { name: /^Preview for / })).toHaveCount(2)
+  // One whole preview, the other account as a row.
+  await expect(page.getByTestId("previews").getByRole("article", { name: /^Preview for / })).toHaveCount(1)
+  await expect(page.getByTestId("previews").getByRole("button", { name: new RegExp(b) })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("compose-write.png") })
 
   await page.getByRole("button", { name: "Canvas", exact: true }).click()

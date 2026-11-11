@@ -1,12 +1,16 @@
 /**
- * Previews above the docked composer: one per selected account, rendered
- * the way its network shows a post, counted by the same rules as the
- * composer, and editable in place as the account's own copy.
+ * Previews beside the editor: one whole preview (the tab's account, or the
+ * tightest), the other accounts as rows that open in place, each rendered
+ * the way its network shows a post and judged by the same rules as the
+ * composer.
  *
  * Failure modes guarded against:
  * - no preview for a selected account, or one left behind after the account is removed
- * - a preview's counter disagrees with the composer's counter for the same network
+ * - a preview repeats the editor's count, or a healthy version shows a number
  * - text over the limit is not marked in the preview, or Publish stays enabled
+ * - the wrong account leads (not the tightest), a failing version hides in a row, or folds while it fails
+ * - a row switches the copy tab, or Compare all is lost on reload
+ * - the status region announces every keystroke instead of the change in which versions fail
  * - a video-only network's preview shows images, or no problem for them
  * - typing in the composer leaves a preview that was not edited behind
  * - typing in a preview changes the shared text or another account's preview
@@ -24,7 +28,10 @@ const previewFor = (page: Page, channelId: string) => page.getByTestId(`preview-
 const previews = (page: Page) => page.getByRole("article", { name: /^Preview for / })
 const composerCounter = (page: Page, network: string) => page.locator(`[data-testid="counter"][data-network="${network}"]`)
 
-test("one preview per selected account, counted like the composer, marking text over the limit", async ({ page, request }) => {
+const column = (page: Page) => page.getByRole("complementary", { name: "Previews" })
+const compare = (page: Page) => column(page).getByRole("button", { name: "Compare all" })
+
+test("one whole preview and a row per other account, a preview marks text over the limit by status, and the numbers stay in the editor", async ({ page, request }) => {
   const a = unique("prev-a")
   const b = unique("prev-b")
   const first = await connectFake(request, a)
@@ -32,18 +39,49 @@ test("one preview per selected account, counted like the composer, marking text 
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/compose")
   await expect(previews(page)).toHaveCount(0)
+  await expect(column(page).getByText("Choose an account to see its preview.")).toBeVisible()
   await addAccounts(page, a, b)
-  await expect(previews(page)).toHaveCount(2)
+  // Two accounts on All accounts: the tightest (a tie goes to the first chosen) in full, the other as a row.
+  await expect(previews(page)).toHaveCount(1)
+  await expect(previewFor(page, first.id)).toBeVisible()
+  await expect(previewFor(page, first.id).getByText("Tightest limit ·")).toBeVisible()
+  const row = column(page).getByRole("button", { name: new RegExp(b) })
+  await expect(row).toHaveAttribute("aria-expanded", "false")
+  expect((await row.boundingBox())!.height).toBe(36)
   await page.getByLabel("Text", { exact: true }).fill("Three shots from the harbour walk.\n\nMore tomorrow.")
   const text = previewFor(page, first.id).getByLabel(`Text for ${a} on Test network`)
   await expect(text).toHaveValue("Three shots from the harbour walk.\n\nMore tomorrow.")
   await expect(previewFor(page, first.id).getByText(`Fake ${a}`)).toBeVisible()
   await expect(previewFor(page, first.id).getByText(`@${a}`)).toBeVisible()
-  await expect(previewFor(page, first.id).getByTestId("preview-counter")).toHaveText(await composerCounter(page, "fake").innerText())
+  // A healthy version shows no count: the editor's footer holds the numbers.
+  await expect(column(page).getByText(/\d+ left/)).toHaveCount(0)
+  await expect(previewFor(page, first.id).getByTestId("preview-status")).toHaveCount(0)
+
+  // A row opens its preview in place and leaves the copy tab where it was.
+  await row.click()
+  await expect(row).toHaveAttribute("aria-expanded", "true")
+  await expect(previewFor(page, second.id)).toBeVisible()
+  await expect(page.getByRole("tab", { name: "All accounts" })).toHaveAttribute("aria-selected", "true")
+  await row.click()
+  await expect(previewFor(page, second.id)).toHaveCount(0)
+
+  // Compare all opens every preview, and the choice is remembered on this browser.
+  await compare(page).click()
+  await expect(compare(page)).toHaveAttribute("aria-pressed", "true")
+  await expect(previews(page)).toHaveCount(2)
+  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await page.reload()
+  await expect(compare(page)).toHaveAttribute("aria-pressed", "true")
+  await expect(previews(page)).toHaveCount(2)
+  await compare(page).click()
+  await expect(previews(page)).toHaveCount(1)
 
   await page.getByTestId("to-row").getByRole("button", { name: `Remove ${b}` }).click()
   await expect(previews(page)).toHaveCount(1)
   await expect(previewFor(page, second.id)).toHaveCount(0)
+  // One account: its preview in full, no rows and no Compare all.
+  await expect(compare(page)).toHaveCount(0)
+  await expect(column(page).getByRole("button", { expanded: false })).toHaveCount(0)
 
   await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
   await page.getByRole("button", { name: "Use image" }).click()
@@ -51,7 +89,8 @@ test("one preview per selected account, counted like the composer, marking text 
   await page.screenshot({ path: test.info().outputPath("preview-fake.png") })
 
   await page.getByLabel("Text", { exact: true }).fill("x".repeat(501))
-  await expect(previewFor(page, first.id).getByTestId("preview-counter")).toHaveText("1 over")
+  await expect(previewFor(page, first.id).getByTestId("preview-status")).toHaveText("Over by 1")
+  await expect(previewFor(page, first.id).locator("mark")).toHaveText("x")
   await expect(composerCounter(page, "fake")).toHaveText("1 over")
   await expect(previewFor(page, first.id).getByText("Test network allows 500 characters; this has 501.")).toBeVisible()
   await postNow(page)
@@ -59,11 +98,56 @@ test("one preview per selected account, counted like the composer, marking text 
   await page.screenshot({ path: test.info().outputPath("preview-over.png") })
 })
 
+test("the tightest account leads, a version over its limit opens in full under the focused one and cannot fold, and only the set of problems is announced", async ({ page, request }) => {
+  const x = unique("tight-x")
+  const f = unique("tight-f")
+  const xId = await connectVia(request, "x", x)
+  const fId = (await connectFake(request, f)).id
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/compose")
+  await addAccounts(page, f, x)
+  const text = page.getByLabel("Text", { exact: true })
+  await text.fill("Short enough for both.")
+  // X has the fewest characters left, so it leads although Test network was chosen first.
+  await expect(previews(page)).toHaveCount(1)
+  await expect(previewFor(page, xId).getByText("Tightest limit · X")).toBeVisible()
+  const row = column(page).getByRole("button", { name: new RegExp(f) })
+  await expect(row).toBeVisible()
+  const live = column(page).getByRole("status")
+  await expect(live).toBeEmpty()
+
+  // Over X's 280: it is the focused preview, red, with the overflow marked; Test network stays a row.
+  await text.fill("y".repeat(300))
+  await expect(previewFor(page, xId).getByTestId("preview-status")).toHaveText("Over by 20")
+  await expect(previewFor(page, xId)).toHaveAttribute("data-status", "error")
+  await expect(previewFor(page, xId).locator("mark")).toHaveText("y".repeat(20))
+  await expect(live).toHaveText("X: over by 20")
+  await text.fill("y".repeat(301))
+  await expect(previewFor(page, xId).getByTestId("preview-status")).toHaveText("Over by 21")
+  // Another keystroke changes the count, not the announcement.
+  await expect(live).toHaveText("X: over by 20")
+
+  // On Test network's tab, X's failing version expands under it and its row is gone.
+  await page.getByRole("tab", { name: new RegExp(f) }).click()
+  await expect(previews(page)).toHaveCount(2)
+  await expect(column(page).getByRole("button", { name: new RegExp(f) })).toHaveCount(0)
+  await expect(previewFor(page, xId).getByTestId("preview-status")).toHaveText("Over by 21")
+  await expect(previewFor(page, fId)).toBeVisible()
+  await expect(previewFor(page, xId).locator("mark")).toHaveText("y".repeat(21))
+
+  await page.getByRole("tab", { name: "All accounts" }).click()
+  await text.fill("Back to fitting.")
+  await expect(live).toHaveText("All versions fit")
+  await expect(previews(page)).toHaveCount(1)
+})
+
 test("editing a preview makes that account's own copy; the composer keeps updating the copies not yet edited", async ({ page, request }) => {
   const a = unique("copy-a")
   const b = unique("copy-b")
   const first = await connectFake(request, a)
   const second = await connectFake(request, b)
+  // Both whole, so each preview's text can be read at once.
+  await page.addInitScript(() => localStorage.setItem("j-post.previews-compare", "1"))
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/compose")
   await addAccounts(page, a, b)
@@ -118,6 +202,7 @@ test("editing a preview makes that account's own copy; the composer keeps updati
 test("each network frames the post its own way, from the same rules", async ({ page, request }) => {
   const handles = { x: unique("prev-x"), tiktok: unique("prev-tt"), threads: unique("prev-th"), instagram: unique("prev-ig") } as const
   const ids: Record<string, string> = {}
+  await page.addInitScript(() => localStorage.setItem("j-post.previews-compare", "1"))
 
   for (const network of ["x", "tiktok", "threads", "instagram"] as const) ids[network] = await connectVia(request, network, handles[network])
   const upload = await request.post("/v1/media", { data: SQUARE_JPG, headers: { "content-type": "image/jpeg" } })
@@ -133,7 +218,8 @@ test("each network frames the post its own way, from the same rules", async ({ p
 
   for (const network of ["x", "tiktok", "threads", "instagram"] as const) {
     const preview = previewFor(page, ids[network]!)
-    await expect(preview.getByTestId("preview-counter")).toHaveText(await composerCounter(page, network).innerText())
+    await expect(preview.getByTestId("preview-counter")).toHaveCount(0)
+    await expect(composerCounter(page, network)).toBeVisible()
     await preview.screenshot({ path: test.info().outputPath(`preview-${network}.png`) })
   }
 

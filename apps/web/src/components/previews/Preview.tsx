@@ -1,6 +1,7 @@
 import type { Channel } from "@j-post/domain/api"
 import { createSignal, For, Show } from "solid-js"
-import { copyOf, type Draft, issuesOf, rulesOf } from "../../compose/draft.ts"
+import { type Draft, issuesOf, rulesOf } from "../../compose/draft.ts"
+import { fittingLength, overBy, statusOf } from "../../compose/preview-status.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { CustomMark } from "../compose/CopyTabs.tsx"
 import { Icon } from "../Icons.tsx"
@@ -41,18 +42,32 @@ export const Preview = (props: {
   /** Whether a collapsible card shows the whole post; the parent opens one at a time. */
   readonly open?: boolean
   readonly onToggle?: () => void
+  /** A line over the header, such as "Tightest limit · Bluesky". */
+  readonly eyebrow?: string
   /** Posts the shared text again instead of an own copy. Absent: the card is read-only, as a reviewer sees it. */
   readonly onText?: (text: string | null) => void
   /** Switches the editor to this account's text. */
   readonly onEdit?: () => void
 }) => {
   const rules = () => rulesOf(props.channel)
-  const text = () => copyOf(props.draft, props.channel.id)
   /** The text without the attached notes, which show as their own sections under it. */
   const shown = () => props.draft.overrides[props.channel.id] ?? props.draft.body
   const edited = () => props.custom ?? props.draft.overrides[props.channel.id] !== undefined
-  const left = () => rules().maxChars - rules().length(text())
   const issues = () => (props.onText ? issuesOf(props.channel, props.draft) : [])
+  /** What is wrong, said once in the header; numbers live in the editor's footer. A reviewer's card has none. */
+  const status = () => (props.onText ? statusOf(props.channel, props.draft) : null)
+  const failing = () => status()?.level === "error"
+
+  /** The text split where the network stops taking it, or null while it fits. */
+  const split = () => {
+    if (!props.onText || overBy(props.channel, props.draft) === 0) return null
+    const points = Array.from(shown())
+    const lead = points.length - Array.from(shown().trimStart()).length
+    const at = lead + fittingLength(props.channel, shown())
+
+    return at >= points.length ? null : { fits: points.slice(0, at).join(""), over: points.slice(at).join("") }
+  }
+
   /** What the network takes: a video-only network shows no images. */
   const media = () => props.draft.media.filter((m) => m.kind === "video" || rules().maxImages > 0)
 
@@ -67,15 +82,6 @@ export const Preview = (props: {
   const open = () => props.open === true
   const folded = () => props.collapsible === true && !open()
   const named = () => NAMED.has(network()) && !props.collapsible
-
-  /** A reviewer reads the post as it will look; what is left to type is the author's business. */
-  const counter = (
-    <Show when={props.onText}>
-      <span class={`tabular-nums ${left() < 0 ? "font-semibold text-rust-ink" : ""}`} data-testid="preview-counter" data-network={network()}>
-        {left() < 0 ? `${-left()} over` : `${left()} left`}
-      </span>
-    </Show>
-  )
 
   const identity = (
     <>
@@ -96,23 +102,36 @@ export const Preview = (props: {
   )
 
   const body = (
-    <textarea
-      class="block w-full shrink-0 resize-none bg-transparent px-3 py-2 text-sm leading-snug outline-none [field-sizing:content] placeholder:text-faint"
-      aria-label={`Text for ${channelName(props.channel)}`}
-      placeholder="Nothing yet"
-      value={shown()}
-      readonly
-    />
+    <Show
+      when={split()}
+      fallback={
+        <textarea
+          class="block w-full shrink-0 resize-none bg-transparent px-3 py-2 text-sm leading-snug outline-none [field-sizing:content] placeholder:text-faint"
+          aria-label={`Text for ${channelName(props.channel)}`}
+          placeholder="Nothing yet"
+          value={shown()}
+          readonly
+        />
+      }
+    >
+      {(parts) => (
+        <div class="px-3 py-2 text-sm leading-snug wrap-anywhere whitespace-pre-wrap" role="textbox" aria-readonly="true" aria-multiline="true" aria-label={`Text for ${channelName(props.channel)}`}>
+          {parts().fits}<mark class="rounded-[3px] bg-rust-soft text-rust-ink">{parts().over}</mark>
+        </div>
+      )}
+    </Show>
   )
 
   return (
     <article
-      class={`flex shrink-0 flex-col rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring ${props.collapsible || props.fill || !props.onText ? "w-full" : "w-64 max-h-full overflow-y-auto"}`}
+      class={`flex shrink-0 flex-col rounded-xl border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring ${failing() ? "border-rust-line" : "border-border"} ${props.collapsible || props.fill || !props.onText ? "w-full" : "w-64 max-h-full overflow-y-auto"}`}
       aria-label={`Preview for ${channelName(props.channel)}`}
       data-testid={`preview-${props.channel.id}`}
       data-edited={edited() ? "true" : "false"}
+      data-status={status()?.level ?? "ok"}
     >
-      <header class={`flex shrink-0 items-center gap-2.5 px-3 ${folded() ? "py-2.5 [@media(pointer:coarse)]:py-0" : "pt-3"}`}>
+      <Show when={props.eyebrow}><div class={`px-3 pt-2.5 text-xs font-medium text-muted-foreground ${failing() ? "rounded-t-xl bg-rust-bg" : ""}`}>{props.eyebrow}</div></Show>
+      <header class={`flex shrink-0 items-center gap-2.5 px-3 ${folded() ? "py-2.5 [@media(pointer:coarse)]:py-0" : props.eyebrow ? "pt-1.5" : "pt-3"} ${failing() ? `bg-rust-bg pb-2.5 ${props.eyebrow ? "" : "rounded-t-xl"}` : ""}`}>
         <Show when={props.collapsible} fallback={identity}>
           <button class="flex min-w-0 flex-1 items-center gap-2.5 text-left [@media(pointer:coarse)]:min-h-11" type="button" aria-expanded={open() ? "true" : "false"} aria-label={`Preview for ${channelName(props.channel)}`} onClick={props.onToggle}>
             {identity}
@@ -123,7 +142,9 @@ export const Preview = (props: {
             <span class="sr-only">has problems</span>
           </Show>
         </Show>
-        <Show when={props.onText}><span class="shrink-0 text-xs text-muted-foreground">{counter}</span></Show>
+        <Show when={status()}>
+          {(s) => <span class={`shrink-0 text-xs ${s().level === "error" ? "font-semibold text-rust-ink" : "text-ochre-ink"}`} data-testid="preview-status">{s().text}</span>}
+        </Show>
       </header>
       <Show when={!folded()}>
         <Show when={network() === "instagram"}>

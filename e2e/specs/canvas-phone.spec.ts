@@ -99,7 +99,7 @@ test("the strip lists the canvas left to right and snaps; a tap puts an item in 
   await context.close()
 })
 
-test("previews are folded cards; one opens to edit that account's own copy", async ({ browser, baseURL, request }) => {
+test("on a phone one preview is whole and the others are rows; a row opens to edit that account's own copy", async ({ browser, baseURL, request }) => {
   const [a, b] = [unique("fold-a"), unique("fold-b")]
   const first = await connectFake(request, a)
   const second = await connectFake(request, b)
@@ -107,23 +107,21 @@ test("previews are folded cards; one opens to edit that account's own copy", asy
   await page.goto("/compose")
   await addAccounts(page, a, b)
   await page.getByLabel("Text", { exact: true }).fill("Shared on the phone")
-  // The disclosure names the destination being edited and opens that card.
+  // The disclosure names the first account and the count; opened, the tightest (a tie goes to the first) is whole.
   await page.getByRole("button", { name: `Preview · ${a} +1` }).tap()
   const cards = page.getByRole("article", { name: /^Preview for / })
-  await expect(cards).toHaveCount(2)
+  await expect(cards).toHaveCount(1)
   const card = (id: string) => page.getByTestId(`preview-${id}`)
-  await expect(card(first.id).getByRole("button", { name: /^Preview for / })).toHaveAttribute("aria-expanded", "true")
-
-  // The others stay folded: one line with the handle and the counter, no text box.
-  for (const id of [first.id, second.id]) await expect(card(id).getByTestId("preview-counter")).toHaveText("481 left")
-
-  await expect(card(second.id).getByRole("button", { name: /^Preview for / })).toHaveAttribute("aria-expanded", "false")
-  await expect(card(second.id).getByRole("textbox")).toHaveCount(0)
-  expect((await card(second.id).boundingBox())!.height).toBeLessThan(64)
   await expect(card(first.id)).toContainText(`@${a}`)
 
+  // The other is one 44px row with its handle and no number.
+  const row = page.getByTestId("previews").getByRole("button", { name: new RegExp(b) })
+  await expect(row).toHaveAttribute("aria-expanded", "false")
+  expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await expect(page.getByTestId("previews").getByText(/\d+ left/)).toHaveCount(0)
+
   // Open: the same copy binding as the desktop previews.
-  await card(second.id).getByRole("button", { name: /^Preview for / }).tap()
+  await row.tap()
   const text = card(second.id).getByLabel(`Text for ${b} on Test network`)
   await expect(text).toHaveValue("Shared on the phone")
   await expect(text).toHaveAttribute("readonly", "")
@@ -131,17 +129,21 @@ test("previews are folded cards; one opens to edit that account's own copy", asy
   await page.getByRole("button", { name: "Customize", exact: true }).tap()
   await page.getByTestId(`variant-${second.id}`).getByLabel(`Text for ${b} on Test network`).fill("Only for the second account")
   await page.getByRole("tab", { name: "All accounts" }).tap()
+  // The longer copy is the tightest, so it leads; the first account is a row again.
   await expect(card(second.id)).toHaveAttribute("data-edited", "true")
+  await page.getByTestId("previews").getByRole("button", { name: new RegExp(a) }).tap()
   await expect(card(first.id)).toHaveAttribute("data-edited", "false")
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue("Shared on the phone")
-  await expect(card(second.id).getByTestId("preview-counter")).toHaveText("473 left")
   await page.screenshot({ path: test.info().outputPath("phone-previews-open.png"), fullPage: true })
 
-  // Over the limit: the folded card keeps a marker for the problem it hides.
+  // Over the limit: the closed disclosure says so in red, and the version shows it opened.
   await page.getByLabel("Text", { exact: true }).fill("x".repeat(501))
-  await expect(card(first.id).getByTestId("preview-counter")).toHaveText("1 over")
-  await expect(card(first.id).getByText("has problems")).toBeAttached()
+  await expect(card(first.id).getByTestId("preview-status")).toHaveText("Over by 1")
+  const disclosure = page.getByRole("button", { name: "Preview · 1 over limit" })
+  await disclosure.tap()
+  await expect(disclosure).toHaveAttribute("aria-expanded", "false")
   await page.getByLabel("Text", { exact: true }).fill("Shared on the phone")
+  await expect(page.getByRole("button", { name: `Preview · ${a} +1` })).toBeVisible()
 
   await expect(page.getByTestId("save-state")).toHaveText("Saved")
   const post = await json(await request.get(`/v1/posts/${new URL(page.url()).pathname.split("/").pop()}`), Post)
@@ -224,7 +226,7 @@ test("with the keyboard open a popover is placed inside the visible area, not be
   await context.close()
 })
 
-test("opening a preview folds the one that was open", async ({ browser, baseURL, request }) => {
+test("opened on a phone the previews are one whole preview and rows; a row opens in place and Compare all opens every one", async ({ browser, baseURL, request }) => {
   const [a, b] = [unique("one-a"), unique("one-b")]
   const first = await connectFake(request, a)
   const second = await connectFake(request, b)
@@ -232,14 +234,21 @@ test("opening a preview folds the one that was open", async ({ browser, baseURL,
   await page.goto("/compose")
   await addAccounts(page, a, b)
   await page.getByRole("button", { name: /^Preview · / }).tap()
-  const toggle = (id: string) => page.getByTestId(`preview-${id}`).getByRole("button", { name: /^Preview for / })
-  await expect(toggle(first.id)).toHaveAttribute("aria-expanded", "true")
-  await toggle(second.id).tap()
-  await expect(toggle(second.id)).toHaveAttribute("aria-expanded", "true")
-  await expect(toggle(first.id)).toHaveAttribute("aria-expanded", "false")
+  const row = page.getByTestId("previews").getByRole("button", { name: new RegExp(b) })
+  await expect(page.getByTestId(`preview-${first.id}`)).toBeVisible()
+  await expect(row).toHaveAttribute("aria-expanded", "false")
+  expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await row.tap()
+  await expect(row).toHaveAttribute("aria-expanded", "true")
+  await expect(page.getByTestId(`preview-${second.id}`)).toBeVisible()
+  await expect(page.getByTestId(`preview-${first.id}`)).toBeVisible()
   await page.screenshot({ path: "results/round3-compose/phone-one-preview-390.png", fullPage: true })
-  await toggle(second.id).tap()
-  await expect(toggle(second.id)).toHaveAttribute("aria-expanded", "false")
+  await row.tap()
+  await expect(page.getByTestId(`preview-${second.id}`)).toHaveCount(0)
+  const compare = page.getByRole("button", { name: "Compare all" })
+  expect((await compare.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await compare.tap()
+  await expect(page.getByRole("article", { name: /^Preview for / })).toHaveCount(2)
   await context.close()
 })
 
@@ -345,7 +354,7 @@ test("a desktop window in Canvas view has the stage and unfolded previews; cross
   await expect(page.getByRole("article", { name: /^Preview for / })).toHaveCount(0)
   await page.getByRole("button", { name: /^Preview · / }).click()
   // The disclosure opens the destination being edited, so one tap shows its card.
-  await expect(page.getByRole("article", { name: /^Preview for / }).getByRole("button", { name: /^Preview for / })).toHaveAttribute("aria-expanded", "true")
+  await expect(page.getByRole("article", { name: /^Preview for / })).toHaveCount(1)
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue("Typed on the desktop")
 
   await page.setViewportSize({ width: 1440, height: 900 })

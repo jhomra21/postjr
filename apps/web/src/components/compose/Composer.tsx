@@ -11,13 +11,14 @@ import { SlashMenu } from "./SlashMenu.tsx"
 import { Icon } from "../Icons.tsx"
 import { AccountMark } from "../Marks.tsx"
 import { MediaEditor } from "../MediaEditor.tsx"
-import { Preview } from "../previews/Preview.tsx"
+import { PreviewColumn } from "../previews/PreviewColumn.tsx"
 import { PublishButton, WhenField } from "../PublishButton.tsx"
 import { ReviewPanel } from "../ReviewPanel.tsx"
 import { byId, MarkDeleted } from "../PublicationItem.tsx"
 import { tiktokDraft } from "../TikTokSettings.tsx"
 import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
 import { copyOf, timeChosen } from "../../compose/draft.ts"
+import { overBy, statusOf } from "../../compose/preview-status.ts"
 import { NETWORK_LABELS, zoneLabel } from "../../format.ts"
 import { Button, buttonVariants } from "../../ui/button.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip.tsx"
@@ -40,7 +41,7 @@ export const Composer = (props: {
   const {
     editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, busy, publishing,
     picked, setPicked, setTab, altOpen, setAltOpen, noteOpen, setNoteOpen, dragging, setDragging, dropping,
-    narrow, selectedChannels, byChannel, copyId, mediaFull, altIndex, networks, room, blocked, toggle, toggleGroup,
+    narrow, selectedChannels, copyId, mediaFull, altIndex, networks, room, blocked, toggle, toggleGroup,
     pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
     slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting, active,
     targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setBodyInput, setFileInput,
@@ -57,20 +58,14 @@ export const Composer = (props: {
   }
 
   const slashPresence = createPresence(() => !!slashMenu.state())
-  /** On a phone one folded preview opens at a time, so two do not push the composer off screen. */
-  const [openPreview, setOpenPreview] = createSignal<string | null>(null)
   /** The phone's previews sit behind one disclosure, so the editor and the publish button stay in the first screens. */
   const [previewsOpen, setPreviewsOpen] = createSignal(false)
 
-  /** The tab's account, or the first chosen: the destination a phone's preview opens on. */
+  /** The tab's account, or the first chosen: who the disclosure names. */
   const edited = () => selectedChannels().find((c) => c.id === copyId()) ?? selectedChannels()[0]
 
-  const togglePreviews = () => {
-    const open = !previewsOpen()
-    setPreviewsOpen(open)
-
-    if (open) setOpenPreview(edited()?.id ?? null)
-  }
+  /** Versions that cannot be sent as they are; the disclosure says so while closed. */
+  const failing = () => selectedChannels().filter((c) => statusOf(c, draft)?.level === "error").length
 
   let openWhen: (() => void) | undefined
 
@@ -319,19 +314,26 @@ export const Composer = (props: {
       <Show when={narrow() && selectedChannels().length > 0}>
         <div>
           <button
-            class="flex h-11 w-full items-center justify-between gap-2 rounded-field border border-control bg-card px-3 text-sm font-medium"
+            class={`flex h-11 w-full items-center justify-between gap-2 rounded-field border bg-card px-3 text-sm font-medium ${failing() > 0 ? "border-rust-line text-rust-ink" : "border-control"}`}
             type="button"
             aria-expanded={previewsOpen() ? "true" : "false"}
             aria-controls="phone-previews"
-            onClick={togglePreviews}
+            onClick={() => setPreviewsOpen(!previewsOpen())}
           >
-            <span class="min-w-0 truncate">Preview · {edited()?.handle}{selectedChannels().length > 1 ? ` +${selectedChannels().length - 1}` : ""}</span>
-            <Icon name="chevron" class={`size-4 shrink-0 text-muted-foreground transition-transform ${previewsOpen() ? "rotate-180" : ""}`} />
+            <span class="min-w-0 truncate">
+              {failing() > 0 ? `Preview · ${failing()} ${selectedChannels().every((c) => statusOf(c, draft)?.level !== "error" || overBy(c, draft) > 0) ? "over limit" : "to fix"}` : `Preview · ${edited()?.handle}${selectedChannels().length > 1 ? ` +${selectedChannels().length - 1}` : ""}`}
+            </span>
+            <Icon name="chevron" class={`size-4 shrink-0 transition-transform ${failing() > 0 ? "" : "text-muted-foreground"} ${previewsOpen() ? "rotate-180" : ""}`} />
           </button>
           <Show when={previewsOpen()}>
-            <div id="phone-previews" class="mt-2 space-y-2" data-testid="previews">
-              <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview collapsible open={openPreview() === c().id} onToggle={() => setOpenPreview(openPreview() === c().id ? null : c().id)} channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onEdit={() => { editVersion(c().id); editor?.scrollIntoView({ block: "center" }) }} />}</For>
-            </div>
+            <PreviewColumn
+              phone
+              channels={selectedChannels()}
+              draft={draft}
+              copyId={copyId}
+              onText={setOverride}
+              onEdit={(channelId) => { editVersion(channelId); editor?.scrollIntoView({ block: "center" }) }}
+            />
           </Show>
         </div>
       </Show>

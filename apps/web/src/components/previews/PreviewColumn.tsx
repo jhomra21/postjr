@@ -1,0 +1,165 @@
+import type { Channel } from "@j-post/domain/api"
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
+import type { Draft } from "../../compose/draft.ts"
+import { roomLeft, statusOf } from "../../compose/preview-status.ts"
+import { NETWORK_LABELS } from "../../format.ts"
+import { readStored, writeStored } from "../../storage.ts"
+import { AccountMark } from "../Marks.tsx"
+import { Preview } from "./Preview.tsx"
+
+/** The choice is a layout preference only: no tokens or text are stored. */
+const COMPARE_KEY = "j-post.previews-compare"
+
+interface Entry {
+  readonly channel: Channel
+  /** "full" is a whole preview; "row" a one-line status; "open" a row the reader opened in place. */
+  readonly mode: "full" | "row" | "open"
+  readonly eyebrow?: string
+}
+
+const failing = (channel: Channel, draft: Draft) => statusOf(channel, draft)?.level === "error"
+
+const statusClass = (level: "error" | "warning") => (level === "error" ? "font-semibold text-rust-ink" : "text-ochre-ink")
+
+/**
+ * The previews beside the editor: one whole preview (the tab's account, or the
+ * tightest one on All accounts), every version that cannot be sent under it,
+ * and the rest as one-line rows that open in place. Numbers live in the
+ * editor's footer; here a version only says what is wrong with it.
+ */
+export const PreviewColumn = (props: {
+  readonly channels: ReadonlyArray<Channel>
+  readonly draft: Draft
+  /** The copy tab's account; undefined while All accounts shows. */
+  readonly copyId: () => string | undefined
+  readonly onText: (channelId: string, text: string | null) => void
+  /** Switches the editor to that account's text. */
+  readonly onEdit: (channelId: string) => void
+  /** In the page's flow under a disclosure, instead of a sticky column. */
+  readonly phone?: boolean
+}) => {
+  const [compare, setCompare] = createSignal(readStored(COMPARE_KEY) === "1")
+  const [opened, setOpened] = createSignal<ReadonlyArray<string>>([])
+  const [announcement, setAnnouncement] = createSignal("")
+
+  const toggleCompare = () => {
+    const next = !compare()
+    setCompare(next)
+    writeStored(COMPARE_KEY, next ? "1" : "0")
+  }
+
+  const toggleRow = (id: string) => setOpened((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
+
+  /** The account with the fewest characters left; the first chosen wins a tie. */
+  const tightest = () => props.channels.reduce((best, c) => (roomLeft(c, props.draft) < roomLeft(best, props.draft) ? c : best))
+
+  /** Who the eyebrow names: the network, or the handle where two accounts share one. */
+  const named = (channel: Channel) => (props.channels.filter((c) => c.network === channel.network).length > 1 ? channel.handle : NETWORK_LABELS[channel.network])
+
+  const entries = createMemo<ReadonlyArray<Entry>>(() => {
+    if (props.channels.length === 0) return []
+    const lead = props.channels.find((c) => c.id === props.copyId()) ?? tightest()
+    const eyebrow = props.copyId() === undefined && props.channels.length > 1 ? `Tightest limit · ${named(lead)}` : undefined
+
+    if (compare()) return props.channels.map((channel) => ({ channel, mode: "full", eyebrow: channel.id === lead.id ? eyebrow : undefined }))
+    const rest = props.channels.filter((c) => c.id !== lead.id)
+
+    return [
+      { channel: lead, mode: "full", eyebrow },
+      ...rest.filter((c) => failing(c, props.draft)).map((channel): Entry => ({ channel, mode: "full" })),
+      ...rest.filter((c) => !failing(c, props.draft)).map((channel): Entry => ({ channel, mode: opened().includes(channel.id) ? "open" : "row" })),
+    ]
+  })
+
+  /** The column scrolls only when it holds more than one whole preview's worth of problems or every preview. */
+  const scrolls = () => compare() || entries().filter((e) => e.mode === "full" && failing(e.channel, props.draft)).length > 1
+
+  // Announced when the set of failing versions changes, never as a count moves with each keystroke.
+  let announced = ""
+
+  createEffect(
+    () => props.channels.filter((c) => failing(c, props.draft)).map((c) => c.id).join(","),
+    (ids) => {
+      if (ids === announced) return
+      announced = ids
+
+      const lines = props.channels.flatMap((c) => {
+        const status = statusOf(c, props.draft)
+
+        return status?.level === "error" ? [`${NETWORK_LABELS[c.network]}: ${status.text.charAt(0).toLowerCase()}${status.text.slice(1)}`] : []
+      })
+
+      setAnnouncement(ids === "" ? "All versions fit" : lines.join(". "))
+    },
+  )
+
+  const row = (entry: () => Entry) => {
+    const status = () => statusOf(entry().channel, props.draft)
+
+    return (
+      <button
+        class="flex h-9 w-full items-center gap-2 rounded-lg border border-border bg-card px-3 text-left text-[13px] hover:bg-accent/60 [@media(pointer:coarse)]:h-11"
+        type="button"
+        aria-expanded={entry().mode === "open" ? "true" : "false"}
+        onClick={() => toggleRow(entry().channel.id)}
+      >
+        <AccountMark network={entry().channel.network} size={16} />
+        <span class="min-w-0 flex-1 truncate">{entry().channel.handle}</span>
+        <Show when={status()}>{(s) => <span class={`shrink-0 text-xs ${statusClass(s().level)}`}>{s().text}</span>}</Show>
+      </button>
+    )
+  }
+
+  const body = (
+    <>
+      <div class="mb-2 flex items-center justify-between gap-2 px-1">
+        <h2 class={props.phone ? "sr-only" : "text-[13px] font-semibold text-muted-foreground"}>Previews</h2>
+        <Show when={props.channels.length > 1}>
+          <button
+            class="inline-flex h-7 items-center rounded-full border border-control bg-card px-2.5 text-xs font-medium hover:bg-accent aria-pressed:bg-sea-soft aria-pressed:text-primary [@media(pointer:coarse)]:h-11"
+            type="button"
+            aria-pressed={compare() ? "true" : "false"}
+            onClick={toggleCompare}
+          >
+            Compare all
+          </button>
+        </Show>
+      </div>
+      <p class="sr-only" role="status">{announcement()}</p>
+      <Show when={entries().length > 0} fallback={<p class="px-1 text-[13px] text-muted-foreground">Choose an account to see its preview.</p>}>
+        <div class="flex flex-col gap-2 pb-8" data-testid="previews">
+          <For each={entries()} keyed={(entry) => entry.channel.id}>
+            {(entry) => (
+              <Show when={entry().mode !== "row"} fallback={row(entry)}>
+                <div class="flex flex-col gap-1.5">
+                  <Show when={entry().mode === "open"}>{row(entry)}</Show>
+                  <Preview
+                    fill
+                    channel={entry().channel}
+                    draft={props.draft}
+                    eyebrow={entry().eyebrow}
+                    onText={(text) => props.onText(entry().channel.id, text)}
+                    onEdit={() => props.onEdit(entry().channel.id)}
+                  />
+                </div>
+              </Show>
+            )}
+          </For>
+        </div>
+      </Show>
+    </>
+  )
+
+  return (
+    <Show when={props.phone} fallback={
+      <aside
+        class={`mt-3 w-full md:basis-[340px] md:shrink-0 md:grow-0 md:w-[340px] lg:sticky lg:top-4 lg:mt-3 ${scrolls() ? "lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:[mask-image:linear-gradient(to_bottom,#000_calc(100%-28px),transparent)]" : ""}`}
+        aria-label="Previews"
+      >
+        {body}
+      </aside>
+    }>
+      <div id="phone-previews" class="mt-2">{body}</div>
+    </Show>
+  )
+}
