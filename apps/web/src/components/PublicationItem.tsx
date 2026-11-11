@@ -4,6 +4,7 @@ import { createSignal, For, Show } from "solid-js"
 import { api, messageOf } from "../api.ts"
 import type { CopyGroup } from "../copies.ts"
 import { channelName, excerpt, formatDateTime, NETWORK_LABELS, STATE_BADGES, STATE_LABELS } from "../format.ts"
+import { Icon } from "./Icons.tsx"
 import { AccountMark } from "./Marks.tsx"
 import { Badge } from "../ui/badge.tsx"
 import { Button } from "../ui/button.tsx"
@@ -88,8 +89,8 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
 
 /**
  * One copy of a post, as a compact line under the post's block: the account, its state and the row's actions. The whole line opens the post
- * (the link's ::after covers it); the checkbox and the actions sit above that cover. Below 640px the line has two rows: logo and handle,
- * then the state and the actions.
+ * (the link's ::after covers it); the checkbox and the actions sit above that cover. A published copy shows a small check instead of a badge,
+ * since the block's summary already says how many went out.
  */
 const CopyLine = (props: { publication: Publication; superseded: (copy: Publication) => boolean; selection?: { readonly selected: boolean; readonly toggle: () => void } }) => {
   const p = () => props.publication
@@ -111,7 +112,7 @@ const CopyLine = (props: { publication: Publication; superseded: (copy: Publicat
 
   return (
     <li class="border-t border-rule px-1.5 py-1.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <div class="t-task relative -mx-1.5 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center rounded-lg px-1.5 hover:bg-accent/50 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
+      <div class="t-task relative -mx-1.5 grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center rounded-lg px-1.5 hover:bg-accent/50">
         <Show when={props.selection && isLive(p())}>
           {/* The label is the touch target; the box keeps its size. */}
           <label class="relative z-10 col-start-1 row-start-1 mr-2 flex size-5 shrink-0 items-center justify-center [@media(pointer:coarse)]:size-11">
@@ -120,13 +121,22 @@ const CopyLine = (props: { publication: Publication; superseded: (copy: Publicat
           </label>
         </Show>
         <a
-          class="col-span-2 col-start-2 row-start-1 flex min-h-8 min-w-0 items-start gap-2 py-1 after:absolute after:inset-0 after:rounded-lg sm:col-span-1 sm:items-center [@media(pointer:coarse)]:min-h-11"
+          class="col-start-2 row-start-1 flex min-h-8 min-w-0 items-center gap-2 py-1 after:absolute after:inset-0 after:rounded-lg [@media(pointer:coarse)]:min-h-11"
           href={`/posts/${p().postId}`}
         >
-          <span class="mt-px shrink-0 sm:mt-0"><AccountMark network={p().network} size={20} /></span>
-          <span class="min-w-0 font-medium break-words max-sm:line-clamp-2 sm:truncate" title={p().handle}>{p().handle}</span>
+          <span class="shrink-0"><AccountMark network={p().network} size={20} /></span>
+          <span class={["min-w-0 truncate", p().state === "published" ? "text-muted-foreground" : "font-medium"]} title={p().handle}>{p().handle}</span>
         </a>
-        <Badge class="max-sm:col-start-2 max-sm:row-start-2 max-sm:mb-1 sm:col-start-3 sm:row-start-1 sm:mx-2" variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>
+        {/* A copy that went out is the expected result, so it gets a small check; only the other states earn a badge. */}
+        <Show
+          when={p().state === "published"}
+          fallback={<Badge class="col-start-3 row-start-1 mx-2 shrink-0" variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>}
+        >
+          <span class="col-start-3 row-start-1 mx-2 inline-flex shrink-0 text-moss" title={STATE_LABELS.published}>
+            <Icon name="check" class="size-4" />
+            <span class="sr-only">{STATE_LABELS.published}</span>
+          </span>
+        </Show>
         <PostActions
           copies={[p()]}
           dueAt={p().dueAt}
@@ -134,7 +144,7 @@ const CopyLine = (props: { publication: Publication; superseded: (copy: Publicat
           persist={p().state === "failed"}
           extra={deleteAction()}
           superseded={props.superseded}
-          class="relative z-10 justify-end max-sm:col-start-3 max-sm:row-start-2 sm:col-start-4 sm:row-start-1"
+          class="relative z-10 col-start-4 row-start-1 justify-end"
         />
       </div>
       <Show when={p().deletion === "pending"}><p class="t-meta mt-1 text-muted-foreground">Deleting from {network()}…</p></Show>
@@ -161,13 +171,12 @@ const outcome = (copies: ReadonlyArray<Publication>) => {
   const n = copies.length
   const count = (state: Publication["state"]) => copies.filter((c) => c.state === state).length
   const [published, failed, cancelled] = [count("published"), count("failed"), count("cancelled")]
-  const accounts = n === 1 ? "account" : "accounts"
   const rest = published > 0
 
   return [
-    published > 0 && { text: `Published to ${published < n ? `${published} of ${n}` : published} ${accounts}`, bad: false },
-    failed > 0 && { text: rest ? `${failed} failed` : failed === n ? (n === 1 ? "Failed" : `Failed on all ${n} accounts`) : `${failed} of ${n} failed`, bad: true },
-    cancelled > 0 && { text: published + failed > 0 ? `${cancelled} cancelled` : cancelled === n ? (n === 1 ? "Cancelled" : `All ${n} cancelled`) : `${cancelled} of ${n} cancelled`, bad: false },
+    published > 0 && { text: n === 1 ? "Published" : `Published · ${published}/${n}`, bad: false, done: true },
+    failed > 0 && { text: rest ? `${failed} failed` : failed === n ? (n === 1 ? "Failed" : `Failed on all ${n} accounts`) : `${failed} of ${n} failed`, bad: true, done: false },
+    cancelled > 0 && { text: published + failed > 0 ? `${cancelled} cancelled` : cancelled === n ? (n === 1 ? "Cancelled" : `All ${n} cancelled`) : `${cancelled} of ${n} cancelled`, bad: false, done: false },
   ].filter((part) => part !== false)
 }
 
@@ -180,7 +189,10 @@ export const PostBlock = (props: { group: CopyGroup; superseded: (copy: Publicat
         {(part, i) => (
           <>
             {i() > 0 && " · "}
-            <span class={part.bad ? "font-medium text-rust-ink" : undefined}>{part.text}</span>
+            <span class={["inline-flex items-center gap-1", part.bad ? "font-medium text-rust-ink" : part.done && "font-medium text-moss-ink"]}>
+              {part.done && <Icon name="check" class="size-3.5" />}
+              {part.text}
+            </span>
           </>
         )}
       </For>

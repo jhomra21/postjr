@@ -260,10 +260,12 @@ test("on a phone a long handle is cut short beside its row actions, and nothing 
   expect(await phone.evaluate(() => document.querySelector("main")!.scrollWidth)).toBeLessThanOrEqual(360)
   const [rowBox, actions, name] = [(await row.boundingBox())!, (await row.locator("[data-slot=row-actions]").boundingBox())!, row.locator("a span.font-medium").first()]
   expect(actions.x + actions.width).toBeLessThanOrEqual(rowBox.x + rowBox.width)
-  // Below 640px the account line has two rows: the handle wraps to two lines and is cut there, the state and the actions follow on the second row.
-  expect(await name.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+  // The handle is cut to one line and the badge and actions stay beside it on the same row.
+  expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
   const nameBox = (await name.boundingBox())!
-  expect(actions.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height - 1)
+  expect(actions.x).toBeGreaterThanOrEqual(nameBox.x + nameBox.width - 1)
+  expect(Math.abs(actions.y + actions.height / 2 - (nameBox.y + nameBox.height / 2))).toBeLessThan(nameBox.height)
+  expect(await row.getByText("Failed", { exact: true }).isVisible()).toBe(true)
   await designShot(phone, "round-3", "history-phone-long-handle.png")
   await context.close()
 })

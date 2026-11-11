@@ -1,5 +1,5 @@
 import type { Publication } from "@j-post/domain/api"
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
+import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getUpcoming, usePublicationPages } from "../api.ts"
 import { groupCopies, supersededIn } from "../copies.ts"
 import { BatchAction, createSelection } from "../components/DeletePost.tsx"
@@ -11,7 +11,7 @@ import { rowKeys, usePageKeys } from "../keys.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
-import { Input } from "../ui/input.tsx"
+import { Input, inputClass } from "../ui/input.tsx"
 import { TabsList, TabsTrigger } from "../ui/tabs.tsx"
 
 const TABS = [
@@ -31,15 +31,6 @@ const HistoryPage = () => {
   const all = () => pages.items()
   const [tab, setTab] = createSignal<Tab>("all")
   const [search, setSearch] = createSignal("")
-  // Whether the phone's filter row has more to the right than shows; read when its box is laid out and when it scrolls, never on a timer.
-  const [more, setMore] = createSignal(false)
-  const measure = (row: HTMLElement) => setMore(row.scrollLeft + row.clientWidth < row.scrollWidth - 1)
-
-  const watch = (row: HTMLElement) => {
-    const observer = new ResizeObserver(() => measure(row))
-    observer.observe(row)
-    onCleanup(() => observer.disconnect())
-  }
 
   // Counts follow the search, so a tab's number is what it would list.
   const matching = createMemo(() => {
@@ -82,14 +73,19 @@ const HistoryPage = () => {
       <NewPostButton />
       <PageBody narrow class="space-y-4 fab-clear">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          {/* On a phone the filters stay one row you can scroll sideways, not a wrapped block; the mask fades the edge that has more behind it. */}
-          <TabsList
-            ref={watch}
-            onScroll={(e) => measure(e.currentTarget)}
-            aria-label="State"
-            class="max-w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:order-2 max-md:w-full"
-            style={{ "mask-image": more() ? "linear-gradient(to right, #000 calc(100% - 32px), transparent)" : undefined }}
-          >
+          {/* A phone lists every state in one select, so no tab is cut off; failures keep a one-tap shortcut. */}
+          <div class="flex items-center gap-2 max-md:order-2 max-md:w-full md:hidden">
+            <label class="relative min-w-0 flex-1">
+              <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-muted-foreground" aria-hidden="true">Status:</span>
+              <select class={[inputClass, "h-11 pl-[4.5rem] text-base!"]} aria-label="Status" value={tab()} onChange={(e) => setTab(TABS.find(([id]) => id === e.currentTarget.value)?.[0] ?? "all")}>
+                <For each={TABS}>{([id, label]) => <option value={id}>{label} ({count(id)})</option>}</For>
+              </select>
+            </label>
+            <Show when={tab() !== "failed" && count("failed") > 0}>
+              <button class="h-11 shrink-0 rounded-field bg-rust-soft px-3 text-sm font-medium text-rust-ink" type="button" onClick={() => setTab("failed")}>{count("failed")} failed</button>
+            </Show>
+          </div>
+          <TabsList aria-label="State" class="max-w-full max-md:hidden">
             <For each={TABS}>
               {([id, label]) => (
                 <TabsTrigger selected={tab() === id} onClick={() => setTab(id)}>
@@ -101,7 +97,7 @@ const HistoryPage = () => {
           </TabsList>
           <div class="flex items-center gap-2 max-md:order-1 max-md:w-full">
             <Input
-              class="max-w-64 max-md:max-w-none"
+              class="max-w-64 min-w-56 max-md:max-w-none max-md:min-w-0"
               type="search"
               data-search
               aria-label="Search history"
