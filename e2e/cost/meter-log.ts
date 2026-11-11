@@ -28,6 +28,7 @@ export interface Window {
 export type Units = Record<string, number>
 
 export interface Interval {
+  readonly op: string
   readonly start: number
   readonly end: number
 }
@@ -138,7 +139,7 @@ export const count = (records: ReadonlyArray<MeterRecord>, window: Window): Coun
 
         const ws = String(record.ws)
         const list = doIntervals.get(ws) ?? []
-        list.push({ start: Number(record.t0), end: Number(record.t0) + Number(record.ms) })
+        list.push({ op, start: Number(record.t0), end: Number(record.t0) + Number(record.ms) })
         doIntervals.set(ws, list)
         break
       }
@@ -153,7 +154,26 @@ export const count = (records: ReadonlyArray<MeterRecord>, window: Window): Coun
   return { byClass, doIntervals }
 }
 
-/** Seconds a Durable Object was running a handler: overlapping calls on one object count once, as the object is billed for the time it is active. */
+/** Wall time of each handler call, by handler. */
+export const handlerMs = (intervals: ReadonlyMap<string, ReadonlyArray<Interval>>) => {
+  const byOp = new Map<string, Array<number>>()
+
+  for (const list of intervals.values()) {
+    for (const { op, start, end } of list) {
+      const durations = byOp.get(op) ?? []
+      durations.push(end - start)
+      byOp.set(op, durations)
+    }
+  }
+
+  return byOp
+}
+
+/**
+ * Seconds a Durable Object was running a handler: overlapping calls on one object count once, as the object is billed for
+ * the time it is active. This depends on how loaded the machine is, so the model prices a count of handler runs instead
+ * (model.ts, DO_MS) and keeps this figure as context.
+ */
 export const activeSeconds = (intervals: ReadonlyMap<string, ReadonlyArray<Interval>>) => {
   let total = 0
 

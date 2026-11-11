@@ -9,6 +9,7 @@ Prices were read from Cloudflare's pricing pages on 2026-11-10. Each price in `e
 ```
 bun run cost light 100      # or medium, heavy, all
 bun run cost reproject      # prices the stored receipts again after a price or model change
+bun run cost calibrate      # 5 heavy users on a quiet machine: prints DO_MS and COMPLETION_MS for model.ts
 bun run cost check          # the honesty check below
 bun run cost off            # proves the meter is absent when FAKE_METER is unset
 ```
@@ -62,13 +63,13 @@ Each user signs up once, which creates one workspace and so one Durable Object. 
 
 | Unit | light | medium | heavy |
 | --- | --- | --- | --- |
-| Worker requests | 87 | 232 | 572 |
-| Worker CPU, ms (estimated, see below) | 288 | 780 | 2,027 |
-| Handler wall time, ms (context only, load-dependent) | 8,398 | 22,691 | 242,214 |
-| Durable Object requests | 16 | 51 | 293 |
-| Durable Object duration, GB-s | 0.03 | 0.02 | 22.08 |
-| D1 queries | 504 | 1,340 | 3,964 |
-| D1 rows read | 9,095 | 26,999 | 137,802 |
+| Worker requests | 87 | 232 | 566 |
+| Worker CPU, ms (estimated, see below) | 288 | 780 | 2,007 |
+| Handler wall time, ms (context only, load-dependent) | 7,392 | 30,416 | 122,450 |
+| Durable Object requests | 16 | 52 | 297 |
+| Durable Object duration, GB-s (modelled, see "Durable Object duration") | 0.002 | 0.005 | 9.79 |
+| D1 queries | 500 | 1,347 | 3,940 |
+| D1 rows read | 9,087 | 26,844 | 137,136 |
 | D1 rows written | 59 | 251 | 1,394 |
 | Queue messages (operations) | 3 (9) | 12 (36) | 64 (192) |
 | R2 class A / class B | 0 / 0 | 0 / 0 | 5 / 40 |
@@ -77,7 +78,7 @@ Each user signs up once, which creates one workspace and so one Durable Object. 
 | D1 stored, first day | 3.7 KB | 11 KB | 63 KB |
 | R2 stored a day | 0 | 0 | 976 KB |
 
-Heavy handler wall time and Durable Object duration swing with how loaded the local runtime is (see "Local runtime is saturated"); the other rows do not.
+Handler wall time swings with how loaded the local runtime is (see "Local runtime is saturated"); the other rows do not. Durable Object duration no longer does: it is computed from counts and two measured constants.
 
 ## Monthly cost
 
@@ -86,11 +87,11 @@ Plan fee included. Workers CPU time is in the total, priced from the estimate be
 | Users | light | medium | heavy |
 | --- | --- | --- | --- |
 | 100 | $5.00 (free plan fits) | $5.00 (free plan fits) | $5.00 |
-| 1,000 | $5.00 | $5.18 | $23.44 |
-| 10,000 | $12.26 | $58.44 | $606.39 |
-| 100,000 | $244.05 | $1,088.71 | $6,861.62 |
+| 1,000 | $5.00 | $5.18 | $10.88 |
+| 10,000 | $12.26 | $58.46 | $555.89 |
+| 100,000 | $243.93 | $1,088.78 | $6,393.13 |
 
-The heavy figures include a Durable Object duration line ($12.50, $87.50 and $825.00 at 1,000, 10,000 and 100,000 users). In this run the local runtime was loaded and heavy used 22.08 GB-s per user-day, about 662,000 GB-s at 1,000 users: over the 400,000 allowance, so the line rounds up to a whole million (see the cliff note below). The next table leaves the line out.
+These are receipts of 2026-11-11 priced with the modelled Durable Object duration. Heavy uses 9.79 GB-s per user-day: about 294,000 GB-s a month at 1,000 users (under the 400,000 allowance, $0), 2.94 million at 10,000 ($37.50 after the allowance and rounding up to 3 million) and 29.4 million at 100,000 ($362.50). Earlier versions of this table priced the duration the local run happened to measure (22.08 GB-s on a loaded machine, $12.50 at 1,000 users); see "Durable Object duration". The hill-climb tables below were written with the duration line left out and are unchanged.
 
 ### Cost hill climb, 2026-11-11
 
@@ -145,12 +146,51 @@ Cost split at 10,000 users (before the plan fee):
 
 At 10,000 users D1 is 75% of the duration-free heavy bill. It is the next place to look.
 
+## Durable Object duration
+
+The measured duration was the union of each object's handler wall time in the compressed run, and it moved with the machine: heavy at 1,000 users read about 310,000 GB-s a month on a quiet run and 662,000 on a loaded one, either side of the 400,000 allowance ($0 against $12.50, since duration is billed rounded up to the next million GB-s). Two things drove that. Almost all of it is the agent's wait: `waitForEvent` holds an RPC open until a notify names one of its copies or its timer fires, `waitForPublications` reopens it each round, and the harness agent starts 5 s before a post is due and loops until every copy is final, so a post holds the object for the lead plus the publish latency. A loaded machine stretches the latency. And the compressed day puts one user's posts about 40 s apart, so slow holds overlap and the union under-counts what a real day (posts hours apart) would bill.
+
+Cloudflare's rules ([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), [lifecycle](https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/)): an object is billed for wall-clock time while a request or event is processing (awaited I/O included) and while a `setTimeout` is pending; an idle object that can hibernate is not billed, so there is no idle tail; sockets accepted with `acceptWebSocket` and auto-response pings add no duration; duration is per object, shared by concurrent requests, billed at 128 MB.
+
+The model therefore prices a count and two measured numbers (`model.ts`):
+
+```
+durationGbSeconds per user-day =
+  ( agentPosts x (agentLeadMs + COMPLETION_MS) + sum over handlers except waitForEvent of runs x DO_MS[handler] ) / 1000 x 0.128
+```
+
+- `agentPosts` is the profile's posts when it has an agent (15 for heavy). `agentLeadMs` (5,000 ms, `profiles.ts`) is a harness assumption about agent behaviour: how long before a post is due an agent starts waiting. It is not measured and it is the input that matters most.
+- `COMPLETION_MS` is quiet publish latency: the median time from a post's due time until every copy is final, 92 ms.
+- `DO_MS` is the median wall time per run of each other handler (`alarm` 7 ms; `fetch`, `notify`, `cancelWait`, `armBefore`, `webSocketClose` read 0 ms on the meter's 1 ms clock, means 0.0 to 0.3 ms). `waitForEvent` is left out of that sum because a hold is already counted per post; counting its runs too would count it twice.
+- Both constants come from `bun run cost calibrate` (5 heavy users, quiet machine; it fails unless the day ended within 1% of its last due time and p95 publish latency was under 2 s), measured 2026-11-11 on one Windows machine. The calibration day ran 1.0002 of its plan, p95 115 ms; modelled 9.60 against observed 9.77 GB-s per user-day (1.7% apart).
+- The old union stays in each receipt as `do.durationGbSecondsObserved`, not priced. A receipt also records `run.overrun` (day length over the planned length, from the last due time), `run.observedDurationUsable` (false when overrun is over 1.02 or p95 publish latency is over 2 s) and `run.agentWaits` (sessions, rounds and observed hold seconds: 1,500 sessions held 7,682 s, 5.12 s each). `report.html` shows the flag next to the observed figure. `bun run cost reproject` re-prices every stored receipt from its stored handler counts; receipts from before this model keep their old duration as the observed figure and carry no overrun, so only their p95 decides the flag.
+
+Break-even against the 400,000 GB-s allowance, per heavy user-day (15 posts):
+
+| Users | Allowance a user-day | Hold a user-day | Per heavy post |
+| --- | --- | --- | --- |
+| 100 | 133 GB-s | 1,042 s | 69 s |
+| 1,000 | 13.3 GB-s | 104 s | 6.9 s |
+| 10,000 | 1.33 GB-s | 10.4 s | 0.69 s |
+| 100,000 | 0.133 GB-s | 1.04 s | 0.07 s |
+
+Heavy holds 76.5 s a user-day (5.09 s a post), so at 1,000 users it sits at 73% of the allowance because of the 5 s lead assumption, not because of noise: an agent that starts about 1.8 s earlier crosses the line and adds $12.50. At 10,000 users and above, heavy is past the allowance under any lead above about 0.6 s.
+
+Load independence, heavy at 100 users, same tree: a run on a quiet machine (p95 publish latency 240 ms, overrun 1.0002) modelled 9.790 and observed 9.758 GB-s per user-day. A run with a CPU burner on every core (100% CPU; the day took 1,642 s, overrun 1.025, p95 latency 542 s; 36 of its scheduling calls were refused because their due time had passed, so the receipt is marked invalid and was not kept) modelled 9.795 and observed 123.1. A third run on a busy shared machine (p95 99.6 s) modelled 9.790 and observed 52.1. The modelled figure moved by 0.05%; the observed one by a factor of 12, and `observedDurationUsable` was false on both loaded runs.
+
+Caveats specific to this line:
+- `alarm` runs `checkDueFeeds`, which takes seconds against real feeds and is instant against the local fake, so `DO_MS.alarm` is a lower bound. It runs 15 times per heavy user-day, so even 1 s each would add about 1.9 GB-s a user-day.
+- The harness agent is one agent per post that starts exactly 5 s early. A real agent that polls earlier, later, or never waits changes the figure in proportion.
+- Real publish latency includes the provider's response time, which holds the wait longer than the 92 ms measured against the fake.
+- `waitForEvent` round counts move slightly with load (a wait round returns on any change to its copies), which moves the Durable Object requests line by cents, not duration.
+- Light and medium have no agent, so their duration is the handler terms alone (0.002 and 0.005 GB-s a user-day).
+
 ## What drives the cost
 
 1. **D1 writes and reads, heavy users.** About 1,400 rows written per heavy user-day; 50 million are included, then $1 per million. A scheduled copy writes rows in several tables, and each state change writes again. Reads are 138,000 rows per heavy user-day, mostly list queries the web app re-runs on every event.
 2. **Image transformations (gone for the web app).** $0.50 per 1,000 after 5,000 free; this was the second-largest heavy line ($297.50 at 10,000 users). The composer now makes the JPEG the model reads (at most 1024 px on the long side, quality 0.85) and sends it with the describe request, so the server's `IMAGES.info` (free) finds it within bounds and skips the transform. Uploads from the API, MCP or agents that name no alt text still pay one transformation per description, as does anything the browser cannot decode (the composer then sends no frame) and a stored image described later without a frame. The harness plays only the web app's path; an API client that leaves alt text empty adds $0.50 per 1,000 such images.
 3. **Worker requests.** The web app refetched six lists on every socket event. An event now names the views it can change (events.ts, `keysFor`): a copy moving to claimed, publishing or processing can only change the lists that draw in-flight copies, the posts and the open post or review; scheduled and settled copies refetch every publication list; failed, unconfirmed and published ones also refetch channels (a failure can turn a channel to needing a reconnect). A publishing event right after claimed draws the same ("Publishing" in both) and refetches nothing. Heavy went from 594 to 566 requests per user-day. Most of the rest is page loads (240) and the composer (135 + 75 after a schedule).
-4. **Durable Object duration, agents.** A `waitForEvent` RPC stays open up to 25 s, and the object is billed for that time. Only the heavy profile has agents: about 10 GB-s per user-day on an unloaded run, which with the other Durable Object lines is $51 a month at 10,000 users.
+4. **Durable Object duration, agents.** A `waitForEvent` RPC stays open up to 25 s, and the object is billed for that time. Only the heavy profile has agents: 9.79 GB-s per user-day, which is $37.50 at 10,000 users and $362.50 at 100,000 (the line is $0 at 1,000). See "Durable Object duration".
 5. Everything else (queues, R2, storage, the daily cron, DO requests) is small at 1,000 users.
 
 ## Speed and stability
@@ -221,7 +261,7 @@ Computed by the harness, not measured:
 - **Workers AI neurons.** The fake network answers describe requests, so `env.AI` is never called locally. The calls are counted from the describe requests the fake network received (`describeCalls` in the receipt), and the model assumes 360 input and 40 output tokens per description and the published per-token neuron rates.
 - **Worker CPU** is an estimate per request kind (see "Worker CPU estimate"), priced in the total.
 - **R2 storage** is the average of each day's peak, with data added every day from empty, so the month averages 15.5 days' worth of a day's uploads.
-- **Durable Object duration** is the wall time of every handler that runs, the socket accept and close included (union per object), times 128 MB. Hibernated idle time is free and is not counted.
+- **Durable Object duration** is modelled from handler counts and the two constants in `model.ts` (see "Durable Object duration"). The local run's own wall-time union is kept as `do.durationGbSecondsObserved`, context only.
 
 Not measurable here:
 - **Workers CPU time as a measurement.** Only wall time is available from a local run. It includes waiting for D1 and queueing under a saturated local runtime, so it overstates CPU by a large factor. It is printed as context; the total uses the estimate.
@@ -232,7 +272,7 @@ Not measurable here:
 ## Caveats that move the answer
 
 - **D1 rows read grow with the table, and the run had only 100 users.** Some queries scan by state instead of by workspace, so rows read per query rise as other users' rows accumulate. 9,307 rows read for 505 queries in the light profile (18 per query) is higher than the single-user count of about 1,200 rows for 514 queries in an earlier 2-user smoke run. At 100,000 users the D1 read line is probably understated. Reading it from 1,000 users upward is the next measurement to take.
-- **Local runtime is saturated.** The harness caps itself at 24 requests in flight, because the dev proxy returns 502 when hundreds of sockets open at once. Days run longer than their windows. This changes timing, not counts of requests, rows or queue operations, but it is why wall time is not usable as CPU. It does move the Durable Object duration line and, a little, the agent's wait loops, because both follow how late publications are (see "Speed and stability").
+- **Local runtime is saturated.** The harness caps itself at 24 requests in flight, because the dev proxy returns 502 when hundreds of sockets open at once. Days run longer than their windows. This changes timing, not counts of requests, rows or queue operations, but it is why wall time is not usable as CPU. It moves the observed Durable Object duration (which is why that figure is no longer priced) and, a little, the agent's wait rounds, because both follow how late publications are (see "Speed and stability"). Wait rounds are the one load-dependent input still counted: they are Durable Object requests, worth cents.
 - **Fake provider answers instantly.** In production a publish takes the provider's latency, which holds a queue consumer open longer (not billed as wall time on Queues, but billed as CPU only while computing).
 - **Usage shape.** Behavior comes from my reading of `apps/web/src`. A user who leaves several tabs open, or one whose phone reconnects often, costs more.
 - **Prices change.** `bun run cost reproject` re-prices the stored receipts after `prices.ts` is edited.

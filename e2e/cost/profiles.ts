@@ -17,6 +17,8 @@ export interface Profile {
   readonly describeEvery: number
   /** An agent calls wait_for_publications for each post until its copies are done. */
   readonly agent: boolean
+  /** How long before a post is due its agent starts waiting (a harness assumption about agent behaviour; 0 without an agent). */
+  readonly agentLeadMs: number
   /** Real time the compressed day takes. Sized so one run of 100 users takes a few minutes. */
   readonly windowMs: number
 }
@@ -28,9 +30,9 @@ export const MINUTES_PER_PAGE_VIEW = 5
 export const PING_MS = 30_000
 
 export const PROFILES: Readonly<Record<Profile["name"], Profile>> = {
-  light: { name: "light", posts: 2, channels: 1, tabMinutes: 30, sessions: 2, imageEvery: 0, describeEvery: 0, agent: false, windowMs: 120_000 },
-  medium: { name: "medium", posts: 5, channels: 2, tabMinutes: 120, sessions: 4, imageEvery: 0, describeEvery: 0, agent: false, windowMs: 420_000 },
-  heavy: { name: "heavy", posts: 15, channels: 4, tabMinutes: 240, sessions: 6, imageEvery: 3, describeEvery: 2, agent: true, windowMs: 1_200_000 },
+  light: { name: "light", posts: 2, channels: 1, tabMinutes: 30, sessions: 2, imageEvery: 0, describeEvery: 0, agent: false, agentLeadMs: 0, windowMs: 120_000 },
+  medium: { name: "medium", posts: 5, channels: 2, tabMinutes: 120, sessions: 4, imageEvery: 0, describeEvery: 0, agent: false, agentLeadMs: 0, windowMs: 420_000 },
+  heavy: { name: "heavy", posts: 15, channels: 4, tabMinutes: 240, sessions: 6, imageEvery: 3, describeEvery: 2, agent: true, agentLeadMs: 5_000, windowMs: 1_200_000 },
 }
 
 export const pageViewsPerSession = (profile: Profile) => Math.round(profile.tabMinutes / MINUTES_PER_PAGE_VIEW / profile.sessions)

@@ -9,7 +9,7 @@ const Receipt = Schema.fromJsonString(
     users: Schema.Finite,
     date: Schema.String,
     commit: Schema.String,
-    run: Schema.Struct({ valid: Schema.Boolean, publishedPublications: Schema.Finite, expectedPublications: Schema.Finite, failureCount: Schema.optional(Schema.Finite), publishLatencyMs: Schema.optional(Schema.Struct({ p50: Schema.Finite, p95: Schema.Finite, max: Schema.Finite })) }),
+    run: Schema.Struct({ valid: Schema.Boolean, publishedPublications: Schema.Finite, expectedPublications: Schema.Finite, failureCount: Schema.optional(Schema.Finite), overrun: Schema.optional(Schema.Finite), observedDurationUsable: Schema.optional(Schema.Boolean), publishLatencyMs: Schema.optional(Schema.Struct({ p50: Schema.Finite, p95: Schema.Finite, max: Schema.Finite })) }),
     perUserDay: Schema.Record(Schema.String, Schema.Finite),
     projections: Schema.Array(
       Schema.Struct({
@@ -44,7 +44,7 @@ const latest = (dir: string): ReadonlyArray<Receipt> => {
 /** One self-contained HTML file: the data is embedded and the charts are drawn by the script below it. */
 export const writeReport = (resultsDir: string, out: string) => {
   const receipts = latest(resultsDir)
-  const data = JSON.stringify(receipts.map(({ profile, users, date, commit, run, perUserDay, projections }) => ({ profile, users, date, commit, valid: run.valid, published: run.publishedPublications, expected: run.expectedPublications, failures: run.failureCount ?? 0, latency: run.publishLatencyMs ?? null, perUserDay, projections })))
+  const data = JSON.stringify(receipts.map(({ profile, users, date, commit, run, perUserDay, projections }) => ({ profile, users, date, commit, valid: run.valid, published: run.publishedPublications, expected: run.expectedPublications, failures: run.failureCount ?? 0, latency: run.publishLatencyMs ?? null, overrun: run.overrun ?? null, usable: run.observedDurationUsable ?? null, perUserDay, projections })))
 
   writeFileSync(out, `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>J-Post cost model</title>
@@ -72,7 +72,7 @@ const NS="http://www.w3.org/2000/svg";
 const el=(tag,attrs,text)=>{const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!==undefined)e.textContent=text;return e};
 const usd=v=>v>=100?"$"+Math.round(v).toLocaleString():"$"+v.toFixed(2);
 const num=v=>v>=1e6?(v/1e6).toFixed(1)+"M":v>=1e3?(v/1e3).toFixed(1)+"k":v>=10?v.toFixed(0):v.toFixed(2);
-document.getElementById("runs").innerHTML="<table><tr><th>Profile</th><th>Users</th><th>Date</th><th>Commit</th><th>Published</th><th>Failures</th><th>Publish latency p50 / p95 / max (s)</th><th>Valid</th></tr>"+data.map(d=>"<tr><td>"+d.profile+"</td><td>"+d.users+"</td><td>"+d.date+"</td><td>"+d.commit+"</td><td>"+d.published+" / "+d.expected+"</td><td>"+d.failures+"</td><td>"+(d.latency?[d.latency.p50,d.latency.p95,d.latency.max].map(v=>(v/1000).toFixed(2)).join(" / "):"not recorded")+"</td><td class='"+(d.valid?"":"bad")+"'>"+(d.valid?"yes":"NO")+"</td></tr>").join("")+"</table>";
+document.getElementById("runs").innerHTML="<table><tr><th>Profile</th><th>Users</th><th>Date</th><th>Commit</th><th>Published</th><th>Failures</th><th>Publish latency p50 / p95 / max (s)</th><th>DO duration modelled / observed (GB-s per user-day)</th><th>Valid</th></tr>"+data.map(d=>"<tr><td>"+d.profile+"</td><td>"+d.users+"</td><td>"+d.date+"</td><td>"+d.commit+"</td><td>"+d.published+" / "+d.expected+"</td><td>"+d.failures+"</td><td>"+(d.latency?[d.latency.p50,d.latency.p95,d.latency.max].map(v=>(v/1000).toFixed(2)).join(" / "):"not recorded")+"</td><td>"+d.perUserDay["do.durationGbSeconds"].toFixed(2)+" / "+(d.perUserDay["do.durationGbSecondsObserved"]??NaN).toFixed(2)+(d.usable===false?" <span class='bad'>machine overloaded"+(d.overrun?" (overrun "+d.overrun.toFixed(2)+")":"")+": observed figure unusable</span>":"")+"</td><td class='"+(d.valid?"":"bad")+"'>"+(d.valid?"yes":"NO")+"</td></tr>").join("")+"</table>";
 // 1. Monthly cost vs users, log-log.
 (()=>{const svg=document.getElementById("cost"),L=70,R=860,T=20,B=320;
 const tiers=data[0]?data[0].projections.map(p=>p.users):[];

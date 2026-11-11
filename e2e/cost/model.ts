@@ -23,6 +23,21 @@ export const DESCRIBE_TOKENS = { input: 360, output: 40 } as const
  */
 export const CPU_MS = { fetch: { warm: 3.0, cold: 13.1 }, queue: { warm: 3.8, cold: 16.5 }, scheduled: { warm: 3.8, cold: 16.5 } } as const
 
+/**
+ * Milliseconds a Durable Object spends in one call of each handler it runs, except `waitForEvent` (priced below). The
+ * median of the meter's handler wall times from `bun run cost calibrate` (5 heavy users, day ran 1.0002 of its planned
+ * length, p95 publish latency 115 ms), measured on 2026-11-11 on one Windows machine (workerd local). The meter's clock
+ * has 1 ms resolution, so most handlers read 0 ms (their means are 0.0 to 0.3 ms). `alarm` is a lower bound: it runs
+ * checkDueFeeds, which takes seconds against real feeds and is instant against the local fake network.
+ */
+export const DO_MS = { fetch: 0, notify: 0, cancelWait: 0, armBefore: 0, alarm: 7, webSocketClose: 0 } as const
+
+/** The handler that holds the object open for an agent's wait; priced per post from the agent's lead and COMPLETION_MS, not from its measured wall time. */
+export const WAIT_HANDLER = "waitForEvent"
+
+/** Median milliseconds from a post's due time to every copy being final, from the same calibration run as DO_MS (75 agent waits, mean 102 ms). */
+export const COMPLETION_MS = 92
+
 /** Assumed share of requests that start a new isolate and pay the cold figure. This one is a guess; no deployed measurement exists. */
 export const COLD_SHARE = 0.02
 
@@ -77,6 +92,31 @@ const workersCpuMs = (users: number, connects: number, day: Units, maintenance: 
 export const storedCpuMsPerUser = (profile: Profile, users: number, totals: { readonly day: Counted["byClass"]; readonly cronFirst: Counted["byClass"]; readonly cronSecond: Counted["byClass"] }) =>
   workersCpuMs(users, profile.sessions, merge({ byClass: totals.day }, tabShareOfDay(profile), profile.sessions), dailyOfTwo(merge({ byClass: totals.cronFirst }, 1, 1), merge({ byClass: totals.cronSecond }, 1, 1))) / users
 
+const mergedDay = (profile: Profile, totals: { readonly day: Counted["byClass"]; readonly cronFirst: Counted["byClass"]; readonly cronSecond: Counted["byClass"] }) => ({
+  day: merge({ byClass: totals.day }, tabShareOfDay(profile), profile.sessions),
+  maintenance: dailyOfTwo(merge({ byClass: totals.cronFirst }, 1, 1), merge({ byClass: totals.cronSecond }, 1, 1)),
+})
+
+/**
+ * GB-s of Durable Object duration per user-day. An agent holds `waitForEvent` open from `agentLeadMs` before a post is due
+ * until it is published, so a post costs the lead plus COMPLETION_MS; every other handler costs DO_MS per run. Local
+ * wall time is not used: it grows with the load on the machine, and the compressed day overlaps holds a real day would not.
+ */
+export const doDurationGbSeconds = (profile: Profile, users: number, day: Units, maintenance: Units) => {
+  const runs = (op: string) => ((day[`do.handler.${op}`] ?? 0) + (maintenance[`do.handler.${op}`] ?? 0)) / users
+  const holdMs = profile.agent ? profile.posts * (profile.agentLeadMs + COMPLETION_MS) : 0
+  const busyMs = Object.entries(DO_MS).reduce((sum, [op, ms]) => sum + runs(op) * ms, holdMs)
+
+  return (busyMs / 1000) * PRICES.durableObjects.billedMemoryGb
+}
+
+/** The modelled duration from a receipt's stored class totals, so a change to DO_MS or COMPLETION_MS re-prices a receipt without a new run. */
+export const storedDurationGbSecondsPerUser = (profile: Profile, users: number, totals: Parameters<typeof mergedDay>[1]) => {
+  const { day, maintenance } = mergedDay(profile, totals)
+
+  return doDurationGbSeconds(profile, users, day, maintenance)
+}
+
 export interface Measured {
   readonly profile: Profile
   readonly users: number
@@ -110,7 +150,7 @@ export const perUserDay = (measured: Measured): PerUserDay => {
   const both = (key: string) => get(day, key) + get(maintenance, key)
   const connects = profile.sessions
   const pings = (profile.tabMinutes * 60_000) / PING_MS
-  const doSeconds = activeSeconds(measured.day.doIntervals) + (activeSeconds(measured.cronSecond.doIntervals) + Math.max(0, activeSeconds(measured.cronFirst.doIntervals) - activeSeconds(measured.cronSecond.doIntervals)) / 7)
+  const observedSeconds = activeSeconds(measured.day.doIntervals) + (activeSeconds(measured.cronSecond.doIntervals) + Math.max(0, activeSeconds(measured.cronFirst.doIntervals) - activeSeconds(measured.cronSecond.doIntervals)) / 7)
   const handled = (units: Units) => DO_REQUEST_HANDLERS.reduce((sum, op) => sum + get(units, `do.handler.${op}`), 0)
   const transformations = both("images.transformations")
 
@@ -120,7 +160,9 @@ export const perUserDay = (measured: Measured): PerUserDay => {
     "workers.cpuMsUpperBound": both("workers.wallMs") / users,
     "do.requests": (handled(day) + handled(maintenance) + users * (connects + pings / PRICES.durableObjects.websocketMessagesPerRequest)) / users,
     "do.websocketRequests": connects + pings / PRICES.durableObjects.websocketMessagesPerRequest,
-    "do.durationGbSeconds": (doSeconds * PRICES.durableObjects.billedMemoryGb) / users,
+    "do.durationGbSeconds": doDurationGbSeconds(profile, users, day, maintenance),
+    // Context only, not priced: the union of the handlers' wall time in this run, which depends on the machine's load.
+    "do.durationGbSecondsObserved": (observedSeconds * PRICES.durableObjects.billedMemoryGb) / users,
     "do.sqlRowsRead": both("do.sqlRowsRead") / users,
     "do.sqlRowsWritten": both("do.sqlRowsWritten") / users,
     "d1.queries": both("d1.queries") / users,

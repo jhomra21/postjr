@@ -125,39 +125,13 @@
       "queues.retryReads": 0
     }
   },
-  "perUserDay": {
-    "workers.requests": 89.47916666666666,
-    "workers.cpuMs": 295.50345166666665,
-    "workers.cpuMsUpperBound": 3823.6070833333333,
-    "do.requests": 15.22,
-    "do.websocketRequests": 5,
-    "do.durationGbSeconds": 0.010776502857142857,
-    "do.sqlRowsRead": 4.22,
-    "do.sqlRowsWritten": 5.46,
-    "d1.queries": 504.05351190476193,
-    "d1.rowsRead": 9303.07931547619,
-    "d1.rowsWritten": 59.002857142857145,
-    "queues.messages": 3,
-    "queues.operations": 9,
-    "r2.classA": 0,
-    "r2.classB": 0,
-    "images.transformations": 0,
-    "ai.neurons": 0
-  },
-  "storagePerUser": {
-    "d1BytesOnboarding": 1228.8,
-    "d1BytesPerDay": 2457.6,
-    "r2BytesPerDay": 0,
-    "doBytes": 12000
-  },
-  "modelled": {
-    "websocketConnects": 2,
-    "websocketPingsIncoming": 60,
-    "tabShareOfDay": 0.020833333333333332
-  },
-  "date": "2026-11-11",
-  "commit": "87d1f19+dirty",
   "run": {
+    "publishLatencyMs": {
+      "p95": 1445,
+      "count": 200,
+      "p50": 778,
+      "max": 1851
+    },
     "startedAt": "2026-11-11T02:21:28.581Z",
     "durationMs": 141728,
     "windowMs": 120000,
@@ -183,12 +157,6 @@
     "publishedPublications": 200,
     "fakePublishCalls": 200,
     "describeCalls": 0,
-    "publishLatencyMs": {
-      "count": 200,
-      "p50": 778,
-      "p95": 1445,
-      "max": 1851
-    },
     "websocketMessagesReceived": 800,
     "harnessRequests": {
       "onboarding": 200,
@@ -202,8 +170,42 @@
     "meterLines": 82788,
     "failures": [],
     "failureCount": 0,
-    "valid": true
+    "valid": true,
+    "observedDurationUsable": true
   },
+  "perUserDay": {
+    "workers.requests": 89.47916666666666,
+    "workers.cpuMs": 295.50345166666665,
+    "workers.cpuMsUpperBound": 3823.6070833333333,
+    "do.requests": 15.22,
+    "do.websocketRequests": 5,
+    "do.durationGbSeconds": 0.0019891200000000005,
+    "do.sqlRowsRead": 4.22,
+    "do.sqlRowsWritten": 5.46,
+    "d1.queries": 504.05351190476193,
+    "d1.rowsRead": 9303.07931547619,
+    "d1.rowsWritten": 59.002857142857145,
+    "queues.messages": 3,
+    "queues.operations": 9,
+    "r2.classA": 0,
+    "r2.classB": 0,
+    "images.transformations": 0,
+    "ai.neurons": 0,
+    "do.durationGbSecondsObserved": 0.010776502857142857
+  },
+  "storagePerUser": {
+    "d1BytesOnboarding": 1228.8,
+    "d1BytesPerDay": 2457.6,
+    "r2BytesPerDay": 0,
+    "doBytes": 12000
+  },
+  "modelled": {
+    "websocketConnects": 2,
+    "websocketPingsIncoming": 60,
+    "tabShareOfDay": 0.020833333333333332
+  },
+  "date": "2026-11-11",
+  "commit": "87d1f19+dirty",
   "profileDefinition": {
     "name": "light",
     "posts": 2,
@@ -276,11 +278,11 @@
           "service": "Durable Objects",
           "metric": "duration",
           "unit": "GB-s",
-          "used": 32.329508571428576,
+          "used": 5.967360000000001,
           "included": 400000,
           "billed": 0,
           "usd": 0,
-          "freeLimitShare": 0.00008289617582417583,
+          "freeLimitShare": 0.00001530092307692308,
           "counted": true
         },
         {
@@ -470,11 +472,11 @@
           "service": "Durable Objects",
           "metric": "duration",
           "unit": "GB-s",
-          "used": 323.29508571428573,
+          "used": 59.673600000000015,
           "included": 400000,
           "billed": 0,
           "usd": 0,
-          "freeLimitShare": 0.0008289617582417582,
+          "freeLimitShare": 0.0001530092307692308,
           "counted": true
         },
         {
@@ -664,11 +666,11 @@
           "service": "Durable Objects",
           "metric": "duration",
           "unit": "GB-s",
-          "used": 3232.9508571428573,
+          "used": 596.7360000000001,
           "included": 400000,
           "billed": 0,
           "usd": 0,
-          "freeLimitShare": 0.008289617582417582,
+          "freeLimitShare": 0.001530092307692308,
           "counted": true
         },
         {
@@ -858,11 +860,11 @@
           "service": "Durable Objects",
           "metric": "duration",
           "unit": "GB-s",
-          "used": 32329.50857142857,
+          "used": 5967.360000000001,
           "included": 400000,
           "billed": 0,
           "usd": 0,
-          "freeLimitShare": 0.08289617582417583,
+          "freeLimitShare": 0.01530092307692308,
           "counted": true
         },
         {

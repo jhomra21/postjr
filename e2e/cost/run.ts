@@ -13,8 +13,8 @@ import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { stopProcessTree } from "../process-tree.ts"
 import { Schema } from "effect"
 import { Created, PostView, postId, PublicationRows, signUp, type Harness, type Session } from "./client.ts"
-import { count, parseMeterLog, Sizes, type Counted, type Units, type Window } from "./meter-log.ts"
-import { perUserDay, project, queueCpuMs, storedCpuMsPerUser, TIERS, type Measured } from "./model.ts"
+import { count, handlerMs, parseMeterLog, Sizes, type Counted, type Units, type Window } from "./meter-log.ts"
+import { COMPLETION_MS, DO_MS, doDurationGbSeconds, perUserDay, project, queueCpuMs, storedCpuMsPerUser, storedDurationGbSecondsPerUser, TIERS, WAIT_HANDLER, type Measured } from "./model.ts"
 import { PROFILES, type Profile } from "./profiles.ts"
 import { writeReport } from "./report.ts"
 import { onboard, playDay } from "./user.ts"
@@ -125,7 +125,13 @@ const cron = async (stack: Stack, time: number): Promise<Window> => {
   return { from, to: Date.now() }
 }
 
-const runProfile = async (profile: Profile, users: number, shift: number) => {
+/** A run whose machine kept up: the day ended within this much of its last due time, and p95 publish latency stayed under the limit. Past either, the observed duration figure only measures the load. */
+const MAX_OVERRUN = 1.02
+const MAX_P95_LATENCY_MS = 2_000
+
+const median = (values: ReadonlyArray<number>) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0
+
+const runProfile = async (profile: Profile, users: number, shift: number, save = true) => {
   const started = Date.now()
   const runId = `${started.toString(36)}`
   const harness: Harness = { failures: [], calls: new Map() }
@@ -183,6 +189,12 @@ const runProfile = async (profile: Profile, users: number, shift: number) => {
     }
 
     const day = perUserDay(measured)
+    const waits = results.flatMap((r) => r.waits)
+    const dayMs = dayEnd - dayStart
+    // The day is planned to end at its last due time; a machine that cannot keep up ends it later.
+    const overrun = dayMs / (Math.max(...results.map((r) => r.lastDueAt)) - dayStart)
+    const p95 = at(0.95)
+    const observedDurationUsable = overrun <= MAX_OVERRUN && p95 <= MAX_P95_LATENCY_MS
     const onboarding = Object.fromEntries(Object.entries(measured.onboarding.byClass).map(([cls, units]) => [cls, Object.fromEntries(Object.entries(units).map(([key, value]) => [key, value / live.length]))]))
 
     const receipt = {
@@ -194,6 +206,10 @@ const runProfile = async (profile: Profile, users: number, shift: number) => {
         startedAt: new Date(started).toISOString(),
         durationMs: Date.now() - started,
         windowMs: profile.windowMs,
+        dayMs,
+        overrun,
+        observedDurationUsable,
+        agentWaits: { sessions: waits.length, observedHoldSeconds: waits.reduce((sum, w) => sum + (w.endedAt - w.startedAt), 0) / 1000, rounds: waits.reduce((sum, w) => sum + w.rounds, 0) },
         phases: { onboarding: onboardWindow, day: { from: dayStart, to: dayEnd }, cronFirst, cronSecond },
         expectedPublications: expected,
         publishedPublications: published,
@@ -218,17 +234,45 @@ const runProfile = async (profile: Profile, users: number, shift: number) => {
       projections: TIERS.map((tier) => project(day, tier)),
     }
 
-    mkdirSync(resultsDir, { recursive: true })
-    const file = join(resultsDir, `${receipt.date}-${profile.name}.json`)
-    writeFileSync(file, `${JSON.stringify(receipt, null, 2)}\n`)
-    console.log(`[${profile.name}] ${receipt.run.valid ? "valid" : "INVALID"}: ${published}/${expected} published, ${harness.failures.length} failures -> ${file}`)
+    if (save) {
+      mkdirSync(resultsDir, { recursive: true })
+      const file = join(resultsDir, `${receipt.date}-${profile.name}.json`)
+      writeFileSync(file, `${JSON.stringify(receipt, null, 2)}\n`)
+      console.log(`[${profile.name}] ${receipt.run.valid ? "valid" : "INVALID"}: ${published}/${expected} published, ${harness.failures.length} failures -> ${file}`)
+    }
 
-    if (!receipt.run.valid) throw new Error(`${profile.name} run is invalid; the receipt was saved for inspection`)
+    console.log(`[${profile.name}] day ${(dayMs / 1000).toFixed(1)}s, overrun ${overrun.toFixed(4)}, p95 latency ${p95} ms, observed duration usable: ${observedDurationUsable}; DO duration modelled ${day.units["do.durationGbSeconds"]?.toFixed(3)} vs observed ${day.units["do.durationGbSecondsObserved"]?.toFixed(3)} GB-s per user-day`)
 
-    return receipt
+    if (!receipt.run.valid) throw new Error(`${profile.name} run is invalid${save ? "; the receipt was saved for inspection" : ""}`)
+
+    return { receipt, waits, measured, overrun, p95 }
   } finally {
     await stack.stop()
   }
+}
+
+/**
+ * Measures the two inputs of the modelled Durable Object duration (model.ts, DO_MS and COMPLETION_MS): 5 heavy users, so
+ * the machine stays quiet. It fails unless the day ended within 1% of its last due time and p95 publish latency was under
+ * 2 s; a loaded run would calibrate the load. Paste the printed values into model.ts.
+ */
+const calibrate = async (shift: number) => {
+  const { waits, measured, overrun, p95, receipt } = await runProfile(PROFILES.heavy, 5, shift, false)
+  const byOp = handlerMs(measured.day.doIntervals)
+  const completion = waits.map((w) => w.endedAt - w.due)
+  const fmt = (n: number) => n.toFixed(1)
+
+  for (const [op, list] of [...byOp].sort(([a], [b]) => a.localeCompare(b))) {
+    console.log(`${op.padEnd(15)} runs ${String(list.length).padStart(5)}  median ${fmt(median(list)).padStart(7)} ms  mean ${fmt(list.reduce((s, v) => s + v, 0) / list.length).padStart(8)} ms  ${op === WAIT_HANDLER ? "(priced per post, not per run)" : ""}`)
+  }
+
+  console.log(`DO_MS = ${JSON.stringify(Object.fromEntries(Object.keys(DO_MS).map((op) => [op, median(byOp.get(op) ?? [])])))}`)
+  console.log(`COMPLETION_MS = ${median(completion)} (${completion.length} agent waits, rounds ${waits.reduce((s, w) => s + w.rounds, 0)}, mean ${fmt(completion.reduce((s, v) => s + v, 0) / completion.length)} ms)`)
+  const modelled = receipt.perUserDay["do.durationGbSeconds"] ?? 0
+  const observed = receipt.perUserDay["do.durationGbSecondsObserved"] ?? 0
+  console.log(`modelled ${modelled.toFixed(3)} vs observed ${observed.toFixed(3)} GB-s per user-day: ${((modelled / observed - 1) * 100).toFixed(1)}% apart (${Math.abs(modelled / observed - 1) <= 0.1 ? "within" : "NOT within"} 10%)`)
+
+  if (overrun > 1.01 || p95 > MAX_P95_LATENCY_MS) throw new Error(`calibration run was loaded: overrun ${overrun.toFixed(4)} (limit 1.01), p95 ${p95} ms (limit ${MAX_P95_LATENCY_MS})`)
 }
 
 /** Counts each user's published copies by reading their list, and records any user short of what was scheduled. */
@@ -303,6 +347,8 @@ const check = async (shift: number) => {
       // Four messages in one batch pay four warm figures and one cold increment; the single message of this check is one of each.
       ["queue CPU for 4 messages in 1 batch (ms)", Math.round(queueCpuMs(4, 1) * 1_000) / 1_000, 15.454],
       ["queue messages consumed are at least the batches", Number(sum("queues.consumed") >= sum("workers.requests.queue") && sum("workers.requests.queue") > 0), 1],
+      // 10 heavy users: 15 agent posts each, and the wait handler's 999 runs must not be counted again.
+      ["modelled DO duration for a fixed count set (GB-s per user-day)", Math.round(doDurationGbSeconds(PROFILES.heavy, 10, { "do.handler.waitForEvent": 999, "do.handler.notify": 100 }, { "do.handler.alarm": 20 }) * 1e6) / 1e6, Math.round(((15 * (5_000 + COMPLETION_MS) + (100 / 10) * DO_MS.notify + (20 / 10) * DO_MS.alarm) / 1000) * 0.128 * 1e6) / 1e6],
     ]
 
     const wrong = expectations.filter(([, got, want]) => got !== want)
@@ -345,6 +391,10 @@ const Stored = Schema.fromJsonString(
       dayByClassTotals: ByClass,
       cronFirstByClassTotals: ByClass,
       cronSecondByClassTotals: ByClass,
+      run: Schema.StructWithRest(
+        Schema.Struct({ overrun: Schema.optional(Schema.Finite), publishLatencyMs: Schema.optional(Schema.StructWithRest(Schema.Struct({ p95: Schema.Finite }), [Schema.Record(Schema.String, Schema.Unknown)])) }),
+        [Schema.Record(Schema.String, Schema.Unknown)],
+      ),
       perUserDay: Schema.Record(Schema.String, Schema.Finite),
       storagePerUser: Schema.Struct({ d1BytesOnboarding: Schema.Finite, d1BytesPerDay: Schema.Finite, r2BytesPerDay: Schema.Finite, doBytes: Schema.Finite }),
       modelled: Schema.Struct({ websocketConnects: Schema.Finite, websocketPingsIncoming: Schema.Finite, tabShareOfDay: Schema.Finite }),
@@ -359,9 +409,16 @@ const reproject = () => {
     for (const name of readdirSync(dir).filter((file) => /^\d{4}-\d{2}-\d{2}-(light|medium|heavy)\.json$/.test(file))) {
       const stored = Schema.decodeSync(Stored)(readFileSync(join(dir, name), "utf8"))
       const cpuMs = storedCpuMsPerUser(PROFILES[stored.profile], stored.users, { day: stored.dayByClassTotals, cronFirst: stored.cronFirstByClassTotals, cronSecond: stored.cronSecondByClassTotals })
-      const units = { ...stored.perUserDay, "workers.cpuMs": cpuMs }
+      const totals = { day: stored.dayByClassTotals, cronFirst: stored.cronFirstByClassTotals, cronSecond: stored.cronSecondByClassTotals }
+      // A receipt from before the duration model stored the load-dependent figure as its duration: keep it as the observed one.
+      const observed = stored.perUserDay["do.durationGbSecondsObserved"] ?? stored.perUserDay["do.durationGbSeconds"] ?? 0
+      const units = { ...stored.perUserDay, "workers.cpuMs": cpuMs, "do.durationGbSeconds": storedDurationGbSecondsPerUser(PROFILES[stored.profile], stored.users, totals), "do.durationGbSecondsObserved": observed }
       const day = { units, storage: stored.storagePerUser, modelled: stored.modelled }
-      writeFileSync(join(dir, name), `${JSON.stringify({ ...stored, perUserDay: units, projections: TIERS.map((tier) => project(day, tier)) }, null, 2)}\n`)
+      // Old receipts did not record the day's overrun, so only their p95 latency can say whether the machine kept up.
+      const p95 = stored.run.publishLatencyMs?.p95
+      const observedDurationUsable = (stored.run.overrun ?? 1) <= MAX_OVERRUN && (p95 === undefined ? false : p95 <= MAX_P95_LATENCY_MS)
+      const run = { ...stored.run, observedDurationUsable }
+      writeFileSync(join(dir, name), `${JSON.stringify({ ...stored, run, perUserDay: units, projections: TIERS.map((tier) => project(day, tier)) }, null, 2)}\n`)
       console.log(`re-priced ${dir === resultsDir ? "" : "before/"}${name}`)
     }
   }
@@ -378,13 +435,15 @@ const main = async () => {
 
   if (which === "report") return writeReport(resultsDir, join(import.meta.dirname, "report.html"))
 
+  if (which === "calibrate") return calibrate(Number(process.env.COST_PORT_SHIFT ?? 0))
+
   if (which === "check") return check(Number(process.env.COST_PORT_SHIFT ?? 0))
 
   const names = which === "all" ? ["light", "medium", "heavy"] : [which]
   const shift = Number(process.env.COST_PORT_SHIFT ?? 0)
 
   for (const name of names) {
-    if (!Schema.is(Schema.Literals(["light", "medium", "heavy"]))(name)) throw new Error("Usage: bun e2e/cost/run.ts <light|medium|heavy|all|check|off|report> [users=100]")
+    if (!Schema.is(Schema.Literals(["light", "medium", "heavy"]))(name)) throw new Error("Usage: bun e2e/cost/run.ts <light|medium|heavy|all|check|off|calibrate|reproject|report> [users=100]")
     await runProfile(PROFILES[name], Number(usersArg), shift)
   }
 

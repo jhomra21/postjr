@@ -74,7 +74,18 @@ const seeded = (seed: number) => () => {
 const SocketEvents = Schema.fromJsonString(Schema.Array(Schema.Struct({ type: Schema.String, state: Schema.optional(Schema.String), publicationId: Schema.optional(Schema.String) })))
 const decodeEvents = Schema.decodeUnknownSync(SocketEvents)
 
+/** One agent's wait for a post: from when it started waiting to when every copy was final, over `rounds` wait calls. */
+export interface AgentWait {
+  readonly startedAt: number
+  readonly endedAt: number
+  readonly due: number
+  readonly rounds: number
+}
+
 export interface DayResult {
+  readonly waits: ReadonlyArray<AgentWait>
+  /** The latest due time of any post this user scheduled (0: none). */
+  readonly lastDueAt: number
   readonly expected: number
   readonly finished: number
   readonly wsMessages: number
@@ -187,6 +198,7 @@ export const playDay = async (base: string, session: Session, profile: Profile, 
     })()
 
     const agents: Array<Promise<void>> = []
+    const waits: Array<AgentWait> = []
     let images = 0
 
     const postTask = (async () => {
@@ -247,13 +259,18 @@ export const playDay = async (base: string, session: Session, profile: Profile, 
         if (profile.agent) {
           agents.push((async () => {
             // An agent starts waiting shortly before the post is due and repeats until its copies are done (25 s is the endpoint's longest wait).
-            await sleepUntil(due - 5_000)
+            await sleepUntil(due - profile.agentLeadMs)
+            const startedAt = Date.now()
+            let rounds = 0
 
             for (;;) {
+              rounds++
               const result = await session.json(Waited, "POST", "/v1/publications/wait", "agent", { ids, timeoutMs: 25_000, view: "brief" })
 
               if (!result || result.done) break
             }
+
+            waits.push({ startedAt, endedAt: Date.now(), due: Math.round(due), rounds })
           })())
         }
       }
@@ -272,7 +289,7 @@ export const playDay = async (base: string, session: Session, profile: Profile, 
 
     const publishLatenciesMs = [...dueAt].flatMap(([id, due]) => (publishedAt.has(id) ? [publishedAt.get(id)! - due] : []))
 
-    return { expected: expectedIds.size, finished: [...expectedIds].filter((id) => finals.get(id) === "published").length, wsMessages: messages, publishLatenciesMs }
+    return { waits, lastDueAt: Math.max(0, ...dueAt.values()), expected: expectedIds.size, finished: [...expectedIds].filter((id) => finals.get(id) === "published").length, wsMessages: messages, publishLatenciesMs }
   } finally {
     // On the error path too: a left-over timer or socket would keep the whole harness process alive.
     clearTimeout(pending)
