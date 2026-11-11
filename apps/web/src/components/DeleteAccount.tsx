@@ -7,8 +7,8 @@ import { SignInAgain } from "./SignInAgain.tsx"
 import { authClient } from "../session.ts"
 import { field } from "../form.ts"
 import { Button } from "../ui/button.tsx"
-import { cardClass } from "../ui/card.tsx"
 import { Input } from "../ui/input.tsx"
+import { SettingRow, SettingsCard } from "./SettingsCard.tsx"
 
 /**
  * Deletes the account and everything in it. Posts already on the networks stay
@@ -28,6 +28,8 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
   const [error, setError] = createSignal<string | null>(null)
   const [needsSignIn, setNeedsSignIn] = createSignal(false)
   const hasPassword = () => props.providers.has("credential")
+  /** Why the button is off, written next to it. */
+  const blocked = () => (deleting() > 0 ? "Posts are still being deleted." : confirm() !== "DELETE" ? "Type DELETE to enable." : null)
 
   const run = async (label: string, work: () => Promise<void>) => {
     setBusy(label)
@@ -61,15 +63,9 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
     })
 
   return (
-    <section class={[cardClass, "space-y-4 border-destructive p-4"]} aria-labelledby="delete-account-heading">
-      <div>
-        <h2 class="font-semibold text-rust-ink" id="delete-account-heading">Delete account</h2>
-        <p class="text-sm text-muted-foreground">
-          Deletes your J-Post account with its channels, posts, media and API keys. This cannot be undone.
-        </p>
-      </div>
+    <SettingsCard danger heading="delete-account-heading" title="Delete account" help="Deletes your J-Post account with its channels, posts, media and API keys. This cannot be undone.">
       <Show when={live().length > 0}>
-        <div class="space-y-2 rounded-field bg-notice p-3 text-sm">
+        <div class="t-meta my-3 space-y-2 rounded-field bg-notice p-3">
           <p>
             {live().length === 1 ? "1 post you published is" : `${live().length} posts you published are`} still on the networks. Deleting your
             account does not remove them, and afterwards J-Post cannot.
@@ -78,42 +74,43 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
         </div>
       </Show>
       <Show when={stranded().length > 0}>
-        <p class="rounded-field bg-notice p-3 text-sm">
+        <p class="t-meta my-3 rounded-field bg-notice p-3">
           {stranded().length === 1 ? "1 post stays" : `${stranded().length} posts stay`} on {[...new Set(stranded().map((p) => NETWORK_LABELS[p.network]))].join(" and ")} after
           you delete your account: those networks do not let apps delete posts. Delete {stranded().length === 1 ? "it" : "them"} there first.
         </p>
       </Show>
       <Show when={deleting() > 0}>
-        <p class="text-sm text-muted-foreground" role="status">
+        <p class="t-meta my-3 text-muted-foreground" role="status">
           Deleting {deleting() === 1 ? "1 post" : `${deleting()} posts`} from the networks. You can delete your account once they are gone.
         </p>
       </Show>
       <form
-        class="grid gap-3"
+        class="divide-y divide-rust-line"
         onSubmit={(event) => {
           event.preventDefault()
           void remove(hasPassword() ? field(event.currentTarget, "password") : null)
         }}
       >
-        <label class="text-sm sm:max-w-sm">
-          <span class="label">Type DELETE to confirm</span>
-          <Input name="confirm" autocomplete="off" value={confirm()} onInput={(e) => setConfirm(e.currentTarget.value)} disabled={busy() !== null} />
-        </label>
+        <SettingRow label="Type DELETE to confirm" for="delete-confirm">
+          <Input id="delete-confirm" class="md:max-w-sm" name="confirm" autocomplete="off" value={confirm()} onInput={(e) => setConfirm(e.currentTarget.value)} disabled={busy() !== null} />
+        </SettingRow>
         <Show when={hasPassword()}>
-          <label class="text-sm sm:max-w-sm">
-            <span class="label">Password</span>
-            <Input name="password" type="password" autocomplete="current-password" required disabled={busy() !== null} />
-          </label>
+          <SettingRow label="Password" for="delete-password">
+            <Input id="delete-password" class="md:max-w-sm" name="password" type="password" autocomplete="current-password" required disabled={busy() !== null} />
+          </SettingRow>
         </Show>
-        <Show when={busy()}>{(label) => <p class="text-sm text-muted-foreground" role="status">{label()}</p>}</Show>
-        <Show when={error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
-        <Show when={needsSignIn() && confirm() === "DELETE"}>
-          <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={() => remove(null)} />
-        </Show>
-        <div class="flex justify-end border-t border-rust-line pt-3">
-          <Button variant="destructive" type="submit" disabled={busy() !== null || deleting() > 0 || confirm() !== "DELETE"}>Delete account</Button>
+        <div class="space-y-3 py-3">
+          <Show when={busy()}>{(label) => <p class="t-meta text-muted-foreground" role="status">{label()}</p>}</Show>
+          <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
+          <Show when={needsSignIn() && confirm() === "DELETE"}>
+            <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={() => remove(null)} />
+          </Show>
+          <div class="flex items-center justify-end gap-3">
+            <Show when={blocked()}>{(why) => <p class="t-meta text-muted-foreground" id="delete-why">{why()}</p>}</Show>
+            <Button variant="destructive" type="submit" disabled={busy() !== null || blocked() !== null} aria-describedby={blocked() ? "delete-why" : undefined}>Delete account</Button>
+          </div>
         </div>
       </form>
-    </section>
+    </SettingsCard>
   )
 }
