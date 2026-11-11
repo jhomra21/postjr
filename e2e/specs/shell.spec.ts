@@ -225,6 +225,11 @@ test("on a phone the sidebar is a sheet without a collapse button, and the palet
   await expect(sheet.getByRole("link", { name: "History" })).toBeVisible()
   await expect(sheet.getByRole("button", { name: "Toggle sidebar" })).toHaveCount(0)
   await expect(sheet.getByRole("button", { name: "Search" })).toHaveCount(0)
+  // Past three accounts the list folds behind a labelled disclosure.
+  const fold = sheet.getByRole("button", { name: /^Connected accounts/ })
+  await expect(sheet.getByTestId("sidebar-account").first()).toBeAttached()
+
+  if (await fold.count()) await fold.click()
   await expect(sheet.getByText(handle)).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("phone-sidebar.png"), animations: "disabled" })
   await sheet.getByRole("link", { name: "History" }).click()

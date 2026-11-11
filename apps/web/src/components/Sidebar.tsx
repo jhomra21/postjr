@@ -1,13 +1,14 @@
 import type { Channel, Publication } from "@j-post/domain/api"
 import type { JSX } from "@solidjs/web"
-import { type Accessor, createContext, createMemo, Errored, For, Loading, omit, Show, useContext } from "solid-js"
+import { type Accessor, createContext, createMemo, createSignal, Errored, For, Loading, omit, Show, useContext } from "solid-js"
 import { getChannels, getHealth, getMe, getUpcoming, useAttentionCount } from "../api.ts"
 import { excerpt, formatDeparture, offeredNetworks } from "../format.ts"
 import { signOut } from "../session.ts"
 import { MOD } from "../shell.ts"
+import { Account } from "./Account.tsx"
 import { Icon, type IconName } from "./Icons.tsx"
 import { LoadFailed } from "./LoadFailed.tsx"
-import { AccountMark, FerryMark } from "./Marks.tsx"
+import { FerryMark } from "./Marks.tsx"
 import { buttonVariants } from "../ui/button.tsx"
 import { Kbd } from "../ui/kbd.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
@@ -25,7 +26,7 @@ const NAV: ReadonlyArray<readonly [href: string, label: string, icon: IconName]>
 /** Whether the sidebar is drawn as the icon rail. The rail hides text with `group-data-[state=collapsed]/sidebar`, but keeps it for screen readers where a name is needed. */
 const CollapsedContext = createContext<Accessor<boolean>>(() => false)
 
-const row = "relative flex h-[34px] items-center gap-2.5 rounded-full px-2.5 text-[13px] text-foreground hover:bg-accent/60 group-data-[state=collapsed]/sidebar:mx-auto group-data-[state=collapsed]/sidebar:size-9 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0"
+const row = "relative flex h-[34px] items-center gap-2.5 rounded-field px-2.5 t-meta text-foreground hover:bg-accent/60 group-data-[state=collapsed]/sidebar:mx-auto group-data-[state=collapsed]/sidebar:size-9 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0"
 const text = "min-w-0 flex-1 truncate group-data-[state=collapsed]/sidebar:sr-only"
 const railOnly = "group-data-[state=collapsed]/sidebar:hidden"
 
@@ -49,9 +50,9 @@ const Quiet = (props: { children: JSX.Element }) => <Errored fallback={null}>{pr
 /** Where the account rows, the departure card and the account menu will land. */
 const SidebarSkeleton = () => (
   <div class="mt-5 space-y-2 px-1 group-data-[state=collapsed]/sidebar:mt-3 group-data-[state=collapsed]/sidebar:px-0">
-    <Skeleton class="h-[34px] rounded-full" />
-    <Skeleton class="h-[34px] rounded-full" />
-    <Skeleton class="h-[34px] rounded-full" />
+    <Skeleton class="h-[34px] rounded-field" />
+    <Skeleton class="h-[34px] rounded-field" />
+    <Skeleton class="h-[34px] rounded-field" />
   </div>
 )
 
@@ -60,7 +61,7 @@ const AgendaBadge = () => {
 
   return (
     <Show when={attention() > 0}>
-      <span class={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rust-soft px-[5px] text-[11px] font-semibold text-rust-ink ${railOnly}`}>{attention()}</span>
+      <span class={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rust-soft px-[5px] t-micro font-semibold text-rust-ink ${railOnly}`}>{attention()}</span>
     </Show>
   )
 }
@@ -83,7 +84,7 @@ const AccountsBadge = () => {
 
   return (
     <Show when={broken() > 0}>
-      <span class={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-ochre-soft px-[5px] text-[11px] font-semibold text-ochre-ink ${railOnly}`} title="Needs reconnecting" data-testid="accounts-badge">{broken()}</span>
+      <span class={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-ochre-soft px-[5px] t-micro font-semibold text-ochre-ink ${railOnly}`} title="Needs reconnecting" data-testid="accounts-badge">{broken()}</span>
     </Show>
   )
 }
@@ -94,26 +95,49 @@ const AccountsTip = () => {
   return <Show when={broken() > 0}> · {broken()} {broken() === 1 ? "needs" : "need"} reconnecting</Show>
 }
 
+/** More connected accounts than this fold behind a disclosure, so the sidebar's lower half stays the departure card and the account menu. */
+const FOLDED_AFTER = 3
+
 const Accounts = () => {
+  const collapsed = useContext(CollapsedContext)
   const channels = createMemo(() => getChannels())
   const health = createMemo(() => getHealth())
   const connected = () => new Set(channels().map((c) => c.network))
   const missing = () => offeredNetworks(health()).filter((n) => !connected().has(n))
+  const [open, setOpen] = createSignal(false)
+  const folded = () => channels().length > FOLDED_AFTER
+  const broken = () => channels().some((c) => c.status === "needs_reconnect")
+  // The rail has no room for a heading, so it always lists the pictures.
+  const listed = () => collapsed() || !folded() || open()
 
   return (
     <div class="mt-5 group-data-[state=collapsed]/sidebar:mt-3">
-      <div class={`px-2.5 pb-1.5 text-xs text-muted-foreground ${railOnly}`}>Connected</div>
-      <For each={channels()}>
-        {(c) => (
-          <RailLink class={row} href="/accounts" tip={c.handle} data-testid="sidebar-account" data-status={c.status}>
-            <AccountMark network={c.network} />
-            <span class={text}>{c.handle}</span>
-            <Show when={c.status === "needs_reconnect"}>
-              <i class="h-[7px] w-[7px] shrink-0 rounded-full bg-ochre group-data-[state=collapsed]/sidebar:absolute group-data-[state=collapsed]/sidebar:top-1.5 group-data-[state=collapsed]/sidebar:right-1.5" title="Needs reconnecting" />
-            </Show>
-          </RailLink>
-        )}
-      </For>
+      <Show when={folded()} fallback={<div class={`px-2.5 pb-1.5 t-meta text-muted-foreground ${railOnly}`}>Connected accounts</div>}>
+        <button
+          class={`${row} w-full text-left text-muted-foreground ${railOnly}`}
+          type="button"
+          aria-expanded={open() ? "true" : "false"}
+          aria-controls="sidebar-accounts"
+          onClick={() => setOpen(!open())}
+        >
+          <span class={text}>Connected accounts · {channels().length}</span>
+          <Show when={broken() && !open()}><i class="h-[7px] w-[7px] shrink-0 rounded-full bg-ochre" title="An account needs reconnecting" /></Show>
+          <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${open() ? "rotate-180" : ""}`} />
+        </button>
+      </Show>
+      {/* Hidden, not removed: opening the list then costs no rebuild. */}
+      <div id="sidebar-accounts" hidden={!listed()}>
+        <For each={channels()}>
+          {(c) => (
+            <RailLink class={row} href="/accounts" tip={c.handle} data-testid="sidebar-account" data-status={c.status}>
+              <Account channel={c} size="sm" label class="flex-1 group-data-[state=collapsed]/sidebar:flex-none group-data-[state=collapsed]/sidebar:[&>span:last-child]:sr-only" />
+              <Show when={c.status === "needs_reconnect"}>
+                <i class="h-[7px] w-[7px] shrink-0 rounded-full bg-ochre group-data-[state=collapsed]/sidebar:absolute group-data-[state=collapsed]/sidebar:top-1.5 group-data-[state=collapsed]/sidebar:right-1.5" title="Needs reconnecting" />
+              </Show>
+            </RailLink>
+          )}
+        </For>
+      </div>
       {/* Networks with no account are not accounts: one row stands for all of them, and Accounts lists which. */}
       <Show when={missing().length > 0}>
         <RailLink class={`${row} text-muted-foreground`} href="/accounts" tip="Connect an account" data-testid="sidebar-connect">
@@ -142,7 +166,7 @@ const Departures = () => {
 
   return (
     <>
-      <div class="mt-auto flex items-center gap-2.5 rounded-card bg-card p-3 text-xs leading-[1.45] group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:p-1.5" data-testid="next-departure">
+      <div class="mt-auto flex items-center gap-2.5 rounded-card bg-card p-3 t-meta group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:p-1.5" data-testid="next-departure">
         <FerryMark size={30} />
         <div class={`min-w-0 ${railOnly}`}>
           <span class="text-muted-foreground">Next departure</span>
@@ -157,7 +181,7 @@ const Departures = () => {
         </div>
       </div>
       <Show when={broken().length > 0}>
-        <div class={`mt-3 rounded-card border border-notice-line bg-notice px-3 py-2.5 text-xs leading-[1.45] wrap-anywhere text-notice-ink ${railOnly}`} role="status" data-testid="reconnect-notice">
+        <div class={`mt-3 rounded-card border border-notice-line bg-notice px-3 py-2.5 t-meta wrap-anywhere text-notice-ink ${railOnly}`} role="status" data-testid="reconnect-notice">
           <For each={broken().slice(0, 2)}>
             {(c, i) => (
               <>
@@ -181,7 +205,7 @@ const Departures = () => {
 const Workspace = () => {
   const me = createMemo(() => getMe())
 
-  return <div class="mt-1 truncate text-[11px] leading-none text-muted-foreground">{me().name} · personal</div>
+  return <div class="t-meta mt-0.5 truncate text-muted-foreground">{me().name} · personal</div>
 }
 
 const User = () => {
@@ -190,19 +214,19 @@ const User = () => {
   return (
     <Popover>
       <PopoverTrigger
-        class={`mt-3 flex h-10 w-full items-center gap-2.5 rounded-full px-1.5 text-left text-[13px] hover:bg-accent/60 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0`}
+        class={`mt-3 flex min-h-10 w-full items-center gap-2.5 rounded-field px-1.5 py-1 text-left t-meta hover:bg-accent/60 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0`}
         aria-label="Account menu"
       >
-        <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-foreground">{me().name.slice(0, 1).toUpperCase()}</span>
-        <span class={`min-w-0 flex-1 leading-tight ${railOnly}`}>
+        <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent t-micro font-semibold text-foreground">{me().name.slice(0, 1).toUpperCase()}</span>
+        <span class={`min-w-0 flex-1 ${railOnly}`}>
           <span class="block truncate">{me().name}</span>
-          <span class="block truncate text-[11px] text-muted-foreground">{me().email}</span>
+          <span class="block truncate text-muted-foreground">{me().email}</span>
         </span>
         <Icon name="chevron" class={`text-muted-foreground ${railOnly}`} />
       </PopoverTrigger>
       <PopoverContent class="w-56" aria-label="Account">
-        <div class="truncate px-2.5 pt-1.5 pb-1 text-xs text-muted-foreground">{me().email}</div>
-        <button class="flex h-8 w-full items-center rounded-lg px-2.5 text-sm hover:bg-accent" type="button" onClick={signOut}>Sign out</button>
+        <div class="t-meta truncate px-2.5 pt-1.5 pb-1 text-muted-foreground">{me().email}</div>
+        <button class="flex h-8 w-full items-center rounded-field px-2.5 t-body hover:bg-accent" type="button" onClick={signOut}>Sign out</button>
       </PopoverContent>
     </Popover>
   )
@@ -232,7 +256,7 @@ export const Sidebar = (props: SidebarProps) => {
         <div class="flex items-center gap-2.5 px-2 pb-2.5 group-data-[state=collapsed]/sidebar:flex-col group-data-[state=collapsed]/sidebar:px-0">
           <FerryMark />
           <div class={`min-w-0 ${railOnly}`}>
-            <div class="font-display text-[17px] leading-none font-semibold">J-Post</div>
+            <div class="font-display t-head leading-none">J-Post</div>
             <Quiet>
               <Loading fallback={<Skeleton class="mt-1 h-[11px] w-28" />}>
                 <Workspace />
@@ -271,7 +295,7 @@ export const Sidebar = (props: SidebarProps) => {
           {(search) => (
             <Tooltip>
               <TooltipTrigger
-                class={`${row} mb-1.5 w-full text-left text-sm text-muted-foreground`}
+                class={`${row} mb-1.5 w-full text-left text-muted-foreground`}
                 type="button"
                 aria-label="Search"
                 aria-keyshortcuts={`${MOD === "⌘" ? "Meta" : "Control"}+K`}
@@ -296,7 +320,7 @@ export const Sidebar = (props: SidebarProps) => {
           <For each={NAV}>
             {([href, label, icon]) => (
               <RailLink
-                class="relative flex h-[34px] items-center gap-2.5 rounded-field px-2.5 text-sm text-[#3d4756] hover:bg-accent/60 group-data-[state=collapsed]/sidebar:mx-auto group-data-[state=collapsed]/sidebar:size-9 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0"
+                class="relative flex h-[34px] items-center gap-2.5 rounded-field px-2.5 t-body text-foreground hover:bg-accent/60 group-data-[state=collapsed]/sidebar:mx-auto group-data-[state=collapsed]/sidebar:size-9 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0"
                 href={href}
                 tip={
                   href === "/agenda" || href === "/accounts" ? (
