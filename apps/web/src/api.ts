@@ -145,6 +145,11 @@ const readAll = async <T extends { readonly id: string }>(read: (cursor: string 
  */
 const PUBLICATIONS = "publications"
 
+/** The two lists that draw copies still in flight; the rest only list copies that are waiting or done. Live events name them apart, since an in-flight change reaches no other list. */
+const UPCOMING = `${PUBLICATIONS}-upcoming`
+const RANGE = `${PUBLICATIONS}-range`
+export const IN_FLIGHT_LISTS = [UPCOMING, RANGE]
+
 /** The first page of copies in these states, newest due time first. */
 export const getPublications = query((states: string): Promise<ReadonlyArray<Publication>> => fetchPublications({ state: states, limit: LIST_PAGE }).then((page) => page.rows), PUBLICATIONS)
 
@@ -164,12 +169,12 @@ const UPCOMING_STATES = "scheduled,claimed,publishing,processing"
 
 /**
  * Every copy due in [from, to) that a calendar draws. Cancelled copies are left
- * out: each move cancels the old ones. The same key as the other publication
- * queries, so live events refetch it too.
+ * out: each move cancels the old ones. Its key starts with the publication
+ * prefix, so live events refetch it too.
  */
 export const getPublicationsBetween = query(
   (from: number, to: number): Promise<ReadonlyArray<Publication>> => readAll((cursor) => fetchPublications({ from, to, state: CALENDAR_STATES, cursor, limit: PAGE })),
-  PUBLICATIONS,
+  RANGE,
 )
 
 /**
@@ -178,7 +183,7 @@ export const getPublicationsBetween = query(
  */
 export const getUpcoming = query(
   (): Promise<ReadonlyArray<Publication>> => readAll((cursor) => fetchPublications({ state: UPCOMING_STATES, cursor, limit: PAGE })),
-  PUBLICATIONS,
+  UPCOMING,
 )
 
 export const getGroups = query((): Promise<ReadonlyArray<Group>> => run((c) => c.groups.list()), "groups")

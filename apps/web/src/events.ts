@@ -1,7 +1,7 @@
 import { revalidate } from "@solidjs/router"
 import { Option, Schema } from "effect"
 import { onCleanup } from "solid-js"
-import { api } from "./api.ts"
+import { api, IN_FLIGHT_LISTS } from "./api.ts"
 import { departed, toast } from "./ui/toast.tsx"
 
 /** What a publication event can change. */
@@ -17,9 +17,22 @@ const COALESCE_MS = 100
 const PING_MS = 30_000
 const MAX_BACKOFF_MS = 30_000
 
-/** The one event this page acts on (apps/worker/src/events.ts, WorkspaceEvent): a copy that was published. */
-const Published = Schema.Struct({ type: Schema.Literal("publication"), state: Schema.Literal("published"), publicationId: Schema.String })
-const isPublished = Schema.is(Published)
+/** A copy changed state (apps/worker/src/events.ts, WorkspaceEvent). */
+const Changed = Schema.Struct({ type: Schema.Literal("publication"), state: Schema.String, publicationId: Schema.String })
+const isChanged = Schema.is(Changed)
+
+const IN_FLIGHT = new Set(["claimed", "publishing", "processing"])
+
+/** The views a copy's new state can change. Copies move to an in-flight state from scheduled, never from failed, unconfirmed or published, so only the lists that draw in-flight copies, the posts and the open post or review can differ. */
+const IN_FLIGHT_KEYS = [...IN_FLIGHT_LISTS, "post", "posts", "review"]
+
+/** A copy that was scheduled again, or that settled: any publication list can gain or lose it. */
+const SETTLED_KEYS = ["publications", "post", "posts", "review"]
+
+/** A copy that failed, went unconfirmed or published may have turned its channel to needing a reconnect (a failed deletion does so on a published one). */
+const CHANNEL_KEYS = [...SETTLED_KEYS, "channels"]
+
+const keysFor = (state: string) => (IN_FLIGHT.has(state) ? IN_FLIGHT_KEYS : ["failed", "unconfirmed", "published"].includes(state) ? CHANNEL_KEYS : SETTLED_KEYS)
 
 /** A reviewer commented on a post or decided on it. */
 const Reviewed = Schema.Struct({ type: Schema.Literal("review"), postId: Schema.String, kind: Schema.Literals(["comment", "approved", "changes_requested"]), author: Schema.String })
@@ -30,10 +43,7 @@ const REVIEW_TITLES = { comment: "commented", approved: "approved", changes_requ
 /** The server sends a JSON array of events in each message; anything else reads as none. */
 const eventsOf = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.Unknown)))
 
-const publishedIds = (data: string | ArrayBuffer | Blob): ReadonlyArray<string> =>
-  Option.getOrElse(eventsOf(data), () => []).flatMap((e) => (isPublished(e) ? [e.publicationId] : []))
 
-const reviews = (data: string | ArrayBuffer | Blob) => Option.getOrElse(eventsOf(data), () => []).flatMap((e) => (isReviewed(e) ? [e] : []))
 
 /** The departure toast is a courtesy: if the copy cannot be read, the refetch still shows it. */
 const announce = (id: string) => api.publication(id).then(departed, () => undefined)
@@ -53,13 +63,25 @@ export const useLiveEvents = () => {
   let failures = 0
   let closed = false
 
-  let keys = KEYS
+  const wanted = new Set<string>()
+  /** Copies last heard as claimed. Their next event, publishing, draws the same as claimed, so it refetches nothing. */
+  const claimed = new Set<string>()
 
-  const refetch = (wanted = KEYS) => {
-    if (wanted === RECOVER) keys = RECOVER
+  const refetch = (keys: ReadonlyArray<string>) => {
+    for (const key of keys) wanted.add(key)
 
     // Timer justified: coalesces a burst of events into one refetch; cleared on cleanup.
-    if (pending === undefined) pending = setTimeout(() => ((pending = undefined), revalidate(keys), (keys = KEYS)), COALESCE_MS)
+    if (pending === undefined && wanted.size > 0) pending = setTimeout(() => ((pending = undefined), revalidate([...wanted]), wanted.clear()), COALESCE_MS)
+  }
+
+  /** The views one copy's event changes; none when the copy looks the same as it did. */
+  const keysOf = (event: typeof Changed.Type) => {
+    const unchanged = event.state === "publishing" && claimed.delete(event.publicationId)
+
+    if (event.state === "claimed") claimed.add(event.publicationId)
+    else claimed.delete(event.publicationId)
+
+    return unchanged ? [] : keysFor(event.state)
   }
 
   const connect = () => {
@@ -68,6 +90,7 @@ export const useLiveEvents = () => {
     socket = new WebSocket(url)
     socket.onopen = () => {
       failures = 0
+      claimed.clear()
       refetch(RECOVER)
       // Timer justified: keep-alive for proxies; cleared on close and cleanup.
       ping = setInterval(() => socket?.send("ping"), PING_MS)
@@ -75,11 +98,15 @@ export const useLiveEvents = () => {
 
     socket.onmessage = (event) => {
       if (event.data === "pong") return
-      refetch()
+      const events = Option.getOrUndefined(eventsOf(event.data))
+      // A message that cannot be read says nothing about what changed.
+      refetch(events ? events.flatMap((e) => (isChanged(e) ? keysOf(e) : KEYS)) : KEYS)
 
-      for (const id of publishedIds(event.data)) void announce(id)
+      for (const e of events ?? []) {
+        if (isChanged(e) && e.state === "published") void announce(e.publicationId)
 
-      for (const e of reviews(event.data)) toast({ key: `review:${e.postId}`, title: `${e.author} ${REVIEW_TITLES[e.kind]}`, href: `/posts/${e.postId}` })
+        if (isReviewed(e)) toast({ key: `review:${e.postId}`, title: `${e.author} ${REVIEW_TITLES[e.kind]}`, href: `/posts/${e.postId}` })
+      }
     }
 
     socket.onclose = () => {
@@ -91,7 +118,7 @@ export const useLiveEvents = () => {
     }
   }
 
-  const onVisible = () => document.visibilityState === "visible" && refetch(RECOVER)
+  const onVisible = () => document.visibilityState === "visible" && (claimed.clear(), refetch(RECOVER))
   document.addEventListener("visibilitychange", onVisible)
   connect()
 
