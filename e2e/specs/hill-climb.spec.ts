@@ -316,7 +316,14 @@ const loaded = (page: Page) =>
   page.evaluate(async () => {
     await document.fonts.ready
     // A lazy image inside a hidden box (a week card too narrow for its thumbnail) never loads, so only drawn images are waited for.
-    await Promise.all([...document.images].flatMap((img) => (!img.checkVisibility() || img.complete ? [] : [new Promise((resolve) => { img.onload = img.onerror = resolve })])))
+    // A drawn lazy image below the fold of a scrolling box would not start either: it is switched to eager, since full-page shots show it.
+    await Promise.all([...document.images].flatMap((img) => {
+      if (!img.checkVisibility() || img.complete) return []
+      const done = new Promise((resolve) => { img.onload = img.onerror = resolve })
+      img.loading = "eager"
+
+      return [done]
+    }))
   })
 
 interface Seed {
