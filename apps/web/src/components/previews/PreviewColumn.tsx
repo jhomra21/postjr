@@ -113,7 +113,8 @@ export const PreviewColumn = (props: {
   const body = (
     <>
       <div class="mb-2 flex items-center justify-between gap-2 px-1">
-        <h2 class={props.phone ? "sr-only" : "text-[13px] font-semibold text-muted-foreground"}>Previews</h2>
+        {/* The aside is already labelled "Previews"; a heading here would add a page heading the composer does not have. */}
+        <span class={props.phone ? "sr-only" : "text-[13px] font-semibold text-muted-foreground"} aria-hidden="true">Previews</span>
         <Show when={props.channels.length > 1}>
           <button
             class="inline-flex h-7 items-center rounded-full border border-control bg-card px-2.5 text-xs font-medium hover:bg-accent aria-pressed:bg-sea-soft aria-pressed:text-primary [@media(pointer:coarse)]:h-11"
