@@ -375,7 +375,8 @@ const CalendarPage = () => {
           </a>
           <Show when={narrow()}><PostThumb media={props.block.copies[0]?.media} /></Show>
           <Show when={!narrow() && props.kind === "week"}>
-            <span class="hidden shrink-0 @min-[120px]:block"><PostThumb size="sm" media={props.block.copies[0]?.media} /></span>
+            {/* Only a card wide enough to keep about four words a line beside the 32px thumbnail shows it; narrower, the title needs the room. */}
+            <span class="hidden shrink-0 @min-[180px]:block"><PostThumb size="sm" media={props.block.copies[0]?.media} /></span>
           </Show>
         </div>
         <Show when={props.kind === "week"}>
