@@ -46,7 +46,8 @@
   --color-accent-foreground: #1f2a37;
   --color-destructive: #c7482c;
   --color-destructive-foreground: #ffffff;
-  --color-border: #e2d6bf;
+  /* Card and panel boundaries; the lighter `rule` draws the lines inside them. */
+  --color-border: #d5c7ad;
   /* Control edges: 3.2:1 on cream, the 3:1 floor; `border` at 1.4:1 is for decorative rules only. */
   --color-input: #9c8c69;
   --color-ring: #2b6c9c;
