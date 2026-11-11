@@ -60,9 +60,9 @@ const Row = (props: { channel: Channel }) => {
         })
 
   // Beside the menu from md up, under the account's words on a phone, where the name row has no room for it.
-  const reconnectButton = (cls: string) => (
+  const reconnectButton = (cls: string, label = "Reconnect") => (
     <Show when={broken() && c().network !== "fake"}>
-      <Button class={cls} type="button" disabled={busy()} onClick={reconnect}>Reconnect</Button>
+      <Button class={cls} type="button" disabled={busy()} onClick={reconnect}>{label}</Button>
     </Show>
   )
 
@@ -175,7 +175,7 @@ const Row = (props: { channel: Channel }) => {
             {c().lastError ?? "Sign in again to keep posting."}
             <Show when={scheduled().length > 0}> {copies(scheduled().length)} will not go out.</Show>
           </p>
-          {reconnectButton("md:hidden")}
+          {reconnectButton("min-h-11 w-full md:hidden", "Reconnect account")}
         </div>
       </Show>
       <Show when={error()}>{(m) => <p class="t-meta col-span-full text-rust-ink md:col-start-2 md:col-span-3">{m()}</p>}</Show>

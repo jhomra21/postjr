@@ -2,7 +2,7 @@ import type { Channel, Publication } from "@j-post/domain/api"
 import type { JSX } from "@solidjs/web"
 import { type Accessor, createContext, createMemo, Errored, For, Loading, omit, Show, useContext } from "solid-js"
 import { getChannels, getHealth, getMe, getUpcoming, useAttentionCount } from "../api.ts"
-import { excerpt, formatDeparture, NETWORK_LABELS, offeredNetworks } from "../format.ts"
+import { excerpt, formatDeparture, offeredNetworks } from "../format.ts"
 import { signOut } from "../session.ts"
 import { MOD } from "../shell.ts"
 import { Icon, type IconName } from "./Icons.tsx"
@@ -90,15 +90,13 @@ const Accounts = () => {
           </RailLink>
         )}
       </For>
-      <For each={missing()}>
-        {(network) => (
-          <RailLink class={`${row} text-muted-foreground`} href="/accounts" tip={`Connect ${NETWORK_LABELS[network]}`}>
-            <AccountMark network={network} off />
-            <span class={text}>{NETWORK_LABELS[network]}</span>
-            <span class={`text-xs ${railOnly}`}>Connect</span>
-          </RailLink>
-        )}
-      </For>
+      {/* Networks with no account are not accounts: one row stands for all of them, and Accounts lists which. */}
+      <Show when={missing().length > 0}>
+        <RailLink class={`${row} text-muted-foreground`} href="/accounts" tip="Connect an account" data-testid="sidebar-connect">
+          <Icon name="plus" class="size-4 shrink-0" />
+          <span class={text}>Connect an account</span>
+        </RailLink>
+      </Show>
     </div>
   )
 }
