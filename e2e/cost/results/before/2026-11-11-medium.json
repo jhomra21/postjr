@@ -125,6 +125,18 @@
       "queues.retryReads": 0
     }
   },
+  "profileDefinition": {
+    "name": "medium",
+    "posts": 5,
+    "channels": 2,
+    "tabMinutes": 120,
+    "sessions": 4,
+    "imageEvery": 0,
+    "describeEvery": 0,
+    "agent": false,
+    "windowMs": 420000,
+    "agentLeadMs": 0
+  },
   "run": {
     "publishLatencyMs": {
       "p95": 1054,
@@ -171,7 +183,7 @@
     "failures": [],
     "failureCount": 0,
     "valid": true,
-    "observedDurationUsable": true
+    "observedDurationLooksQuiet": null
   },
   "perUserDay": {
     "workers.requests": 237.98833333333332,
@@ -179,7 +191,7 @@
     "workers.cpuMsUpperBound": 15943.10130952381,
     "do.requests": 51,
     "do.websocketRequests": 16,
-    "do.durationGbSeconds": 0.0044800000000000005,
+    "do.durationGbSeconds": 0.008977645714285715,
     "do.sqlRowsRead": 10,
     "do.sqlRowsWritten": 11,
     "d1.queries": 1363.3655952380955,
@@ -206,17 +218,6 @@
   },
   "date": "2026-11-11",
   "commit": "87d1f19+dirty",
-  "profileDefinition": {
-    "name": "medium",
-    "posts": 5,
-    "channels": 2,
-    "tabMinutes": 120,
-    "sessions": 4,
-    "imageEvery": 0,
-    "describeEvery": 0,
-    "agent": false,
-    "windowMs": 420000
-  },
   "onboardingPerUserByClass": {
     "onboarding": {
       "d1.queries": 20,
@@ -278,11 +279,11 @@
           "service": "Durable Objects",
           "metric": "duration",
           "unit": "GB-s",
-          "used": 13.440000000000001,
+          "used": 26.932937142857146,
           "included": 400000,
           "billed": 0,
           "usd": 0,
-          "freeLimitShare": 0.00003446153846153847,
+          "freeLimitShare": 0.00006905881318681319,
           "counted": true
         },
         {
@@ -472,11 +473,11 @@
           "service": "Durable Objects",
           "metric": "duration",
           "unit": "GB-s",
-          "used": 134.4,
+          "used": 269.32937142857145,
           "included": 400000,
           "billed": 0,
           "usd": 0,
-          "freeLimitShare": 0.00034461538461538467,
+          "freeLimitShare": 0.000690588131868132,
           "counted": true
         },
         {
@@ -666,11 +667,11 @@
           "service": "Durable Objects",
           "metric": "duration",
           "unit": "GB-s",
-          "used": 1344.0000000000002,
+          "used": 2693.2937142857145,
           "included": 400000,
           "billed": 0,
           "usd": 0,
-          "freeLimitShare": 0.0034461538461538466,
+          "freeLimitShare": 0.006905881318681319,
           "counted": true
         },
         {
@@ -860,11 +861,11 @@
           "service": "Durable Objects",
           "metric": "duration",
           "unit": "GB-s",
-          "used": 13440.000000000002,
+          "used": 26932.937142857143,
           "included": 400000,
           "billed": 0,
           "usd": 0,
-          "freeLimitShare": 0.03446153846153847,
+          "freeLimitShare": 0.06905881318681319,
           "counted": true
         },
         {
@@ -1004,5 +1005,6 @@
       "usdPerCpuMsPerRequest": 14.279300000000001,
       "fitsFreePlan": false
     }
-  ]
+  ],
+  "pricingModelVersion": 2
 }
