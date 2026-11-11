@@ -12,6 +12,7 @@ import { AccountMark, CopyMark } from "../components/Marks.tsx"
 import { NewPostButton, PageBody, PageHeader, PageLoading, ZoneNote } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
 import { PostThumb } from "../components/PostThumb.tsx"
+import { SelectToggle } from "../components/SelectToggle.tsx"
 import { ViewSwitch } from "../components/ViewSwitch.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { byId, ResolveUnconfirmed } from "../components/PublicationItem.tsx"
@@ -20,7 +21,7 @@ import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
 import { addDays, channelName, dayKey, dayLabel, excerpt, formatDateTime, formatDayMonth, formatTime, formatWeekday, startOfDay, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
-import { Card, cardClass } from "../ui/card.tsx"
+import { cardClass } from "../ui/card.tsx"
 import { Input } from "../ui/input.tsx"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../ui/sheet.tsx"
 import { useNarrow } from "../viewport.ts"
@@ -235,9 +236,7 @@ const Drafts = (props: { drafts: ReadonlyArray<Post>; posts: Pages<Post>; select
 
   const [open, setOpen] = createSignal(false)
 
-  const select = () => (
-    <Button variant="ghost" size="sm" aria-pressed={props.selecting ? "true" : "false"} onClick={() => props.onSelecting(!props.selecting)}>{props.selecting ? "Done" : "Select"}</Button>
-  )
+  const select = () => <SelectToggle on={props.selecting} onToggle={() => props.onSelecting(!props.selecting)} />
 
   return (
     <section class={[cardClass, props.fold ? "px-4" : "p-4"]} aria-labelledby="drafts-heading">
@@ -319,16 +318,6 @@ const AgendaPage = () => {
   const rows = createMemo(() => toRows([...upcoming(), ...justPublished()]))
   const horizon = () => addDays(startOfDay(now().getTime()), 14).getTime()
   const soon = () => rows().filter((r) => r.dueAt < horizon())
-  // The earliest copy still waiting; a post published in the last hour is not "next".
-  const next = () => upcoming().filter((p) => p.state === "scheduled" && p.dueAt > now().getTime()).reduce<number | undefined>((least, p) => Math.min(least ?? p.dueAt, p.dueAt), undefined)
-
-  const perAccount = () => {
-    const copies = soon().flatMap((r) => r.copies)
-
-    return channels()
-      .map((c) => ({ channel: c, n: copies.filter((p) => p.channelId === c.id).length }))
-      .sort((a, b) => b.n - a.n)
-  }
 
   const empty = () => rows().length === 0 && attention().length === 0 && drafts().length === 0 && !posts.more()
 
@@ -341,13 +330,12 @@ const AgendaPage = () => {
   )
 
   const draftsCard = (fold?: boolean) => <Drafts drafts={drafts()} posts={posts} selecting={selecting()} onSelecting={select} selection={selection} fold={fold} />
-  const [accountsOpen, setAccountsOpen] = createSignal(false)
 
   return (
     <>
       <PageHeader inline title="Agenda" finding={facts()}>
-        <ViewSwitch current="agenda" />
-        <a class={buttonVariants({ class: "max-md:hidden" })} href="/compose" aria-keyshortcuts="N" title="New post (N)"><Icon name="compose" />New post</a>
+        <ViewSwitch current="agenda" titled />
+        <a class={buttonVariants({ variant: "outline", class: "max-md:hidden" })} href="/compose" aria-keyshortcuts="N" title="New post (N)"><Icon name="compose" />New post</a>
       </PageHeader>
       <NewPostButton />
       <PageBody class="fab-clear">
@@ -386,49 +374,8 @@ const AgendaPage = () => {
                 }}
               </For>
             </div>
-            <aside class="space-y-4">
-              <Card class="p-4">
-                <h3 class="mb-2.5 t-head">Next 14 days</h3>
-                <div class="grid grid-cols-3">
-                  <div class="flex flex-col"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().length}</span><span class="text-xs text-muted-foreground">posts</span></div>
-                  <div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em]">{perAccount().filter((a) => a.n > 0).length}</span><span class="text-xs text-muted-foreground">accounts</span></div>
-                  <Show when={next()} fallback={<div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em]">–</span><span class="text-xs text-muted-foreground">next post</span></div>}>
-                    {(due) => (
-                      <div class="flex flex-col border-l border-rule pl-3" data-testid="next-post">
-                        <span class="text-2xl font-medium tracking-[-0.01em]">{formatTime(due())}</span>
-                        <span class="text-xs text-muted-foreground">next · {dayLabel(startOfDay(due()), now())}</span>
-                      </div>
-                    )}
-                  </Show>
-                </div>
-              </Card>
-              <Show when={perAccount().length > 0}>
-                <Card class={narrow() ? "px-4" : "p-4"}>
-                  <Show when={narrow()} fallback={<h3 class="mb-2.5 t-head">Posts per account</h3>}>
-                    <h3><FoldButton open={accountsOpen()} controls="accounts-body" onToggle={() => setAccountsOpen(!accountsOpen())}>Posts per account</FoldButton></h3>
-                  </Show>
-                  <Show when={!narrow() || accountsOpen()}>
-                    <div id="accounts-body" class={narrow() ? "pb-3" : undefined}>
-                      <For each={perAccount()}>
-                        {({ channel, n }, i) => (
-                          <div class="py-1">
-                            <div class="flex items-center gap-2 t-task">
-                              <AccountMark network={channel.network} size={16} />
-                              <span class="min-w-0 flex-1 truncate">{channel.handle}</span>
-                              <span class="text-muted-foreground">{n}</span>
-                            </div>
-                            <div class="mt-1 h-0.5 rounded bg-rule">
-                              <i class={`block h-full rounded ${i() === 0 ? "bg-foreground" : "bg-control"}`} style={{ width: `${(n / Math.max(1, perAccount()[0]!.n)) * 100}%` }} />
-                            </div>
-                          </div>
-                        )}
-                      </For>
-                    </div>
-                  </Show>
-                </Card>
-              </Show>
-              <Show when={!narrow()}>{draftsCard()}</Show>
-            </aside>
+            {/* Posts per account is gone: nothing it listed opens a filtered view, and the header already counts the posts. */}
+            <Show when={!narrow()}><aside>{draftsCard()}</aside></Show>
           </div>
         </Show>
       </PageBody>

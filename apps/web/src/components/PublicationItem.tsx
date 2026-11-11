@@ -11,6 +11,7 @@ import { Button } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import type { MenuAction } from "./ActionMenu.tsx"
 import { PostActions } from "./PostActions.tsx"
+import { PostThumb } from "./PostThumb.tsx"
 import { RepeatMark } from "./RepeatMark.tsx"
 
 /**
@@ -174,36 +175,74 @@ const outcome = (copies: ReadonlyArray<Publication>) => {
   const rest = published > 0
 
   return [
-    published > 0 && { text: n === 1 ? "Published" : `Published · ${published}/${n}`, bad: false, done: true },
+    published > 0 && { text: n === 1 ? "Published" : `Published ${published}/${n}`, bad: false, done: true },
     failed > 0 && { text: rest ? `${failed} failed` : failed === n ? (n === 1 ? "Failed" : `Failed on all ${n} accounts`) : `${failed} of ${n} failed`, bad: true, done: false },
     cancelled > 0 && { text: published + failed > 0 ? `${cancelled} cancelled` : cancelled === n ? (n === 1 ? "Cancelled" : `All ${n} cancelled`) : `${cancelled} of ${n} cancelled`, bad: false, done: false },
   ].filter((part) => part !== false)
 }
 
-/** A post's copies that went out together: its text and time once, a summary, then one line per account. */
-export const PostBlock = (props: { group: CopyGroup; superseded: (copy: Publication) => boolean; selection?: { readonly has: (id: string) => boolean; readonly toggle: (id: string) => void } }) => (
-  <li class="border-t border-rule px-1.5 py-3 first:border-t-0" data-testid="post-block" data-post={props.group.postId}>
-    <a class="t-task line-clamp-3 font-medium whitespace-pre-wrap [@media(pointer:coarse)]:min-h-11" href={`/posts/${props.group.postId}`}>{props.group.text}</a>
-    <p class="t-meta mt-0.5 text-muted-foreground" data-testid="post-summary">
-      <For each={outcome(props.group.copies)}>
-        {(part, i) => (
-          <>
-            {i() > 0 && " · "}
-            <span class={["inline-flex items-center gap-1", part.bad ? "font-medium text-rust-ink" : part.done && "font-medium text-moss-ink"]}>
-              {part.done && <Icon name="check" class="size-3.5" />}
-              {part.text}
-            </span>
-          </>
-        )}
-      </For>
-      {" · "}{formatDateTime(props.group.dueAt)}
-    </p>
-    <RepeatMark series={props.group.copies[0]?.series} words class="mt-0.5 flex" />
-    {/* The lines reach into the block's padding, so a line's hover background is wider than its text. */}
-    <ul class="-mx-1.5 mt-1.5">
-      <For each={props.group.copies} keyed={byId}>
-        {(p) => <CopyLine publication={p()} superseded={props.superseded} selection={props.selection && { selected: props.selection.has(p().id), toggle: () => props.selection!.toggle(p().id) }} />}
-      </For>
-    </ul>
-  </li>
-)
+/**
+ * A post whose every copy went out and left nothing to do: two or more copies, all published, none deleted or awaiting a manual delete.
+ * Its account lines fold into the summary. Anything else (a failure, a copy still to resolve) stays expanded.
+ */
+const isSettled = (copies: ReadonlyArray<Publication>) => copies.length > 1 && copies.every((c) => c.state === "published" && c.deletion === null && !isMarkable(c))
+
+/** A post's copies that went out together: its text and time once, a summary, then one line per account (folded away when all of them succeeded). */
+export const PostBlock = (props: { group: CopyGroup; superseded: (copy: Publication) => boolean; selection?: { readonly has: (id: string) => boolean; readonly toggle: (id: string) => void } }) => {
+  const [open, setOpen] = createSignal(false)
+  const settled = () => isSettled(props.group.copies)
+  // Ticking copies needs their lines, so selecting opens every block.
+  const expanded = () => !settled() || open() || props.selection !== undefined
+
+  return (
+    <li class="border-t border-rule px-1.5 py-3 first:border-t-0" data-testid="post-block" data-post={props.group.postId}>
+      <div class="flex items-start gap-3">
+        <div class="min-w-0 flex-1">
+          <a class="t-task line-clamp-3 font-medium whitespace-pre-wrap [@media(pointer:coarse)]:min-h-11" href={`/posts/${props.group.postId}`}>{props.group.text}</a>
+          <div class="mt-0.5 flex items-center gap-2">
+            <p class="t-meta min-w-0 flex-1 text-muted-foreground" data-testid="post-summary">
+              <Show when={settled() && !expanded()}>
+                <span class="mr-1.5 inline-flex gap-1 align-middle">
+                  <For each={props.group.copies.slice(0, 5)} keyed={byId}>{(p) => <AccountMark network={p().network} size={16} />}</For>
+                </span>
+              </Show>
+              <For each={outcome(props.group.copies)}>
+                {(part, i) => (
+                  <>
+                    {i() > 0 && " · "}
+                    <span class={["inline-flex items-center gap-1", part.bad ? "font-medium text-rust-ink" : part.done && "font-medium text-moss-ink"]}>
+                      {part.done && <Icon name="check" class="size-3.5" />}
+                      {part.text}
+                    </span>
+                  </>
+                )}
+              </For>
+              {" · "}{formatDateTime(props.group.dueAt)}
+            </p>
+            <Show when={settled() && props.selection === undefined}>
+              <button
+                class="inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground max-md:w-7 max-md:justify-center max-md:px-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+                type="button"
+                aria-expanded={open() ? "true" : "false"}
+                onClick={() => setOpen(!open())}
+              >
+                <span class="max-md:sr-only">{open() ? "Hide accounts" : `${props.group.copies.length} accounts`}</span>
+                <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${open() ? "rotate-180" : ""}`} />
+              </button>
+            </Show>
+          </div>
+          <RepeatMark series={props.group.copies[0]?.series} words class="mt-0.5 flex" />
+        </div>
+        <PostThumb size="lg" media={props.group.copies[0]?.media} />
+      </div>
+      {/* The lines reach into the block's padding, so a line's hover background is wider than its text. */}
+      <Show when={expanded()}>
+        <ul class="-mx-1.5 mt-1.5">
+          <For each={props.group.copies} keyed={byId}>
+            {(p) => <CopyLine publication={p()} superseded={props.superseded} selection={props.selection && { selected: props.selection.has(p().id), toggle: () => props.selection!.toggle(p().id) }} />}
+          </For>
+        </ul>
+      </Show>
+    </li>
+  )
+}

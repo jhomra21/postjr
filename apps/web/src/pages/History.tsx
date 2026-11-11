@@ -8,8 +8,9 @@ import { NewPostButton, PageBody, PageHeader, PageLoading } from "../components/
 import { byId, isLive, PostBlock } from "../components/PublicationItem.tsx"
 import { NETWORK_LABELS } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
+import { AccountMark } from "../components/Marks.tsx"
+import { SelectToggle } from "../components/SelectToggle.tsx"
 import { Badge } from "../ui/badge.tsx"
-import { Button } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
 import { Input, inputClass } from "../ui/input.tsx"
 import { TabsList, TabsTrigger } from "../ui/tabs.tsx"
@@ -56,6 +57,21 @@ const HistoryPage = () => {
   }
 
   const posts = () => new Set(items().map((p) => p.postId)).size
+
+  // Copies per account among the entries loaded, most first; the rail's rows search for the account.
+  const perAccount = createMemo(() => {
+    const accounts = new Map<string, { handle: string; network: Publication["network"]; n: number }>()
+
+    for (const p of all()) {
+      const known = accounts.get(p.channelId)
+
+      if (known) known.n += 1
+      else accounts.set(p.channelId, { handle: p.handle, network: p.network, n: 1 })
+    }
+
+    return [...accounts.values()].toSorted((a, b) => b.n - a.n)
+  })
+
   // Copies still on their way are not in this list, and a retry is one of them until it ends.
   const upcoming = createMemo(() => getUpcoming())
   const superseded = createMemo(() => supersededIn([...all(), ...upcoming()]))
@@ -71,19 +87,18 @@ const HistoryPage = () => {
     <>
       <PageHeader title="History" finding={`${posts()} ${posts() === 1 ? "post" : "posts"} · ${items().length} network ${items().length === 1 ? "publication" : "publications"}`} />
       <NewPostButton />
-      <PageBody narrow class="space-y-4 fab-clear">
+      {/* From lg up the list has a rail beside it; below that the list takes the width. */}
+      <PageBody class="fab-clear max-w-[1180px] lg:grid lg:grid-cols-[minmax(0,1fr)_260px] lg:items-start lg:gap-6">
+      <div class="min-w-0 max-w-[960px] space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          {/* A phone lists every state in one select, so no tab is cut off; failures keep a one-tap shortcut. */}
+          {/* A phone lists every state in one select, so no tab is cut off. A failure count rides in its option, so there is one control and no second shortcut. */}
           <div class="flex items-center gap-2 max-md:order-2 max-md:w-full md:hidden">
             <label class="relative min-w-0 flex-1">
               <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-muted-foreground" aria-hidden="true">Status:</span>
-              <select class={[inputClass, "h-11 pl-[4.5rem] text-base!"]} aria-label="Status" value={tab()} onChange={(e) => setTab(TABS.find(([id]) => id === e.currentTarget.value)?.[0] ?? "all")}>
+              <select class={[inputClass, "h-11 pl-[4.5rem] text-base!", { "border-rust-ink/45 font-medium text-rust-ink": tab() === "failed" }]} aria-label="Status" value={tab()} onChange={(e) => setTab(TABS.find(([id]) => id === e.currentTarget.value)?.[0] ?? "all")}>
                 <For each={TABS}>{([id, label]) => <option value={id}>{label} ({count(id)})</option>}</For>
               </select>
             </label>
-            <Show when={tab() !== "failed" && count("failed") > 0}>
-              <button class="h-11 shrink-0 rounded-field bg-rust-soft px-3 text-sm font-medium text-rust-ink" type="button" onClick={() => setTab("failed")}>{count("failed")} failed</button>
-            </Show>
           </div>
           <TabsList aria-label="State" class="max-w-full max-md:hidden">
             <For each={TABS}>
@@ -108,7 +123,7 @@ const HistoryPage = () => {
               onInput={(e) => setSearch(e.currentTarget.value)}
             />
             <Show when={items().some(isLive)}>
-              <Button variant="ghost" size="sm" class="shrink-0 [@media(pointer:coarse)]:min-h-11" aria-pressed={selecting() ? "true" : "false"} onClick={() => select(!selecting())}>{selecting() ? "Done" : "Select"}</Button>
+              <SelectToggle on={selecting()} onToggle={() => select(!selecting())} />
             </Show>
           </div>
         </div>
@@ -130,6 +145,29 @@ const HistoryPage = () => {
           <p class="text-sm text-muted-foreground" data-testid="search-partial">Searched the {all().length} newest entries. Load more to search older ones.</p>
         </Show>
         <LoadMore pages={pages} />
+      </div>
+      <aside class={[cardClass, "p-4 max-lg:hidden"]} aria-labelledby="history-accounts-heading" data-testid="history-accounts">
+        <h2 class="mb-1.5 t-head" id="history-accounts-heading">By account</h2>
+        <ul>
+          <For each={perAccount()} keyed={(a) => a.handle}>
+            {(a) => (
+              <li>
+                <button
+                  class={["flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-accent/60", { "bg-accent font-medium": search().trim().toLowerCase() === a().handle.toLowerCase() }]}
+                  type="button"
+                  aria-pressed={search().trim().toLowerCase() === a().handle.toLowerCase() ? "true" : "false"}
+                  title={`Search ${a().handle}`}
+                  onClick={() => setSearch(search().trim().toLowerCase() === a().handle.toLowerCase() ? "" : a().handle)}
+                >
+                  <AccountMark network={a().network} size={16} />
+                  <span class="min-w-0 flex-1 truncate">{a().handle}</span>
+                  <span class="text-muted-foreground tabular-nums">{a().n}</span>
+                </button>
+              </li>
+            )}
+          </For>
+        </ul>
+      </aside>
       </PageBody>
     </>
   )

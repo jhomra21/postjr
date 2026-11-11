@@ -12,9 +12,10 @@ const item = "flex h-11 w-full items-center rounded-lg px-2.5 text-left text-sm 
 /**
  * Month, Week and Agenda: a pill of three links from md up, and on a phone one
  * button that opens them as a menu so the page title keeps its row. `at` is the
- * calendar day carried over to Month and Week; `onToday` adds a Today entry.
+ * calendar day carried over to Month and Week; `onToday` adds a Today entry. `titled`: the page's own
+ * title already names the current view (the Agenda), so the phone's button says "View" instead of repeating it.
  */
-export const ViewSwitch = (props: { current: View; at?: string; onToday?: () => void }) => {
+export const ViewSwitch = (props: { current: View; at?: string; onToday?: () => void; titled?: boolean }) => {
   const narrow = useNarrow()
 
   const links = (): ReadonlyArray<readonly [View, string, string]> => [
@@ -36,7 +37,7 @@ export const ViewSwitch = (props: { current: View; at?: string; onToday?: () => 
     >
       <Popover>
         <PopoverTrigger class={buttonVariants({ variant: "secondary", class: "gap-1 pr-2.5" })} aria-label={`View: ${LABELS[props.current]}`}>
-          {LABELS[props.current]}
+          {props.titled ? "View" : LABELS[props.current]}
           <Icon name="chevron" />
         </PopoverTrigger>
         <PopoverContent align="end" class="w-40" aria-label="View">

@@ -20,6 +20,7 @@ const PATHS = {
   signOut: () => <><path d="M6 3H3.5v10H6" /><path d="M6.5 8h7M11 5.5 13.5 8 11 10.5" /></>,
   panel: () => <><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M6 3v10" /></>,
   search: () => <><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></>,
+  select: () => <><rect x="2.5" y="2.5" width="11" height="11" rx="2.5" /><path d="M5.5 8.2l1.9 1.9 3.2-3.8" /></>,
 } satisfies Record<string, () => JSX.Element>
 
 export type IconName = keyof typeof PATHS
