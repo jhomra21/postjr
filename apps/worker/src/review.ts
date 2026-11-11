@@ -242,6 +242,7 @@ const pageOf = (link: LinkRow): Effect.Effect<typeof PublicReview.Type, NotFound
             instanceDomain: row.instance_domain,
             limits: limitsOf(row),
             text: withNotes(variants.get(id)?.body ?? post.body, post.notes, post.attachedNotes),
+            custom: (variants.get(id)?.body ?? null) !== null,
           }]
     })
 

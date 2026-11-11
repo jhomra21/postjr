@@ -25,9 +25,6 @@ export const reviewToken = (pathname: string) => REVIEW_PATH.exec(pathname)?.[1]
 /** What the previews read: the page's targets as accounts, each with the exact text it would post. */
 const channelOf = (target: Page["targets"][number], index: number): Channel => ({ ...target, id: `target-${index}`, status: "active", lastCheckedAt: null, lastError: null })
 
-/** A version is its own copy when it is not the shared text; attached notes follow the shared text, so a text that starts with it is the shared copy. */
-const customText = (page: Page, text: string) => text !== page.body && !text.startsWith(page.body)
-
 const draftOf = (page: Page): Draft => ({
   body: page.body,
   media: page.media.map((m) => ({ ...m, assetId: m.url })),
@@ -296,7 +293,7 @@ const Content = (props: { token: string }) => {
         {/* Two columns from md up for every card, so none is wider than the others. */}
         <div class={narrow() ? "space-y-2" : "grid grid-cols-2 items-start gap-4"} data-testid="review-previews">
           <For each={page().targets}>
-            {(t, i) => <Preview channel={channelOf(t, i())} draft={draft()} custom={customText(page(), t.text)} collapsible={narrow()} open={openAt() === i()} onToggle={() => toggle(i())} />}
+            {(t, i) => <Preview channel={channelOf(t, i())} draft={draft()} custom={t.custom} collapsible={narrow()} open={openAt() === i()} onToggle={() => toggle(i())} />}
           </For>
         </div>
       </Show>

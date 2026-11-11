@@ -242,7 +242,7 @@ export const Feeds = () => {
           </p>
         </div>
         <Dialog open={adding()} onOpenChange={setAdding}>
-          <DialogTrigger class={buttonVariants({ class: ["ml-auto", phoneButton] })} disabled={full()}>Add feed</DialogTrigger>
+          <DialogTrigger class={buttonVariants({ variant: "secondary", class: ["ml-auto", phoneButton] })} disabled={full()}>Add feed</DialogTrigger>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Add a feed</DialogTitle>

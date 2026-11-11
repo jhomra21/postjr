@@ -198,8 +198,8 @@ test("F5 the public page carries the post and nothing else of the workspace", as
   expect(view.sender).toBe(me.name)
   expect(view.plannedAt).toBeNull()
   expect(view.targets).toHaveLength(1)
-  expect(view.targets[0]).toMatchObject({ network: "fake", handle, text: `Public text ${handle}` })
-  expect(Object.keys(view.targets[0]!).sort()).toEqual(["avatarUrl", "displayName", "handle", "instanceDomain", "limits", "network", "text"])
+  expect(view.targets[0]).toMatchObject({ network: "fake", handle, text: `Public text ${handle}`, custom: false })
+  expect(Object.keys(view.targets[0]!).sort()).toEqual(["avatarUrl", "custom", "displayName", "handle", "instanceDomain", "limits", "network", "text"])
   expect(view.media).toHaveLength(1)
   expect(view.media[0]).toMatchObject({ kind: "image", alt: "A gradient" })
 

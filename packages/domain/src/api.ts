@@ -379,6 +379,8 @@ export const ReviewTarget = Schema.Struct({
   limits: ChannelLimits,
   /** The text this account posts: its own copy or the shared text, with attached notes. */
   text: Schema.String,
+  /** True when this account has its own copy instead of the shared text. */
+  custom: Schema.Boolean,
 })
 
 export const ReviewMedia = Schema.Struct({
