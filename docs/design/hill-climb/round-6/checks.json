@@ -73,7 +73,7 @@
         "contrastBelowLimit": 0,
         "overflowElements": 0,
         "documentWiderThanViewport": false,
-        "smallTapTargets": 1
+        "smallTapTargets": 0
       },
       "settings-dark-390": {
         "contrastBelowLimit": 0,
@@ -157,7 +157,7 @@
         "contrastBelowLimit": 0,
         "overflowElements": 0,
         "documentWiderThanViewport": false,
-        "smallTapTargets": 1
+        "smallTapTargets": 0
       },
       "settings-light-390": {
         "contrastBelowLimit": 0,
@@ -177,7 +177,7 @@
       "contrastBelowLimit": 0,
       "overflowElements": 0,
       "documentsWiderThanViewport": 0,
-      "smallTapTargets": 2
+      "smallTapTargets": 0
     }
   },
   "screens": [
@@ -437,15 +437,8 @@
       },
       "tapTargets": {
         "checked": 17,
-        "small": 1,
-        "items": [
-          {
-            "selector": "li[data-testid=group] > div.flex.items-center > label.flex.items-center > input.relative.h-[18px]",
-            "label": "",
-            "width": 168,
-            "height": 20
-          }
-        ]
+        "small": 0,
+        "items": []
       }
     },
     {
@@ -752,15 +745,8 @@
       },
       "tapTargets": {
         "checked": 17,
-        "small": 1,
-        "items": [
-          {
-            "selector": "li[data-testid=group] > div.flex.items-center > label.flex.items-center > input.relative.h-[18px]",
-            "label": "",
-            "width": 168,
-            "height": 20
-          }
-        ]
+        "small": 0,
+        "items": []
       }
     },
     {

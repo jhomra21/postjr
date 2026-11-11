@@ -287,7 +287,7 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
         <span class="line-clamp-2 wrap-anywhere" data-testid="group-members" title={members().map((c) => c.handle).join(", ")}>{members().length > 0 ? members().map((c) => c.handle).join(", ") : "No accounts yet"}</span>
       </div>
       <div class="flex items-center justify-between gap-2">
-        <label class="flex items-center gap-2.5 text-sm">
+        <label class="flex items-center gap-2.5 text-sm [@media(pointer:coarse)]:min-h-11">
           <Switch checked={g().publishTarget} disabled={busy()} onChange={(e) => void save({ publishTarget: e.currentTarget.checked })} />
           Show in composer
         </label>
