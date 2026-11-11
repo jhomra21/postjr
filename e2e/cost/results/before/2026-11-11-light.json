@@ -1,0 +1,1006 @@
+{
+  "profile": "light",
+  "users": 100,
+  "date": "2026-11-11",
+  "commit": "87d1f19+dirty",
+  "run": {
+    "startedAt": "2026-11-11T02:21:28.581Z",
+    "durationMs": 141728,
+    "windowMs": 120000,
+    "phases": {
+      "onboarding": {
+        "from": 1794363691879,
+        "to": 1794363693574
+      },
+      "day": {
+        "from": 1794363695575,
+        "to": 1794363820804
+      },
+      "cronFirst": {
+        "from": 1794363820804,
+        "to": 1794363825556
+      },
+      "cronSecond": {
+        "from": 1794363825556,
+        "to": 1794363829138
+      }
+    },
+    "expectedPublications": 200,
+    "publishedPublications": 200,
+    "fakePublishCalls": 200,
+    "describeCalls": 0,
+    "publishLatencyMs": {
+      "count": 200,
+      "p50": 778,
+      "p95": 1445,
+      "max": 1851
+    },
+    "websocketMessagesReceived": 800,
+    "harnessRequests": {
+      "onboarding": 200,
+      "tab-action": 1800,
+      "action": 600,
+      "tab-own": 1200,
+      "tab-load": 5000,
+      "tab-event": 3116,
+      "verify": 100
+    },
+    "meterLines": 82788,
+    "failures": [],
+    "failureCount": 0,
+    "valid": true
+  },
+  "profileDefinition": {
+    "name": "light",
+    "posts": 2,
+    "channels": 1,
+    "tabMinutes": 30,
+    "sessions": 2,
+    "imageEvery": 0,
+    "describeEvery": 0,
+    "agent": false,
+    "windowMs": 120000
+  },
+  "perUserDay": {
+    "workers.requests": 89.47916666666666,
+    "workers.cpuMs": 287.21945166666666,
+    "workers.cpuMsUpperBound": 3823.6070833333333,
+    "do.requests": 15.22,
+    "do.websocketRequests": 5,
+    "do.durationGbSeconds": 0.010776502857142857,
+    "do.sqlRowsRead": 4.22,
+    "do.sqlRowsWritten": 5.46,
+    "d1.queries": 504.05351190476193,
+    "d1.rowsRead": 9303.07931547619,
+    "d1.rowsWritten": 59.002857142857145,
+    "queues.messages": 3,
+    "queues.operations": 9,
+    "r2.classA": 0,
+    "r2.classB": 0,
+    "images.transformations": 0,
+    "ai.neurons": 0
+  },
+  "storagePerUser": {
+    "d1BytesOnboarding": 1228.8,
+    "d1BytesPerDay": 2457.6,
+    "r2BytesPerDay": 0,
+    "doBytes": 12000
+  },
+  "modelled": {
+    "websocketConnects": 2,
+    "websocketPingsIncoming": 60,
+    "tabShareOfDay": 0.020833333333333332
+  },
+  "onboardingPerUserByClass": {
+    "onboarding": {
+      "d1.queries": 14,
+      "d1.rowsRead": 61.8,
+      "d1.rowsWritten": 20,
+      "workers.requests": 2,
+      "workers.requests.fetch": 2,
+      "workers.wallMs": 54.18
+    }
+  },
+  "dayByClassTotals": {
+    "ws-connect": {
+      "d1.queries": 300,
+      "d1.rowsRead": 10200,
+      "d1.rowsWritten": 0,
+      "do.stubCalls.fetch": 100,
+      "workers.upgrades": 100,
+      "workers.wallMs": 43648
+    },
+    "background": {
+      "do.handler.fetch": 100,
+      "do.sqlRowsRead": 422,
+      "do.sqlRowsWritten": 546,
+      "do.handler.armBefore": 200,
+      "do.handler.notify": 600,
+      "d1.queries": 1998,
+      "d1.rowsRead": 10851,
+      "d1.rowsWritten": 800,
+      "queues.sent": 200,
+      "queues.operations": 600,
+      "do.handler.alarm": 222,
+      "do.handler.webSocketClose": 99
+    },
+    "tab-action": {
+      "d1.queries": 9800,
+      "d1.rowsRead": 200550,
+      "d1.rowsWritten": 0,
+      "workers.requests": 1800,
+      "workers.requests.fetch": 1800,
+      "workers.wallMs": 47475
+    },
+    "action": {
+      "d1.queries": 10400,
+      "d1.rowsRead": 78172,
+      "d1.rowsWritten": 2800,
+      "workers.requests": 600,
+      "workers.requests.fetch": 600,
+      "workers.wallMs": 27896,
+      "do.stubCalls.armBefore": 200,
+      "do.stubCalls.notify": 200
+    },
+    "tab-own": {
+      "d1.queries": 5400,
+      "d1.rowsRead": 131068,
+      "d1.rowsWritten": 0,
+      "workers.requests": 1200,
+      "workers.requests.fetch": 1200,
+      "workers.wallMs": 30997
+    },
+    "tab-load": {
+      "workers.requests": 5000,
+      "workers.requests.fetch": 5000,
+      "workers.wallMs": 173273,
+      "d1.queries": 19200,
+      "d1.rowsRead": 475802,
+      "d1.rowsWritten": 0
+    },
+    "tab-event": {
+      "d1.queries": 14122,
+      "d1.rowsRead": 366415,
+      "d1.rowsWritten": 0,
+      "workers.requests": 3116,
+      "workers.requests.fetch": 3116,
+      "workers.wallMs": 161794
+    },
+    "queue": {
+      "d1.queries": 2000,
+      "d1.rowsRead": 4600,
+      "d1.rowsWritten": 2000,
+      "do.stubCalls.notify": 400,
+      "workers.requests": 57,
+      "workers.requests.queue": 57,
+      "workers.wallMs": 10745,
+      "queues.consumed": 200,
+      "queues.retryReads": 0
+    }
+  },
+  "cronFirstByClassTotals": {
+    "background": {
+      "do.handler.webSocketClose": 1
+    },
+    "cron": {
+      "d1.queries": 14,
+      "d1.rowsRead": 433,
+      "d1.rowsWritten": 2,
+      "queues.sent": 100,
+      "queues.operations": 300,
+      "workers.requests": 1,
+      "workers.requests.scheduled": 1,
+      "workers.wallMs": 22
+    },
+    "queue": {
+      "d1.queries": 700,
+      "d1.rowsRead": 800,
+      "d1.rowsWritten": 300,
+      "workers.requests": 25,
+      "workers.requests.queue": 25,
+      "workers.wallMs": 1688,
+      "queues.consumed": 100,
+      "queues.retryReads": 0
+    }
+  },
+  "cronSecondByClassTotals": {
+    "cron": {
+      "d1.queries": 13,
+      "d1.rowsRead": 431,
+      "d1.rowsWritten": 0,
+      "queues.sent": 100,
+      "queues.operations": 300,
+      "workers.requests": 1,
+      "workers.requests.scheduled": 1,
+      "workers.wallMs": 21
+    },
+    "queue": {
+      "d1.queries": 700,
+      "d1.rowsRead": 800,
+      "d1.rowsWritten": 300,
+      "workers.requests": 25,
+      "workers.requests.queue": 25,
+      "workers.wallMs": 1220,
+      "queues.consumed": 100,
+      "queues.retryReads": 0
+    }
+  },
+  "projections": [
+    {
+      "users": 100,
+      "baseUsd": 5,
+      "lines": [
+        {
+          "service": "Workers",
+          "metric": "requests",
+          "unit": "requests",
+          "used": 268437.5,
+          "included": 10000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.08947916666666667,
+          "counted": true
+        },
+        {
+          "service": "Workers",
+          "metric": "CPU time (estimated from workerd profiles)",
+          "unit": "ms",
+          "used": 861658.355,
+          "included": 30000000,
+          "billed": 0,
+          "usd": 0,
+          "counted": true
+        },
+        {
+          "service": "Workers",
+          "metric": "CPU time if handler wall time were billed (context only)",
+          "unit": "ms",
+          "used": 11470821.25,
+          "included": 30000000,
+          "billed": 0,
+          "usd": 0,
+          "counted": false
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "requests",
+          "unit": "requests",
+          "used": 45660,
+          "included": 1000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.01522,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "duration",
+          "unit": "GB-s",
+          "used": 32.329508571428576,
+          "included": 400000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.00008289617582417583,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "SQLite rows read",
+          "unit": "rows",
+          "used": 12660,
+          "included": 25000000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.0000844,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "SQLite rows written",
+          "unit": "rows",
+          "used": 16380,
+          "included": 50000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.00546,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "SQLite stored",
+          "unit": "GB-month",
+          "used": 0.0012,
+          "included": 5,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.00023999999999999998,
+          "counted": true
+        },
+        {
+          "service": "D1",
+          "metric": "rows read",
+          "unit": "rows",
+          "used": 27909237.94642857,
+          "included": 25000000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.18606158630952382,
+          "counted": true
+        },
+        {
+          "service": "D1",
+          "metric": "rows written",
+          "unit": "rows",
+          "used": 177008.57142857145,
+          "included": 50000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.05900285714285715,
+          "counted": true
+        },
+        {
+          "service": "D1",
+          "metric": "stored",
+          "unit": "GB-month",
+          "used": 0.0038092800000000004,
+          "included": 5,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.0007618560000000001,
+          "counted": true
+        },
+        {
+          "service": "Queues",
+          "metric": "operations",
+          "unit": "operations",
+          "used": 27000,
+          "included": 1000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.09,
+          "counted": true
+        },
+        {
+          "service": "R2",
+          "metric": "Class A operations",
+          "unit": "operations",
+          "used": 0,
+          "included": 1000000,
+          "billed": 0,
+          "usd": 0,
+          "counted": true
+        },
+        {
+          "service": "R2",
+          "metric": "Class B operations",
+          "unit": "operations",
+          "used": 0,
+          "included": 10000000,
+          "billed": 0,
+          "usd": 0,
+          "counted": true
+        },
+        {
+          "service": "R2",
+          "metric": "stored",
+          "unit": "GB-month",
+          "used": 0,
+          "included": 10,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0,
+          "counted": true
+        },
+        {
+          "service": "Images",
+          "metric": "transformations (an upper bound: a repeat is billed once)",
+          "unit": "transformations",
+          "used": 0,
+          "included": 5000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0,
+          "counted": true
+        },
+        {
+          "service": "Workers AI",
+          "metric": "neurons (estimated)",
+          "unit": "neurons",
+          "used": 0,
+          "included": 300000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0,
+          "counted": true
+        }
+      ],
+      "usageUsd": 0,
+      "totalUsd": 5,
+      "cpuUpperBoundUsd": 0,
+      "usdPerCpuMsPerRequest": 0.00536875,
+      "fitsFreePlan": true
+    },
+    {
+      "users": 1000,
+      "baseUsd": 5,
+      "lines": [
+        {
+          "service": "Workers",
+          "metric": "requests",
+          "unit": "requests",
+          "used": 2684374.9999999995,
+          "included": 10000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.8947916666666665,
+          "counted": true
+        },
+        {
+          "service": "Workers",
+          "metric": "CPU time (estimated from workerd profiles)",
+          "unit": "ms",
+          "used": 8616583.55,
+          "included": 30000000,
+          "billed": 0,
+          "usd": 0,
+          "counted": true
+        },
+        {
+          "service": "Workers",
+          "metric": "CPU time if handler wall time were billed (context only)",
+          "unit": "ms",
+          "used": 114708212.5,
+          "included": 30000000,
+          "billed": 84708213,
+          "usd": 1.69416426,
+          "counted": false
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "requests",
+          "unit": "requests",
+          "used": 456600,
+          "included": 1000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.1522,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "duration",
+          "unit": "GB-s",
+          "used": 323.29508571428573,
+          "included": 400000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.0008289617582417582,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "SQLite rows read",
+          "unit": "rows",
+          "used": 126600,
+          "included": 25000000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.000844,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "SQLite rows written",
+          "unit": "rows",
+          "used": 163800,
+          "included": 50000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.0546,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "SQLite stored",
+          "unit": "GB-month",
+          "used": 0.012,
+          "included": 5,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.0024000000000000002,
+          "counted": true
+        },
+        {
+          "service": "D1",
+          "metric": "rows read",
+          "unit": "rows",
+          "used": 279092379.46428573,
+          "included": 25000000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 1.860615863095238,
+          "counted": true
+        },
+        {
+          "service": "D1",
+          "metric": "rows written",
+          "unit": "rows",
+          "used": 1770085.7142857143,
+          "included": 50000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.5900285714285715,
+          "counted": true
+        },
+        {
+          "service": "D1",
+          "metric": "stored",
+          "unit": "GB-month",
+          "used": 0.0380928,
+          "included": 5,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.007618560000000001,
+          "counted": true
+        },
+        {
+          "service": "Queues",
+          "metric": "operations",
+          "unit": "operations",
+          "used": 270000,
+          "included": 1000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.9,
+          "counted": true
+        },
+        {
+          "service": "R2",
+          "metric": "Class A operations",
+          "unit": "operations",
+          "used": 0,
+          "included": 1000000,
+          "billed": 0,
+          "usd": 0,
+          "counted": true
+        },
+        {
+          "service": "R2",
+          "metric": "Class B operations",
+          "unit": "operations",
+          "used": 0,
+          "included": 10000000,
+          "billed": 0,
+          "usd": 0,
+          "counted": true
+        },
+        {
+          "service": "R2",
+          "metric": "stored",
+          "unit": "GB-month",
+          "used": 0,
+          "included": 10,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0,
+          "counted": true
+        },
+        {
+          "service": "Images",
+          "metric": "transformations (an upper bound: a repeat is billed once)",
+          "unit": "transformations",
+          "used": 0,
+          "included": 5000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0,
+          "counted": true
+        },
+        {
+          "service": "Workers AI",
+          "metric": "neurons (estimated)",
+          "unit": "neurons",
+          "used": 0,
+          "included": 300000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0,
+          "counted": true
+        }
+      ],
+      "usageUsd": 0,
+      "totalUsd": 5,
+      "cpuUpperBoundUsd": 1.69416426,
+      "usdPerCpuMsPerRequest": 0.0536875,
+      "fitsFreePlan": false
+    },
+    {
+      "users": 10000,
+      "baseUsd": 5,
+      "lines": [
+        {
+          "service": "Workers",
+          "metric": "requests",
+          "unit": "requests",
+          "used": 26843750,
+          "included": 10000000,
+          "billed": 16843750,
+          "usd": 5.053125,
+          "freeLimitShare": 8.947916666666666,
+          "counted": true
+        },
+        {
+          "service": "Workers",
+          "metric": "CPU time (estimated from workerd profiles)",
+          "unit": "ms",
+          "used": 86165835.5,
+          "included": 30000000,
+          "billed": 56165836,
+          "usd": 1.12331672,
+          "counted": true
+        },
+        {
+          "service": "Workers",
+          "metric": "CPU time if handler wall time were billed (context only)",
+          "unit": "ms",
+          "used": 1147082125,
+          "included": 30000000,
+          "billed": 1117082125,
+          "usd": 22.3416425,
+          "counted": false
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "requests",
+          "unit": "requests",
+          "used": 4566000,
+          "included": 1000000,
+          "billed": 4000000,
+          "usd": 0.6,
+          "freeLimitShare": 1.522,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "duration",
+          "unit": "GB-s",
+          "used": 3232.9508571428573,
+          "included": 400000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.008289617582417582,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "SQLite rows read",
+          "unit": "rows",
+          "used": 1266000,
+          "included": 25000000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.00844,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "SQLite rows written",
+          "unit": "rows",
+          "used": 1638000,
+          "included": 50000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.546,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "SQLite stored",
+          "unit": "GB-month",
+          "used": 0.12,
+          "included": 5,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.024,
+          "counted": true
+        },
+        {
+          "service": "D1",
+          "metric": "rows read",
+          "unit": "rows",
+          "used": 2790923794.6428576,
+          "included": 25000000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 18.606158630952383,
+          "counted": true
+        },
+        {
+          "service": "D1",
+          "metric": "rows written",
+          "unit": "rows",
+          "used": 17700857.142857146,
+          "included": 50000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 5.900285714285714,
+          "counted": true
+        },
+        {
+          "service": "D1",
+          "metric": "stored",
+          "unit": "GB-month",
+          "used": 0.380928,
+          "included": 5,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.07618559999999999,
+          "counted": true
+        },
+        {
+          "service": "Queues",
+          "metric": "operations",
+          "unit": "operations",
+          "used": 2700000,
+          "included": 1000000,
+          "billed": 1700000,
+          "usd": 0.68,
+          "freeLimitShare": 9,
+          "counted": true
+        },
+        {
+          "service": "R2",
+          "metric": "Class A operations",
+          "unit": "operations",
+          "used": 0,
+          "included": 1000000,
+          "billed": 0,
+          "usd": 0,
+          "counted": true
+        },
+        {
+          "service": "R2",
+          "metric": "Class B operations",
+          "unit": "operations",
+          "used": 0,
+          "included": 10000000,
+          "billed": 0,
+          "usd": 0,
+          "counted": true
+        },
+        {
+          "service": "R2",
+          "metric": "stored",
+          "unit": "GB-month",
+          "used": 0,
+          "included": 10,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0,
+          "counted": true
+        },
+        {
+          "service": "Images",
+          "metric": "transformations (an upper bound: a repeat is billed once)",
+          "unit": "transformations",
+          "used": 0,
+          "included": 5000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0,
+          "counted": true
+        },
+        {
+          "service": "Workers AI",
+          "metric": "neurons (estimated)",
+          "unit": "neurons",
+          "used": 0,
+          "included": 300000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0,
+          "counted": true
+        }
+      ],
+      "usageUsd": 7.456441719999999,
+      "totalUsd": 12.456441719999999,
+      "cpuUpperBoundUsd": 22.3416425,
+      "usdPerCpuMsPerRequest": 0.536875,
+      "fitsFreePlan": false
+    },
+    {
+      "users": 100000,
+      "baseUsd": 5,
+      "lines": [
+        {
+          "service": "Workers",
+          "metric": "requests",
+          "unit": "requests",
+          "used": 268437500,
+          "included": 10000000,
+          "billed": 258437500,
+          "usd": 77.53125,
+          "freeLimitShare": 89.47916666666666,
+          "counted": true
+        },
+        {
+          "service": "Workers",
+          "metric": "CPU time (estimated from workerd profiles)",
+          "unit": "ms",
+          "used": 861658354.9999999,
+          "included": 30000000,
+          "billed": 831658355,
+          "usd": 16.6331671,
+          "counted": true
+        },
+        {
+          "service": "Workers",
+          "metric": "CPU time if handler wall time were billed (context only)",
+          "unit": "ms",
+          "used": 11470821250,
+          "included": 30000000,
+          "billed": 11440821250,
+          "usd": 228.816425,
+          "counted": false
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "requests",
+          "unit": "requests",
+          "used": 45660000,
+          "included": 1000000,
+          "billed": 45000000,
+          "usd": 6.75,
+          "freeLimitShare": 15.22,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "duration",
+          "unit": "GB-s",
+          "used": 32329.50857142857,
+          "included": 400000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.08289617582417583,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "SQLite rows read",
+          "unit": "rows",
+          "used": 12660000,
+          "included": 25000000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.0844,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "SQLite rows written",
+          "unit": "rows",
+          "used": 16380000,
+          "included": 50000000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 5.46,
+          "counted": true
+        },
+        {
+          "service": "Durable Objects",
+          "metric": "SQLite stored",
+          "unit": "GB-month",
+          "used": 1.2,
+          "included": 5,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.24,
+          "counted": true
+        },
+        {
+          "service": "D1",
+          "metric": "rows read",
+          "unit": "rows",
+          "used": 27909237946.428574,
+          "included": 25000000000,
+          "billed": 2909237947,
+          "usd": 2.9092379470000003,
+          "freeLimitShare": 186.06158630952382,
+          "counted": true
+        },
+        {
+          "service": "D1",
+          "metric": "rows written",
+          "unit": "rows",
+          "used": 177008571.42857143,
+          "included": 50000000,
+          "billed": 127008572,
+          "usd": 127.008572,
+          "freeLimitShare": 59.002857142857145,
+          "counted": true
+        },
+        {
+          "service": "D1",
+          "metric": "stored",
+          "unit": "GB-month",
+          "used": 3.8092800000000007,
+          "included": 5,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0.7618560000000001,
+          "counted": true
+        },
+        {
+          "service": "Queues",
+          "metric": "operations",
+          "unit": "operations",
+          "used": 27000000,
+          "included": 1000000,
+          "billed": 26000000,
+          "usd": 10.4,
+          "freeLimitShare": 90,
+          "counted": true
+        },
+        {
+          "service": "R2",
+          "metric": "Class A operations",
+          "unit": "operations",
+          "used": 0,
+          "included": 1000000,
+          "billed": 0,
+          "usd": 0,
+          "counted": true
+        },
+        {
+          "service": "R2",
+          "metric": "Class B operations",
+          "unit": "operations",
+          "used": 0,
+          "included": 10000000,
+          "billed": 0,
+          "usd": 0,
+          "counted": true
+        },
+        {
+          "service": "R2",
+          "metric": "stored",
+          "unit": "GB-month",
+          "used": 0,
+          "included": 10,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0,
+          "counted": true
+        },
+        {
+          "service": "Images",
+          "metric": "transformations (an upper bound: a repeat is billed once)",
+          "unit": "transformations",
+          "used": 0,
+          "included": 5000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0,
+          "counted": true
+        },
+        {
+          "service": "Workers AI",
+          "metric": "neurons (estimated)",
+          "unit": "neurons",
+          "used": 0,
+          "included": 300000,
+          "billed": 0,
+          "usd": 0,
+          "freeLimitShare": 0,
+          "counted": true
+        }
+      ],
+      "usageUsd": 241.232227047,
+      "totalUsd": 246.232227047,
+      "cpuUpperBoundUsd": 228.816425,
+      "usdPerCpuMsPerRequest": 5.36875,
+      "fitsFreePlan": false
+    }
+  ]
+}

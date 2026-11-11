@@ -1,33 +1,40 @@
 {
   "profile": "heavy",
   "users": 100,
-  "date": "2026-11-10",
-  "commit": "7534f53+dirty",
+  "date": "2026-11-11",
+  "commit": "87d1f19+dirty",
   "run": {
-    "startedAt": "2026-11-10T23:31:08.428Z",
-    "durationMs": 1274822,
+    "startedAt": "2026-11-11T02:31:30.754Z",
+    "durationMs": 1282105,
     "windowMs": 1200000,
     "phases": {
       "onboarding": {
-        "from": 1794353471674,
-        "to": 1794353474984
+        "from": 1794364293982,
+        "to": 1794364297225
       },
       "day": {
-        "from": 1794353476986,
-        "to": 1794354729788
+        "from": 1794364299226,
+        "to": 1794365552112
       },
       "cronFirst": {
-        "from": 1794354729788,
-        "to": 1794354735653
+        "from": 1794365552112,
+        "to": 1794365561651
       },
       "cronSecond": {
-        "from": 1794354735653,
-        "to": 1794354741377
+        "from": 1794365561651,
+        "to": 1794365571041
       }
     },
     "expectedPublications": 6000,
     "publishedPublications": 6000,
     "fakePublishCalls": 6000,
+    "describeCalls": 200,
+    "publishLatencyMs": {
+      "count": 6000,
+      "p50": 131,
+      "p95": 36603,
+      "max": 41000
+    },
     "websocketMessagesReceived": 15000,
     "harnessRequests": {
       "onboarding": 500,
@@ -35,11 +42,11 @@
       "action": 5000,
       "tab-own": 9000,
       "tab-load": 24000,
-      "agent": 1500,
-      "tab-event": 18786,
+      "agent": 1891,
+      "tab-event": 23154,
       "verify": 100
     },
-    "meterLines": 629125,
+    "meterLines": 654820,
     "failures": [],
     "failureCount": 0,
     "valid": true
@@ -56,15 +63,16 @@
     "windowMs": 1200000
   },
   "perUserDay": {
-    "workers.requests": 583.32,
-    "workers.cpuMsUpperBound": 114205.31761904764,
-    "do.requests": 296.21,
+    "workers.requests": 594.509761904762,
+    "workers.cpuMs": 1917.2607776190475,
+    "workers.cpuMsUpperBound": 264776.5042857143,
+    "do.requests": 295.27,
     "do.websocketRequests": 30,
-    "do.durationGbSeconds": 10.060975542857143,
+    "do.durationGbSeconds": 24.751599360000004,
     "do.sqlRowsRead": 30,
     "do.sqlRowsWritten": 31,
-    "d1.queries": 4011.2364285714284,
-    "d1.rowsRead": 138390.36404761902,
+    "d1.queries": 4058.6761904761906,
+    "d1.rowsRead": 140057.3269047619,
     "d1.rowsWritten": 1394.002857142857,
     "queues.messages": 64,
     "queues.operations": 192,
@@ -75,7 +83,7 @@
   },
   "storagePerUser": {
     "d1BytesOnboarding": 2170.88,
-    "d1BytesPerDay": 60375.04,
+    "d1BytesPerDay": 60825.6,
     "r2BytesPerDay": 984960,
     "doBytes": 12000
   },
@@ -87,10 +95,11 @@
   "onboardingPerUserByClass": {
     "onboarding": {
       "d1.queries": 31.99,
-      "d1.rowsRead": 237.84,
+      "d1.rowsRead": 238.51,
       "d1.rowsWritten": 29,
       "workers.requests": 4.99,
-      "workers.wallMs": 138.45
+      "workers.requests.fetch": 4.99,
+      "workers.wallMs": 139.06
     }
   },
   "dayByClassTotals": {
@@ -100,7 +109,7 @@
       "d1.rowsWritten": 0,
       "do.stubCalls.fetch": 100,
       "workers.upgrades": 100,
-      "workers.wallMs": 48245
+      "workers.wallMs": 41800
     },
     "background": {
       "do.handler.fetch": 100,
@@ -113,24 +122,26 @@
       "d1.rowsWritten": 24000,
       "queues.sent": 6000,
       "queues.operations": 18000,
-      "do.handler.waitForEvent": 8621,
+      "do.handler.waitForEvent": 8526,
       "do.handler.alarm": 1500,
-      "do.handler.cancelWait": 1500,
+      "do.handler.cancelWait": 1501,
       "do.handler.webSocketClose": 99
     },
     "tab-action": {
       "d1.queries": 73500,
-      "d1.rowsRead": 2637289,
+      "d1.rowsRead": 2637285,
       "d1.rowsWritten": 0,
       "workers.requests": 13500,
-      "workers.wallMs": 485222
+      "workers.requests.fetch": 13500,
+      "workers.wallMs": 705325
     },
     "action": {
       "d1.queries": 89700,
       "d1.rowsRead": 760358,
       "d1.rowsWritten": 54200,
       "workers.requests": 5000,
-      "workers.wallMs": 1597237,
+      "workers.requests.fetch": 5000,
+      "workers.wallMs": 2491820,
       "do.stubCalls.armBefore": 1500,
       "do.stubCalls.notify": 1500,
       "r2.classA": 500,
@@ -140,26 +151,29 @@
     },
     "tab-own": {
       "d1.queries": 40500,
-      "d1.rowsRead": 1501375,
+      "d1.rowsRead": 1501367,
       "d1.rowsWritten": 0,
       "workers.requests": 9000,
-      "workers.wallMs": 323213
+      "workers.requests.fetch": 9000,
+      "workers.wallMs": 428226
     },
     "tab-load": {
-      "d1.queries": 91600,
-      "d1.rowsRead": 3645431,
-      "d1.rowsWritten": 0,
       "workers.requests": 24000,
-      "workers.wallMs": 570342
+      "workers.requests.fetch": 24000,
+      "workers.wallMs": 677189,
+      "d1.queries": 91600,
+      "d1.rowsRead": 3589372,
+      "d1.rowsWritten": 0
     },
     "agent": {
-      "d1.queries": 13121,
-      "d1.rowsRead": 782243,
+      "d1.queries": 14589,
+      "d1.rowsRead": 843658,
       "d1.rowsWritten": 0,
-      "do.stubCalls.waitForEvent": 8621,
-      "do.stubCalls.cancelWait": 1500,
-      "workers.requests": 1500,
-      "workers.wallMs": 7912031
+      "do.stubCalls.waitForEvent": 8526,
+      "do.stubCalls.cancelWait": 1501,
+      "workers.requests": 1891,
+      "workers.requests.fetch": 1891,
+      "workers.wallMs": 21353385
     },
     "queue": {
       "d1.queries": 60000,
@@ -167,20 +181,30 @@
       "d1.rowsWritten": 60000,
       "do.stubCalls.notify": 12000,
       "workers.requests": 1500,
-      "workers.wallMs": 143928,
+      "workers.requests.queue": 1500,
+      "workers.wallMs": 305940,
       "queues.consumed": 6000,
       "queues.retryReads": 0,
       "r2.classB": 4000
     },
     "tab-event": {
-      "d1.queries": 87537,
-      "d1.rowsRead": 21472493,
+      "d1.queries": 107192,
+      "d1.rowsRead": 22440581,
       "d1.rowsWritten": 0,
-      "workers.requests": 18786,
-      "workers.wallMs": 579626
+      "workers.requests": 23153,
+      "workers.requests.fetch": 23153,
+      "workers.wallMs": 1556352
     }
   },
   "cronFirstByClassTotals": {
+    "tab-event": {
+      "d1.queries": 1,
+      "d1.rowsRead": 30,
+      "d1.rowsWritten": 0,
+      "workers.requests": 1,
+      "workers.requests.fetch": 1,
+      "workers.wallMs": 47
+    },
     "background": {
       "do.handler.webSocketClose": 1
     },
@@ -191,14 +215,16 @@
       "queues.sent": 400,
       "queues.operations": 1200,
       "workers.requests": 1,
-      "workers.wallMs": 18
+      "workers.requests.scheduled": 1,
+      "workers.wallMs": 25
     },
     "queue": {
       "d1.queries": 2800,
       "d1.rowsRead": 3200,
       "d1.rowsWritten": 1200,
       "workers.requests": 100,
-      "workers.wallMs": 2565,
+      "workers.requests.queue": 100,
+      "workers.wallMs": 5666,
       "queues.consumed": 400,
       "queues.retryReads": 0
     }
@@ -211,14 +237,16 @@
       "queues.sent": 400,
       "queues.operations": 1200,
       "workers.requests": 1,
-      "workers.wallMs": 16
+      "workers.requests.scheduled": 1,
+      "workers.wallMs": 32
     },
     "queue": {
       "d1.queries": 2800,
       "d1.rowsRead": 3200,
       "d1.rowsWritten": 1200,
       "workers.requests": 100,
-      "workers.wallMs": 2452,
+      "workers.requests.queue": 100,
+      "workers.wallMs": 5514,
       "queues.consumed": 400,
       "queues.retryReads": 0
     }
@@ -232,43 +260,53 @@
           "service": "Workers",
           "metric": "requests",
           "unit": "requests",
-          "used": 1749960.0000000002,
+          "used": 1783529.285714286,
           "included": 10000000,
           "billed": 0,
           "usd": 0,
-          "freeLimitShare": 0.5833200000000001,
+          "freeLimitShare": 0.594509761904762,
           "counted": true
         },
         {
           "service": "Workers",
-          "metric": "CPU time (handler wall time, an upper bound)",
+          "metric": "CPU time (estimated from workerd profiles)",
           "unit": "ms",
-          "used": 342615952.85714287,
+          "used": 5751782.332857142,
           "included": 30000000,
-          "billed": 312615953,
-          "usd": 6.25231906,
+          "billed": 0,
+          "usd": 0,
+          "counted": true
+        },
+        {
+          "service": "Workers",
+          "metric": "CPU time if handler wall time were billed (context only)",
+          "unit": "ms",
+          "used": 794329512.8571429,
+          "included": 30000000,
+          "billed": 764329513,
+          "usd": 15.28659026,
           "counted": false
         },
         {
           "service": "Durable Objects",
           "metric": "requests",
           "unit": "requests",
-          "used": 888629.9999999999,
+          "used": 885810,
           "included": 1000000,
           "billed": 0,
           "usd": 0,
-          "freeLimitShare": 0.29621,
+          "freeLimitShare": 0.29527,
           "counted": true
         },
         {
           "service": "Durable Objects",
           "metric": "duration",
           "unit": "GB-s",
-          "used": 30182.92662857143,
+          "used": 74254.79808000001,
           "included": 400000,
           "billed": 0,
           "usd": 0,
-          "freeLimitShare": 0.07739211956043957,
+          "freeLimitShare": 0.19039691815384618,
           "counted": true
         },
         {
@@ -308,11 +346,11 @@
           "service": "D1",
           "metric": "rows read",
           "unit": "rows",
-          "used": 415171092.142857,
+          "used": 420171980.71428573,
           "included": 25000000000,
           "billed": 0,
           "usd": 0,
-          "freeLimitShare": 2.7678072809523804,
+          "freeLimitShare": 2.8011465380952383,
           "counted": true
         },
         {
@@ -330,11 +368,11 @@
           "service": "D1",
           "metric": "stored",
           "unit": "GB-month",
-          "used": 0.090779648,
+          "used": 0.091455488,
           "included": 5,
           "billed": 0,
           "usd": 0,
-          "freeLimitShare": 0.018155929600000002,
+          "freeLimitShare": 0.0182910976,
           "counted": true
         },
         {
@@ -404,8 +442,8 @@
       ],
       "usageUsd": 0.5,
       "totalUsd": 5.5,
-      "cpuUpperBoundUsd": 6.25231906,
-      "usdPerCpuMsPerRequest": 0.0349992,
+      "cpuUpperBoundUsd": 15.28659026,
+      "usdPerCpuMsPerRequest": 0.03567058571428572,
       "fitsFreePlan": false
     },
     {
@@ -416,43 +454,53 @@
           "service": "Workers",
           "metric": "requests",
           "unit": "requests",
-          "used": 17499600,
+          "used": 17835292.85714286,
           "included": 10000000,
-          "billed": 7499600,
-          "usd": 2.24988,
-          "freeLimitShare": 5.8332,
+          "billed": 7835293,
+          "usd": 2.3505879,
+          "freeLimitShare": 5.945097619047619,
           "counted": true
         },
         {
           "service": "Workers",
-          "metric": "CPU time (handler wall time, an upper bound)",
+          "metric": "CPU time (estimated from workerd profiles)",
           "unit": "ms",
-          "used": 3426159528.5714293,
+          "used": 57517823.328571424,
           "included": 30000000,
-          "billed": 3396159529,
-          "usd": 67.92319058,
+          "billed": 27517824,
+          "usd": 0.55035648,
+          "counted": true
+        },
+        {
+          "service": "Workers",
+          "metric": "CPU time if handler wall time were billed (context only)",
+          "unit": "ms",
+          "used": 7943295128.571429,
+          "included": 30000000,
+          "billed": 7913295129,
+          "usd": 158.26590258000002,
           "counted": false
         },
         {
           "service": "Durable Objects",
           "metric": "requests",
           "unit": "requests",
-          "used": 8886300,
+          "used": 8858100,
           "included": 1000000,
           "billed": 8000000,
           "usd": 1.2,
-          "freeLimitShare": 2.9621,
+          "freeLimitShare": 2.9527,
           "counted": true
         },
         {
           "service": "Durable Objects",
           "metric": "duration",
           "unit": "GB-s",
-          "used": 301829.2662857143,
+          "used": 742547.9808000001,
           "included": 400000,
-          "billed": 0,
-          "usd": 0,
-          "freeLimitShare": 0.7739211956043955,
+          "billed": 1000000,
+          "usd": 12.5,
+          "freeLimitShare": 1.9039691815384618,
           "counted": true
         },
         {
@@ -492,11 +540,11 @@
           "service": "D1",
           "metric": "rows read",
           "unit": "rows",
-          "used": 4151710921.4285703,
+          "used": 4201719807.1428576,
           "included": 25000000000,
           "billed": 0,
           "usd": 0,
-          "freeLimitShare": 27.678072809523805,
+          "freeLimitShare": 28.011465380952384,
           "counted": true
         },
         {
@@ -514,11 +562,11 @@
           "service": "D1",
           "metric": "stored",
           "unit": "GB-month",
-          "used": 0.90779648,
+          "used": 0.91455488,
           "included": 5,
           "billed": 0,
           "usd": 0,
-          "freeLimitShare": 0.181559296,
+          "freeLimitShare": 0.182910976,
           "counted": true
         },
         {
@@ -586,10 +634,10 @@
           "counted": true
         }
       ],
-      "usageUsd": 32.9328832,
-      "totalUsd": 37.9328832,
-      "cpuUpperBoundUsd": 67.92319058,
-      "usdPerCpuMsPerRequest": 0.349992,
+      "usageUsd": 46.08394758,
+      "totalUsd": 51.08394758,
+      "cpuUpperBoundUsd": 158.26590258000002,
+      "usdPerCpuMsPerRequest": 0.35670585714285713,
       "fitsFreePlan": false
     },
     {
@@ -600,43 +648,53 @@
           "service": "Workers",
           "metric": "requests",
           "unit": "requests",
-          "used": 174996000.00000003,
+          "used": 178352928.5714286,
           "included": 10000000,
-          "billed": 164996001,
-          "usd": 49.4988003,
-          "freeLimitShare": 58.33200000000001,
+          "billed": 168352929,
+          "usd": 50.5058787,
+          "freeLimitShare": 59.4509761904762,
           "counted": true
         },
         {
           "service": "Workers",
-          "metric": "CPU time (handler wall time, an upper bound)",
+          "metric": "CPU time (estimated from workerd profiles)",
           "unit": "ms",
-          "used": 34261595285.714294,
+          "used": 575178233.2857143,
           "included": 30000000,
-          "billed": 34231595286,
-          "usd": 684.6319057200001,
+          "billed": 545178234,
+          "usd": 10.90356468,
+          "counted": true
+        },
+        {
+          "service": "Workers",
+          "metric": "CPU time if handler wall time were billed (context only)",
+          "unit": "ms",
+          "used": 79432951285.7143,
+          "included": 30000000,
+          "billed": 79402951286,
+          "usd": 1588.05902572,
           "counted": false
         },
         {
           "service": "Durable Objects",
           "metric": "requests",
           "unit": "requests",
-          "used": 88863000,
+          "used": 88581000,
           "included": 1000000,
           "billed": 88000000,
           "usd": 13.2,
-          "freeLimitShare": 29.621,
+          "freeLimitShare": 29.527,
           "counted": true
         },
         {
           "service": "Durable Objects",
           "metric": "duration",
           "unit": "GB-s",
-          "used": 3018292.6628571427,
+          "used": 7425479.808000001,
           "included": 400000,
-          "billed": 3000000,
-          "usd": 37.5,
-          "freeLimitShare": 7.739211956043956,
+          "billed": 8000000,
+          "usd": 100,
+          "freeLimitShare": 19.039691815384618,
           "counted": true
         },
         {
@@ -676,11 +734,11 @@
           "service": "D1",
           "metric": "rows read",
           "unit": "rows",
-          "used": 41517109214.285706,
+          "used": 42017198071.428566,
           "included": 25000000000,
-          "billed": 16517109215,
-          "usd": 16.517109215,
-          "freeLimitShare": 276.78072809523803,
+          "billed": 17017198072,
+          "usd": 17.017198072,
+          "freeLimitShare": 280.11465380952376,
           "counted": true
         },
         {
@@ -698,11 +756,11 @@
           "service": "D1",
           "metric": "stored",
           "unit": "GB-month",
-          "used": 9.0779648,
+          "used": 9.1455488,
           "included": 5,
-          "billed": 4.0779648,
-          "usd": 3.0584736,
-          "freeLimitShare": 1.81559296,
+          "billed": 4.1455488,
+          "usd": 3.1091616,
+          "freeLimitShare": 1.8291097600000001,
           "counted": true
         },
         {
@@ -770,10 +828,10 @@
           "counted": true
         }
       ],
-      "usageUsd": 839.157561115,
-      "totalUsd": 844.157561115,
-      "cpuUpperBoundUsd": 684.6319057200001,
-      "usdPerCpuMsPerRequest": 3.499920000000001,
+      "usageUsd": 914.118981052,
+      "totalUsd": 919.118981052,
+      "cpuUpperBoundUsd": 1588.05902572,
+      "usdPerCpuMsPerRequest": 3.5670585714285723,
       "fitsFreePlan": false
     },
     {
@@ -784,43 +842,53 @@
           "service": "Workers",
           "metric": "requests",
           "unit": "requests",
-          "used": 1749960000.0000002,
+          "used": 1783529285.7142859,
           "included": 10000000,
-          "billed": 1739960001,
-          "usd": 521.9880003,
-          "freeLimitShare": 583.32,
+          "billed": 1773529286,
+          "usd": 532.0587858,
+          "freeLimitShare": 594.509761904762,
           "counted": true
         },
         {
           "service": "Workers",
-          "metric": "CPU time (handler wall time, an upper bound)",
+          "metric": "CPU time (estimated from workerd profiles)",
           "unit": "ms",
-          "used": 342615952857.14294,
+          "used": 5751782332.857142,
           "included": 30000000,
-          "billed": 342585952858,
-          "usd": 6851.71905716,
+          "billed": 5721782333,
+          "usd": 114.43564666,
+          "counted": true
+        },
+        {
+          "service": "Workers",
+          "metric": "CPU time if handler wall time were billed (context only)",
+          "unit": "ms",
+          "used": 794329512857.143,
+          "included": 30000000,
+          "billed": 794299512858,
+          "usd": 15885.99025716,
           "counted": false
         },
         {
           "service": "Durable Objects",
           "metric": "requests",
           "unit": "requests",
-          "used": 888629999.9999999,
+          "used": 885810000,
           "included": 1000000,
-          "billed": 888000000,
-          "usd": 133.2,
-          "freeLimitShare": 296.21,
+          "billed": 885000000,
+          "usd": 132.75,
+          "freeLimitShare": 295.27,
           "counted": true
         },
         {
           "service": "Durable Objects",
           "metric": "duration",
           "unit": "GB-s",
-          "used": 30182926.62857143,
+          "used": 74254798.08000001,
           "included": 400000,
-          "billed": 30000000,
-          "usd": 375,
-          "freeLimitShare": 77.39211956043955,
+          "billed": 74000000,
+          "usd": 925,
+          "freeLimitShare": 190.39691815384617,
           "counted": true
         },
         {
@@ -860,11 +928,11 @@
           "service": "D1",
           "metric": "rows read",
           "unit": "rows",
-          "used": 415171092142.85706,
+          "used": 420171980714.28564,
           "included": 25000000000,
-          "billed": 390171092143,
-          "usd": 390.171092143,
-          "freeLimitShare": 2767.8072809523806,
+          "billed": 395171980715,
+          "usd": 395.171980715,
+          "freeLimitShare": 2801.1465380952377,
           "counted": true
         },
         {
@@ -882,11 +950,11 @@
           "service": "D1",
           "metric": "stored",
           "unit": "GB-month",
-          "used": 90.779648,
+          "used": 91.455488,
           "included": 5,
-          "billed": 85.779648,
-          "usd": 64.33473599999999,
-          "freeLimitShare": 18.1559296,
+          "billed": 86.455488,
+          "usd": 64.841616,
+          "freeLimitShare": 18.2910976,
           "counted": true
         },
         {
@@ -954,10 +1022,10 @@
           "counted": true
         }
       ],
-      "usageUsd": 9301.575600443,
-      "totalUsd": 9306.575600443,
-      "cpuUpperBoundUsd": 6851.71905716,
-      "usdPerCpuMsPerRequest": 34.99920000000001,
+      "usageUsd": 9981.139801175,
+      "totalUsd": 9986.139801175,
+      "cpuUpperBoundUsd": 15885.99025716,
+      "usdPerCpuMsPerRequest": 35.670585714285714,
       "fitsFreePlan": false
     }
   ]

@@ -1,4 +1,3 @@
-$ bun e2e/cost/run.ts check
 (none)                 worker.fetch GET /v1/health -> 200
 (none)                 worker.fetch GET /v1/health -> 200
 onboarding             d1 read=0 written=0 select "primary".* from (select * from "rateLimit" where "rateLimit"."key" = ? limit ?) as
@@ -94,7 +93,7 @@ step-wait              d1 read=4 written=0 SELECT p.*, c.network, c.handle, o.ne
 (no request)           do notify 
 (no request)           do waitForEvent 
 (no request)           do.stub notify 
-(no request)           worker.queue  jpost-publishqueue-e2e-cost-jcia6azxuk7vrady
+(no request)           worker.queue  jpost-publishqueue-e2e-cost-nn3zqelm5zhsyggv
 step-wait              do.stub waitForEvent 
 step-wait              d1 read=4 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
 (no request)           do cancelWait 
