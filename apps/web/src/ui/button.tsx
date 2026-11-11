@@ -3,15 +3,16 @@ import type { JSX } from "@solidjs/web"
 import { omit } from "solid-js"
 
 const BASE =
-  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-transparent text-sm font-medium whitespace-nowrap transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border text-sm font-medium whitespace-nowrap transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
 
 const VARIANTS = {
-  default: "bg-primary text-primary-foreground hover:bg-primary-hover",
+  // Each variant sets its own border colour: a transparent default in BASE would compete with `border-control` on equal specificity.
+  default: "border-transparent bg-primary text-primary-foreground hover:bg-primary-hover",
   secondary: "border-control bg-secondary text-secondary-foreground hover:bg-accent",
   outline: "border-control bg-transparent hover:bg-accent hover:text-accent-foreground",
   destructive: "border-rust-line bg-card text-rust-ink hover:bg-rust-bg",
-  ghost: "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-  link: "text-primary underline underline-offset-2 hover:text-primary-hover",
+  ghost: "border-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+  link: "border-transparent text-primary underline underline-offset-2 hover:text-primary-hover",
 }
 
 const SIZES = {
