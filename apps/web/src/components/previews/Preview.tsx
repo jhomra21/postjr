@@ -1,23 +1,13 @@
 import type { Channel } from "@j-post/domain/api"
-import { createSignal, For, Show } from "solid-js"
+import { For, Show } from "solid-js"
 import { type Draft, issuesOf, rulesOf } from "../../compose/draft.ts"
 import { fittingLength, overBy, statusOf } from "../../compose/preview-status.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { CustomMark } from "../compose/CopyTabs.tsx"
 import { Icon } from "../Icons.tsx"
 import { AccountMark } from "../Marks.tsx"
+import { Avatar } from "../Account.tsx"
 import { Carousel, InstagramFrame, MediaGrid, TikTokFrame } from "./PreviewMedia.tsx"
-
-/** The account's picture, or its network mark when there is none or it does not load. */
-const Avatar = (props: { readonly channel: Channel }) => {
-  const [broken, setBroken] = createSignal(false)
-
-  return (
-    <Show when={!broken() && props.channel.avatarUrl} fallback={<AccountMark network={props.channel.network} size={32} />}>
-      {(url) => <img src={url()} alt="" class="size-8 shrink-0 rounded-full object-cover" onError={() => setBroken(true)} />}
-    </Show>
-  )
-}
 
 /**
  * One account's post the way its network shows it: name and handle, the text
@@ -83,7 +73,7 @@ export const Preview = (props: {
 
   const identity = (
     <>
-      <Avatar channel={props.channel} />
+      <Avatar channel={props.channel} decorative />
       <div class="min-w-0 flex-1 leading-tight">
         <Show when={named()}>
           <div class="truncate text-[13px] font-semibold">{props.channel.displayName ?? props.channel.handle.replace(/^@/, "")}</div>

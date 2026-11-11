@@ -3,13 +3,11 @@ import { createMemo, For, Show } from "solid-js"
 import { getChannels, getGroups } from "../api.ts"
 import { distinctName, NETWORK_LABELS } from "../format.ts"
 import { Badge } from "../ui/badge.tsx"
-import { AccountMark } from "./Marks.tsx"
+import { Avatar } from "./Account.tsx"
 
 const AccountCard = (props: { readonly channel: Channel }) => (
   <li class="flex items-center gap-2.5 rounded-xl border border-border bg-card p-2.5 shadow-[0_1px_2px_rgba(31,42,55,.05)]" data-testid="board-account" data-status={props.channel.status}>
-    <Show when={props.channel.avatarUrl} fallback={<AccountMark network={props.channel.network} size={32} />}>
-      {(src) => <img src={src()} alt="" class="size-8 shrink-0 rounded-full object-cover" />}
-    </Show>
+    <Avatar channel={props.channel} decorative />
     <div class="min-w-0 leading-tight">
       <p class="truncate text-[13px] font-semibold" title={distinctName(props.channel) ?? props.channel.handle}>{distinctName(props.channel) ?? props.channel.handle}</p>
       <p class="t-meta truncate text-muted-foreground" title={props.channel.handle}>{distinctName(props.channel) ? `${props.channel.handle} · ` : ""}{NETWORK_LABELS[props.channel.network]}</p>

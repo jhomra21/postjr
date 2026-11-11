@@ -2,6 +2,7 @@ import type { Channel, Group } from "@j-post/domain/api"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getGroups, getHealth, getUpcoming } from "../api.ts"
+import { Avatar } from "../components/Account.tsx"
 import { AccountsBoard } from "../components/AccountsBoard.tsx"
 import { ActionMenu } from "../components/ActionMenu.tsx"
 import { AddAccount } from "../components/AddAccount.tsx"
@@ -78,7 +79,7 @@ const Row = (props: { channel: Channel }) => {
       data-testid="channel"
       data-status={c().status}
     >
-      <Show when={c().avatarUrl} fallback={<AccountMark network={c().network} size={36} />}>{(src) => <img src={src()} alt="" class="h-9 w-9 rounded-full" />}</Show>
+      <Avatar channel={c()} decorative />
       {/* Handles truncate, never break mid-word; the full one is in the tooltip. */}
       <div class="min-w-0">
         <p class="t-task truncate font-medium" title={name() ?? c().handle}>{name() ?? c().handle}</p>

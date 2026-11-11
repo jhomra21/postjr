@@ -1,0 +1,99 @@
+import type { Channel } from "@j-post/domain/api"
+import type { JSX } from "@solidjs/web"
+import { createSignal, For, Show } from "solid-js"
+import { channelName, NETWORK_COLORS } from "../format.ts"
+import { NETWORK_LOGOS } from "./network-logos.ts"
+
+/** What is shown of an account; a `Channel` fits. */
+export type AccountChannel = Pick<Channel, "network" | "avatarUrl" | "handle" | "displayName">
+
+/** Avatar and network badge, in px. `sm` sits in dense rows and stacks, `md` leads a row. */
+const SIZES = {
+  sm: { avatar: 20, badge: 10, glyph: 6, text: "text-[10px]" },
+  md: { avatar: 28, badge: 14, glyph: 9, text: "text-xs" },
+} as const
+
+export type AccountSize = keyof typeof SIZES
+
+const initialOf = (c: AccountChannel) => (Array.from(c.displayName?.trim() || c.handle.replace(/^@/, ""))[0] ?? "?").toUpperCase()
+
+/**
+ * An account as a person sees it: its picture (or, with none or one that fails to load, its initial on a disc tinted
+ * with the network colour) and the network's logo as a badge at the bottom right. Say which network an account is on
+ * with this; `AccountMark` is for a network that has no account in the picture. `decorative` hides it from assistive
+ * tech when the account's name is written beside it.
+ */
+export const Avatar = (props: { readonly channel: AccountChannel; readonly size?: AccountSize; readonly decorative?: boolean }) => {
+  const size = () => SIZES[props.size ?? "md"]
+  // The address that failed, so a new one gets a fresh try.
+  const [failed, setFailed] = createSignal<string | null>(null)
+  const colour = () => NETWORK_COLORS[props.channel.network]
+  const picture = () => (props.channel.avatarUrl !== failed() ? props.channel.avatarUrl : null)
+
+  return (
+    <span
+      class="relative inline-flex shrink-0"
+      style={{ width: `${size().avatar}px`, height: `${size().avatar}px` }}
+      role={props.decorative ? undefined : "img"}
+      aria-label={props.decorative ? undefined : channelName(props.channel)}
+      aria-hidden={props.decorative ? "true" : undefined}
+    >
+      <Show
+        when={picture()}
+        fallback={
+          <span
+            class={`flex size-full items-center justify-center rounded-full font-semibold text-foreground ${size().text}`}
+            style={{ background: `color-mix(in srgb, ${colour()} 18%, var(--color-card))` }}
+            aria-hidden="true"
+          >
+            {initialOf(props.channel)}
+          </span>
+        }
+      >
+        {(url) => <img src={url()} alt="" loading="lazy" decoding="async" width={size().avatar} height={size().avatar} class="size-full rounded-full object-cover" onError={() => setFailed(url())} />}
+      </Show>
+      <span
+        class="absolute -right-[3px] -bottom-[3px] flex items-center justify-center rounded-full text-white ring-2 ring-card"
+        style={{ width: `${size().badge}px`, height: `${size().badge}px`, background: colour() }}
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 24 24" width={size().glyph} height={size().glyph} fill="currentColor">
+          <path d={NETWORK_LOGOS[props.channel.network]} />
+        </svg>
+      </span>
+    </span>
+  )
+}
+
+/**
+ * An account in a row: the avatar, then its words. `label` writes the handle; `children` write anything else (a name over a handle).
+ * The text column takes the room that is left and truncates, so put the full text in a `title`.
+ */
+export const Account = (props: { readonly channel: AccountChannel; readonly size?: AccountSize; readonly label?: boolean; readonly children?: JSX.Element; readonly class?: string }) => (
+  <span class={`inline-flex min-w-0 items-center gap-2.5 ${props.class ?? ""}`}>
+    <Avatar channel={props.channel} size={props.size} decorative={props.label === true || props.children !== undefined} />
+    <Show when={props.children ?? props.label}>
+      <span class="min-w-0 flex-1 truncate" title={props.children === undefined ? props.channel.handle : undefined}>
+        {props.children ?? props.channel.handle}
+      </span>
+    </Show>
+  </span>
+)
+
+/** Up to `max` avatars overlapping by 6px, then "+N" for the rest; one label names every handle. */
+export const AccountStack = (props: { readonly channels: ReadonlyArray<AccountChannel>; readonly size?: AccountSize; readonly max?: number }) => {
+  const max = () => props.max ?? 3
+  const shown = () => props.channels.slice(0, max())
+  const more = () => props.channels.length - shown().length
+
+  return (
+    <Show when={props.channels.length > 0}>
+      <span class="inline-flex shrink-0 items-center" role="group" aria-label={props.channels.map(channelName).join(", ")}>
+        <For each={shown()}>{(c, i) => <span class={i() > 0 ? "-ml-1.5" : ""}><Avatar channel={c} size={props.size} decorative /></span>}</For>
+        <Show when={more() > 0}>
+          <span class="t-meta -ml-1.5 inline-flex h-5 items-center rounded-full bg-accent px-1.5 font-medium tabular-nums text-accent-foreground ring-2 ring-card" aria-hidden="true">+{more()}</span>
+        </Show>
+      </span>
+    </Show>
+  )
+}
