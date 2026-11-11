@@ -13,7 +13,7 @@ import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 import { stopProcessTree } from "../process-tree.ts"
 import { Schema } from "effect"
 import { Created, PostView, postId, PublicationRows, signUp, type Harness, type Session } from "./client.ts"
-import { count, parseMeterLog, Sizes, type Counted, type Window } from "./meter-log.ts"
+import { count, parseMeterLog, Sizes, type Counted, type Units, type Window } from "./meter-log.ts"
 import { perUserDay, project, TIERS, type Measured } from "./model.ts"
 import { PROFILES, type Profile } from "./profiles.ts"
 import { writeReport } from "./report.ts"
@@ -212,6 +212,8 @@ const runProfile = async (profile: Profile, users: number, shift: number) => {
     writeFileSync(file, `${JSON.stringify(receipt, null, 2)}\n`)
     console.log(`[${profile.name}] ${receipt.run.valid ? "valid" : "INVALID"}: ${published}/${expected} published, ${harness.failures.length} failures -> ${file}`)
 
+    if (!receipt.run.valid) throw new Error(`${profile.name} run is invalid; the receipt was saved for inspection`)
+
     return receipt
   } finally {
     await stack.stop()
@@ -272,6 +274,28 @@ const check = async (shift: number) => {
       else if (record.u === "d1") console.log(`${tag} d1 read=${String(record.rr)} written=${String(record.rw)} ${String(record.sql).slice(0, 90)}`)
       else if (record.u !== "do.storage") console.log(`${tag} ${record.u} ${maybeText(record.op) ?? ""} ${maybeText(record.queue) ?? ""}`)
     }
+
+    // The expected counts are the hand-count table in docs/research/cost-model.md.
+    const { byClass } = count(records, { from: 0, to: Infinity })
+    const sumOf = (units: Units | undefined, prefix: string) => Object.entries(units ?? {}).filter(([key]) => key.startsWith(prefix)).reduce((n, [, value]) => n + value, 0)
+    const sum = (prefix: string) => Object.values(byClass).reduce((total, units) => total + sumOf(units, prefix), 0)
+
+    const expectations: ReadonlyArray<readonly [string, number | undefined, number]> = [
+      ["sign-up D1 queries", byClass.onboarding?.["d1.queries"], 8],
+      ["sign-up D1 rows written", byClass.onboarding?.["d1.rowsWritten"], 17],
+      ["connect channel D1 queries", byClass["step-connect-channel"]?.["d1.queries"], 6],
+      ["create draft DO stub calls", sumOf(byClass["step-create-post"], "do.stubCalls."), 0],
+      ["schedule DO stub calls", sumOf(byClass["step-schedule"], "do.stubCalls."), 2],
+      // Every handler run but the alarm has a Worker-side caller; the runtime calls the alarm itself, and one post sets one.
+      ["DO handler runs other than the alarm equal Worker-side stub calls", sum("do.handler.") - sum("do.handler.alarm"), sum("do.stubCalls.")],
+      ["DO alarm runs", sum("do.handler.alarm"), 1],
+    ]
+
+    const wrong = expectations.filter(([, got, want]) => got !== want)
+
+    for (const [what, got, want] of expectations) console.log(`${got === want ? "ok  " : "FAIL"} ${what}: meter ${String(got)}, expected ${want}`)
+
+    if (wrong.length > 0 || harness.failures.length > 0) throw new Error(`honesty check failed: ${wrong.length} count(s) differ, ${harness.failures.length} request(s) failed`)
   } finally {
     await stack.stop()
   }
@@ -287,8 +311,11 @@ const off = async (shift: number) => {
     const channel = await session?.json(Created, "POST", "/v1/channels/fake", "onboarding", { handle: "off" })
     await session?.json(Schema.Unknown, "GET", "/v1/publications?state=scheduled&limit=5", "tab-load")
     const text = readFileSync(stack.log, "utf8")
+    const lines = (text.match(/\[meter\]/g) ?? []).length
     console.log(`requests made: sign-up ${session ? "ok" : "FAILED"}, channel ${channel ? "ok" : "FAILED"}, failures ${harness.failures.length}`)
-    console.log(`[meter] lines in dev.log: ${(text.match(/\[meter\]/g) ?? []).length} (log is ${text.split("\n").length} lines)`)
+    console.log(`[meter] lines in dev.log: ${lines} (log is ${text.split("\n").length} lines)`)
+
+    if (!session || !channel || harness.failures.length > 0 || lines > 0) throw new Error("meter-off check failed")
   } finally {
     await stack.stop()
   }

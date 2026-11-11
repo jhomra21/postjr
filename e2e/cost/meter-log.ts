@@ -37,8 +37,6 @@ export interface Counted {
   readonly byClass: Readonly<Record<string, Units>>
   /** Wall-clock intervals each Durable Object ran a handler, which is what its duration is billed on. */
   readonly doIntervals: ReadonlyMap<string, ReadonlyArray<Interval>>
-  /** Largest D1 size_after logged in the window, and the smallest, in bytes. */
-  readonly d1Size: { readonly first: number | undefined; readonly last: number | undefined }
 }
 
 const add = (units: Units, key: string, amount: number) => {
@@ -47,8 +45,11 @@ const add = (units: Units, key: string, amount: number) => {
 
 const queueOperations = (size: number) => 3 * Math.ceil((size + PRICES.queues.metadataBytes) / PRICES.queues.chunkBytes)
 
-/** The Durable Object handlers that are billed requests. A socket's accept and its close are modelled separately (see model). */
-const BILLED_DO_HANDLERS = new Set(["notify", "waitForEvent", "cancelWait", "armBefore", "alarm"])
+/**
+ * The Durable Object handlers that are billed requests, counted from the meter. A socket's accept and its close are not
+ * here: the model prices connects and pings itself. Every handler that runs, these or not, adds to the object's duration.
+ */
+export const DO_REQUEST_HANDLERS = ["notify", "waitForEvent", "cancelWait", "armBefore", "alarm"] as const
 
 /**
  * Totals the records inside `window`. A unit caused inside a request (`r`) goes to the request's class; a unit with no
@@ -67,8 +68,6 @@ export const count = (records: ReadonlyArray<MeterRecord>, window: Window): Coun
 
   const byClass: Record<string, Units> = {}
   const doIntervals = new Map<string, Array<Interval>>()
-  let first: number | undefined
-  let last: number | undefined
 
   for (const record of records) {
     if (record.t < window.from || record.t >= window.to) continue
@@ -90,8 +89,8 @@ export const count = (records: ReadonlyArray<MeterRecord>, window: Window): Coun
 
         if (record.u === "worker.queue") {
           add(units, "queues.consumed", Number(record.n))
-          // Each attempt after the first is one more read of the message.
-          add(units, "queues.retryReads", Number(record.attempts) - Number(record.n))
+          // A message delivered again is read again: one read per 64 KB chunk of it.
+          add(units, "queues.retryReads", Schema.decodeUnknownSync(Sizes)(record.retried).reduce((sum, size) => sum + queueOperations(size) / 3, 0))
         }
 
         break
@@ -99,8 +98,6 @@ export const count = (records: ReadonlyArray<MeterRecord>, window: Window): Coun
         add(units, "d1.queries", 1)
         add(units, "d1.rowsRead", Number(record.rr))
         add(units, "d1.rowsWritten", Number(record.rw))
-        first ??= Number(record.size)
-        last = Number(record.size)
         break
       case "d1.unmetered":
         add(units, "d1.unmeteredQueries", 1)
@@ -134,13 +131,10 @@ export const count = (records: ReadonlyArray<MeterRecord>, window: Window): Coun
         const op = String(record.op)
         add(units, `do.handler.${op}`, 1)
 
-        if (BILLED_DO_HANDLERS.has(op)) {
-          const ws = String(record.ws)
-          const list = doIntervals.get(ws) ?? []
-          list.push({ start: Number(record.t0), end: Number(record.t0) + Number(record.ms) })
-          doIntervals.set(ws, list)
-        }
-
+        const ws = String(record.ws)
+        const list = doIntervals.get(ws) ?? []
+        list.push({ start: Number(record.t0), end: Number(record.t0) + Number(record.ms) })
+        doIntervals.set(ws, list)
         break
       }
 
@@ -151,7 +145,7 @@ export const count = (records: ReadonlyArray<MeterRecord>, window: Window): Coun
     }
   }
 
-  return { byClass, doIntervals, d1Size: { first, last } }
+  return { byClass, doIntervals }
 }
 
 /** Seconds a Durable Object was running a handler: overlapping calls on one object count once, as the object is billed for the time it is active. */

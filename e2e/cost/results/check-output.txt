@@ -1,5 +1,6 @@
-                       worker.fetch GET /v1/health -> 200
-                       worker.fetch GET /v1/health -> 200
+$ bun e2e/cost/run.ts check
+(none)                 worker.fetch GET /v1/health -> 200
+(none)                 worker.fetch GET /v1/health -> 200
 onboarding             d1 read=0 written=0 select "primary".* from (select * from "rateLimit" where "rateLimit"."key" = ? limit ?) as
 onboarding             d1 read=1 written=3 insert into "rateLimit" ("key", "count", "lastRequest", "id") values (?, ?, ?, ?) returnin
 onboarding             d1 read=0 written=0 select "primary".* from (select * from "user" where "user"."email" = ?) as "primary"
@@ -61,39 +62,39 @@ step-wait              d1 read=1 written=0 select "primary".* from (select * fro
 step-wait              d1 read=1 written=0 select "primary".* from (select * from "user" where "user"."id" = ?) as "primary"
 step-wait              d1 read=1 written=0 SELECT workspace_id FROM workspace_member WHERE user_id = ?1
 step-wait              d1 read=4 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
-(no request: durable object or queue) d1 read=3 written=0 UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, update
-(no request: durable object or queue) d1 read=3 written=0 UPDATE publication SET state = 'unconfirmed', claim_token = NULL, lease_until = NULL, upda
-(no request: durable object or queue) d1 read=3 written=0 UPDATE publication SET deletion = 'failed', error_code = 'deletion_stalled', error_message
-(no request: durable object or queue) d1 read=5 written=0 UPDATE publication SET next_check_at = ?1 WHERE id IN (SELECT id FROM publication WHERE st
-(no request: durable object or queue) d1 read=9 written=4 UPDATE publication SET state = 'claimed', claim_token = ?1, lease_until = ?2, updated_at =
-(no request: durable object or queue) d1 read=4 written=0 SELECT MIN(t) AS at FROM ( SELECT MIN(due_at) AS t FROM publication WHERE workspace_id = ?
+(no request)           d1 read=3 written=0 UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, update
+(no request)           d1 read=3 written=0 UPDATE publication SET state = 'unconfirmed', claim_token = NULL, lease_until = NULL, upda
+(no request)           d1 read=3 written=0 UPDATE publication SET deletion = 'failed', error_code = 'deletion_stalled', error_message
+(no request)           d1 read=5 written=0 UPDATE publication SET next_check_at = ?1 WHERE id IN (SELECT id FROM publication WHERE st
+(no request)           d1 read=9 written=4 UPDATE publication SET state = 'claimed', claim_token = ?1, lease_until = ?2, updated_at =
+(no request)           d1 read=4 written=0 SELECT MIN(t) AS at FROM ( SELECT MIN(due_at) AS t FROM publication WHERE workspace_id = ?
 (no request)           queue.send  
-(no request: durable object or queue) d1 read=2 written=0 SELECT * FROM series s WHERE s.state = 'active' AND (?1 IS NULL OR s.workspace_id = ?1) AN
+(no request)           d1 read=2 written=0 SELECT * FROM series s WHERE s.state = 'active' AND (?1 IS NULL OR s.workspace_id = ?1) AN
 (no request)           do waitForEvent 
 step-wait              do.stub waitForEvent 
 step-wait              d1 read=4 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
-(no request: durable object or queue) d1 read=4 written=0 UPDATE feed SET next_check_at = ?1 + 1800000, last_checked_at = ?1 WHERE id IN (SELECT id 
-(no request: durable object or queue) d1 read=1 written=0 SELECT MIN(next_check_at) AS at FROM feed WHERE workspace_id = ?1 AND status = 'active'
+(no request)           d1 read=4 written=0 UPDATE feed SET next_check_at = ?1 + 1800000, last_checked_at = ?1 WHERE id IN (SELECT id 
+(no request)           d1 read=1 written=0 SELECT MIN(next_check_at) AS at FROM feed WHERE workspace_id = ?1 AND status = 'active'
 (no request)           do alarm 
-(no request: durable object or queue) d1 read=1 written=1 UPDATE channel SET lock_token = ?2, lock_until = ?3 WHERE id = ?1 AND (lock_until IS NULL 
-(no request: durable object or queue) d1 read=3 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
-(no request: durable object or queue) d1 read=2 written=3 UPDATE publication SET state = 'publishing', attempt_count = attempt_count + 1, check_coun
-(no request: durable object or queue) d1 read=3 written=3 INSERT INTO publish_attempt (id, publication_id, idempotency_key, started_at) SELECT ?1, ?
-(no request: durable object or queue) d1 read=4 written=0 SELECT id, workspace_id, post_id, state, updated_at, due_at, lease_until, next_check_at, d
+(no request)           d1 read=1 written=1 UPDATE channel SET lock_token = ?2, lock_until = ?3 WHERE id = ?1 AND (lock_until IS NULL 
+(no request)           d1 read=3 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
+(no request)           d1 read=2 written=3 UPDATE publication SET state = 'publishing', attempt_count = attempt_count + 1, check_coun
+(no request)           d1 read=3 written=3 INSERT INTO publish_attempt (id, publication_id, idempotency_key, started_at) SELECT ?1, ?
+(no request)           d1 read=4 written=0 SELECT id, workspace_id, post_id, state, updated_at, due_at, lease_until, next_check_at, d
 (no request)           do waitForEvent 
 (no request)           do notify 
 step-wait              do.stub waitForEvent 
 (no request)           do.stub notify 
 step-wait              d1 read=4 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
-(no request: durable object or queue) d1 read=1 written=0 SELECT c.*, m.config_json FROM channel c LEFT JOIN mastodon_instance m ON m.domain = c.ins
-(no request: durable object or queue) d1 read=2 written=1 UPDATE publish_attempt SET finished_at = ?2, outcome = ?3, http_status = ?4, provider_code
-(no request: durable object or queue) d1 read=2 written=1 UPDATE publication SET state = 'published', claim_token = NULL, lease_until = NULL, next_c
-(no request: durable object or queue) d1 read=1 written=1 UPDATE channel SET lock_token = NULL, lock_until = NULL WHERE id = ?1 AND lock_token = ?2
-(no request: durable object or queue) d1 read=4 written=0 SELECT id, workspace_id, post_id, state, updated_at, due_at, lease_until, next_check_at, d
+(no request)           d1 read=1 written=0 SELECT c.*, m.config_json FROM channel c LEFT JOIN mastodon_instance m ON m.domain = c.ins
+(no request)           d1 read=2 written=1 UPDATE publish_attempt SET finished_at = ?2, outcome = ?3, http_status = ?4, provider_code
+(no request)           d1 read=2 written=1 UPDATE publication SET state = 'published', claim_token = NULL, lease_until = NULL, next_c
+(no request)           d1 read=1 written=1 UPDATE channel SET lock_token = NULL, lock_until = NULL WHERE id = ?1 AND lock_token = ?2
+(no request)           d1 read=4 written=0 SELECT id, workspace_id, post_id, state, updated_at, due_at, lease_until, next_check_at, d
 (no request)           do notify 
 (no request)           do waitForEvent 
 (no request)           do.stub notify 
-(no request)           worker.queue  jpost-publishqueue-e2e-cost-ydwd3y6pdnwvfglt
+(no request)           worker.queue  jpost-publishqueue-e2e-cost-jcia6azxuk7vrady
 step-wait              do.stub waitForEvent 
 step-wait              d1 read=4 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
 (no request)           do cancelWait 
@@ -101,3 +102,10 @@ step-wait              d1 read=4 written=0 SELECT p.*, c.network, c.handle, o.ne
 step-wait              do.stub cancelWait 
 step-wait              do.stub waitForEvent 
 step-wait              worker.fetch POST /v1/publications/wait -> 200
+ok   sign-up D1 queries: meter 8, expected 8
+ok   sign-up D1 rows written: meter 17, expected 17
+ok   connect channel D1 queries: meter 6, expected 6
+ok   create draft DO stub calls: meter 0, expected 0
+ok   schedule DO stub calls: meter 2, expected 2
+ok   DO handler runs other than the alarm equal Worker-side stub calls: meter 9, expected 9
+ok   DO alarm runs: meter 1, expected 1

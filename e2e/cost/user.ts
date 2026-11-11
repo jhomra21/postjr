@@ -133,94 +133,101 @@ export const playDay = async (base: string, session: Session, profile: Profile, 
     }, 100)
   }
 
-  await sleepUntil(start)
-  await opened
+  let giveUp: ReturnType<typeof setTimeout> | undefined
 
-  // Sessions: each is a load (two waves) plus page views; they are spread over the day.
-  const sessionTask = (async () => {
-    for (let s = 0; s < profile.sessions; s++) {
-      await sleepUntil(start + ((s + 0.3) / profile.sessions) * 0.8 * window)
-      await reads(session, LOAD, "tab-load")
-      await reads(session, LOAD, "tab-load")
+  try {
+    await sleepUntil(start)
+    await opened
 
-      for (let v = 0; v < pageViewsPerSession(profile); v++) await reads(session, PAGE_VIEWS[(s + v) % PAGE_VIEWS.length]!, "tab-load")
-    }
-  })()
+    // Sessions: each is a load (two waves) plus page views; they are spread over the day.
+    const sessionTask = (async () => {
+      for (let s = 0; s < profile.sessions; s++) {
+        await sleepUntil(start + ((s + 0.3) / profile.sessions) * 0.8 * window)
+        await reads(session, LOAD, "tab-load")
+        await reads(session, LOAD, "tab-load")
 
-  const agents: Array<Promise<void>> = []
-  let images = 0
-
-  const postTask = (async () => {
-    for (let k = 0; k < profile.posts; k++) {
-      await sleepUntil(start + 0.02 * window + (k / profile.posts) * 0.25 * window)
-      const id = postId()
-      await reads(session, ["channels", "groups", "posts"], "tab-action")
-      const body = `Cost run, user ${index}, post ${k}: a short note about the day's work.`
-      const draft = await session.json(PostView, "POST", "/v1/posts", "action", { id, body, channelIds: channels })
-      await reads(session, ["posts"], "tab-action")
-
-      if (!draft) continue
-      let media: ReadonlyArray<{ readonly assetId: string; readonly alt: string | undefined }> = []
-
-      if (profile.imageEvery > 0 && (k + 1) % profile.imageEvery === 0) {
-        images++
-        const upload = await session.call("POST", "/v1/media", "action", randomPng(), "image/png")
-        const asset = upload.ok ? Schema.decodeUnknownSync(Created)(await upload.json()) : undefined
-        // Every describeEvery-th image has no alt text, which scheduling then asks the model for.
-        const described = profile.describeEvery > 0 && images % profile.describeEvery === 0
-
-        if (asset) media = [{ assetId: asset.id, alt: described ? undefined : "A photo from the day" }]
+        for (let v = 0; v < pageViewsPerSession(profile); v++) await reads(session, PAGE_VIEWS[(s + v) % PAGE_VIEWS.length]!, "tab-load")
       }
+    })()
 
-      const edited = await session.json(PostView, "PATCH", `/v1/posts/${id}`, "action", { body: `${body} More detail.`, channelIds: channels, media, expectedRevision: draft.revision })
-      await reads(session, ["posts"], "tab-action")
+    const agents: Array<Promise<void>> = []
+    let images = 0
 
-      if (!edited) continue
+    const postTask = (async () => {
+      for (let k = 0; k < profile.posts; k++) {
+        await sleepUntil(start + 0.02 * window + (k / profile.posts) * 0.25 * window)
+        const id = postId()
+        await reads(session, ["channels", "groups", "posts"], "tab-action")
+        const body = `Cost run, user ${index}, post ${k}: a short note about the day's work.`
+        const draft = await session.json(PostView, "POST", "/v1/posts", "action", { id, body, channelIds: channels })
+        await reads(session, ["posts"], "tab-action")
 
-      const due = Math.max(Date.now() + 40_000, start + 0.45 * window + ((k + random()) / profile.posts) * 0.5 * window)
+        if (!draft) continue
+        let media: ReadonlyArray<{ readonly assetId: string; readonly alt: string | undefined }> = []
 
-      const scheduled = await session.json(PostView, "PATCH", `/v1/posts/${id}`, "action", {
-        body: `${body} More detail.`,
-        channelIds: channels,
-        media,
-        expectedRevision: edited.revision,
-        schedule: { channelIds: channels, dueAt: Math.round(due) },
-      })
+        if (profile.imageEvery > 0 && (k + 1) % profile.imageEvery === 0) {
+          images++
+          const upload = await session.call("POST", "/v1/media", "action", randomPng(), "image/png")
+          const asset = upload.ok ? Schema.decodeUnknownSync(Created)(await upload.json()) : undefined
+          // Every describeEvery-th image has no alt text, which scheduling then asks the model for.
+          const described = profile.describeEvery > 0 && images % profile.describeEvery === 0
 
-      await reads(session, AFTER_SCHEDULE, "tab-action")
+          if (asset) media = [{ assetId: asset.id, alt: described ? undefined : "A photo from the day" }]
+        }
 
-      if (!scheduled) continue
+        const edited = await session.json(PostView, "PATCH", `/v1/posts/${id}`, "action", { body: `${body} More detail.`, channelIds: channels, media, expectedRevision: draft.revision })
+        await reads(session, ["posts"], "tab-action")
 
-      const ids = scheduled.publications.map((publication) => publication.id)
+        if (!edited) continue
 
-      for (const publication of ids) expectedIds.add(publication)
+        const due = Math.max(Date.now() + 40_000, start + 0.45 * window + ((k + random()) / profile.posts) * 0.5 * window)
 
-      if (profile.agent) {
-        agents.push((async () => {
-          // An agent starts waiting shortly before the post is due and repeats until its copies are done (25 s is the endpoint's longest wait).
-          await sleepUntil(due - 5_000)
+        const scheduled = await session.json(PostView, "PATCH", `/v1/posts/${id}`, "action", {
+          body: `${body} More detail.`,
+          channelIds: channels,
+          media,
+          expectedRevision: edited.revision,
+          schedule: { channelIds: channels, dueAt: Math.round(due) },
+        })
 
-          for (;;) {
-            const result = await session.json(Waited, "POST", "/v1/publications/wait", "agent", { ids, timeoutMs: 25_000, view: "brief" })
+        await reads(session, AFTER_SCHEDULE, "tab-action")
 
-            if (!result || result.done) break
-          }
-        })())
+        if (!scheduled) continue
+
+        const ids = scheduled.publications.map((publication) => publication.id)
+
+        for (const publication of ids) expectedIds.add(publication)
+
+        if (profile.agent) {
+          agents.push((async () => {
+            // An agent starts waiting shortly before the post is due and repeats until its copies are done (25 s is the endpoint's longest wait).
+            await sleepUntil(due - 5_000)
+
+            for (;;) {
+              const result = await session.json(Waited, "POST", "/v1/publications/wait", "agent", { ids, timeoutMs: 25_000, view: "brief" })
+
+              if (!result || result.done) break
+            }
+          })())
+        }
       }
-    }
-  })()
+    })()
 
-  await Promise.all([sessionTask, postTask])
-  // Publications that finish while the user is composing are caught by the events; one that finished before its id was known is read once.
-  // Timer justified: a publication that never finishes must not hang the run; cleared below.
-  const giveUp = setTimeout(() => allDone?.(), window + 120_000)
-  check()
-  await done
-  clearTimeout(giveUp)
-  // Timer justified: lets the last coalesced refetch (100 ms) start, so it belongs to the day and not to what follows.
-  await new Promise((resolve) => setTimeout(resolve, 150))
-  await Promise.all([...agents, ...toasts])
-  socket.close()
+    await Promise.all([sessionTask, postTask])
+    // Publications that finish while the user is composing are caught by the events; one that finished before its id was known is read once.
+    // Timer justified: a publication that never finishes must not hang the run; cleared below.
+    giveUp = setTimeout(() => allDone?.(), window + 120_000)
+    check()
+    await done
+    // Timer justified: lets the last coalesced refetch (100 ms) start, so it belongs to the day and not to what follows.
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    await Promise.all([...agents, ...toasts])
 
-  return { expected: expectedIds.size, finished: [...expectedIds].filter((id) => finals.get(id) === "published").length, wsMessages: messages }
+    return { expected: expectedIds.size, finished: [...expectedIds].filter((id) => finals.get(id) === "published").length, wsMessages: messages }
+  } finally {
+    // On the error path too: a left-over timer or socket would keep the whole harness process alive.
+    clearTimeout(pending)
+    clearTimeout(giveUp)
+    socket.close()
+  }
 }

@@ -274,12 +274,22 @@ const invoke = async <R>(fields: Fields, fn: () => Promise<R> | R, after: (resul
   isolate ??= crypto.randomUUID().slice(0, 8)
 
   return scopes!.run({ rid: `${isolate}-${++requests}` }, async () => {
-    const result = await fn()
-    emit({ ...fields, ...after(result), t0, ms: Date.now() - t0 })
+    // An invocation that throws is still billed, so it is recorded from `finally`; the error itself passes through untouched.
+    let outcome: Fields = { failed: true }
 
-    return result
+    try {
+      const result = await fn()
+      outcome = after(result)
+
+      return result
+    } finally {
+      emit({ ...fields, ...outcome, t0, ms: Date.now() - t0 })
+    }
   })
 }
+
+/** Size in bytes of each message delivered again (`attempts` counts every delivery so far, so only those past the first are retries). */
+const retriedSizes = (batch: MessageBatch<Message>) => batch.messages.filter((message) => message.attempts > 1).map((message) => new TextEncoder().encode(JSON.stringify(message.body)).length)
 
 /** Wraps the Worker's `fetch`, `scheduled` and `queue`; returns them as they are when the meter is off. */
 export const meterHandlers = (handlers: Handlers): Handlers =>
@@ -294,7 +304,7 @@ export const meterHandlers = (handlers: Handlers): Handlers =>
         scheduled: (controller) => invoke({ u: "worker.scheduled", cron: controller.cron }, () => handlers.scheduled(controller), () => ({})),
         queue: (batch) =>
           invoke(
-            { u: "worker.queue", queue: batch.queue, n: batch.messages.length, attempts: batch.messages.reduce((sum, message) => sum + message.attempts, 0) },
+            { u: "worker.queue", queue: batch.queue, n: batch.messages.length, retried: retriedSizes(batch) },
             () => handlers.queue(batch),
             () => ({}),
           ),

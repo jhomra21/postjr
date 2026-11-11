@@ -49,13 +49,13 @@ export const writeReport = (resultsDir: string, out: string) => {
   writeFileSync(out, `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>J-Post cost model</title>
 <style>
-body{font:15px/1.5 system-ui,sans-serif;margin:2rem auto;max-width:980px;padding:0 1rem;color:#1b1b1f}
+html{color-scheme:light dark}body{font:15px/1.5 system-ui,sans-serif;margin:2rem auto;max-width:980px;padding:0 1rem;color:CanvasText;background:Canvas}
 h1{font-size:1.5rem}h2{font-size:1.1rem;margin-top:2.2rem}
-svg{width:100%;height:auto;background:#fafafa;border:1px solid #e3e3e8;border-radius:6px}
-table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid #e3e3e8;padding:4px 8px;text-align:right}th:first-child,td:first-child{text-align:left}
+svg{width:100%;height:auto;color:CanvasText;background:color-mix(in srgb,CanvasText 4%,Canvas);border:1px solid color-mix(in srgb,CanvasText 18%,Canvas);border-radius:6px}svg text:not([fill]){fill:CanvasText}svg .grid{stroke:CanvasText;stroke-opacity:.18}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid color-mix(in srgb,CanvasText 18%,Canvas);padding:4px 8px;text-align:right}th:first-child,td:first-child{text-align:left}
 .legend span{display:inline-block;margin-right:1rem}.legend i{display:inline-block;width:10px;height:10px;margin-right:4px;border-radius:2px}
-button{font:inherit;padding:2px 10px;margin-right:6px;border:1px solid #bbb;background:#fff;border-radius:4px;cursor:pointer}button[aria-pressed=true]{background:#1b1b1f;color:#fff}
-.note{color:#555;font-size:13px}.bad{color:#b00020;font-weight:600}
+button{font:inherit;padding:2px 10px;margin-right:6px;border:1px solid color-mix(in srgb,CanvasText 40%,Canvas);background:ButtonFace;color:ButtonText;border-radius:4px;cursor:pointer}button[aria-pressed=true]{background:CanvasText;color:Canvas}
+.note{color:color-mix(in srgb,CanvasText 70%,Canvas);font-size:13px}.bad{color:#d92d20;font-weight:600}
 </style></head><body>
 <h1>J-Post cost model</h1>
 <p class="note">Cloudflare Workers Paid plan, list prices (e2e/cost/prices.ts). Units are measured on a local instance with the fake networks; see docs/research/cost-model.md for what is measured and what is extrapolated. Totals leave out Workers CPU time, which a local run cannot measure (only wall time, an upper bound); the bar labels show it apart.</p>
@@ -79,8 +79,8 @@ const tiers=data[0]?data[0].projections.map(p=>p.users):[];
 const all=data.flatMap(d=>d.projections.map(p=>p.totalUsd));const lo=Math.log10(Math.min(5,...all)*0.9),hi=Math.log10(Math.max(...all)*1.2);
 const x=u=>L+(Math.log10(u)-Math.log10(tiers[0]))/(Math.log10(tiers[tiers.length-1])-Math.log10(tiers[0]))*(R-L);
 const y=v=>B-(Math.log10(v)-lo)/(hi-lo)*(B-T);
-for(let e=Math.ceil(lo);e<=hi;e++){const v=Math.pow(10,e);svg.append(el("line",{x1:L,x2:R,y1:y(v),y2:y(v),stroke:"#ddd"}),el("text",{x:L-8,y:y(v)+4,"text-anchor":"end","font-size":12},usd(v)))}
-tiers.forEach(u=>svg.append(el("line",{x1:x(u),x2:x(u),y1:T,y2:B,stroke:"#eee"}),el("text",{x:x(u),y:B+20,"text-anchor":"middle","font-size":12},u.toLocaleString()+" users")));
+for(let e=Math.ceil(lo);e<=hi;e++){const v=Math.pow(10,e);svg.append(el("line",{x1:L,x2:R,y1:y(v),y2:y(v),class:"grid"}),el("text",{x:L-8,y:y(v)+4,"text-anchor":"end","font-size":12},usd(v)))}
+tiers.forEach(u=>svg.append(el("line",{x1:x(u),x2:x(u),y1:T,y2:B,class:"grid"}),el("text",{x:x(u),y:B+20,"text-anchor":"middle","font-size":12},u.toLocaleString()+" users")));
 data.forEach(d=>{const pts=d.projections.map(p=>[x(p.users),y(p.totalUsd)]);svg.append(el("polyline",{points:pts.map(p=>p.join(",")).join(" "),fill:"none",stroke:COLORS[d.profile],"stroke-width":2.5}));
 d.projections.forEach(p=>{svg.append(el("circle",{cx:x(p.users),cy:y(p.totalUsd),r:4,fill:COLORS[d.profile]}),el("text",{x:x(p.users)+6,y:y(p.totalUsd)-8,"font-size":11,fill:COLORS[d.profile]},usd(p.totalUsd)))})});
 document.getElementById("legend").innerHTML=data.map(d=>"<span><i style='background:"+COLORS[d.profile]+"'></i>"+d.profile+"</span>").join("")})();
@@ -99,9 +99,9 @@ document.getElementById("services").innerHTML=["Plan",...SERVICES].map((s,k)=>"<
 (()=>{const svg=document.getElementById("units");const keys=["workers.requests","do.requests","do.durationGbSeconds","d1.queries","d1.rowsRead","d1.rowsWritten","queues.operations","r2.classA","r2.classB","images.transformations","ai.neurons","do.sqlRowsWritten"];
 const vals=data.flatMap(d=>keys.map(k=>d.perUserDay[k]||0)).filter(v=>v>0);const lo=Math.floor(Math.log10(Math.min(...vals,1)))-0.3,hi=Math.ceil(Math.log10(Math.max(...vals)));
 const L=200,R=860,rowH=Math.min(40,480/keys.length);const x=v=>L+(Math.log10(Math.max(v,Math.pow(10,lo)))-lo)/(hi-lo)*(R-L);
-for(let e=Math.ceil(lo);e<=hi;e++)svg.append(el("line",{x1:x(Math.pow(10,e)),x2:x(Math.pow(10,e)),y1:10,y2:10+rowH*keys.length,stroke:"#ddd"}),el("text",{x:x(Math.pow(10,e)),y:22+rowH*keys.length,"text-anchor":"middle","font-size":11},num(Math.pow(10,e))));
+for(let e=Math.ceil(lo);e<=hi;e++)svg.append(el("line",{x1:x(Math.pow(10,e)),x2:x(Math.pow(10,e)),y1:10,y2:10+rowH*keys.length,class:"grid"}),el("text",{x:x(Math.pow(10,e)),y:22+rowH*keys.length,"text-anchor":"middle","font-size":11},num(Math.pow(10,e))));
 keys.forEach((k,i)=>{const y0=10+i*rowH;svg.append(el("text",{x:L-8,y:y0+rowH/2+4,"text-anchor":"end","font-size":12},k));
-data.forEach((d,j)=>{const v=d.perUserDay[k]||0;const h=(rowH-6)/data.length;svg.append(el("rect",{x:L,y:y0+2+j*h,width:Math.max(0,x(v)-L),height:h-1,fill:COLORS[d.profile]}),el("text",{x:x(v)+4,y:y0+2+j*h+h-2,"font-size":9,fill:"#333"},num(v)),el("title",{},d.profile+" "+k+" "+v))})})})();
+data.forEach((d,j)=>{const v=d.perUserDay[k]||0;const h=(rowH-6)/data.length;svg.append(el("rect",{x:L,y:y0+2+j*h,width:Math.max(0,x(v)-L),height:h-1,fill:COLORS[d.profile]}),el("text",{x:x(v)+4,y:y0+2+j*h+h-2,"font-size":9},num(v)),el("title",{},d.profile+" "+k+" "+v))})})})();
 </script></body></html>
 `)
 }

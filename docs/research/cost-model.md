@@ -35,7 +35,10 @@ One seam, `FAKE_METER=1`. With it set, `apps/worker/src/meter.ts` wraps the Work
 | Connect channel, D1 queries | session and user lookups (2), workspace of the user (1), duplicate check (1), insert (1), read back (1) = 6 | 6 |
 | Create draft, Durable Object calls | none: `changedPost` announces only when a post has publications | 0 |
 | Schedule, Durable Object calls | `armBefore` (posts.ts, schedule branch) and one `announce` = 2 | 2 stub calls, 2 handler runs |
-| Whole flow, DO handler runs vs Worker-side stub calls | every handler run has exactly one caller | 10 and 10 |
+| Whole flow, DO handler runs other than the alarm vs Worker-side stub calls | every handler run but the alarm has exactly one Worker-side caller | 9 and 9 |
+| Whole flow, alarm runs | one post sets one alarm | 1 |
+
+`bun run cost check` asserts every row above and exits non-zero if one differs. `bun run cost off` exits non-zero on a failed request or any `[meter]` line. A profile run saves its receipt and then throws if it is not valid.
 
 Where I did not derive the number by hand: the D1 query counts of the create (13), schedule (22) and wait (7) steps. For those I read the printed SQL against the code path and found no query the code does not issue and none missing, but I did not independently predict the totals, so treat them as read rather than predicted.
 
@@ -57,18 +60,18 @@ Each user signs up once, which creates one workspace and so one Durable Object. 
 
 | Unit | light | medium | heavy |
 | --- | --- | --- | --- |
-| Worker requests | 89 | 238 | 581 |
-| Handler wall time (CPU upper bound), ms | 5,637 | 13,225 | 109,572 |
-| Durable Object requests | 15.4 | 51 | 297 |
-| Durable Object duration, GB-s | 0.009 | 0.005 | 9.88 |
-| D1 queries | 505 | 1,363 | 4,003 |
-| D1 rows read | 9,307 | 27,664 | 138,059 |
+| Worker requests | 89 | 238 | 583 |
+| Handler wall time (CPU upper bound), ms | 5,597 | 12,130 | 114,205 |
+| Durable Object requests | 15.4 | 51 | 296 |
+| Durable Object duration, GB-s | 0.011 | 0.006 | 10.06 |
+| D1 queries | 506 | 1,363 | 4,011 |
+| D1 rows read | 9,310 | 27,679 | 138,390 |
 | D1 rows written | 59 | 251 | 1,394 |
 | Queue messages (operations) | 3 (9) | 12 (36) | 64 (192) |
 | R2 class A / class B | 0 / 0 | 0 / 0 | 5 / 44 |
 | Images transformations | 0 | 0 | 2 |
 | Workers AI neurons (estimated) | 0 | 0 | 8.7 |
-| D1 stored, first day | 3.7 KB | 11 KB | 63 KB |
+| D1 stored, first day | 3.7 KB | 11 KB | 62 KB |
 | R2 stored a day | 0 | 0 | 985 KB |
 
 ## Monthly cost
@@ -78,21 +81,23 @@ Plan fee included. Workers CPU time is left out of the total (see the first cave
 | Users | light | medium | heavy |
 | --- | --- | --- | --- |
 | 100 | $5.00 (free plan fits) | $5.00 (free plan fits) | $5.50 |
-| 1,000 | $5.00 | $5.11 | $37.89 |
-| 10,000 | $11.27 | $54.77 | $838.42 |
-| 100,000 | $229.62 | $1,049.62 | $9,294.39 |
+| 1,000 | $5.00 | $5.18 | $37.93 |
+| 10,000 | $11.33 | $54.88 | $844.16 |
+| 100,000 | $229.76 | $1,049.74 | $9,306.58 |
 
-If handler wall time were all billed CPU time, add: light $33 / $338 at 10k / 100k users, medium $79 / $793, heavy $657 / $6,574. Real CPU is far below wall time. Each average millisecond of CPU per Worker request adds about $0.54 (light), $1.43 (medium) or $3.49 (heavy) a month at 10,000 users.
+The first version of this table (before review) read $5.00 / $5.11 / $37.89 at 1,000 users, $11.27 / $54.77 / $838.42 at 10,000 and $229.62 / $1,049.62 / $9,294.39 at 100,000. The changes: Durable Object requests, duration and SQLite rows are now rounded up to the next million after the allowance (Cloudflare's Durable Objects pricing page states this rule; the Workers, D1, Queues and R2 pages state none, so nothing else is rounded), duration now counts every handler that runs (including the socket accept and close), queue retry reads count only redelivered messages, and R2 storage is the average of daily peaks. The runs were repeated, so small differences in the measured units are in there too.
+
+If handler wall time were all billed CPU time, add: light $33 / $335 at 10k / 100k users, medium $72 / $727, heavy $685 / $6,852. Real CPU is far below wall time. Each average millisecond of CPU per Worker request adds about $0.54 (light), $1.43 (medium) or $3.49 (heavy) a month at 10,000 users.
 
 Cost split at 10,000 users (before the plan fee):
 
 | Service | light | medium | heavy |
 | --- | --- | --- | --- |
-| Workers requests | $5.05 | $18.41 | $49.31 |
-| Durable Objects | $0.54 | $2.14 | $45.28 |
-| D1 | $0 | $25.30 | $387.72 |
+| Workers requests | $5.05 | $18.41 | $49.50 |
+| Durable Objects | $0.60 | $2.25 | $50.70 |
+| D1 | $0 | $25.30 | $387.78 |
 | Queues | $0.68 | $3.92 | $22.64 |
-| R2 | $0 | $0 | $5.47 |
+| R2 | $0 | $0 | $5.54 |
 | Images | $0 | $0 | $297.50 |
 | Workers AI | $0 | $0 | $25.50 |
 
@@ -101,7 +106,7 @@ Cost split at 10,000 users (before the plan fee):
 1. **D1 writes and reads, heavy users.** About 1,400 rows written per heavy user-day; 50 million are included, then $1 per million. A scheduled copy writes rows in several tables, and each state change writes again. Reads are 138,000 rows per heavy user-day, mostly list queries the web app re-runs on every event.
 2. **Image transformations.** $0.50 per 1,000 after 5,000 free. In the heavy profile this is the second-largest line, from images without alt text that scheduling describes. If users supply alt text, or description is moved to a cheaper path, the line goes away. This is the line most sensitive to my profile choice.
 3. **Worker requests.** The web app refetches six lists on every socket event, so a user with the app open causes many requests per publication.
-4. **Durable Object duration, agents.** A `waitForEvent` RPC stays open up to 25 s, and the object is billed for that time. Only the heavy profile has agents: 9.9 GB-s per user-day, $45 a month at 10,000 users.
+4. **Durable Object duration, agents.** A `waitForEvent` RPC stays open up to 25 s, and the object is billed for that time. Only the heavy profile has agents: 10 GB-s per user-day, which with the other Durable Object lines is $51 a month at 10,000 users.
 5. Everything else (queues, R2, storage, the daily cron, DO requests) is small.
 
 ## Measured, extrapolated and not measurable
@@ -117,7 +122,8 @@ Extrapolated, by arithmetic from the measured day:
 Computed by the harness, not measured:
 - **WebSocket pings.** The web app pings every 30 s, and `setWebSocketAutoResponse` answers without waking the object, so the meter never sees them. They are computed from tab minutes: 60, 240 and 480 incoming messages a day, billed 20 to 1. Socket connects are one per session.
 - **Workers AI neurons.** The fake network answers describe requests, so `env.AI` is never called locally. The model assumes 360 input and 40 output tokens per description and the published per-token neuron rates.
-- **Durable Object duration** is the wall time of handler runs (union per object), times 128 MB. Hibernated idle time is free and is not counted.
+- **R2 storage** is the average of each day's peak, with data added every day from empty, so the month averages 15.5 days' worth of a day's uploads.
+- **Durable Object duration** is the wall time of every handler that runs, the socket accept and close included (union per object), times 128 MB. Hibernated idle time is free and is not counted.
 
 Not measurable here:
 - **Workers CPU time.** Only wall time is available locally. It includes waiting for D1 and queueing under a saturated local runtime, so it overstates CPU by a large factor. It is priced as an upper bound and kept out of the total.

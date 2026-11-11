@@ -66,5 +66,3 @@ export const PRICES = {
     fetched: "2026-11-10",
   },
 } as const
-
-export type Prices = typeof PRICES

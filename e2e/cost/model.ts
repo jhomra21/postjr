@@ -1,4 +1,4 @@
-import { activeSeconds, type Counted, type Units } from "./meter-log.ts"
+import { activeSeconds, DO_REQUEST_HANDLERS, type Counted, type Units } from "./meter-log.ts"
 import { PING_MS, type Profile, tabShareOfDay } from "./profiles.ts"
 import { PRICES } from "./prices.ts"
 
@@ -79,7 +79,7 @@ export const perUserDay = (measured: Measured): PerUserDay => {
   const connects = profile.sessions
   const pings = (profile.tabMinutes * 60_000) / PING_MS
   const doSeconds = activeSeconds(measured.day.doIntervals) + (activeSeconds(measured.cronSecond.doIntervals) + Math.max(0, activeSeconds(measured.cronFirst.doIntervals) - activeSeconds(measured.cronSecond.doIntervals)) / 7)
-  const handled = (units: Units) => ["notify", "waitForEvent", "cancelWait", "armBefore", "alarm"].reduce((sum, op) => sum + get(units, `do.handler.${op}`), 0)
+  const handled = (units: Units) => DO_REQUEST_HANDLERS.reduce((sum, op) => sum + get(units, `do.handler.${op}`), 0)
   const transformations = both("images.transformations")
 
   const units: Units = {
@@ -143,17 +143,23 @@ export interface Projection {
   readonly fitsFreePlan: boolean
 }
 
-/** Monthly units over a rate of `perDay`, with the allowance, the billed rest and its price. */
+/** Durable Objects bill each metered dimension (requests, GB-s, rows) rounded up to the next million after the allowance is subtracted (https://developers.cloudflare.com/durable-objects/platform/pricing/). The other products' pages state no such rule. */
+const MILLION = 1_000_000
+
+/** Monthly units over a rate of `perDay`, with the allowance, the billed rest and its price. `roundUpTo` rounds the billed amount up to that unit. */
 const line = (
-  service: Line["service"], metric: string, unit: string, used: number, included: number, usdPerMillion: number, freePerDay: number | undefined, perDayUsed: number,
+  service: Line["service"], metric: string, unit: string, used: number, included: number, usdPerMillion: number, freePerDay: number | undefined, perDayUsed: number, roundUpTo = 1,
 ): Line => {
-  const billed = Math.max(0, used - included)
+  const billed = Math.ceil(Math.max(0, used - included) / roundUpTo) * roundUpTo
 
   return { service, metric, unit, used, included, billed, usd: (billed / 1_000_000) * usdPerMillion, freeLimitShare: freePerDay === undefined ? undefined : perDayUsed / freePerDay, counted: true }
 }
 
 /** Average stored bytes over the first month: what is there at the start plus half of what the month adds. */
 const averageGb = (users: number, base: number, perDay: number) => (users * (base + (perDay * DAYS) / 2)) / 1e9
+
+/** R2 bills the average of each day's peak (https://developers.cloudflare.com/r2/pricing/#storage-usage). Starting empty and adding `perDay` each day, day d peaks at d days of data, so the average over the month is (DAYS + 1) / 2 days' worth. */
+const r2AverageGb = (users: number, perDay: number) => (users * perDay * ((DAYS + 1) / 2)) / 1e9
 
 export const project = (day: PerUserDay, users: number): Projection => {
   const month = (key: string) => (day.units[key] ?? 0) * users * DAYS
@@ -169,10 +175,10 @@ export const project = (day: PerUserDay, users: number): Projection => {
   const lines: ReadonlyArray<Line> = [
     line("Workers", "requests", "requests", month("workers.requests"), p.workers.requests.included, p.workers.requests.usdPerMillion, p.workers.requests.freePerDay, daily("workers.requests")),
     { ...line("Workers", "CPU time (handler wall time, an upper bound)", "ms", month("workers.cpuMsUpperBound"), p.workers.cpuMs.included, p.workers.cpuMs.usdPerMillion, undefined, 0), counted: false },
-    line("Durable Objects", "requests", "requests", month("do.requests"), p.durableObjects.requests.included, p.durableObjects.requests.usdPerMillion, p.durableObjects.requests.freePerDay, daily("do.requests")),
-    line("Durable Objects", "duration", "GB-s", month("do.durationGbSeconds"), p.durableObjects.durationGbSeconds.included, p.durableObjects.durationGbSeconds.usdPerMillion, p.durableObjects.durationGbSeconds.freePerDay, daily("do.durationGbSeconds")),
-    line("Durable Objects", "SQLite rows read", "rows", month("do.sqlRowsRead"), p.durableObjects.sqlRowsRead.included, p.durableObjects.sqlRowsRead.usdPerMillion, p.durableObjects.sqlRowsRead.freePerDay, daily("do.sqlRowsRead")),
-    line("Durable Objects", "SQLite rows written", "rows", month("do.sqlRowsWritten"), p.durableObjects.sqlRowsWritten.included, p.durableObjects.sqlRowsWritten.usdPerMillion, p.durableObjects.sqlRowsWritten.freePerDay, daily("do.sqlRowsWritten")),
+    line("Durable Objects", "requests", "requests", month("do.requests"), p.durableObjects.requests.included, p.durableObjects.requests.usdPerMillion, p.durableObjects.requests.freePerDay, daily("do.requests"), MILLION),
+    line("Durable Objects", "duration", "GB-s", month("do.durationGbSeconds"), p.durableObjects.durationGbSeconds.included, p.durableObjects.durationGbSeconds.usdPerMillion, p.durableObjects.durationGbSeconds.freePerDay, daily("do.durationGbSeconds"), MILLION),
+    line("Durable Objects", "SQLite rows read", "rows", month("do.sqlRowsRead"), p.durableObjects.sqlRowsRead.included, p.durableObjects.sqlRowsRead.usdPerMillion, p.durableObjects.sqlRowsRead.freePerDay, daily("do.sqlRowsRead"), MILLION),
+    line("Durable Objects", "SQLite rows written", "rows", month("do.sqlRowsWritten"), p.durableObjects.sqlRowsWritten.included, p.durableObjects.sqlRowsWritten.usdPerMillion, p.durableObjects.sqlRowsWritten.freePerDay, daily("do.sqlRowsWritten"), MILLION),
     gbLine("Durable Objects", "SQLite stored", (users * day.storage.doBytes) / 1e9, p.durableObjects.sqlStoredGb.included, p.durableObjects.sqlStoredGb.usdPerGbMonth, p.durableObjects.sqlStoredGb.freeTotal),
     line("D1", "rows read", "rows", month("d1.rowsRead"), p.d1.rowsRead.included, p.d1.rowsRead.usdPerMillion, p.d1.rowsRead.freePerDay, daily("d1.rowsRead")),
     line("D1", "rows written", "rows", month("d1.rowsWritten"), p.d1.rowsWritten.included, p.d1.rowsWritten.usdPerMillion, p.d1.rowsWritten.freePerDay, daily("d1.rowsWritten")),
@@ -180,7 +186,7 @@ export const project = (day: PerUserDay, users: number): Projection => {
     line("Queues", "operations", "operations", month("queues.operations"), p.queues.operations.included, p.queues.operations.usdPerMillion, p.queues.operations.freePerDay, daily("queues.operations")),
     line("R2", "Class A operations", "operations", month("r2.classA"), p.r2.classA.included, p.r2.classA.usdPerMillion, undefined, 0),
     line("R2", "Class B operations", "operations", month("r2.classB"), p.r2.classB.included, p.r2.classB.usdPerMillion, undefined, 0),
-    gbLine("R2", "stored", averageGb(users, 0, day.storage.r2BytesPerDay), p.r2.storedGb.included, p.r2.storedGb.usdPerGbMonth, p.r2.storedGb.included),
+    gbLine("R2", "stored", r2AverageGb(users, day.storage.r2BytesPerDay), p.r2.storedGb.included, p.r2.storedGb.usdPerGbMonth, p.r2.storedGb.included),
     {
       service: "Images", metric: "transformations (an upper bound: a repeat is billed once)", unit: "transformations", used: month("images.transformations"), included: p.images.transformations.included,
       billed: Math.max(0, month("images.transformations") - p.images.transformations.included), usd: (Math.max(0, month("images.transformations") - p.images.transformations.included) / 1000) * p.images.transformations.usdPerThousand,
