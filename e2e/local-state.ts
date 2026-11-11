@@ -11,6 +11,7 @@
  *   bun local-state.ts review-audit <token>               whether a review link's token is stored only as its SHA-256, and appears in no review column
  *   bun local-state.ts review-expire <token>              moves the link's expiry into the past
  *   bun local-state.ts review-fill <postId> <kind> <n>    inserts n comments (kind "comment") or decisions (kind "approved" or "changes_requested") on the post
+ *   bun local-state.ts hill-climb-freeze <epochMs> <json> fixes the server's stamped times and the channels' networks for e2e/specs/hill-climb.spec.ts
  */
 import { Database } from "bun:sqlite"
 import { createHash } from "node:crypto"
@@ -133,6 +134,38 @@ if (command === "footprint" && a && b) {
     for (let i = 0; i < Number(Bun.argv[5]); i++) insert.run(crypto.randomUUID().replaceAll("-", "").slice(0, 26).toUpperCase(), link.workspace_id, a, link.id, b, Date.now())
   })()
   console.log(JSON.stringify({ filled: Number(Bun.argv[5]) }))
+} else if (command === "hill-climb-freeze" && a && b) {
+  // Makes what a screenshot shows repeatable: every time the server stamped with the real clock moves to a fixed offset from `now`
+  // (rows in id order, so ids chosen by the caller give a fixed order), and each channel takes the network its handle maps to.
+  const now = Number(a)
+  // SAFETY: the argument is written by e2e/specs/hill-climb.spec.ts, the only caller, in this shape.
+  const { networks, publishing } = JSON.parse(b) as { networks: Record<string, string>; publishing: Array<string> }
+  const d1 = open("d1", "post", false)
+  const minute = 60_000
+  const day = 24 * 60 * minute
+
+  d1.transaction(() => {
+    const ids = (table: string) => d1.query<{ id: string }, []>(`SELECT id FROM ${table} ORDER BY id`).all().map((r) => r.id)
+
+    // Channel and publication ids are random, so every order the app takes from them is replaced by one taken from the handles and post ids.
+    Object.entries(networks).forEach(([handle, network], i) =>
+      d1.query("UPDATE channel SET network = ?1, created_at = ?3, updated_at = ?3, last_checked_at = CASE WHEN last_checked_at IS NULL THEN NULL ELSE ?4 END WHERE handle = ?2").run(network, handle, now - (20 - i) * day, now - 5 * minute))
+    ids("post").forEach((id, i) => d1.query("UPDATE post SET updated_at = ?2, created_at = ?2 - 60 * 60000 WHERE id = ?1").run(id, now - (i + 1) * 47 * minute))
+    d1.query("UPDATE publication SET updated_at = (SELECT updated_at FROM post WHERE post.id = publication.post_id), created_at = (SELECT created_at FROM post WHERE post.id = publication.post_id)").run()
+    d1.run("PRAGMA defer_foreign_keys = on")
+    d1.query<{ id: string }, []>("SELECT p.id FROM publication p JOIN channel c ON c.id = p.channel_id ORDER BY p.post_id, c.created_at").all().forEach(({ id }, i) => {
+      const next = `01HP${String(i).padStart(22, "0")}`
+      d1.query("UPDATE publish_attempt SET publication_id = ?2 WHERE publication_id = ?1").run(id, next)
+      d1.query("UPDATE publication SET id = ?2 WHERE id = ?1").run(id, next)
+    })
+    d1.query("UPDATE publication SET state = 'publishing', claim_token = 'hill-climb', lease_until = ?1 WHERE post_id IN (SELECT value FROM json_each(?2))").run(now + 3650 * day, JSON.stringify(publishing))
+    d1.query("UPDATE publish_attempt SET started_at = (SELECT updated_at FROM publication WHERE publication.id = publication_id), finished_at = CASE WHEN finished_at IS NULL THEN NULL ELSE (SELECT updated_at FROM publication WHERE publication.id = publication_id) END").run()
+    d1.query("UPDATE series SET created_at = ?1, updated_at = ?1").run(now - 3 * day)
+    d1.query("UPDATE review_link SET created_at = ?1, expires_at = ?2").run(now - 30 * minute, now + 14 * day)
+    ids("review_comment").forEach((id, i) => d1.query("UPDATE review_comment SET created_at = ?2 WHERE id = ?1").run(id, now - (20 - i) * minute))
+    d1.query("UPDATE api_key SET created_at = ?1").run(now - 2 * day)
+  })()
+  console.log(JSON.stringify({ frozen: now }))
 } else {
-  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | sweep-record <show|none|epochMs> | fail-variant-deletes <on|off> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n>")
+  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | sweep-record <show|none|epochMs> | fail-variant-deletes <on|off> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n> | hill-climb-freeze <epochMs> <json>")
 }

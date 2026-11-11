@@ -8,3 +8,4 @@ dist
 e2e/results
 e2e/.state*/
 e2e/report*
+docs/design/hill-climb/references/*/

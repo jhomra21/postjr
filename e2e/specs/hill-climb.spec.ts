@@ -1,0 +1,450 @@
+/**
+ * The fixed screenshot set for the UI hill climb: reviewers score these images, an implementer fixes what they flag, and
+ * the next round is judged on the same set. Run it with a label: `HILL_LABEL=baseline bun run --cwd e2e test specs/hill-climb.spec.ts`.
+ * Without HILL_LABEL it is skipped, so `bun run e2e` does not rewrite the committed shots.
+ *
+ * Output: docs/design/hill-climb/<label>/<screen>-<theme>-<width>.png and checks.json. A second run with the same label overwrites.
+ *
+ * Why the shots repeat byte for byte:
+ * - One fresh workspace per run, with a fixed account and fixed post ids (01HC...), so rows sort the same way.
+ * - The browser clock is fixed at NOW (2031-03-12 10:00 UTC, a Wednesday) in the UTC zone and en-US locale. Every post is
+ *   due in 2031, after the real clock, so the Worker's own alarm never claims one. Past copies are published by `tick` at NOW.
+ * - The Worker stamps updatedAt and similar with the real clock; `local-state.ts hill-climb-freeze` moves them to fixed offsets from NOW.
+ *   It also gives the fake channels their network (X, Bluesky, Threads, Instagram, Mastodon), after publishing, which the fake network handles.
+ * - Reduced motion, animations and caret off, a device scale factor of 1, and fonts and images awaited before each shot.
+ * Not seeded: an RSS feed draft (it needs a feed server) and LinkedIn (J-Post has no LinkedIn adapter).
+ * The app has one theme today and ignores prefers-color-scheme, so each dark shot equals its light shot until a dark theme exists.
+ *
+ * Measured checks (checks.json), evaluated in the page for every shot:
+ * - contrast: each element with its own text, rendered and inside the viewport, not disabled. Text colour (with the opacity of
+ *   the element and its ancestors) is blended over the first opaque background found walking up the ancestors, alpha layers
+ *   blended bottom up over white. WCAG ratio of relative luminance. Limit 4.5:1, or 3:1 at 24px+ or 18.66px+ bold.
+ *   An element with a background image or gradient on the way up is skipped and counted as `unknownBackground`.
+ * - overflow: elements whose scrollWidth exceeds clientWidth by more than 1px that are not scrollers (overflow-x auto or scroll)
+ *   and do not truncate on purpose (text-overflow: ellipsis); and whether the document is wider than the viewport.
+ * - tap targets (390 wide only): button, a[href], [role=button], input, select under 44x44 CSS px. Inline links inside text,
+ *   hidden inputs and 1-2px visually hidden controls are skipped; a checkbox or radio inside a label counts as the label.
+ * Contrast looks at the viewport (what the shot shows); overflow and tap targets look at every rendered element.
+ *
+ * Failure modes, listed before the spec was written:
+ * - a shot differs between runs: a relative time ("in 3h", "Saved 2h ago") reads the real clock, a row order depends on a random id, a font or image is not loaded yet
+ * - a copy is claimed by the Worker's alarm before the shot (a due time before the real clock), so a "scheduled" row reads Published
+ * - the seed gives a state no row shows (publishing, held, recurring): the spec asserts each exists before it shoots
+ * - a screen is shot while its skeleton shows: each screen waits for its own content first
+ * - the dark and light runs share a page that kept the other theme: each (theme, width) gets its own context
+ */
+import { Schema } from "effect"
+import { execFileSync } from "node:child_process"
+import { mkdir, writeFile } from "node:fs/promises"
+import { fileURLToPath } from "node:url"
+import { CreatePostInput, Media, Post, Publication } from "../../packages/domain/src/api.ts"
+import { LANDSCAPE_PNG, SQUARE_JPG } from "../fixtures.ts"
+import { connectFake, expect, fakeFor, json, OWNER, passwordAccount, publication, SIGNED_OUT, stateDir, test, tick } from "../support.ts"
+import type { APIRequestContext, Page } from "../support.ts"
+
+const LABEL = process.env.HILL_LABEL
+
+test.skip(!LABEL, "Set HILL_LABEL to capture the hill-climb set")
+
+const NOW = Date.UTC(2031, 2, 12, 10, 0, 0)
+const WEEK = "2031-03-12"
+const OUT = new URL(`../../docs/design/hill-climb/${LABEL ?? "current"}/`, import.meta.url)
+const THEMES = ["dark", "light"] as const
+const WIDTHS = [1440, 390] as const
+const HEIGHTS = { 1440: 900, 390: 844 } as const
+
+/** A UTC time `days` from NOW's day at "HH:MM". */
+const at = (days: number, time: string) => Date.UTC(2031, 2, 12 + days, Number(time.slice(0, 2)), Number(time.slice(3)))
+
+/** A fixed post id: 26 Crockford characters, so rows sort the same way every run. */
+const id = (n: number) => `01HC${String(n).padStart(22, "0")}`
+
+const HANDLES = {
+  x: "jordanmakes",
+  bluesky: "jordan.bsky.social",
+  threads: "jordan.makes",
+  instagram: "jordan.makes.studio",
+  mastodon: "jordan@hachyderm.io",
+} as const
+
+const LONG = "We rebuilt the scheduler from the ground up this quarter, and I want to write down what we learned before the details fade. "
+  + "The old version polled every minute and held a lock for the whole run, so one slow network could delay every other post. "
+  + "The new one claims a single copy at a time, publishes it with an idempotency key, and reads the result back before it marks anything done. "
+  + "It runs from an alarm, not from a page. Thanks to everyone who sent logs and bug reports."
+
+const WRITES = [
+  "Shipping notes for the week: calendar drag and drop, faster agenda, and a cleaner failed-post view.",
+  "Tuesday tip: write the first line for the feed, not for the post. Nobody reads past it if it starts with \"Excited to announce\".",
+  "Behind the scenes: our release checklist is 11 lines long and every line has a story. Thread below.",
+  "新機能のお知らせ 🎉 予約投稿がもっと見やすくなりました。ぜひ試してみてください！ ✨🚀",
+  "Our status page was green for 90 days straight. 🟢 Quiet is the feature.",
+  "Reminder: office hours are tomorrow at 15:00 UTC. Bring your hardest scheduling question. ☕",
+  "A small thing that made a big difference: showing the time zone next to every scheduled post.",
+  "Launch day. Two years of work, one button. Come and see what we built. 🚀",
+] as const
+
+const NOTE = "Launch checklist\n- Final copy approved by Ana\n- Image: team photo, alt text reviewed\n- Post at 09:00 local on each network\n- Reply to the first ten comments within the hour"
+
+const Publications = Schema.Array(Publication)
+
+const upload = async (api: APIRequestContext, bytes: Buffer, mime: string) => json(await api.post("/v1/media", { data: bytes, headers: { "content-type": mime } }), Media)
+
+interface ContrastItem { selector: string; text: string; ratio: number; limit: number; fontSize: number; color: string; background: string }
+
+interface OverflowItem { selector: string; scrollWidth: number; clientWidth: number; overflowX: string }
+
+interface TapItem { selector: string; label: string; width: number; height: number }
+
+interface Audit {
+  contrast: { checked: number; unknownBackground: number; failing: number; items: Array<ContrastItem> }
+  overflow: { documentWider: boolean; documentWidth: number; viewportWidth: number; elements: number; items: Array<OverflowItem> }
+  tapTargets: { checked: number; small: number; items: Array<TapItem> } | null
+}
+
+type ScreenResult = Audit & { screen: string; theme: string; width: number; file: string }
+
+/** What a page reads for contrast, overflow and tap targets. Self-contained: it is serialised into the page. */
+const audit = (options: { phone: boolean }): Audit => {
+  const canvas = document.createElement("canvas")
+  canvas.width = canvas.height = 1
+  const paint = canvas.getContext("2d", { willReadFrequently: true })!
+  const cache = new Map<string, Array<number>>()
+
+  const rgba = (css: string) => {
+    const hit = cache.get(css)
+
+    if (hit) return hit
+    paint.clearRect(0, 0, 1, 1)
+    paint.fillStyle = "#000"
+    paint.fillStyle = css
+    paint.fillRect(0, 0, 1, 1)
+    const d = paint.getImageData(0, 0, 1, 1).data
+    const value = [d[0]!, d[1]!, d[2]!, d[3]! / 255]
+    cache.set(css, value)
+
+    return value
+  }
+
+  const over = (top: Array<number>, under: Array<number>) => [0, 1, 2].map((i) => top[i]! * top[3]! + under[i]! * (1 - top[3]!))
+
+  const luminance = (rgb: Array<number>) => {
+    const [r, g, b] = rgb.map((v) => {
+      const s = v / 255
+
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+    })
+
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+  }
+
+  const hex = (rgb: Array<number>) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`
+
+  const selector = (el: Element) => {
+    const parts: Array<string> = []
+
+    for (let n: Element | null = el; n && n !== document.body && parts.length < 4; n = n.parentElement) {
+      const testid = n.getAttribute("data-testid")
+      let s = n.tagName.toLowerCase()
+
+      // Ids in a test id (preview-<channel id>) are random per run; the selector names the kind.
+      if (testid) s += `[data-testid=${testid.replace(/[0-9A-Z]{26}$/, "<id>")}]`
+      else if (n.id) s += `#${n.id}`
+      else {
+        const classes = [...n.classList].slice(0, 2).join(".")
+
+        if (classes) s += `.${classes}`
+      }
+
+      parts.unshift(s)
+
+      if (testid || n.id) break
+    }
+
+    return parts.join(" > ")
+  }
+
+  const rendered = (el: Element) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+  const cap = <T>(items: Array<T>) => items.slice(0, 60)
+
+  const contrast = { checked: 0, unknownBackground: 0, failing: new Array<ContrastItem>() }
+
+  for (const el of document.body.querySelectorAll("*")) {
+    if (!rendered(el) || el.closest(":disabled, [aria-disabled=true]") || el.closest("svg")) continue
+    const own = [...el.childNodes].flatMap((n) => (n.nodeType === Node.TEXT_NODE ? [(n.textContent ?? "").trim()] : [])).filter(Boolean).join(" ")
+
+    if (own === "") continue
+    const rect = el.getBoundingClientRect()
+
+    if (rect.width < 2 || rect.height < 2 || rect.bottom <= 0 || rect.top >= innerHeight || rect.right <= 0 || rect.left >= innerWidth) continue
+    const layers: Array<Array<number>> = []
+    let opacity = 1
+    let unknown = false
+    let opaque = false
+
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      const cs = getComputedStyle(n)
+      opacity *= Number(cs.opacity)
+
+      if (opaque || unknown) continue
+
+      if (cs.backgroundImage !== "none") unknown = true
+      else {
+        const layer = rgba(cs.backgroundColor)
+        layers.push(layer)
+        opaque = layer[3]! >= 0.99
+      }
+    }
+
+    contrast.checked++
+
+    if (unknown) {
+      contrast.unknownBackground++
+      continue
+    }
+
+    let bg = [255, 255, 255]
+
+    for (const layer of layers.toReversed()) bg = over(layer, bg)
+    const cs = getComputedStyle(el)
+    const text = rgba(cs.color)
+    const fg = over([text[0]!, text[1]!, text[2]!, text[3]! * opacity], bg)
+    const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a)
+    const ratio = (hi! + 0.05) / (lo! + 0.05)
+    const size = parseFloat(cs.fontSize)
+    const bold = Number(cs.fontWeight) >= 700
+    const limit = size >= 24 || (bold && size >= 18.66) ? 3 : 4.5
+
+    if (ratio < limit) contrast.failing.push({ selector: selector(el), text: own.slice(0, 50), ratio: Math.round(ratio * 100) / 100, limit, fontSize: size, color: hex(fg), background: hex(bg) })
+  }
+
+  const overflow = { documentWider: document.documentElement.scrollWidth > innerWidth, documentWidth: document.documentElement.scrollWidth, viewportWidth: innerWidth, elements: new Array<OverflowItem>() }
+
+  for (const el of document.body.querySelectorAll("*")) {
+    if (el.clientWidth === 0 || el.scrollWidth - el.clientWidth <= 1 || !rendered(el)) continue
+    const cs = getComputedStyle(el)
+
+    if (cs.overflowX === "auto" || cs.overflowX === "scroll" || cs.textOverflow === "ellipsis") continue
+    overflow.elements.push({ selector: selector(el), scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, overflowX: cs.overflowX })
+  }
+
+  const taps = { checked: 0, small: new Array<TapItem>() }
+
+  if (options.phone) {
+    for (const el of document.body.querySelectorAll<HTMLElement>("button, a[href], [role=button], input:not([type=hidden]), select")) {
+      if (!rendered(el) || (el.tagName === "A" && getComputedStyle(el).display === "inline")) continue
+      const box = el.matches("input[type=checkbox], input[type=radio]") ? (el.closest("label") ?? el) : el
+      const rect = box.getBoundingClientRect()
+
+      if (rect.width <= 2 || rect.height <= 2) continue
+      taps.checked++
+
+      if (rect.width < 44 || rect.height < 44) {
+        taps.small.push({ selector: selector(el), label: (el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40), width: Math.round(rect.width), height: Math.round(rect.height) })
+      }
+    }
+  }
+
+  return {
+    contrast: { checked: contrast.checked, unknownBackground: contrast.unknownBackground, failing: contrast.failing.length, items: cap(contrast.failing) },
+    overflow: { documentWider: overflow.documentWider, documentWidth: overflow.documentWidth, viewportWidth: overflow.viewportWidth, elements: overflow.elements.length, items: cap(overflow.elements) },
+    tapTargets: options.phone ? { checked: taps.checked, small: taps.small.length, items: cap(taps.small) } : null,
+  }
+}
+
+/** Fonts and images are in, so a shot does not catch a half-loaded page. */
+const loaded = (page: Page) =>
+  page.evaluate(async () => {
+    await document.fonts.ready
+    await Promise.all([...document.images].map((img) => (img.complete ? Promise.resolve() : new Promise((resolve) => { img.onload = img.onerror = resolve }))))
+  })
+
+interface Seed {
+  readonly composerId: string
+  readonly reviewUrl: string
+}
+
+/** Seeds one workspace; every time the Worker stamps is then moved to a fixed value. */
+const seed = async (api: APIRequestContext): Promise<Seed> => {
+  const channels = Object.fromEntries(await Promise.all(Object.entries(HANDLES).map(async ([network, handle]) => [network, (await connectFake(api, handle)).id] as const)))
+  const square = await upload(api, SQUARE_JPG, "image/jpeg")
+  const landscape = await upload(api, LANDSCAPE_PNG, "image/png")
+  const team = [{ assetId: landscape.id, alt: "The team at the launch party, laughing" }]
+  const photo = [{ assetId: square.id, alt: "A desk with a laptop and a notebook" }]
+  const ch = (first: keyof typeof HANDLES, ...rest: Array<keyof typeof HANDLES>): [string, ...Array<string>] => [channels[first]!, ...rest.map((n) => channels[n]!)]
+
+  const make = async (n: number, input: Partial<typeof CreatePostInput.Encoded>) => {
+    const response = await api.post("/v1/posts", { data: { id: id(n), ...input } })
+    expect(response.ok(), await response.text()).toBe(true)
+
+    return json(response, Post)
+  }
+
+  const plan = (days: number, time: string, [first, ...rest]: [keyof typeof HANDLES, ...Array<keyof typeof HANDLES>]) => ({ channelIds: ch(first, ...rest), schedule: { channelIds: ch(first, ...rest), dueAt: at(days, time) } })
+
+  // Past copies first: `tick` at NOW publishes them.
+  const publishDue = (done: () => Promise<boolean>) => expect.poll(async () => (await tick(api, NOW), done()), { timeout: 90_000, intervals: [250] }).toBe(true)
+  const settledCopies = async () => (await json(await api.get("/v1/publications?state=scheduled,claimed,publishing,processing&limit=200"), Publications)).length === 0
+
+  await make(40, { body: WRITES[0], ...plan(-9, "09:00", ["bluesky", "x", "threads"]) })
+  await make(41, { body: LONG, ...plan(-8, "12:30", ["mastodon"]) })
+  await make(43, { body: WRITES[1], ...plan(-5, "08:45", ["x", "bluesky"]) })
+  await make(44, { body: WRITES[4], ...plan(-4, "18:15", ["threads"]) })
+  await make(45, { body: WRITES[3], ...plan(-3, "10:00", ["bluesky", "mastodon", "threads"]) })
+  await make(46, { body: WRITES[5], ...plan(-2, "09:30", ["x"]) })
+  await make(48, { body: WRITES[7], media: team, ...plan(-1, "14:00", ["x", "threads", "bluesky"]) })
+  await make(49, { body: "Good morning from the studio. Coffee first, then the queue.", ...plan(0, "08:00", ["bluesky", "x"]) })
+  await publishDue(settledCopies)
+
+  // The two refused posts, one at a time: two refusals in one run can leave a copy unconfirmed, and which one differs from run to run.
+  await fakeFor(api, HANDLES.instagram, { publish: "reject" })
+
+  for (const [n, body, days, time] of [[42, "Spring sale starts today. Everything in the studio shop is 20% off until Sunday.", -7, "16:00"], [47, "New on the blog: how we test a scheduler without waiting for the clock.", -1, "11:00"]] as const) {
+    const refused = await make(n, { body, media: photo, ...plan(days, time, ["instagram"]) })
+    await publishDue(async () => (await publication(api, refused.publications[0]!.id)).state === "failed")
+  }
+
+  await fakeFor(api, HANDLES.instagram, { publish: "ok" })
+
+  // In flight: due just before NOW, flipped to publishing once the stamps are fixed.
+  await make(30, { body: "Posting our weekly roundup now.", ...plan(0, "09:55", ["threads"]) })
+
+  // Still to come, about two weeks of it.
+  await make(10, { body: WRITES[2], ...plan(0, "11:30", ["bluesky", "x", "threads"]) })
+  await make(11, { body: WRITES[6], ...plan(0, "17:00", ["mastodon"]) })
+  await make(12, { body: WRITES[7], media: photo, ...plan(1, "09:00", ["bluesky", "x", "threads", "instagram", "mastodon"]) })
+  const gated = await make(13, { body: "Q2 launch announcement: the new calendar, review links and recurring posts are live today. Details on the blog.", media: photo, needsApproval: true, ...plan(1, "13:00", ["x", "bluesky", "instagram"]) })
+  await make(14, { body: LONG, ...plan(2, "10:30", ["mastodon"]) })
+  await make(15, { body: WRITES[3], ...plan(3, "08:00", ["bluesky", "mastodon"]) })
+  await make(16, { body: "Weekend project: a dashboard for our own posting habits.", media: photo, ...plan(4, "16:45", ["threads", "instagram"]) })
+  await make(17, { body: WRITES[0], ...plan(6, "09:00", ["bluesky", "x"]) })
+  await make(18, { body: WRITES[1], ...plan(8, "12:00", ["x", "threads"]) })
+  await make(19, { body: WRITES[5], ...plan(10, "18:00", ["bluesky"]) })
+  await make(20, { body: WRITES[6], ...plan(12, "11:00", ["mastodon", "bluesky"]) })
+  await make(21, { body: "Good morning. One thing to do today: schedule next week.", schedule: { channelIds: ch("bluesky"), dueAt: at(1, "07:30"), repeat: { frequency: "daily", time: "07:30", timeZone: "UTC" } }, channelIds: ch("bluesky") })
+  await make(22, { body: "Weekly office hours: bring your questions, we have coffee.", schedule: { channelIds: ch("x", "threads"), dueAt: at(2, "12:00"), repeat: { frequency: "weekly", weekdays: ["mon", "thu"], time: "12:00", timeZone: "UTC" } }, channelIds: ch("x", "threads") })
+
+  // Drafts, newest first by id.
+  await make(1, { body: "Idea: a short thread on what we got wrong in the first version of the calendar.", channelIds: ch("bluesky", "threads") })
+
+  const composer = await make(2, {
+    body: "Big news from the studio: we are opening the doors on Friday. Come and say hello, try the new set, and tell us what to build next.",
+    media: photo,
+    notes: [{ id: "launch-notes", name: "launch-notes.md", text: NOTE }],
+    channelIds: ch("x", "bluesky", "threads", "instagram"),
+  })
+
+  await make(3, { body: "Untitled thought about scheduling." })
+  await make(4, { body: "Photo dump from the offsite, captions still to write.", media: photo, channelIds: ch("instagram") })
+
+  const key = await api.post("/v1/api-keys", { data: { name: "Agent laptop" } })
+  expect(key.ok(), await key.text()).toBe(true)
+
+  // A review link with a comment from someone who has no account.
+  const link = await api.post(`/v1/posts/${gated.id}/review-links`, { data: { needsApproval: true } })
+  expect(link.ok(), await link.text()).toBe(true)
+  const { url } = await json(link, Schema.Struct({ url: Schema.String }))
+  const token = new URL(url).pathname.split("/").pop()!
+  const comment = await api.post(`/v1/review/${token}/comments`, { data: { author: "Ana Reyes", body: "Could the second sentence be shorter? Otherwise this is good to go." }, headers: { "cf-connecting-ip": "198.51.100.7" } })
+  expect(comment.ok(), await comment.text()).toBe(true)
+
+  const handleNetworks = Object.fromEntries(Object.entries(HANDLES).map(([network, handle]) => [handle, network]))
+  execFileSync("bun", ["--no-env-file", "local-state.ts", "hill-climb-freeze", String(NOW), JSON.stringify({ networks: handleNetworks, publishing: [id(30)] })], {
+    cwd: `${import.meta.dirname}/..`,
+    encoding: "utf8",
+    env: { ...process.env, E2E_STATE_DIR: stateDir() },
+  })
+
+  return { composerId: composer.id, reviewUrl: url }
+}
+
+test("capture the hill-climb screenshot set and its measured checks", async ({ browser, baseURL }) => {
+  test.setTimeout(600_000)
+  await mkdir(OUT, { recursive: true })
+  const origin = baseURL!
+  const ip = { "cf-connecting-ip": "192.0.2.77" }
+  const setup = await browser.newContext({ baseURL: origin, storageState: SIGNED_OUT, extraHTTPHeaders: ip })
+  const account = { email: "jordan@example.com", password: OWNER.password, name: "Jordan Ellis" }
+  const signUp = await setup.request.post("/api/auth/sign-up/email", { data: await passwordAccount(account, origin), headers: { origin } })
+  expect(signUp.ok(), await signUp.text()).toBe(true)
+  const { composerId, reviewUrl } = await seed(setup.request)
+  const session = await setup.storageState()
+
+  // Every state the set should show exists before anything is shot.
+  const copies = await json(await setup.request.get("/v1/publications?limit=200"), Publications)
+  const states = new Set(copies.map((p) => p.state))
+  expect([...states].toSorted()).toEqual(["failed", "published", "publishing", "scheduled"])
+  expect(copies.some((p) => p.held)).toBe(true)
+  expect(copies.some((p) => p.series !== null)).toBe(true)
+  expect(copies.filter((p) => p.state === "failed")).toHaveLength(2)
+  await setup.close()
+
+  const screens = [
+    { name: "calendar-week", path: `/calendar/week?at=${WEEK}`, ready: (page: Page) => expect(page.getByTestId("calendar-post").first()).toBeVisible() },
+    { name: "agenda", path: "/agenda", ready: (page: Page) => expect(page.getByTestId("agenda-row").first()).toBeVisible() },
+    { name: "composer", path: `/posts/${composerId}`, ready: (page: Page) => expect(page.locator('[data-testid^="preview-"]').first()).toBeVisible() },
+    { name: "history", path: "/history", ready: (page: Page) => expect(page.getByTestId("publication").first()).toBeVisible() },
+    { name: "accounts", path: "/accounts", ready: (page: Page) => expect(page.getByTestId("channel")).toHaveCount(5) },
+    { name: "settings", path: "/settings", ready: (page: Page) => expect(page.getByText("Agent laptop").first()).toBeVisible() },
+    { name: "review", path: reviewUrl, public: true, ready: (page: Page) => expect(page.getByRole("heading", { name: "Review this post" })).toBeVisible() },
+  ]
+
+  const results: Array<ScreenResult> = []
+
+  for (const theme of THEMES) {
+    for (const width of WIDTHS) {
+      const phone = width === 390
+
+      const common = {
+        baseURL: origin,
+        viewport: { width, height: HEIGHTS[width] },
+        deviceScaleFactor: 1,
+        colorScheme: theme,
+        reducedMotion: "reduce" as const,
+        timezoneId: "UTC",
+        locale: "en-US",
+        hasTouch: phone,
+        isMobile: phone,
+        extraHTTPHeaders: ip,
+      }
+
+      const signedIn = await browser.newContext({ ...common, storageState: session })
+      const guest = await browser.newContext({ ...common, storageState: SIGNED_OUT })
+
+      for (const screen of screens) {
+        const context = screen.public ? guest : signedIn
+        await context.clock.setFixedTime(NOW)
+        const page = await context.newPage()
+        await page.goto(screen.path)
+        await screen.ready(page)
+        await loaded(page)
+        const file = `${screen.name}-${theme}-${width}.png`
+        await page.screenshot({ path: fileURLToPath(new URL(file, OUT)), animations: "disabled", caret: "hide", fullPage: screen.public === true })
+        results.push({ screen: screen.name, theme, width, file, ...(await page.evaluate(audit, { phone })) })
+        await page.close()
+      }
+
+      await signedIn.close()
+      await guest.close()
+    }
+  }
+
+  const sum = (pick: (r: ScreenResult) => number) => results.reduce((total, r) => total + pick(r), 0)
+
+  const summary = {
+    perScreen: Object.fromEntries(results.map((r) => [r.file.replace(".png", ""), {
+      contrastBelowLimit: r.contrast.failing,
+      overflowElements: r.overflow.elements,
+      documentWiderThanViewport: r.overflow.documentWider,
+      smallTapTargets: r.tapTargets?.small ?? null,
+    }])),
+    totals: {
+      screens: results.length,
+      contrastBelowLimit: sum((r) => r.contrast.failing),
+      overflowElements: sum((r) => r.overflow.elements),
+      documentsWiderThanViewport: sum((r) => (r.overflow.documentWider ? 1 : 0)),
+      smallTapTargets: sum((r) => r.tapTargets?.small ?? 0),
+    },
+  }
+
+  await writeFile(fileURLToPath(new URL("checks.json", OUT)), `${JSON.stringify({ label: LABEL, frozenAt: new Date(NOW).toISOString(), summary, screens: results }, null, 2)}\n`)
+})

@@ -1,0 +1,4351 @@
+{
+  "label": "baseline",
+  "frozenAt": "2031-03-12T10:00:00.000Z",
+  "summary": {
+    "perScreen": {
+      "calendar-week-dark-1440": {
+        "contrastBelowLimit": 16,
+        "overflowElements": 1,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "agenda-dark-1440": {
+        "contrastBelowLimit": 12,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "composer-dark-1440": {
+        "contrastBelowLimit": 17,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "history-dark-1440": {
+        "contrastBelowLimit": 15,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "accounts-dark-1440": {
+        "contrastBelowLimit": 4,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "settings-dark-1440": {
+        "contrastBelowLimit": 2,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "review-dark-1440": {
+        "contrastBelowLimit": 4,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "calendar-week-dark-390": {
+        "contrastBelowLimit": 1,
+        "overflowElements": 1,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 23
+      },
+      "agenda-dark-390": {
+        "contrastBelowLimit": 3,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 43
+      },
+      "composer-dark-390": {
+        "contrastBelowLimit": 7,
+        "overflowElements": 3,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 15
+      },
+      "history-dark-390": {
+        "contrastBelowLimit": 9,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 25
+      },
+      "accounts-dark-390": {
+        "contrastBelowLimit": 2,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 11
+      },
+      "settings-dark-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 23
+      },
+      "review-dark-390": {
+        "contrastBelowLimit": 4,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 3
+      },
+      "calendar-week-light-1440": {
+        "contrastBelowLimit": 16,
+        "overflowElements": 1,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "agenda-light-1440": {
+        "contrastBelowLimit": 12,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "composer-light-1440": {
+        "contrastBelowLimit": 17,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "history-light-1440": {
+        "contrastBelowLimit": 15,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "accounts-light-1440": {
+        "contrastBelowLimit": 4,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "settings-light-1440": {
+        "contrastBelowLimit": 2,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "review-light-1440": {
+        "contrastBelowLimit": 4,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "calendar-week-light-390": {
+        "contrastBelowLimit": 1,
+        "overflowElements": 1,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 23
+      },
+      "agenda-light-390": {
+        "contrastBelowLimit": 3,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 43
+      },
+      "composer-light-390": {
+        "contrastBelowLimit": 7,
+        "overflowElements": 3,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 15
+      },
+      "history-light-390": {
+        "contrastBelowLimit": 9,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 25
+      },
+      "accounts-light-390": {
+        "contrastBelowLimit": 2,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 11
+      },
+      "settings-light-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 23
+      },
+      "review-light-390": {
+        "contrastBelowLimit": 4,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 3
+      }
+    },
+    "totals": {
+      "screens": 28,
+      "contrastBelowLimit": 192,
+      "overflowElements": 10,
+      "documentsWiderThanViewport": 0,
+      "smallTapTargets": 286
+    }
+  },
+  "screens": [
+    {
+      "screen": "calendar-week",
+      "theme": "dark",
+      "width": 1440,
+      "file": "calendar-week-dark-1440.png",
+      "contrast": {
+        "checked": 143,
+        "unknownBackground": 0,
+        "failing": 16,
+        "items": [
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.min-w-0 > p.mt-0.5.text-sm > span.font-medium.text-destructive",
+            "text": "1 failed",
+            "ratio": 4.07,
+            "limit": 4.5,
+            "fontSize": 14,
+            "color": "#c7482c",
+            "background": "#f4ecdd"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 1,
+        "items": [
+          {
+            "selector": "span[data-testid=review-badge] > span.sr-only",
+            "scrollWidth": 117,
+            "clientWidth": 1,
+            "overflowX": "hidden"
+          }
+        ]
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "agenda",
+      "theme": "dark",
+      "width": 1440,
+      "file": "agenda-dark-1440.png",
+      "contrast": {
+        "checked": 129,
+        "unknownBackground": 0,
+        "failing": 12,
+        "items": [
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.min-w-0 > p.mt-0.5.text-sm > span.font-medium.text-destructive",
+            "text": "2 need attention",
+            "ratio": 4.07,
+            "limit": 4.5,
+            "fontSize": 14,
+            "color": "#c7482c",
+            "background": "#f4ecdd"
+          },
+          {
+            "selector": "h2#attention-heading",
+            "text": "Needs attention",
+            "ratio": 4.42,
+            "limit": 4.5,
+            "fontSize": 13,
+            "color": "#c7482c",
+            "background": "#fdf4f2"
+          },
+          {
+            "selector": "h2#attention-heading > span.text-xs.font-normal",
+            "text": "2",
+            "ratio": 4.42,
+            "limit": 4.5,
+            "fontSize": 12,
+            "color": "#c7482c",
+            "background": "#fdf4f2"
+          },
+          {
+            "selector": "span[data-testid=publication] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "span[data-testid=publication] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "span[data-testid=publication] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "span[data-testid=publication] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "span[data-testid=publication] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-card.border > div.py-1 > div.flex.items-center > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-card.border > div.py-1 > div.flex.items-center > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "composer",
+      "theme": "dark",
+      "width": 1440,
+      "file": "composer-dark-1440.png",
+      "contrast": {
+        "checked": 115,
+        "unknownBackground": 0,
+        "failing": 17,
+        "items": [
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "aside[data-testid=drafts-rail] > div.flex.items-center > span.rounded-full.bg-accent",
+            "text": "6",
+            "ratio": 4.48,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#5a6473",
+            "background": "#e8dec8"
+          },
+          {
+            "selector": "a[data-testid=draft-row] > span.mt-0.5.flex > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "a[data-testid=draft-row] > span.mt-0.5.flex > span.truncate",
+            "text": "Editing",
+            "ratio": 4.48,
+            "limit": 4.5,
+            "fontSize": 12,
+            "color": "#5a6473",
+            "background": "#e8dec8"
+          },
+          {
+            "selector": "a[data-testid=draft-row] > span.mt-0.5.flex > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "a[data-testid=draft-row] > span.mt-0.5.flex > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > footer.mt-auto.flex > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > footer.mt-auto.flex > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-2xl.border > div.flex.snap-x > button.inline-flex.h-7 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-2xl.border > div.flex.snap-x > button.inline-flex.h-7 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.flex.flex-wrap > div.order-first.flex > span.inline-flex.items-center > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.flex.flex-wrap > div.order-first.flex > span.inline-flex.items-center > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "history",
+      "theme": "dark",
+      "width": 1440,
+      "file": "history-dark-1440.png",
+      "contrast": {
+        "checked": 98,
+        "unknownBackground": 0,
+        "failing": 15,
+        "items": [
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "accounts",
+      "theme": "dark",
+      "width": 1440,
+      "file": "accounts-dark-1440.png",
+      "contrast": {
+        "checked": 56,
+        "unknownBackground": 0,
+        "failing": 4,
+        "items": [
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "li[data-testid=channel] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 18,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "li[data-testid=channel] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 18,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "settings",
+      "theme": "dark",
+      "width": 1440,
+      "file": "settings-dark-1440.png",
+      "contrast": {
+        "checked": 58,
+        "unknownBackground": 0,
+        "failing": 2,
+        "items": [
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "review",
+      "theme": "dark",
+      "width": 1440,
+      "file": "review-dark-1440.png",
+      "contrast": {
+        "checked": 24,
+        "unknownBackground": 0,
+        "failing": 4,
+        "items": [
+          {
+            "selector": "article[data-testid=preview-target-0] > header.flex.shrink-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "article[data-testid=preview-target-0] > footer.mt-auto.flex > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "article[data-testid=preview-target-1] > header.flex.shrink-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "article[data-testid=preview-target-1] > footer.mt-auto.flex > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "calendar-week",
+      "theme": "dark",
+      "width": 390,
+      "file": "calendar-week-dark-390.png",
+      "contrast": {
+        "checked": 38,
+        "unknownBackground": 0,
+        "failing": 1,
+        "items": [
+          {
+            "selector": "header.flex.flex-wrap > div.min-w-0 > p.mt-0.5.text-sm > span.font-medium.text-destructive",
+            "text": "1 failed",
+            "ratio": 4.07,
+            "limit": 4.5,
+            "fontSize": 14,
+            "color": "#c7482c",
+            "background": "#f4ecdd"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 1,
+        "items": [
+          {
+            "selector": "span[data-testid=review-badge] > span.sr-only",
+            "scrollWidth": 117,
+            "clientWidth": 1,
+            "overflowX": "hidden"
+          }
+        ]
+      },
+      "tapTargets": {
+        "checked": 36,
+        "small": 23,
+        "items": [
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Menu",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Search",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div.flex.flex-col > header.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Previous",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div.flex.flex-col > header.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Today",
+            "width": 69,
+            "height": 34
+          },
+          {
+            "selector": "div.flex.flex-col > header.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Next",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "Month",
+            "width": 68,
+            "height": 32
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "Week",
+            "width": 61,
+            "height": 32
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "Agenda",
+            "width": 74,
+            "height": 32
+          },
+          {
+            "selector": "div.flex.flex-col > header.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Filter",
+            "width": 88,
+            "height": 34
+          },
+          {
+            "selector": "div.flex.flex-col > header.flex.flex-wrap > div.flex.flex-wrap > a.inline-flex.shrink-0",
+            "label": "New post",
+            "width": 117,
+            "height": 34
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Reminder: office hours are tomorrow at 1",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "New on the blog: how we test a scheduler",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Launch day. Two years of work, one butto",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Good morning from the studio. Coffee fir",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Posting our weekly roundup now.",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Behind the scenes: our release checklist",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "A small thing that made a big difference",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Good morning. One thing to do today: sch",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Launch day. Two years of work, one butto",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Q2 launch announcement: the new calendar",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "We rebuilt the scheduler from the ground",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "新機能のお知らせ 🎉 予約投稿がもっと見やすくなりました。ぜひ試してみてくださ",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Weekend project: a dashboard for our own",
+            "width": 309,
+            "height": 16
+          }
+        ]
+      }
+    },
+    {
+      "screen": "agenda",
+      "theme": "dark",
+      "width": 390,
+      "file": "agenda-dark-390.png",
+      "contrast": {
+        "checked": 32,
+        "unknownBackground": 0,
+        "failing": 3,
+        "items": [
+          {
+            "selector": "header.flex.flex-wrap > div.min-w-0 > p.mt-0.5.text-sm > span.font-medium.text-destructive",
+            "text": "2 need attention",
+            "ratio": 4.07,
+            "limit": 4.5,
+            "fontSize": 14,
+            "color": "#c7482c",
+            "background": "#f4ecdd"
+          },
+          {
+            "selector": "h2#attention-heading",
+            "text": "Needs attention",
+            "ratio": 4.42,
+            "limit": 4.5,
+            "fontSize": 13,
+            "color": "#c7482c",
+            "background": "#fdf4f2"
+          },
+          {
+            "selector": "h2#attention-heading > span.text-xs.font-normal",
+            "text": "2",
+            "ratio": 4.42,
+            "limit": 4.5,
+            "fontSize": 12,
+            "color": "#c7482c",
+            "background": "#fdf4f2"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 59,
+        "small": 43,
+        "items": [
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Menu",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Search",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "Month",
+            "width": 68,
+            "height": 32
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "Week",
+            "width": 61,
+            "height": 32
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "Agenda",
+            "width": 74,
+            "height": 32
+          },
+          {
+            "selector": "main.flex.min-w-0 > header.flex.flex-wrap > div.flex.flex-wrap > a.inline-flex.shrink-0",
+            "label": "New post",
+            "width": 117,
+            "height": 34
+          },
+          {
+            "selector": "div[data-testid=publication] > div.grid.grid-cols-[auto_minmax(0,1fr)] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Retry",
+            "width": 56,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=publication] > div.grid.grid-cols-[auto_minmax(0,1fr)] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Retry",
+            "width": 56,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "aside.space-y-4 > section.rounded-card.border > div.mb-2.flex > button.inline-flex.shrink-0",
+            "label": "Select",
+            "width": 62,
+            "height": 28
+          },
+          {
+            "selector": "li[data-testid=draft] > div.min-w-0.flex-1 > div.mt-0.5.flex > a.py-2.underline",
+            "label": "Open",
+            "width": 31,
+            "height": 32
+          },
+          {
+            "selector": "div.min-w-0.flex-1 > div.mt-0.5.flex > div.text-sm > button.py-2.text-destructive",
+            "label": "Delete post",
+            "width": 79,
+            "height": 36
+          },
+          {
+            "selector": "li[data-testid=draft] > div.min-w-0.flex-1 > div.mt-0.5.flex > a.py-2.underline",
+            "label": "Open",
+            "width": 31,
+            "height": 32
+          },
+          {
+            "selector": "div.min-w-0.flex-1 > div.mt-0.5.flex > div.text-sm > button.py-2.text-destructive",
+            "label": "Delete post",
+            "width": 79,
+            "height": 36
+          },
+          {
+            "selector": "li[data-testid=draft] > div.min-w-0.flex-1 > div.mt-0.5.flex > a.py-2.underline",
+            "label": "Open",
+            "width": 31,
+            "height": 32
+          },
+          {
+            "selector": "div.min-w-0.flex-1 > div.mt-0.5.flex > div.text-sm > button.py-2.text-destructive",
+            "label": "Delete post",
+            "width": 79,
+            "height": 36
+          },
+          {
+            "selector": "li[data-testid=draft] > div.min-w-0.flex-1 > div.mt-0.5.flex > a.py-2.underline",
+            "label": "Open",
+            "width": 31,
+            "height": 32
+          },
+          {
+            "selector": "div.min-w-0.flex-1 > div.mt-0.5.flex > div.text-sm > button.py-2.text-destructive",
+            "label": "Delete post",
+            "width": 79,
+            "height": 36
+          }
+        ]
+      }
+    },
+    {
+      "screen": "composer",
+      "theme": "dark",
+      "width": 390,
+      "file": "composer-dark-390.png",
+      "contrast": {
+        "checked": 32,
+        "unknownBackground": 0,
+        "failing": 7,
+        "items": [
+          {
+            "selector": "aside[data-testid=drafts-rail] > div.flex.items-center > span.rounded-full.bg-accent",
+            "text": "6",
+            "ratio": 4.48,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#5a6473",
+            "background": "#e8dec8"
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > button.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > button.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-2xl.border > div.flex.snap-x > button.inline-flex.h-7 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-2xl.border > div.flex.snap-x > button.inline-flex.h-7 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 3,
+        "items": [
+          {
+            "selector": "div.mx-auto.max-w-[760px] > div.rounded-2xl.border > ul.mx-2.flex > li.group.relative",
+            "scrollWidth": 76,
+            "clientWidth": 64,
+            "overflowX": "visible"
+          },
+          {
+            "selector": "div.rounded-2xl.border > ul.mx-2.flex > li.group.relative > button.touch-target.absolute",
+            "scrollWidth": 35,
+            "clientWidth": 26,
+            "overflowX": "visible"
+          },
+          {
+            "selector": "div.rounded-2xl.border > ul.mx-2.flex > li.group.relative > button.touch-target.absolute",
+            "scrollWidth": 32,
+            "clientWidth": 20,
+            "overflowX": "visible"
+          }
+        ]
+      },
+      "tapTargets": {
+        "checked": 26,
+        "small": 15,
+        "items": [
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Menu",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Search",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > button.inline-flex.size-6",
+            "label": "Remove jordanmakes",
+            "width": 24,
+            "height": 24
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > button.inline-flex.size-6",
+            "label": "Remove jordan.bsky.social",
+            "width": 24,
+            "height": 24
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > button.inline-flex.size-6",
+            "label": "Remove jordan.makes",
+            "width": 24,
+            "height": 24
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > button.inline-flex.size-6",
+            "label": "Remove jordan.makes.studio",
+            "width": 24,
+            "height": 24
+          },
+          {
+            "selector": "div[data-testid=to-row] > button.inline-flex.h-8",
+            "label": "Account or group",
+            "width": 155,
+            "height": 32
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > button.flex.min-w-0",
+            "label": "Preview for jordanmakes on X",
+            "width": 273,
+            "height": 32
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > button.flex.min-w-0",
+            "label": "Preview for jordan.bsky.social on Bluesk",
+            "width": 273,
+            "height": 32
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > button.flex.min-w-0",
+            "label": "Preview for jordan.makes on Threads",
+            "width": 273,
+            "height": 32
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > button.flex.min-w-0",
+            "label": "Preview for jordan.makes.studio on Insta",
+            "width": 266,
+            "height": 32
+          },
+          {
+            "selector": "div[data-testid=media-strip] > button.inline-flex.shrink-0",
+            "label": "Add to the canvas",
+            "width": 79,
+            "height": 34
+          },
+          {
+            "selector": "div.rounded-2xl.border > ul.mx-2.flex > li.group.relative > button.touch-target.absolute",
+            "label": "Alt text for image 1",
+            "width": 26,
+            "height": 15
+          },
+          {
+            "selector": "div.rounded-2xl.border > ul.mx-2.flex > li.group.relative > button.touch-target.absolute",
+            "label": "Remove image 1",
+            "width": 20,
+            "height": 20
+          },
+          {
+            "selector": "div.mx-auto.max-w-[760px] > div.rounded-2xl.border > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Attach media",
+            "width": 34,
+            "height": 34
+          }
+        ]
+      }
+    },
+    {
+      "screen": "history",
+      "theme": "dark",
+      "width": 390,
+      "file": "history-dark-390.png",
+      "contrast": {
+        "checked": 40,
+        "unknownBackground": 0,
+        "failing": 9,
+        "items": [
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 43,
+        "small": 25,
+        "items": [
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Menu",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Search",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div.px-5.pb-7 > div.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.h-8",
+            "label": "All18",
+            "width": 74,
+            "height": 32
+          },
+          {
+            "selector": "div.px-5.pb-7 > div.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.h-8",
+            "label": "Published16",
+            "width": 120,
+            "height": 32
+          },
+          {
+            "selector": "div.px-5.pb-7 > div.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.h-8",
+            "label": "Failed2",
+            "width": 89,
+            "height": 32
+          },
+          {
+            "selector": "div.px-5.pb-7 > div.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.h-8",
+            "label": "Cancelled0",
+            "width": 114,
+            "height": 32
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > div.flex.flex-wrap > input.w-full.min-w-0",
+            "label": "Search history",
+            "width": 256,
+            "height": 38
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Good morning from th",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Good morning from th",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Launch day. Two year",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Launch day. Two year",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Launch day. Two year",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Retry",
+            "width": 56,
+            "height": 28
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Reminder: office hou",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: 新機能のお知らせ 🎉 予約投稿がもっと",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: 新機能のお知らせ 🎉 予約投稿がもっと",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: 新機能のお知らせ 🎉 予約投稿がもっと",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Our status page was ",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Tuesday tip: write t",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Tuesday tip: write t",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Retry",
+            "width": 56,
+            "height": 28
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: We rebuilt the sched",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Shipping notes for t",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Shipping notes for t",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Shipping notes for t",
+            "width": 13,
+            "height": 13
+          }
+        ]
+      }
+    },
+    {
+      "screen": "accounts",
+      "theme": "dark",
+      "width": 390,
+      "file": "accounts-dark-390.png",
+      "contrast": {
+        "checked": 23,
+        "unknownBackground": 0,
+        "failing": 2,
+        "items": [
+          {
+            "selector": "li[data-testid=channel] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 18,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "li[data-testid=channel] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 18,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 11,
+        "small": 11,
+        "items": [
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Menu",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Search",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "List",
+            "width": 50,
+            "height": 32
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "Board",
+            "width": 64,
+            "height": 32
+          },
+          {
+            "selector": "main.flex.min-w-0 > header.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Add account",
+            "width": 138,
+            "height": 34
+          },
+          {
+            "selector": "li[data-testid=channel] > div.ml-auto.flex > button.inline-flex.shrink-0",
+            "label": "More actions for jordanmakes",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "li[data-testid=channel] > div.ml-auto.flex > button.inline-flex.shrink-0",
+            "label": "More actions for jordan.bsky.social",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "li[data-testid=channel] > div.ml-auto.flex > button.inline-flex.shrink-0",
+            "label": "More actions for jordan.makes",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "li[data-testid=channel] > div.ml-auto.flex > button.inline-flex.shrink-0",
+            "label": "More actions for jordan.makes.studio",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "li[data-testid=channel] > div.ml-auto.flex > button.inline-flex.shrink-0",
+            "label": "More actions for jordan@hachyderm.io",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div.px-5.pb-7 > section.space-y-3 > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "New group",
+            "width": 125,
+            "height": 34
+          }
+        ]
+      }
+    },
+    {
+      "screen": "settings",
+      "theme": "dark",
+      "width": 390,
+      "file": "settings-dark-390.png",
+      "contrast": {
+        "checked": 21,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 24,
+        "small": 23,
+        "items": [
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Menu",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Search",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > nav.-mx-1.flex > a.inline-flex.shrink-0",
+            "label": "Account",
+            "width": 74,
+            "height": 28
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > nav.-mx-1.flex > a.inline-flex.shrink-0",
+            "label": "Password",
+            "width": 83,
+            "height": 28
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > nav.-mx-1.flex > a.inline-flex.shrink-0",
+            "label": "Passkeys",
+            "width": 79,
+            "height": 28
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > nav.-mx-1.flex > a.inline-flex.shrink-0",
+            "label": "Feeds",
+            "width": 59,
+            "height": 28
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > nav.-mx-1.flex > a.inline-flex.shrink-0",
+            "label": "API keys",
+            "width": 75,
+            "height": 28
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > nav.-mx-1.flex > a.inline-flex.shrink-0",
+            "label": "Agents",
+            "width": 66,
+            "height": 28
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > nav.-mx-1.flex > a.inline-flex.shrink-0",
+            "label": "Delete account",
+            "width": 119,
+            "height": 28
+          },
+          {
+            "selector": "section#account > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Send a verification link",
+            "width": 187,
+            "height": 34
+          },
+          {
+            "selector": "section#password > form.grid.gap-3 > label.text-sm > input.w-full.min-w-0",
+            "label": "",
+            "width": 316,
+            "height": 38
+          },
+          {
+            "selector": "section#password > form.grid.gap-3 > label.text-sm > input.w-full.min-w-0",
+            "label": "",
+            "width": 316,
+            "height": 38
+          },
+          {
+            "selector": "section#password > form.grid.gap-3 > label.text-sm > input.w-full.min-w-0",
+            "label": "",
+            "width": 316,
+            "height": 38
+          },
+          {
+            "selector": "section#password > form.grid.gap-3 > button.inline-flex.shrink-0",
+            "label": "Change password",
+            "width": 151,
+            "height": 34
+          },
+          {
+            "selector": "section#passkeys > form.flex.flex-wrap > input.w-full.min-w-0",
+            "label": "Passkey name",
+            "width": 180,
+            "height": 38
+          },
+          {
+            "selector": "section#passkeys > form.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Add a passkey",
+            "width": 128,
+            "height": 34
+          },
+          {
+            "selector": "section#api-keys > form.flex.gap-2 > input.w-full.min-w-0",
+            "label": "Key name",
+            "width": 206,
+            "height": 38
+          },
+          {
+            "selector": "section#api-keys > form.flex.gap-2 > button.inline-flex.shrink-0",
+            "label": "Create key",
+            "width": 102,
+            "height": 34
+          },
+          {
+            "selector": "section#api-keys > ul.divide-y.divide-rule > li.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Revoke key Agent laptop",
+            "width": 79,
+            "height": 34
+          },
+          {
+            "selector": "div#delete-account > section.rounded-card.border > div.space-y-2.rounded-field > button.inline-flex.shrink-0",
+            "label": "Delete them from the networks first",
+            "width": 280,
+            "height": 34
+          },
+          {
+            "selector": "section.rounded-card.border > form.grid.gap-3 > label.text-sm > input.w-full.min-w-0",
+            "label": "",
+            "width": 316,
+            "height": 38
+          },
+          {
+            "selector": "section.rounded-card.border > form.grid.gap-3 > label.text-sm > input.w-full.min-w-0",
+            "label": "",
+            "width": 316,
+            "height": 38
+          },
+          {
+            "selector": "div#delete-account > section.rounded-card.border > form.grid.gap-3 > button.inline-flex.shrink-0",
+            "label": "Delete account",
+            "width": 134,
+            "height": 34
+          }
+        ]
+      }
+    },
+    {
+      "screen": "review",
+      "theme": "dark",
+      "width": 390,
+      "file": "review-dark-390.png",
+      "contrast": {
+        "checked": 18,
+        "unknownBackground": 0,
+        "failing": 4,
+        "items": [
+          {
+            "selector": "article[data-testid=preview-target-0] > header.flex.shrink-0 > button.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "article[data-testid=preview-target-0] > footer.mt-auto.flex > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "article[data-testid=preview-target-1] > header.flex.shrink-0 > button.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "article[data-testid=preview-target-1] > footer.mt-auto.flex > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 7,
+        "small": 3,
+        "items": [
+          {
+            "selector": "article[data-testid=preview-target-0] > header.flex.shrink-0 > button.flex.min-w-0",
+            "label": "Preview for jordanmakes on X",
+            "width": 281,
+            "height": 32
+          },
+          {
+            "selector": "article[data-testid=preview-target-1] > header.flex.shrink-0 > button.flex.min-w-0",
+            "label": "Preview for jordan.bsky.social on Bluesk",
+            "width": 281,
+            "height": 32
+          },
+          {
+            "selector": "article[data-testid=preview-target-2] > header.flex.shrink-0 > button.flex.min-w-0",
+            "label": "Preview for jordan.makes.studio on Insta",
+            "width": 274,
+            "height": 32
+          }
+        ]
+      }
+    },
+    {
+      "screen": "calendar-week",
+      "theme": "light",
+      "width": 1440,
+      "file": "calendar-week-light-1440.png",
+      "contrast": {
+        "checked": 143,
+        "unknownBackground": 0,
+        "failing": 16,
+        "items": [
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.min-w-0 > p.mt-0.5.text-sm > span.font-medium.text-destructive",
+            "text": "1 failed",
+            "ratio": 4.07,
+            "limit": 4.5,
+            "fontSize": 14,
+            "color": "#c7482c",
+            "background": "#f4ecdd"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-lg.shadow-[0_0_0_1px_var(--color-border)] > div.flex.flex-wrap > span.inline-flex.rounded-full > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 1,
+        "items": [
+          {
+            "selector": "span[data-testid=review-badge] > span.sr-only",
+            "scrollWidth": 117,
+            "clientWidth": 1,
+            "overflowX": "hidden"
+          }
+        ]
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "agenda",
+      "theme": "light",
+      "width": 1440,
+      "file": "agenda-light-1440.png",
+      "contrast": {
+        "checked": 129,
+        "unknownBackground": 0,
+        "failing": 12,
+        "items": [
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.min-w-0 > p.mt-0.5.text-sm > span.font-medium.text-destructive",
+            "text": "2 need attention",
+            "ratio": 4.07,
+            "limit": 4.5,
+            "fontSize": 14,
+            "color": "#c7482c",
+            "background": "#f4ecdd"
+          },
+          {
+            "selector": "h2#attention-heading",
+            "text": "Needs attention",
+            "ratio": 4.42,
+            "limit": 4.5,
+            "fontSize": 13,
+            "color": "#c7482c",
+            "background": "#fdf4f2"
+          },
+          {
+            "selector": "h2#attention-heading > span.text-xs.font-normal",
+            "text": "2",
+            "ratio": 4.42,
+            "limit": 4.5,
+            "fontSize": 12,
+            "color": "#c7482c",
+            "background": "#fdf4f2"
+          },
+          {
+            "selector": "span[data-testid=publication] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "span[data-testid=publication] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "span[data-testid=publication] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "span[data-testid=publication] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "span[data-testid=publication] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-card.border > div.py-1 > div.flex.items-center > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-card.border > div.py-1 > div.flex.items-center > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "composer",
+      "theme": "light",
+      "width": 1440,
+      "file": "composer-light-1440.png",
+      "contrast": {
+        "checked": 115,
+        "unknownBackground": 0,
+        "failing": 17,
+        "items": [
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "aside[data-testid=drafts-rail] > div.flex.items-center > span.rounded-full.bg-accent",
+            "text": "6",
+            "ratio": 4.48,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#5a6473",
+            "background": "#e8dec8"
+          },
+          {
+            "selector": "a[data-testid=draft-row] > span.mt-0.5.flex > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "a[data-testid=draft-row] > span.mt-0.5.flex > span.truncate",
+            "text": "Editing",
+            "ratio": 4.48,
+            "limit": 4.5,
+            "fontSize": 12,
+            "color": "#5a6473",
+            "background": "#e8dec8"
+          },
+          {
+            "selector": "a[data-testid=draft-row] > span.mt-0.5.flex > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "a[data-testid=draft-row] > span.mt-0.5.flex > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > footer.mt-auto.flex > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > footer.mt-auto.flex > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-2xl.border > div.flex.snap-x > button.inline-flex.h-7 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-2xl.border > div.flex.snap-x > button.inline-flex.h-7 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.flex.flex-wrap > div.order-first.flex > span.inline-flex.items-center > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.flex.flex-wrap > div.order-first.flex > span.inline-flex.items-center > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "history",
+      "theme": "light",
+      "width": 1440,
+      "file": "history-light-1440.png",
+      "contrast": {
+        "checked": 98,
+        "unknownBackground": 0,
+        "failing": 15,
+        "items": [
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "accounts",
+      "theme": "light",
+      "width": 1440,
+      "file": "accounts-light-1440.png",
+      "contrast": {
+        "checked": 56,
+        "unknownBackground": 0,
+        "failing": 4,
+        "items": [
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "li[data-testid=channel] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 18,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "li[data-testid=channel] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 18,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "settings",
+      "theme": "light",
+      "width": 1440,
+      "file": "settings-light-1440.png",
+      "contrast": {
+        "checked": 58,
+        "unknownBackground": 0,
+        "failing": 2,
+        "items": [
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "a[data-testid=sidebar-account] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 10,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "review",
+      "theme": "light",
+      "width": 1440,
+      "file": "review-light-1440.png",
+      "contrast": {
+        "checked": 24,
+        "unknownBackground": 0,
+        "failing": 4,
+        "items": [
+          {
+            "selector": "article[data-testid=preview-target-0] > header.flex.shrink-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "article[data-testid=preview-target-0] > footer.mt-auto.flex > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "article[data-testid=preview-target-1] > header.flex.shrink-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "article[data-testid=preview-target-1] > footer.mt-auto.flex > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "calendar-week",
+      "theme": "light",
+      "width": 390,
+      "file": "calendar-week-light-390.png",
+      "contrast": {
+        "checked": 38,
+        "unknownBackground": 0,
+        "failing": 1,
+        "items": [
+          {
+            "selector": "header.flex.flex-wrap > div.min-w-0 > p.mt-0.5.text-sm > span.font-medium.text-destructive",
+            "text": "1 failed",
+            "ratio": 4.07,
+            "limit": 4.5,
+            "fontSize": 14,
+            "color": "#c7482c",
+            "background": "#f4ecdd"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 1,
+        "items": [
+          {
+            "selector": "span[data-testid=review-badge] > span.sr-only",
+            "scrollWidth": 117,
+            "clientWidth": 1,
+            "overflowX": "hidden"
+          }
+        ]
+      },
+      "tapTargets": {
+        "checked": 36,
+        "small": 23,
+        "items": [
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Menu",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Search",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div.flex.flex-col > header.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Previous",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div.flex.flex-col > header.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Today",
+            "width": 69,
+            "height": 34
+          },
+          {
+            "selector": "div.flex.flex-col > header.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Next",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "Month",
+            "width": 68,
+            "height": 32
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "Week",
+            "width": 61,
+            "height": 32
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "Agenda",
+            "width": 74,
+            "height": 32
+          },
+          {
+            "selector": "div.flex.flex-col > header.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Filter",
+            "width": 88,
+            "height": 34
+          },
+          {
+            "selector": "div.flex.flex-col > header.flex.flex-wrap > div.flex.flex-wrap > a.inline-flex.shrink-0",
+            "label": "New post",
+            "width": 117,
+            "height": 34
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Reminder: office hours are tomorrow at 1",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "New on the blog: how we test a scheduler",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Launch day. Two years of work, one butto",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Good morning from the studio. Coffee fir",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Posting our weekly roundup now.",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Behind the scenes: our release checklist",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "A small thing that made a big difference",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Good morning. One thing to do today: sch",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Launch day. Two years of work, one butto",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Q2 launch announcement: the new calendar",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "We rebuilt the scheduler from the ground",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "新機能のお知らせ 🎉 予約投稿がもっと見やすくなりました。ぜひ試してみてくださ",
+            "width": 309,
+            "height": 16
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > a.col-span-2.truncate",
+            "label": "Weekend project: a dashboard for our own",
+            "width": 309,
+            "height": 16
+          }
+        ]
+      }
+    },
+    {
+      "screen": "agenda",
+      "theme": "light",
+      "width": 390,
+      "file": "agenda-light-390.png",
+      "contrast": {
+        "checked": 32,
+        "unknownBackground": 0,
+        "failing": 3,
+        "items": [
+          {
+            "selector": "header.flex.flex-wrap > div.min-w-0 > p.mt-0.5.text-sm > span.font-medium.text-destructive",
+            "text": "2 need attention",
+            "ratio": 4.07,
+            "limit": 4.5,
+            "fontSize": 14,
+            "color": "#c7482c",
+            "background": "#f4ecdd"
+          },
+          {
+            "selector": "h2#attention-heading",
+            "text": "Needs attention",
+            "ratio": 4.42,
+            "limit": 4.5,
+            "fontSize": 13,
+            "color": "#c7482c",
+            "background": "#fdf4f2"
+          },
+          {
+            "selector": "h2#attention-heading > span.text-xs.font-normal",
+            "text": "2",
+            "ratio": 4.42,
+            "limit": 4.5,
+            "fontSize": 12,
+            "color": "#c7482c",
+            "background": "#fdf4f2"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 59,
+        "small": 43,
+        "items": [
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Menu",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Search",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "Month",
+            "width": 68,
+            "height": 32
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "Week",
+            "width": 61,
+            "height": 32
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "Agenda",
+            "width": 74,
+            "height": 32
+          },
+          {
+            "selector": "main.flex.min-w-0 > header.flex.flex-wrap > div.flex.flex-wrap > a.inline-flex.shrink-0",
+            "label": "New post",
+            "width": 117,
+            "height": 34
+          },
+          {
+            "selector": "div[data-testid=publication] > div.grid.grid-cols-[auto_minmax(0,1fr)] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Retry",
+            "width": 56,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=publication] > div.grid.grid-cols-[auto_minmax(0,1fr)] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Retry",
+            "width": 56,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Move to…",
+            "width": 84,
+            "height": 28
+          },
+          {
+            "selector": "div[data-testid=agenda-row] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Cancel",
+            "width": 65,
+            "height": 28
+          },
+          {
+            "selector": "aside.space-y-4 > section.rounded-card.border > div.mb-2.flex > button.inline-flex.shrink-0",
+            "label": "Select",
+            "width": 62,
+            "height": 28
+          },
+          {
+            "selector": "li[data-testid=draft] > div.min-w-0.flex-1 > div.mt-0.5.flex > a.py-2.underline",
+            "label": "Open",
+            "width": 31,
+            "height": 32
+          },
+          {
+            "selector": "div.min-w-0.flex-1 > div.mt-0.5.flex > div.text-sm > button.py-2.text-destructive",
+            "label": "Delete post",
+            "width": 79,
+            "height": 36
+          },
+          {
+            "selector": "li[data-testid=draft] > div.min-w-0.flex-1 > div.mt-0.5.flex > a.py-2.underline",
+            "label": "Open",
+            "width": 31,
+            "height": 32
+          },
+          {
+            "selector": "div.min-w-0.flex-1 > div.mt-0.5.flex > div.text-sm > button.py-2.text-destructive",
+            "label": "Delete post",
+            "width": 79,
+            "height": 36
+          },
+          {
+            "selector": "li[data-testid=draft] > div.min-w-0.flex-1 > div.mt-0.5.flex > a.py-2.underline",
+            "label": "Open",
+            "width": 31,
+            "height": 32
+          },
+          {
+            "selector": "div.min-w-0.flex-1 > div.mt-0.5.flex > div.text-sm > button.py-2.text-destructive",
+            "label": "Delete post",
+            "width": 79,
+            "height": 36
+          },
+          {
+            "selector": "li[data-testid=draft] > div.min-w-0.flex-1 > div.mt-0.5.flex > a.py-2.underline",
+            "label": "Open",
+            "width": 31,
+            "height": 32
+          },
+          {
+            "selector": "div.min-w-0.flex-1 > div.mt-0.5.flex > div.text-sm > button.py-2.text-destructive",
+            "label": "Delete post",
+            "width": 79,
+            "height": 36
+          }
+        ]
+      }
+    },
+    {
+      "screen": "composer",
+      "theme": "light",
+      "width": 390,
+      "file": "composer-light-390.png",
+      "contrast": {
+        "checked": 32,
+        "unknownBackground": 0,
+        "failing": 7,
+        "items": [
+          {
+            "selector": "aside[data-testid=drafts-rail] > div.flex.items-center > span.rounded-full.bg-accent",
+            "text": "6",
+            "ratio": 4.48,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#5a6473",
+            "background": "#e8dec8"
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > button.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > button.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "div.rounded-2xl.border > div.flex.snap-x > button.inline-flex.h-7 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "div.rounded-2xl.border > div.flex.snap-x > button.inline-flex.h-7 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 8,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 3,
+        "items": [
+          {
+            "selector": "div.mx-auto.max-w-[760px] > div.rounded-2xl.border > ul.mx-2.flex > li.group.relative",
+            "scrollWidth": 76,
+            "clientWidth": 64,
+            "overflowX": "visible"
+          },
+          {
+            "selector": "div.rounded-2xl.border > ul.mx-2.flex > li.group.relative > button.touch-target.absolute",
+            "scrollWidth": 35,
+            "clientWidth": 26,
+            "overflowX": "visible"
+          },
+          {
+            "selector": "div.rounded-2xl.border > ul.mx-2.flex > li.group.relative > button.touch-target.absolute",
+            "scrollWidth": 32,
+            "clientWidth": 20,
+            "overflowX": "visible"
+          }
+        ]
+      },
+      "tapTargets": {
+        "checked": 26,
+        "small": 15,
+        "items": [
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Menu",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Search",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > button.inline-flex.size-6",
+            "label": "Remove jordanmakes",
+            "width": 24,
+            "height": 24
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > button.inline-flex.size-6",
+            "label": "Remove jordan.bsky.social",
+            "width": 24,
+            "height": 24
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > button.inline-flex.size-6",
+            "label": "Remove jordan.makes",
+            "width": 24,
+            "height": 24
+          },
+          {
+            "selector": "div[data-testid=to-row] > span.inline-flex.h-8 > button.inline-flex.size-6",
+            "label": "Remove jordan.makes.studio",
+            "width": 24,
+            "height": 24
+          },
+          {
+            "selector": "div[data-testid=to-row] > button.inline-flex.h-8",
+            "label": "Account or group",
+            "width": 155,
+            "height": 32
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > button.flex.min-w-0",
+            "label": "Preview for jordanmakes on X",
+            "width": 273,
+            "height": 32
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > button.flex.min-w-0",
+            "label": "Preview for jordan.bsky.social on Bluesk",
+            "width": 273,
+            "height": 32
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > button.flex.min-w-0",
+            "label": "Preview for jordan.makes on Threads",
+            "width": 273,
+            "height": 32
+          },
+          {
+            "selector": "article[data-testid=preview-<id>] > header.flex.shrink-0 > button.flex.min-w-0",
+            "label": "Preview for jordan.makes.studio on Insta",
+            "width": 266,
+            "height": 32
+          },
+          {
+            "selector": "div[data-testid=media-strip] > button.inline-flex.shrink-0",
+            "label": "Add to the canvas",
+            "width": 79,
+            "height": 34
+          },
+          {
+            "selector": "div.rounded-2xl.border > ul.mx-2.flex > li.group.relative > button.touch-target.absolute",
+            "label": "Alt text for image 1",
+            "width": 26,
+            "height": 15
+          },
+          {
+            "selector": "div.rounded-2xl.border > ul.mx-2.flex > li.group.relative > button.touch-target.absolute",
+            "label": "Remove image 1",
+            "width": 20,
+            "height": 20
+          },
+          {
+            "selector": "div.mx-auto.max-w-[760px] > div.rounded-2xl.border > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Attach media",
+            "width": 34,
+            "height": 34
+          }
+        ]
+      }
+    },
+    {
+      "screen": "history",
+      "theme": "light",
+      "width": 390,
+      "file": "history-light-390.png",
+      "contrast": {
+        "checked": 40,
+        "unknownBackground": 0,
+        "failing": 9,
+        "items": [
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.h-5",
+            "text": "Published",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 11,
+            "color": "#2e7d4f",
+            "background": "#e4f1e8"
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 9,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 43,
+        "small": 25,
+        "items": [
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Menu",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Search",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div.px-5.pb-7 > div.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.h-8",
+            "label": "All18",
+            "width": 74,
+            "height": 32
+          },
+          {
+            "selector": "div.px-5.pb-7 > div.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.h-8",
+            "label": "Published16",
+            "width": 120,
+            "height": 32
+          },
+          {
+            "selector": "div.px-5.pb-7 > div.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.h-8",
+            "label": "Failed2",
+            "width": 89,
+            "height": 32
+          },
+          {
+            "selector": "div.px-5.pb-7 > div.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.h-8",
+            "label": "Cancelled0",
+            "width": 114,
+            "height": 32
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > div.flex.flex-wrap > input.w-full.min-w-0",
+            "label": "Search history",
+            "width": 256,
+            "height": 38
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Good morning from th",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Good morning from th",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Launch day. Two year",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Launch day. Two year",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Launch day. Two year",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Retry",
+            "width": 56,
+            "height": 28
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Reminder: office hou",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: 新機能のお知らせ 🎉 予約投稿がもっと",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: 新機能のお知らせ 🎉 予約投稿がもっと",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: 新機能のお知らせ 🎉 予約投稿がもっと",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Our status page was ",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Tuesday tip: write t",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Tuesday tip: write t",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Retry",
+            "width": 56,
+            "height": 28
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: We rebuilt the sched",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Shipping notes for t",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Shipping notes for t",
+            "width": 13,
+            "height": 13
+          },
+          {
+            "selector": "li[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.flex.min-w-0 > input",
+            "label": "Select publication: Shipping notes for t",
+            "width": 13,
+            "height": 13
+          }
+        ]
+      }
+    },
+    {
+      "screen": "accounts",
+      "theme": "light",
+      "width": 390,
+      "file": "accounts-light-390.png",
+      "contrast": {
+        "checked": 23,
+        "unknownBackground": 0,
+        "failing": 2,
+        "items": [
+          {
+            "selector": "li[data-testid=channel] > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 18,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "li[data-testid=channel] > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 18,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 11,
+        "small": 11,
+        "items": [
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Menu",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Search",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "List",
+            "width": 50,
+            "height": 32
+          },
+          {
+            "selector": "header.flex.flex-wrap > div.flex.flex-wrap > nav.seg > a.seg-item",
+            "label": "Board",
+            "width": 64,
+            "height": 32
+          },
+          {
+            "selector": "main.flex.min-w-0 > header.flex.flex-wrap > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Add account",
+            "width": 138,
+            "height": 34
+          },
+          {
+            "selector": "li[data-testid=channel] > div.ml-auto.flex > button.inline-flex.shrink-0",
+            "label": "More actions for jordanmakes",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "li[data-testid=channel] > div.ml-auto.flex > button.inline-flex.shrink-0",
+            "label": "More actions for jordan.bsky.social",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "li[data-testid=channel] > div.ml-auto.flex > button.inline-flex.shrink-0",
+            "label": "More actions for jordan.makes",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "li[data-testid=channel] > div.ml-auto.flex > button.inline-flex.shrink-0",
+            "label": "More actions for jordan.makes.studio",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "li[data-testid=channel] > div.ml-auto.flex > button.inline-flex.shrink-0",
+            "label": "More actions for jordan@hachyderm.io",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div.px-5.pb-7 > section.space-y-3 > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "New group",
+            "width": 125,
+            "height": 34
+          }
+        ]
+      }
+    },
+    {
+      "screen": "settings",
+      "theme": "light",
+      "width": 390,
+      "file": "settings-light-390.png",
+      "contrast": {
+        "checked": 21,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 24,
+        "small": 23,
+        "items": [
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Menu",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "div#app > div.min-h-screen.md:grid > header.flex.items-center > button.inline-flex.shrink-0",
+            "label": "Search",
+            "width": 34,
+            "height": 34
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > nav.-mx-1.flex > a.inline-flex.shrink-0",
+            "label": "Account",
+            "width": 74,
+            "height": 28
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > nav.-mx-1.flex > a.inline-flex.shrink-0",
+            "label": "Password",
+            "width": 83,
+            "height": 28
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > nav.-mx-1.flex > a.inline-flex.shrink-0",
+            "label": "Passkeys",
+            "width": 79,
+            "height": 28
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > nav.-mx-1.flex > a.inline-flex.shrink-0",
+            "label": "Feeds",
+            "width": 59,
+            "height": 28
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > nav.-mx-1.flex > a.inline-flex.shrink-0",
+            "label": "API keys",
+            "width": 75,
+            "height": 28
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > nav.-mx-1.flex > a.inline-flex.shrink-0",
+            "label": "Agents",
+            "width": 66,
+            "height": 28
+          },
+          {
+            "selector": "main.flex.min-w-0 > div.px-5.pb-7 > nav.-mx-1.flex > a.inline-flex.shrink-0",
+            "label": "Delete account",
+            "width": 119,
+            "height": 28
+          },
+          {
+            "selector": "section#account > div.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Send a verification link",
+            "width": 187,
+            "height": 34
+          },
+          {
+            "selector": "section#password > form.grid.gap-3 > label.text-sm > input.w-full.min-w-0",
+            "label": "",
+            "width": 316,
+            "height": 38
+          },
+          {
+            "selector": "section#password > form.grid.gap-3 > label.text-sm > input.w-full.min-w-0",
+            "label": "",
+            "width": 316,
+            "height": 38
+          },
+          {
+            "selector": "section#password > form.grid.gap-3 > label.text-sm > input.w-full.min-w-0",
+            "label": "",
+            "width": 316,
+            "height": 38
+          },
+          {
+            "selector": "section#password > form.grid.gap-3 > button.inline-flex.shrink-0",
+            "label": "Change password",
+            "width": 151,
+            "height": 34
+          },
+          {
+            "selector": "section#passkeys > form.flex.flex-wrap > input.w-full.min-w-0",
+            "label": "Passkey name",
+            "width": 180,
+            "height": 38
+          },
+          {
+            "selector": "section#passkeys > form.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Add a passkey",
+            "width": 128,
+            "height": 34
+          },
+          {
+            "selector": "section#api-keys > form.flex.gap-2 > input.w-full.min-w-0",
+            "label": "Key name",
+            "width": 206,
+            "height": 38
+          },
+          {
+            "selector": "section#api-keys > form.flex.gap-2 > button.inline-flex.shrink-0",
+            "label": "Create key",
+            "width": 102,
+            "height": 34
+          },
+          {
+            "selector": "section#api-keys > ul.divide-y.divide-rule > li.flex.flex-wrap > button.inline-flex.shrink-0",
+            "label": "Revoke key Agent laptop",
+            "width": 79,
+            "height": 34
+          },
+          {
+            "selector": "div#delete-account > section.rounded-card.border > div.space-y-2.rounded-field > button.inline-flex.shrink-0",
+            "label": "Delete them from the networks first",
+            "width": 280,
+            "height": 34
+          },
+          {
+            "selector": "section.rounded-card.border > form.grid.gap-3 > label.text-sm > input.w-full.min-w-0",
+            "label": "",
+            "width": 316,
+            "height": 38
+          },
+          {
+            "selector": "section.rounded-card.border > form.grid.gap-3 > label.text-sm > input.w-full.min-w-0",
+            "label": "",
+            "width": 316,
+            "height": 38
+          },
+          {
+            "selector": "div#delete-account > section.rounded-card.border > form.grid.gap-3 > button.inline-flex.shrink-0",
+            "label": "Delete account",
+            "width": 134,
+            "height": 34
+          }
+        ]
+      }
+    },
+    {
+      "screen": "review",
+      "theme": "light",
+      "width": 390,
+      "file": "review-light-390.png",
+      "contrast": {
+        "checked": 18,
+        "unknownBackground": 0,
+        "failing": 4,
+        "items": [
+          {
+            "selector": "article[data-testid=preview-target-0] > header.flex.shrink-0 > button.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "article[data-testid=preview-target-0] > footer.mt-auto.flex > span.inline-flex.shrink-0",
+            "text": "X",
+            "ratio": 4.29,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#6a6d71",
+            "background": "#ece9e1"
+          },
+          {
+            "selector": "article[data-testid=preview-target-1] > header.flex.shrink-0 > button.flex.min-w-0 > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 16,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          },
+          {
+            "selector": "article[data-testid=preview-target-1] > footer.mt-auto.flex > span.inline-flex.shrink-0",
+            "text": "B",
+            "ratio": 4.34,
+            "limit": 4.5,
+            "fontSize": 7,
+            "color": "#156ac2",
+            "background": "#d9e8f4"
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 7,
+        "small": 3,
+        "items": [
+          {
+            "selector": "article[data-testid=preview-target-0] > header.flex.shrink-0 > button.flex.min-w-0",
+            "label": "Preview for jordanmakes on X",
+            "width": 281,
+            "height": 32
+          },
+          {
+            "selector": "article[data-testid=preview-target-1] > header.flex.shrink-0 > button.flex.min-w-0",
+            "label": "Preview for jordan.bsky.social on Bluesk",
+            "width": 281,
+            "height": 32
+          },
+          {
+            "selector": "article[data-testid=preview-target-2] > header.flex.shrink-0 > button.flex.min-w-0",
+            "label": "Preview for jordan.makes.studio on Insta",
+            "width": 274,
+            "height": 32
+          }
+        ]
+      }
+    }
+  ]
+}
