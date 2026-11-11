@@ -100,11 +100,11 @@ const WRITES = [
   "Shipping notes for the week: calendar drag and drop, faster agenda, and a cleaner failed-post view.",
   "Tuesday tip: write the first line for the feed, not for the post. Nobody reads past it if it starts with \"Excited to announce\".",
   "Behind the scenes: our release checklist is 11 lines long and every line has a story. Thread below.",
-  "æ–°æ©Ÿèƒ½ã®ãŠçŸ¥ã‚‰ã› ðŸŽ‰ äºˆç´„æŠ•ç¨¿ãŒã‚‚ã£ã¨è¦‹ã‚„ã™ããªã‚Šã¾ã—ãŸã€‚ãœã²è©¦ã—ã¦ã¿ã¦ãã ã•ã„ï¼ âœ¨ðŸš€",
-  "Our status page was green for 90 days straight. ðŸŸ¢ Quiet is the feature.",
-  "Reminder: office hours are tomorrow at 15:00 UTC. Bring your hardest scheduling question. â˜•",
+  "新機能のお知らせ 🎉 予約投稿がもっと見やすくなりました。ぜひ試してみてください！ ✨🚀",
+  "Our status page was green for 90 days straight. 🟢 Quiet is the feature.",
+  "Reminder: office hours are tomorrow at 15:00 UTC. Bring your hardest scheduling question. ☕",
   "A small thing that made a big difference: showing the time zone next to every scheduled post.",
-  "Launch day. Two years of work, one button. Come and see what we built. ðŸš€",
+  "Launch day. Two years of work, one button. Come and see what we built. 🚀",
 ] as const
 
 const NOTE = "Launch checklist\n- Final copy approved by Ana\n- Image: team photo, alt text reviewed\n- Post at 09:00 local on each network\n- Reply to the first ten comments within the hour"
