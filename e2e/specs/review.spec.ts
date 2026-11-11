@@ -775,6 +775,7 @@ test("F16 three versions sit in three columns at 1440, and on a phone one can op
   await phone.page.getByRole("button", { name: "Show all versions" }).click()
   await expect(phone.page.getByTestId("review-viewed")).toHaveText("Viewed 3 of 3 versions")
   await expect(phone.page.getByRole("button", { name: "Review next" })).toHaveCount(0)
+
   for (const i of [0, 1, 2]) await expect(fold(i)).toHaveAttribute("aria-expanded", "true")
   await phone.context.close()
 })

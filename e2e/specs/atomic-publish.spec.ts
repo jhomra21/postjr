@@ -147,7 +147,7 @@ test("a dropped committed response retries the identical request after becoming 
   await page.getByRole("button", { name: "Publish now", exact: true }).click()
   await expect.poll(() => committed?.id).toBeTruthy()
   // The composer's own status; the sidebar can carry a reconnect notice (role status) from an earlier test's channel.
-  await expect(page.getByRole("main").getByRole("status")).toHaveText("Publishing…")
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: "Publishing" })).toHaveText("Publishing…")
   expect(bodies).toHaveLength(1)
   await page.screenshot({ path: test.info().outputPath("retry-hidden.png") })
   await visibility(page, "visible")

@@ -316,7 +316,7 @@ test("a draft autosaved, left and reopened at once shows what was saved, and kee
 })
 
 /** Holds a first autosave, queues a second, clicks `button`, then edits once more while both wait; answers once every request has settled. */
-const raceExplicitSave = async (page: Page, id: string, button: string) => {
+const raceExplicitSave = async (page: Page, id: string, button: string | RegExp) => {
   const text = page.getByLabel("Text", { exact: true })
   const hold = await holdFirst(page, `**/v1/posts/${id}`, "PATCH")
   const bodies: Array<string> = []
@@ -361,7 +361,7 @@ test("Schedule with an autosave in flight sends the text from the click, and a l
   await scheduleAt(page, "2027-12-01T09:00")
   await expect(state(page)).toHaveText("Saved")
 
-  const bodies = await raceExplicitSave(page, draft.id, "Schedule")
+  const bodies = await raceExplicitSave(page, draft.id, /^Schedule · /)
 
   await expect.poll(() => bodies).toContain("Words B")
   await expect.poll(async () => (await saved(request, draft.id)).body).toBe("Words C")

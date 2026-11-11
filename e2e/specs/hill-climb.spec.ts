@@ -333,6 +333,8 @@ const seed = async (api: APIRequestContext): Promise<Seed> => {
     media: photo,
     notes: [{ id: "launch-notes", name: "launch-notes.md", text: NOTE }],
     channelIds: ch("x", "bluesky", "threads", "instagram"),
+    // A new post starts with no time; a person about to send has chosen one.
+    plannedAt: at(1, "09:00"),
   })
 
   await make(3, { body: "Untitled thought about scheduling." })

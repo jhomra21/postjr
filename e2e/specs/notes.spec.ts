@@ -19,7 +19,7 @@ test("markdown attachments persist and appear beneath the account copy", async (
   await page.locator('input[type="file"]').setInputFiles({ name: "notes.md", mimeType: "", buffer: Buffer.from("A note from a file.") })
   await expect(page.getByTestId("note-tile")).toBeVisible()
   await expect(page.getByText("From notes.md")).toBeVisible()
-  await expect(page.locator('[data-testid="preview-counter"]')).toBeVisible()
+  await expect(page.getByTestId(`preview-${channel.id}`)).toBeVisible()
   await designShot(page, "notes", "composer-tile.png")
   await page.getByTestId(`preview-${channel.id}`).screenshot({ path: "../docs/design/round-2/built/notes/preview-appended-text.png" })
   await page.getByRole("button", { name: "Save draft" }).click()
