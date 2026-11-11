@@ -652,13 +652,13 @@ test("F13 F16 F17 the owner shares from the composer, a reviewer with no account
   const card = phone.page.getByTestId("review-previews").getByRole("article")
   await expect(card.getByRole("textbox")).toHaveValue(new RegExp(`Come and see what we built with ${handle}`))
   // What the decision is about: how many versions, who sent it, and when it goes out. A reviewer sees no character counter.
-  await expect(phone.page.getByTestId("review-context")).toContainText(/^Reviewing 1 network version · Sent by .+ · Planned for /)
+  await expect(phone.page.getByTestId("review-context")).toContainText(/^1 network version to review.+ sent it.+ plannedTimes in /)
   await expect(card.getByTestId("preview-counter")).toHaveCount(0)
   await expect(phone.page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer")
   expect(requests.filter((p) => p.startsWith("/v1/") && !p.startsWith("/v1/review/") && !p.startsWith("/v1/public-media/"))).toEqual([])
 
   // A name comes first; the page says so rather than sending nothing.
-  await phone.page.getByRole("textbox", { name: "Comment" }).fill("Could the second line be shorter?")
+  await phone.page.getByRole("textbox", { name: "Comment", exact: true }).fill("Could the second line be shorter?")
   await phone.page.getByRole("button", { name: "Send comment" }).click()
   await expect(phone.page.getByText("Add your name first.")).toBeVisible()
   await phone.page.getByLabel("Your name").fill("Ana Reyes")
@@ -674,12 +674,12 @@ test("F13 F16 F17 the owner shares from the composer, a reviewer with no account
 
   // Changes need saying: with nothing written the field is asked for and no decision is sent.
   await phone.page.getByRole("button", { name: "Request changes" }).click()
-  await expect(phone.page.getByRole("textbox", { name: "Comment" })).toBeFocused()
+  await expect(phone.page.getByRole("textbox", { name: "Comment", exact: true })).toBeFocused()
   await expect(phone.page.getByText("Say what to change, then request changes.")).toBeVisible()
   await expect(phone.page.getByTestId("review-page-state")).not.toHaveAttribute("data-state", "changes_requested")
   // With a comment, the comment is sent and then the decision.
-  await phone.page.getByRole("textbox", { name: "Comment" }).fill("Please cut the second paragraph.")
-  await phone.page.getByRole("textbox", { name: "Comment" }).blur()
+  await phone.page.getByRole("textbox", { name: "Comment", exact: true }).fill("Please cut the second paragraph.")
+  await phone.page.getByRole("textbox", { name: "Comment", exact: true }).blur()
   await phone.page.getByRole("button", { name: "Request changes" }).click()
   await expect(phone.page.getByTestId("review-thread-comment").filter({ hasText: "Please cut the second paragraph." })).toBeVisible()
   await expect(phone.page.getByTestId("review-page-state")).toHaveAttribute("data-state", "changes_requested")
@@ -701,10 +701,10 @@ test("F13 F16 F17 the owner shares from the composer, a reviewer with no account
   // Revoke from the panel: the reviewer's next action is refused in words.
   await panel.getByRole("button", { name: "Revoke" }).click()
   await expect(panel.getByTestId("review-link")).toHaveAttribute("data-status", "Revoked")
-  await phone.page.getByRole("textbox", { name: "Comment" }).fill("Anyone there?")
+  await phone.page.getByRole("textbox", { name: "Comment", exact: true }).fill("Anyone there?")
   await phone.page.getByRole("button", { name: "Send comment" }).click()
   await phone.page.getByLabel("Your name").fill("Ana Reyes")
-  await phone.page.getByRole("textbox", { name: "Comment" }).focus()
+  await phone.page.getByRole("textbox", { name: "Comment", exact: true }).focus()
   await phone.page.getByRole("button", { name: "Send comment" }).click()
   await expect(phone.page.getByRole("alert").filter({ hasText: "not valid" })).toBeVisible()
   await phone.page.reload()
@@ -765,11 +765,11 @@ test("F16 three versions sit in three columns at 1440, and on a phone one can op
   const boxes = await Promise.all([0, 1, 2].map((i) => cards.nth(i).boundingBox()))
   expect(new Set(boxes.map((b) => Math.round(b!.y))).size, "one row").toBe(1)
   expect(Math.max(...boxes.map((b) => b!.width)) - Math.min(...boxes.map((b) => b!.width)), "equal widths").toBeLessThan(2)
-  // The one name sits directly above the comment it belongs to, not in the bar.
+  // The one name is asked for before the versions, so a decision never turns into a form to fill; it is not in the bar.
   const name = await wide.page.getByLabel("Your name").boundingBox()
-  const comment = await wide.page.getByRole("textbox", { name: "Comment" }).boundingBox()
-  expect(name!.y).toBeLessThan(comment!.y)
-  expect(comment!.y - name!.y, "next to the comment").toBeLessThan(120)
+  expect(name!.y).toBeLessThan(boxes[0]!.y)
+  await expect(wide.page.getByLabel("Your name")).toHaveCount(1)
+  await expect(wide.page.getByText("Your name, required to approve or comment")).toBeVisible()
   await expect(wide.page.getByTestId("decision-bar").getByLabel("Your name")).toHaveCount(0)
   await wide.context.close()
 
@@ -777,6 +777,9 @@ test("F16 three versions sit in three columns at 1440, and on a phone one can op
   await phone.page.goto(url)
   const fold = (i: number) => phone.page.getByTestId("review-previews").getByRole("button", { name: /^Preview for / }).nth(i)
   await expect(phone.page.getByTestId("review-viewed")).toHaveText("Viewed 1 of 3 versions")
+  // While versions are unread, the next one is the primary action and approving is the quieter outline button that counts them.
+  await expect(phone.page.getByTestId("decision-bar").getByRole("button", { name: "Approve all (2 unread)" })).toHaveAttribute("data-variant", "outline")
+  await expect(phone.page.getByTestId("decision-bar").getByRole("button", { name: "Review next" })).toHaveAttribute("data-variant", "default")
   await expect(fold(1)).toContainText("Custom copy")
   await expect(fold(2)).toContainText("Shared copy")
   await phone.page.getByRole("button", { name: "Review next" }).click()
