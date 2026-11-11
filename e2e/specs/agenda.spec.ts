@@ -13,9 +13,11 @@
  * - the Agenda and the sidebar badge disagree on how many copies need attention, or the cap on the list hides the rest without a word
  * - a post whose copies all failed is listed twice, under Needs attention and under Drafts, with its own Delete
  * - a rate-limited copy looks like any other scheduled copy
+ * - a row's thumbnail is missing for a post past the first page of posts, or costs a media lookup per row
  */
 import { Schema } from "effect"
-import { Group, Publication } from "../../packages/domain/src/api.ts"
+import { Group, Post, Publication } from "../../packages/domain/src/api.ts"
+import { LANDSCAPE_PNG, uploadImage } from "../fixtures.ts"
 import { expect, ownerState, test } from "../support.ts"
 import { connectFake, createPost, fake, fakeFor, json, later, schedule, unique, untilState } from "../support.ts"
 
@@ -198,6 +200,31 @@ test("a copy that a rate limit put back says when it tries again", async ({ page
   await expect(chip).toContainText("retrying")
   await fakeFor(request, handle, { publish: "ok" })
   expect((await request.post(`/v1/posts/${post.id}/cancel`)).ok()).toBe(true)
+})
+
+test("a row's thumbnail comes with the publication: a post past the first page of posts has one, and no media lookup is made", async ({ page, request }) => {
+  const handle = unique("thumb")
+  const channel = await connectFake(request, handle)
+  const image = await uploadImage(request, LANDSCAPE_PNG, "image/png")
+  const post = await createPost(request, `Pictured ${handle}`, [{ assetId: image.id, alt: "" }])
+  const { publications } = await schedule(request, post.id, [channel.id], later(30))
+  expect(publications[0]!.media).toEqual({ id: image.id, kind: "image" })
+
+  // The post list's first page is 200 posts, newest first: 200 newer drafts push the pictured post off it.
+  for (let i = 0; i < 200; i += 50) await Promise.all(Array.from({ length: 50 }, (_, j) => createPost(request, `Filler ${handle} ${i + j}`)))
+
+  const firstPage = await json(await request.get("/v1/posts?limit=200"), Schema.Array(Post))
+  expect(firstPage.some((p) => p.id === post.id)).toBe(false)
+
+  const lookups: Array<string> = []
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname === `/v1/media/${image.id}`) lookups.push(r.url())
+  })
+  await page.goto("/agenda")
+  const thumb = page.locator(`[data-testid=agenda-row][data-post="${post.id}"] img`)
+  await expect(thumb).toHaveAttribute("src", `/v1/media/${image.id}/file`)
+  await expect.poll(() => thumb.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  expect(lookups).toEqual([])
 })
 
 test("while the data loads each page keeps its title and shows the rows' skeletons, not a bare Loading line", async ({ page }) => {

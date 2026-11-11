@@ -198,6 +198,8 @@ export const Publication = Schema.Struct({
   held: Schema.Boolean,
   /** Its post's review state, for lists that show a copy without the post. */
   review: ReviewState,
+  /** Its post's first media, for lists that draw a thumbnail: the file is at `/v1/media/{id}/file`. */
+  media: Nullable(Schema.Struct({ id: Schema.String, kind: Schema.Literals(["image", "video"]) })),
   updatedAt: Millis,
 })
 

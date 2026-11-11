@@ -332,7 +332,7 @@ const CalendarPage = () => {
           >
             {excerpt(props.block.text, narrow() ? 120 : props.kind === "week" ? (props.compact ? 60 : 90) : props.compact ? 40 : 60)}
           </a>
-          <Show when={narrow()}><PostThumb postId={props.block.postId} /></Show>
+          <Show when={narrow()}><PostThumb media={props.block.copies[0]?.media} /></Show>
         </div>
         <Show when={props.kind === "week"}>
           <span class="col-span-2 flex items-center gap-1.5 pt-px">

@@ -156,7 +156,7 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyArray<Channel> }) 
           <For each={props.row.copies} keyed={byId}>{(p) => <Chip publication={p()} channel={props.channels.find((c) => c.id === p().channelId)} status={worstState(props.row.copies)} />}</For>
         </div>
       </div>
-      <PostThumb postId={props.row.postId} />
+      <PostThumb media={props.row.copies[0]?.media} />
     </div>
     <PostActions copies={props.row.copies} dueAt={props.row.dueAt} inline class="col-start-2 -mt-1 sm:col-start-3" />
   </div>

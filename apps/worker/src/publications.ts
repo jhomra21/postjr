@@ -40,6 +40,9 @@ export interface PublicationRow {
   readonly updated_at: number
   readonly needs_approval: number
   readonly review_state: Publication["review"]
+  /** The post's first media asset; NULL when it has none. */
+  readonly media_id: string | null
+  readonly media_kind: "image" | "video" | null
 }
 
 export interface Snapshot {
@@ -55,8 +58,10 @@ export interface Snapshot {
 export const snapshotOf = (row: Pick<PublicationRow, "snapshot_json">) => JSON.parse(row.snapshot_json) as Snapshot
 
 export const PUBLICATION_SELECT =
-  `SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.state AS series_state, s.rule_json AS series_rule_json
-   FROM publication p JOIN channel c ON c.id = p.channel_id JOIN post o ON o.id = p.post_id LEFT JOIN series s ON s.id = o.series_id`
+  `SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.state AS series_state, s.rule_json AS series_rule_json,
+     m.id AS media_id, m.kind AS media_kind
+   FROM publication p JOIN channel c ON c.id = p.channel_id JOIN post o ON o.id = p.post_id LEFT JOIN series s ON s.id = o.series_id
+   LEFT JOIN media_asset m ON m.id = json_extract(o.media_json, '$[0].assetId') AND m.workspace_id = o.workspace_id`
 
 export const toPublication = (r: PublicationRow): Publication => ({
   id: r.id,
@@ -77,6 +82,7 @@ export const toPublication = (r: PublicationRow): Publication => ({
   errorMessage: r.error_message,
   held: r.state === "scheduled" && r.needs_approval === 1 && r.review_state !== "approved",
   review: r.review_state,
+  media: r.media_id === null ? null : { id: r.media_id, kind: r.media_kind! },
   updatedAt: r.updated_at,
 })
 

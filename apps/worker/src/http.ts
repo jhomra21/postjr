@@ -468,6 +468,7 @@ Schema.encodeExit(Schema.toCodecJson(Post))({
       network: "fake",
       held: false,
       review: "none",
+      media: { id: "startup", kind: "image" },
       handle: "startup",
       revision: 1,
       text: "",
