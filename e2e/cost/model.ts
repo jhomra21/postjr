@@ -24,19 +24,31 @@ export const DESCRIBE_TOKENS = { input: 360, output: 40 } as const
 export const CPU_MS = { fetch: { warm: 3.0, cold: 13.1 }, queue: { warm: 3.8, cold: 16.5 }, scheduled: { warm: 3.8, cold: 16.5 } } as const
 
 /**
- * Milliseconds a Durable Object spends in one call of each handler it runs, except `waitForEvent` (priced below). The
- * median of the meter's handler wall times from `bun run cost calibrate` (5 heavy users, day ran 1.0002 of its planned
- * length, p95 publish latency 115 ms), measured on 2026-11-11 on one Windows machine (workerd local). The meter's clock
- * has 1 ms resolution, so most handlers read 0 ms (their means are 0.0 to 0.3 ms). `alarm` is a lower bound: it runs
- * checkDueFeeds, which takes seconds against real feeds and is instant against the local fake network.
+ * Version of the pricing arithmetic a receipt was priced with, written into every receipt. 1: the duration was the local
+ * run's wall-time union; 2: the duration is modelled from counts and means, with handler time inside agent holds not billed twice.
  */
-export const DO_MS = { fetch: 0, notify: 0, cancelWait: 0, armBefore: 0, alarm: 7, webSocketClose: 0 } as const
+export const PRICING_MODEL_VERSION = 2
 
-/** The handler that holds the object open for an agent's wait; priced per post from the agent's lead and COMPLETION_MS, not from its measured wall time. */
-export const WAIT_HANDLER = "waitForEvent"
+/**
+ * Mean milliseconds a Durable Object spends in one call of each handler it runs, except `waitForEvent` (priced below).
+ * Means, not medians, because the model multiplies them by a run count and only totals add. Overlapping handlers (the
+ * alarm calls `notify`) count once, for the one that started first. From `bun run cost calibrate` (5 heavy users, 75
+ * agent sessions; day ran 1.0002 of its planned length, p95 publish latency 246 ms, machine at about 2% CPU),
+ * measured on 2026-11-11 on one Windows machine (workerd local). The meter's clock has 1 ms resolution, so the small
+ * means are quantised. `alarm` is a lower bound: it runs checkDueFeeds, which takes seconds against real feeds and
+ * is instant against the local fake network.
+ */
+export const DO_MS = { fetch: 0, notify: 0.065, cancelWait: 0, armBefore: 0.24, alarm: 13.413, webSocketClose: 0.25 } as const
 
-/** Median milliseconds from a post's due time to every copy being final, from the same calibration run as DO_MS (75 agent waits, mean 102 ms). */
-export const COMPLETION_MS = 92
+/**
+ * Share of each handler's time (above) that falls outside every `waitForEvent` hold on the same object. In the heavy
+ * path the agent is already waiting while the alarm claims and queues a post, and the object is billed once for
+ * overlapping time, so only this share is added on top of the hold when the profile has an agent. Same calibration run as DO_MS.
+ */
+export const OUTSIDE_HOLD_SHARE = { fetch: 1, notify: 0.432, cancelWait: 1, armBefore: 1, alarm: 0.057, webSocketClose: 1 } as const
+
+/** Mean milliseconds from a post's due time to the end of its agent's last wait round, from the same calibration run as DO_MS. A round that ran to its timer counts here, so late publications are in the mean. */
+export const COMPLETION_MS = 121.547
 
 /** Assumed share of requests that start a new isolate and pay the cold figure. This one is a guess; no deployed measurement exists. */
 export const COLD_SHARE = 0.02
@@ -97,24 +109,39 @@ const mergedDay = (profile: Profile, totals: { readonly day: Counted["byClass"];
   maintenance: dailyOfTwo(merge({ byClass: totals.cronFirst }, 1, 1), merge({ byClass: totals.cronSecond }, 1, 1)),
 })
 
+export interface DurationConstants {
+  readonly doMs: Readonly<Record<string, number>>
+  readonly outsideHoldShare: Readonly<Record<string, number>>
+  readonly completionMs: number
+}
+
+export const DURATION_CONSTANTS: DurationConstants = { doMs: DO_MS, outsideHoldShare: OUTSIDE_HOLD_SHARE, completionMs: COMPLETION_MS }
+
+/** Milliseconds one user holds the object across a day of agent waits: each post's wait starts `agentLeadMs` before it is due and ends `completionMs` after. */
+export const agentHoldMs = (profile: Profile, completionMs: number) => (profile.agent ? profile.posts * (profile.agentLeadMs + completionMs) : 0)
+
 /**
- * GB-s of Durable Object duration per user-day. An agent holds `waitForEvent` open from `agentLeadMs` before a post is due
- * until it is published, so a post costs the lead plus COMPLETION_MS; every other handler costs DO_MS per run. Local
- * wall time is not used: it grows with the load on the machine, and the compressed day overlaps holds a real day would not.
+ * GB-s of Durable Object duration per user-day: the agent's holds plus the handler time outside them.
+ *
+ * Scope: one user's agent sessions do not overlap each other (posts hours apart, as in a real day), so each post's
+ * hold adds a full lead plus COMPLETION_MS. Two waits open on one workspace at once would share duration and this
+ * would over-count; the compressed local day cannot show that, so it is not modelled. Handlers other than the wait cost
+ * DO_MS per run, and with an agent only OUTSIDE_HOLD_SHARE of that, since the rest happens while a hold is already billed.
+ * Local wall time is not used: it grows with the load on the machine.
  */
-export const doDurationGbSeconds = (profile: Profile, users: number, day: Units, maintenance: Units) => {
+export const doDurationGbSeconds = (profile: Profile, users: number, day: Units, maintenance: Units, constants: DurationConstants = DURATION_CONSTANTS) => {
   const runs = (op: string) => ((day[`do.handler.${op}`] ?? 0) + (maintenance[`do.handler.${op}`] ?? 0)) / users
-  const holdMs = profile.agent ? profile.posts * (profile.agentLeadMs + COMPLETION_MS) : 0
-  const busyMs = Object.entries(DO_MS).reduce((sum, [op, ms]) => sum + runs(op) * ms, holdMs)
+  const outside = (op: string) => (profile.agent ? (constants.outsideHoldShare[op] ?? 1) : 1)
+  const busyMs = Object.entries(constants.doMs).reduce((sum, [op, ms]) => sum + runs(op) * ms * outside(op), agentHoldMs(profile, constants.completionMs))
 
   return (busyMs / 1000) * PRICES.durableObjects.billedMemoryGb
 }
 
-/** The modelled duration from a receipt's stored class totals, so a change to DO_MS or COMPLETION_MS re-prices a receipt without a new run. */
-export const storedDurationGbSecondsPerUser = (profile: Profile, users: number, totals: Parameters<typeof mergedDay>[1]) => {
+/** The modelled duration from a receipt's stored class totals, so a change to the constants re-prices a receipt without a new run. */
+export const storedDurationGbSecondsPerUser = (profile: Profile, users: number, totals: Parameters<typeof mergedDay>[1], constants: DurationConstants = DURATION_CONSTANTS) => {
   const { day, maintenance } = mergedDay(profile, totals)
 
-  return doDurationGbSeconds(profile, users, day, maintenance)
+  return doDurationGbSeconds(profile, users, day, maintenance, constants)
 }
 
 export interface Measured {

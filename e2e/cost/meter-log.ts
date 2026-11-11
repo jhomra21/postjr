@@ -154,7 +154,64 @@ export const count = (records: ReadonlyArray<MeterRecord>, window: Window): Coun
   return { byClass, doIntervals }
 }
 
-/** Wall time of each handler call, by handler. */
+/** The handler that holds the object open for an agent's wait; the model prices it per post from the agent's lead and COMPLETION_MS, not from its runs. */
+export const WAIT_HANDLER = "waitForEvent"
+
+/** Merges overlapping intervals into a sorted, disjoint list. */
+const union = (list: ReadonlyArray<Interval>) => {
+  const merged: Array<{ start: number; end: number }> = []
+
+  for (const { start, end } of [...list].sort((a, b) => a.start - b.start)) {
+    const last = merged.at(-1)
+
+    if (last && start <= last.end) last.end = Math.max(last.end, end)
+    else merged.push({ start, end })
+  }
+
+  return merged
+}
+
+/** Seconds each object spent inside a `waitForEvent` hold (the union per object: concurrent waits on one workspace share duration). */
+export const holdSeconds = (intervals: ReadonlyMap<string, ReadonlyArray<Interval>>) =>
+  [...intervals.values()].reduce((total, list) => total + union(list.filter((i) => i.op === WAIT_HANDLER)).reduce((sum, { start, end }) => sum + end - start, 0), 0) / 1000
+
+/**
+ * Wall time each handler other than the wait owns on its object, counting a moment once: where handlers overlap (the
+ * alarm calls `notify`), the time goes to the one that started first. With `outsideHolds`, time inside a `waitForEvent`
+ * hold on the same object is dropped too, because the hold is already billed for it.
+ */
+export const exclusiveHandlerMs = (intervals: ReadonlyMap<string, ReadonlyArray<Interval>>, outsideHolds: boolean) => {
+  const byOp = new Map<string, { runs: number; ms: number }>()
+
+  for (const list of intervals.values()) {
+    const holds = outsideHolds ? union(list.filter((i) => i.op === WAIT_HANDLER)) : []
+    const handlers = list.filter((i) => i.op !== WAIT_HANDLER).sort((a, b) => a.start - b.start || b.end - a.end)
+    let covered = -Infinity
+    let hold = 0
+
+    for (const { op, start, end } of handlers) {
+      const total = byOp.get(op) ?? { runs: 0, ms: 0 }
+      const from = Math.max(start, covered)
+      total.runs++
+
+      if (end > from) {
+        // `from` never decreases along the sweep, so the holds that ended before it are never needed again.
+        while (hold < holds.length && holds[hold]!.end <= from) hold++
+        let ms = end - from
+
+        for (let k = hold; k < holds.length && holds[k]!.start < end; k++) ms -= Math.max(0, Math.min(end, holds[k]!.end) - Math.max(from, holds[k]!.start))
+        total.ms += ms
+        covered = end
+      }
+
+      byOp.set(op, total)
+    }
+  }
+
+  return byOp
+}
+
+/** Wall time of each handler call, by handler (diagnostics: medians and percentiles are not additive, so nothing is priced from them). */
 export const handlerMs = (intervals: ReadonlyMap<string, ReadonlyArray<Interval>>) => {
   const byOp = new Map<string, Array<number>>()
 
@@ -174,17 +231,5 @@ export const handlerMs = (intervals: ReadonlyMap<string, ReadonlyArray<Interval>
  * the time it is active. This depends on how loaded the machine is, so the model prices a count of handler runs instead
  * (model.ts, DO_MS) and keeps this figure as context.
  */
-export const activeSeconds = (intervals: ReadonlyMap<string, ReadonlyArray<Interval>>) => {
-  let total = 0
-
-  for (const list of intervals.values()) {
-    let end = -Infinity
-
-    for (const { start, end: stop } of [...list].sort((a, b) => a.start - b.start)) {
-      total += Math.max(0, stop - Math.max(start, end))
-      end = Math.max(end, stop)
-    }
-  }
-
-  return total / 1000
-}
+export const activeSeconds = (intervals: ReadonlyMap<string, ReadonlyArray<Interval>>) =>
+  [...intervals.values()].reduce((total, list) => total + union(list).reduce((sum, { start, end }) => sum + end - start, 0), 0) / 1000

@@ -94,7 +94,7 @@ step-wait              d1 read=4 written=0 SELECT p.*, c.network, c.handle, o.ne
 (no request)           do notify 
 (no request)           do waitForEvent 
 (no request)           do.stub notify 
-(no request)           worker.queue  jpost-publishqueue-e2e-cost-ocr6tjplqsy5axhj
+(no request)           worker.queue  jpost-publishqueue-e2e-cost-ynwqss4qrgottctf
 step-wait              do.stub waitForEvent 
 step-wait              d1 read=4 written=0 SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.st
 (no request)           do cancelWait 
@@ -109,3 +109,10 @@ ok   create draft DO stub calls: meter 0, expected 0
 ok   schedule DO stub calls: meter 2, expected 2
 ok   DO handler runs other than the alarm equal Worker-side stub calls: meter 9, expected 9
 ok   DO alarm runs: meter 1, expected 1
+ok   queue CPU for 4 messages in 1 batch (ms): meter 15.454, expected 15.454
+ok   queue messages consumed are at least the batches: meter 1, expected 1
+ok   modelled heavy DO duration for a fixed count set (GB-s per user-day): meter 9.79584, expected 9.79584
+ok   modelled light DO duration for a fixed count set (GB-s per user-day): meter 0.00256, expected 0.00256
+ok   handler time owned by the alarm, nested notify excluded (ms): meter 40, expected 40
+ok   handler time owned by the nested notify (ms): meter 0, expected 0
+ok   handler time outside the hold, alarm (ms): meter 30, expected 30
