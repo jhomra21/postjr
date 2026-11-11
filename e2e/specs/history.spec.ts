@@ -117,6 +117,9 @@ test("the row menu offers what each copy can take, and a search that hides a sel
   expect(await labels("cancelled")).toEqual(["Open", "Duplicate"])
 
   const published = rows(page).and(page.locator("[data-state=published]"))
+  // The checkboxes wait behind Select; Done hides them again.
+  await expect(page.getByRole("checkbox")).toHaveCount(0)
+  await page.getByRole("button", { name: "Select", exact: true }).click()
   await published.getByRole("checkbox").check()
   const bulk = page.getByRole("button", { name: /^Delete selected from networks/ })
   await expect(bulk).toHaveText("Delete selected from networks (1)")
@@ -159,7 +162,11 @@ test("page keys: / finds the search, J and K move the focus ring, X ticks a row 
   await expect(rows(page).nth(0)).toBeFocused()
   await designShot(page, "history", "history-focus-ring.png")
 
-  // X: a copy that cannot be deleted from its network has no checkbox, and X leaves it alone.
+  // X: outside Select mode no row has a checkbox, so X does nothing. A copy that cannot be deleted from its network never has one, and X leaves it alone.
+  await rows(page).nth(live).focus()
+  await page.keyboard.press("x")
+  await expect(page.getByRole("checkbox")).toHaveCount(0)
+  await page.getByRole("button", { name: "Select", exact: true }).click()
   await rows(page).nth(dead).focus()
   await page.keyboard.press("x")
   await expect(page.getByRole("checkbox")).toHaveCount(1)

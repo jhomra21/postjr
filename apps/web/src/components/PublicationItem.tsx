@@ -86,7 +86,11 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
   )
 }
 
-/** One copy of a post, as a compact line under the post's block: the account, its state, Open, and the row's actions. */
+/**
+ * One copy of a post, as a compact line under the post's block: the account, its state and the row's actions. The whole line opens the post
+ * (the link's ::after covers it); the checkbox and the actions sit above that cover. Below 640px the line has two rows: logo and handle,
+ * then the state and the actions.
+ */
 const CopyLine = (props: { publication: Publication; superseded: (copy: Publication) => boolean; selection?: { readonly selected: boolean; readonly toggle: () => void } }) => {
   const p = () => props.publication
   const [error, setError] = createSignal<string | null>(null)
@@ -106,23 +110,32 @@ const CopyLine = (props: { publication: Publication; superseded: (copy: Publicat
   }
 
   return (
-    <li class="border-t border-rule py-1.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      {/* The actions keep the last column, so a long handle shortens beside them instead of pushing them onto a line of their own. */}
-      <div class="t-task grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
-        <div class="flex min-w-0 items-center gap-2">
-          <Show when={props.selection && isLive(p())}>
-            {/* The label is the touch target; the box keeps its size. */}
-            <label class="flex size-5 shrink-0 items-center justify-center [@media(pointer:coarse)]:size-11">
-              <input type="checkbox" aria-label={`Select publication: ${excerpt(p().text)} (${channelName(p())})`}
-                checked={props.selection!.selected} onChange={() => props.selection!.toggle()} />
-            </label>
-          </Show>
-          <AccountMark network={p().network} size={20} />
-          <span class="min-w-0 truncate font-medium" title={p().handle}>{p().handle}</span>
-          <Badge variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>
-          <a class="t-meta shrink-0 text-primary underline underline-offset-2 max-md:hidden" href={`/posts/${p().postId}`}>Open</a>
-        </div>
-        <PostActions copies={[p()]} dueAt={p().dueAt} inline persist={p().state === "failed"} extra={deleteAction()} superseded={props.superseded} class="justify-end" />
+    <li class="border-t border-rule px-1.5 py-1.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
+      <div class="t-task relative -mx-1.5 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center rounded-lg px-1.5 hover:bg-accent/50 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
+        <Show when={props.selection && isLive(p())}>
+          {/* The label is the touch target; the box keeps its size. */}
+          <label class="relative z-10 col-start-1 row-start-1 mr-2 flex size-5 shrink-0 items-center justify-center [@media(pointer:coarse)]:size-11">
+            <input type="checkbox" aria-label={`Select publication: ${excerpt(p().text)} (${channelName(p())})`}
+              checked={props.selection!.selected} onChange={() => props.selection!.toggle()} />
+          </label>
+        </Show>
+        <a
+          class="col-span-2 col-start-2 row-start-1 flex min-h-8 min-w-0 items-start gap-2 py-1 after:absolute after:inset-0 after:rounded-lg sm:col-span-1 sm:items-center [@media(pointer:coarse)]:min-h-11"
+          href={`/posts/${p().postId}`}
+        >
+          <span class="mt-px shrink-0 sm:mt-0"><AccountMark network={p().network} size={20} /></span>
+          <span class="min-w-0 font-medium break-words max-sm:line-clamp-2 sm:truncate" title={p().handle}>{p().handle}</span>
+        </a>
+        <Badge class="max-sm:col-start-2 max-sm:row-start-2 max-sm:mb-1 sm:col-start-3 sm:row-start-1 sm:mx-2" variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>
+        <PostActions
+          copies={[p()]}
+          dueAt={p().dueAt}
+          inline
+          persist={p().state === "failed"}
+          extra={deleteAction()}
+          superseded={props.superseded}
+          class="relative z-10 justify-end max-sm:col-start-3 max-sm:row-start-2 sm:col-start-4 sm:row-start-1"
+        />
       </div>
       <Show when={p().deletion === "pending"}><p class="t-meta mt-1 text-muted-foreground">Deleting from {network()}…</p></Show>
       <Show when={p().deletion === "deleted"}>
@@ -160,7 +173,7 @@ const outcome = (copies: ReadonlyArray<Publication>) => {
 
 /** A post's copies that went out together: its text and time once, a summary, then one line per account. */
 export const PostBlock = (props: { group: CopyGroup; superseded: (copy: Publication) => boolean; selection?: { readonly has: (id: string) => boolean; readonly toggle: (id: string) => void } }) => (
-  <li class="border-t border-rule py-3 first:border-t-0" data-testid="post-block" data-post={props.group.postId}>
+  <li class="border-t border-rule px-1.5 py-3 first:border-t-0" data-testid="post-block" data-post={props.group.postId}>
     <a class="t-task line-clamp-3 font-medium whitespace-pre-wrap [@media(pointer:coarse)]:min-h-11" href={`/posts/${props.group.postId}`}>{props.group.text}</a>
     <p class="t-meta mt-0.5 text-muted-foreground" data-testid="post-summary">
       <For each={outcome(props.group.copies)}>
@@ -174,7 +187,8 @@ export const PostBlock = (props: { group: CopyGroup; superseded: (copy: Publicat
       {" · "}{formatDateTime(props.group.dueAt)}
     </p>
     <RepeatMark series={props.group.copies[0]?.series} words class="mt-0.5 flex" />
-    <ul class="mt-1.5">
+    {/* The lines reach into the block's padding, so a line's hover background is wider than its text. */}
+    <ul class="-mx-1.5 mt-1.5">
       <For each={props.group.copies} keyed={byId}>
         {(p) => <CopyLine publication={p()} superseded={props.superseded} selection={props.selection && { selected: props.selection.has(p().id), toggle: () => props.selection!.toggle(p().id) }} />}
       </For>

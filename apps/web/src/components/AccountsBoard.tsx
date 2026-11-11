@@ -1,7 +1,7 @@
 import type { Channel } from "@j-post/domain/api"
 import { createMemo, For, Show } from "solid-js"
 import { getChannels, getGroups } from "../api.ts"
-import { NETWORK_LABELS } from "../format.ts"
+import { distinctName, NETWORK_LABELS } from "../format.ts"
 import { Badge } from "../ui/badge.tsx"
 import { AccountMark } from "./Marks.tsx"
 
@@ -11,10 +11,10 @@ const AccountCard = (props: { readonly channel: Channel }) => (
       {(src) => <img src={src()} alt="" class="size-8 shrink-0 rounded-full object-cover" />}
     </Show>
     <div class="min-w-0 leading-tight">
-      <p class="truncate text-[13px] font-semibold" title={props.channel.displayName ?? props.channel.handle}>{props.channel.displayName ?? props.channel.handle}</p>
-      <p class="truncate text-xs text-muted-foreground" title={props.channel.handle}>{props.channel.handle} · {NETWORK_LABELS[props.channel.network]}</p>
+      <p class="truncate text-[13px] font-semibold" title={distinctName(props.channel) ?? props.channel.handle}>{distinctName(props.channel) ?? props.channel.handle}</p>
+      <p class="t-meta truncate text-muted-foreground" title={props.channel.handle}>{distinctName(props.channel) ? `${props.channel.handle} · ` : ""}{NETWORK_LABELS[props.channel.network]}</p>
       <Show when={props.channel.status === "needs_reconnect"}>
-        <p class="text-xs text-ochre-ink">Needs reconnecting</p>
+        <p class="t-meta text-ochre-ink">Needs reconnecting</p>
       </Show>
     </div>
   </li>

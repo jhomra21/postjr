@@ -8,7 +8,7 @@ import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId } from "../components/PublicationItem.tsx"
-import { channelName, excerpt, formatDateTime, NETWORK_LABELS, offeredNetworks } from "../format.ts"
+import { channelName, distinctName, excerpt, formatDateTime, NETWORK_LABELS, offeredNetworks } from "../format.ts"
 import { field, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
@@ -28,7 +28,7 @@ const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
 
   return (
     <form
-      class="mt-2 flex w-full flex-wrap items-center gap-2"
+      class="col-span-full mt-1 flex w-full flex-wrap items-center gap-2"
       onSubmit={async (e) => {
         e.preventDefault()
         const data = new FormData(e.currentTarget)
@@ -59,34 +59,49 @@ const Row = (props: { channel: Channel }) => {
           window.location.href = (await api.reconnect(c().id)).url
         })
 
-  // Beside the chip from md up, under the account's words on a phone, where the name row has no room for it.
+  // Beside the menu from md up, under the account's words on a phone, where the name row has no room for it.
   const reconnectButton = (cls: string) => (
     <Show when={broken() && c().network !== "fake"}>
       <Button class={cls} type="button" disabled={busy()} onClick={reconnect}>Reconnect</Button>
     </Show>
   )
 
+  const name = () => distinctName(c())
+
   return (
     <li
       class={[
-        "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 p-4",
+        "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 p-4 md:grid-cols-[auto_minmax(0,1fr)_auto_auto]",
         broken() ? "rounded-card border border-notice-line border-l-4 border-l-ochre bg-notice text-card-foreground" : cardClass,
       ]}
       data-testid="channel"
       data-status={c().status}
     >
       <Show when={c().avatarUrl} fallback={<AccountMark network={c().network} size={36} />}>{(src) => <img src={src()} alt="" class="h-9 w-9 rounded-full" />}</Show>
+      {/* Handles truncate, never break mid-word; the full one is in the tooltip. */}
       <div class="min-w-0">
-        <p class="t-task truncate font-medium" title={c().displayName ?? c().handle}>{c().displayName ?? c().handle}</p>
-        <p class="t-meta wrap-anywhere text-muted-foreground">
-          {c().handle} · {NETWORK_LABELS[c().network]}
+        <p class="t-task truncate font-medium" title={name() ?? c().handle}>{name() ?? c().handle}</p>
+        <p class="t-meta truncate text-muted-foreground" title={c().handle}>
+          {name() ? `${c().handle} · ` : ""}{NETWORK_LABELS[c().network]}
         </p>
       </div>
-      <div class="flex shrink-0 items-center gap-2">
-        <Show when={broken()} fallback={<Badge variant="moss" title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>Connected</Badge>}>
+      {/* Healthy accounts get quiet text; only a problem gets a badge. Under the handle on a phone, in its own column beside the menu from md up. */}
+      <div class="max-md:col-start-2 max-md:row-start-2 md:col-start-3 md:row-start-1">
+        <Show
+          when={broken()}
+          fallback={
+            <p class="t-meta inline-flex items-center gap-1.5 whitespace-nowrap text-muted-foreground" title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>
+              <Icon name="check" class="size-3.5 text-moss" />
+              Connected
+              <Show when={scheduled().length > 0}> · {scheduled().length} scheduled</Show>
+            </p>
+          }
+        >
           <Badge variant="ochre">Needs reconnecting</Badge>
-          {reconnectButton("max-md:hidden")}
         </Show>
+      </div>
+      <div class="flex shrink-0 items-center gap-2 max-md:col-start-3 max-md:row-start-1 md:col-start-4">
+        {reconnectButton("max-md:hidden")}
         <Popover>
           <PopoverTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} aria-label={`More actions for ${c().handle}`}>
             <Icon name="more" />
@@ -155,7 +170,7 @@ const Row = (props: { channel: Channel }) => {
         </Popover>
       </div>
       <Show when={broken()}>
-        <div class="t-meta col-span-full space-y-2 text-ochre-ink md:col-start-2 md:col-span-2">
+        <div class="t-meta col-span-full space-y-2 text-ochre-ink md:col-start-2 md:col-span-3">
           <p>
             {c().lastError ?? "Sign in again to keep posting."}
             <Show when={scheduled().length > 0}> {copies(scheduled().length)} will not go out.</Show>
@@ -163,7 +178,7 @@ const Row = (props: { channel: Channel }) => {
           {reconnectButton("md:hidden")}
         </div>
       </Show>
-      <Show when={error()}>{(m) => <p class="t-meta col-span-full text-rust-ink md:col-start-2 md:col-span-2">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="t-meta col-span-full text-rust-ink md:col-start-2 md:col-span-3">{m()}</p>}</Show>
       <Show when={bluesky()}>
         <BlueskyReconnect channel={c()} done={() => setBluesky(false)} />
       </Show>
@@ -349,7 +364,7 @@ export const Accounts = () => {
         </nav>
         <AddAccount />
       </PageHeader>
-      <PageBody class="space-y-8">
+      <PageBody narrow class="space-y-8">
         <Show when={search.error}>{(m) => <p class="rounded-field bg-rust-soft p-3 text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
         <Show when={outcome()}>{(m) => <p class="rounded-field bg-moss-soft p-3 text-sm text-moss-ink" role="status">{m()}</p>}</Show>
         <Show when={!board()} fallback={<AccountsBoard />}>

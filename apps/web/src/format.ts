@@ -114,6 +114,20 @@ export const offeredNetworks = (health: Pick<typeof Health.Type, "networks" | "t
 /** One account, named so two accounts on a network, or one handle on two networks, stay apart. */
 export const channelName = (c: { readonly handle: string; readonly network: Network }) => `${c.handle} on ${NETWORK_LABELS[c.network]}`
 
+const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
+
+/** The account's own name when it adds something to its handle; null when it only repeats it ("jordan.bsky.social" for @jordan.bsky.social, "Jordan" for jordan@hachyderm.io). */
+export const distinctName = (c: { readonly displayName: string | null; readonly handle: string }) => {
+  const name = c.displayName?.trim()
+
+  if (!name) return null
+  const [a, b] = [squash(name), squash(c.handle)]
+
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a]
+
+  return short.length >= 3 && long.includes(short) ? null : name
+}
+
 export const STATE_LABELS: Record<Publication["state"], string> = {
   scheduled: "Scheduled",
   claimed: "Publishing",

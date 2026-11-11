@@ -8,6 +8,7 @@ import { AccountMark, CopyMark } from "../components/Marks.tsx"
 import { NewPostButton, PageBody, PageHeader, PageLoading, ZoneNote } from "../components/PageHeader.tsx"
 import { ViewSwitch } from "../components/ViewSwitch.tsx"
 import { PostActions } from "../components/PostActions.tsx"
+import { PostThumb } from "../components/PostThumb.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { PostChip, PostStatusIcon } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
@@ -318,17 +319,21 @@ const CalendarPage = () => {
             <PostChip copies={props.block.visible} truncate={!narrow()} />
           </span>
         </Show>
-        <a
-          class={[
-            "col-span-2 font-medium",
-            narrow() ? "t-task line-clamp-2 [overflow-wrap:anywhere] [@media(pointer:coarse)]:min-h-11" : "text-[13px] leading-[17px]",
-            props.kind === "week" ? "line-clamp-2 [overflow-wrap:anywhere]" : !narrow() && "truncate [@media(hover:none)]:pr-12",
-          ]}
-          href={`/posts/${props.block.postId}`}
-          draggable={false}
-        >
-          {excerpt(props.block.text, narrow() ? 120 : props.kind === "week" ? (props.compact ? 60 : 90) : props.compact ? 40 : 60)}
-        </a>
+        {/* On a phone's card the title shares its row with the post's 48px picture, when it has one. */}
+        <div class={narrow() ? "col-span-2 flex items-start gap-2" : "contents"}>
+          <a
+            class={[
+              "col-span-2 font-medium",
+              narrow() ? "t-task line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere] [@media(pointer:coarse)]:min-h-11" : "text-[13px] leading-[17px]",
+              props.kind === "week" ? "line-clamp-2 [overflow-wrap:anywhere]" : !narrow() && "truncate [@media(hover:none)]:pr-12",
+            ]}
+            href={`/posts/${props.block.postId}`}
+            draggable={false}
+          >
+            {excerpt(props.block.text, narrow() ? 120 : props.kind === "week" ? (props.compact ? 60 : 90) : props.compact ? 40 : 60)}
+          </a>
+          <Show when={narrow()}><PostThumb postId={props.block.postId} /></Show>
+        </div>
         <Show when={props.kind === "week"}>
           <span class="col-span-2 flex items-center gap-1.5 pt-px">
             {/* Under 120px the chip's word does not fit: the block's 3px edge carries the status colour, a 12px icon the meaning, and one account mark stands for the accounts. */}
@@ -438,6 +443,7 @@ const CalendarPage = () => {
 
     const Column = (props: { day: Date }) => {
       const placed = createMemo(() => placeInLanes(on(props.day).map((b) => [b, blockY(new Date(b.dueAt))] as const), BLOCK_HEIGHT))
+
       const hidden = createMemo(() => {
         const clusters = new Map<number, { top: number; lanes: number; count: number }>()
 

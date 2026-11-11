@@ -11,12 +11,13 @@ import { LoadMore } from "../components/LoadMore.tsx"
 import { AccountMark, CopyMark } from "../components/Marks.tsx"
 import { NewPostButton, PageBody, PageHeader, PageLoading, ZoneNote } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
+import { PostThumb } from "../components/PostThumb.tsx"
 import { ViewSwitch } from "../components/ViewSwitch.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { byId, ResolveUnconfirmed } from "../components/PublicationItem.tsx"
 import { PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, channelName, dayKey, dayLabel, excerpt, formatDateTime, formatDayMonth, formatTime, formatWeekday, startOfDay, toLocalInput } from "../format.ts"
+import { addDays, channelName, dayKey, dayLabel, excerpt, formatDateTime, formatDayMonth, formatTime, formatWeekday, startOfDay, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Card, cardClass } from "../ui/card.tsx"
@@ -102,20 +103,26 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; nameOf: (post
   )
 }
 
-/** One copy as a chip: the account, and what is special about this copy's state. */
-const Chip = (props: { publication: Publication; channel?: Channel }) => {
+/**
+ * One copy as plain text in its row: the account, and what is special about this copy's state. The row's chip already says the post's state,
+ * so a copy in that same state does not say it again (a failed copy keeps its reason).
+ */
+const Chip = (props: { publication: Publication; channel?: Channel; status: Publication["state"] }) => {
   const p = () => props.publication
+  const said = () => STATE_LABELS[p().state] === STATE_LABELS[props.status]
 
   const note = () => {
     switch (p().state) {
       case "failed":
+        if (said()) return p().errorMessage ? <em class="font-medium text-rust-ink not-italic">{p().errorMessage}</em> : null
+
         return <em class="font-medium text-rust-ink not-italic">failed{p().errorMessage ? ` · ${p().errorMessage}` : ""}</em>
       case "unconfirmed":
-        return <em class="font-medium text-rust-ink not-italic">unconfirmed</em>
+        return said() ? null : <em class="font-medium text-rust-ink not-italic">unconfirmed</em>
       case "claimed":
       case "publishing":
       case "processing":
-        return <em class="font-medium text-ochre-ink not-italic">publishing</em>
+        return said() ? null : <em class="font-medium text-ochre-ink not-italic">publishing</em>
       case "published":
         return <em class="font-semibold text-moss-ink not-italic transition-opacity duration-150 ease-(--ease-out) starting:opacity-0 motion-reduce:transition-none">✓</em>
       case "scheduled":
@@ -129,15 +136,7 @@ const Chip = (props: { publication: Publication; channel?: Channel }) => {
   }
 
   return (
-    <span
-      class={[
-        "inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border border-border bg-background py-0 pr-2 pl-1 text-xs",
-        { "border-rust-line bg-rust-bg": p().state === "failed" || p().state === "unconfirmed", "bg-card": p().state === "published" },
-      ]}
-      data-testid="publication"
-      data-state={p().state}
-      data-handle={p().handle}
-    >
+    <span class="t-meta inline-flex max-w-full items-center gap-1.5" data-testid="publication" data-state={p().state} data-handle={p().handle}>
       <AccountMark network={p().network} size={16} />
       <span class="truncate">{p().handle}</span>
       {note()}
@@ -148,13 +147,16 @@ const Chip = (props: { publication: Publication; channel?: Channel }) => {
 const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyArray<Channel> }) => (
   <div class="grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-rule py-2.5 pb-3 sm:grid-cols-[52px_minmax(0,1fr)_auto]" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
     <div class="t-task pt-px text-muted-foreground">{formatTime(props.row.dueAt)}</div>
-    <div class="min-w-0">
-      <a class="t-task font-medium [overflow-wrap:anywhere]" href={`/posts/${props.row.postId}`}>{excerpt(props.row.text)}</a>
-      <RepeatMark series={props.row.copies[0]?.series} words class="mt-0.5 flex" />
-      <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-        <PostChip copies={props.row.copies} />
-        <For each={props.row.copies} keyed={byId}>{(p) => <Chip publication={p()} channel={props.channels.find((c) => c.id === p().channelId)} />}</For>
+    <div class="flex min-w-0 items-start gap-3">
+      <div class="min-w-0 flex-1">
+        <a class="t-task font-medium [overflow-wrap:anywhere]" href={`/posts/${props.row.postId}`}>{excerpt(props.row.text)}</a>
+        <RepeatMark series={props.row.copies[0]?.series} words class="mt-0.5 flex" />
+        <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <PostChip copies={props.row.copies} />
+          <For each={props.row.copies} keyed={byId}>{(p) => <Chip publication={p()} channel={props.channels.find((c) => c.id === p().channelId)} status={worstState(props.row.copies)} />}</For>
+        </div>
       </div>
+      <PostThumb postId={props.row.postId} />
     </div>
     <PostActions copies={props.row.copies} dueAt={props.row.dueAt} inline class="col-start-2 -mt-1 sm:col-start-3" />
   </div>

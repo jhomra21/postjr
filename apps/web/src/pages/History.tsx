@@ -9,6 +9,7 @@ import { byId, isLive, PostBlock } from "../components/PublicationItem.tsx"
 import { NETWORK_LABELS } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Badge } from "../ui/badge.tsx"
+import { Button } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
 import { Input } from "../ui/input.tsx"
 import { TabsList, TabsTrigger } from "../ui/tabs.tsx"
@@ -54,6 +55,16 @@ const HistoryPage = () => {
   // One block per post and time; the tab and the search have already narrowed which copies a block lists.
   const blocks = createMemo(() => groupCopies(items()))
   const selection = createSelection(() => items().filter(isLive).map(byId))
+  // Checkboxes wait behind "Select", as the drafts list's do; leaving the mode drops what was ticked.
+  const [selecting, setSelecting] = createSignal(false)
+
+  const select = (on: boolean) => {
+    setSelecting(on)
+
+    if (!on) selection.clear()
+  }
+
+  const posts = () => new Set(items().map((p) => p.postId)).size
   // Copies still on their way are not in this list, and a retry is one of them until it ends.
   const upcoming = createMemo(() => getUpcoming())
   const superseded = createMemo(() => supersededIn([...all(), ...upcoming()]))
@@ -67,9 +78,9 @@ const HistoryPage = () => {
 
   return (
     <>
-      <PageHeader title="History" finding={`${items().length} ${items().length === 1 ? "entry" : "entries"}`} />
+      <PageHeader title="History" finding={`${posts()} ${posts() === 1 ? "post" : "posts"} · ${items().length} network ${items().length === 1 ? "publication" : "publications"}`} />
       <NewPostButton />
-      <PageBody class="max-w-5xl space-y-4 fab-clear">
+      <PageBody narrow class="space-y-4 fab-clear">
         <div class="flex flex-wrap items-center justify-between gap-3">
           {/* On a phone the filters stay one row you can scroll sideways, not a wrapped block; the mask fades the edge that has more behind it. */}
           <TabsList
@@ -83,22 +94,27 @@ const HistoryPage = () => {
               {([id, label]) => (
                 <TabsTrigger selected={tab() === id} onClick={() => setTab(id)}>
                   {label}
-                  <Badge variant="secondary" data-testid={`count-${id}`}>{count(id)}</Badge>
+                  <Badge variant={id === "failed" && count(id) > 0 ? "destructive" : "secondary"} data-testid={`count-${id}`}>{count(id)}</Badge>
                 </TabsTrigger>
               )}
             </For>
           </TabsList>
-          <Input
-            class="max-w-64 max-md:order-1 max-md:max-w-none"
-            type="search"
-            data-search
-            aria-label="Search history"
-            aria-keyshortcuts="/"
-            title="Search (/)"
-            placeholder="Search text or account"
-            value={search()}
-            onInput={(e) => setSearch(e.currentTarget.value)}
-          />
+          <div class="flex items-center gap-2 max-md:order-1 max-md:w-full">
+            <Input
+              class="max-w-64 max-md:max-w-none"
+              type="search"
+              data-search
+              aria-label="Search history"
+              aria-keyshortcuts="/"
+              title="Search (/)"
+              placeholder="Search text or account"
+              value={search()}
+              onInput={(e) => setSearch(e.currentTarget.value)}
+            />
+            <Show when={items().some(isLive)}>
+              <Button variant="ghost" size="sm" class="shrink-0 [@media(pointer:coarse)]:min-h-11" aria-pressed={selecting() ? "true" : "false"} onClick={() => select(!selecting())}>{selecting() ? "Done" : "Select"}</Button>
+            </Show>
+          </div>
         </div>
         <Show when={selection.ids().size > 0}>
           <BatchAction
@@ -108,9 +124,9 @@ const HistoryPage = () => {
           />
         </Show>
         <Show when={items().length > 0} fallback={<p class="text-sm text-muted-foreground">{all().length === 0 ? "Nothing here yet." : partial() ? "No match yet." : "Nothing matches."}</p>}>
-          <div role="tabpanel" aria-label={TABS.find(([id]) => id === tab())![1]} class={[cardClass, "px-4"]}>
+          <div role="tabpanel" aria-label={TABS.find(([id]) => id === tab())![1]} class={[cardClass, "px-2.5"]}>
             <ul>
-              <For each={blocks()} keyed={(g) => g.key}>{(group) => <PostBlock group={group()} superseded={superseded()} selection={selection} />}</For>
+              <For each={blocks()} keyed={(g) => g.key}>{(group) => <PostBlock group={group()} superseded={superseded()} selection={selecting() ? selection : undefined} />}</For>
             </ul>
           </div>
         </Show>

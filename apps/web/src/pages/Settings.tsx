@@ -13,7 +13,8 @@ import { field, friendlyError } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
-import { Input } from "../ui/input.tsx"
+import { Icon } from "../components/Icons.tsx"
+import { Input, inputClass } from "../ui/input.tsx"
 
 /** Adding a passkey needs a sign-in from the last 10 minutes; an older session is asked to sign in again first. */
 const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
@@ -68,7 +69,7 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
         if (await add(field(form, "name").trim())) form.reset()
       }}>
         <Input class="min-w-0 flex-1" name="name" aria-label="Passkey name" placeholder="Passkey name, e.g. laptop" required disabled={busy()} />
-        <Button type="submit" disabled={busy() || list().isPending}>{busy() ? "Please wait…" : "Add a passkey"}</Button>
+        <Button variant="secondary" type="submit" disabled={busy() || list().isPending}>{busy() ? "Please wait…" : "Add a passkey"}</Button>
       </form>
       <Show when={pending()}>
         {(name) => <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={async () => void (await add(name()))} />}
@@ -115,7 +116,7 @@ const VerifyEmail = (props: { email: string }) => {
       <Badge variant="ochre">Not verified</Badge>
       <span class="text-muted-foreground">This address is not verified.</span>
       <Show when={state() === "sent"} fallback={
-        <Button size="sm" type="button" disabled={state() === "sending"} onClick={send}>Send a verification link</Button>
+        <Button variant="secondary" size="sm" type="button" disabled={state() === "sending"} onClick={send}>Send a verification link</Button>
       }>
         <span role="status">Sent. Open the link in this browser within the hour.</span>
       </Show>
@@ -177,7 +178,7 @@ const PasswordChange = (props: { email: string }) => {
         <Show when={result()}>
           {(r) => <p class={`text-sm ${r().ok ? "text-moss-ink" : "text-rust-ink"}`} role={r().ok ? "status" : "alert"}>{r().message}</p>}
         </Show>
-        <Button class="justify-self-start" type="submit" disabled={busy()}>{busy() ? "Please wait…" : "Change password"}</Button>
+        <Button variant="secondary" class="justify-self-start" type="submit" disabled={busy()}>{busy() ? "Please wait…" : "Change password"}</Button>
       </form>
     </section>
   )
@@ -201,6 +202,7 @@ export const Settings = () => {
   const providers = createMemo(async () => new Set(((await authClient.listAccounts()).data ?? []).map((a) => a.providerId)))
   // The section whose top is highest in the upper third of the screen is the one the page is on; a click on its link names it at once.
   const [current, setCurrent] = createSignal<string>(SECTIONS[0][0])
+  const visible = () => SECTIONS.filter(([id]) => id !== "password" || providers().has("credential"))
 
   onSettled(() => {
     const seen = new Set<string>()
@@ -231,17 +233,29 @@ export const Settings = () => {
   return (
     <>
       <PageHeader title="Settings" finding={me().email} />
-      {/* From md up the sections are a 160px column beside the cards; on a phone one row that scrolls sideways. */}
-      <PageBody class="md:grid md:max-w-[60rem] md:grid-cols-[160px_minmax(0,1fr)] md:items-start md:gap-8">
-      <nav
-        class="-mx-5 mb-6 flex gap-1 overflow-x-auto px-5 [scrollbar-width:none] md:sticky md:top-6 md:mx-0 md:mb-0 md:flex-col md:overflow-visible md:px-0"
-        aria-label="Settings sections"
-        data-own-current
-      >
-        <For each={SECTIONS.filter(([id]) => id !== "password" || providers().has("credential"))}>
+      {/* From md up the sections are a 160px column beside the cards, the current one on the sidebar's beige; on a phone one full-width menu that lists them all. */}
+      <PageBody narrow class="md:grid md:grid-cols-[160px_minmax(0,1fr)] md:items-start md:gap-8">
+      <nav class="mb-6 md:sticky md:top-6 md:mb-0 md:flex md:flex-col md:gap-1" aria-label="Settings sections" data-own-current>
+        <div class="relative md:hidden">
+          <label class="sr-only" for="settings-section">Section</label>
+          <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-muted-foreground" aria-hidden="true">Section:</span>
+          <select
+            id="settings-section"
+            class={[inputClass, "h-11 appearance-none pr-9 pl-[5.5rem] text-base font-medium"]}
+            value={current()}
+            onChange={(e) => {
+              setCurrent(e.currentTarget.value)
+              document.getElementById(e.currentTarget.value)?.scrollIntoView()
+            }}
+          >
+            <For each={visible()}>{([id, label]) => <option value={id}>{label}</option>}</For>
+          </select>
+          <Icon name="chevron" class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground" />
+        </div>
+        <For each={visible()}>
           {([id, label]) => (
             <a
-              class={buttonVariants({ variant: current() === id ? "default" : "ghost", size: "sm", class: ["md:justify-start", { "font-semibold": current() === id }] })}
+              class={buttonVariants({ variant: "ghost", size: "sm", class: ["max-md:hidden md:justify-start", { "bg-accent font-semibold text-foreground": current() === id }] })}
               href={`#${id}`}
               aria-current={current() === id ? "location" : undefined}
               onClick={() => setCurrent(id)}

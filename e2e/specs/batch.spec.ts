@@ -186,6 +186,7 @@ test("the web app selects several drafts or publications and acts on them togeth
   await expect.poll(async () => (await fakePosts(request, target)).length, { timeout: 20_000 }).toBe(2)
 
   await page.goto("/history")
+  await page.getByRole("button", { name: "Select", exact: true }).click()
 
   for (const n of [1, 2]) await page.getByRole("checkbox", { name: new RegExp(`Select publication: Selected live ${n} ${marker}`) }).check()
   await page.getByRole("button", { name: "Delete selected from networks (2)" }).click()
