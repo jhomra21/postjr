@@ -1,6 +1,5 @@
 import type { JSX } from "@solidjs/web"
 import { createSignal, Loading, onSettled } from "solid-js"
-import { zoneLabel } from "../format.ts"
 import { Skeleton } from "../ui/skeleton.tsx"
 import { Icon } from "./Icons.tsx"
 
@@ -22,15 +21,12 @@ export const PageHeader = (props: { title: string; finding?: JSX.Element; before
         </div>
         {/* Three of the wave's 28px tiles: an accent under the title itself, so it never lands under the page's controls. */}
         <div class="wave mt-1 mb-1.5 w-[84px] opacity-45 max-md:col-start-1 max-md:row-start-2" aria-hidden="true" />
-        {props.finding && <p class="text-sm wrap-anywhere text-muted-foreground max-md:col-span-2 max-md:row-start-3">{props.finding}</p>}
+        {props.finding && <div class="t-meta wrap-anywhere text-muted-foreground max-md:col-span-2 max-md:row-start-3">{props.finding}</div>}
       </div>
       {props.children && <div class={`flex flex-wrap items-center gap-2 ${props.inline ? "max-md:col-start-2 max-md:row-start-1 max-md:flex-nowrap max-md:gap-1" : ""}`}>{props.children}</div>}
     </header>
   </>
 )
-
-/** The zone the page's times are in, closing its line of facts. */
-export const ZoneNote = () => <> · <span class="whitespace-nowrap" data-testid="zone">times in {zoneLabel()}</span></>
 
 /**
  * On a phone, the page's primary action: a 56px button over the bottom-right

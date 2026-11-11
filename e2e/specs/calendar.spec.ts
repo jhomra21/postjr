@@ -325,10 +325,12 @@ test("a filtered block draws and counts only the copies the filter lets through"
   await page.goto(weekOf(due))
   await onlyAccount(page, a)
   await expect(block(page, post.id)).toBeVisible()
-  await expect(page.locator("header p").getByText(/1 post this week/)).toBeVisible()
-  const marks = block(page, post.id).locator("xpath=../..").locator("[title$='· Scheduled']")
-  await expect(marks).toHaveCount(1)
-  await expect(marks).toHaveAttribute("title", new RegExp(a))
+  await expect(page.locator("header li").getByText(/1 post this week/)).toBeVisible()
+  // The block's accounts are one stack whose label names each account it draws.
+  const accounts = block(page, post.id).locator("xpath=../..").getByRole("group")
+  await expect(accounts).toHaveCount(1)
+  await expect(accounts).toHaveAttribute("aria-label", new RegExp(a))
+  await expect(accounts).not.toHaveAttribute("aria-label", new RegExp(b))
 })
 
 test("the month or week is in the address: it survives a reload, Back returns to the month before, and +N more keeps the day", async ({ page }) => {
