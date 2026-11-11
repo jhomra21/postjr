@@ -77,7 +77,7 @@ test("editing a preview makes that account's own copy; the composer keeps updati
   await expect(textA).toHaveValue("Shared text")
   await expect(shared).toHaveValue("Shared text")
   await expect(previewFor(page, second.id)).toHaveAttribute("data-edited", "true")
-  await expect(previewFor(page, second.id).getByText("Edited")).toBeVisible()
+  await expect(previewFor(page, second.id).getByText("Custom text")).toBeVisible()
   await expect(previewFor(page, first.id)).toHaveAttribute("data-edited", "false")
   // The composer's tab for the account shows the same copy.
   const tab = page.getByRole("tab", { name: new RegExp(b) })

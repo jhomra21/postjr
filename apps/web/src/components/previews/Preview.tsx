@@ -24,8 +24,9 @@ const Avatar = (props: { readonly channel: Channel }) => {
  * One account's post the way its network shows it: name and handle, the text
  * with its line breaks, the attachments in the network's framing, and the
  * network's counter and problems from the same rules the composer uses. The
- * text is editable in place: the first keystroke makes the copy the
- * account's own, "Reset" returns it to the shared text. Plain text only, no
+ * text is editable in place, marked "Customize text": the first keystroke
+ * makes the copy the account's own, "Reset to shared" returns it to the
+ * shared text. Plain text only, no
  * link cards. On a phone it folds to one line, the handle and the counter,
  * and opens to the whole post on a tap.
  */
@@ -42,6 +43,7 @@ export const Preview = (props: {
   readonly onText?: (text: string | null) => void
   readonly onKeyDown?: (e: KeyboardEvent) => void
 }) => {
+  let field: HTMLTextAreaElement | undefined
   const rules = () => rulesOf(props.channel)
   const text = () => copyOf(props.draft, props.channel.id)
   const editableText = () => props.draft.overrides[props.channel.id] ?? props.draft.body
@@ -86,6 +88,7 @@ export const Preview = (props: {
 
   const body = (
     <textarea
+      ref={(el) => (field = el)}
       class="block w-full shrink-0 resize-none bg-transparent px-3 py-2 text-sm leading-snug outline-none [field-sizing:content] placeholder:text-faint"
       aria-label={`Text for ${channelName(props.channel)}`}
       placeholder="Nothing yet"
@@ -115,14 +118,6 @@ export const Preview = (props: {
           </Show>
           <Show when={props.onText}><span class="text-[11px] text-muted-foreground">{counter}</span></Show>
         </Show>
-        <Show when={props.onText && edited() && !folded()}>
-          <span class="inline-flex items-center gap-1.5 text-[11px] text-ochre-ink">
-            Edited
-            <button class="rounded-full bg-ochre-soft px-2 py-0.5 font-medium hover:bg-ochre/20" type="button" aria-label={`Reset ${props.channel.handle} to the shared text`} onClick={() => props.onText?.(null)}>
-              Reset
-            </button>
-          </span>
-        </Show>
       </header>
       <Show when={!folded()}>
         <Show when={network() === "instagram"}>
@@ -144,6 +139,24 @@ export const Preview = (props: {
         <footer class="mt-auto flex shrink-0 items-center gap-1.5 border-t border-rule px-3 py-1.5 text-[11px] text-muted-foreground">
           <AccountMark network={network()} size={14} />
           {NETWORK_LABELS[network()]}
+          <Show when={props.onText && !folded()}>
+            <Show
+              when={edited()}
+              fallback={
+                <button class="ml-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium hover:bg-accent hover:text-foreground" type="button" onClick={() => field?.focus()}>
+                  <Icon name="compose" class="size-3" />
+                  Customize text
+                </button>
+              }
+            >
+              <span class="ml-1 inline-flex items-center gap-1.5 text-ochre-ink">
+                Custom text ·
+                <button class="rounded-full bg-ochre-soft px-2 py-0.5 font-medium hover:bg-ochre/20" type="button" aria-label={`Reset ${props.channel.handle} to the shared text`} onClick={() => props.onText?.(null)}>
+                  Reset to shared
+                </button>
+              </span>
+            </Show>
+          </Show>
           <Show when={!props.collapsible}><span class="ml-auto">{counter}</span></Show>
         </footer>
       </Show>

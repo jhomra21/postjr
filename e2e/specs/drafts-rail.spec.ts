@@ -59,35 +59,35 @@ test("the rail lists drafts with their accounts, marks the open one, and switchi
   await expect(page).toHaveURL(new RegExp(`/posts/${addressed.id}$`))
   await expect(rail(page).getByRole("button", { name: "Continue last draft" })).toHaveCount(0)
 
-  // Folded, the rail is a strip and stays so after a reload.
+  // Closed, the rail leaves no column, only the "Drafts" button in the composer's header, and stays so after a reload.
   await page.getByRole("button", { name: "Hide drafts" }).click()
-  await expect(rail(page)).toHaveAttribute("data-state", "closed")
-  expect((await rail(page).boundingBox())!.width).toBeLessThan(60)
+  await expect(rail(page)).toHaveCount(0)
   await expect(row(page, addressed.id)).toHaveCount(0)
   await page.reload()
-  await expect(rail(page)).toHaveAttribute("data-state", "closed")
+  await expect(rail(page)).toHaveCount(0)
   await page.getByRole("button", { name: "Show drafts" }).click()
   await expect(row(page, addressed.id)).toBeVisible()
 })
 
-test("below 1536 px the rail starts folded to its strip so the editor keeps its width; from 1536 it starts open", async ({ browser, baseURL }) => {
+test("below 1536 px the rail starts closed, a Drafts button in the header reopens it, so the editor keeps its width; from 1536 it starts open", async ({ browser, baseURL }) => {
   const open = async (width: number) => {
     const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width, height: 900 } })
     const page = await context.newPage()
     await page.goto("/compose")
-    await expect(rail(page)).toBeVisible()
+    await expect(page.getByLabel("Text", { exact: true })).toBeVisible()
 
     return { page, context }
   }
 
   const small = await open(1024)
-  await expect(rail(small.page)).toHaveAttribute("data-state", "closed")
+  await expect(rail(small.page)).toHaveCount(0)
+  await expect(small.page.getByRole("button", { name: "Show drafts" })).toBeVisible()
   expect((await small.page.locator("[data-composer]").boundingBox())!.width).toBeGreaterThanOrEqual(640)
   await small.page.screenshot({ path: "results/round3-compose/rail-1024.png" })
   await small.context.close()
 
   const medium = await open(1280)
-  await expect(rail(medium.page)).toHaveAttribute("data-state", "closed")
+  await expect(rail(medium.page)).toHaveCount(0)
   await medium.context.close()
 
   const wide = await open(1536)

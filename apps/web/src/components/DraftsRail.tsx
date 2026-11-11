@@ -95,11 +95,34 @@ const List = (props: { posts: Pages<Post>; current?: string; onOpen: (id: string
 /** Drafts among the posts loaded so far; "+" while more may follow. */
 const Count = (props: { posts: Pages<Post> }) => <>{props.posts.items().filter(isDraft).length}{props.posts.more() ? "+" : ""}</>
 
+const countBadge = "rounded-full bg-accent px-1.5 text-[11px] font-semibold text-muted-foreground"
+
+/** On a desktop the closed rail leaves no column: this button in the composer's header brings it back. */
+export const DraftsButton = (props: { onToggle: () => void }) => {
+  const posts = usePostPages()
+
+  return (
+    <button
+      class="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[13px] font-medium shadow-sm hover:bg-accent/60"
+      type="button"
+      aria-label="Show drafts"
+      aria-expanded="false"
+      onClick={props.onToggle}
+    >
+      <Icon name="panel" class="size-3.5 text-muted-foreground" />
+      Drafts
+      <Loading fallback={<Skeleton class="h-3 w-4" />}>
+        <span class={countBadge} aria-label="Drafts count"><Count posts={posts} /></span>
+      </Loading>
+    </button>
+  )
+}
+
 /**
- * The pile of drafts beside the composer: a column on a desktop, folded to a
- * strip when closed; a header above the composer on a phone, with the list
- * under it when opened. Clicking a draft opens it through the page, so a
- * pending save finishes first.
+ * The pile of drafts beside the composer: a column on a desktop, gone when
+ * closed (DraftsButton reopens it); a header above the composer on a phone,
+ * with the list under it when opened. Clicking a draft opens it through the
+ * page, so a pending save finishes first.
  */
 export const DraftsRail = (props: {
   /** The draft open in the composer, if any. */
@@ -112,38 +135,36 @@ export const DraftsRail = (props: {
   const posts = usePostPages()
 
   return (
-    <aside
-      class={[
-        "shrink-0",
-        props.narrow ? "px-5 pt-4" : "flex flex-col border-r border-rule bg-background md:h-dvh",
-        !props.narrow && (props.open ? "w-[272px]" : "w-11 items-center"),
-      ]}
-      aria-label="Drafts"
-      data-testid="drafts-rail"
-      data-state={props.open ? "open" : "closed"}
-    >
-      <div class={["flex items-center gap-1.5", props.narrow ? "" : props.open ? "px-3 pt-3 pb-2" : "flex-col pt-3 pb-2"]}>
-        <button
-          class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "[@media(hover:none)]:size-11" })}
-          type="button"
-          aria-label={props.open ? "Hide drafts" : "Show drafts"}
-          aria-expanded={props.open ? "true" : "false"}
-          onClick={props.onToggle}
-        >
-          <Icon name={props.narrow ? "chevron" : "panel"} class={props.narrow && !props.open ? "-rotate-90" : ""} />
-        </button>
-        <span class={["text-[13px] font-semibold", !props.narrow && !props.open ? "sr-only" : ""]}>Drafts</span>
-        <Loading fallback={<Skeleton class="h-3 w-4" />}>
-          <span class="rounded-full bg-accent px-1.5 text-[11px] font-semibold text-muted-foreground" aria-label="Drafts count">
-            <Count posts={posts} />
-          </span>
-        </Loading>
-      </div>
-      <Show when={props.open}>
-        <Loading fallback={<Skeleton class="mx-3 h-10" />}>
-          <List posts={posts} current={props.current} onOpen={props.onOpen} />
-        </Loading>
-      </Show>
-    </aside>
+    <Show when={props.narrow || props.open}>
+      <aside
+        class={["shrink-0", props.narrow ? "px-5 pt-2" : "flex w-[272px] flex-col border-r border-rule bg-background md:h-dvh"]}
+        aria-label="Drafts"
+        data-testid="drafts-rail"
+        data-state={props.open ? "open" : "closed"}
+      >
+        <div class={["flex items-center gap-1.5", props.narrow ? "" : "px-3 pt-3 pb-2"]}>
+          <button
+            class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "[@media(hover:none)]:size-11" })}
+            type="button"
+            aria-label={props.open ? "Hide drafts" : "Show drafts"}
+            aria-expanded={props.open ? "true" : "false"}
+            onClick={props.onToggle}
+          >
+            <Icon name={props.narrow ? "chevron" : "panel"} class={props.narrow && !props.open ? "-rotate-90" : ""} />
+          </button>
+          <span class="text-[13px] font-semibold">Drafts</span>
+          <Loading fallback={<Skeleton class="h-3 w-4" />}>
+            <span class={countBadge} aria-label="Drafts count">
+              <Count posts={posts} />
+            </span>
+          </Loading>
+        </div>
+        <Show when={props.open}>
+          <Loading fallback={<Skeleton class="mx-3 h-10" />}>
+            <List posts={posts} current={props.current} onOpen={props.onOpen} />
+          </Loading>
+        </Show>
+      </aside>
+    </Show>
   )
 }

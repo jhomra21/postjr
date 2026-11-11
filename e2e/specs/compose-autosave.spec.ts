@@ -96,7 +96,7 @@ test("typing, copies, media and accounts autosave; the first save gives the draf
 
   // A per-account copy.
   await page.getByRole("tab", { name: new RegExp(b) }).click()
-  await page.getByRole("button", { name: "Customize" }).click()
+  await page.getByRole("button", { name: "Customize", exact: true }).click()
   await page.getByTestId(`variant-${second.id}`).getByLabel(`Text for ${b} on Test network`).fill("Only for the second")
   await expect(state(page)).toHaveText("Saving…")
   await expect(state(page)).toHaveText("Saved")

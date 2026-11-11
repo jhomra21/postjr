@@ -27,10 +27,15 @@ import type { Composer as ComposerSession } from "../../compose/session.ts"
 const MEDIA_ACCEPT = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
 const TEXT_ACCEPT = "text/plain,text/markdown,.txt,.md"
 
+/** Same figures as the X entry in AddAccount's notes. */
+const X_COST_NOTE = "Each post spends this J-Post's X API credits: about 1.5¢, or 20¢ with a link."
+
 export const Composer = (props: {
   composer: ComposerSession
   /** Shows the canvas media strip in the card: where the stage is not on screen to hold those items. */
   strip: boolean
+  /** Write mode on a desktop: the card keeps a height that matches the previews beside it, instead of the docked editor's own. */
+  tall: boolean
 }) => {
   const {
     editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, busy, publishing,
@@ -54,7 +59,8 @@ export const Composer = (props: {
 
       <div
         class={[
-          "rounded-2xl border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring",
+          "flex flex-col rounded-2xl border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring",
+          props.tall ? "md:min-h-[26rem]" : "",
           dragging() || dropping() === "post" ? "border-ring ring-2 ring-ring/20" : "border-border",
         ]}
         data-drop="post"
@@ -80,7 +86,8 @@ export const Composer = (props: {
           <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={(id) => { slashMenu.close(); setTab(id) }} overrides={draft.overrides} tiktok={draft.tiktok} />
         </Show>
 
-        <div class="relative" role="tabpanel">
+        {/* The text takes the card's spare height, so the media and actions sit at its foot. */}
+        <div class="relative flex flex-1 flex-col" role="tabpanel">
           <Show when={slashPresence.mounted()}>
             <SlashMenu
               open={!!slashMenu.state()}
@@ -178,34 +185,36 @@ export const Composer = (props: {
           </div>
         </Show>
 
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule px-4 py-2 text-xs">
+          <For each={networks()}>
+            {(network) => (
+              <span class="inline-flex items-center gap-1" title={NETWORK_LABELS[network]}>
+                <AccountMark network={network} size={14} />
+                <span class={room(network) < 0 ? "font-semibold text-rust-ink" : "text-muted-foreground"} data-testid="counter" data-network={network}>
+                  {room(network) < 0 ? `${-room(network)} over` : `${room(network)} left`}
+                </span>
+              </span>
+            )}
+          </For>
+          <For each={selectedChannels().filter((c) => c.network === "x")}>
+            {(c) => (
+              <span class="tabular-nums text-muted-foreground" data-testid="x-cost" title={X_COST_NOTE}>
+                X API: about {xCostCents(copyOf(draft, c.id), draft.media.filter((m) => m.alt.trim()).length)}¢
+              </span>
+            )}
+          </For>
+        </div>
+
         {/* 7px left puts the icon button's glyph (9px in) on the text's 16px inset. */}
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-rule py-2.5 pr-3 pl-[7px]">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-2 border-t border-rule py-2.5 pr-3 pl-[7px]">
           <Tooltip>
             <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} type="button" aria-label="Attach media" disabled={picked() !== null} onClick={openFilePicker}>
               <Icon name="paperclip" />
             </TooltipTrigger>
             <TooltipContent>Attach media</TooltipContent>
           </Tooltip>
-          <div class="order-first flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:order-none sm:ml-auto sm:w-auto sm:justify-end">
-            <For each={networks()}>
-              {(network) => (
-                <span class="inline-flex items-center gap-1" title={NETWORK_LABELS[network]}>
-                  <AccountMark network={network} size={14} />
-                  <span class={room(network) < 0 ? "font-semibold text-rust-ink" : "text-muted-foreground"} data-testid="counter" data-network={network}>
-                    {room(network) < 0 ? `${-room(network)} over` : `${room(network)} left`}
-                  </span>
-                </span>
-              )}
-            </For>
-            <For each={selectedChannels().filter((c) => c.network === "x")}>
-              {(c) => (
-                <span class="tabular-nums text-muted-foreground" data-testid="x-cost" title="X API credits this post spends">
-                  about {xCostCents(copyOf(draft, c.id), draft.media.filter((m) => m.alt.trim()).length)}¢
-                </span>
-              )}
-            </For>
-          </div>
-          <div class="ml-auto flex flex-wrap items-center justify-end gap-2 sm:ml-0">
+          {/* On a phone the secondary actions share the attach button's row and the send time with Publish gets the next. */}
+          <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
             <Show when={session.state() !== "idle"}>
               <span class="text-xs text-muted-foreground" data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
             </Show>
@@ -217,7 +226,8 @@ export const Composer = (props: {
             <Button variant="ghost" class="[@media(hover:none)]:h-11" type="button" disabled={busy()} onClick={() => void save(false)}>
               Save draft
             </Button>
-            <PublishButton
+          </div>
+          <PublishButton
               when={draft.when}
               at={draft.at}
               disabled={busy() || blocked() || selectedChannels().length === 0}
@@ -228,7 +238,7 @@ export const Composer = (props: {
               onAt={(at) => setDraft((d) => void (d.at = at))}
               onPublish={() => void save(true)}
             />
-          </div>
+
         </div>
       </div>
 

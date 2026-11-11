@@ -61,15 +61,21 @@ export const AccountPicker = (props: {
   const shown = () => props.selected.slice(0, MARKS_SHOWN)
 
   const compact = () => (
-      <div class="flex items-center gap-2" data-testid="to-row">
+      <div class="flex min-w-0 items-center gap-2" data-testid="to-row">
         <span class="text-sm text-muted-foreground">To</span>
         <Show when={props.active.length > 0} fallback={<span class="text-sm text-muted-foreground">No connected accounts. <a class="link" href="/accounts">Connect one</a>.</span>}>
           <Popover>
             <PopoverTrigger class="inline-flex h-11 min-w-0 items-center gap-1.5 rounded-full border border-control bg-card px-3 text-[13px]" aria-label={`Accounts: ${props.selected.length} chosen`}>
-              <For each={shown()}>{(channel) => <AccountMark network={channel.network} size={20} />}</For>
-              <Show when={props.selected.length > MARKS_SHOWN}><span class="font-medium text-muted-foreground">+{props.selected.length - MARKS_SHOWN}</span></Show>
-              <Show when={props.selected.length === 0}><span class="text-muted-foreground">Choose accounts</span></Show>
-              <Icon name="chevron" class="size-3 text-muted-foreground" />
+              <span class="flex shrink-0 items-center gap-1"><For each={shown()}>{(channel) => <AccountMark network={channel.network} size={18} />}</For></span>
+              <Show when={props.selected[0]} fallback={<span class="text-muted-foreground">Choose accounts</span>}>
+                {(first) => (
+                  <span class="flex min-w-0 items-baseline gap-1">
+                    <span class="min-w-0 truncate font-medium">{first().handle}</span>
+                    <Show when={props.selected.length > 1}><span class="shrink-0 text-muted-foreground">· {props.selected.length} accounts</span></Show>
+                  </span>
+                )}
+              </Show>
+              <Icon name="chevron" class="size-3 shrink-0 text-muted-foreground" />
             </PopoverTrigger>
             <PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] min-w-64" aria-label="Accounts and groups">{choices()}</PopoverContent>
           </Popover>

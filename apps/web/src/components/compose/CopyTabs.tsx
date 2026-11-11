@@ -1,15 +1,15 @@
 import type { Channel } from "@j-post/domain/api"
-import { For, Show } from "solid-js"
+import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
 import type { Draft } from "../../compose/draft.ts"
 import { channelName } from "../../format.ts"
 import { Button } from "../../ui/button.tsx"
 import { AccountMark } from "../Marks.tsx"
 import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel } from "../TikTokSettings.tsx"
 
-export const bodyClass = "block w-full min-h-[150px] resize-none bg-transparent px-4 pt-4 pb-3 text-base outline-none [field-sizing:content] placeholder:text-faint"
+export const bodyClass = "block w-full min-h-[150px] grow resize-none bg-transparent px-4 pt-4 pb-3 text-base outline-none [field-sizing:content] placeholder:text-faint"
 
 const tabClass = (on: boolean) =>
-  `inline-flex h-7 [@media(hover:none)]:h-11 max-w-[16rem] shrink-0 snap-start items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
+  `inline-flex h-7 [@media(hover:none)]:h-11 max-w-[140px] shrink-0 snap-start items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
 
 /** Where a key sends the selection, from the selected tab's index among `count` tabs. */
 const TAB_KEYS = new Map<string, (at: number, count: number) => number>([
@@ -44,8 +44,33 @@ export const CopyTabs = (props: {
     e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")[next]?.focus()
   }
 
-  // Tabs pad 10px inside, so 6px here puts their labels on the text's 16px inset. A phone's row scrolls rather than wrapping into rows.
-  return <div role="tablist" aria-label="Copy" class="flex snap-x gap-1.5 overflow-x-auto px-1.5 pt-3 pb-1 [scrollbar-width:none]" onKeyDown={onKeyDown}>
+  // Whether the row has more to the right than shows; read when it is laid out, when it scrolls and when the accounts change, never on a timer.
+  const [more, setMore] = createSignal(false)
+  let row: HTMLElement | undefined
+
+  const measure = () => {
+    if (row) setMore(row.scrollLeft + row.clientWidth < row.scrollWidth - 1)
+  }
+
+  const watch = (el: HTMLElement) => {
+    row = el
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    onCleanup(() => observer.disconnect())
+  }
+
+  createEffect(() => props.channels.length, measure)
+
+  // Tabs pad 10px inside, so 6px here puts their labels on the text's 16px inset. The row scrolls rather than wrapping, its edge fading while more sits behind it.
+  return <div
+    ref={watch}
+    role="tablist"
+    aria-label="Copy"
+    class="flex snap-x gap-1.5 overflow-x-auto px-1.5 pt-3 pb-1 [scrollbar-width:none]"
+    style={{ "mask-image": more() ? "linear-gradient(to right, #000 calc(100% - 32px), transparent)" : undefined }}
+    onScroll={measure}
+    onKeyDown={onKeyDown}
+  >
     <button class={tabClass(props.copyId() === undefined)} type="button" role="tab" tabindex={current() === "all" ? 0 : -1} aria-selected={props.copyId() === undefined ? "true" : "false"} onClick={() => props.onTab("all")}>
       All accounts
     </button>
@@ -53,7 +78,7 @@ export const CopyTabs = (props: {
       {(c) => (
         <button class={tabClass(props.copyId() === c.id)} type="button" role="tab" tabindex={current() === c.id ? 0 : -1} aria-selected={props.copyId() === c.id ? "true" : "false"} onClick={() => props.onTab(c.id)}>
           <AccountMark network={c.network} size={16} />
-          <span class="min-w-0 truncate">{c.handle}</span>
+          <span class="min-w-0 truncate" title={c.handle}>{c.handle}</span>
           <Show when={props.overrides[c.id] !== undefined}>
             <i class="size-1.5 rounded-full bg-ochre" aria-hidden="true" />
             <span class="sr-only">own copy</span>
@@ -79,11 +104,11 @@ export const ChannelCopy = (props: {
   const override = () => props.draft.overrides[props.channel.id]
 
   return (
-    <div data-testid={`variant-${props.channel.id}`}>
+    <div class="flex min-h-0 flex-1 flex-col" data-testid={`variant-${props.channel.id}`}>
       <Show
         when={override() !== undefined}
         fallback={
-          <div class="min-h-[150px] px-4 pt-4 pb-3">
+          <div class="min-h-[150px] flex-1 px-4 pt-4 pb-3">
             <p class="whitespace-pre-wrap text-base">{props.draft.body || <span class="text-faint">Nothing yet</span>}</p>
             <div class="mt-3 flex items-center gap-3">
               <Button variant="secondary" type="button" onClick={() => props.onOverride(props.draft.body)}>

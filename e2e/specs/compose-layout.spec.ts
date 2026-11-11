@@ -38,7 +38,7 @@ test("a new post and an edit share one composer with no page heading", async ({ 
   await page.getByLabel("Text", { exact: true }).fill("One text for the layout check")
   const tab = page.getByRole("tab", { name: new RegExp(handle) })
   await tab.click()
-  await page.getByRole("button", { name: "Customize" }).click()
+  await page.getByRole("button", { name: "Customize", exact: true }).click()
   await expect(tab).toContainText("own copy")
   await page.getByRole("button", { name: "Use shared text" }).click()
   await expect(tab).not.toContainText("own copy")
@@ -116,7 +116,7 @@ test("a window opens in Write view: the editor on top at 680 px, previews in a c
 })
 
 for (const width of [360, 390]) {
-  test(`at ${width} px a long handle and five accounts stay on screen: the accounts are one row of marks with +1, the tabs scroll in one row, the picker rows truncate`, async ({ browser, baseURL, request }) => {
+  test(`at ${width} px a long handle and five accounts stay on screen: the accounts are one row of marks with the first handle and the count, the tabs scroll in one row, the picker rows truncate`, async ({ browser, baseURL, request }) => {
     const long = unique("bartholomew.fitzgerald@very.long.instance.social")
     const handles = [long, unique("short-a"), unique("short-b"), unique("short-c"), unique("short-d")]
     await Promise.all(handles.map((handle) => connectFake(request, handle)))
@@ -125,9 +125,9 @@ for (const width of [360, 390]) {
     await page.goto("/compose")
     await addAccounts(page, ...handles)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
-    // The accounts are one 44px row: marks and "+1", whatever the handles are; the handles show in the picker.
+    // The accounts are one 44px row: marks, the first handle and "5 accounts", whatever the handles are; the handles show in the picker.
     const picker = page.getByRole("button", { name: "Accounts: 5 chosen" })
-    await expect(picker).toContainText("+1")
+    await expect(picker).toContainText("5 accounts")
     expect((await page.getByTestId("to-row").boundingBox())!.height).toBeLessThanOrEqual(48)
     expect((await picker.boundingBox())!.height).toBeGreaterThanOrEqual(44)
 

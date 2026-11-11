@@ -7,7 +7,8 @@ import { api, ApiError, getMedia, getPost } from "../api.ts"
 import { CanvasMedia } from "../components/canvas/CanvasMedia.tsx"
 import { CanvasNote } from "../components/canvas/CanvasNote.tsx"
 import { Stage } from "../components/canvas/Stage.tsx"
-import { DraftsRail, rememberDraft, useRailOpen } from "../components/DraftsRail.tsx"
+import type { JSX } from "@solidjs/web"
+import { DraftsButton, DraftsRail, rememberDraft, useRailOpen } from "../components/DraftsRail.tsx"
 import { type ComposeMode, ModeSwitch } from "../components/compose/ModeSwitch.tsx"
 import { Preview } from "../components/previews/Preview.tsx"
 import { readStored, writeStored } from "../storage.ts"
@@ -17,7 +18,10 @@ import { useNarrow } from "../viewport.ts"
 
 const MODE_KEY = "j-post.compose-mode"
 
-const Compose = (props: ComposerProps) => {
+const Compose = (props: ComposerProps & {
+  /** The button that reopens a closed drafts rail; empty while the rail is open or on a phone. */
+  readonly drafts: () => JSX.Element
+}) => {
   const composer = createComposer(props)
 
   const {
@@ -43,7 +47,7 @@ const Compose = (props: ComposerProps) => {
       <Show when={canvas()}>
         <Stage
           ref={setStage}
-          toolbar={<ModeSwitch mode={mode()} onMode={chooseMode} />}
+          toolbar={<>{props.drafts()}<ModeSwitch mode={mode()} onMode={chooseMode} /></>}
           items={draft.canvas}
           over={dropping() === "canvas"}
           onFiles={(dropped, at) => void addFiles(dropped, "canvas", at)}
@@ -108,22 +112,23 @@ const Compose = (props: ComposerProps) => {
       {/* In Write mode this column is the editor (top aligned, 680px) with the previews in a column to its right; in Canvas mode it does not lay anything out, and the dock below sits over the stage. */}
       <div class={canvas() ? "contents" : "md:mx-auto md:flex md:max-w-[1076px] md:flex-wrap md:items-start md:justify-center md:gap-x-8 md:px-8 md:pt-4"}>
         <Show when={!narrow() && !canvas()}>
-          <div class="hidden w-full justify-end md:flex"><ModeSwitch mode={mode()} onMode={chooseMode} /></div>
+          <div class="hidden w-full items-center justify-between md:flex">{props.drafts()}<span class="ml-auto"><ModeSwitch mode={mode()} onMode={chooseMode} /></span></div>
         </Show>
         {/* The dock spans the width for its scroll; beside the column the stage still takes the pointer. */}
         <div
           ref={setDock}
           class={canvas()
             ? "px-5 pt-5 pb-7 md:pointer-events-none md:absolute md:inset-x-0 md:bottom-0 md:max-h-[78dvh] md:overflow-y-auto md:px-7 md:pb-5"
-            : "min-w-0 px-5 pt-5 pb-7 md:max-w-[680px] md:flex-1 md:basis-[560px] md:px-0 md:pt-3 md:pb-10"}
+            : "min-w-0 px-5 pt-3 pb-7 md:max-w-[680px] md:flex-1 md:basis-[560px] md:px-0 md:pt-3 md:pb-10"}
           style={{ "padding-bottom": narrow() && keyboard() > 0 ? `calc(1.75rem + ${keyboard()}px)` : undefined }}
           data-composer
         >
-          <Composer composer={composer} strip={narrow() || (!canvas() && draft.canvas.length > 0)} />
+          <Composer composer={composer} strip={narrow() || (!canvas() && draft.canvas.length > 0)} tall={!narrow() && !canvas()} />
         </div>
         <Show when={selectedChannels().length > 0 && !narrow() && !canvas()}>
           {/* Cards stack and scroll here, in the column's own height, so none sits under the editor or a control. */}
           <aside class="mt-3 w-full md:basis-[340px] md:shrink-0 md:grow-0 md:w-[340px] lg:sticky lg:top-4 lg:mt-3 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto" aria-label="Previews">
+            <h2 class="mb-2 px-1 text-[13px] font-semibold text-muted-foreground">Network previews</h2>
             <div class="flex flex-col gap-3 pb-8" data-testid="previews">
               <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview fill channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onKeyDown={shortcut} />}</For>
             </div>
@@ -140,7 +145,7 @@ const Compose = (props: ComposerProps) => {
  * Each attachment's facts load once, for the network rules; the canvas items'
  * assets load the same way.
  */
-const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void }) => {
+const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void; drafts: () => JSX.Element }) => {
   /** Null once the post is gone: deleted here, in another tab, or by an agent. A live refetch then 404s. */
   const post = createMemo(async () => {
     try {
@@ -176,7 +181,7 @@ const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void }) 
           return { initial, media, assets }
         })
 
-        return <Show when={loaded()}>{(ready) => <Compose post={untrack(ready).initial} media={untrack(ready).media} assets={untrack(ready).assets} ref={props.ref} />}</Show>
+        return <Show when={loaded()}>{(ready) => <Compose post={untrack(ready).initial} media={untrack(ready).media} assets={untrack(ready).assets} ref={props.ref} drafts={props.drafts} />}</Show>
       }}
     </Show>
   )
@@ -222,15 +227,18 @@ export const ComposePage = () => {
     navigate(`/posts/${id}`)
   }
 
+  const drafts = () => <Show when={!narrow() && !railOpen()}><DraftsButton onToggle={toggleRail} /></Show>
+
   return (
     <div class={narrow() ? "" : "md:flex md:h-dvh"}>
       <DraftsRail current={current()} open={railOpen()} narrow={narrow()} onToggle={toggleRail} onOpen={(id) => void open(id)} />
       <Show when={view()} keyed>
         {(v) =>
           v.id ? (
-            <EditPost id={v.id} ref={(h) => (composer = h)} />
+            <EditPost id={v.id} ref={(h) => (composer = h)} drafts={drafts} />
           ) : (
             <Compose
+              drafts={drafts}
               ref={(h) => (composer = h)}
               onCreated={(id) => {
                 setCreated(id)

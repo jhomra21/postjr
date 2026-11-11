@@ -187,7 +187,7 @@ test("slash activates only at whitespace, Escape preserves text, and command mod
   await expect(text).toHaveValue("")
 
   await page.getByRole("tab", { name: new RegExp(handle) }).click()
-  await page.getByRole("button", { name: "Customize" }).click()
+  await page.getByRole("button", { name: "Customize", exact: true }).click()
   const accountCopy = page.getByTestId(`variant-${channel.id}`).getByRole("textbox")
   await accountCopy.fill("/now")
   await expect(page.getByRole("listbox")).toHaveCount(0)
