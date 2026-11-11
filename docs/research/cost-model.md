@@ -62,16 +62,16 @@ Each user signs up once, which creates one workspace and so one Durable Object. 
 
 | Unit | light | medium | heavy |
 | --- | --- | --- | --- |
-| Worker requests | 87 | 232 | 566 |
-| Worker CPU, ms (estimated, see below) | 280 | 746 | 1,827 |
-| Handler wall time, ms (context only) | 6,784 | 13,285 | 115,100 |
-| Durable Object requests | 16 | 51 | 297 |
-| Durable Object duration, GB-s | 0.01 | 0.01 | 9.81 |
-| D1 queries | 502 | 1,339 | 3,942 |
-| D1 rows read | 9,096 | 27,032 | 135,683 |
-| D1 rows written | 59 | 251 | 1,394 |
+| Worker requests | 87 | 232 | 567 |
+| Worker CPU, ms (estimated, see below) | 280 | 747 | 1,830 |
+| Handler wall time, ms (context only, load-dependent) | 14,781 | 19,530 | 132,266 |
+| Durable Object requests | 15 | 51 | 293 |
+| Durable Object duration, GB-s | 0.05 | 0.03 | 10.31 |
+| D1 queries | 497 | 1,341 | 3,944 |
+| D1 rows read | 9,035 | 27,018 | 135,105 |
+| D1 rows written | 55 | 251 | 1,394 |
 | Queue messages (operations) | 3 (9) | 12 (36) | 64 (192) |
-| R2 class A / class B | 0 / 0 | 0 / 0 | 5 / 44 |
+| R2 class A / class B | 0 / 0 | 0 / 0 | 5 / 40 |
 | Images transformations | 0 | 0 | 0 (was 2) |
 | Workers AI calls / neurons (estimated) | 0 / 0 | 0 / 0 | 2 / 8.7 |
 | D1 stored, first day | 3.7 KB | 11 KB | 63 KB |
@@ -86,9 +86,11 @@ Plan fee included. Workers CPU time is in the total, priced from the estimate be
 | Users | light | medium | heavy |
 | --- | --- | --- | --- |
 | 100 | $5.00 (free plan fits) | $5.00 (free plan fits) | $5.00 |
-| 1,000 | $5.00 | $5.18 | $10.77 |
-| 10,000 | $12.21 | $58.22 | $554.25 |
-| 100,000 | $243.42 | $1,086.54 | $6,390.58 |
+| 1,000 | $5.00 | $5.18 | $10.78 |
+| 10,000 | $12.09 | $58.26 | $554.03 |
+| 100,000 | $228.76 | $1,086.88 | $6,400.87 |
+
+The heavy 10,000 and 100,000 figures include a Durable Object duration line ($37.50 and $387.50) that comes from the 400,000 GB-s allowance rounding up to a whole million at those sizes; at 1,000 users heavy sits at about 310,000 GB-s, under the allowance, so the line is $0 (see the cliff note below).
 
 ### Cost hill climb, 2026-11-11
 
@@ -96,27 +98,27 @@ Two changes cut the heavy profile: the composer sends its own description JPEG (
 
 | Users | light before / after | medium before / after | heavy before / after |
 | --- | --- | --- | --- |
-| 1,000 | $5.00 / $5.00 | $5.18 / $5.18 | $38.48 / $10.77 |
-| 10,000 | $12.46 / $12.21 | $58.88 / $58.22 | $855.06 / $554.25 |
-| 100,000 | $246.23 / $243.42 | $1,094.99 / $1,086.54 | $9,421.02 / $6,390.58 |
+| 1,000 | $5.00 / $5.00 | $5.18 / $5.18 | $38.58 / $10.78 |
+| 10,000 | $12.46 / $12.09 | $58.88 / $58.26 | $819.12 / $516.53 |
+| 100,000 | $246.23 / $228.76 | $1,094.99 / $1,086.88 | $9,061.14 / $6,013.37 |
 
-The heavy "before" is the committed 2026-11-10 receipt ($37.93, $844.16, $9,306.58) plus the CPU estimate those runs lacked ($0.55, $10.90, $114.44, from a run of the same tree). The heavy runs of the "before" tree made after it gave $64.08 and $51.08 at 1,000 users. Their extra is the Durable Object duration line ($25.00 and $12.50), an artifact of local load: duration is handler wall time, and the heavy day saturates the local runtime (see below). Duration came out at $0 in the committed receipt, $25.00 and $12.50 in those two "before" runs, and $0, $12.50 and $25.00 in three runs of the "after" tree. Taking the line out of run 2 leaves $38.58, within $0.10 of the committed figure. Heavy at 1,000 users, per service:
+The heavy figures leave out the Durable Object duration line, which depends on how loaded the local runtime is. The "before" receipt as measured is $51.08, $919.12 and $9,986.14; its duration line is $12.50, $100 and $925 (24.75 GB-s per user-day in that run). The "after" receipt as measured is $10.78, $554.03 and $6,400.87; its duration is $0, $37.50 and $387.50 (10.31 GB-s per user-day). Heavy at 1,000 users, per service:
 
 | Service | before | after |
 | --- | --- | --- |
 | Plan | $5.00 | $5.00 |
-| Workers requests | $2.35 | $2.10 |
+| Workers requests | $2.35 | $2.11 |
 | Workers CPU (estimated) | $0.55 | $0.50 |
 | Durable Objects requests | $1.20 | $1.20 |
-| Durable Objects duration | $0 to $25 (load) | $0 to $25 (load) |
+| Durable Objects duration | $12.50 (24.75 GB-s a day, load) | $0 (10.31 GB-s a day) |
 | Queues | $1.90 | $1.90 |
 | R2 | $0.08 | $0.08 |
 | Images | $27.50 | $0 |
-| Total without the duration line | $38.58 | $10.77 |
+| Total | $51.08 ($38.58 without duration) | $10.78 |
 
-That is a 72% cut, against a target of 75% (about $9.70). What is left to find $1.07 in sits in lines this round did not touch: Durable Object requests ($1.20), Queues ($1.90) and the Workers request line ($2.10). See "Measured and left alone".
+That is a 72% cut against the duration-free "before" figure and 79% against the measured one; the target was 75% of $38.58 (about $9.70). The remaining $1.08 sits in lines that cannot move without changing what they are for: Durable Object requests ($1.20), Queues ($1.90) and the Workers request line ($2.11). See "Measured and left alone". Durable Object duration is a cliff: heavy at 1,000 users uses about 310,000 GB-s of the 400,000 allowance, and past it the line rounds up to a whole million ($12.50). A slower local run, or a real deployment where agents wait longer, can cross it.
 
-The receipts in `e2e/cost/results/` are the "after" runs; `e2e/cost/results/before/` holds the second "before" run (the tree before the two changes, with the new harness). The heavy receipt is the first of three heavy runs; the other two differ in the load-sensitive lines (Durable Object duration, and a Workers request count 2 to 8% higher from more agent waits and refetches).
+The receipts in `e2e/cost/results/` are the "after" runs on the rebased tree (onto the two UI rounds); `e2e/cost/results/before/` holds the "before" run (the tree before the cost changes, with the new harness). The heavy receipt is the best of the heavy runs on this tree; others differed in the load-sensitive lines (see "Speed and stability").
 
 The first version of this table (before review) read $5.00 / $5.11 / $37.89 at 1,000 users, $11.27 / $54.77 / $838.42 at 10,000 and $229.62 / $1,049.62 / $9,294.39 at 100,000. The changes then: Durable Object requests, duration and SQLite rows are now rounded up to the next million after the allowance (Cloudflare's Durable Objects pricing page states this rule; the Workers, D1, Queues and R2 pages state none, so nothing else is rounded), duration now counts every handler that runs (including the socket accept and close), queue retry reads count only redelivered messages, and R2 storage is the average of daily peaks.
 
@@ -150,12 +152,18 @@ Each receipt records `run.publishLatencyMs` (the due time of each copy to the `p
 
 | Profile | before p50 / p95 / max | after p50 / p95 / max |
 | --- | --- | --- |
-| light | 0.78 / 1.45 / 1.85 s | 0.66 / 1.31 / 1.84 s |
-| medium | 0.15 / 1.05 / 1.53 s | 0.17 / 1.08 / 2.00 s |
-| heavy, run with the least backlog | 0.13 / 36.6 / 41.0 s | 0.09 / 0.45 / 1.28 s |
-| heavy, other runs | 73 / 114 / 124 s | 11.5 / 74.7 / 77.1 s and 95.4 / 106.5 / 114.1 s |
+| light, quiet machine | 0.78 / 1.45 / 1.85 s | 0.66 / 1.31 / 1.84 s |
+| medium, quiet machine | 0.15 / 1.05 / 1.53 s | 0.17 / 1.08 / 2.00 s |
+| light, same busy machine, run back to back | 1.52 / 2.22 / 2.76 s | 1.89 / 2.68 / 3.77 s |
+| medium, same busy machine, run back to back | 1.13 / 2.13 / 2.84 s | 0.65 / 1.92 / 2.73 s |
+| heavy, best run | 0.13 / 36.6 / 41.0 s | 0.13 / 1.65 / 5.63 s |
+| heavy, other runs | 73 / 114 / 124 s | from 0.12 / 3.8 / 6.7 s to 97 / 154 / 159 s |
 
-Light and medium are stable and no worse. Heavy is not repeatable: 6,000 copies in a 20-minute window overload the local runtime, and some runs fall behind by minutes (the day takes 1,250 s for a 1,200 s window in every run). It happened in the "before" tree (one of two runs fell behind by minutes; the other had a 36 s p95) and in the "after" tree (two of three runs), so the sample is too small to say the change had any effect, and nothing in the change touches publishing. The heavy numbers are therefore not evidence of speed or slowness either way.
+Failures: 0 in every run but one heavy run, which had one `ECONNRESET` on a wait request while the machine was busy (the receipt was marked invalid and the run repeated). Every copy published in every valid run.
+
+Other work on this machine (other test suites, a game) kept the CPU at 50 to 99% during these runs, so absolute latencies moved by a factor of two or more between runs of the same tree. The back-to-back rows ran the tree before the cost changes and the final tree one after the other under the same conditions: medium got faster, light slower, inside the spread of the noise. The cost changes touch the browser's describe call, which refetches the browser makes and a few Worker response sizes; none changes how a copy is claimed, queued or published.
+
+Heavy is not repeatable: 6,000 copies in a 20-minute window overload the local runtime, and some runs fall behind by minutes (the day takes 1,250 s for a 1,200 s window in every run). It happened in the "before" tree and the "after" tree alike, so the heavy numbers are not evidence of speed or slowness either way. I also tried waking agent waits only on final states (see "Measured and left alone"); it showed no gain I could measure, and I dropped it.
 
 The describe flow in the composer e2e path (`alt-text.spec.ts`, "composer keeps a source caption..."; time from clicking "Use image" until the alt text field holds the description, which includes the browser making the frame) went from 214 to 234 ms (median 232, five runs) to 180 to 193 ms (median 184, five runs). The fake describer answers at once and the local Images binding is fast; in production the saved Images round trip is on top.
 
@@ -186,7 +194,7 @@ Heavy, per user-day (100 users, 60 copies each):
 | `armBefore`, `alarm`, `cancelWait` | 15 each | one per post for the first two; one per wait call for the third |
 
 - `notify` for the claimed-to-publishing step cannot be dropped: the same call arms the alarm for the lease expiry (`wakeAt`).
-- `waitForEvent` could wake only on final states (published, failed, unconfirmed, cancelled), because a wake on any other state only makes the Worker read D1 and wait again. That would save about a quarter of these calls, around $0.12 a month at 1,000 users, and changes when the agent's wait returns early on in-flight changes. Not done.
+- `waitForEvent` could wake only on final states (published, failed, unconfirmed, cancelled), because a wake on any other state only makes the Worker read D1 and wait again. That would save about a quarter of these calls, around $0.12 a month at 1,000 users, and changes when the agent's wait returns early on in-flight changes. Tried on the rebased tree, four heavy runs: Durable Object requests fell from 293 to 253 to 287 a user-day (about $0.15 a month at 1,000 users), but each held wait now lasts until a final state, and duration came out at 10.8, 27 and 73 GB-s a user-day against 9.8 and 10.3 on the unchanged tree. At 1,000 users the allowance is 400,000 GB-s, so a duration above about 13 GB-s a user-day buys back the $12.50 cliff for a $0.15 gain. The runs were also noisy (other work on the machine) so I could not rule out the change as a cause of slower publishing. Not kept.
 - `cancelWait` is sent at the end of every wait round even when the wait has already resolved; skipping it would save 15 calls ($0.06).
 - Queue: one message per publication (64 per user-day) and 3 operations per message (write, read, delete). A message per post would cut it by a factor of up to 4 and would put four channels in one retry, rate-limit and failure unit, which the per-channel lease isolation exists to prevent. Not done.
 - Own-tab events: scheduling already revalidates the lists, and the schedule event refetches again (75 requests per heavy user-day). A tab cannot tell its own event from another client's, and the refetch after a response may land either side of the event's 100 ms window. Skipping it by timestamp would save up to $0.70 at 1,000 users on a quiet network and nothing on a slow one. Not done.

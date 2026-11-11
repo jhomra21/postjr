@@ -1,2 +1,3 @@
+$ bun e2e/cost/run.ts off
 requests made: sign-up ok, channel ok, failures 0
 [meter] lines in dev.log: 0 (log is 60 lines)
