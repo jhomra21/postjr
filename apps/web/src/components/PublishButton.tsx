@@ -1,7 +1,7 @@
 import { describeRule } from "@j-post/domain/recurrence"
 import { For, Show } from "solid-js"
 import { type RepeatDraft, ruleOf } from "../compose/repeat.ts"
-import { dayLabel, formatDateTime, formatTime, QUICK_TIMES, quickTime, startOfDay, toLocalInput } from "../format.ts"
+import { dayLabel, formatDayMonth, formatTime, formatWeekday, QUICK_TIMES, quickTime, startOfDay, toLocalInput, zoneLabel } from "../format.ts"
 import { buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
@@ -27,45 +27,49 @@ const shifted = (at: string) => {
   return Number.isNaN(ms) || toLocalInput(ms) === at ? null : `There is no ${at.slice(11)} that day; this posts at ${formatTime(ms)}.`
 }
 
+type When = "now" | "later"
+
+/** "Fri Mar 14, 09:00 UTC" with the zone's offset in place of a long zone name; "Now"; or what the field holds while it is no valid time. */
+const whenLabel = (when: When, at: string) => {
+  const ms = new Date(at).getTime()
+
+  if (when === "now") return "Now"
+
+  if (Number.isNaN(ms)) return "Pick a time"
+  const date = new Date(ms)
+
+  return `${formatWeekday(date)} ${formatDayMonth(date)}, ${formatTime(ms)} ${zoneLabel(date).split(" · ").pop()}`
+}
+
 /**
- * The composer's primary action as a split pill: the main part publishes (or
- * schedules, showing the time), the chevron picks between posting now and a
- * date and time, with quick times that fill the field.
+ * When the post goes out, in plain view beside the accounts: "Now" or the
+ * planned time with its zone. It opens the scheduling control: now or a date
+ * and time, with quick times that fill the field and the repeat choice.
  */
-export const PublishButton = (props: {
-  when: "now" | "later"
+export const WhenField = (props: {
+  when: When
   at: string
-  disabled: boolean
-  /** Why the button is off, shown on hover while it is. */
-  reason?: string
   repeat: RepeatDraft
   onRepeat: (next: RepeatDraft) => void
-  onWhen: (when: "now" | "later") => void
+  onWhen: (when: When) => void
   onAt: (at: string) => void
-  onPublish: () => void
 }) => {
   const repeating = () => props.when === "later" && props.repeat.frequency !== "none"
   const rule = () => ruleOf(props.repeat, props.at)
 
-  /** "Mar 13, 1:00 PM", or what the field holds while it is no valid time. */
-  const sendTime = () => {
-    const ms = new Date(props.at).getTime()
-
-    return props.when === "now" ? "Post now" : Number.isNaN(ms) ? "Pick a time" : formatDateTime(ms)
-  }
-
   return (
-  <div class="inline-flex items-center gap-2 max-sm:w-full max-sm:justify-end">
+  <div class="flex min-w-0 items-center gap-2 md:ml-auto">
+    <span class="text-sm text-muted-foreground">When</span>
     <Popover>
       <PopoverTrigger
-        class="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-control bg-card px-3 text-[13px] font-medium whitespace-nowrap tabular-nums hover:bg-accent [@media(pointer:coarse)]:h-11"
+        class="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-full border border-control bg-card px-3 text-[13px] font-medium whitespace-nowrap tabular-nums hover:bg-accent [@media(pointer:coarse)]:h-11"
         aria-label="Choose when to post"
         data-testid="send-time"
-        title={`Sends: ${sendTime()}`}
+        title={`Sends: ${whenLabel(props.when, props.at)}`}
       >
-        <Icon name={repeating() ? "repeat" : "clock"} class="size-3.5 text-muted-foreground" />
-        {sendTime()}
-        <Icon name="chevron" class="size-3 text-muted-foreground" />
+        <Icon name={repeating() ? "repeat" : "clock"} class="size-3.5 shrink-0 text-muted-foreground" />
+        <span class="min-w-0 truncate">{whenLabel(props.when, props.at)}</span>
+        <Icon name="chevron" class="size-3 shrink-0 text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent align="end" class="w-72" aria-label="When to post">
         <label class={option}>
@@ -116,19 +120,35 @@ export const PublishButton = (props: {
         </Show>
       </PopoverContent>
     </Popover>
+  </div>
+  )
+}
+
+/** The composer's primary action; its label follows the choice made in the When field. */
+export const PublishButton = (props: {
+  when: When
+  at: string
+  disabled: boolean
+  /** Why the button is off, shown on hover while it is. */
+  reason?: string
+  repeat: RepeatDraft
+  onPublish: () => void
+}) => {
+  const repeating = () => props.when === "later" && props.repeat.frequency !== "none"
+  const rule = () => ruleOf(props.repeat, props.at)
+
+  return (
     <button
       class={buttonVariants({ class: "[@media(hover:none)]:h-11" })}
       type="button"
       disabled={props.disabled || (props.when === "later" && passed(props.at)) || (repeating() && rule().problem !== undefined)}
-      aria-label={props.when === "now" ? "Publish" : "Schedule"}
       title={props.disabled ? props.reason : props.when === "now" ? undefined : `Schedule for ${slot(props.at)}${repeating() && rule().rule ? `, ${describeRule(rule().rule!)}` : ""}`}
       onClick={props.onPublish}
     >
-      <Show when={props.when === "later"} fallback="Publish">
+      <Show when={props.when === "later"} fallback="Publish now">
         <Icon name={repeating() ? "repeat" : "clock"} />
-        Schedule · {slot(props.at)}
+        Schedule
       </Show>
     </button>
-  </div>
   )
 }

@@ -2,6 +2,7 @@ import type { Channel } from "@j-post/domain/api"
 import { createSignal, For, Show } from "solid-js"
 import { copyOf, type Draft, issuesOf, rulesOf } from "../../compose/draft.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
+import { CustomMark } from "../compose/CopyTabs.tsx"
 import { Icon } from "../Icons.tsx"
 import { AccountMark } from "../Marks.tsx"
 import { Carousel, InstagramFrame, MediaGrid, TikTokFrame } from "./PreviewMedia.tsx"
@@ -24,30 +25,32 @@ const Avatar = (props: { readonly channel: Channel }) => {
  * One account's post the way its network shows it: name and handle, the text
  * with its line breaks, the attachments in the network's framing, and the
  * network's counter and problems from the same rules the composer uses. The
- * text is editable in place, marked "Customize text": the first keystroke
- * makes the copy the account's own, "Reset to shared" returns it to the
- * shared text. Plain text only, no
- * link cards. On a phone it folds to one line, the handle and the counter,
- * and opens to the whole post on a tap.
+ * text is never edited here: "Edit this version" switches the editor to this
+ * account's text, and "Reset to shared" returns an own copy to the shared
+ * text. Plain text only, no link cards. On a phone it folds to the handle,
+ * the network and the counter, and opens to the whole post on a tap.
  */
 export const Preview = (props: {
   readonly channel: Channel
   readonly draft: Draft
   readonly collapsible?: boolean
+  /** Whether the text is this account's own copy, where the draft's overrides do not say (a reviewer's page holds every version as one). */
+  readonly custom?: boolean
   /** Takes the width of its column instead of the 256px card of the canvas row. */
   readonly fill?: boolean
   /** Whether a collapsible card shows the whole post; the parent opens one at a time. */
   readonly open?: boolean
   readonly onToggle?: () => void
-  /** The account's own text, or null to post the shared text again. Absent: the card is read-only, as a reviewer sees it. */
+  /** Posts the shared text again instead of an own copy. Absent: the card is read-only, as a reviewer sees it. */
   readonly onText?: (text: string | null) => void
-  readonly onKeyDown?: (e: KeyboardEvent) => void
+  /** Switches the editor to this account's text. */
+  readonly onEdit?: () => void
 }) => {
-  let field: HTMLTextAreaElement | undefined
   const rules = () => rulesOf(props.channel)
   const text = () => copyOf(props.draft, props.channel.id)
-  const editableText = () => props.draft.overrides[props.channel.id] ?? props.draft.body
-  const edited = () => props.draft.overrides[props.channel.id] !== undefined
+  /** The text without the attached notes, which show as their own sections under it. */
+  const shown = () => props.draft.overrides[props.channel.id] ?? props.draft.body
+  const edited = () => props.custom ?? props.draft.overrides[props.channel.id] !== undefined
   const left = () => rules().maxChars - rules().length(text())
   const issues = () => (props.onText ? issuesOf(props.channel, props.draft) : [])
   /** What the network takes: a video-only network shows no images. */
@@ -82,20 +85,23 @@ export const Preview = (props: {
           <div class="truncate text-[13px] font-semibold">{props.channel.displayName ?? props.channel.handle}</div>
         </Show>
         <div class={`truncate ${named() ? "text-xs text-muted-foreground" : "text-[13px] font-semibold"}`}>{handle()}</div>
+        <Show when={props.collapsible}>
+          <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
+            {NETWORK_LABELS[network()]}
+            <Show when={edited()}><CustomMark /><span class="text-ochre-ink">Custom copy</span></Show>
+          </div>
+        </Show>
       </div>
     </>
   )
 
   const body = (
     <textarea
-      ref={(el) => (field = el)}
       class="block w-full shrink-0 resize-none bg-transparent px-3 py-2 text-sm leading-snug outline-none [field-sizing:content] placeholder:text-faint"
       aria-label={`Text for ${channelName(props.channel)}`}
       placeholder="Nothing yet"
-      value={editableText()}
-      readonly={!props.onText}
-      onInput={(e) => props.onText?.(e.currentTarget.value)}
-      onKeyDown={props.onKeyDown}
+      value={shown()}
+      readonly
     />
   )
 
@@ -116,8 +122,8 @@ export const Preview = (props: {
             <span class="size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
             <span class="sr-only">has problems</span>
           </Show>
-          <Show when={props.onText}><span class="text-[11px] text-muted-foreground">{counter}</span></Show>
         </Show>
+        <Show when={props.onText}><span class="shrink-0 text-xs text-muted-foreground">{counter}</span></Show>
       </header>
       <Show when={!folded()}>
         <Show when={network() === "instagram"}>
@@ -136,28 +142,22 @@ export const Preview = (props: {
             <For each={issues()}>{(issue) => <p>{issue}</p>}</For>
           </div>
         </Show>
-        <footer class="mt-auto flex shrink-0 items-center gap-1.5 border-t border-rule px-3 py-1.5 text-[11px] text-muted-foreground">
+        <footer class="mt-auto flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-rule px-3 py-1.5 text-xs text-muted-foreground">
           <AccountMark network={network()} size={14} />
           {NETWORK_LABELS[network()]}
-          <Show when={props.onText && !folded()}>
-            <Show
-              when={edited()}
-              fallback={
-                <button class="ml-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium hover:bg-accent hover:text-foreground" type="button" onClick={() => field?.focus()}>
-                  <Icon name="compose" class="size-3" />
-                  Customize text
-                </button>
-              }
-            >
-              <span class="ml-1 inline-flex items-center gap-1.5 text-ochre-ink">
-                Custom text ·
-                <button class="rounded-full bg-ochre-soft px-2 py-0.5 font-medium hover:bg-ochre/20" type="button" aria-label={`Reset ${props.channel.handle} to the shared text`} onClick={() => props.onText?.(null)}>
-                  Reset to shared
-                </button>
-              </span>
+          <Show when={edited() && !props.collapsible}>
+            <span class="ml-1 inline-flex items-center gap-1.5 text-ochre-ink"><CustomMark />Custom copy</span>
+          </Show>
+          <Show when={props.onEdit}>
+            <button class="ml-auto rounded-full px-1.5 py-0.5 font-medium text-foreground hover:bg-accent [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onEdit}>
+              Edit this version
+            </button>
+            <Show when={edited()}>
+              <button class="rounded-full bg-ochre-soft px-2 py-0.5 font-medium text-ochre-ink hover:bg-ochre/20 [@media(pointer:coarse)]:min-h-11" type="button" aria-label={`Reset ${props.channel.handle} to the shared text`} onClick={() => props.onText?.(null)}>
+                Reset to shared
+              </button>
             </Show>
           </Show>
-          <Show when={!props.collapsible}><span class="ml-auto">{counter}</span></Show>
         </footer>
       </Show>
     </article>

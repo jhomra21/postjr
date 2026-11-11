@@ -25,6 +25,9 @@ export const reviewToken = (pathname: string) => REVIEW_PATH.exec(pathname)?.[1]
 /** What the previews read: the page's targets as accounts, each with the exact text it would post. */
 const channelOf = (target: Page["targets"][number], index: number): Channel => ({ ...target, id: `target-${index}`, status: "active", lastCheckedAt: null, lastError: null })
 
+/** A version is its own copy when it is not the shared text; attached notes follow the shared text, so a text that starts with it is the shared copy. */
+const customText = (page: Page, text: string) => text !== page.body && !text.startsWith(page.body)
+
 const draftOf = (page: Page): Draft => ({
   body: page.body,
   media: page.media.map((m) => ({ ...m, assetId: m.url })),
@@ -59,7 +62,14 @@ const Unavailable = (props: { error: unknown }) => {
   )
 }
 
-const Feedback = (props: { token: string; page: Page }) => {
+const Feedback = (props: {
+  token: string
+  page: Page
+  /** How many versions the reviewer has had open; all of them when every one is on screen. */
+  viewed: number
+  /** Opens the first version not yet looked at. */
+  onReviewRemaining: () => void
+}) => {
   const narrow = useNarrow()
   const [author, setAuthor] = createSignal("")
   const [body, setBody] = createSignal("")
@@ -77,6 +87,18 @@ const Feedback = (props: { token: string; page: Page }) => {
     name = el
 
     if (unnamed()) el.focus()
+  }
+
+  const total = () => props.page.targets.length
+  const unviewed = () => total() - props.viewed
+  const [confirming, setConfirming] = createSignal(false)
+
+  /** Approving with versions unopened asks once, so "approve all" is never a claim about text nobody read. */
+  const approve = () => {
+    if (!named()) return
+
+    if (unviewed() > 0 && !confirming()) return setConfirming(true)
+    void decide("approved")
   }
 
   /** The count the decision covers, in the button that makes it. */
@@ -129,9 +151,21 @@ const Feedback = (props: { token: string; page: Page }) => {
     if (ok) setSent(value === "approved" ? "You approved this post." : "You asked for changes.")
   }
 
+  const nameField = () => (
+    <>
+      <label class="block">
+        <span class="label">Your name</span>
+        <Input ref={focusName} class={FIELD} autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), setUnnamed(false))} />
+      </label>
+      <Show when={unnamed()}><p class="text-sm text-rust-ink" role="alert">Add your name first.</p></Show>
+    </>
+  )
+
   return (
     <section class="space-y-4" aria-labelledby="feedback">
       <h2 id="feedback" class="text-base font-semibold">Your feedback</h2>
+      {/* A window asks for the name first, then the comment, then the decision; a phone keeps the name on the decision bar. */}
+      <Show when={!narrow()}><div class="space-y-2">{nameField()}</div></Show>
       <form class="space-y-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
         <label class="block">
           <span class="label">Comment</span>
@@ -156,19 +190,29 @@ const Feedback = (props: { token: string; page: Page }) => {
         ref={watchBar}
         class={["space-y-2", narrow() ? "fixed inset-x-0 bottom-0 z-10 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur" : ""]}
       >
-        {/* The name sits on the bar: a phone asks for it when a decision or comment is first tried, a window always shows it. */}
-        <Show when={!narrow() || unnamed() || author() !== ""}>
-          <label class="block">
-            <span class="label">Your name</span>
-            <Input ref={focusName} class={FIELD} autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), setUnnamed(false))} />
-          </label>
+        {/* On a phone the name is asked for when a decision or comment is first tried. */}
+        <Show when={narrow() && (unnamed() || author() !== "")}>{nameField()}</Show>
+        <p class="text-xs text-muted-foreground">
+          <Show when={total() > 1}><span class="font-medium text-foreground" data-testid="review-viewed">Viewed {props.viewed} of {total()} versions</span> · </Show>
+          Your decision applies to every version shown.
+        </p>
+        <Show
+          when={confirming() && unviewed() > 0}
+          fallback={
+            <div class="flex gap-2">
+              <Button type="button" size="lg" class="h-11 min-w-0 flex-1" disabled={decision.busy()} onClick={approve}><Show when={!narrow()}><Icon name="check" /></Show>{approveLabel()}</Button>
+              <Button type="button" size="lg" variant="outline" class={["h-11 border border-input!", narrow() ? "" : "flex-1"]} disabled={decision.busy()} onClick={() => void decide("changes_requested")}><Icon name="compose" />Request changes</Button>
+            </div>
+          }
+        >
+          <div class="space-y-2" role="group" aria-label="Versions not opened">
+            <p class="text-sm font-medium">{unviewed()} {unviewed() === 1 ? "version has" : "versions have"} not been opened.</p>
+            <div class="flex gap-2">
+              <Button type="button" size="lg" class="h-11 min-w-0 flex-1" onClick={() => { setConfirming(false); props.onReviewRemaining() }}>Review remaining versions</Button>
+              <Button type="button" size="lg" variant="outline" class="h-11 border border-input!" disabled={decision.busy()} onClick={() => void decide("approved")}>Approve all anyway</Button>
+            </div>
+          </div>
         </Show>
-        <Show when={unnamed()}><p class="text-sm text-rust-ink" role="alert">Add your name first.</p></Show>
-        <p class="text-xs text-muted-foreground">Your decision applies to every version shown.</p>
-        <div class="flex gap-2">
-          <Button type="button" size="lg" class="min-w-0 flex-1" disabled={decision.busy()} onClick={() => void decide("approved")}><Show when={!narrow()}><Icon name="check" /></Show>{approveLabel()}</Button>
-          <Button type="button" size="lg" variant="secondary" class={narrow() ? "" : "flex-1"} disabled={decision.busy()} onClick={() => void decide("changes_requested")}><Icon name="compose" />Request changes</Button>
-        </div>
       </div>
     </section>
   )
@@ -203,6 +247,23 @@ const Content = (props: { token: string }) => {
   const draft = createMemo(() => draftOf(page()))
   /** On a phone the first version is open and a tap opens another in its place; the rest stay folded so the decision is not pages away. */
   const [openAt, setOpenAt] = createSignal(0)
+  const [seen, setSeen] = createSignal<ReadonlySet<number>>(new Set([0]))
+  const total = () => page().targets.length
+  /** A window shows every version at once; a phone has seen the ones it opened. */
+  const viewed = () => (narrow() ? seen().size : total())
+
+  const toggle = (i: number) => {
+    setOpenAt(openAt() === i ? -1 : i)
+    setSeen((s) => new Set(s).add(i))
+  }
+
+  const reviewRemaining = () => {
+    const next = page().targets.findIndex((_, i) => !seen().has(i))
+
+    if (next < 0) return
+    toggle(next)
+    document.querySelector(`[data-testid="preview-target-${next}"]`)?.scrollIntoView({ block: "start" })
+  }
 
   const context = () => {
     const versions = page().targets.length
@@ -232,15 +293,15 @@ const Content = (props: { token: string }) => {
           </article>
         }
       >
-        {/* Two columns from md up, the last one spanning both when the count is odd, so the grid ends flush with the comment form under it. */}
-        <div class={narrow() ? "space-y-2" : "grid grid-cols-2 items-start gap-4 [&>:last-child:nth-child(odd)]:col-span-2"} data-testid="review-previews">
+        {/* Two columns from md up for every card, so none is wider than the others. */}
+        <div class={narrow() ? "space-y-2" : "grid grid-cols-2 items-start gap-4"} data-testid="review-previews">
           <For each={page().targets}>
-            {(t, i) => <Preview channel={channelOf(t, i())} draft={draft()} collapsible={narrow()} open={openAt() === i()} onToggle={() => setOpenAt(openAt() === i() ? -1 : i())} />}
+            {(t, i) => <Preview channel={channelOf(t, i())} draft={draft()} custom={customText(page(), t.text)} collapsible={narrow()} open={openAt() === i()} onToggle={() => toggle(i())} />}
           </For>
         </div>
       </Show>
       <Conversation page={page()} />
-      <Feedback token={props.token} page={page()} />
+      <Feedback token={props.token} page={page()} viewed={viewed()} onReviewRemaining={reviewRemaining} />
     </div>
   )
 }

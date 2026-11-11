@@ -321,7 +321,7 @@ test("\"+\" on a day opens Compose with that day at 09:00, a day that has passed
 
   if ((await yesterday.count()) > 0) await expect(yesterday.getByTestId("calendar-add")).toHaveCount(0)
   await page.goto("/compose?at=2020-01-01T09:00:00.000Z")
-  await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Publish now", exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Schedule", exact: true })).toHaveCount(0)
 })
 

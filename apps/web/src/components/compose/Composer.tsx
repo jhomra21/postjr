@@ -5,14 +5,14 @@ import { AccountPicker } from "../AccountPicker.tsx"
 import { MediaStrip } from "../canvas/MediaStrip.tsx"
 import { ActionMenu } from "../ActionMenu.tsx"
 import { DeletePostDialog } from "../DeletePost.tsx"
-import { bodyClass, ChannelCopy, CopyTabs } from "./CopyTabs.tsx"
+import { bodyClass, ChannelCopy, CopyHeading, CopyTabs } from "./CopyTabs.tsx"
 import { MediaRow } from "./MediaRow.tsx"
 import { SlashMenu } from "./SlashMenu.tsx"
 import { Icon } from "../Icons.tsx"
 import { AccountMark } from "../Marks.tsx"
 import { MediaEditor } from "../MediaEditor.tsx"
 import { Preview } from "../previews/Preview.tsx"
-import { PublishButton } from "../PublishButton.tsx"
+import { PublishButton, WhenField } from "../PublishButton.tsx"
 import { ReviewPanel } from "../ReviewPanel.tsx"
 import { byId, MarkDeleted } from "../PublicationItem.tsx"
 import { tiktokDraft } from "../TikTokSettings.tsx"
@@ -47,6 +47,15 @@ export const Composer = (props: {
     openFilePicker,
   } = props.composer
 
+  /** The editor's panel; a phone scrolls back up to it from a preview. */
+  let editor: HTMLDivElement | undefined
+
+  /** Switches the editor to one account's text ("all" is the shared text); the previews' "Edit this version" and the tabs use it. */
+  const editVersion = (id: string) => {
+    slashMenu.close()
+    setTab(id)
+  }
+
   const slashPresence = createPresence(() => !!slashMenu.state())
   /** On a phone one folded preview opens at a time, so two do not push the composer off screen. */
   const [openPreview, setOpenPreview] = createSignal<string | null>(null)
@@ -55,7 +64,20 @@ export const Composer = (props: {
 
   return (
     <div class="mx-auto max-w-[680px] space-y-3 md:pointer-events-auto">
-      <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} compact={narrow()} />
+      {/* The time sits with the accounts: beside them on a desktop, on its own row on a phone. */}
+      <div class="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-start md:gap-x-4">
+        <div class="min-w-0 md:flex-[1_1_22rem]">
+          <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} compact={narrow()} />
+        </div>
+        <WhenField
+          when={draft.when}
+          at={draft.at}
+          repeat={draft.repeat}
+          onRepeat={(next) => setDraft((d) => void (d.repeat = next))}
+          onWhen={(when) => setDraft((d) => void (d.when = when))}
+          onAt={(at) => setDraft((d) => void (d.at = at))}
+        />
+      </div>
 
       <div
         class={[
@@ -83,11 +105,14 @@ export const Composer = (props: {
         }}
       >
         <Show when={selectedChannels().length > 0}>
-          <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={(id) => { slashMenu.close(); setTab(id) }} overrides={draft.overrides} tiktok={draft.tiktok} />
+          <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} tiktok={draft.tiktok} />
         </Show>
 
         {/* The text takes the card's spare height, so the media and actions sit at its foot. */}
-        <div class="relative flex flex-1 flex-col" role="tabpanel">
+        <div ref={(el) => (editor = el)} class="relative flex flex-1 flex-col" role="tabpanel">
+          <Show when={selectedChannels().length > 0}>
+            <CopyHeading channel={selectedChannels().find((c) => c.id === copyId())} custom={copyId() !== undefined && draft.overrides[copyId()!] !== undefined} />
+          </Show>
           <Show when={slashPresence.mounted()}>
             <SlashMenu
               open={!!slashMenu.state()}
@@ -199,7 +224,7 @@ export const Composer = (props: {
           <For each={selectedChannels().filter((c) => c.network === "x")}>
             {(c) => (
               <span class="tabular-nums text-muted-foreground" data-testid="x-cost" title={X_COST_NOTE}>
-                X API: about {xCostCents(copyOf(draft, c.id), draft.media.filter((m) => m.alt.trim()).length)}¢
+                Posting to X costs about {xCostCents(copyOf(draft, c.id), draft.media.filter((m) => m.alt.trim()).length)}¢
               </span>
             )}
           </For>
@@ -214,7 +239,7 @@ export const Composer = (props: {
             <TooltipContent>Attach media</TooltipContent>
           </Tooltip>
           {/* On a phone the secondary actions share the attach button's row and the send time with Publish gets the next. */}
-          <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+          <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 md:flex-1">
             <Show when={session.state() !== "idle"}>
               <span class="text-xs text-muted-foreground" data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
             </Show>
@@ -228,17 +253,13 @@ export const Composer = (props: {
             </Button>
           </div>
           <PublishButton
-              when={draft.when}
-              at={draft.at}
-              disabled={busy() || blocked() || selectedChannels().length === 0}
-              reason={holdup()}
-              repeat={draft.repeat}
-              onRepeat={(next) => setDraft((d) => void (d.repeat = next))}
-              onWhen={(when) => setDraft((d) => void (d.when = when))}
-              onAt={(at) => setDraft((d) => void (d.at = at))}
-              onPublish={() => void save(true)}
-            />
-
+            when={draft.when}
+            at={draft.at}
+            disabled={busy() || blocked() || selectedChannels().length === 0}
+            reason={holdup()}
+            repeat={draft.repeat}
+            onPublish={() => void save(true)}
+          />
         </div>
       </div>
 
@@ -256,7 +277,7 @@ export const Composer = (props: {
           </button>
           <Show when={previewsOpen()}>
             <div id="phone-previews" class="mt-2 space-y-2" data-testid="previews">
-              <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview collapsible open={openPreview() === c().id} onToggle={() => setOpenPreview(openPreview() === c().id ? null : c().id)} channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onKeyDown={shortcut} />}</For>
+              <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview collapsible open={openPreview() === c().id} onToggle={() => setOpenPreview(openPreview() === c().id ? null : c().id)} channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onEdit={() => { editVersion(c().id); editor?.scrollIntoView({ block: "center" }) }} />}</For>
             </div>
           </Show>
         </div>
@@ -264,7 +285,7 @@ export const Composer = (props: {
 
       <Show when={error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
       <Show when={busy()}><p class="text-sm text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
-      <p class="px-1 text-xs text-muted-foreground">Type / for commands · Ctrl or Cmd + Enter {draft.when === "now" ? "publishes" : "schedules"} · drafts save as you write · times in {zoneLabel()}</p>
+      <p class="px-1 text-xs text-muted-foreground [@media(hover:none)]:hidden">Type / for commands · Ctrl or Cmd + Enter {draft.when === "now" ? "publishes" : "schedules"} · drafts save as you write · times in {zoneLabel()}</p>
 
       {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
       <Show when={markable().length > 0}>

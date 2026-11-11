@@ -54,7 +54,7 @@ test("quick times fill the schedule in the browser's zone", async ({ browser, ba
   expect(await picked()).toMatch(/T09:00$/)
   const tomorrow = await page.evaluate(() => new Date(Date.now() + 86_400_000).toDateString())
   expect((await local(await page.evaluate((at) => new Date(at).getTime(), await picked()))).date).toBe(tomorrow)
-  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toHaveText(/09:00$/)
+  await expect(page.getByTestId("send-time")).toHaveText(/, 09:00 /)
 
   await page.getByRole("button", { name: "Next Monday 9:00" }).click()
   const monday = await local(await page.evaluate((at) => new Date(at).getTime(), await picked()))
@@ -88,11 +88,11 @@ test("the schedule field starts at now, flags a past time inline and holds Sched
   await field.fill("2030-06-01T09:30")
   await expect(page.locator("#publish-at-note")).toBeEmpty()
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toHaveText(/Sat Jun 1\s*09:30/)
+  await expect(page.getByTestId("send-time")).toHaveText(/Sat Jun 1, 09:30/)
   await expect(page.getByRole("button", { name: "Schedule", exact: true })).toBeEnabled()
   await page.getByRole("button", { name: "Choose when to post" }).click()
   await page.getByRole("button", { name: "Tomorrow 9:00" }).click()
-  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toHaveText(/^\s*Schedule · Tomorrow\s*09:00$/)
+  await expect(page.getByTestId("send-time")).toHaveText(/, 09:00 /)
 })
 
 test("a time inside a clock change's gap says when it will really post", async ({ browser, baseURL, request }) => {
@@ -106,7 +106,7 @@ test("a time inside a clock change's gap says when it will really post", async (
   await scheduleAt(page, "2030-03-10T02:30")
   await page.getByRole("button", { name: "Choose when to post" }).click()
   await expect(page.locator("#publish-at-note")).toHaveText("There is no 02:30 that day; this posts at 03:30.")
-  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toHaveText(/Sun Mar 10\s*03:30/)
+  await expect(page.getByTestId("send-time")).toHaveText(/Sun Mar 10, 03:30/)
   await page.getByLabel("Publish at").fill("2030-03-10T04:30")
   await expect(page.locator("#publish-at-note")).toBeEmpty()
   await context.close()
@@ -126,8 +126,8 @@ test("Save draft keeps the chosen time, so a reopened draft still says Schedule 
   expect((await json(await request.get(`/v1/posts/${id}`), Post)).plannedAt).toBe(planned)
 
   await page.reload()
-  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toHaveText(/09:30$/)
-  await expect(page.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0)
+  await expect(page.getByTestId("send-time")).toHaveText(/, 09:30 /)
+  await expect(page.getByRole("button", { name: "Publish now", exact: true })).toHaveCount(0)
 
   // Choosing Post now clears it, so the draft does not come back planned.
   await page.getByRole("button", { name: "Choose when to post" }).click()

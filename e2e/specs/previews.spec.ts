@@ -54,7 +54,7 @@ test("one preview per selected account, counted like the composer, marking text 
   await expect(previewFor(page, first.id).getByTestId("preview-counter")).toHaveText("1 over")
   await expect(composerCounter(page, "fake")).toHaveText("1 over")
   await expect(previewFor(page, first.id).getByText("Test network allows 500 characters; this has 501.")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Publish now", exact: true })).toBeDisabled()
   await page.screenshot({ path: test.info().outputPath("preview-over.png") })
 })
 
@@ -73,18 +73,23 @@ test("editing a preview makes that account's own copy; the composer keeps updati
   await expect(textA).toHaveValue("Shared text")
   await expect(textB).toHaveValue("Shared text")
 
-  await textB.fill("Only for the second account")
+  // A preview is never typed into: it says so, and "Edit this version" switches the editor to that account's text.
+  await expect(textB).toHaveAttribute("readonly", "")
+  await expect(page.getByTestId("copy-heading")).toHaveText("Shared copy")
+  await previewFor(page, second.id).getByRole("button", { name: "Edit this version" }).click()
+  await page.getByRole("button", { name: "Customize", exact: true }).click()
+  await expect(page.getByTestId("copy-heading")).toHaveText("Test network · custom copy")
+  const editor = page.getByTestId(`variant-${second.id}`).getByLabel(`Text for ${b} on Test network`)
+  await editor.fill("Only for the second account")
   await expect(textA).toHaveValue("Shared text")
-  await expect(shared).toHaveValue("Shared text")
   await expect(previewFor(page, second.id)).toHaveAttribute("data-edited", "true")
-  await expect(previewFor(page, second.id).getByText("Custom text")).toBeVisible()
+  await expect(previewFor(page, second.id).getByText("Custom copy")).toBeVisible()
   await expect(previewFor(page, first.id)).toHaveAttribute("data-edited", "false")
   // The composer's tab for the account shows the same copy.
   const tab = page.getByRole("tab", { name: new RegExp(b) })
-  await expect(tab).toContainText("own copy")
-  await tab.click()
-  await expect(page.getByTestId(`variant-${second.id}`).getByLabel(`Text for ${b} on Test network`)).toHaveValue("Only for the second account")
+  await expect(tab).toContainText("Custom copy")
   await page.getByRole("tab", { name: "All accounts" }).click()
+  await expect(shared).toHaveValue("Shared text")
 
   await shared.fill("Shared text, revised")
   await expect(textA).toHaveValue("Shared text, revised")
@@ -106,7 +111,7 @@ test("editing a preview makes that account's own copy; the composer keeps updati
   await page.getByRole("button", { name: `Reset ${b} to the shared text` }).click()
   await expect(textB).toHaveValue("Shared text, revised")
   await expect(previewFor(page, second.id)).toHaveAttribute("data-edited", "false")
-  await expect(tab).not.toContainText("own copy")
+  await expect(tab).not.toContainText("Custom copy")
 })
 
 test("each network frames the post its own way, from the same rules", async ({ page, request }) => {

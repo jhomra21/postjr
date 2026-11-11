@@ -126,7 +126,11 @@ test("previews are folded cards; one opens to edit that account's own copy", asy
   await card(second.id).getByRole("button", { name: /^Preview for / }).tap()
   const text = card(second.id).getByLabel(`Text for ${b} on Test network`)
   await expect(text).toHaveValue("Shared on the phone")
-  await text.fill("Only for the second account")
+  await expect(text).toHaveAttribute("readonly", "")
+  await card(second.id).getByRole("button", { name: "Edit this version" }).tap()
+  await page.getByRole("button", { name: "Customize", exact: true }).tap()
+  await page.getByTestId(`variant-${second.id}`).getByLabel(`Text for ${b} on Test network`).fill("Only for the second account")
+  await page.getByRole("tab", { name: "All accounts" }).tap()
   await expect(card(second.id)).toHaveAttribute("data-edited", "true")
   await expect(card(first.id)).toHaveAttribute("data-edited", "false")
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue("Shared on the phone")
@@ -165,7 +169,7 @@ test("with the keyboard open the focused text box and the Publish button stay ab
 
   const publishRoom = () => page.evaluate(() => {
     const viewport = window.visualViewport!
-    const button = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Publish")!
+    const button = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Publish now")!
 
     return viewport.offsetTop + viewport.height - button.getBoundingClientRect().bottom
   })
@@ -294,7 +298,7 @@ test("phone controls have a 44 px touch target", async ({ browser, baseURL, requ
     page.getByRole("button", { name: "Show drafts" }),
     page.getByRole("button", { name: "Post actions" }),
     page.getByRole("button", { name: "Save draft" }),
-    page.getByRole("button", { name: "Publish", exact: true }),
+    page.getByRole("button", { name: "Publish now", exact: true }),
   ]
 
   // A 44 px square around the control's centre belongs to the control: its edge midpoints hit it, not what lies under it.

@@ -39,15 +39,15 @@ test("a new post and an edit share one composer with no page heading", async ({ 
   const tab = page.getByRole("tab", { name: new RegExp(handle) })
   await tab.click()
   await page.getByRole("button", { name: "Customize", exact: true }).click()
-  await expect(tab).toContainText("own copy")
+  await expect(tab).toContainText("Custom copy")
   await page.getByRole("button", { name: "Use shared text" }).click()
-  await expect(tab).not.toContainText("own copy")
+  await expect(tab).not.toContainText("Custom copy")
   await page.getByRole("tab", { name: "All accounts" }).click()
 
-  const publish = page.getByRole("button", { name: "Publish", exact: true })
-  await expect(publish).toHaveText("Publish")
+  const publish = page.getByRole("button", { name: "Publish now", exact: true })
+  await expect(publish).toHaveText("Publish now")
   await scheduleAt(page, "2030-06-01T09:30")
-  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toHaveText(/Sat Jun 1\s*09:30/)
+  await expect(page.getByTestId("send-time")).toHaveText(/Sat Jun 1, 09:30/)
 
   const dropped = await page.evaluateHandle((bytes) => {
     const data = new DataTransfer()
@@ -128,7 +128,9 @@ for (const width of [360, 390]) {
     // The accounts are one 44px row: marks, the first handle and "5 accounts", whatever the handles are; the handles show in the picker.
     const picker = page.getByRole("button", { name: "Accounts: 5 chosen" })
     await expect(picker).toContainText("5 accounts")
-    expect((await page.getByTestId("to-row").boundingBox())!.height).toBeLessThanOrEqual(48)
+    // The control is one row; the handles under it fold to two lines of chips.
+    expect((await picker.boundingBox())!.height).toBeLessThanOrEqual(48)
+    expect((await page.getByTestId("to-handles").boundingBox())!.height).toBeLessThanOrEqual(64)
     expect((await picker.boundingBox())!.height).toBeGreaterThanOrEqual(44)
 
     // Six tabs would wrap into several rows; they stay in one and scroll.
@@ -182,7 +184,7 @@ test("on a phone the composer takes the full width and the primary action stays 
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Written on a phone")
   await addAccounts(page, handle)
-  await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeInViewport()
+  await expect(page.getByRole("button", { name: "Publish now", exact: true })).toBeInViewport()
   await expect(page.getByRole("button", { name: "Save draft" })).toBeInViewport()
   // Previews wait behind one 44px disclosure; the editor and the publish button come first.
   const disclosure = page.getByRole("button", { name: "Preview · 1 account" })

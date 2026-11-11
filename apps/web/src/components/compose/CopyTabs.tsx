@@ -1,7 +1,7 @@
 import type { Channel } from "@j-post/domain/api"
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
 import type { Draft } from "../../compose/draft.ts"
-import { channelName } from "../../format.ts"
+import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { Button } from "../../ui/button.tsx"
 import { AccountMark } from "../Marks.tsx"
 import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel } from "../TikTokSettings.tsx"
@@ -10,6 +10,19 @@ export const bodyClass = "block w-full min-h-[150px] grow resize-none bg-transpa
 
 const tabClass = (on: boolean) =>
   `inline-flex h-7 [@media(hover:none)]:h-11 max-w-[140px] shrink-0 snap-start items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
+
+/** The one sign of an account's own text: tabs, the heading over the editor and the previews all show it. */
+export const CustomMark = () => <i class="size-1.5 shrink-0 rounded-full bg-ochre" aria-hidden="true" />
+
+/** Names the text the editor holds, so a reader never has to guess whether a keystroke reaches every account. */
+export const CopyHeading = (props: { channel: Channel | undefined; custom: boolean }) => (
+  <h3 class="flex items-center gap-1.5 px-4 pt-2 text-[13px] font-semibold" data-testid="copy-heading">
+    <Show when={props.channel && props.custom} fallback="Shared copy">
+      <CustomMark />
+      {NETWORK_LABELS[props.channel!.network]} · custom copy
+    </Show>
+  </h3>
+)
 
 /** Where a key sends the selection, from the selected tab's index among `count` tabs. */
 const TAB_KEYS = new Map<string, (at: number, count: number) => number>([
@@ -80,8 +93,8 @@ export const CopyTabs = (props: {
           <AccountMark network={c.network} size={16} />
           <span class="min-w-0 truncate" title={c.handle}>{c.handle}</span>
           <Show when={props.overrides[c.id] !== undefined}>
-            <i class="size-1.5 rounded-full bg-ochre" aria-hidden="true" />
-            <span class="sr-only">own copy</span>
+            <CustomMark />
+            <span class="sr-only">Custom copy</span>
           </Show>
           <Show when={c.network === "tiktok" && tiktokIssues(props.tiktok[c.id]).length > 0}>
             <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />

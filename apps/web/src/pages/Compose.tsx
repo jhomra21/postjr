@@ -27,8 +27,14 @@ const Compose = (props: ComposerProps & {
   const {
     editNote, attachNote, draft, files, narrow, dropping, addFiles, setStage, inPost, moveItem, session,
     onCanvasDragAt, onCanvasDrop, addToPost, removeItem, selectedChannels, dockHeight, byChannel, setOverride,
-    shortcut, ghost, keyboard, setDock,
+    ghost, keyboard, setDock, setTab, slashMenu,
   } = composer
+
+  /** A preview's "Edit this version": the editor switches to that account's text. */
+  const editVersion = (id: string) => {
+    slashMenu.close()
+    setTab(id)
+  }
 
   let previewsRow: HTMLDivElement | undefined
 
@@ -96,7 +102,7 @@ const Compose = (props: ComposerProps & {
           {/* Only the cards take the pointer; the row's empty space leaves the canvas under it reachable. */}
           <div ref={(el) => (previewsRow = el)} class="*:pointer-events-auto flex min-h-0 max-h-[min(40dvh,100%)] max-w-full items-end gap-3 overflow-x-auto overflow-y-auto px-7 pt-3 pb-2" data-testid="previews">
             {/* Keyed by id: a channels refetch returns new objects, and remounting a card would drop its focus and open state. */}
-              <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onKeyDown={shortcut} />}</For>
+              <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onEdit={() => editVersion(c().id)} />}</For>
           </div>
         </div>
       </Show>
@@ -130,7 +136,7 @@ const Compose = (props: ComposerProps & {
           <aside class="mt-3 w-full md:basis-[340px] md:shrink-0 md:grow-0 md:w-[340px] lg:sticky lg:top-4 lg:mt-3 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto" aria-label="Previews">
             <h2 class="mb-2 px-1 text-[13px] font-semibold text-muted-foreground">Network previews</h2>
             <div class="flex flex-col gap-3 pb-8" data-testid="previews">
-              <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview fill channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onKeyDown={shortcut} />}</For>
+              <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview fill channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onEdit={() => editVersion(c().id)} />}</For>
             </div>
           </aside>
         </Show>
