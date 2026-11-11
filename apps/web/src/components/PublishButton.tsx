@@ -47,6 +47,9 @@ const whenLabel = (when: When, at: string) => {
  * and time, with quick times that fill the field and the repeat choice.
  */
 export const WhenField = (props: {
+  /** Drops the "When" word where the pill's clock already says it. */
+  bare?: boolean
+  class?: string
   when: When
   at: string
   repeat: RepeatDraft
@@ -58,11 +61,11 @@ export const WhenField = (props: {
   const rule = () => ruleOf(props.repeat, props.at)
 
   return (
-  <div class="flex min-w-0 items-center gap-2 md:ml-auto">
-    <span class="text-sm text-muted-foreground">When</span>
+  <div class={["flex min-w-0 items-center gap-2", props.class]}>
+    <Show when={!props.bare}><span class="text-sm text-muted-foreground">When</span></Show>
     <Popover>
       <PopoverTrigger
-        class="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-full border border-control bg-card px-3 text-[13px] font-medium whitespace-nowrap tabular-nums hover:bg-accent [@media(pointer:coarse)]:h-11"
+        class="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full border border-control bg-card px-3 text-[13px] font-medium whitespace-nowrap tabular-nums hover:bg-accent [@media(pointer:coarse)]:h-11"
         aria-label="Choose when to post"
         data-testid="send-time"
         title={`Sends: ${whenLabel(props.when, props.at)}`}
@@ -131,6 +134,7 @@ export const PublishButton = (props: {
   disabled: boolean
   /** Why the button is off, shown on hover while it is. */
   reason?: string
+  class?: string
   repeat: RepeatDraft
   onPublish: () => void
 }) => {
@@ -139,7 +143,7 @@ export const PublishButton = (props: {
 
   return (
     <button
-      class={buttonVariants({ class: "[@media(hover:none)]:h-11" })}
+      class={buttonVariants({ class: ["h-9 [@media(hover:none)]:h-11", props.class] })}
       type="button"
       disabled={props.disabled || (props.when === "later" && passed(props.at)) || (repeating() && rule().problem !== undefined)}
       title={props.disabled ? props.reason : props.when === "now" ? undefined : `Schedule for ${slot(props.at)}${repeating() && rule().rule ? `, ${describeRule(rule().rule!)}` : ""}`}

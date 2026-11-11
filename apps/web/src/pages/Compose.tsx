@@ -133,7 +133,7 @@ const Compose = (props: ComposerProps & {
         </div>
         <Show when={selectedChannels().length > 0 && !narrow() && !canvas()}>
           {/* Cards stack and scroll here, in the column's own height, so none sits under the editor or a control. */}
-          <aside class="mt-3 w-full md:basis-[340px] md:shrink-0 md:grow-0 md:w-[340px] lg:sticky lg:top-4 lg:mt-3 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto" aria-label="Previews">
+          <aside class="mt-3 w-full md:basis-[340px] md:shrink-0 md:grow-0 md:w-[340px] lg:sticky lg:top-4 lg:mt-3 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:[mask-image:linear-gradient(to_bottom,#000_calc(100%-28px),transparent)]" aria-label="Previews">
             <h2 class="mb-2 px-1 text-[13px] font-semibold text-muted-foreground">Network previews</h2>
             <div class="flex flex-col gap-3 pb-8" data-testid="previews">
               <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview fill channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onEdit={() => editVersion(c().id)} />}</For>

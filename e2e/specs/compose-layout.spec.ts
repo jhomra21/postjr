@@ -128,9 +128,9 @@ for (const width of [360, 390]) {
     // The accounts are one 44px row: marks, the first handle and "5 accounts", whatever the handles are; the handles show in the picker.
     const picker = page.getByRole("button", { name: "Accounts: 5 chosen" })
     await expect(picker).toContainText("5 accounts")
-    // The control is one row; the handles under it fold to two lines of chips.
+    // The control is one row, and the only place the recipients show.
     expect((await picker.boundingBox())!.height).toBeLessThanOrEqual(48)
-    expect((await page.getByTestId("to-handles").boundingBox())!.height).toBeLessThanOrEqual(64)
+    await expect(page.getByTestId("to-handles")).toHaveCount(0)
     expect((await picker.boundingBox())!.height).toBeGreaterThanOrEqual(44)
 
     // Six tabs would wrap into several rows; they stay in one and scroll.
@@ -187,7 +187,7 @@ test("on a phone the composer takes the full width and the primary action stays 
   await expect(page.getByRole("button", { name: "Publish now", exact: true })).toBeInViewport()
   await expect(page.getByRole("button", { name: "Save draft" })).toBeInViewport()
   // Previews wait behind one 44px disclosure; the editor and the publish button come first.
-  const disclosure = page.getByRole("button", { name: "Preview · 1 account" })
+  const disclosure = page.getByRole("button", { name: `Preview · ${handle}` })
   await expect(disclosure).toBeVisible()
   expect((await disclosure.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await expect(page.getByTestId("previews")).toHaveCount(0)

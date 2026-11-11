@@ -418,7 +418,9 @@ test.describe("in the web app", () => {
     await popover.getByLabel("Repeat until").fill("2030-12-31")
     await expect(popover.getByTestId("repeat-summary")).toHaveText("Every Mon and Thu at 09:00, until Dec 31, 2030")
     await designShot(page, "recurring", "repeat-popover-1440.png")
+    // The phone moves the time control into its send bar, which closes a popover open on the window's footer; the rule stays in the draft.
     await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole("button", { name: "Choose when to post" }).click()
     await expect(popover.getByTestId("repeat-summary")).toBeVisible()
     await designShot(page, "recurring", "repeat-popover-390.png")
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

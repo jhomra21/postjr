@@ -44,7 +44,7 @@ export const Composer = (props: {
     pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
     slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting, active,
     targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setBodyInput, setFileInput,
-    openFilePicker,
+    openFilePicker, keyboard,
   } = props.composer
 
   /** The editor's panel; a phone scrolls back up to it from a preview. */
@@ -62,27 +62,63 @@ export const Composer = (props: {
   /** The phone's previews sit behind one disclosure, so the editor and the publish button stay in the first screens. */
   const [previewsOpen, setPreviewsOpen] = createSignal(false)
 
+  /** The tab's account, or the first chosen: the destination a phone's preview opens on. */
+  const edited = () => selectedChannels().find((c) => c.id === copyId()) ?? selectedChannels()[0]
+
+  const togglePreviews = () => {
+    const open = !previewsOpen()
+    setPreviewsOpen(open)
+
+    if (open) setOpenPreview(edited()?.id ?? null)
+  }
+
+  const whenField = (extra: { bare?: boolean; class?: string }) => (
+    <WhenField
+      {...extra}
+      when={draft.when}
+      at={draft.at}
+      repeat={draft.repeat}
+      onRepeat={(next) => setDraft((d) => void (d.repeat = next))}
+      onWhen={(when) => setDraft((d) => void (d.when = when))}
+      onAt={(at) => setDraft((d) => void (d.at = at))}
+    />
+  )
+
+  const publishButton = (extra?: { class?: string }) => (
+    <PublishButton
+      {...extra}
+      when={draft.when}
+      at={draft.at}
+      disabled={busy() || blocked() || selectedChannels().length === 0}
+      reason={holdup()}
+      repeat={draft.repeat}
+      onPublish={() => void save(true)}
+    />
+  )
+
+  const saveDraft = () => (
+    <Button variant="ghost" class="[@media(hover:none)]:h-11" type="button" disabled={busy()} onClick={() => void save(false)}>
+      Save draft
+    </Button>
+  )
+
   return (
     <div class="mx-auto max-w-[680px] space-y-3 md:pointer-events-auto">
-      {/* The time sits with the accounts: beside them on a desktop, on its own row on a phone. */}
-      <div class="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-start md:gap-x-4">
-        <div class="min-w-0 md:flex-[1_1_22rem]">
+      {/* Who gets it. Post actions sit here, away from the buttons that send. */}
+      <div class="flex items-start gap-2">
+        <div class="min-w-0 flex-1">
           <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} compact={narrow()} />
         </div>
-        <WhenField
-          when={draft.when}
-          at={draft.at}
-          repeat={draft.repeat}
-          onRepeat={(next) => setDraft((d) => void (d.repeat = next))}
-          onWhen={(when) => setDraft((d) => void (d.when = when))}
-          onAt={(at) => setDraft((d) => void (d.at = at))}
-        />
+        {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
+        <Show when={session.revision() !== null}>
+          <ActionMenu class="[@media(hover:none)]:size-11" label="Post actions" actions={[{ label: everywhere() ? "Delete everywhere" : "Delete post", destructive: true, onSelect: () => setDeleting(true) }]} />
+        </Show>
       </div>
 
       <div
         class={[
           "flex flex-col rounded-2xl border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring",
-          props.tall ? "md:min-h-[26rem]" : "",
+          props.tall ? "md:min-h-[max(26rem,calc(100dvh-17rem))]" : "",
           dragging() || dropping() === "post" ? "border-ring ring-2 ring-ring/20" : "border-border",
         ]}
         data-drop="post"
@@ -210,70 +246,83 @@ export const Composer = (props: {
           </div>
         </Show>
 
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule px-4 py-2 text-xs">
-          <For each={networks()}>
-            {(network) => (
-              <span class="inline-flex items-center gap-1" title={NETWORK_LABELS[network]}>
-                <AccountMark network={network} size={14} />
-                <span class={room(network) < 0 ? "font-semibold text-rust-ink" : "text-muted-foreground"} data-testid="counter" data-network={network}>
-                  {room(network) < 0 ? `${-room(network)} over` : `${room(network)} left`}
-                </span>
-              </span>
-            )}
-          </For>
-          <For each={selectedChannels().filter((c) => c.network === "x")}>
-            {(c) => (
-              <span class="tabular-nums text-muted-foreground" data-testid="x-cost" title={X_COST_NOTE}>
-                Posting to X costs about {xCostCents(copyOf(draft, c.id), draft.media.filter((m) => m.alt.trim()).length)}¢
-              </span>
-            )}
-          </For>
-        </div>
-
-        {/* 7px left puts the icon button's glyph (9px in) on the text's 16px inset. */}
-        <div class="flex flex-wrap items-center gap-x-2 gap-y-2 border-t border-rule py-2.5 pr-3 pl-[7px]">
+        {/* Only what belongs to the writing: attach on the left, what each network has room for on the right. 7px left puts the icon button's glyph (9px in) on the text's 16px inset. */}
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule py-1.5 pr-4 pl-[7px]">
           <Tooltip>
             <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} type="button" aria-label="Attach media" disabled={picked() !== null} onClick={openFilePicker}>
               <Icon name="paperclip" />
             </TooltipTrigger>
             <TooltipContent>Attach media</TooltipContent>
           </Tooltip>
-          {/* On a phone the secondary actions share the attach button's row and the send time with Publish gets the next. */}
-          <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 md:flex-1">
-            <Show when={session.state() !== "idle"}>
-              <span class="text-xs text-muted-foreground" data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
-            </Show>
-            {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
-            <Show when={session.revision() !== null}>
-              <ActionMenu class="[@media(hover:none)]:size-11" label="Post actions" actions={[{ label: everywhere() ? "Delete everywhere" : "Delete post", destructive: true, onSelect: () => setDeleting(true) }]} />
-            </Show>
-            <Show when={session.revision() !== null}><ReviewPanel postId={id} /></Show>
-            <Button variant="ghost" class="[@media(hover:none)]:h-11" type="button" disabled={busy()} onClick={() => void save(false)}>
-              Save draft
-            </Button>
+          <div class="ml-auto flex flex-wrap items-center justify-end gap-x-3.5 gap-y-1 text-[13px]">
+            <For each={networks()}>
+              {(network) => (
+                <span class="inline-flex items-center gap-1.5">
+                  <AccountMark network={network} size={14} />
+                  <span class="text-muted-foreground">{NETWORK_LABELS[network]}</span>
+                  <span class={room(network) < 0 ? "font-semibold text-rust-ink" : "tabular-nums"} data-testid="counter" data-network={network}>
+                    {room(network) < 0 ? `${-room(network)} over` : `${room(network)} left`}
+                  </span>
+                </span>
+              )}
+            </For>
           </div>
-          <PublishButton
-            when={draft.when}
-            at={draft.at}
-            disabled={busy() || blocked() || selectedChannels().length === 0}
-            reason={holdup()}
-            repeat={draft.repeat}
-            onPublish={() => void save(true)}
-          />
         </div>
       </div>
+
+      <details class="group text-[13px] text-muted-foreground">
+        <summary class="inline-flex h-7 cursor-pointer list-none items-center gap-1 rounded-full px-2 hover:text-foreground [&::-webkit-details-marker]:hidden [@media(pointer:coarse)]:h-11">
+          Delivery details
+          <Icon name="chevron" class="size-3 transition-transform group-open:rotate-180" />
+        </summary>
+        <div class="space-y-1 px-2 pt-1 pb-2">
+          <For each={selectedChannels().filter((c) => c.network === "x")}>
+            {(c) => (
+              <p class="tabular-nums" data-testid="x-cost" title={X_COST_NOTE}>
+                Posting to X costs about {xCostCents(copyOf(draft, c.id), draft.media.filter((m) => m.alt.trim()).length)}¢
+              </p>
+            )}
+          </For>
+          <p>Times are in {zoneLabel()}. Drafts save as you write.</p>
+          <p class="[@media(hover:none)]:hidden">Type / for commands · Ctrl or Cmd + Enter {draft.when === "now" ? "publishes" : "schedules"}.</p>
+        </div>
+      </details>
+
+      {/* A window keeps the send controls under the card: the time beside the primary action, the rest quiet on the left. */}
+      <Show when={!narrow()}>
+        <div class={["flex flex-wrap items-center gap-x-2 gap-y-2 border-t border-rule py-3", props.tall ? "md:sticky md:bottom-0 md:z-10 md:bg-background/95 md:backdrop-blur" : ""]} data-testid="schedule-footer">
+          <Show when={session.state() !== "idle"}>
+            <span class="text-[13px] text-muted-foreground" data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
+          </Show>
+          <Show when={session.revision() !== null}><ReviewPanel postId={id} /></Show>
+          {saveDraft()}
+          <div class="ml-auto flex items-center gap-3">
+            {whenField({})}
+            {publishButton()}
+          </div>
+        </div>
+      </Show>
+
+      <Show when={narrow()}>
+        <div class="flex items-center gap-2">
+          <Show when={session.state() !== "idle"}>
+            <span class="text-[13px] text-muted-foreground" data-testid="save-state" data-state={session.state()}>{AUTOSAVE_LABELS[session.state()]}</span>
+          </Show>
+          <span class="ml-auto"><Show when={session.revision() !== null}><ReviewPanel postId={id} /></Show></span>
+        </div>
+      </Show>
 
       <Show when={narrow() && selectedChannels().length > 0}>
         <div>
           <button
-            class="flex h-11 w-full items-center justify-between rounded-field border border-control bg-card px-3 text-sm font-medium"
+            class="flex h-11 w-full items-center justify-between gap-2 rounded-field border border-control bg-card px-3 text-sm font-medium"
             type="button"
             aria-expanded={previewsOpen() ? "true" : "false"}
             aria-controls="phone-previews"
-            onClick={() => setPreviewsOpen(!previewsOpen())}
+            onClick={togglePreviews}
           >
-            Preview · {selectedChannels().length} {selectedChannels().length === 1 ? "account" : "accounts"}
-            <Icon name="chevron" class={`size-4 text-muted-foreground transition-transform ${previewsOpen() ? "rotate-180" : ""}`} />
+            <span class="min-w-0 truncate">Preview · {edited()?.handle}{selectedChannels().length > 1 ? ` +${selectedChannels().length - 1}` : ""}</span>
+            <Icon name="chevron" class={`size-4 shrink-0 text-muted-foreground transition-transform ${previewsOpen() ? "rotate-180" : ""}`} />
           </button>
           <Show when={previewsOpen()}>
             <div id="phone-previews" class="mt-2 space-y-2" data-testid="previews">
@@ -285,8 +334,6 @@ export const Composer = (props: {
 
       <Show when={error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
       <Show when={busy()}><p class="text-sm text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
-      <p class="px-1 text-xs text-muted-foreground [@media(hover:none)]:hidden">Type / for commands · Ctrl or Cmd + Enter {draft.when === "now" ? "publishes" : "schedules"} · drafts save as you write · times in {zoneLabel()}</p>
-
       {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
       <Show when={markable().length > 0}>
         <div class="space-y-3 border-t border-rule pt-4">
@@ -294,6 +341,20 @@ export const Composer = (props: {
         </div>
       </Show>
       <DeletePostDialog postId={id} everywhere={everywhere()} open={deleting()} onOpenChange={setDeleting} onDeleted={() => navigate("/agenda")} />
+
+      {/* A phone's send bar stays in reach; the spacer is as tall as it, and it rides above the keyboard. */}
+      <Show when={narrow()}>
+        <div class="h-[calc(4.25rem+env(safe-area-inset-bottom))]" aria-hidden="true" />
+        <div
+          class="fixed inset-x-0 z-20 flex items-center gap-2 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
+          style={{ bottom: `${keyboard()}px` }}
+          data-testid="send-bar"
+        >
+          {saveDraft()}
+          {whenField({ bare: true, class: "flex-1" })}
+          {publishButton({ class: "shrink-0" })}
+        </div>
+      </Show>
     </div>
   )
 }

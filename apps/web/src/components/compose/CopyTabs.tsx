@@ -1,5 +1,5 @@
 import type { Channel } from "@j-post/domain/api"
-import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import type { Draft } from "../../compose/draft.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { Button } from "../../ui/button.tsx"
@@ -9,7 +9,7 @@ import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel } from "../Tik
 export const bodyClass = "block w-full min-h-[150px] grow resize-none bg-transparent px-4 pt-4 pb-3 text-base outline-none [field-sizing:content] placeholder:text-faint"
 
 const tabClass = (on: boolean) =>
-  `inline-flex h-7 [@media(hover:none)]:h-11 max-w-[140px] shrink-0 snap-start items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
+  `relative inline-flex h-7 [@media(hover:none)]:h-11 max-w-[220px] shrink-0 snap-start items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
 
 /** The one sign of an account's own text: tabs, the heading over the editor and the previews all show it. */
 export const CustomMark = () => <i class="size-1.5 shrink-0 rounded-full bg-ochre" aria-hidden="true" />
@@ -42,6 +42,13 @@ export const CopyTabs = (props: {
   tiktok: Draft["tiktok"]
 }) => {
   const current = () => props.copyId() ?? "all"
+
+  /** Networks with more than one chosen account: only those tabs need the handle to tell them apart. */
+  const shared = createMemo(() => {
+    const seen = new Set<string>()
+
+    return new Set(props.channels.flatMap((c) => (seen.has(c.network) ? [c.network] : (seen.add(c.network), []))))
+  })
 
   // Arrows, Home and End select and focus a tab; only the selected one is a tab stop.
   const onKeyDown = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
@@ -89,9 +96,10 @@ export const CopyTabs = (props: {
     </button>
     <For each={props.channels}>
       {(c) => (
-        <button class={tabClass(props.copyId() === c.id)} type="button" role="tab" tabindex={current() === c.id ? 0 : -1} aria-selected={props.copyId() === c.id ? "true" : "false"} onClick={() => props.onTab(c.id)}>
+        <button class={tabClass(props.copyId() === c.id)} type="button" role="tab" title={c.handle} tabindex={current() === c.id ? 0 : -1} aria-selected={props.copyId() === c.id ? "true" : "false"} onClick={() => props.onTab(c.id)}>
           <AccountMark network={c.network} size={16} />
-          <span class="min-w-0 truncate" title={c.handle}>{c.handle}</span>
+          <span class="shrink-0">{NETWORK_LABELS[c.network]}</span>
+          <span class={shared().has(c.network) ? "min-w-0 truncate font-normal opacity-80" : "sr-only"}>{c.handle}</span>
           <Show when={props.overrides[c.id] !== undefined}>
             <CustomMark />
             <span class="sr-only">Custom copy</span>

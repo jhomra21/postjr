@@ -5,7 +5,7 @@
  * and a composer that stays reachable with the on-screen keyboard open.
  *
  * Failure modes guarded against:
- * - the previews show before the "Preview · N accounts" disclosure is opened, or the disclosure is under 44 px
+ * - the previews show before the "Preview · handle" disclosure is opened, or the disclosure is under 44 px
  * - the alt badge and the remove button of a thumbnail overlap, or sit closer than 8 px
  * - the stage or the desktop previews row still render under 768px, or the strip and folded cards render from 768px up
  * - the strip does not snap, lists items in the order they were saved instead of left to right by position, or scrolls the page sideways
@@ -107,19 +107,19 @@ test("previews are folded cards; one opens to edit that account's own copy", asy
   await page.goto("/compose")
   await addAccounts(page, a, b)
   await page.getByLabel("Text", { exact: true }).fill("Shared on the phone")
-  await page.getByRole("button", { name: "Preview · 2 accounts" }).tap()
+  // The disclosure names the destination being edited and opens that card.
+  await page.getByRole("button", { name: `Preview · ${a} +1` }).tap()
   const cards = page.getByRole("article", { name: /^Preview for / })
   await expect(cards).toHaveCount(2)
   const card = (id: string) => page.getByTestId(`preview-${id}`)
+  await expect(card(first.id).getByRole("button", { name: /^Preview for / })).toHaveAttribute("aria-expanded", "true")
 
-  // Folded: one line with the handle and the counter, no text box.
-  for (const id of [first.id, second.id]) {
-    await expect(card(id).getByRole("button", { name: /^Preview for / })).toHaveAttribute("aria-expanded", "false")
-    await expect(card(id).getByTestId("preview-counter")).toHaveText("481 left")
-    await expect(card(id).getByRole("textbox")).toHaveCount(0)
-  }
+  // The others stay folded: one line with the handle and the counter, no text box.
+  for (const id of [first.id, second.id]) await expect(card(id).getByTestId("preview-counter")).toHaveText("481 left")
 
-  expect((await card(first.id).boundingBox())!.height).toBeLessThan(64)
+  await expect(card(second.id).getByRole("button", { name: /^Preview for / })).toHaveAttribute("aria-expanded", "false")
+  await expect(card(second.id).getByRole("textbox")).toHaveCount(0)
+  expect((await card(second.id).boundingBox())!.height).toBeLessThan(64)
   await expect(card(first.id)).toContainText(`@${a}`)
 
   // Open: the same copy binding as the desktop previews.
@@ -231,9 +231,8 @@ test("opening a preview folds the one that was open", async ({ browser, baseURL,
   const { context, page } = await phone(browser, baseURL)
   await page.goto("/compose")
   await addAccounts(page, a, b)
-  await page.getByRole("button", { name: "Preview · 2 accounts" }).tap()
+  await page.getByRole("button", { name: /^Preview · / }).tap()
   const toggle = (id: string) => page.getByTestId(`preview-${id}`).getByRole("button", { name: /^Preview for / })
-  await toggle(first.id).tap()
   await expect(toggle(first.id)).toHaveAttribute("aria-expanded", "true")
   await toggle(second.id).tap()
   await expect(toggle(second.id)).toHaveAttribute("aria-expanded", "true")
@@ -344,8 +343,9 @@ test("a desktop window in Canvas view has the stage and unfolded previews; cross
   await expect(page.getByTestId("stage")).toHaveCount(0)
   await expect(page.getByTestId("media-strip")).toBeVisible()
   await expect(page.getByRole("article", { name: /^Preview for / })).toHaveCount(0)
-  await page.getByRole("button", { name: "Preview · 1 account" }).click()
-  await expect(page.getByRole("article", { name: /^Preview for / }).getByRole("button", { name: /^Preview for / })).toHaveAttribute("aria-expanded", "false")
+  await page.getByRole("button", { name: /^Preview · / }).click()
+  // The disclosure opens the destination being edited, so one tap shows its card.
+  await expect(page.getByRole("article", { name: /^Preview for / }).getByRole("button", { name: /^Preview for / })).toHaveAttribute("aria-expanded", "true")
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue("Typed on the desktop")
 
   await page.setViewportSize({ width: 1440, height: 900 })
