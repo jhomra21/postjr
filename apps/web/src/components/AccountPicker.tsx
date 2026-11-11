@@ -71,7 +71,7 @@ export const AccountPicker = (props: {
               <Show when={props.selected[0]} fallback={<span class="text-muted-foreground">Choose accounts</span>}>
                 {(first) => (
                   <span class="flex min-w-0 items-baseline gap-1">
-                    <span class="min-w-0 truncate font-medium">{first().handle}</span>
+                    <span class="min-w-0 truncate font-medium" data-essential>{first().handle}</span>
                     <Show when={props.selected.length > 1}><span class="shrink-0 text-muted-foreground">· {props.selected.length} accounts</span></Show>
                   </span>
                 )}
@@ -92,7 +92,7 @@ export const AccountPicker = (props: {
         {(channel) => (
           <span class="inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-full border border-control bg-card pr-1 pl-1.5 text-[13px] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:pr-0">
             <AccountMark network={channel.network} size={18} />
-            <span class="min-w-0 truncate font-medium" title={channel.handle}>{channel.handle}</span>
+            <span class="min-w-0 truncate font-medium" title={channel.handle} data-essential>{channel.handle}</span>
             <button
               class="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground [@media(pointer:coarse)]:size-11 hover:bg-accent hover:text-foreground"
               type="button"

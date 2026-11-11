@@ -73,10 +73,11 @@ export const WhenField = (props: {
         class={`inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full border border-control bg-card px-3 text-[13px] font-medium whitespace-nowrap tabular-nums hover:bg-accent [@media(pointer:coarse)]:h-11 ${props.block ? "w-full justify-between" : ""}`}
         aria-label="Choose when to post"
         data-testid="send-time"
+        data-essential
         title={`Sends: ${whenLabel(props.when, props.at, true)}`}
       >
         <Icon name={repeating() ? "repeat" : "clock"} class="size-3.5 shrink-0 text-muted-foreground" />
-        <span class={`min-w-0 truncate ${props.block ? "flex-1 text-left" : ""}`}>{whenLabel(props.when, props.at, props.block === true)}</span>
+        <span class={`min-w-0 truncate ${props.block ? "flex-1 text-left" : ""}`} data-essential>{whenLabel(props.when, props.at, props.block === true)}</span>
         <Icon name="chevron" class="size-3 shrink-0 text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent align="end" class="w-72" aria-label="When to post">

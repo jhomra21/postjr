@@ -115,9 +115,9 @@ const Chip = (props: { publication: Publication; channel?: Channel; status: Publ
   const note = () => {
     switch (p().state) {
       case "failed":
-        if (said()) return p().errorMessage ? <em class="font-medium text-rust-ink not-italic">{p().errorMessage}</em> : null
+        if (said()) return p().errorMessage ? <em class="font-medium text-rust-ink not-italic" data-essential>{p().errorMessage}</em> : null
 
-        return <em class="font-medium text-rust-ink not-italic">failed{p().errorMessage ? ` · ${p().errorMessage}` : ""}</em>
+        return <em class="font-medium text-rust-ink not-italic" data-essential>failed{p().errorMessage ? ` · ${p().errorMessage}` : ""}</em>
       case "unconfirmed":
         return said() ? null : <em class="font-medium text-rust-ink not-italic">unconfirmed</em>
       case "claimed":
@@ -194,7 +194,7 @@ const Attention = (props: { publication: Publication; channels: ReadonlyArray<Ch
                   <span class="min-w-0 truncate" title={p().handle}>{p().handle}</span>
                 </div>
                 <div class="t-meta text-[13px] text-muted-foreground">{p().state === "failed" ? `Failed ${formatDateTime(p().updatedAt)}` : `Unconfirmed since ${formatDateTime(p().updatedAt)}`}</div>
-                <Show when={p().errorMessage}>{(message) => <p class="mt-0.5 text-[13px] leading-[18px] text-rust-ink">{message()}</p>}</Show>
+                <Show when={p().errorMessage}>{(message) => <p class="mt-0.5 text-[13px] leading-[18px] text-rust-ink" data-essential>{message()}</p>}</Show>
               </>
             }
           >

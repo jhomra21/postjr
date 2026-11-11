@@ -160,7 +160,7 @@ const CopyLine = (props: { publication: Publication; superseded: (copy: Publicat
           <Button variant="secondary" type="button" onClick={() => setConfirming(false)}>Keep</Button>
         </div>
       </Show>
-      <Show when={p().errorMessage}>{(message) => <p class="mt-1 text-[13px] leading-[18px] text-rust-ink max-md:text-sm">{message()}</p>}</Show>
+      <Show when={p().errorMessage}>{(message) => <p class="mt-1 text-[13px] leading-[18px] text-rust-ink max-md:text-sm" data-essential>{message()}</p>}</Show>
       <Show when={p().state === "unconfirmed"}><ResolveUnconfirmed publication={p()} /></Show>
       <Show when={error()}>{(message) => <p class="mt-1 text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
     </li>
