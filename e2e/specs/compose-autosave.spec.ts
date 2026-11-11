@@ -489,7 +489,7 @@ test("a refused publish does not leave the indicator on Not saved", async ({ pag
   await addAccounts(page, handle)
   await expect(state(page)).toHaveText("Saved")
   await scheduleAt(page, "2020-01-01T09:00")
-  await page.getByRole("button", { name: "Schedule", exact: true }).click()
+  await page.getByRole("button", { name: /^Schedule · / }).click()
   await expect(page.getByRole("alert")).toBeVisible()
   await expect(state(page)).toHaveText("Saved")
 })

@@ -174,7 +174,7 @@ test("Ctrl+wheel zooms around the pointer, dragging the background pans, a doubl
   await page.keyboard.press("Shift+ArrowDown")
   await expect.poll(canvasOf).toMatchObject({ x: dragged.x + 8, y: dragged.y + 64 })
 
-  await expect(page.getByRole("button", { name: "Publish now", exact: true })).toBeInViewport()
+  await expect(page.getByRole("button", { name: "Choose a time", exact: true })).toBeInViewport()
   await expect(page.getByRole("button", { name: "Save draft" })).toBeInViewport()
 })
 

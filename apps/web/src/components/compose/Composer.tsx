@@ -17,7 +17,7 @@ import { ReviewPanel } from "../ReviewPanel.tsx"
 import { byId, MarkDeleted } from "../PublicationItem.tsx"
 import { tiktokDraft } from "../TikTokSettings.tsx"
 import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
-import { copyOf } from "../../compose/draft.ts"
+import { copyOf, timeChosen } from "../../compose/draft.ts"
 import { NETWORK_LABELS, zoneLabel } from "../../format.ts"
 import { Button, buttonVariants } from "../../ui/button.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip.tsx"
@@ -72,9 +72,12 @@ export const Composer = (props: {
     if (open) setOpenPreview(edited()?.id ?? null)
   }
 
+  let openWhen: (() => void) | undefined
+
   const whenField = (extra: { bare?: boolean; class?: string }) => (
     <WhenField
       {...extra}
+      openRef={(open) => (openWhen = open)}
       when={draft.when}
       at={draft.at}
       repeat={draft.repeat}
@@ -93,6 +96,7 @@ export const Composer = (props: {
       reason={holdup()}
       repeat={draft.repeat}
       onPublish={() => void save(true)}
+      onChooseTime={() => openWhen?.()}
     />
   )
 
@@ -284,7 +288,7 @@ export const Composer = (props: {
             )}
           </For>
           <p>Times are in {zoneLabel()}. Drafts save as you write.</p>
-          <p class="[@media(hover:none)]:hidden">Type / for commands · Ctrl or Cmd + Enter {draft.when === "now" ? "publishes" : "schedules"}.</p>
+          <p class="[@media(hover:none)]:hidden">Type / for commands · Ctrl or Cmd + Enter {!timeChosen(draft.when, draft.at) ? "sends once a time is chosen" : draft.when === "now" ? "publishes" : "schedules"}.</p>
         </div>
       </details>
 

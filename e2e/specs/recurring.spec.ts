@@ -425,7 +425,7 @@ test.describe("in the web app", () => {
     await designShot(page, "recurring", "repeat-popover-390.png")
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await page.keyboard.press("Escape")
-    await page.getByRole("button", { name: "Schedule", exact: true }).click()
+    await page.getByRole("button", { name: /^Schedule · / }).click()
     await expect(page.locator("[data-slot=toast]")).toBeVisible()
 
     const series = (await json(await request.get("/v1/series"), SeriesList)).find((s) => s.channelIds.includes(channel.id))!

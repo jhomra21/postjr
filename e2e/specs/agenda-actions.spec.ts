@@ -308,7 +308,7 @@ test("\"+\" on a day opens Compose with that day at 09:00, a day that has passed
   await add.click()
   await expect(page).toHaveURL(/\/compose\?at=/)
   expect(new URL(page.url()).searchParams.get("at")).toBe(new Date(local(`${dateKey(target)}T09:00`)).toISOString())
-  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Schedule · / })).toBeVisible()
   await page.getByRole("button", { name: "Choose when to post" }).click()
   await expect(page.getByRole("radio", { name: "Schedule…" })).toBeChecked()
   await expect(page.getByLabel("Publish at")).toHaveValue(`${dateKey(target)}T09:00`)
@@ -321,8 +321,8 @@ test("\"+\" on a day opens Compose with that day at 09:00, a day that has passed
 
   if ((await yesterday.count()) > 0) await expect(yesterday.getByTestId("calendar-add")).toHaveCount(0)
   await page.goto("/compose?at=2020-01-01T09:00:00.000Z")
-  await expect(page.getByRole("button", { name: "Publish now", exact: true })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Choose a time", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Schedule · / })).toHaveCount(0)
 })
 
 test("page keys move through the Calendar and go to the other pages, and never fire from a field, a dialog, the palette or with a modifier", async ({ page, request }) => {

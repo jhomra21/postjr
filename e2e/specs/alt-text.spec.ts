@@ -8,7 +8,7 @@
  * - REST, MCP or another workspace can bypass the shared description path.
  */
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
-import { addAccounts, expect, test, FAKE } from "../support.ts"
+import { postNow, addAccounts, expect, test, FAKE } from "../support.ts"
 import { Schema } from "effect"
 import { Post } from "../../packages/domain/src/api.ts"
 import { readImageCaption, hasLocation } from "../../packages/image/src/metadata.ts"
@@ -119,6 +119,7 @@ test("composer keeps a source caption and generates alt before publishing an emp
   await page.getByRole("button", { name: "Use image" }).click()
   await page.getByRole("button", { name: "Alt text for image 1" }).click()
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue(CAPTION)
+  await postNow(page)
   await page.getByRole("button", { name: "Publish" }).click()
   await expect.poll(async () => (await (await request.get(`${FAKE()}/__posts`)).json()).posts.find((p: { handle: string }) => p.handle === handle)?.images[0]?.alt).toBe(CAPTION)
 
@@ -140,6 +141,7 @@ test("composer keeps a source caption and generates alt before publishing an emp
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.")
   await test.info().attach("describe-timing.json", { body: JSON.stringify({ useImageToAltTextMs: Date.now() - used }), contentType: "application/json" })
   await page.getByRole("textbox", { name: "Alt text" }).fill("")
+  await postNow(page)
   await page.getByRole("button", { name: "Publish" }).click()
   await expect.poll(async () => (await (await request.get(`${FAKE()}/__posts`)).json()).posts.find((p: { handle: string }) => p.handle === generatedHandle)?.images[0]?.alt).toBe("A fake description of the image.")
   await attachDescriptions(request)
@@ -179,6 +181,7 @@ test("video composer sends a JPEG frame; API video without a frame returns 422",
   const own = (await (await request.get(`${FAKE()}/__descriptions`)).json()).descriptions.filter((d: { assetId: string }) => d.assetId === assetId)
   expect(own).toHaveLength(1)
   expect(own[0]).toMatchObject({ mime: "image/jpeg", width: 640, height: 360, status: 200 })
+  await postNow(page)
   await page.getByRole("button", { name: "Publish" }).click()
   await expect.poll(async () => (await (await request.get(`${FAKE()}/__posts`)).json()).posts.find((p: { handle: string }) => p.handle === handle)?.video?.alt).toBe("A fake description of the image.")
 

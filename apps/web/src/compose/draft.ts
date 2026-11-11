@@ -36,6 +36,9 @@ export interface Draft {
   repeat: RepeatDraft
 }
 
+/** A new post starts on "later" with an empty time: nothing is sent until "Now" or a valid time is chosen. */
+export const timeChosen = (when: Draft["when"], at: string) => when === "now" || !Number.isNaN(Date.parse(at))
+
 export const toDraft = (media: Media, alt: string): DraftMedia => ({
   assetId: media.id,
   alt,

@@ -1,5 +1,6 @@
 import { describeRule } from "@j-post/domain/recurrence"
 import { For, Show } from "solid-js"
+import { timeChosen } from "../compose/draft.ts"
 import { type RepeatDraft, ruleOf } from "../compose/repeat.ts"
 import { dayLabel, formatDayMonth, formatTime, formatWeekday, QUICK_TIMES, quickTime, startOfDay, toLocalInput, zoneLabel } from "../format.ts"
 import { buttonVariants } from "../ui/button.tsx"
@@ -15,7 +16,7 @@ const chip = "inline-flex h-7 items-center rounded-full border border-control bg
 const slot = (at: string) => {
   const ms = new Date(at).getTime()
 
-  return Number.isNaN(ms) ? "Pick a time" : `${dayLabel(startOfDay(ms), new Date())} ${formatTime(ms)}`
+  return `${dayLabel(startOfDay(ms), new Date())} ${formatTime(ms)}`
 }
 
 const passed = (at: string) => new Date(at).getTime() < Date.now()
@@ -29,13 +30,13 @@ const shifted = (at: string) => {
 
 type When = "now" | "later"
 
-/** "Fri Mar 14, 09:00 UTC" with the zone's offset in place of a long zone name; "Now"; or what the field holds while it is no valid time. */
+/** "Fri Mar 14, 09:00 UTC" with the zone's offset in place of a long zone name; "Now"; or "Choose a time" while the field holds none. */
 const whenLabel = (when: When, at: string) => {
   const ms = new Date(at).getTime()
 
   if (when === "now") return "Now"
 
-  if (Number.isNaN(ms)) return "Pick a time"
+  if (Number.isNaN(ms)) return "Choose a time"
   const date = new Date(ms)
 
   return `${formatWeekday(date)} ${formatDayMonth(date)}, ${formatTime(ms)} ${zoneLabel(date).split(" · ").pop()}`
@@ -56,12 +57,16 @@ export const WhenField = (props: {
   onRepeat: (next: RepeatDraft) => void
   onWhen: (when: When) => void
   onAt: (at: string) => void
+  /** Hands the parent a function that opens the control, for the primary action while no time is chosen. */
+  openRef?: (open: () => void) => void
 }) => {
   const repeating = () => props.when === "later" && props.repeat.frequency !== "none"
   const rule = () => ruleOf(props.repeat, props.at)
+  let trigger!: HTMLDivElement
+  props.openRef?.(() => trigger.querySelector("button")?.click())
 
   return (
-  <div class={["flex min-w-0 items-center gap-2", props.class]}>
+  <div ref={trigger} class={["flex min-w-0 items-center gap-2", props.class]}>
     <Show when={!props.bare}><span class="text-sm text-muted-foreground">When</span></Show>
     <Popover>
       <PopoverTrigger
@@ -137,21 +142,32 @@ export const PublishButton = (props: {
   class?: string
   repeat: RepeatDraft
   onPublish: () => void
+  /** Opens the When control; the action while no time is chosen. */
+  onChooseTime: () => void
 }) => {
   const repeating = () => props.when === "later" && props.repeat.frequency !== "none"
   const rule = () => ruleOf(props.repeat, props.at)
+  const unset = () => !timeChosen(props.when, props.at)
+
+  const scheduled = () => {
+    const ms = new Date(props.at).getTime()
+
+    return `Schedule · ${formatWeekday(new Date(ms))} ${formatTime(ms)}`
+  }
 
   return (
     <button
       class={buttonVariants({ class: ["h-9 [@media(hover:none)]:h-11", props.class] })}
       type="button"
-      disabled={props.disabled || (props.when === "later" && passed(props.at)) || (repeating() && rule().problem !== undefined)}
-      title={props.disabled ? props.reason : props.when === "now" ? undefined : `Schedule for ${slot(props.at)}${repeating() && rule().rule ? `, ${describeRule(rule().rule!)}` : ""}`}
-      onClick={props.onPublish}
+      disabled={props.disabled || (props.when === "later" && !unset() && passed(props.at)) || (repeating() && !unset() && rule().problem !== undefined)}
+      title={props.disabled ? props.reason : unset() ? "Pick when this goes out" : props.when === "now" ? undefined : `Schedule for ${slot(props.at)}${repeating() && rule().rule ? `, ${describeRule(rule().rule!)}` : ""}`}
+      onClick={() => (unset() ? props.onChooseTime() : props.onPublish())}
     >
-      <Show when={props.when === "later"} fallback="Publish now">
-        <Icon name={repeating() ? "repeat" : "clock"} />
-        Schedule
+      <Show when={!unset()} fallback={<><Icon name="clock" />Choose a time</>}>
+        <Show when={props.when === "later"} fallback="Publish now">
+          <Icon name={repeating() ? "repeat" : "clock"} />
+          {scheduled()}
+        </Show>
       </Show>
     </button>
   )

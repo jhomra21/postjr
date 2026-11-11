@@ -15,7 +15,7 @@
  */
 import { Schema } from "effect"
 import { Post, Publication } from "../../packages/domain/src/api.ts"
-import { addAccounts, expect, test, type APIRequestContext, type Page } from "../support.ts"
+import { addAccounts, expect, postNow, test, type APIRequestContext, type Page } from "../support.ts"
 import { attachReceipts, clientId, connectFake, fakePosts, json, later, OWNER, passwordAccount, SIGNED_OUT, tick, unique, untilState } from "../support.ts"
 
 const postId = clientId
@@ -50,6 +50,7 @@ const prepare = async (page: Page, handle: string) => {
   await page.getByLabel("Text", { exact: true }).fill("Atomic publish")
   await addAccounts(page, handle)
   await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await postNow(page)
 }
 
 const visibility = (page: Page, state: string) => page.evaluate((state) => {
@@ -230,6 +231,7 @@ test("composer publishes an existing draft with one revision-checked update", as
   await addAccounts(page, handle)
   // The edit autosaved; the publish edits the revision that left.
   await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  await postNow(page)
   const current = await json(await request.get(`/v1/posts/${draft.id}`), Post)
   expect(current).toMatchObject({ body: "Published edit", channelIds: expect.arrayContaining([expect.any(String)]) })
   const writes: { url: string; method: string; data: SaveInput }[] = []

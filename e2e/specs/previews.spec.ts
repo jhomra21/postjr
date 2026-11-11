@@ -16,7 +16,7 @@
  * (A phone shows them as folded cards; canvas-phone.spec.ts covers that.)
  */
 import { Media, Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, connectFake, expect, json, test, unique, type Page } from "../support.ts"
+import { addAccounts, connectFake, expect, json, postNow, test, unique, type Page } from "../support.ts"
 import { SQUARE_JPG } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
 
@@ -54,6 +54,7 @@ test("one preview per selected account, counted like the composer, marking text 
   await expect(previewFor(page, first.id).getByTestId("preview-counter")).toHaveText("1 over")
   await expect(composerCounter(page, "fake")).toHaveText("1 over")
   await expect(previewFor(page, first.id).getByText("Test network allows 500 characters; this has 501.")).toBeVisible()
+  await postNow(page)
   await expect(page.getByRole("button", { name: "Publish now", exact: true })).toBeDisabled()
   await page.screenshot({ path: test.info().outputPath("preview-over.png") })
 })

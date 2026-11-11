@@ -169,7 +169,7 @@ test("with the keyboard open the focused text box and the Publish button stay ab
 
   const publishRoom = () => page.evaluate(() => {
     const viewport = window.visualViewport!
-    const button = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Publish now")!
+    const button = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Choose a time")!
 
     return viewport.offsetTop + viewport.height - button.getBoundingClientRect().bottom
   })
@@ -297,7 +297,7 @@ test("phone controls have a 44 px touch target", async ({ browser, baseURL, requ
     page.getByRole("button", { name: "Show drafts" }),
     page.getByRole("button", { name: "Post actions" }),
     page.getByRole("button", { name: "Save draft" }),
-    page.getByRole("button", { name: "Publish now", exact: true }),
+    page.getByRole("button", { name: "Choose a time", exact: true }),
   ]
 
   // A 44 px square around the control's centre belongs to the control: its edge midpoints hit it, not what lies under it.

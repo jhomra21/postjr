@@ -4,14 +4,50 @@
  *
  * Failure modes guarded against:
  * - a cleared date sends nothing and shows the contract's wording ("Expected a finite number") instead of a plain request to choose a time
- * - a cleared date publishes now
+ * - a cleared date, or a new post with no time chosen, publishes now (by the button, or Ctrl/Cmd+Enter)
  * - the field offers times already gone, or a past time is only refused by the server after the click
  * - the button names the hour but not the day, so a time next week looks like one today
  * - a time inside a clock change's skipped hour is shown as typed while the post goes out an hour later
  * - a quick time fills the field in UTC instead of the browser's zone, "Next Monday" lands on today or on another weekday, or a chip leaves the choice on Post now
  */
-import { Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, json, scheduleAt, connectFake, expect, fakePosts, ownerState, test, unique } from "../support.ts"
+import { Schema } from "effect"
+import { Post, Publication } from "../../packages/domain/src/api.ts"
+import { addAccounts, json, scheduleAt, connectFake, expect, fakePosts, ownerState, postNow, test, unique } from "../support.ts"
+
+test("a new post with no time chosen cannot be sent by the button or the shortcut, and nothing is scheduled", async ({ page, request }) => {
+  const handle = unique("unset")
+  const channel = await connectFake(request, handle)
+  await page.goto("/compose")
+  const text = page.getByLabel("Text", { exact: true })
+  await text.fill("No time yet")
+  await addAccounts(page, handle)
+  await expect(page.getByTestId("save-state")).toHaveText("Saved")
+  const scheduling: Array<string> = []
+
+  page.on("request", (r) => {
+    if (["POST", "PATCH"].includes(r.method()) && new URL(r.url()).pathname.startsWith("/v1/posts") && r.postData()?.includes('"schedule"')) scheduling.push(r.url())
+  })
+
+  await expect(page.getByRole("button", { name: "Publish now" })).toHaveCount(0)
+  await text.press("Control+Enter")
+  await text.press("Meta+Enter")
+  await page.getByRole("button", { name: "Choose a time", exact: true }).click()
+  await expect(page.getByRole("dialog", { name: "When to post" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByTestId("send-time")).toHaveText("Choose a time")
+  expect(scheduling).toEqual([])
+  await expect(page.getByRole("heading", { name: "Agenda", exact: true })).toHaveCount(0)
+  expect(await fakePosts(request, handle)).toHaveLength(0)
+  const id = new URL(page.url()).pathname.split("/").pop()!
+  expect((await json(await request.get(`/v1/posts/${id}`), Post)).publications).toEqual([])
+  const all = await json(await request.get("/v1/publications?limit=200"), Schema.Array(Publication))
+  expect(all.filter((p) => p.channelId === channel.id)).toEqual([])
+
+  // Once a time is chosen, the same shortcut sends.
+  await postNow(page)
+  await text.press("Control+Enter")
+  await expect(page.getByRole("heading", { name: "Agenda", exact: true })).toBeVisible()
+})
 
 test("scheduling with the date cleared asks for a time and sends nothing", async ({ page, request }) => {
   const handle = unique("when")
@@ -24,8 +60,10 @@ test("scheduling with the date cleared asks for a time and sends nothing", async
   await expect(page.getByTestId("save-state")).toHaveText("Saved")
   const writes: Array<string> = []
   page.on("request", (r) => { if (["POST", "PATCH"].includes(r.method()) && new URL(r.url()).pathname.startsWith("/v1/posts")) writes.push(r.url()) })
-  await page.getByRole("button", { name: "Schedule", exact: true }).click()
-  await expect(page.getByRole("alert")).toHaveText("Choose a date and time to publish.")
+  // With no time the primary button asks for one instead of sending.
+  await page.getByRole("button", { name: "Choose a time", exact: true }).click()
+  await expect(page.getByRole("dialog", { name: "When to post" })).toBeVisible()
+  await expect(page.getByTestId("send-time")).toHaveText("Choose a time")
   expect(writes).toEqual([])
   expect(await fakePosts(request, handle)).toHaveLength(0)
 })
@@ -69,12 +107,14 @@ test("quick times fill the schedule in the browser's zone", async ({ browser, ba
   await context.close()
 })
 
-test("the schedule field starts at now, flags a past time inline and holds Schedule, and the button says the date", async ({ page, request }) => {
+test("a new post has no time, the field flags a past time inline and holds Schedule, and the button says the date", async ({ page, request }) => {
   const handle = unique("past")
   await connectFake(request, handle)
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Too late")
   await addAccounts(page, handle)
+  await expect(page.getByTestId("send-time")).toHaveText("Choose a time")
+  await expect(page.getByRole("button", { name: "Choose a time", exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Choose when to post" }).click()
   await page.getByRole("radio", { name: "Schedule…" }).check()
   const field = page.getByLabel("Publish at")
@@ -84,12 +124,12 @@ test("the schedule field starts at now, flags a past time inline and holds Sched
   await field.fill("2020-01-02T08:00")
   await expect(field).toHaveAttribute("aria-invalid", "true")
   await expect(page.locator("#publish-at-note")).toHaveText("That time has already passed.")
-  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toBeDisabled()
+  await expect(page.getByRole("button", { name: /^Schedule · / })).toBeDisabled()
   await field.fill("2030-06-01T09:30")
   await expect(page.locator("#publish-at-note")).toBeEmpty()
   await page.keyboard.press("Escape")
   await expect(page.getByTestId("send-time")).toHaveText(/Sat Jun 1, 09:30/)
-  await expect(page.getByRole("button", { name: "Schedule", exact: true })).toBeEnabled()
+  await expect(page.getByRole("button", { name: /^Schedule · / })).toBeEnabled()
   await page.getByRole("button", { name: "Choose when to post" }).click()
   await page.getByRole("button", { name: "Tomorrow 9:00" }).click()
   await expect(page.getByTestId("send-time")).toHaveText(/, 09:00 /)

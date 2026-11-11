@@ -26,7 +26,7 @@
  * The 22 s clip is made in the page with Mediabunny's CanvasSource and AudioBufferSource (H.264 and Opus
  * in MP4), because Chromium is the only encoder available to the suite and Node has no WebCodecs.
  */
-import { addAccounts, expect, test, type APIRequestContext, type Page } from "../support.ts"
+import { postNow, addAccounts, expect, test, type APIRequestContext, type Page } from "../support.ts"
 import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
@@ -139,6 +139,7 @@ test("the composer trims and crops a video in the browser before it uploads", as
   await page.getByRole("button", { name: "Alt text for video 1" }).click()
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.", { timeout: 60_000 })
   await page.screenshot({ path: test.info().outputPath("compose-video.png"), fullPage: true })
+  await postNow(page)
   await page.getByRole("button", { name: "Publish" }).click()
 
   await expect.poll(() => sentVideo(request, handle), { timeout: 30_000 }).toBeTruthy()

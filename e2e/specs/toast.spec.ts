@@ -18,7 +18,7 @@ test("scheduling from Compose raises a departure toast with the ferry and the ac
   await page.getByLabel("Text", { exact: true }).fill("Sails at half past nine")
   await addAccounts(page, handle)
   await scheduleAt(page, "2030-06-01T09:30")
-  await page.getByRole("button", { name: "Schedule", exact: true }).click()
+  await page.getByRole("button", { name: /^Schedule · / }).click()
   const toast = page.locator("[data-slot=toast]")
   await expect(toast).toHaveAttribute("data-departure", "scheduled")
   await expect(toast).toHaveAttribute("role", "status")

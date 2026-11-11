@@ -21,7 +21,7 @@
  * - deleting does not delete, or a missing delete permission looks like anything but a reason to reconnect
  * - posts Instagram refuses (text only, over 2200 characters, 31 hashtags, 21 mentions, PNG, outside 4:5 to 1.91:1, 5 images, a video under 3 s) are accepted
  */
-import { addAccounts, expect, test, type APIRequestContext, receiptsFile } from "../support.ts"
+import { postNow, addAccounts, expect, test, type APIRequestContext, receiptsFile } from "../support.ts"
 import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
@@ -297,6 +297,7 @@ test("a photo cropped to Portrait (4:5) in the composer stays within Instagram's
   const image = page.locator("li img")
   await expect(image).toHaveCount(1)
   await expect.poll(() => image.evaluate((element: HTMLImageElement) => [element.naturalWidth, element.naturalHeight])).toEqual([1639, 2048])
+  await postNow(page)
   await page.getByRole("button", { name: "Publish" }).click()
   await expect.poll(async () => (await fakePosts(request, handle)).length, { timeout: 30_000 }).toBe(1)
 })

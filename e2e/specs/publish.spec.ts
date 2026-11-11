@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { Publication } from "../../packages/domain/src/api.ts"
-import { addAccounts, scheduleAt, expect, test, ownerState } from "../support.ts"
+import { postNow, addAccounts, scheduleAt, expect, test, ownerState } from "../support.ts"
 import { attachReceipts, connectFake, fakePosts, json, later, MINUTE, tick, unique, untilState } from "../support.ts"
 
 test("a post scheduled in the browser publishes after the tab is closed", async ({ browser, request, baseURL }) => {
@@ -72,6 +72,7 @@ test("customizing one channel's text leaves the others on the shared text", asyn
   await card.getByRole("button", { name: "Customize" }).click()
   await card.getByLabel(`Text for ${b}`).fill("Only for the second channel")
   await page.screenshot({ path: test.info().outputPath("customized.png"), fullPage: true })
+  await postNow(page)
   await page.getByRole("button", { name: "Publish" }).click()
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   await expect.poll(async () => (await fakePosts(request, b)).map((p) => p.text)).toEqual(["Only for the second channel"])

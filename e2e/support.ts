@@ -348,6 +348,13 @@ export const scheduleAt = async (page: Page, at: string) => {
   await page.keyboard.press("Escape")
 }
 
+/** Chooses "Post now" in the composer's When control: a new post starts with no time chosen, and its button only asks for one. */
+export const postNow = async (page: Page) => {
+  await page.getByRole("button", { name: "Choose when to post" }).click()
+  await page.getByRole("radio", { name: "Post now" }).check()
+  await page.keyboard.press("Escape")
+}
+
 /** Opens the sidebar's account menu, which holds Sign out. */
 export const openAccountMenu = (page: Page) => page.getByRole("button", { name: "Account menu" }).click()
 

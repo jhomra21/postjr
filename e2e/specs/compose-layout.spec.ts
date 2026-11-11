@@ -13,7 +13,7 @@
  * - on a phone the accounts take more than one row, or a long handle pushes a copy tab or an account row's network label past the screen edge, or the tabs wrap into rows instead of scrolling
  * - the arrow keys, Home and End do nothing on the copy tabs, or every tab is a tab stop
  */
-import { addAccounts, connectFake, createPost, expect, ownerState, scheduleAt, settled, test, unique } from "../support.ts"
+import { addAccounts, connectFake, createPost, expect, ownerState, postNow, scheduleAt, settled, test, unique } from "../support.ts"
 import { SQUARE_JPG, TALL_JPG } from "../fixtures.ts"
 
 // A different picture: the same bytes upload as the same asset, which the composer attaches once.
@@ -44,6 +44,7 @@ test("a new post and an edit share one composer with no page heading", async ({ 
   await expect(tab).not.toContainText("Custom copy")
   await page.getByRole("tab", { name: "All accounts" }).click()
 
+  await postNow(page)
   const publish = page.getByRole("button", { name: "Publish now", exact: true })
   await expect(publish).toHaveText("Publish now")
   await scheduleAt(page, "2030-06-01T09:30")
@@ -184,7 +185,7 @@ test("on a phone the composer takes the full width and the primary action stays 
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Written on a phone")
   await addAccounts(page, handle)
-  await expect(page.getByRole("button", { name: "Publish now", exact: true })).toBeInViewport()
+  await expect(page.getByRole("button", { name: "Choose a time", exact: true })).toBeInViewport()
   await expect(page.getByRole("button", { name: "Save draft" })).toBeInViewport()
   // Previews wait behind one 44px disclosure; the editor and the publish button come first.
   const disclosure = page.getByRole("button", { name: `Preview · ${handle}` })

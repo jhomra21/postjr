@@ -15,7 +15,7 @@ import { tiktokDraft } from "../components/TikTokSettings.tsx"
 import { NOTE_SIZE } from "./canvas-items.ts"
 import { createComposerMedia } from "./composer-media.ts"
 import { openSession } from "./autosave.ts"
-import { copyOf, reorderIndex, type Draft, type DraftMedia, issuesOf, rulesOf, toContent, toMedia } from "./draft.ts"
+import { copyOf, reorderIndex, type Draft, type DraftMedia, issuesOf, rulesOf, timeChosen, toContent, toMedia } from "./draft.ts"
 import { sendPost } from "./publish.ts"
 import { fromRule, noRepeat, ruleOf } from "./repeat.ts"
 import { createSlashMenu } from "./slash-menu.ts"
@@ -73,8 +73,8 @@ export const createComposer = (props: ComposerProps) => {
     tiktok: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.tiktok ? [[v.channelId, tiktokDraft(v.tiktok)]] : []))),
     // A scheduled copy's account is chosen whatever the saved selection says; a draft's accounts are the saved selection.
     selected: [...new Set([...scheduled.map((p) => p.channelId), ...(props.post?.channelIds ?? [])])],
-    when: scheduled[0] || planned ? "later" : "now",
-    at: toLocalInput(scheduled[0]?.dueAt ?? (planned ? requested : Date.now() + 60 * 60_000)),
+    when: "later",
+    at: scheduled[0] || planned ? toLocalInput(scheduled[0]?.dueAt ?? requested) : "",
     repeat: activeSeries ? fromRule(activeSeries.rule) : noRepeat(),
   })
 
@@ -303,7 +303,7 @@ export const createComposer = (props: ComposerProps) => {
   const shortcut = (e: KeyboardEvent) => {
     if (e.currentTarget === bodyInput && slashMenu.onKeyDown(e)) return
 
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !blocked() && selectedChannels().length > 0) void save(true)
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !blocked() && selectedChannels().length > 0 && timeChosen(draft.when, draft.at)) void save(true)
   }
 
   const issues = () =>
