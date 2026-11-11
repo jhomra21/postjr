@@ -75,7 +75,7 @@ const GRID_HEIGHT = HOURS.length * ROW
 const SNAP_MS = 15 * 60_000
 
 /** What a week block takes, with its copy marks: posts closer than this share the column's width. */
-const BLOCK_HEIGHT = 88
+const BLOCK_HEIGHT = 72
 
 /** Posts side by side before the rest of a cluster collapse into "+N". */
 const MAX_LANES = 3
@@ -86,7 +86,7 @@ const GUTTER = "[scrollbar-gutter:stable]"
 
 /** Month cells, in pixels: what a cell spends on its padding and day-number row, and what each post takes with its gap. */
 const MONTH_CELL_CHROME = 34
-const MONTH_EVENT = 58
+const MONTH_EVENT = 42
 
 const isoDay = (day: Date) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`
 
@@ -317,16 +317,23 @@ const CalendarPage = () => {
           {formatTime(props.block.dueAt)}
           <RepeatMark series={props.block.copies[0]?.series} />
         </span>
-        <span class="flex min-w-0 flex-wrap items-center justify-end gap-x-1 gap-y-0.5">
+        {/* The badge row stays one text line tall (-my-0.5 trims the 20px badge); outside the phone list it never wraps, since the block height is time-proportional. */}
+        <span class={["-my-0.5 flex max-w-full items-center gap-x-1 justify-self-end", narrow() ? "flex-wrap justify-end gap-y-0.5" : "overflow-hidden"]}>
           <Show when={props.block.copies.some((c) => c.held)} fallback={<ReviewDot copies={props.block.copies} />}>
-            <ReviewBadge copies={props.block.copies} />
+            <ReviewBadge copies={props.block.copies} truncate={!narrow()} />
           </Show>
           <Show when={props.networks}>
             <For each={props.block.visible} keyed={byId}>{(c) => <AccountMark network={c().network} size={16} />}</For>
           </Show>
           <Show when={stateBadge(props.block)}>{(badge) => <Badge variant={badge().variant} data-testid="calendar-state">{badge().label}</Badge>}</Show>
         </span>
-        <a class={["col-span-2 line-clamp-2 font-medium [overflow-wrap:anywhere] [@media(pointer:coarse)]:min-h-11", { "[@media(hover:none)]:pr-12": !narrow() }]} href={`/posts/${props.block.postId}`} draggable={false}>{excerpt(props.block.text, 120)}</a>
+        <a
+          class={["col-span-2 font-medium", narrow() ? "line-clamp-2 [overflow-wrap:anywhere] [@media(pointer:coarse)]:min-h-11" : "truncate [@media(hover:none)]:pr-12"]}
+          href={`/posts/${props.block.postId}`}
+          draggable={false}
+        >
+          {excerpt(props.block.text, narrow() ? 120 : props.compact ? 40 : 60)}
+        </a>
       </div>
       <PostActions
         copies={props.block.copies}

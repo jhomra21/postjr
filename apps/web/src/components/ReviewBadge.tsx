@@ -20,12 +20,12 @@ const readout = (copies: Copies) => {
 const DOTS = { ochre: "bg-ochre", moss: "bg-moss", destructive: "bg-destructive", outline: "bg-control", default: "bg-primary", secondary: "bg-control", sea: "bg-primary" }
 
 /** The review state as a badge on an agenda row; nothing for a post that was never shared. */
-export const ReviewBadge = (props: { copies: Copies }) => {
+export const ReviewBadge = (props: { copies: Copies; /** Shortens the label with an ellipsis where the row is too narrow for it. */ truncate?: boolean }) => {
   const r = () => readout(props.copies)
 
   return (
     <Show when={r().label}>
-      <Badge variant={r().variant} title={r().label} data-testid="review-badge" data-review={r().state} data-held={r().held ? "true" : "false"}>{r().label}</Badge>
+      <Badge variant={r().variant} class={props.truncate ? "block! min-w-0 shrink! truncate leading-5" : undefined} title={r().label} data-testid="review-badge" data-review={r().state} data-held={r().held ? "true" : "false"}>{r().label}</Badge>
     </Show>
   )
 }
