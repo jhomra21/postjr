@@ -257,7 +257,7 @@ const loaded = (page: Page) =>
   page.evaluate(async () => {
     await document.fonts.ready
     // A lazy image inside a hidden box (a week card too narrow for its thumbnail) never loads, so only drawn images are waited for.
-    await Promise.all([...document.images].filter((img) => img.checkVisibility()).map((img) => (img.complete ? Promise.resolve() : new Promise((resolve) => { img.onload = img.onerror = resolve }))))
+    await Promise.all([...document.images].flatMap((img) => (!img.checkVisibility() || img.complete ? [] : [new Promise((resolve) => { img.onload = img.onerror = resolve })])))
   })
 
 interface Seed {
@@ -340,6 +340,9 @@ const seed = async (api: APIRequestContext): Promise<Seed> => {
   await make(3, { body: "Untitled thought about scheduling." })
   await make(4, { body: "Photo dump from the offsite, captions still to write.", media: photo, channelIds: ch("instagram") })
 
+  const group = await api.post("/v1/groups", { data: { name: "Launch channels", publishTarget: true, channelIds: ch("x", "bluesky", "threads") } })
+  expect(group.ok(), await group.text()).toBe(true)
+
   const key = await api.post("/v1/api-keys", { data: { name: "Agent laptop" } })
   expect(key.ok(), await key.text()).toBe(true)
 
@@ -388,8 +391,9 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
     { name: "composer", path: `/posts/${composerId}`, ready: (page: Page) => expect(page.locator("[data-composer]").getByRole("textbox", { name: "Text" })).toBeVisible() },
     { name: "history", path: "/history", ready: (page: Page) => expect(page.getByTestId("publication").first()).toBeVisible() },
     { name: "accounts", path: "/accounts", ready: (page: Page) => expect(page.getByTestId("channel")).toHaveCount(5) },
-    { name: "settings", path: "/settings", ready: (page: Page) => expect(page.getByText("Agent laptop").first()).toBeVisible() },
-    { name: "review", path: reviewUrl, public: true, ready: (page: Page) => expect(page.getByRole("heading", { name: "Review this post" })).toBeVisible() },
+    // Full page so the account's destructive actions at the foot are in the set.
+    { name: "settings", path: "/settings", fullPage: true, ready: (page: Page) => expect(page.getByText("Agent laptop").first()).toBeVisible() },
+    { name: "review", path: reviewUrl, public: true, fullPage: true, ready: (page: Page) => expect(page.getByRole("heading", { name: "Review this post" })).toBeVisible() },
   ]
 
   const results: Array<ScreenResult> = []
@@ -424,7 +428,7 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
         await screen.ready(page)
         await loaded(page)
         const file = `${screen.name}-${theme}-${width}.png`
-        await page.screenshot({ path: fileURLToPath(new URL(file, OUT)), animations: "disabled", caret: "hide", fullPage: screen.public === true })
+        await page.screenshot({ path: fileURLToPath(new URL(file, OUT)), animations: "disabled", caret: "hide", fullPage: screen.fullPage === true })
         results.push({ screen: screen.name, theme, width, file, ...(await page.evaluate(audit, { phone })) })
         await page.close()
       }
