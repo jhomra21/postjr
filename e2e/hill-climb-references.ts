@@ -56,6 +56,7 @@ for (const [i, line] of lines.entries()) {
   await mkdir(dirname(fileURLToPath(target)), { recursive: true })
   const bytes = new Uint8Array(await response.arrayBuffer())
   await writeFile(target, bytes)
+
   // A PNG source is already the PNG; the others get a first-frame copy beside them.
   if (!file.endsWith(".png")) await writePng(target, bytes, response.headers.get("content-type")?.split(";")[0] ?? "image/webp")
   lines[i] = `| ${file} | ${url} | ${today} | ${note.trim()} |`
@@ -63,6 +64,7 @@ for (const [i, line] of lines.entries()) {
 }
 
 await browser.close()
+
 await writeFile(sources, lines.join("\n"))
 
 if (failed > 0) process.exit(1)
