@@ -124,7 +124,10 @@ test("a Month cell shows the posts that fit, counts the rest, and the count open
   await more.click()
   await expect(page).toHaveURL(/\/calendar\/week\?at=/)
   const column = page.locator(`[data-testid=calendar-column][data-date="${dateKey(due)}"]`)
-  await expect(column.getByTestId("calendar-post")).toHaveCount(total)
+  // Hourly posts are closer than a card is tall, so some share a card: every post is a card or counted in a "+N more" on one.
+  const cards = await column.getByTestId("calendar-post").count()
+  const extra = (await column.getByTestId("calendar-lane-more").allTextContents()).reduce((sum, text) => sum + Number(/\d+/.exec(text)![0]), 0)
+  expect(cards + extra).toBe(total)
   await page.screenshot({ path: test.info().outputPath("calendar-more-week.png") })
 })
 
@@ -252,15 +255,15 @@ test.describe("across a clock change (America/New_York, 14 March 2027)", () => {
     const column = (await page.locator("[data-testid=calendar-column][data-date='2027-03-14']").boundingBox())!
     await block(page, week.id).hover()
     await page.mouse.down()
-    // Rows are 50px from 06:00, so 10:00 is 200px down; a few pixels past it still snaps to 10:00.
-    await page.mouse.move(column.x + column.width / 2, column.y + 4 * 50 + 4, { steps: 5 })
+    // Rows are 64px from 06:00, so 10:00 is 256px down; a few pixels past it still snaps to 10:00.
+    await page.mouse.move(column.x + column.width / 2, column.y + 4 * 64 + 4, { steps: 5 })
     await page.mouse.up()
     await expect.poll(() => scheduledAt(week.id)).toBe(kept)
     await expect(block(page, week.id)).toContainText("10:00")
   })
 })
 
-test("posts at the same time sit side by side in Week, two at most, and the rest are counted in a +N that opens the Agenda", async ({ page, request }) => {
+test("posts at the same time show one readable card in Week, and the rest are listed in full under +N more", async ({ page, request }) => {
   const handle = unique("lanes")
   const channel = await connectFake(request, handle)
   const due = local(`${dateKey(dayStart(40))}T10:00`)
@@ -271,18 +274,24 @@ test("posts at the same time sit side by side in Week, two at most, and the rest
   await onlyAccount(page, handle)
   const column = page.locator(`[data-testid=calendar-column][data-date="${dateKey(due)}"]`)
   const shown = column.getByTestId("calendar-post")
-  await expect(shown).toHaveCount(2)
-  await expect(column.getByTestId("calendar-lane-more")).toHaveText("+3")
+  await expect(shown).toHaveCount(1)
+  await expect(column.getByTestId("calendar-lane-more")).toHaveText("+4 more")
 
-  // No block covers another: each one has its own stretch of the column.
-  const boxes = await Promise.all([0, 1].map(async (i) => (await shown.nth(i).boundingBox())!))
-  const byLeft = boxes.toSorted((a, b) => a.x - b.x)
-
-  for (const [i, box] of byLeft.slice(1).entries()) expect(box.x).toBeGreaterThanOrEqual(byLeft[i]!.x + byLeft[i]!.width - 1)
+  // The one card keeps the column's width (never a sliver beside another) and its status word whole.
+  const [card, columnBox] = [(await shown.boundingBox())!, (await column.boundingBox())!]
+  expect(card.width).toBeGreaterThan(columnBox.width - 16)
+  // The card's own chip row comes after its "+N more" (whose list holds chips too).
+  const chip = shown.getByTestId("state-chip").last()
+  expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await page.screenshot({ path: test.info().outputPath("calendar-lanes.png") })
 
   await column.getByTestId("calendar-lane-more").click()
-  await expect(page).toHaveURL(/\/agenda$/)
+  const list = page.getByTestId("calendar-lane-list")
+  await expect(list.getByRole("listitem")).toHaveCount(5)
+
+  for (const i of [0, 1, 2, 3, 4]) await expect(list.getByRole("link", { name: `Same time ${i} ${handle}` })).toBeVisible()
+  await expect(list.getByText(handle, { exact: true })).toHaveCount(5)
+  await expect(list.getByTestId("state-chip").first()).toHaveText("Scheduled")
 })
 
 test("at 1024 wide each Week header sits over its column, and Sunday is not cut off", async ({ page, request }) => {
@@ -360,8 +369,8 @@ test("a post at midnight or 23:59 stays inside the 06:00 to 22:00 grid instead o
   const column = page.locator(`[data-testid=calendar-column][data-date="${dateKey(day)}"]`)
   await expect(column.getByTestId("calendar-post")).toHaveCount(2)
   const grid = (await column.boundingBox())!
-  // 16 rows of 50px, not 24.
-  expect(grid.height).toBe(800)
+  // 16 rows of 64px, not 24.
+  expect(grid.height).toBe(1024)
 
   for (const post of posts) {
     const box = (await block(page, post.id).boundingBox())!

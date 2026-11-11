@@ -1,4 +1,5 @@
 import type { Publication } from "@j-post/domain/api"
+import type { JSX } from "@solidjs/web"
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, getChannels, getGroups, getPublicationsBetween, messageWithProblems } from "../api.ts"
@@ -14,11 +15,11 @@ import { PostChip, PostStatusIcon } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
 import { addDays, dayLabel, excerpt, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
-import { placeInLanes } from "../lanes.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { toast } from "../ui/toast.tsx"
 
 /** A post's copies that go out together, as one block on the calendar. */
@@ -57,18 +58,15 @@ const HOUR_LAST = 22
 const HOURS = Array.from({ length: HOUR_LAST - HOUR_FIRST }, (_, i) => HOUR_FIRST + i)
 
 /** Pixels per hour in the week view. */
-const ROW = 50
+const ROW = 64
 const GRID_HEIGHT = HOURS.length * ROW
 const SNAP_MS = 15 * 60_000
 
-/** What a week block takes (time and marks, two lines of text, the state chip): posts closer than this share the column's width. */
+/**
+ * What a week block takes (time and marks, two lines of text, the state chip). A post closer than this to the card before it joins that card's
+ * "+N more" list: a column is about 150px wide, so side-by-side cards would cut titles and the status word.
+ */
 const BLOCK_HEIGHT = 80
-
-/** Posts side by side before the rest of a cluster collapse into "+N": a third lane would leave each block a sliver. */
-const MAX_LANES = 2
-
-/** The strip at a cluster's right edge that holds its "+N", in pixels. */
-const MORE_WIDTH = 32
 
 /** `minmax(0, 1fr)`: a plain `1fr` lets a header's content widen its column, so the header drifts from the body. */
 const WEEK_TRACKS = "grid-cols-[56px_repeat(7,minmax(0,1fr))]"
@@ -284,7 +282,7 @@ const CalendarPage = () => {
   // The wrapper is not draggable: the menu and its dialog sit beside the block, so a text field in the dialog is not inside a drag source.
   // On a phone the menu sits in its own 44px column beside the card, so it never covers the next card.
   // `kind` is where it is drawn: a month cell, a week column, or (neither) the phone's list.
-  const Event = (props: { block: Block; compact?: boolean; kind?: "month" | "week" }) => (
+  const Event = (props: { block: Block; compact?: boolean; kind?: "month" | "week"; more?: JSX.Element }) => (
     <div class={narrow() ? "grid grid-cols-[minmax(0,1fr)_44px] items-center" : "relative"} data-row>
       <div
         class={[
@@ -319,6 +317,17 @@ const CalendarPage = () => {
             <PostChip copies={props.block.visible} truncate={!narrow()} />
           </span>
         </Show>
+        {/* A week card's first row ends with its accounts, or with "+N more" when other posts start under it; the status row below is the chip alone, which never shrinks. */}
+        <Show when={props.kind === "week"}>
+          <span class="flex min-w-0 items-center justify-self-end gap-1">
+            <Show when={props.more} fallback={
+              <span class="flex items-center gap-1 @max-[119px]:hidden">
+                <For each={props.block.visible.slice(0, 2)} keyed={byId}>{(c) => <CopyMark publication={c()} />}</For>
+                <Show when={props.block.visible.length > 2}><span class="t-meta font-medium">+{props.block.visible.length - 2}</span></Show>
+              </span>
+            }>{props.more}</Show>
+          </span>
+        </Show>
         {/* On a phone's card the title shares its row with the post's 48px picture, when it has one. */}
         <div class={narrow() ? "col-span-2 flex items-start gap-2" : "contents"}>
           <a
@@ -337,16 +346,12 @@ const CalendarPage = () => {
         <Show when={props.kind === "week"}>
           <span class="col-span-2 flex items-center gap-1.5 pt-px">
             {/* Under 120px the chip's word does not fit: the block's 3px edge carries the status colour, a 12px icon the meaning, and one account mark stands for the accounts. */}
-            <span class="flex min-w-0 @max-[119px]:hidden"><PostChip copies={props.block.visible} truncate /></span>
+            <span class="flex shrink-0 @max-[119px]:hidden"><PostChip copies={props.block.visible} /></span>
             <span class="hidden items-center gap-1 @max-[119px]:flex">
               <PostStatusIcon copies={props.block.visible} />
               <AccountMark network={props.block.visible[0]!.network} size={16} />
               <Show when={props.block.visible.length > 1}><span class="t-meta font-medium">+{props.block.visible.length - 1}</span></Show>
             </span>
-            {/* Side by side with other posts a lane has no room for the marks: the chip keeps it, and the block's title names the accounts. */}
-            <Show when={!props.compact}>
-              <span class="flex shrink-0 items-center gap-1 @max-[119px]:hidden"><For each={props.block.visible} keyed={byId}>{(c) => <CopyMark publication={c()} />}</For></span>
-            </Show>
           </span>
         </Show>
       </div>
@@ -442,56 +447,64 @@ const CalendarPage = () => {
     }
 
     const Column = (props: { day: Date }) => {
-      const placed = createMemo(() => placeInLanes(on(props.day).map((b) => [b, blockY(new Date(b.dueAt))] as const), BLOCK_HEIGHT))
+      // One card per stretch of the day: the first post shows in full, and the posts that start under it wait in its "+N more" list.
+      const stacks = createMemo(() => {
+        const out: Array<{ top: number; blocks: Array<Block> }> = []
 
-      const hidden = createMemo(() => {
-        const clusters = new Map<number, { top: number; lanes: number; count: number }>()
+        for (const b of on(props.day).toSorted((a, c) => a.dueAt - c.dueAt)) {
+          const top = blockY(new Date(b.dueAt))
+          const last = out.at(-1)
 
-        for (const p of placed()) {
-          if (p.lane < MAX_LANES) continue
-          const seen = clusters.get(p.cluster)
-          clusters.set(p.cluster, { top: Math.min(seen?.top ?? Infinity, p.top), lanes: p.lanes, count: (seen?.count ?? 0) + 1 })
+          if (last && top < last.top + BLOCK_HEIGHT) last.blocks.push(b)
+          else out.push({ top, blocks: [b] })
         }
 
-        return [...clusters]
+        return out
       })
 
-      // A cluster with more lanes than fit keeps the first lanes and gives the rest a "+N" strip at its right edge.
-      const place = (lane: number, lanes: number) => {
-        const slots = Math.min(lanes, MAX_LANES)
-        const room = lanes > MAX_LANES ? `(100% - ${MORE_WIDTH}px)` : "100%"
-
-        return { left: `calc(${room} * ${lane / slots} + 4px)`, width: `calc(${room} / ${slots} - 6px)` }
-      }
-
       return (
-        <>
-          <For each={placed().filter((p) => p.lane < MAX_LANES)} keyed={(p) => p.item.key}>
-            {(p) => (
-              // A container, so a block narrower than 120px can drop its status word without measuring anything in script.
-              <div class="absolute z-[2] min-w-0 @container" style={{ top: `${p().top}px`, ...place(p().lane, p().lanes) }}>
-                <div class="rounded-lg shadow-[0_0_0_1px_var(--color-border)]">
-                  <Event block={p().item} compact={p().lanes > 1} kind="week" />
-                </div>
+        <For each={stacks()} keyed={(s) => s.blocks[0]!.key}>
+          {(s) => (
+            <div class="absolute right-1 left-1 z-[2] min-w-0 @container" style={{ top: `${s().top}px` }}>
+              <div class="rounded-lg shadow-[0_0_0_1px_var(--color-border)]">
+                <Event block={s().blocks[0]!} kind="week" more={s().blocks.length > 1 ? <MoreOnDay day={props.day} blocks={s().blocks} /> : undefined} />
               </div>
-            )}
-          </For>
-          <For each={hidden()} keyed={([cluster]) => cluster}>
-            {(entry) => (
-              <a
-                class="absolute z-[2] flex h-6 items-center justify-center rounded-lg bg-accent text-xs font-medium text-primary hover:underline"
-                style={{ top: `${entry()[1].top}px`, left: `calc(100% - ${MORE_WIDTH - 2}px)`, width: `${MORE_WIDTH - 6}px` }}
-                href="/agenda"
-                title="Open the Agenda for the rest"
-                data-testid="calendar-lane-more"
-              >
-                +{entry()[1].count}
-              </a>
-            )}
-          </For>
-        </>
+            </div>
+          )}
+        </For>
       )
     }
+
+    /** "+N more" on a week card: a list of every post in that stretch of the day, with its full title, accounts and state in words. */
+    const MoreOnDay = (props: { day: Date; blocks: ReadonlyArray<Block> }) => (
+      <Popover>
+        <PopoverTrigger
+          class="inline-flex min-h-6 items-center rounded-full bg-accent px-2 text-xs font-medium whitespace-nowrap text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
+          data-testid="calendar-lane-more"
+          aria-label={`${props.blocks.length - 1} more posts around ${formatTime(props.blocks[0]!.dueAt)} on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`}
+        >
+          +{props.blocks.length - 1} more
+        </PopoverTrigger>
+        <PopoverContent align="end" class="w-80" aria-label={`Posts on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`} data-testid="calendar-lane-list">
+          <ul>
+            <For each={props.blocks} keyed={byKey}>
+              {(b) => (
+                <li class="border-t border-rule px-2 py-2 first:border-t-0">
+                  <a class="block rounded" href={`/posts/${b().postId}`}>
+                    <span class="t-meta text-muted-foreground">{formatTime(b().dueAt)}</span>
+                    <span class="block line-clamp-3 text-sm font-medium [overflow-wrap:anywhere]">{b().text}</span>
+                  </a>
+                  <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <PostChip copies={b().visible} />
+                    <span class="t-meta min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{b().visible.map((c) => c.handle).join(", ")}</span>
+                  </div>
+                </li>
+              )}
+            </For>
+          </ul>
+        </PopoverContent>
+      </Popover>
+    )
 
     return (
       <div class="flex flex-1 flex-col overflow-hidden rounded-card border border-border bg-card" data-testid="calendar-week">
