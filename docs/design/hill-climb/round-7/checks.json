@@ -1,0 +1,801 @@
+{
+  "label": "round-7",
+  "frozenAt": "2031-03-12T10:00:00.000Z",
+  "summary": {
+    "perScreen": {
+      "calendar-week-dark-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "agenda-dark-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "composer-dark-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "history-dark-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "accounts-dark-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "settings-dark-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "review-dark-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "calendar-week-dark-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0
+      },
+      "agenda-dark-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0
+      },
+      "composer-dark-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0
+      },
+      "history-dark-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0
+      },
+      "accounts-dark-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0
+      },
+      "settings-dark-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0
+      },
+      "review-dark-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0
+      },
+      "calendar-week-light-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "agenda-light-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "composer-light-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "history-light-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "accounts-light-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "settings-light-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "review-light-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null
+      },
+      "calendar-week-light-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0
+      },
+      "agenda-light-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0
+      },
+      "composer-light-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0
+      },
+      "history-light-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0
+      },
+      "accounts-light-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0
+      },
+      "settings-light-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0
+      },
+      "review-light-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0
+      }
+    },
+    "totals": {
+      "screens": 28,
+      "contrastBelowLimit": 0,
+      "overflowElements": 0,
+      "documentsWiderThanViewport": 0,
+      "smallTapTargets": 0
+    }
+  },
+  "screens": [
+    {
+      "screen": "calendar-week",
+      "theme": "dark",
+      "width": 1440,
+      "file": "calendar-week-dark-1440.png",
+      "contrast": {
+        "checked": 115,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "agenda",
+      "theme": "dark",
+      "width": 1440,
+      "file": "agenda-dark-1440.png",
+      "contrast": {
+        "checked": 88,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "composer",
+      "theme": "dark",
+      "width": 1440,
+      "file": "composer-dark-1440.png",
+      "contrast": {
+        "checked": 65,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "history",
+      "theme": "dark",
+      "width": 1440,
+      "file": "history-dark-1440.png",
+      "contrast": {
+        "checked": 86,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "accounts",
+      "theme": "dark",
+      "width": 1440,
+      "file": "accounts-dark-1440.png",
+      "contrast": {
+        "checked": 54,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "settings",
+      "theme": "dark",
+      "width": 1440,
+      "file": "settings-dark-1440.png",
+      "contrast": {
+        "checked": 50,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "review",
+      "theme": "dark",
+      "width": 1440,
+      "file": "review-dark-1440.png",
+      "contrast": {
+        "checked": 24,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "calendar-week",
+      "theme": "dark",
+      "width": 390,
+      "file": "calendar-week-dark-390.png",
+      "contrast": {
+        "checked": 29,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 33,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "agenda",
+      "theme": "dark",
+      "width": 390,
+      "file": "agenda-dark-390.png",
+      "contrast": {
+        "checked": 31,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 22,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "composer",
+      "theme": "dark",
+      "width": 390,
+      "file": "composer-dark-390.png",
+      "contrast": {
+        "checked": 22,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 21,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "history",
+      "theme": "dark",
+      "width": 390,
+      "file": "history-dark-390.png",
+      "contrast": {
+        "checked": 25,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 33,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "accounts",
+      "theme": "dark",
+      "width": 390,
+      "file": "accounts-dark-390.png",
+      "contrast": {
+        "checked": 21,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 17,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "settings",
+      "theme": "dark",
+      "width": 390,
+      "file": "settings-dark-390.png",
+      "contrast": {
+        "checked": 14,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 18,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "review",
+      "theme": "dark",
+      "width": 390,
+      "file": "review-dark-390.png",
+      "contrast": {
+        "checked": 25,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 9,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "calendar-week",
+      "theme": "light",
+      "width": 1440,
+      "file": "calendar-week-light-1440.png",
+      "contrast": {
+        "checked": 115,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "agenda",
+      "theme": "light",
+      "width": 1440,
+      "file": "agenda-light-1440.png",
+      "contrast": {
+        "checked": 88,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "composer",
+      "theme": "light",
+      "width": 1440,
+      "file": "composer-light-1440.png",
+      "contrast": {
+        "checked": 65,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "history",
+      "theme": "light",
+      "width": 1440,
+      "file": "history-light-1440.png",
+      "contrast": {
+        "checked": 86,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "accounts",
+      "theme": "light",
+      "width": 1440,
+      "file": "accounts-light-1440.png",
+      "contrast": {
+        "checked": 54,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "settings",
+      "theme": "light",
+      "width": 1440,
+      "file": "settings-light-1440.png",
+      "contrast": {
+        "checked": 50,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "review",
+      "theme": "light",
+      "width": 1440,
+      "file": "review-light-1440.png",
+      "contrast": {
+        "checked": 24,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "calendar-week",
+      "theme": "light",
+      "width": 390,
+      "file": "calendar-week-light-390.png",
+      "contrast": {
+        "checked": 29,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 33,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "agenda",
+      "theme": "light",
+      "width": 390,
+      "file": "agenda-light-390.png",
+      "contrast": {
+        "checked": 31,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 22,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "composer",
+      "theme": "light",
+      "width": 390,
+      "file": "composer-light-390.png",
+      "contrast": {
+        "checked": 22,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 21,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "history",
+      "theme": "light",
+      "width": 390,
+      "file": "history-light-390.png",
+      "contrast": {
+        "checked": 25,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 33,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "accounts",
+      "theme": "light",
+      "width": 390,
+      "file": "accounts-light-390.png",
+      "contrast": {
+        "checked": 21,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 17,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "settings",
+      "theme": "light",
+      "width": 390,
+      "file": "settings-light-390.png",
+      "contrast": {
+        "checked": 14,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 18,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "review",
+      "theme": "light",
+      "width": 390,
+      "file": "review-light-390.png",
+      "contrast": {
+        "checked": 25,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 9,
+        "small": 0,
+        "items": []
+      }
+    }
+  ]
+}
