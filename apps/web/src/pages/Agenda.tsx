@@ -7,8 +7,9 @@ import { FirstRun } from "../components/FirstRun.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { LoadMore } from "../components/LoadMore.tsx"
 import { AccountMark, CopyMark } from "../components/Marks.tsx"
-import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
+import { NewPostButton, PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
+import { ViewSwitch } from "../components/ViewSwitch.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { byId, ResolveUnconfirmed } from "../components/PublicationItem.tsx"
 import { ReviewBadge } from "../components/ReviewBadge.tsx"
@@ -107,12 +108,11 @@ const Chip = (props: { publication: Publication; channel?: Channel }) => {
       case "failed":
         return <em class="font-medium text-rust-ink not-italic">failed{p().errorMessage ? ` · ${p().errorMessage}` : ""}</em>
       case "unconfirmed":
-        return <em class="font-medium text-rust-ink not-italic">needs review</em>
+        return <em class="font-medium text-rust-ink not-italic">unconfirmed</em>
       case "claimed":
       case "publishing":
-        return <em class="font-medium text-ochre-ink not-italic">publishing</em>
       case "processing":
-        return <em class="font-medium text-ochre-ink not-italic">waiting on the network</em>
+        return <em class="font-medium text-ochre-ink not-italic">publishing</em>
       case "published":
         return <em class="font-semibold text-moss-ink not-italic transition-opacity duration-150 ease-(--ease-out) starting:opacity-0 motion-reduce:transition-none">✓</em>
       case "scheduled":
@@ -168,10 +168,8 @@ const Attention = (props: { publication: Publication; channels: ReadonlyArray<Ch
         <CopyMark publication={p()} size={18} />
         <div class="min-w-0 [overflow-wrap:anywhere]">
           <div class="font-medium">{p().handle} · <a href={`/posts/${p().postId}`}>{excerpt(p().text, 60)}</a></div>
-          <div class="text-xs text-muted-foreground">
-            {p().state === "failed" ? `Failed ${formatDateTime(p().updatedAt)}` : `Needs review since ${formatDateTime(p().updatedAt)}`}
-            {p().errorMessage ? ` · ${p().errorMessage}` : ""}
-          </div>
+          <div class="text-xs text-muted-foreground">{p().state === "failed" ? `Failed ${formatDateTime(p().updatedAt)}` : `Unconfirmed since ${formatDateTime(p().updatedAt)}`}</div>
+          <Show when={p().errorMessage}>{(reason) => <p class="mt-0.5 text-[13px] leading-snug text-rust-ink">{reason()}</p>}</Show>
         </div>
         <PostActions
           copies={[p()]}
@@ -282,35 +280,28 @@ const AgendaPage = () => {
 
   const empty = () => rows().length === 0 && attention().length === 0 && drafts().length === 0 && !posts.more()
 
-  const facts = () => {
-    const copies = soon().flatMap((r) => r.copies)
-
-    return (
-      <>
-        Next 14 days · <b class="font-medium text-foreground">{soon().length} {soon().length === 1 ? "post" : "posts"}</b>, {copies.length} {copies.length === 1 ? "copy" : "copies"}
-        {needing() > 0 && <> · <span class="font-medium text-rust-ink">{needing()} need{needing() === 1 ? "s" : ""} attention</span></>}
-      </>
-    )
-  }
+  const facts = () => (
+    <>
+      Next 14 days · <b class="font-medium text-foreground">{soon().length} {soon().length === 1 ? "post" : "posts"}</b>
+      {needing() > 0 && <> · <span class="font-medium text-rust-ink">{needing()} need{needing() === 1 ? "s" : ""} attention</span></>}
+    </>
+  )
 
   return (
     <>
-      <PageHeader title="Agenda" finding={facts()}>
-        <nav class="seg" aria-label="View">
-          <a class="seg-item" href="/calendar">Month</a>
-          <a class="seg-item" href="/calendar/week">Week</a>
-          <a class="seg-item" href="/agenda">Agenda</a>
-        </nav>
-        <a class={buttonVariants()} href="/compose" aria-keyshortcuts="N" title="New post (N)"><Icon name="compose" />New post</a>
+      <PageHeader inline title="Agenda" finding={facts()}>
+        <ViewSwitch current="agenda" />
+        <a class={buttonVariants({ class: "max-md:hidden" })} href="/compose" aria-keyshortcuts="N" title="New post (N)"><Icon name="compose" />New post</a>
       </PageHeader>
-      <PageBody>
+      <NewPostButton />
+      <PageBody class="max-md:pb-24">
         <FirstRun />
         <Show when={!empty()} fallback={<p class="text-sm text-muted-foreground">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>
           {/* An explicit first track: the implicit `auto` one grows to its content's width and carries a long handle past the screen. */}
           <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
             <div class="min-w-0 space-y-5 text-sm">
               <Show when={attention().length > 0}>
-                <section class="rounded-card border border-rust-line bg-rust-bg px-3.5 pt-3 pb-1" aria-labelledby="attention-heading">
+                <section id="attention" class="rounded-card border border-rust-line bg-rust-bg px-3.5 pt-3 pb-1" aria-labelledby="attention-heading">
                   <h2 class="mb-1 flex items-baseline gap-2 text-[13px] font-semibold text-rust-ink" id="attention-heading">Needs attention <span class="text-xs font-normal">{needing()}</span></h2>
                   <For each={attention()} keyed={byId}>{(p) => <Attention publication={p()} channels={channels()} superseded={superseded()} />}</For>
                   <Show when={needing() > attention().length}>
@@ -342,13 +333,13 @@ const AgendaPage = () => {
                 <h3 class="mb-2.5 text-sm font-semibold">Next 14 days</h3>
                 <div class="grid grid-cols-3">
                   <div class="flex flex-col"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().length}</span><span class="text-xs text-muted-foreground">posts</span></div>
-                  <div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em]">{soon().flatMap((r) => r.copies).length}</span><span class="text-xs text-muted-foreground">copies</span></div>
+                  <div class="flex flex-col border-l border-rule pl-3"><span class="text-2xl font-medium tracking-[-0.01em]">{perAccount().filter((a) => a.n > 0).length}</span><span class="text-xs text-muted-foreground">accounts</span></div>
                   <div class="flex flex-col border-l border-rule pl-3" data-testid="attention-rail"><span class="text-2xl font-medium tracking-[-0.01em] text-rust-ink">{needing()}</span><span class="text-xs text-muted-foreground">need attention</span></div>
                 </div>
               </Card>
               <Show when={perAccount().length > 0}>
                 <Card class="p-4">
-                  <h3 class="mb-2.5 text-sm font-semibold">Copies per account</h3>
+                  <h3 class="mb-2.5 text-sm font-semibold">Posts per account</h3>
                   <For each={perAccount()}>
                     {({ channel, n }, i) => (
                       <div class="py-1">

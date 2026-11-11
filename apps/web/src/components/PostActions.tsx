@@ -129,6 +129,7 @@ export const PostActions = (props: {
       ...failed().map((c): MenuAction => ({
         label: failed().length > 1 ? `Retry ${c.handle}` : "Retry",
         quick: true,
+        primary: true,
         onSelect: () => void api.schedule(c.postId, [c.channelId]).catch(failedToast("Could not retry")),
       })),
       ...(scheduled().length > 0 ? [{ label: "Move to…", quick: true, onSelect: () => setMoving(true) }] : []),
@@ -155,7 +156,7 @@ export const PostActions = (props: {
               a().href ? (
                 <a class={buttonVariants({ variant: "ghost", size: "sm" })} href={a().href}>{a().label}</a>
               ) : (
-                <Button variant="ghost" size="sm" class={{ "text-rust-ink": a().destructive }} disabled={a().disabled} onClick={() => a().onSelect?.()}>{a().label}</Button>
+                <Button variant={a().primary ? "default" : "ghost"} size="sm" class={{ "text-rust-ink": a().destructive }} disabled={a().disabled} onClick={() => a().onSelect?.()}>{a().label}</Button>
               )}
           </For>
         </Show>

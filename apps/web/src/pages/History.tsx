@@ -1,10 +1,10 @@
 import type { Publication } from "@j-post/domain/api"
-import { createMemo, createSignal, For, Show } from "solid-js"
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, getUpcoming, usePublicationPages } from "../api.ts"
 import { supersededIn } from "../copies.ts"
 import { BatchAction, createSelection } from "../components/DeletePost.tsx"
 import { LoadMore } from "../components/LoadMore.tsx"
-import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
+import { NewPostButton, PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { byId, isLive, PublicationItem } from "../components/PublicationItem.tsx"
 import { NETWORK_LABELS } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
@@ -30,6 +30,15 @@ const HistoryPage = () => {
   const all = () => pages.items()
   const [tab, setTab] = createSignal<Tab>("all")
   const [search, setSearch] = createSignal("")
+  // Whether the phone's filter row has more to the right than shows; read when its box is laid out and when it scrolls, never on a timer.
+  const [more, setMore] = createSignal(false)
+  const measure = (row: HTMLElement) => setMore(row.scrollLeft + row.clientWidth < row.scrollWidth - 1)
+
+  const watch = (row: HTMLElement) => {
+    const observer = new ResizeObserver(() => measure(row))
+    observer.observe(row)
+    onCleanup(() => observer.disconnect())
+  }
 
   // Counts follow the search, so a tab's number is what it would list.
   const matching = createMemo(() => {
@@ -56,11 +65,18 @@ const HistoryPage = () => {
 
   return (
     <>
-      <PageHeader title="History" finding={`${items().length} ${items().length === 1 ? "copy" : "copies"}`} />
-      <PageBody class="max-w-4xl space-y-4">
+      <PageHeader title="History" finding={`${items().length} ${items().length === 1 ? "entry" : "entries"}`} />
+      <NewPostButton />
+      <PageBody class="max-w-4xl space-y-4 max-md:pb-24">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          {/* On a phone the filters stay one row you can scroll sideways, not a wrapped block. */}
-          <TabsList aria-label="State" class="max-w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:[scrollbar-width:none]">
+          {/* On a phone the filters stay one row you can scroll sideways, not a wrapped block; the mask fades the edge that has more behind it. */}
+          <TabsList
+            ref={watch}
+            onScroll={(e) => measure(e.currentTarget)}
+            aria-label="State"
+            class="max-w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:order-2 max-md:w-full"
+            style={{ "mask-image": more() ? "linear-gradient(to right, #000 calc(100% - 32px), transparent)" : undefined }}
+          >
             <For each={TABS}>
               {([id, label]) => (
                 <TabsTrigger selected={tab() === id} onClick={() => setTab(id)}>
@@ -71,7 +87,7 @@ const HistoryPage = () => {
             </For>
           </TabsList>
           <Input
-            class="max-w-64"
+            class="max-w-64 max-md:order-1 max-md:max-w-none"
             type="search"
             data-search
             aria-label="Search history"
@@ -89,7 +105,7 @@ const HistoryPage = () => {
             run={removeSelected}
           />
         </Show>
-        <Show when={items().length > 0} fallback={<p class="text-sm text-muted-foreground">{all().length === 0 ? "Nothing here yet." : partial() ? "No match yet." : "No copies match."}</p>}>
+        <Show when={items().length > 0} fallback={<p class="text-sm text-muted-foreground">{all().length === 0 ? "Nothing here yet." : partial() ? "No match yet." : "Nothing matches."}</p>}>
           <div role="tabpanel" aria-label={TABS.find(([id]) => id === tab())![1]} class={[cardClass, "px-4"]}>
             <ul>
               <For each={items()} keyed={byId}>
@@ -99,7 +115,7 @@ const HistoryPage = () => {
           </div>
         </Show>
         <Show when={partial()}>
-          <p class="text-sm text-muted-foreground" data-testid="search-partial">Searched the {all().length} newest copies. Load more to search older ones.</p>
+          <p class="text-sm text-muted-foreground" data-testid="search-partial">Searched the {all().length} newest entries. Load more to search older ones.</p>
         </Show>
         <LoadMore pages={pages} />
       </PageBody>

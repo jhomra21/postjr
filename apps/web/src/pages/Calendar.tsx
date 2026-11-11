@@ -5,12 +5,13 @@ import { api, getChannels, getGroups, getPublicationsBetween, messageWithProblem
 import { type CalendarFilter, CalendarFilterMenu, loadFilter, matches, saveFilter, withinAccounts } from "../components/CalendarFilter.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { AccountMark, CopyMark } from "../components/Marks.tsx"
-import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
+import { NewPostButton, PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
+import { ViewSwitch } from "../components/ViewSwitch.tsx"
 import { PostActions } from "../components/PostActions.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { ReviewBadge, ReviewDot } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, dayLabel, excerpt, formatDayMonth, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
+import { addDays, dayLabel, excerpt, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { placeInLanes } from "../lanes.ts"
 import { readStored, writeStored } from "../storage.ts"
@@ -46,9 +47,9 @@ const stateBadge = (block: Block): { readonly label: string; readonly variant: B
     case "claimed":
     case "publishing":
     case "processing":
-      return { label: "Sending", variant: "ochre" }
+      return { label: "Publishing", variant: "ochre" }
     case "published":
-      return { label: "Sent", variant: "moss" }
+      return { label: "Published", variant: "moss" }
     default:
       return undefined
   }
@@ -192,27 +193,25 @@ const CalendarPage = () => {
   )
   const on = (day: Date) => blocks().filter((b) => sameDay(new Date(b.dueAt), day))
 
+  // Posts by the state they read as, in the words the rows use. A month grid draws the neighbouring months' days too; they are not counted.
   const facts = () => {
-    const copies = blocks().flatMap((b) => b.visible)
-    const count = (states: ReadonlyArray<Publication["state"]>) => copies.filter((c) => states.includes(c.state)).length
+    const shown = blocks().filter((b) => view() === "week" || new Date(b.dueAt).getMonth() === anchor().getMonth())
+    const count = (states: ReadonlyArray<Publication["state"]>) => shown.filter((b) => states.includes(b.state)).length
+    const published = count(["published"])
     const failed = count(["failed", "unconfirmed"])
-    const flight = count(["claimed", "publishing", "processing"])
+    const publishing = count(["claimed", "publishing", "processing"])
 
     return (
       <>
-        <b class="font-medium text-foreground">{blocks().length} {blocks().length === 1 ? "post" : "posts"}</b>, {copies.length} {copies.length === 1 ? "copy" : "copies"} · {count(["published"])} out
-        {failed > 0 && <> · <span class="font-medium text-rust-ink">{failed} failed</span></>}
-        {flight > 0 && <> · {flight} in flight</>}
+        <b class="font-medium text-foreground">{shown.length} {shown.length === 1 ? "post" : "posts"}</b> this {view()}
+        {published > 0 && <> · {published} published</>}
+        {failed > 0 && <> · <a class="font-medium text-rust-ink underline underline-offset-2" href="/agenda#attention" data-testid="calendar-failed">{failed} failed</a></>}
+        {publishing > 0 && <> · {publishing} publishing</>}
       </>
     )
   }
 
-  const title = () => {
-    if (view() === "month") return formatMonth(anchor())
-    const [first, last] = [cells()[0]!, cells()[6]!]
-
-    return first.getMonth() === last.getMonth() ? `${first.getDate()} to ${formatDayMonth(last)}` : `${formatDayMonth(first)} to ${formatDayMonth(last)}`
-  }
+  const title = () => (view() === "month" ? formatMonth(anchor()) : formatDayRange(cells()[0]!, cells()[6]!))
 
   const step = (by: number) => setAnchor(view() === "month" ? new Date(anchor().getFullYear(), anchor().getMonth() + by, 1) : addDays(anchor(), 7 * by))
   const today = () => setSearch({ at: undefined })
@@ -490,7 +489,7 @@ const CalendarPage = () => {
                 <span class="text-xs text-muted-foreground">{formatWeekday(d)}</span>
                 <span class={`font-display text-lg font-semibold ${sameDay(d, now()) ? "text-primary" : ""}`}>{d.getDate()}</span>
                 <span class="ml-auto flex items-center gap-1.5 self-center">
-                  <Show when={on(d).reduce((n, b) => n + b.visible.length, 0)}>{(n) => <span class="hidden text-xs text-muted-foreground xl:inline">{n()} {n() === 1 ? "copy" : "copies"}</span>}</Show>
+                  <Show when={on(d).length}>{(n) => <span class="hidden text-xs text-muted-foreground xl:inline">{n()} {n() === 1 ? "post" : "posts"}</span>}</Show>
                   <AddOnDay day={d} />
                 </span>
               </div>
@@ -545,21 +544,25 @@ const CalendarPage = () => {
     </div>
   )
 
+  // Functions: a node sits in one place only, and these are drawn in the header's title row on a phone and its controls otherwise.
+  const prev = () => <Button variant="secondary" size="icon" class="text-base" type="button" aria-label="Previous" aria-keyshortcuts="ArrowLeft" title="Previous (←)" onClick={() => step(-1)}>‹</Button>
+  const next = () => <Button variant="secondary" size="icon" class="text-base" type="button" aria-label="Next" aria-keyshortcuts="ArrowRight" title="Next (→)" onClick={() => step(1)}>›</Button>
+
   return (
     <div class={["flex flex-col", { "h-screen": !narrow() }]}>
-      <PageHeader title={title()} finding={facts()}>
-        <Button variant="secondary" size="icon" class="text-base" type="button" aria-label="Previous" aria-keyshortcuts="ArrowLeft" title="Previous (←)" onClick={() => step(-1)}>‹</Button>
-        <Button variant="secondary" type="button" aria-keyshortcuts="T" title="Today (T)" onClick={today}>Today</Button>
-        <Button variant="secondary" size="icon" class="text-base" type="button" aria-label="Next" aria-keyshortcuts="ArrowRight" title="Next (→)" onClick={() => step(1)}>›</Button>
-        <nav class="seg" aria-label="View">
-          <a class="seg-item" href={`/calendar${at()}`} aria-keyshortcuts="M" title="Month (M)">Month</a>
-          <a class="seg-item" href={`/calendar/week${at()}`} aria-keyshortcuts="W" title="Week (W)">Week</a>
-          <a class="seg-item" href="/agenda" aria-keyshortcuts="A" title="Agenda (A)">Agenda</a>
-        </nav>
+      {/* A phone reads "‹ Mar 10 – 16 ›" with the view menu and the filter on the same row; Today moves into the view menu. */}
+      <PageHeader inline title={title()} finding={facts()} before={narrow() ? prev() : undefined} after={narrow() ? next() : undefined}>
+        <Show when={!narrow()}>
+          {prev()}
+          <Button variant="secondary" type="button" aria-keyshortcuts="T" title="Today (T)" onClick={today}>Today</Button>
+          {next()}
+        </Show>
+        <ViewSwitch current={view()} at={at()} onToday={narrow() ? today : undefined} />
         <CalendarFilterMenu channels={channels()} groups={groups()} value={filter()} onChange={setFilter} />
-        <a class={buttonVariants()} href="/compose" aria-keyshortcuts="N" title="New post (N)"><Icon name="compose" />New post</a>
+        <a class={buttonVariants({ class: "max-md:hidden" })} href="/compose" aria-keyshortcuts="N" title="New post (N)"><Icon name="compose" />New post</a>
       </PageHeader>
-      <PageBody class="flex min-h-0 flex-1 flex-col gap-3">
+      <NewPostButton />
+      <PageBody class="flex min-h-0 flex-1 flex-col gap-3 max-md:pb-24">
         <Show when={narrow()} fallback={<Show when={view() === "month"} fallback={<WeekGrid />}><MonthGrid /></Show>}>
           <DayList />
         </Show>

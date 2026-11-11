@@ -18,6 +18,9 @@ export const formatMonth = (date: Date) => monthYear.format(date)
 /** "7 Nov". */
 export const formatDayMonth = (date: Date) => dayMonth.format(date)
 
+/** "Mar 10 – 16" inside a month, "Mar 30 – Apr 5" across two; the order of day and month follows the locale. */
+export const formatDayRange = (first: Date, last: Date) => dayMonth.formatRange(first, last)
+
 /** Local calendar day, for grouping the agenda. */
 export const dayKey = (ms: number) => {
   const d = new Date(ms)
@@ -102,10 +105,10 @@ export const STATE_LABELS: Record<Publication["state"], string> = {
   scheduled: "Scheduled",
   claimed: "Publishing",
   publishing: "Publishing",
-  processing: "Processing",
+  processing: "Publishing",
   published: "Published",
   failed: "Failed",
-  unconfirmed: "Needs review",
+  unconfirmed: "Unconfirmed",
   cancelled: "Cancelled",
 }
 

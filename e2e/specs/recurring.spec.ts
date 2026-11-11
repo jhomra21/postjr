@@ -440,7 +440,8 @@ test.describe("in the web app", () => {
     await page.goto("/agenda")
     await expect(agendaRow(page, post.id).getByTestId("repeat-mark")).toHaveText(words)
     await designShot(page, "recurring", "agenda-mark-1440.png")
-    await page.goto("/calendar")
+    // The week view: in the month, a day other specs filled with posts folds this one behind "+N more".
+    await page.goto("/calendar/week")
     const block = page.locator(`[data-testid=calendar-post][data-post="${post.id}"]`)
     await expect(block.getByTestId("repeat-mark")).toHaveAttribute("aria-label", `Repeats: ${words}`)
     await designShot(page, "recurring", "calendar-mark-1440.png")

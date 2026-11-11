@@ -188,7 +188,6 @@ const SECTIONS = [
   ["feeds", "Feeds"],
   ["api-keys", "API keys"],
   ["agents", "Agents"],
-  ["delete-account", "Delete account"],
 ] as const
 
 export const Settings = () => {
@@ -202,12 +201,17 @@ export const Settings = () => {
   return (
     <>
       <PageHeader title="Settings" finding={me().email} />
-      <PageBody class="max-w-3xl space-y-6">
-      <nav class="-mx-1 flex flex-wrap gap-1" aria-label="Settings sections">
+      {/* From md up the sections are a 160px column beside the cards; on a phone one row that scrolls sideways. */}
+      <PageBody class="md:grid md:max-w-[60rem] md:grid-cols-[160px_minmax(0,1fr)] md:items-start md:gap-8">
+      <nav
+        class="-mx-5 mb-6 flex gap-1 overflow-x-auto px-5 [scrollbar-width:none] md:sticky md:top-6 md:mx-0 md:mb-0 md:flex-col md:overflow-visible md:px-0"
+        aria-label="Settings sections"
+      >
         <For each={SECTIONS.filter(([id]) => id !== "password" || providers().has("credential"))}>
-          {([id, label]) => <a class={buttonVariants({ variant: "ghost", size: "sm" })} href={`#${id}`}>{label}</a>}
+          {([id, label]) => <a class={buttonVariants({ variant: "ghost", size: "sm", class: "md:justify-start" })} href={`#${id}`}>{label}</a>}
         </For>
       </nav>
+      <div class="min-w-0 max-w-3xl space-y-6">
       <section id="account" class={[cardClass, "scroll-mt-4 space-y-2 p-4 text-sm"]}>
         <h2 class="font-semibold">Account</h2>
         <p class="wrap-anywhere">{me().name} · {me().email}</p>
@@ -228,7 +232,11 @@ export const Settings = () => {
       <ApiKeys />
 
       <div id="agents" class="scroll-mt-4"><ConnectedAgents /></div>
-      <div id="delete-account" class="scroll-mt-4"><DeleteAccount email={me().email} providers={providers()} /></div>
+      <div id="danger" class="scroll-mt-4 space-y-3 border-t border-rust-line pt-6">
+        <h2 class="text-xs font-semibold tracking-wide text-rust-ink uppercase">Danger zone</h2>
+        <DeleteAccount email={me().email} providers={providers()} />
+      </div>
+      </div>
       </PageBody>
     </>
   )

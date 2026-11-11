@@ -64,10 +64,10 @@ test("tabs count what they list, the search narrows the counts by text and accou
   // The account narrows the same list: a's two copies, none failed. The Failed tab is empty and says nothing matches.
   await search(page).fill(a)
   expect(await counts(page)).toEqual(["2", "1", "0", "1"])
-  await expect(page.getByText("No copies match.")).toBeVisible()
+  await expect(page.getByText("Nothing matches.")).toBeVisible()
   await tab("All").click()
   await expect(rows(page)).toHaveCount(2)
-  await expect(page.getByText("2 copies", { exact: true })).toBeVisible()
+  await expect(page.getByText("2 entries", { exact: true })).toBeVisible()
 
   // The other account, typed in capitals; then text that nothing holds.
   await search(page).fill(b.toUpperCase())
@@ -76,7 +76,7 @@ test("tabs count what they list, the search narrows the counts by text and accou
   await search(page).fill(`${marker}-nothing`)
   await expect(rows(page)).toHaveCount(0)
   expect(await counts(page)).toEqual(["0", "0", "0", "0"])
-  await expect(page.getByText("No copies match.")).toBeVisible()
+  await expect(page.getByText("Nothing matches.")).toBeVisible()
   await expect(page.getByText("Nothing here yet.")).toHaveCount(0)
 
   // Left and Right move the selection, and only the selected tab is in the Tab order.
@@ -228,7 +228,7 @@ test("a search that has only the first page to read says so, and offers the rest
   await search(page).fill(`${marker}-not-loaded-yet`)
   await expect(rows(page)).toHaveCount(0)
   await expect(page.getByText("No match yet.")).toBeVisible()
-  await expect(page.getByText("No copies match.")).toHaveCount(0)
+  await expect(page.getByText("Nothing matches.")).toHaveCount(0)
   await expect(page.getByTestId("search-partial")).toContainText("Load more to search older ones")
   await expect(page.getByRole("button", { name: "Load more" })).toBeVisible()
   await designShot(page, "round-3", "history-search-partial.png")

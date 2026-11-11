@@ -61,7 +61,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
     })
 
   return (
-    <section class={[cardClass, "space-y-4 border-rust-line p-4"]} aria-labelledby="delete-account-heading">
+    <section class={[cardClass, "space-y-4 border-destructive p-4"]} aria-labelledby="delete-account-heading">
       <div>
         <h2 class="font-semibold text-rust-ink" id="delete-account-heading">Delete account</h2>
         <p class="text-sm text-muted-foreground">

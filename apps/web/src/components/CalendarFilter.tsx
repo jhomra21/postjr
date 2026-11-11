@@ -89,11 +89,12 @@ export const CalendarFilterMenu = (props: {
 
   return (
     <Popover>
-      <PopoverTrigger class={buttonVariants({ variant: "secondary" })}>
+      {/* On a phone only the icon shows, with the count pinned to its corner. */}
+      <PopoverTrigger class={buttonVariants({ variant: "secondary", class: "max-md:relative max-md:w-11 max-md:px-0" })}>
         <Icon name="filter" />
-        Filter
+        <span class="max-md:sr-only">Filter</span>
         <Show when={filterCount(props.value)}>
-          {(n) => <span class="rounded-full bg-foreground px-1.5 text-[11px] leading-[18px] text-background" data-testid="filter-count">{n()}</span>}
+          {(n) => <span class="rounded-full bg-foreground px-1.5 text-[11px] leading-[18px] text-background max-md:absolute max-md:-top-1 max-md:-right-1" data-testid="filter-count">{n()}</span>}
         </Show>
       </PopoverTrigger>
       <PopoverContent class="max-h-[min(28rem,calc(100dvh-6rem))] w-80 max-w-[calc(100vw-2rem)]" aria-label="Filter calendar">

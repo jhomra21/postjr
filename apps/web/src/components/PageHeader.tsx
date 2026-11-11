@@ -1,23 +1,46 @@
 import type { JSX } from "@solidjs/web"
 import { Loading } from "solid-js"
 import { Skeleton } from "../ui/skeleton.tsx"
+import { Icon } from "./Icons.tsx"
 
 /**
  * The page's title row: the title in Fraunces, a line of facts under it, the
  * page's controls on the right, and the wave rule the Ferry style draws
  * under every title.
  */
-export const PageHeader = (props: { title: string; finding?: JSX.Element; children?: JSX.Element }) => (
+export const PageHeader = (props: { title: string; finding?: JSX.Element; before?: JSX.Element; after?: JSX.Element; inline?: boolean; children?: JSX.Element }) => (
   <>
-    <header class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-5 pt-5 pb-2 md:px-7 md:pt-[22px]">
-      <div class="min-w-0">
-        <h1 class="title">{props.title}</h1>
-        {props.finding && <p class="mt-0.5 text-sm wrap-anywhere text-muted-foreground">{props.finding}</p>}
+    {/* `inline`: on a phone the title and the page's controls share one row. `before` and `after` flank the title (the calendar's ‹ ›), the controls follow it. Without it the controls wrap under the title. */}
+    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 px-5 pt-5 pb-2 md:gap-x-4 md:px-7 md:pt-[22px] ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-y-1 max-md:pt-3" : ""}`}>
+      {/* An inline phone grid takes the title row and the facts line as its own cells (`contents`), so the controls sit beside the title and the facts run the full width under both. */}
+      <div class={`min-w-0 ${props.inline ? "max-md:contents" : ""}`}>
+        <div class="flex items-center gap-1 max-md:col-start-1 max-md:row-start-1">
+          {props.before}
+          <h1 class={`title ${props.inline ? "max-md:text-xl max-md:whitespace-nowrap" : ""}`}>{props.title}</h1>
+          {props.after}
+        </div>
+        {props.finding && <p class="mt-0.5 text-sm wrap-anywhere text-muted-foreground max-md:col-span-2 max-md:row-start-2">{props.finding}</p>}
       </div>
-      {props.children && <div class="flex flex-wrap items-center gap-2">{props.children}</div>}
+      {props.children && <div class={`flex flex-wrap items-center gap-2 ${props.inline ? "max-md:col-start-2 max-md:row-start-1 max-md:flex-nowrap max-md:gap-1" : ""}`}>{props.children}</div>}
     </header>
     <div class="wave mx-5 mb-2.5 opacity-45 md:mx-7" aria-hidden="true" />
   </>
+)
+
+/**
+ * On a phone, the page's primary action: a 56px button over the bottom-right
+ * corner, clear of the home indicator. A page that shows it pads its body
+ * with `max-md:pb-24` so the button never covers the last item.
+ */
+export const NewPostButton = () => (
+  <a
+    class="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 inline-flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_20px_rgba(31,42,55,.28)] transition-[background-color,scale] duration-100 ease-out active:scale-[.97] md:hidden motion-reduce:transition-none"
+    href="/compose"
+    aria-label="New post"
+    title="New post"
+  >
+    <Icon name="compose" class="size-6" />
+  </a>
 )
 
 /** Where a page's rows will land while its data loads. */

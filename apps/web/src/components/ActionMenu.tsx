@@ -14,6 +14,8 @@ export interface MenuAction {
   readonly destructive?: boolean
   /** Also shown beside the "…" while its row is hovered or focused. */
   readonly quick?: boolean
+  /** The quick button is the row's main action, filled instead of ghost. */
+  readonly primary?: boolean
   readonly disabled?: boolean
 }
 

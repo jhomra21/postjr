@@ -106,7 +106,7 @@ test("on a phone the sidebar folds into a menu, and the month is a list of days"
   const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 } })
   const page = await context.newPage()
   await page.goto("/agenda")
-  const menu = page.getByRole("button", { name: "Menu" })
+  const menu = page.getByRole("button", { name: "Menu", exact: true })
   await expect(menu).toBeVisible()
   await expect(page.getByRole("link", { name: "Calendar", exact: true })).toBeHidden()
   await menu.click()

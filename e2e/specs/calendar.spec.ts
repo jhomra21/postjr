@@ -316,7 +316,7 @@ test("a filtered block draws and counts only the copies the filter lets through"
   await page.goto(weekOf(due))
   await onlyAccount(page, a)
   await expect(block(page, post.id)).toBeVisible()
-  await expect(page.locator("header p").getByText(/1 post, 1 copy/)).toBeVisible()
+  await expect(page.locator("header p").getByText(/1 post this week/)).toBeVisible()
   const marks = block(page, post.id).locator("xpath=../..").locator("[title$='· Scheduled']")
   await expect(marks).toHaveCount(1)
   await expect(marks).toHaveAttribute("title", new RegExp(a))
