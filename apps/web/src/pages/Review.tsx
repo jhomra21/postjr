@@ -7,7 +7,7 @@ import { FerryMark } from "../components/Marks.tsx"
 import { Preview } from "../components/previews/Preview.tsx"
 import type { Draft } from "../compose/draft.ts"
 import { noRepeat } from "../compose/repeat.ts"
-import { formatDateTime, REVIEW_BADGES, REVIEW_LABELS } from "../format.ts"
+import { formatDateTime, REVIEW_BADGES, REVIEW_LABELS, zoneLabel } from "../format.ts"
 import { friendlyError, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button } from "../ui/button.tsx"
@@ -210,7 +210,7 @@ const Content = (props: { token: string }) => {
     return [
       versions > 0 ? `Reviewing ${versions} network ${versions === 1 ? "version" : "versions"}` : null,
       page().sender ? `Sent by ${page().sender}` : null,
-      page().plannedAt !== null ? `Planned for ${formatDateTime(page().plannedAt!)}` : null,
+      page().plannedAt !== null ? `Planned for ${formatDateTime(page().plannedAt!)} (${zoneLabel(new Date(page().plannedAt!))})` : null,
     ].filter((part) => part !== null)
   }
 

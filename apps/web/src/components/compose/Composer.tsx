@@ -18,7 +18,7 @@ import { byId, MarkDeleted } from "../PublicationItem.tsx"
 import { tiktokDraft } from "../TikTokSettings.tsx"
 import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
 import { copyOf } from "../../compose/draft.ts"
-import { NETWORK_LABELS } from "../../format.ts"
+import { NETWORK_LABELS, zoneLabel } from "../../format.ts"
 import { Button, buttonVariants } from "../../ui/button.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip.tsx"
 import { createPresence } from "../../ui/presence.ts"
@@ -264,7 +264,7 @@ export const Composer = (props: {
 
       <Show when={error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
       <Show when={busy()}><p class="text-sm text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
-      <p class="px-1 text-xs text-muted-foreground">Type / for commands · Ctrl or Cmd + Enter {draft.when === "now" ? "publishes" : "schedules"} · drafts save as you write</p>
+      <p class="px-1 text-xs text-muted-foreground">Type / for commands · Ctrl or Cmd + Enter {draft.when === "now" ? "publishes" : "schedules"} · drafts save as you write · times in {zoneLabel()}</p>
 
       {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
       <Show when={markable().length > 0}>
