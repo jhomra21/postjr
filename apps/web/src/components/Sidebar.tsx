@@ -18,6 +18,7 @@ const NAV: ReadonlyArray<readonly [href: string, label: string, icon: IconName]>
   ["/calendar", "Calendar", "calendar"],
   ["/agenda", "Agenda", "agenda"],
   ["/history", "History", "history"],
+  ["/accounts", "Accounts", "accounts"],
   ["/settings", "Settings", "settings"],
 ]
 
@@ -70,6 +71,29 @@ const AgendaTip = () => {
   return <Show when={attention() > 0}> · {attention()} {attention() === 1 ? "needs" : "need"} attention</Show>
 }
 
+/** Accounts that need reconnecting, on the Accounts row. */
+const useReconnectCount = () => {
+  const channels = createMemo(() => getChannels())
+
+  return () => channels().filter((c) => c.status === "needs_reconnect").length
+}
+
+const AccountsBadge = () => {
+  const broken = useReconnectCount()
+
+  return (
+    <Show when={broken() > 0}>
+      <span class={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-ochre-soft px-[5px] text-[11px] font-semibold text-ochre-ink ${railOnly}`} title="Needs reconnecting" data-testid="accounts-badge">{broken()}</span>
+    </Show>
+  )
+}
+
+const AccountsTip = () => {
+  const broken = useReconnectCount()
+
+  return <Show when={broken() > 0}> · {broken()} {broken() === 1 ? "needs" : "need"} reconnecting</Show>
+}
+
 const Accounts = () => {
   const channels = createMemo(() => getChannels())
   const health = createMemo(() => getHealth())
@@ -78,7 +102,7 @@ const Accounts = () => {
 
   return (
     <div class="mt-5 group-data-[state=collapsed]/sidebar:mt-3">
-      <div class={`px-2.5 pb-1.5 text-xs text-muted-foreground ${railOnly}`}>Accounts</div>
+      <div class={`px-2.5 pb-1.5 text-xs text-muted-foreground ${railOnly}`}>Connected</div>
       <For each={channels()}>
         {(c) => (
           <RailLink class={row} href="/accounts" tip={c.handle} data-testid="sidebar-account" data-status={c.status}>
@@ -122,9 +146,13 @@ const Departures = () => {
         <FerryMark size={30} />
         <div class={`min-w-0 ${railOnly}`}>
           <span class="text-muted-foreground">Next departure</span>
-          <br />
-          <Show when={next()} fallback={<span>Nothing scheduled</span>}>
-            {(p) => <span class="block truncate">{formatDeparture(p().dueAt, new Date())} · {excerpt(p().text, 40)}</span>}
+          <Show when={next()} fallback={<span class="block">Nothing scheduled</span>}>
+            {(p) => (
+              <>
+                <span class="t-meta block font-medium">{formatDeparture(p().dueAt, new Date())}</span>
+                <span class="line-clamp-2 [overflow-wrap:anywhere]">{excerpt(p().text, 80)}</span>
+              </>
+            )}
           </Show>
         </div>
       </div>
@@ -271,13 +299,11 @@ export const Sidebar = (props: SidebarProps) => {
                 class="relative flex h-[34px] items-center gap-2.5 rounded-full px-2.5 text-sm text-[#3d4756] hover:bg-accent/60 group-data-[state=collapsed]/sidebar:mx-auto group-data-[state=collapsed]/sidebar:size-9 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0"
                 href={href}
                 tip={
-                  href === "/agenda" ? (
+                  href === "/agenda" || href === "/accounts" ? (
                     <>
                       {label}
                       <Quiet>
-                        <Loading>
-                          <AgendaTip />
-                        </Loading>
+                        <Loading>{href === "/agenda" ? <AgendaTip /> : <AccountsTip />}</Loading>
                       </Quiet>
                     </>
                   ) : (
@@ -287,11 +313,9 @@ export const Sidebar = (props: SidebarProps) => {
               >
                 <Icon name={icon} class="text-muted-foreground" />
                 <span class={text}>{label}</span>
-                {href === "/agenda" && (
+                {(href === "/agenda" || href === "/accounts") && (
                   <Quiet>
-                    <Loading>
-                      <AgendaBadge />
-                    </Loading>
+                    <Loading>{href === "/agenda" ? <AgendaBadge /> : <AccountsBadge />}</Loading>
                   </Quiet>
                 )}
               </RailLink>
