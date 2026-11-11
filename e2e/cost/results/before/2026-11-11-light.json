@@ -1,106 +1,6 @@
 {
-  "profile": "light",
   "users": 100,
-  "date": "2026-11-11",
-  "commit": "87d1f19+dirty",
-  "run": {
-    "startedAt": "2026-11-11T02:21:28.581Z",
-    "durationMs": 141728,
-    "windowMs": 120000,
-    "phases": {
-      "onboarding": {
-        "from": 1794363691879,
-        "to": 1794363693574
-      },
-      "day": {
-        "from": 1794363695575,
-        "to": 1794363820804
-      },
-      "cronFirst": {
-        "from": 1794363820804,
-        "to": 1794363825556
-      },
-      "cronSecond": {
-        "from": 1794363825556,
-        "to": 1794363829138
-      }
-    },
-    "expectedPublications": 200,
-    "publishedPublications": 200,
-    "fakePublishCalls": 200,
-    "describeCalls": 0,
-    "publishLatencyMs": {
-      "count": 200,
-      "p50": 778,
-      "p95": 1445,
-      "max": 1851
-    },
-    "websocketMessagesReceived": 800,
-    "harnessRequests": {
-      "onboarding": 200,
-      "tab-action": 1800,
-      "action": 600,
-      "tab-own": 1200,
-      "tab-load": 5000,
-      "tab-event": 3116,
-      "verify": 100
-    },
-    "meterLines": 82788,
-    "failures": [],
-    "failureCount": 0,
-    "valid": true
-  },
-  "profileDefinition": {
-    "name": "light",
-    "posts": 2,
-    "channels": 1,
-    "tabMinutes": 30,
-    "sessions": 2,
-    "imageEvery": 0,
-    "describeEvery": 0,
-    "agent": false,
-    "windowMs": 120000
-  },
-  "perUserDay": {
-    "workers.requests": 89.47916666666666,
-    "workers.cpuMs": 287.21945166666666,
-    "workers.cpuMsUpperBound": 3823.6070833333333,
-    "do.requests": 15.22,
-    "do.websocketRequests": 5,
-    "do.durationGbSeconds": 0.010776502857142857,
-    "do.sqlRowsRead": 4.22,
-    "do.sqlRowsWritten": 5.46,
-    "d1.queries": 504.05351190476193,
-    "d1.rowsRead": 9303.07931547619,
-    "d1.rowsWritten": 59.002857142857145,
-    "queues.messages": 3,
-    "queues.operations": 9,
-    "r2.classA": 0,
-    "r2.classB": 0,
-    "images.transformations": 0,
-    "ai.neurons": 0
-  },
-  "storagePerUser": {
-    "d1BytesOnboarding": 1228.8,
-    "d1BytesPerDay": 2457.6,
-    "r2BytesPerDay": 0,
-    "doBytes": 12000
-  },
-  "modelled": {
-    "websocketConnects": 2,
-    "websocketPingsIncoming": 60,
-    "tabShareOfDay": 0.020833333333333332
-  },
-  "onboardingPerUserByClass": {
-    "onboarding": {
-      "d1.queries": 14,
-      "d1.rowsRead": 61.8,
-      "d1.rowsWritten": 20,
-      "workers.requests": 2,
-      "workers.requests.fetch": 2,
-      "workers.wallMs": 54.18
-    }
-  },
+  "profile": "light",
   "dayByClassTotals": {
     "ws-connect": {
       "d1.queries": 300,
@@ -225,6 +125,106 @@
       "queues.retryReads": 0
     }
   },
+  "perUserDay": {
+    "workers.requests": 89.47916666666666,
+    "workers.cpuMs": 295.50345166666665,
+    "workers.cpuMsUpperBound": 3823.6070833333333,
+    "do.requests": 15.22,
+    "do.websocketRequests": 5,
+    "do.durationGbSeconds": 0.010776502857142857,
+    "do.sqlRowsRead": 4.22,
+    "do.sqlRowsWritten": 5.46,
+    "d1.queries": 504.05351190476193,
+    "d1.rowsRead": 9303.07931547619,
+    "d1.rowsWritten": 59.002857142857145,
+    "queues.messages": 3,
+    "queues.operations": 9,
+    "r2.classA": 0,
+    "r2.classB": 0,
+    "images.transformations": 0,
+    "ai.neurons": 0
+  },
+  "storagePerUser": {
+    "d1BytesOnboarding": 1228.8,
+    "d1BytesPerDay": 2457.6,
+    "r2BytesPerDay": 0,
+    "doBytes": 12000
+  },
+  "modelled": {
+    "websocketConnects": 2,
+    "websocketPingsIncoming": 60,
+    "tabShareOfDay": 0.020833333333333332
+  },
+  "date": "2026-11-11",
+  "commit": "87d1f19+dirty",
+  "run": {
+    "startedAt": "2026-11-11T02:21:28.581Z",
+    "durationMs": 141728,
+    "windowMs": 120000,
+    "phases": {
+      "onboarding": {
+        "from": 1794363691879,
+        "to": 1794363693574
+      },
+      "day": {
+        "from": 1794363695575,
+        "to": 1794363820804
+      },
+      "cronFirst": {
+        "from": 1794363820804,
+        "to": 1794363825556
+      },
+      "cronSecond": {
+        "from": 1794363825556,
+        "to": 1794363829138
+      }
+    },
+    "expectedPublications": 200,
+    "publishedPublications": 200,
+    "fakePublishCalls": 200,
+    "describeCalls": 0,
+    "publishLatencyMs": {
+      "count": 200,
+      "p50": 778,
+      "p95": 1445,
+      "max": 1851
+    },
+    "websocketMessagesReceived": 800,
+    "harnessRequests": {
+      "onboarding": 200,
+      "tab-action": 1800,
+      "action": 600,
+      "tab-own": 1200,
+      "tab-load": 5000,
+      "tab-event": 3116,
+      "verify": 100
+    },
+    "meterLines": 82788,
+    "failures": [],
+    "failureCount": 0,
+    "valid": true
+  },
+  "profileDefinition": {
+    "name": "light",
+    "posts": 2,
+    "channels": 1,
+    "tabMinutes": 30,
+    "sessions": 2,
+    "imageEvery": 0,
+    "describeEvery": 0,
+    "agent": false,
+    "windowMs": 120000
+  },
+  "onboardingPerUserByClass": {
+    "onboarding": {
+      "d1.queries": 14,
+      "d1.rowsRead": 61.8,
+      "d1.rowsWritten": 20,
+      "workers.requests": 2,
+      "workers.requests.fetch": 2,
+      "workers.wallMs": 54.18
+    }
+  },
   "projections": [
     {
       "users": 100,
@@ -245,7 +245,7 @@
           "service": "Workers",
           "metric": "CPU time (estimated from workerd profiles)",
           "unit": "ms",
-          "used": 861658.355,
+          "used": 886510.355,
           "included": 30000000,
           "billed": 0,
           "usd": 0,
@@ -439,7 +439,7 @@
           "service": "Workers",
           "metric": "CPU time (estimated from workerd profiles)",
           "unit": "ms",
-          "used": 8616583.55,
+          "used": 8865103.55,
           "included": 30000000,
           "billed": 0,
           "usd": 0,
@@ -633,10 +633,10 @@
           "service": "Workers",
           "metric": "CPU time (estimated from workerd profiles)",
           "unit": "ms",
-          "used": 86165835.5,
+          "used": 88651035.5,
           "included": 30000000,
-          "billed": 56165836,
-          "usd": 1.12331672,
+          "billed": 58651036,
+          "usd": 1.17302072,
           "counted": true
         },
         {
@@ -802,8 +802,8 @@
           "counted": true
         }
       ],
-      "usageUsd": 7.456441719999999,
-      "totalUsd": 12.456441719999999,
+      "usageUsd": 7.506145719999999,
+      "totalUsd": 12.50614572,
       "cpuUpperBoundUsd": 22.3416425,
       "usdPerCpuMsPerRequest": 0.536875,
       "fitsFreePlan": false
@@ -827,10 +827,10 @@
           "service": "Workers",
           "metric": "CPU time (estimated from workerd profiles)",
           "unit": "ms",
-          "used": 861658354.9999999,
+          "used": 886510354.9999999,
           "included": 30000000,
-          "billed": 831658355,
-          "usd": 16.6331671,
+          "billed": 856510355,
+          "usd": 17.1302071,
           "counted": true
         },
         {
@@ -996,8 +996,8 @@
           "counted": true
         }
       ],
-      "usageUsd": 241.232227047,
-      "totalUsd": 246.232227047,
+      "usageUsd": 241.729267047,
+      "totalUsd": 246.729267047,
       "cpuUpperBoundUsd": 228.816425,
       "usdPerCpuMsPerRequest": 5.36875,
       "fitsFreePlan": false

@@ -111,7 +111,9 @@ export const playDay = async (base: string, session: Session, profile: Profile, 
   const toasts: Array<Promise<unknown>> = []
   let allDone: (() => void) | undefined
   const done = new Promise<void>((resolve) => (allDone = resolve))
-  const check = () => expectedIds.size > 0 && [...expectedIds].every((id) => FINAL.has(finals.get(id) ?? "")) && allDone?.()
+  // Copies are added as posts are scheduled, so "all known copies are final" is only the end of the day once scheduling has stopped.
+  let schedulingDone = false
+  const check = () => schedulingDone && [...expectedIds].every((id) => FINAL.has(finals.get(id) ?? "")) && allDone?.()
 
   // SAFETY: Bun's WebSocket takes request headers as its second argument; the Workers typings that tsconfig loads do not know it.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- the constructor type is replaced wholesale; there is no narrower cast to Bun's signature
@@ -258,6 +260,7 @@ export const playDay = async (base: string, session: Session, profile: Profile, 
     })()
 
     await Promise.all([sessionTask, postTask])
+    schedulingDone = true
     // Publications that finish while the user is composing are caught by the events; one that finished before its id was known is read once.
     // Timer justified: a publication that never finishes must not hang the run; cleared below.
     giveUp = setTimeout(() => allDone?.(), window + 120_000)

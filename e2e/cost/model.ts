@@ -28,6 +28,9 @@ export const COLD_SHARE = 0.02
 
 const cpuMsPerRequest = (kind: keyof typeof CPU_MS) => CPU_MS[kind].warm + COLD_SHARE * (CPU_MS[kind].cold - CPU_MS[kind].warm)
 
+/** The warm figure was profiled on one queue message, so it is paid per message; a cold start happens once per batch invocation (a batch holds up to 4 messages). */
+export const queueCpuMs = (messages: number, batches: number) => CPU_MS.queue.warm * messages + COLD_SHARE * (CPU_MS.queue.cold - CPU_MS.queue.warm) * batches
+
 export const neuronsPerDescribe = () =>
   (DESCRIBE_TOKENS.input * PRICES.workersAi.gemma4.neuronsPerMillionInputTokens + DESCRIBE_TOKENS.output * PRICES.workersAi.gemma4.neuronsPerMillionOutputTokens) / 1_000_000
 
@@ -40,7 +43,7 @@ const dailyOfTwo = (first: Units, second: Units): Units =>
  * refetch caused by a progress event only happens when a tab is open (by `share`), and a socket opens once per
  * session, not once per user (by `sessions`).
  */
-const merge = (counted: Counted, share: number, sessions: number): Units => {
+const merge = (counted: Pick<Counted, "byClass">, share: number, sessions: number): Units => {
   const total: Units = {}
 
   const factor = (cls: string) => {
@@ -60,6 +63,19 @@ const merge = (counted: Counted, share: number, sessions: number): Units => {
 
   return total
 }
+
+/** Estimated Worker CPU of a day for all users, from the merged day and maintenance units. A socket's upgrade is a Worker request too, priced like a fetch. */
+const workersCpuMs = (users: number, connects: number, day: Units, maintenance: Units) => {
+  const both = (key: string) => (day[key] ?? 0) + (maintenance[key] ?? 0)
+
+  return cpuMsPerRequest("fetch") * (both("workers.requests.fetch") + users * connects)
+    + queueCpuMs(both("queues.consumed"), both("workers.requests.queue"))
+    + cpuMsPerRequest("scheduled") * both("workers.requests.scheduled")
+}
+
+/** Worker CPU per user from a receipt's stored class totals, so a CPU model change can re-price a receipt without a new run. */
+export const storedCpuMsPerUser = (profile: Profile, users: number, totals: { readonly day: Counted["byClass"]; readonly cronFirst: Counted["byClass"]; readonly cronSecond: Counted["byClass"] }) =>
+  workersCpuMs(users, profile.sessions, merge({ byClass: totals.day }, tabShareOfDay(profile), profile.sessions), dailyOfTwo(merge({ byClass: totals.cronFirst }, 1, 1), merge({ byClass: totals.cronSecond }, 1, 1))) / users
 
 export interface Measured {
   readonly profile: Profile
@@ -97,12 +113,10 @@ export const perUserDay = (measured: Measured): PerUserDay => {
   const doSeconds = activeSeconds(measured.day.doIntervals) + (activeSeconds(measured.cronSecond.doIntervals) + Math.max(0, activeSeconds(measured.cronFirst.doIntervals) - activeSeconds(measured.cronSecond.doIntervals)) / 7)
   const handled = (units: Units) => DO_REQUEST_HANDLERS.reduce((sum, op) => sum + get(units, `do.handler.${op}`), 0)
   const transformations = both("images.transformations")
-  // A socket's upgrade is a Worker request too, priced like a fetch.
-  const cpuMs = cpuMsPerRequest("fetch") * (both("workers.requests.fetch") + users * connects) + cpuMsPerRequest("queue") * both("workers.requests.queue") + cpuMsPerRequest("scheduled") * both("workers.requests.scheduled")
 
   const units: Units = {
     "workers.requests": (both("workers.requests") + users * connects) / users,
-    "workers.cpuMs": cpuMs / users,
+    "workers.cpuMs": workersCpuMs(users, connects, day, maintenance) / users,
     "workers.cpuMsUpperBound": both("workers.wallMs") / users,
     "do.requests": (handled(day) + handled(maintenance) + users * (connects + pings / PRICES.durableObjects.websocketMessagesPerRequest)) / users,
     "do.websocketRequests": connects + pings / PRICES.durableObjects.websocketMessagesPerRequest,

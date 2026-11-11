@@ -14,7 +14,7 @@ import { stopProcessTree } from "../process-tree.ts"
 import { Schema } from "effect"
 import { Created, PostView, postId, PublicationRows, signUp, type Harness, type Session } from "./client.ts"
 import { count, parseMeterLog, Sizes, type Counted, type Units, type Window } from "./meter-log.ts"
-import { perUserDay, project, TIERS, type Measured } from "./model.ts"
+import { perUserDay, project, queueCpuMs, storedCpuMsPerUser, TIERS, type Measured } from "./model.ts"
 import { PROFILES, type Profile } from "./profiles.ts"
 import { writeReport } from "./report.ts"
 import { onboard, playDay } from "./user.ts"
@@ -152,6 +152,12 @@ const runProfile = async (profile: Profile, users: number, shift: number) => {
     const dayEnd = Date.now()
     console.log(`[${profile.name}] day done in ${((dayEnd - dayStart) / 1000).toFixed(1)}s`)
 
+    // Maintenance must not start while a publication is unfinished: it would be charged at a seventh of its weight and missing from the latency samples.
+    const latencies = results.flatMap((r) => r.publishLatenciesMs).sort((a, b) => a - b)
+    const expected = results.reduce((sum, r) => sum + r.expected, 0)
+
+    if (latencies.length !== expected) harness.failures.push({ user: "day", what: `${latencies.length} latency samples for ${expected} planned publications` })
+
     const cronFirst = await cron(stack, Date.now() + DAY_MS)
     const cronSecond = await cron(stack, Date.now() + 2 * DAY_MS)
 
@@ -159,7 +165,6 @@ const runProfile = async (profile: Profile, users: number, shift: number) => {
     const fakePublishCalls = readFileSync(stack.receipts, "utf8").split("\n").filter((line) => line.includes('"path":"/posts"') && line.includes('"status":200')).length
     // The local run answers descriptions from the fake network, so the Workers AI calls are the ones the fake received.
     const describeCalls = readFileSync(stack.receipts, "utf8").split("\n").filter((line) => line.includes('"path":"/describe"') && line.includes('"status":200')).length
-    const latencies = results.flatMap((r) => r.publishLatenciesMs).sort((a, b) => a - b)
     const at = (share: number) => latencies[Math.min(latencies.length - 1, Math.floor(share * latencies.length))] ?? 0
     const records = parseMeterLog(stack.log)
     const window = (w: Window): Counted => count(records, w)
@@ -177,7 +182,6 @@ const runProfile = async (profile: Profile, users: number, shift: number) => {
       d1Sizes: { start: Number(d1[0]?.size ?? 0), afterOnboarding: sizeAt(onboardWindow.to), afterDay: sizeAt(dayEnd) },
     }
 
-    const expected = results.reduce((sum, r) => sum + r.expected, 0)
     const day = perUserDay(measured)
     const onboarding = Object.fromEntries(Object.entries(measured.onboarding.byClass).map(([cls, units]) => [cls, Object.fromEntries(Object.entries(units).map(([key, value]) => [key, value / live.length]))]))
 
@@ -296,6 +300,9 @@ const check = async (shift: number) => {
       // Every handler run but the alarm has a Worker-side caller; the runtime calls the alarm itself, and one post sets one.
       ["DO handler runs other than the alarm equal Worker-side stub calls", sum("do.handler.") - sum("do.handler.alarm"), sum("do.stubCalls.")],
       ["DO alarm runs", sum("do.handler.alarm"), 1],
+      // Four messages in one batch pay four warm figures and one cold increment; the single message of this check is one of each.
+      ["queue CPU for 4 messages in 1 batch (ms)", Math.round(queueCpuMs(4, 1) * 1_000) / 1_000, 15.454],
+      ["queue messages consumed are at least the batches", Number(sum("queues.consumed") >= sum("workers.requests.queue") && sum("workers.requests.queue") > 0), 1],
     ]
 
     const wrong = expectations.filter(([, got, want]) => got !== want)
@@ -328,9 +335,16 @@ const off = async (shift: number) => {
   }
 }
 
+const ByClass = Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Finite))
+
 const Stored = Schema.fromJsonString(
   Schema.StructWithRest(
     Schema.Struct({
+      users: Schema.Finite,
+      profile: Schema.Literals(["light", "medium", "heavy"]),
+      dayByClassTotals: ByClass,
+      cronFirstByClassTotals: ByClass,
+      cronSecondByClassTotals: ByClass,
       perUserDay: Schema.Record(Schema.String, Schema.Finite),
       storagePerUser: Schema.Struct({ d1BytesOnboarding: Schema.Finite, d1BytesPerDay: Schema.Finite, r2BytesPerDay: Schema.Finite, doBytes: Schema.Finite }),
       modelled: Schema.Struct({ websocketConnects: Schema.Finite, websocketPingsIncoming: Schema.Finite, tabShareOfDay: Schema.Finite }),
@@ -339,13 +353,17 @@ const Stored = Schema.fromJsonString(
   ),
 )
 
-/** Prices the stored per-user-day units again, so a price or model change needs no new run. The measurements in a receipt are untouched. */
+/** Prices the stored receipts again, so a price or model change needs no new run: Worker CPU is rebuilt from the stored class totals and everything else from the stored per-user units. The measurements in a receipt are untouched. */
 const reproject = () => {
-  for (const name of readdirSync(resultsDir).filter((file) => /^\d{4}-\d{2}-\d{2}-(light|medium|heavy)\.json$/.test(file))) {
-    const stored = Schema.decodeSync(Stored)(readFileSync(join(resultsDir, name), "utf8"))
-    const day = { units: stored.perUserDay, storage: stored.storagePerUser, modelled: stored.modelled }
-    writeFileSync(join(resultsDir, name), `${JSON.stringify({ ...stored, projections: TIERS.map((tier) => project(day, tier)) }, null, 2)}\n`)
-    console.log(`re-priced ${name}`)
+  for (const dir of [resultsDir, join(resultsDir, "before")]) {
+    for (const name of readdirSync(dir).filter((file) => /^\d{4}-\d{2}-\d{2}-(light|medium|heavy)\.json$/.test(file))) {
+      const stored = Schema.decodeSync(Stored)(readFileSync(join(dir, name), "utf8"))
+      const cpuMs = storedCpuMsPerUser(PROFILES[stored.profile], stored.users, { day: stored.dayByClassTotals, cronFirst: stored.cronFirstByClassTotals, cronSecond: stored.cronSecondByClassTotals })
+      const units = { ...stored.perUserDay, "workers.cpuMs": cpuMs }
+      const day = { units, storage: stored.storagePerUser, modelled: stored.modelled }
+      writeFileSync(join(dir, name), `${JSON.stringify({ ...stored, perUserDay: units, projections: TIERS.map((tier) => project(day, tier)) }, null, 2)}\n`)
+      console.log(`re-priced ${dir === resultsDir ? "" : "before/"}${name}`)
+    }
   }
 
   writeReport(resultsDir, join(import.meta.dirname, "report.html"))

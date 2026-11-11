@@ -62,14 +62,14 @@ Each user signs up once, which creates one workspace and so one Durable Object. 
 
 | Unit | light | medium | heavy |
 | --- | --- | --- | --- |
-| Worker requests | 87 | 232 | 567 |
-| Worker CPU, ms (estimated, see below) | 280 | 747 | 1,830 |
-| Handler wall time, ms (context only, load-dependent) | 14,781 | 19,530 | 132,266 |
-| Durable Object requests | 15 | 51 | 293 |
-| Durable Object duration, GB-s | 0.05 | 0.03 | 10.31 |
-| D1 queries | 497 | 1,341 | 3,944 |
-| D1 rows read | 9,035 | 27,018 | 135,105 |
-| D1 rows written | 55 | 251 | 1,394 |
+| Worker requests | 87 | 232 | 572 |
+| Worker CPU, ms (estimated, see below) | 288 | 780 | 2,027 |
+| Handler wall time, ms (context only, load-dependent) | 8,398 | 22,691 | 242,214 |
+| Durable Object requests | 16 | 51 | 293 |
+| Durable Object duration, GB-s | 0.03 | 0.02 | 22.08 |
+| D1 queries | 504 | 1,340 | 3,964 |
+| D1 rows read | 9,095 | 26,999 | 137,802 |
+| D1 rows written | 59 | 251 | 1,394 |
 | Queue messages (operations) | 3 (9) | 12 (36) | 64 (192) |
 | R2 class A / class B | 0 / 0 | 0 / 0 | 5 / 40 |
 | Images transformations | 0 | 0 | 0 (was 2) |
@@ -86,11 +86,11 @@ Plan fee included. Workers CPU time is in the total, priced from the estimate be
 | Users | light | medium | heavy |
 | --- | --- | --- | --- |
 | 100 | $5.00 (free plan fits) | $5.00 (free plan fits) | $5.00 |
-| 1,000 | $5.00 | $5.18 | $10.78 |
-| 10,000 | $12.09 | $58.26 | $554.03 |
-| 100,000 | $228.76 | $1,086.88 | $6,400.87 |
+| 1,000 | $5.00 | $5.18 | $23.44 |
+| 10,000 | $12.26 | $58.44 | $606.39 |
+| 100,000 | $244.05 | $1,088.71 | $6,861.62 |
 
-The heavy 10,000 and 100,000 figures include a Durable Object duration line ($37.50 and $387.50) that comes from the 400,000 GB-s allowance rounding up to a whole million at those sizes; at 1,000 users heavy sits at about 310,000 GB-s, under the allowance, so the line is $0 (see the cliff note below).
+The heavy figures include a Durable Object duration line ($12.50, $87.50 and $825.00 at 1,000, 10,000 and 100,000 users). In this run the local runtime was loaded and heavy used 22.08 GB-s per user-day, about 662,000 GB-s at 1,000 users: over the 400,000 allowance, so the line rounds up to a whole million (see the cliff note below). The next table leaves the line out.
 
 ### Cost hill climb, 2026-11-11
 
@@ -98,27 +98,34 @@ Two changes cut the heavy profile: the composer sends its own description JPEG (
 
 | Users | light before / after | medium before / after | heavy before / after |
 | --- | --- | --- | --- |
-| 1,000 | $5.00 / $5.00 | $5.18 / $5.18 | $38.58 / $10.78 |
-| 10,000 | $12.46 / $12.09 | $58.88 / $58.26 | $819.12 / $516.53 |
-| 100,000 | $246.23 / $228.76 | $1,094.99 / $1,086.88 | $9,061.14 / $6,013.37 |
+| 1,000 | $5.00 / $5.00 | $5.18 / $5.18 | $38.69 / $10.94 |
+| 10,000 | $12.51 / $12.26 | $59.08 / $58.44 | $820.21 / $518.89 |
+| 100,000 | $246.73 / $244.05 | $1,097.01 / $1,088.71 | $9,072.08 / $6,036.62 |
 
-The heavy figures leave out the Durable Object duration line, which depends on how loaded the local runtime is. The "before" receipt as measured is $51.08, $919.12 and $9,986.14; its duration line is $12.50, $100 and $925 (24.75 GB-s per user-day in that run). The "after" receipt as measured is $10.78, $554.03 and $6,400.87; its duration is $0, $37.50 and $387.50 (10.31 GB-s per user-day). Heavy at 1,000 users, per service:
+The heavy figures leave out the Durable Object duration line, which depends on how loaded the local runtime is. Both columns are priced with the corrected model (queue CPU per message, see "Worker CPU estimate"): the "before" receipts were measured before the cost changes and priced again with `bun run cost reproject`, so the two columns compare like for like. The "before" receipt as measured is $51.19, $920.21 and $9,997.08; its duration line is $12.50, $100 and $925 (24.75 GB-s per user-day in that run). The "after" receipt as measured is $23.44, $606.39 and $6,861.62; its duration is $12.50, $87.50 and $825 (22.08 GB-s per user-day). Heavy at 1,000 users, per service:
 
 | Service | before | after |
 | --- | --- | --- |
 | Plan | $5.00 | $5.00 |
-| Workers requests | $2.35 | $2.11 |
-| Workers CPU (estimated) | $0.55 | $0.50 |
+| Workers requests | $2.35 | $2.15 |
+| Workers CPU (estimated) | $0.66 | $0.62 |
 | Durable Objects requests | $1.20 | $1.20 |
-| Durable Objects duration | $12.50 (24.75 GB-s a day, load) | $0 (10.31 GB-s a day) |
+| Durable Objects duration | $12.50 (24.75 GB-s a day, load) | $12.50 (22.08 GB-s a day, load) |
 | Queues | $1.90 | $1.90 |
 | R2 | $0.08 | $0.08 |
 | Images | $27.50 | $0 |
-| Total | $51.08 ($38.58 without duration) | $10.78 |
+| Total | $51.19 ($38.69 without duration) | $23.44 ($10.94 without duration) |
 
-That is a 72% cut against the duration-free "before" figure and 79% against the measured one; the target was 75% of $38.58 (about $9.70). The remaining $1.08 sits in lines that cannot move without changing what they are for: Durable Object requests ($1.20), Queues ($1.90) and the Workers request line ($2.11). See "Measured and left alone". Durable Object duration is a cliff: heavy at 1,000 users uses about 310,000 GB-s of the 400,000 allowance, and past it the line rounds up to a whole million ($12.50). A slower local run, or a real deployment where agents wait longer, can cross it.
+That is a 72% cut against the duration-free "before" figure and 54% against the measured one, because both measured runs sit on the duration cliff; the target was 75% of the duration-free figure (about $9.70). What remains above the plan fee sits in lines that cannot move without changing what they are for: Durable Object requests ($1.20), Queues ($1.90) and the Workers request line ($2.15). See "Measured and left alone". Durable Object duration is a cliff: past 400,000 GB-s the line rounds up to a whole million ($12.50). Heavy at 1,000 users used about 310,000 GB-s in an earlier run and about 662,000 in this one, so the same tree lands on either side depending on how loaded the machine is.
 
-The receipts in `e2e/cost/results/` are the "after" runs on the rebased tree (onto the two UI rounds); `e2e/cost/results/before/` holds the "before" run (the tree before the cost changes, with the new harness). The heavy receipt is the best of the heavy runs on this tree; others differed in the load-sensitive lines (see "Speed and stability").
+The receipts in `e2e/cost/results/` are the "after" runs of 2026-11-11 on the final tree, rerun after the two harness fixes below; `e2e/cost/results/before/` holds the "before" run (the tree before the cost changes, with the new harness), re-priced with the fixed model. Its measurements are untouched.
+
+### Harness fixes, 2026-11-11
+
+Two review findings changed the numbers. The new "after" receipts are new runs, so every line moved a little (light at 100,000 users went from $228.76 to $244.05, mostly the completed day and the per-message CPU). Both sides now use the same model.
+
+1. **Incomplete day.** A user's day ended as soon as every copy scheduled so far was final, even when later posts were not scheduled yet. The light receipt called itself valid with 200 publications and 156 latency samples: the other 36 finished with the 100 maintenance messages, where `dailyOfTwo` charged them at a seventh of their weight and the latency statistics did not see them. A user's day now ends only after scheduling has finished and every planned copy is final, and a run whose latency samples differ from its planned publications is marked invalid before maintenance starts. All three new receipts have samples equal to publications (200, 1,000, 6,000).
+2. **Queue CPU per batch.** The 3.8 ms warm figure was profiled on one queue message but was multiplied by `workers.requests.queue`, which counts batch invocations (up to 4 messages each; the old heavy receipt charged 6,000 messages 1,500 times). Warm CPU is now charged per consumed message (`queues.consumed`) and the cold increment per batch. `bun run cost check` asserts the arithmetic (4 messages in 1 batch = 15.454 ms) and that consumed messages are at least the batches. `reproject` rebuilds Worker CPU from the receipt's stored class totals, so it also fixes the old receipts.
 
 The first version of this table (before review) read $5.00 / $5.11 / $37.89 at 1,000 users, $11.27 / $54.77 / $838.42 at 10,000 and $229.62 / $1,049.62 / $9,294.39 at 100,000. The changes then: Durable Object requests, duration and SQLite rows are now rounded up to the next million after the allowance (Cloudflare's Durable Objects pricing page states this rule; the Workers, D1, Queues and R2 pages state none, so nothing else is rounded), duration now counts every handler that runs (including the socket accept and close), queue retry reads count only redelivered messages, and R2 storage is the average of daily peaks.
 
@@ -128,15 +135,15 @@ Cost split at 10,000 users (before the plan fee):
 
 | Service | light | medium | heavy |
 | --- | --- | --- | --- |
-| Workers (requests and CPU) | $5.93 | $21.75 | $58.32 |
-| Durable Objects | $0.60 | $2.25 | $50.70 |
-| D1 | $0 | $25.30 | $387.00 |
+| Workers (requests and CPU) | $5.98 | $21.97 | $60.02 |
+| Durable Objects | $0.60 | $2.25 | $100.55 (with $87.50 of duration) |
+| D1 | $0 | $25.30 | $387.58 |
 | Queues | $0.68 | $3.92 | $22.64 |
 | R2 | $0 | $0 | $5.09 |
 | Images | $0 | $0 | $0 (was $297.50) |
 | Workers AI | $0 | $0 | $25.50 |
 
-At 10,000 users D1 is 70% of the heavy bill. It is the next place to look.
+At 10,000 users D1 is 75% of the duration-free heavy bill. It is the next place to look.
 
 ## What drives the cost
 
@@ -152,14 +159,13 @@ Each receipt records `run.publishLatencyMs` (the due time of each copy to the `p
 
 | Profile | before p50 / p95 / max | after p50 / p95 / max |
 | --- | --- | --- |
-| light, quiet machine | 0.78 / 1.45 / 1.85 s | 0.66 / 1.31 / 1.84 s |
-| medium, quiet machine | 0.15 / 1.05 / 1.53 s | 0.17 / 1.08 / 2.00 s |
-| light, same busy machine, run back to back | 1.52 / 2.22 / 2.76 s | 1.89 / 2.68 / 3.77 s |
-| medium, same busy machine, run back to back | 1.13 / 2.13 / 2.84 s | 0.65 / 1.92 / 2.73 s |
-| heavy, best run | 0.13 / 36.6 / 41.0 s | 0.13 / 1.65 / 5.63 s |
-| heavy, other runs | 73 / 114 / 124 s | from 0.12 / 3.8 / 6.7 s to 97 / 154 / 159 s |
+| light (200 samples) | 0.78 / 1.45 / 1.85 s | 1.19 / 2.04 / 2.79 s |
+| medium (1,000 samples) | 0.15 / 1.05 / 1.53 s | 0.37 / 1.48 / 2.65 s |
+| heavy (6,000 samples) | 0.13 / 36.6 / 41.0 s | 0.31 / 26.0 / 30.5 s |
 
-Failures: 0 in every run but one heavy run, which had one `ECONNRESET` on a wait request while the machine was busy (the receipt was marked invalid and the run repeated). Every copy published in every valid run.
+The "after" rows are the receipts rerun after the harness fixes, on a shared machine; every sample count equals the planned publications. The "before" rows are the earlier receipts. Earlier runs on a quieter machine and other heavy runs gave: light 0.66 / 1.31 / 1.84 s, medium 0.17 / 1.08 / 2.00 s, heavy from 0.12 / 3.8 / 6.7 s to 97 / 154 / 159 s, so differences of this size are machine load, not the tree.
+
+Failures: 0 in every valid run. Every copy published in every valid run.
 
 Other work on this machine (other test suites, a game) kept the CPU at 50 to 99% during these runs, so absolute latencies moved by a factor of two or more between runs of the same tree. The back-to-back rows ran the tree before the cost changes and the final tree one after the other under the same conditions: medium got faster, light slower, inside the spread of the noise. The cost changes touch the browser's describe call, which refetches the browser makes and a few Worker response sizes; none changes how a copy is claimed, queued or published.
 
@@ -177,7 +183,7 @@ The harness used to price handler wall time as an upper bound: about 196 ms a re
 | Queue message | 3.8 ms | 16.5 ms | the one-image message, scenario C |
 | Cron (`scheduled`) | 3.8 ms | 16.5 ms | not profiled; priced like a queue message |
 
-The estimate is `warm + 2% x (cold - warm)` for each request: 3.2 ms for a fetch and 4.1 ms for a queue message or the cron. That gives 280, 746 and 1,827 ms per user-day, $1.08, $3.87 and $10.36 a month at 10,000 users (2% to 9% of each bill at 10,000 users). Handler wall time is still printed, as context.
+The estimate is `warm + 2% x (cold - warm)` for each fetch (3.2 ms) and for the cron (4.1 ms). A queue message pays the warm 3.8 ms each, and the cold increment (2% x 12.7 ms) is paid once per batch invocation, since the warm figure was profiled on one message and a batch holds up to 4. That gives 288, 780 and 2,027 ms per user-day (the old per-batch math gave about 280, 746 and 1,827). Handler wall time is still printed, as context.
 
 What is measured: the per-kind warm and cold figures, on one Windows machine with a CPU profiler (0.5 ms resolution), in workerd through wrangler. What is estimated: the 2% cold share (a guess; no deployed measurement exists), the cron figure, and that every fetch costs what a 20-row list read costs. Heavier requests (lists of 200 or 500 rows, uploads, the describe call) cost more, so a busy day's real average may be higher. The first Workers Logs `cpuTimeMs` read after a deploy should replace these figures.
 

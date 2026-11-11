@@ -1,107 +1,6 @@
 {
-  "profile": "heavy",
   "users": 100,
-  "date": "2026-11-11",
-  "commit": "87d1f19+dirty",
-  "run": {
-    "startedAt": "2026-11-11T02:31:30.754Z",
-    "durationMs": 1282105,
-    "windowMs": 1200000,
-    "phases": {
-      "onboarding": {
-        "from": 1794364293982,
-        "to": 1794364297225
-      },
-      "day": {
-        "from": 1794364299226,
-        "to": 1794365552112
-      },
-      "cronFirst": {
-        "from": 1794365552112,
-        "to": 1794365561651
-      },
-      "cronSecond": {
-        "from": 1794365561651,
-        "to": 1794365571041
-      }
-    },
-    "expectedPublications": 6000,
-    "publishedPublications": 6000,
-    "fakePublishCalls": 6000,
-    "describeCalls": 200,
-    "publishLatencyMs": {
-      "count": 6000,
-      "p50": 131,
-      "p95": 36603,
-      "max": 41000
-    },
-    "websocketMessagesReceived": 15000,
-    "harnessRequests": {
-      "onboarding": 500,
-      "tab-action": 13500,
-      "action": 5000,
-      "tab-own": 9000,
-      "tab-load": 24000,
-      "agent": 1891,
-      "tab-event": 23154,
-      "verify": 100
-    },
-    "meterLines": 654820,
-    "failures": [],
-    "failureCount": 0,
-    "valid": true
-  },
-  "profileDefinition": {
-    "name": "heavy",
-    "posts": 15,
-    "channels": 4,
-    "tabMinutes": 240,
-    "sessions": 6,
-    "imageEvery": 3,
-    "describeEvery": 2,
-    "agent": true,
-    "windowMs": 1200000
-  },
-  "perUserDay": {
-    "workers.requests": 594.509761904762,
-    "workers.cpuMs": 1917.2607776190475,
-    "workers.cpuMsUpperBound": 264776.5042857143,
-    "do.requests": 295.27,
-    "do.websocketRequests": 30,
-    "do.durationGbSeconds": 24.751599360000004,
-    "do.sqlRowsRead": 30,
-    "do.sqlRowsWritten": 31,
-    "d1.queries": 4058.6761904761906,
-    "d1.rowsRead": 140057.3269047619,
-    "d1.rowsWritten": 1394.002857142857,
-    "queues.messages": 64,
-    "queues.operations": 192,
-    "r2.classA": 5,
-    "r2.classB": 44,
-    "images.transformations": 2,
-    "ai.neurons": 8.72736
-  },
-  "storagePerUser": {
-    "d1BytesOnboarding": 2170.88,
-    "d1BytesPerDay": 60825.6,
-    "r2BytesPerDay": 984960,
-    "doBytes": 12000
-  },
-  "modelled": {
-    "websocketConnects": 6,
-    "websocketPingsIncoming": 480,
-    "tabShareOfDay": 0.16666666666666666
-  },
-  "onboardingPerUserByClass": {
-    "onboarding": {
-      "d1.queries": 31.99,
-      "d1.rowsRead": 238.51,
-      "d1.rowsWritten": 29,
-      "workers.requests": 4.99,
-      "workers.requests.fetch": 4.99,
-      "workers.wallMs": 139.06
-    }
-  },
+  "profile": "heavy",
   "dayByClassTotals": {
     "ws-connect": {
       "d1.queries": 300,
@@ -251,6 +150,107 @@
       "queues.retryReads": 0
     }
   },
+  "perUserDay": {
+    "workers.requests": 594.509761904762,
+    "workers.cpuMs": 2099.6607776190476,
+    "workers.cpuMsUpperBound": 264776.5042857143,
+    "do.requests": 295.27,
+    "do.websocketRequests": 30,
+    "do.durationGbSeconds": 24.751599360000004,
+    "do.sqlRowsRead": 30,
+    "do.sqlRowsWritten": 31,
+    "d1.queries": 4058.6761904761906,
+    "d1.rowsRead": 140057.3269047619,
+    "d1.rowsWritten": 1394.002857142857,
+    "queues.messages": 64,
+    "queues.operations": 192,
+    "r2.classA": 5,
+    "r2.classB": 44,
+    "images.transformations": 2,
+    "ai.neurons": 8.72736
+  },
+  "storagePerUser": {
+    "d1BytesOnboarding": 2170.88,
+    "d1BytesPerDay": 60825.6,
+    "r2BytesPerDay": 984960,
+    "doBytes": 12000
+  },
+  "modelled": {
+    "websocketConnects": 6,
+    "websocketPingsIncoming": 480,
+    "tabShareOfDay": 0.16666666666666666
+  },
+  "date": "2026-11-11",
+  "commit": "87d1f19+dirty",
+  "run": {
+    "startedAt": "2026-11-11T02:31:30.754Z",
+    "durationMs": 1282105,
+    "windowMs": 1200000,
+    "phases": {
+      "onboarding": {
+        "from": 1794364293982,
+        "to": 1794364297225
+      },
+      "day": {
+        "from": 1794364299226,
+        "to": 1794365552112
+      },
+      "cronFirst": {
+        "from": 1794365552112,
+        "to": 1794365561651
+      },
+      "cronSecond": {
+        "from": 1794365561651,
+        "to": 1794365571041
+      }
+    },
+    "expectedPublications": 6000,
+    "publishedPublications": 6000,
+    "fakePublishCalls": 6000,
+    "describeCalls": 200,
+    "publishLatencyMs": {
+      "count": 6000,
+      "p50": 131,
+      "p95": 36603,
+      "max": 41000
+    },
+    "websocketMessagesReceived": 15000,
+    "harnessRequests": {
+      "onboarding": 500,
+      "tab-action": 13500,
+      "action": 5000,
+      "tab-own": 9000,
+      "tab-load": 24000,
+      "agent": 1891,
+      "tab-event": 23154,
+      "verify": 100
+    },
+    "meterLines": 654820,
+    "failures": [],
+    "failureCount": 0,
+    "valid": true
+  },
+  "profileDefinition": {
+    "name": "heavy",
+    "posts": 15,
+    "channels": 4,
+    "tabMinutes": 240,
+    "sessions": 6,
+    "imageEvery": 3,
+    "describeEvery": 2,
+    "agent": true,
+    "windowMs": 1200000
+  },
+  "onboardingPerUserByClass": {
+    "onboarding": {
+      "d1.queries": 31.99,
+      "d1.rowsRead": 238.51,
+      "d1.rowsWritten": 29,
+      "workers.requests": 4.99,
+      "workers.requests.fetch": 4.99,
+      "workers.wallMs": 139.06
+    }
+  },
   "projections": [
     {
       "users": 100,
@@ -271,7 +271,7 @@
           "service": "Workers",
           "metric": "CPU time (estimated from workerd profiles)",
           "unit": "ms",
-          "used": 5751782.332857142,
+          "used": 6298982.332857143,
           "included": 30000000,
           "billed": 0,
           "usd": 0,
@@ -465,10 +465,10 @@
           "service": "Workers",
           "metric": "CPU time (estimated from workerd profiles)",
           "unit": "ms",
-          "used": 57517823.328571424,
+          "used": 62989823.328571424,
           "included": 30000000,
-          "billed": 27517824,
-          "usd": 0.55035648,
+          "billed": 32989824,
+          "usd": 0.65979648,
           "counted": true
         },
         {
@@ -634,8 +634,8 @@
           "counted": true
         }
       ],
-      "usageUsd": 46.08394758,
-      "totalUsd": 51.08394758,
+      "usageUsd": 46.19338758,
+      "totalUsd": 51.19338758,
       "cpuUpperBoundUsd": 158.26590258000002,
       "usdPerCpuMsPerRequest": 0.35670585714285713,
       "fitsFreePlan": false
@@ -659,10 +659,10 @@
           "service": "Workers",
           "metric": "CPU time (estimated from workerd profiles)",
           "unit": "ms",
-          "used": 575178233.2857143,
+          "used": 629898233.2857143,
           "included": 30000000,
-          "billed": 545178234,
-          "usd": 10.90356468,
+          "billed": 599898234,
+          "usd": 11.99796468,
           "counted": true
         },
         {
@@ -828,8 +828,8 @@
           "counted": true
         }
       ],
-      "usageUsd": 914.118981052,
-      "totalUsd": 919.118981052,
+      "usageUsd": 915.2133810519999,
+      "totalUsd": 920.2133810519999,
       "cpuUpperBoundUsd": 1588.05902572,
       "usdPerCpuMsPerRequest": 3.5670585714285723,
       "fitsFreePlan": false
@@ -853,10 +853,10 @@
           "service": "Workers",
           "metric": "CPU time (estimated from workerd profiles)",
           "unit": "ms",
-          "used": 5751782332.857142,
+          "used": 6298982332.857143,
           "included": 30000000,
-          "billed": 5721782333,
-          "usd": 114.43564666,
+          "billed": 6268982333,
+          "usd": 125.37964666,
           "counted": true
         },
         {
@@ -1022,8 +1022,8 @@
           "counted": true
         }
       ],
-      "usageUsd": 9981.139801175,
-      "totalUsd": 9986.139801175,
+      "usageUsd": 9992.083801175,
+      "totalUsd": 9997.083801175,
       "cpuUpperBoundUsd": 15885.99025716,
       "usdPerCpuMsPerRequest": 35.670585714285714,
       "fitsFreePlan": false
