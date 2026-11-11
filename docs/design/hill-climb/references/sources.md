@@ -6,7 +6,7 @@ Fetch them again with `bun e2e/hill-climb-references.ts`. It reads the rows belo
 
 No Postiz source code is copied (it is AGPL-3.0); these are marketing screenshots only.
 
-Neither site publishes both a light and a dark capture of the same screen: Postiz shows dark, Buffer shows light (noted per row). Neither publishes a settings screen (Buffer's help center and Postiz's docs carry none), so the analytics shots from the product pages stand in. The file extension is the real format (`.webp` files are WebP; the GIFs are animated, first frame shown by most viewers).
+Neither site publishes both a light and a dark capture of the same screen: Postiz shows dark, Buffer shows light (noted per row). Neither publishes a settings screen (Buffer's help center and Postiz's docs carry none), so the analytics shots from the product pages stand in. The file extension is the real format (`.webp` files are WebP; the GIFs are animated). Every non-PNG file also gets a PNG of its first frame beside it (`postiz/calendar.webp` gives `postiz/calendar.png`), for viewers that cannot open WebP or GIF; open those.
 
 | File | Source URL | Fetched | What it shows |
 |---|---|---|---|
