@@ -398,6 +398,10 @@ export const PublicReview = Schema.Struct({
   state: ReviewState,
   revision: Schema.Finite,
   expiresAt: Millis,
+  /** Who shared the link: the workspace owner's display name, never an email. */
+  sender: Schema.String,
+  /** When the post's first copy still waiting is due; null when nothing is scheduled. */
+  plannedAt: Nullable(Millis),
   /** The shared text, for a post with no account chosen yet. */
   body: Schema.String,
   targets: Schema.Array(ReviewTarget),

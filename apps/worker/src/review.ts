@@ -257,10 +257,19 @@ const pageOf = (link: LinkRow): Effect.Effect<typeof PublicReview.Type, NotFound
 
     const entries = yield* entriesOf(post.id)
 
+    const owner = yield* first<{ name: string }>(
+      "SELECT COALESCE(NULLIF(TRIM(u.name), ''), w.name) AS name FROM workspace w LEFT JOIN workspace_member m ON m.workspace_id = w.id LEFT JOIN user u ON u.id = m.user_id WHERE w.id = ?1 LIMIT 1",
+      link.workspace_id,
+    )
+
+    const due = post.publications.filter((p) => p.state === "scheduled").map((p) => p.dueAt)
+
     return {
       state: post.review.state,
       revision: post.revision,
       expiresAt: link.expires_at,
+      sender: owner?.name ?? "",
+      plannedAt: due.length === 0 ? null : Math.min(...due),
       body: post.body,
       targets,
       media,

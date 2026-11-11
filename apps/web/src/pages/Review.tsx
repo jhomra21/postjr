@@ -2,6 +2,7 @@ import { type Channel, type PublicReview, REVIEW } from "@j-post/domain/api"
 import { createMemo, createSignal, Errored, For, Loading, onCleanup, Show } from "solid-js"
 import { ulid } from "ulid"
 import { ApiError, api, getPublicReview } from "../api.ts"
+import { Icon } from "../components/Icons.tsx"
 import { FerryMark } from "../components/Marks.tsx"
 import { Preview } from "../components/previews/Preview.tsx"
 import type { Draft } from "../compose/draft.ts"
@@ -132,9 +133,9 @@ const Feedback = (props: { token: string; page: Page }) => {
       <Show when={sent()}>{(message) => <p class="text-sm text-moss-ink" role="status" data-testid="review-sent">{message()}</p>}</Show>
       <Show when={decision.error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
       {/* On a phone the decision stays in reach while the page scrolls. */}
-      <div class={["flex gap-2", narrow() ? "fixed inset-x-0 bottom-0 z-10 border-t border-border bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" : ""]}>
-        <Button type="button" class="flex-1 [@media(hover:none)]:h-11" disabled={decision.busy()} onClick={() => void decide("approved")}>Approve</Button>
-        <Button type="button" variant="secondary" class="flex-1 [@media(hover:none)]:h-11" disabled={decision.busy()} onClick={() => void decide("changes_requested")}>Request changes</Button>
+      <div class={["flex gap-2", narrow() ? "fixed inset-x-0 bottom-0 z-10 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur" : ""]}>
+        <Button type="button" class="flex-1 [@media(hover:none)]:h-11" disabled={decision.busy()} onClick={() => void decide("approved")}><Icon name="check" />Approve</Button>
+        <Button type="button" variant="secondary" class="flex-1 [@media(hover:none)]:h-11" disabled={decision.busy()} onClick={() => void decide("changes_requested")}><Icon name="compose" />Request changes</Button>
       </div>
     </section>
   )
@@ -167,12 +168,27 @@ const Content = (props: { token: string }) => {
   const page = createMemo(() => getPublicReview(props.token))
   const narrow = useNarrow()
   const draft = createMemo(() => draftOf(page()))
+  /** On a phone the first version is open and a tap opens another in its place; the rest stay folded so the decision is not pages away. */
+  const [openAt, setOpenAt] = createSignal(0)
+
+  const context = () => {
+    const versions = page().targets.length
+
+    return [
+      versions > 0 ? `Reviewing ${versions} network ${versions === 1 ? "version" : "versions"}` : null,
+      page().sender ? `Sent by ${page().sender}` : null,
+      page().plannedAt !== null ? `Planned for ${formatDateTime(page().plannedAt!)}` : null,
+    ].filter((part) => part !== null)
+  }
 
   return (
     <div class="space-y-8">
-      <div class="flex flex-wrap items-center gap-2" data-testid="review-page-state" data-state={page().state}>
-        <h1 class="title">Review this post</h1>
-        <Badge variant={REVIEW_BADGES[page().state]}>{REVIEW_LABELS[page().state] || "Waiting for review"}</Badge>
+      <div class="space-y-1.5" data-testid="review-page-state" data-state={page().state}>
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="title">Review this post</h1>
+          <Badge variant={REVIEW_BADGES[page().state]}>{REVIEW_LABELS[page().state] || "Waiting for review"}</Badge>
+        </div>
+        <p class="text-sm text-muted-foreground" data-testid="review-context">{context().join(" · ")}</p>
       </div>
       <Show
         when={page().targets.length > 0}
@@ -183,8 +199,11 @@ const Content = (props: { token: string }) => {
           </article>
         }
       >
-        <div class={narrow() ? "space-y-2" : "flex flex-wrap items-start gap-4"} data-testid="review-previews">
-          <For each={page().targets}>{(t, i) => <Preview channel={channelOf(t, i())} draft={draft()} collapsible={narrow()} open={narrow()} />}</For>
+        {/* Two columns from md up, the last one spanning both when the count is odd, so the grid ends flush with the comment form under it. */}
+        <div class={narrow() ? "space-y-2" : "grid grid-cols-2 items-start gap-4 [&>:last-child:nth-child(odd)]:col-span-2"} data-testid="review-previews">
+          <For each={page().targets}>
+            {(t, i) => <Preview channel={channelOf(t, i())} draft={draft()} collapsible={narrow()} open={openAt() === i()} onToggle={() => setOpenAt(openAt() === i() ? -1 : i())} />}
+          </For>
         </div>
       </Show>
       <Conversation page={page()} />

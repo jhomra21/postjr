@@ -193,7 +193,10 @@ test("F5 the public page carries the post and nothing else of the workspace", as
 
   const raw = await (await page(guest, token)).text()
   const view = await json(await page(guest, token), PublicReview)
-  expect(Object.keys(JSON.parse(raw)).sort()).toEqual(["body", "comments", "decisions", "expiresAt", "media", "revision", "state", "targets"])
+  expect(Object.keys(JSON.parse(raw)).sort()).toEqual(["body", "comments", "decisions", "expiresAt", "media", "plannedAt", "revision", "sender", "state", "targets"])
+  // The sender is the owner's display name, as the reviewer sees it; the email stays out (checked below against the raw body).
+  expect(view.sender).toBe(me.name)
+  expect(view.plannedAt).toBeNull()
   expect(view.targets).toHaveLength(1)
   expect(view.targets[0]).toMatchObject({ network: "fake", handle, text: `Public text ${handle}` })
   expect(Object.keys(view.targets[0]!).sort()).toEqual(["avatarUrl", "displayName", "handle", "instanceDomain", "limits", "network", "text"])
@@ -648,6 +651,9 @@ test("F13 F16 F17 the owner shares from the composer, a reviewer with no account
   await expect(phone.page.getByRole("heading", { name: "Review this post" })).toBeVisible()
   const card = phone.page.getByTestId("review-previews").getByRole("article")
   await expect(card.getByRole("textbox")).toHaveValue(new RegExp(`Come and see what we built with ${handle}`))
+  // What the decision is about: how many versions, who sent it, and when it goes out. A reviewer sees no character counter.
+  await expect(phone.page.getByTestId("review-context")).toContainText(/^Reviewing 1 network version · Sent by .+ · Planned for /)
+  await expect(card.getByTestId("preview-counter")).toHaveCount(0)
   await expect(phone.page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer")
   expect(requests.filter((p) => p.startsWith("/v1/") && !p.startsWith("/v1/review/") && !p.startsWith("/v1/public-media/"))).toEqual([])
 

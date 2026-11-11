@@ -33,6 +33,8 @@ export const Preview = (props: {
   readonly channel: Channel
   readonly draft: Draft
   readonly collapsible?: boolean
+  /** Takes the width of its column instead of the 256px card of the canvas row. */
+  readonly fill?: boolean
   /** Whether a collapsible card shows the whole post; the parent opens one at a time. */
   readonly open?: boolean
   readonly onToggle?: () => void
@@ -61,10 +63,13 @@ export const Preview = (props: {
   const folded = () => props.collapsible === true && !open()
   const named = () => NAMED.has(network()) && !props.collapsible
 
+  /** A reviewer reads the post as it will look; what is left to type is the author's business. */
   const counter = (
-    <span class={`tabular-nums ${left() < 0 ? "font-semibold text-rust-ink" : ""}`} data-testid="preview-counter" data-network={network()}>
-      {left() < 0 ? `${-left()} over` : `${left()} left`}
-    </span>
+    <Show when={props.onText}>
+      <span class={`tabular-nums ${left() < 0 ? "font-semibold text-rust-ink" : ""}`} data-testid="preview-counter" data-network={network()}>
+        {left() < 0 ? `${-left()} over` : `${left()} left`}
+      </span>
+    </Show>
   )
 
   const identity = (
@@ -93,14 +98,14 @@ export const Preview = (props: {
 
   return (
     <article
-      class={`flex shrink-0 flex-col rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring ${props.collapsible ? "w-full" : "w-64 max-h-full overflow-y-auto"}`}
+      class={`flex shrink-0 flex-col rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring ${props.collapsible || props.fill || !props.onText ? "w-full" : "w-64 max-h-full overflow-y-auto"}`}
       aria-label={`Preview for ${channelName(props.channel)}`}
       data-testid={`preview-${props.channel.id}`}
       data-edited={edited() ? "true" : "false"}
     >
-      <header class={`flex shrink-0 items-center gap-2.5 px-3 ${folded() ? "py-2.5" : "pt-3"}`}>
+      <header class={`flex shrink-0 items-center gap-2.5 px-3 ${folded() ? "py-2.5 [@media(pointer:coarse)]:py-0" : "pt-3"}`}>
         <Show when={props.collapsible} fallback={identity}>
-          <button class="flex min-w-0 flex-1 items-center gap-2.5 text-left" type="button" aria-expanded={open() ? "true" : "false"} aria-label={`Preview for ${channelName(props.channel)}`} onClick={props.onToggle}>
+          <button class="flex min-w-0 flex-1 items-center gap-2.5 text-left [@media(pointer:coarse)]:min-h-11" type="button" aria-expanded={open() ? "true" : "false"} aria-label={`Preview for ${channelName(props.channel)}`} onClick={props.onToggle}>
             {identity}
             <Icon name="chevron" class={open() ? "rotate-180" : ""} />
           </button>
@@ -108,7 +113,7 @@ export const Preview = (props: {
             <span class="size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
             <span class="sr-only">has problems</span>
           </Show>
-          <span class="text-[11px] text-muted-foreground">{counter}</span>
+          <Show when={props.onText}><span class="text-[11px] text-muted-foreground">{counter}</span></Show>
         </Show>
         <Show when={props.onText && edited() && !folded()}>
           <span class="inline-flex items-center gap-1.5 text-[11px] text-ochre-ink">
