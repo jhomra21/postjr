@@ -42,6 +42,9 @@ const draftOf = (page: Page): Draft => ({
 /** A phone keeps a text field at 16px so the browser does not zoom into it. */
 const FIELD = "[@media(hover:none)]:h-11 [@media(hover:none)]:text-base!"
 
+/** Preview columns by version count, indexed 1 to 3: a lone version keeps a readable width. */
+const COLUMNS = ["", "max-w-[560px]", "grid-cols-2", "grid-cols-3"] as const
+
 const REFUSALS = {
   404: { title: "This link is not available", hint: "It may have expired or been replaced. Ask the person who sent it for a new link." },
   429: { title: "Too many requests", hint: "Wait a minute, then reload." },
@@ -77,6 +80,7 @@ const createFeedback = (props: {
   const decision = useAction()
   const [sent, setSent] = createSignal<string | null>(null)
   let name: HTMLInputElement | undefined
+  let field: HTMLTextAreaElement | undefined
 
   const [unnamed, setUnnamed] = createSignal(false)
 
@@ -108,19 +112,27 @@ const createFeedback = (props: {
 
   // The fixed bar's height, read when it is laid out and when it changes (the name field joins it), never on a timer.
   const [barHeight, setBarHeight] = createSignal(0)
+  /** A phone's keyboard covers the bottom edge, so the bar steps aside while the comment is being written. */
+  const [typing, setTyping] = createSignal(false)
 
   const watchBar = (bar: HTMLElement) => {
-    const observer = new ResizeObserver(() => setBarHeight(bar.offsetHeight))
+    // A hidden bar measures 0; the spacer keeps its height so the page does not move when the bar comes back.
+    const observer = new ResizeObserver(() => { if (bar.offsetHeight > 0) setBarHeight(bar.offsetHeight) })
     observer.observe(bar)
     onCleanup(() => observer.disconnect())
   }
 
   const named = () => {
-    setUnnamed(!author().trim())
+    const missing = !author().trim()
+    setUnnamed(missing)
 
-    if (unnamed()) name?.focus()
+    if (missing) {
+      // The bar (and its name field on a phone) is hidden while the comment has focus.
+      field?.blur()
+      name?.focus()
+    }
 
-    return !unnamed()
+    return !missing
   }
 
   const send = async () => {
@@ -131,6 +143,8 @@ const createFeedback = (props: {
       setBody("")
       setCommentId(ulid())
       setSent("Comment sent.")
+      // Sending keeps the field focused (so the bar does not jump over the button); once sent, the bar returns.
+      field?.blur()
     }
   }
 
@@ -149,14 +163,14 @@ const createFeedback = (props: {
     if (ok) setSent(value === "approved" ? "You approved this post." : "You asked for changes.")
   }
 
-  /** One name for the comment and the decision, asked on the decision bar: always in a window, once it is wanted on a phone. */
+  /** One name for the comment and the decision: above the comment in a window, on the decision bar once it is wanted on a phone. */
   const nameField = () => (
     <>
-      <label class="block md:w-36">
-        <span class="label md:sr-only">Your name</span>
-        <Input ref={focusName} class={[FIELD, "md:h-9"]} autocomplete="name" placeholder={narrow() ? undefined : "Your name"} maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), setUnnamed(false))} />
+      <label class="block md:max-w-xs">
+        <span class="label">Your name</span>
+        <Input ref={focusName} class={FIELD} autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), setUnnamed(false))} />
       </label>
-      <Show when={unnamed()}><p class="text-sm text-rust-ink md:basis-full" role="alert">Add your name first.</p></Show>
+      <Show when={unnamed()}><p class="text-sm text-rust-ink" role="alert">Add your name first.</p></Show>
     </>
   )
 
@@ -167,11 +181,11 @@ const createFeedback = (props: {
       <div
         ref={watchBar}
         class={narrow()
-          ? "fixed inset-x-0 bottom-0 z-10 space-y-2 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
+          ? `fixed inset-x-0 bottom-0 z-10 space-y-2 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur ${typing() ? "hidden" : ""}`
           : "sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-border bg-background/95 py-2.5 backdrop-blur"}
         data-testid="decision-bar"
       >
-        <Show when={!narrow() || unnamed() || author() !== ""}>{nameField()}</Show>
+        <Show when={narrow() && (unnamed() || author() !== "")}>{nameField()}</Show>
         <p class="min-w-0 text-[13px] text-muted-foreground md:flex-1 md:whitespace-nowrap">
           <Show when={total() > 1}><span class="block text-sm font-medium text-foreground" data-testid="review-viewed">Viewed {props.viewed} of {total()} versions</span></Show>
           Applies to every version
@@ -201,18 +215,22 @@ const createFeedback = (props: {
     <section class="space-y-4" aria-labelledby="feedback">
       <h2 id="feedback" class="text-base font-semibold">Your feedback</h2>
       <form class="space-y-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
+        <Show when={!narrow()}>{nameField()}</Show>
         <label class="block">
           <span class="label">Comment</span>
           <textarea
+            ref={(el) => (field = el)}
             class={[inputClass, "min-h-24 [@media(hover:none)]:text-base!"]}
             maxlength={REVIEW.commentChars}
             value={body()}
+            onFocus={() => setTyping(true)}
+            onBlur={() => setTyping(false)}
             onInput={(e) => { setBody(e.currentTarget.value); setCommentId(ulid()) }}
           />
         </label>
         <div class="flex items-center justify-between gap-2">
           <span class="text-[13px] text-muted-foreground tabular-nums">{body().length}/{REVIEW.commentChars}</span>
-          <Button type="submit" variant="secondary" class="[@media(hover:none)]:h-11" disabled={comment.busy() || !body().trim()}>Send comment</Button>
+          <Button type="submit" variant="outline" class="border border-input! [@media(hover:none)]:h-11" onMouseDown={(e) => e.preventDefault()} disabled={comment.busy() || !body().trim()}>Send comment</Button>
         </div>
         <Show when={comment.error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
       </form>
@@ -258,9 +276,21 @@ const Content = (props: { token: string }) => {
   /** A window shows every version at once; a phone has seen the ones it opened. */
   const viewed = () => (narrow() ? seen().size : total())
 
+  const [all, setAll] = createSignal(false)
+  const isOpen = (i: number) => all() || openAt() === i
+
   const toggle = (i: number) => {
-    setOpenAt(openAt() === i ? -1 : i)
+    setOpenAt(isOpen(i) ? -1 : i)
+    setAll(false)
     setSeen((s) => new Set(s).add(i))
+  }
+
+  /** Every version open at once counts as having looked at each. */
+  const toggleAll = () => {
+    const next = !all()
+    setAll(next)
+
+    if (next) setSeen(new Set(page().targets.keys()))
   }
 
   const reviewRemaining = () => {
@@ -293,7 +323,7 @@ const Content = (props: { token: string }) => {
       <div class="space-y-1.5" data-testid="review-page-state" data-state={page().state}>
         <div class="flex flex-wrap items-center gap-2">
           <h1 class="title">Review this post</h1>
-          <Badge variant={REVIEW_BADGES[page().state]}>{REVIEW_LABELS[page().state] || "Waiting for review"}</Badge>
+          <Badge variant={REVIEW_BADGES[page().state]} class="h-7 px-3 text-sm">{REVIEW_LABELS[page().state] || "Waiting for review"}</Badge>
         </div>
         <p class="text-sm text-muted-foreground" data-testid="review-context">{context().join(" · ")}</p>
       </div>
@@ -308,10 +338,18 @@ const Content = (props: { token: string }) => {
           </article>
         }
       >
-        {/* Two columns from md up for every card, so none is wider than the others. */}
-        <div class={narrow() ? "space-y-2" : "grid grid-cols-2 items-start gap-4"} data-testid="review-previews">
+        <Show when={narrow() && total() > 1}>
+          <div class="flex gap-2">
+            <Show when={viewed() < total()}>
+              <Button type="button" variant="outline" class="h-11 min-w-0 flex-1 border border-input!" onClick={reviewRemaining}>Review next</Button>
+            </Show>
+            <Button type="button" variant="outline" class="h-11 min-w-0 flex-1 border border-input!" aria-pressed={all() ? "true" : "false"} onClick={toggleAll}>{all() ? "Show one at a time" : "Show all versions"}</Button>
+          </div>
+        </Show>
+        {/* One column per version up to three, so no card is wider than the others; a lone version stays a readable width. */}
+        <div class={narrow() ? "space-y-2" : `grid items-start gap-4 ${COLUMNS[Math.min(total(), 3)]}`} data-testid="review-previews">
           <For each={page().targets}>
-            {(t, i) => <Preview channel={channelOf(t, i())} draft={draft()} custom={t.custom} collapsible={narrow()} open={openAt() === i()} onToggle={() => toggle(i())} />}
+            {(t, i) => <Preview channel={channelOf(t, i())} draft={draft()} custom={t.custom} collapsible={narrow()} open={isOpen(i())} onToggle={() => toggle(i())} />}
           </For>
         </div>
       </Show>
@@ -338,7 +376,7 @@ export const ReviewPage = (props: { token: string }) => {
   guardAddress()
 
   return (
-    <main class="mx-auto max-w-3xl space-y-6 px-4 py-6 md:py-10">
+    <main class="mx-auto max-w-5xl space-y-6 px-4 py-6 md:py-10">
       <header class="flex items-center gap-2">
         <FerryMark />
         <span class="font-display text-[17px] font-semibold">J-Post</span>

@@ -94,7 +94,7 @@ export const Preview = (props: {
         <Show when={props.collapsible}>
           <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
             {NETWORK_LABELS[network()]}
-            <Show when={edited()}><CustomMark /><span class="text-ochre-ink">Custom copy</span></Show>
+            <Show when={edited()} fallback={<span>· Shared copy</span>}><CustomMark /><span class="text-ochre-ink">Custom copy</span></Show>
           </div>
         </Show>
       </div>
