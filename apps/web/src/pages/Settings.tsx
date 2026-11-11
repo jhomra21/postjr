@@ -68,7 +68,7 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
 
         if (await add(field(form, "name").trim())) form.reset()
       }}>
-        <Input class="min-w-0 flex-1" name="name" aria-label="Passkey name" placeholder="Passkey name, e.g. laptop" required disabled={busy()} />
+        <Input class="min-w-0 flex-1" name="name" aria-label="Passkey name" placeholder="Passkey name" required disabled={busy()} />
         <Button variant="secondary" type="submit" disabled={busy() || list().isPending}>{busy() ? "Please wait…" : "Add a passkey"}</Button>
       </form>
       <Show when={pending()}>
@@ -236,8 +236,9 @@ export const Settings = () => {
     <>
       <PageHeader title="Settings" finding={me().email} />
       {/* From md up the sections are a 160px column beside the cards, the current one on the sidebar's beige; on a phone one full-width menu that lists them all. */}
-      <PageBody narrow class="md:grid md:grid-cols-[160px_minmax(0,1fr)] md:items-start md:gap-8">
-      <nav class="mb-6 md:sticky md:top-6 md:mb-0 md:flex md:flex-col md:gap-1" aria-label="Settings sections" data-own-current>
+      {/* On a phone the section menu stays at the top while the cards scroll under it, and a section it jumps to clears it (64px = its 44px and 8px of padding either side). */}
+      <PageBody narrow class="max-md:[&_[id]]:scroll-mt-16 md:grid md:grid-cols-[160px_minmax(0,1fr)] md:items-start md:gap-8">
+      <nav class="sticky top-0 z-20 -mx-5 mb-4 bg-background px-5 py-2 md:top-6 md:mx-0 md:mb-0 md:flex md:flex-col md:gap-1 md:bg-transparent md:p-0" aria-label="Settings sections" data-own-current>
         <div class="relative md:hidden">
           <label class="sr-only" for="settings-section">Section</label>
           <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-muted-foreground" aria-hidden="true">Section:</span>

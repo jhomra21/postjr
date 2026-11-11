@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web"
-import { Loading } from "solid-js"
+import { createSignal, Loading, onSettled } from "solid-js"
 import { zoneLabel } from "../format.ts"
 import { Skeleton } from "../ui/skeleton.tsx"
 import { Icon } from "./Icons.tsx"
@@ -37,16 +37,41 @@ export const ZoneNote = () => <> · <span class="whitespace-nowrap" data-testid=
  * corner, clear of the home indicator. A page that shows it pads its body
  * with `fab-clear` so the button never covers the last item.
  */
-export const NewPostButton = () => (
-  <a
-    class="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 inline-flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_20px_rgba(31,42,55,.28)] transition-[background-color,scale] duration-100 ease-out active:scale-[.97] md:hidden motion-reduce:transition-none"
-    href="/compose"
-    aria-label="New post"
-    title="New post"
-  >
-    <Icon name="compose" class="size-6" />
-  </a>
-)
+export const NewPostButton = () => {
+  // It slides away while the page scrolls down, so it never sits over a card being read, and returns on the first scroll up. A passive scroll listener, no timer.
+  const [away, setAway] = createSignal(false)
+
+  onSettled(() => {
+    let last = window.scrollY
+
+    const onScroll = () => {
+      const y = window.scrollY
+
+      if (Math.abs(y - last) >= 8) setAway(y > last && y > 120)
+      last = y
+    }
+
+    window.addEventListener("scroll", onScroll, { passive: true })
+
+    return () => window.removeEventListener("scroll", onScroll)
+  })
+
+  return (
+    <a
+      class={[
+        "fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 inline-flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_20px_rgba(31,42,55,.28)] transition-[background-color,scale,translate,opacity] duration-150 ease-(--ease-out) active:scale-[.97] md:hidden motion-reduce:transition-none",
+        away() && "pointer-events-none translate-y-24 opacity-0",
+      ]}
+      href="/compose"
+      aria-label="New post"
+      title="New post"
+      tabindex={away() ? -1 : undefined}
+      aria-hidden={away() ? "true" : undefined}
+    >
+      <Icon name="compose" class="size-6" />
+    </a>
+  )
+}
 
 /** Where a page's rows will land while its data loads. */
 const RowSkeletons = () => (

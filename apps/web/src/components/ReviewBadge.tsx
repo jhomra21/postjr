@@ -40,7 +40,7 @@ const chipOf = (copies: Copies): Chip => {
 
 /** One 12px glyph per chip tint, drawn in the tint's text colour: what a block too narrow for the chip's word shows instead. */
 const GLYPHS: Record<BadgeVariant, { readonly colour: string; readonly path: string }> = {
-  default: { colour: "text-primary", path: "M3 8.5l3 3 7-7" },
+  default: { colour: "text-primary", path: "M3 8h.01M8 8h.01M13 8h.01" },
   secondary: { colour: "text-muted-foreground", path: "M3 8.5l3 3 7-7" },
   sea: { colour: "text-primary", path: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 5v3.2l2.2 1.3" },
   ochre: { colour: "text-ochre-ink", path: "M3 8h.01M8 8h.01M13 8h.01" },

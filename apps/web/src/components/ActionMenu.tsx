@@ -40,7 +40,7 @@ const moveFocus = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
 export const ActionMenu = (props: { label: string; actions: ReadonlyArray<MenuAction>; class?: JSX.ClassValue }) => (
   <Popover>
     <PopoverTrigger aria-label={props.label} aria-haspopup="menu" class={[buttonVariants({ variant: "ghost", size: "icon-sm" }), "aria-expanded:bg-accent", props.class]}>
-      <Icon name="more" />
+      <Icon name="more" class="[@media(pointer:coarse)]:size-5" />
     </PopoverTrigger>
     <PopoverContent align="end" role="menu" aria-label={props.label} class="min-w-44" onKeyDown={moveFocus}>
       {/* Keyed by label: a live refetch rebuilds the actions, and rebuilt buttons would drop the focus on one. */}

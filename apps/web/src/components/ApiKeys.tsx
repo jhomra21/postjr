@@ -98,7 +98,7 @@ export const ApiKeys = () => {
           if (await run(async () => setCreated((await api.createKey(field(form, "name"))).key))) form.reset()
         }}
       >
-        <Input name="name" placeholder="Key name, e.g. laptop agent" aria-label="Key name" required />
+        <Input name="name" placeholder="Key name" aria-label="Key name" required />
         <Button class="shrink-0" type="submit" disabled={busy()}>{busy() ? "Creating…" : "Create key"}</Button>
       </form>
       <NewKey secret={created()} onClose={() => setCreated(null)} />

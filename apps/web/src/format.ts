@@ -5,11 +5,13 @@ import type { BadgeVariant } from "./ui/badge.tsx"
 // Every clock time on screen is 24-hour, "09:55" or "13:38": `time` and `dateTime` share the hour cycle so a row never mixes the two styles.
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", hourCycle: "h23" })
 const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+const dateTimeThisYear = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" })
 const monthYear = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" })
 const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" })
 
-export const formatDateTime = (ms: number) => dateTime.format(ms)
+/** "Mar 12, 08:00" in the current year, "Mar 12, 2031, 08:00" in any other: the year is said only when it is not the one the reader is in. */
+export const formatDateTime = (ms: number) => (new Date(ms).getFullYear() === new Date().getFullYear() ? dateTimeThisYear : dateTime).format(ms)
 
 /** "09:30", 24-hour. */
 export const formatTime = (ms: number) => time.format(ms)
@@ -139,12 +141,12 @@ export const STATE_LABELS: Record<Publication["state"], string> = {
   cancelled: "Cancelled",
 }
 
-/** The Badge tint for a copy's state: sea for what is still to come, ochre for work in flight, moss for done, rust for a failure. */
+/** The Badge tint for a copy's state: pale blue for what is still to come, solid blue for work in flight, moss for done, rust for a failure. Ochre is left to holds (approval, reconnect). */
 export const STATE_BADGES: Record<Publication["state"], BadgeVariant> = {
   scheduled: "sea",
-  claimed: "ochre",
-  publishing: "ochre",
-  processing: "ochre",
+  claimed: "default",
+  publishing: "default",
+  processing: "default",
   published: "moss",
   failed: "destructive",
   unconfirmed: "destructive",

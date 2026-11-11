@@ -8,6 +8,7 @@ import { NewPostButton, PageBody, PageHeader, PageLoading } from "../components/
 import { byId, isLive, PostBlock } from "../components/PublicationItem.tsx"
 import { NETWORK_LABELS } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
+import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { SelectToggle } from "../components/SelectToggle.tsx"
 import { Badge } from "../ui/badge.tsx"
@@ -95,9 +96,10 @@ const HistoryPage = () => {
           <div class="flex items-center gap-2 max-md:order-2 max-md:w-full md:hidden">
             <label class="relative min-w-0 flex-1">
               <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-muted-foreground" aria-hidden="true">Status:</span>
-              <select class={[inputClass, "h-11 pl-[4.5rem] text-base!", { "border-rust-ink/45 font-medium text-rust-ink": tab() === "failed" }]} aria-label="Status" value={tab()} onChange={(e) => setTab(TABS.find(([id]) => id === e.currentTarget.value)?.[0] ?? "all")}>
+              <select class={[inputClass, "h-11 appearance-none pr-9 pl-[4.5rem] text-base!", { "border-rust-ink/45 font-medium text-rust-ink": tab() === "failed" }]} aria-label="Status" value={tab()} onChange={(e) => setTab(TABS.find(([id]) => id === e.currentTarget.value)?.[0] ?? "all")}>
                 <For each={TABS}>{([id, label]) => <option value={id}>{label} ({count(id)})</option>}</For>
               </select>
+              <Icon name="chevron" class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground" />
             </label>
           </div>
           <TabsList aria-label="State" class="max-w-full max-md:hidden">

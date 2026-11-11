@@ -50,9 +50,9 @@ const RING: Partial<Record<Publication["state"], string>> = {
   published: "ring-2 ring-moss",
   failed: "ring-2 ring-destructive",
   unconfirmed: "ring-2 ring-destructive",
-  claimed: "ring-2 ring-ochre",
-  publishing: "ring-2 ring-ochre",
-  processing: "ring-2 ring-ochre",
+  claimed: "ring-2 ring-primary",
+  publishing: "ring-2 ring-primary",
+  processing: "ring-2 ring-primary",
 }
 
 /** A copy's account mark, ringed in the copy's state colour; a scheduled copy has no ring. */

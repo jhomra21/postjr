@@ -160,7 +160,7 @@ const CopyLine = (props: { publication: Publication; superseded: (copy: Publicat
           <Button variant="secondary" type="button" onClick={() => setConfirming(false)}>Keep</Button>
         </div>
       </Show>
-      <Show when={p().errorMessage}>{(message) => <p class="mt-1 text-[13px] leading-[18px] text-rust-ink">{message()}</p>}</Show>
+      <Show when={p().errorMessage}>{(message) => <p class="mt-1 text-[13px] leading-[18px] text-rust-ink max-md:text-sm">{message()}</p>}</Show>
       <Show when={p().state === "unconfirmed"}><ResolveUnconfirmed publication={p()} /></Show>
       <Show when={error()}>{(message) => <p class="mt-1 text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
     </li>
@@ -210,14 +210,14 @@ export const PostBlock = (props: { group: CopyGroup; superseded: (copy: Publicat
                 {(part, i) => (
                   <>
                     {i() > 0 && " · "}
-                    <span class={["inline-flex items-center gap-1", part.bad ? "font-medium text-rust-ink" : part.done && "font-medium text-moss-ink"]}>
+                    <span class={["inline-flex items-center gap-1 whitespace-nowrap", part.bad ? "font-medium text-rust-ink" : part.done && "font-medium text-moss-ink"]}>
                       {part.done && <Icon name="check" class="size-3.5" />}
                       {part.text}
                     </span>
                   </>
                 )}
               </For>
-              {" · "}{formatDateTime(props.group.dueAt)}
+              {" · "}<span class="whitespace-nowrap">{formatDateTime(props.group.dueAt)}</span>
             </p>
             <Show when={settled() && props.selection === undefined}>
               <button

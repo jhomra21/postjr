@@ -123,7 +123,7 @@ const Chip = (props: { publication: Publication; channel?: Channel; status: Publ
       case "claimed":
       case "publishing":
       case "processing":
-        return said() ? null : <em class="font-medium text-ochre-ink not-italic">publishing</em>
+        return said() ? null : <em class="font-medium text-primary not-italic">publishing</em>
       case "published":
         return <em class="font-semibold text-moss-ink not-italic transition-opacity duration-150 ease-(--ease-out) starting:opacity-0 motion-reduce:transition-none">✓</em>
       case "scheduled":
@@ -145,40 +145,65 @@ const Chip = (props: { publication: Publication; channel?: Channel; status: Publ
   )
 }
 
-const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyArray<Channel> }) => (
-  <div class="grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-rule py-2.5 pb-3 sm:grid-cols-[52px_minmax(0,1fr)_auto]" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
-    <div class="t-task pt-px text-muted-foreground">{formatTime(props.row.dueAt)}</div>
-    <div class="flex min-w-0 items-start gap-3">
-      <div class="min-w-0 flex-1">
-        <a class="text-[15px] leading-5 font-medium [overflow-wrap:anywhere]" href={`/posts/${props.row.postId}`}>{excerpt(props.row.text)}</a>
-        <RepeatMark series={props.row.copies[0]?.series} words class="mt-0.5 flex" />
-        <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <PostChip copies={props.row.copies} />
-          <For each={props.row.copies} keyed={byId}>{(p) => <Chip publication={p()} channel={props.channels.find((c) => c.id === p().channelId)} status={worstState(props.row.copies)} />}</For>
+/** On a phone the "…" sits in the row's top-right corner (the title leaves room for it, the picture sits under it) and the quick actions fold into it. */
+const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyArray<Channel> }) => {
+  const narrow = useNarrow()
+
+  return (
+    <div class="relative grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-rule py-2.5 pb-3 sm:grid-cols-[52px_minmax(0,1fr)_auto]" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
+      <div class="t-task pt-px text-muted-foreground">{formatTime(props.row.dueAt)}</div>
+      <div class="flex min-w-0 items-start gap-3">
+        <div class="min-w-0 flex-1">
+          <div class="max-sm:pr-8"><a class="text-[15px] leading-5 font-medium [overflow-wrap:anywhere]" href={`/posts/${props.row.postId}`}>{excerpt(props.row.text)}</a></div>
+          <RepeatMark series={props.row.copies[0]?.series} words class="mt-0.5 flex" />
+          <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <PostChip copies={props.row.copies} />
+            <For each={props.row.copies} keyed={byId}>{(p) => <Chip publication={p()} channel={props.channels.find((c) => c.id === p().channelId)} status={worstState(props.row.copies)} />}</For>
+          </div>
         </div>
+        <Show when={props.row.copies[0]?.media}><div class="max-sm:mt-7"><PostThumb media={props.row.copies[0]?.media} /></div></Show>
       </div>
-      <PostThumb media={props.row.copies[0]?.media} />
+      <PostActions
+        copies={props.row.copies}
+        dueAt={props.row.dueAt}
+        inline={!narrow()}
+        class={narrow() ? "absolute top-0 right-0 z-10" : "col-start-2 -mt-1 sm:col-start-3"}
+      />
     </div>
-    <PostActions copies={props.row.copies} dueAt={props.row.dueAt} inline class="col-start-2 -mt-1 sm:col-start-3" />
-  </div>
-)
+  )
+}
 
 /** A failed or unconfirmed copy, with what to do about it. */
-const Attention = (props: { publication: Publication; channels: ReadonlyArray<Channel>; superseded: (copy: Publication) => boolean }) => {
+const Attention = (props: { publication: Publication; channels: ReadonlyArray<Channel>; superseded: (copy: Publication) => boolean; compact?: boolean }) => {
   const p = () => props.publication
   const channel = () => props.channels.find((c) => c.id === p().channelId)
+  const reason = () => p().errorMessage ?? STATE_LABELS[p().state]
 
   return (
     <div class="border-t border-rust-line py-2.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <div class="grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto]">
+      <div class={["grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto]", props.compact && "max-sm:grid-cols-[minmax(0,1fr)_auto]"]}>
         <div class="min-w-0 [overflow-wrap:anywhere]">
-          <a class="text-[15px] leading-5 font-medium" href={`/posts/${p().postId}`}>{excerpt(p().text, 80)}</a>
-          <div class="t-meta mt-0.5 flex items-center gap-1.5 text-[13px] text-muted-foreground">
-            <CopyMark publication={p()} size={16} />
-            <span class="min-w-0 truncate" title={p().handle}>{p().handle}</span>
-          </div>
-          <div class="t-meta text-[13px] text-muted-foreground">{p().state === "failed" ? `Failed ${formatDateTime(p().updatedAt)}` : `Unconfirmed since ${formatDateTime(p().updatedAt)}`}</div>
-          <Show when={p().errorMessage}>{(reason) => <p class="mt-0.5 text-[13px] leading-[18px] text-rust-ink">{reason()}</p>}</Show>
+          <div class={props.compact ? "truncate" : undefined}><a class="text-[15px] leading-5 font-medium" href={`/posts/${p().postId}`}>{excerpt(p().text, 80)}</a></div>
+          {/* A phone's card is one line of account and reason: the time and the rest are one tap away on the post. */}
+          <Show
+            when={props.compact}
+            fallback={
+              <>
+                <div class="t-meta mt-0.5 flex items-center gap-1.5 text-[13px] text-muted-foreground">
+                  <CopyMark publication={p()} size={16} />
+                  <span class="min-w-0 truncate" title={p().handle}>{p().handle}</span>
+                </div>
+                <div class="t-meta text-[13px] text-muted-foreground">{p().state === "failed" ? `Failed ${formatDateTime(p().updatedAt)}` : `Unconfirmed since ${formatDateTime(p().updatedAt)}`}</div>
+                <Show when={p().errorMessage}>{(message) => <p class="mt-0.5 text-[13px] leading-[18px] text-rust-ink">{message()}</p>}</Show>
+              </>
+            }
+          >
+            <div class="t-meta flex items-center gap-1.5 text-muted-foreground">
+              <CopyMark publication={p()} size={16} />
+              <span class="max-w-[60%] shrink-0 truncate" title={p().handle}>{p().handle}</span>
+              <span class="min-w-0 flex-1 truncate text-rust-ink" title={reason()}>· {reason()}</span>
+            </div>
+          </Show>
         </div>
         <PostActions
           copies={[p()]}
@@ -295,6 +320,7 @@ const AgendaPage = () => {
   /** Saved but not scheduled, or with nothing left on a network: otherwise reachable only by link. A post with a failed copy is under Needs attention instead. */
   const drafts = () => posts.items().filter((post) => isDraft(post) && !post.publications.some((p) => p.state === "failed"))
   const [selecting, setSelecting] = createSignal(false)
+  const [allIssues, setAllIssues] = createSignal(false)
   const selection = createSelection(() => drafts().map((post) => post.id))
 
   const select = (on: boolean) => {
@@ -346,8 +372,18 @@ const AgendaPage = () => {
             <div class="min-w-0 space-y-5 text-sm">
               <Show when={attention().length > 0}>
                 <section id="attention" class="rounded-card border border-rust-line bg-rust-bg px-3.5 pt-3 pb-1" aria-labelledby="attention-heading">
-                  <h2 class="mb-1 flex items-baseline gap-2 t-head text-rust-ink" id="attention-heading">Needs attention <span class="t-meta font-normal">{needing()}</span></h2>
-                  <For each={attention()} keyed={byId}>{(p) => <Attention publication={p()} channels={channels()} superseded={superseded()} />}</For>
+                  <div class="mb-1 flex items-center justify-between gap-2">
+                    <h2 class="flex items-baseline gap-2 t-head text-rust-ink" id="attention-heading">Needs attention <span class="t-meta font-normal">{needing()}</span></h2>
+                    {/* A phone shows the first failure and keeps the rest one tap away, so the day's posts stay on the first screen. */}
+                    <Show when={narrow() && attention().length > 1}>
+                      <button type="button" class="inline-flex min-h-11 shrink-0 items-center text-sm font-medium whitespace-nowrap text-rust-ink underline underline-offset-2" aria-expanded={allIssues() ? "true" : "false"} aria-controls="attention-list" onClick={() => setAllIssues(!allIssues())}>
+                        {allIssues() ? "Show less" : attention().length === 2 ? "View both issues" : `View all ${attention().length}`}
+                      </button>
+                    </Show>
+                  </div>
+                  <div id="attention-list">
+                    <For each={narrow() && !allIssues() ? attention().slice(0, 1) : attention()} keyed={byId}>{(p) => <Attention publication={p()} channels={channels()} superseded={superseded()} compact={narrow()} />}</For>
+                  </div>
                   <Show when={needing() > attention().length}>
                     <p class="t-meta border-t border-rust-line py-2.5 text-muted-foreground">+{needing() - attention().length} more in <a class="link" href="/history">History</a></p>
                   </Show>
