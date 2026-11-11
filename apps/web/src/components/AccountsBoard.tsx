@@ -3,29 +3,28 @@ import { createMemo, For, Show } from "solid-js"
 import { getChannels, getGroups } from "../api.ts"
 import { distinctName, NETWORK_LABELS } from "../format.ts"
 import { Badge } from "../ui/badge.tsx"
-import { Avatar } from "./Account.tsx"
+import { Account } from "./Account.tsx"
 
 const AccountCard = (props: { readonly channel: Channel }) => (
-  <li class="flex items-center gap-2.5 rounded-xl border border-border bg-card p-2.5 shadow-[0_1px_2px_rgba(31,42,55,.05)]" data-testid="board-account" data-status={props.channel.status}>
-    <Avatar channel={props.channel} decorative />
-    <div class="min-w-0 leading-tight">
-      <p class="truncate text-[13px] font-semibold" title={distinctName(props.channel) ?? props.channel.handle}>{distinctName(props.channel) ?? props.channel.handle}</p>
+  <li class="card-surface p-3" data-testid="board-account" data-status={props.channel.status}>
+    <Account channel={props.channel} size="md">
+      <p class="t-task truncate" title={distinctName(props.channel) ?? props.channel.handle}>{distinctName(props.channel) ?? props.channel.handle}</p>
       <p class="t-meta truncate text-muted-foreground" title={props.channel.handle}>{distinctName(props.channel) ? `${props.channel.handle} · ` : ""}{NETWORK_LABELS[props.channel.network]}</p>
       <Show when={props.channel.status === "needs_reconnect"}>
         <p class="t-meta text-ochre-ink">Needs reconnecting</p>
       </Show>
-    </div>
+    </Account>
   </li>
 )
 
 const Column = (props: { readonly name: string; readonly offered?: boolean; readonly channels: ReadonlyArray<Channel> }) => (
   <section class="w-full shrink-0 space-y-2 md:w-64" aria-label={props.name} data-testid="board-column">
     <header class="flex items-center gap-2 px-1">
-      <h2 class="min-w-0 truncate text-sm font-semibold" title={props.name}>{props.name}</h2>
+      <h2 class="t-head min-w-0 truncate" title={props.name}>{props.name}</h2>
       <Show when={props.offered}>
         <Badge variant="sea">Offered</Badge>
       </Show>
-      <span class="ml-auto text-xs tabular-nums text-muted-foreground">{props.channels.length}</span>
+      <span class="t-meta ml-auto tabular-nums text-muted-foreground">{props.channels.length}</span>
     </header>
     <ul class="space-y-2">
       <For each={props.channels} keyed={(c) => c.id}>{(c) => <AccountCard channel={c()} />}</For>
@@ -51,9 +50,9 @@ export const AccountsBoard = () => {
   })
 
   return (
-    <Show when={channels().length > 0} fallback={<p class="text-sm text-muted-foreground">No accounts yet.</p>}>
+    <Show when={channels().length > 0} fallback={<p class="t-body text-muted-foreground">No accounts yet.</p>}>
       <div
-        class="flex flex-col gap-5 overflow-x-auto rounded-2xl border border-border p-4 md:flex-row [background-image:radial-gradient(circle,var(--color-control)_1px,transparent_1.2px)] [background-size:24px_24px]"
+        class="flex flex-col gap-5 overflow-x-auto rounded-card border border-border p-card md:flex-row [background-image:radial-gradient(circle,var(--color-control)_1px,transparent_1.2px)] [background-size:24px_24px]"
         role="region"
         aria-label="Board"
         data-testid="board"

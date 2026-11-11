@@ -2,12 +2,11 @@ import type { Channel, Group } from "@j-post/domain/api"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getGroups, getHealth, getUpcoming } from "../api.ts"
-import { Avatar } from "../components/Account.tsx"
+import { Account, AccountStack, Avatar } from "../components/Account.tsx"
 import { AccountsBoard } from "../components/AccountsBoard.tsx"
 import { ActionMenu } from "../components/ActionMenu.tsx"
 import { AddAccount } from "../components/AddAccount.tsx"
 import { Icon } from "../components/Icons.tsx"
-import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId } from "../components/PublicationItem.tsx"
 import { channelName, distinctName, excerpt, formatDateTime, NETWORK_LABELS, offeredNetworks } from "../format.ts"
@@ -20,7 +19,7 @@ import { Input } from "../ui/input.tsx"
 import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Switch } from "../ui/switch.tsx"
 
-const menuItem = "flex h-8 w-full items-center rounded-lg px-2.5 text-sm hover:bg-accent disabled:opacity-50"
+const menuItem = "t-body flex h-8 w-full items-center rounded-lg px-2.5 hover:bg-accent disabled:opacity-50"
 
 const copies = (n: number) => `${n} scheduled ${n === 1 ? "copy" : "copies"}`
 
@@ -40,7 +39,7 @@ const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
     >
       <Input class="max-w-xs" name="password" type="password" placeholder="New app password" aria-label={`New app password for ${props.channel.handle}`} required />
       <Button type="submit" disabled={busy()}>Reconnect</Button>
-      <Show when={error()}>{(m) => <p class="w-full text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="t-meta w-full text-rust-ink" role="alert">{m()}</p>}</Show>
     </form>
   )
 }
@@ -73,22 +72,21 @@ const Row = (props: { channel: Channel }) => {
   return (
     <li
       class={[
-        "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 p-4 md:grid-cols-[auto_minmax(0,1fr)_auto_auto]",
+        "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 p-card md:grid-cols-[minmax(0,1fr)_auto_auto]",
         broken() ? "rounded-card border border-notice-line border-l-4 border-l-ochre bg-notice text-card-foreground" : cardClass,
       ]}
       data-testid="channel"
       data-status={c().status}
     >
-      <Avatar channel={c()} decorative />
       {/* Handles truncate, never break mid-word; the full one is in the tooltip. */}
-      <div class="min-w-0">
-        <p class="t-task truncate font-medium" title={name() ?? c().handle}>{name() ?? c().handle}</p>
+      <Account channel={c()} size="md">
+        <p class="t-task truncate" title={name() ?? c().handle}>{name() ?? c().handle}</p>
         <p class="t-meta truncate text-muted-foreground" title={c().handle}>
           {name() ? `${c().handle} · ` : ""}{NETWORK_LABELS[c().network]}
         </p>
-      </div>
-      {/* Healthy accounts get quiet text; only a problem gets a badge. Under the handle on a phone, in its own column beside the menu from md up. */}
-      <div class="max-md:col-start-2 max-md:row-start-2 md:col-start-3 md:row-start-1">
+      </Account>
+      {/* Healthy accounts get quiet text; only a problem gets a badge. Under the handle (38px in: avatar and gap) on a phone, in its own column beside the menu from md up. */}
+      <div class="max-md:col-start-1 max-md:row-start-2 max-md:pl-[38px] md:col-start-2 md:row-start-1">
         <Show
           when={broken()}
           fallback={
@@ -102,7 +100,7 @@ const Row = (props: { channel: Channel }) => {
           <Badge variant="ochre">Needs reconnecting</Badge>
         </Show>
       </div>
-      <div class="flex shrink-0 items-center gap-2 max-md:col-start-3 max-md:row-start-1 md:col-start-4">
+      <div class="flex shrink-0 items-center gap-2 max-md:col-start-2 max-md:row-start-1 md:col-start-3">
         {reconnectButton("max-md:hidden")}
         <Popover>
           <PopoverTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} aria-label={`More actions for ${c().handle}`}>
@@ -143,7 +141,7 @@ const Row = (props: { channel: Channel }) => {
                   </DialogDescription>
                 </DialogHeader>
                 <Show when={scheduled().length > 0}>
-                  <ul class="max-h-44 space-y-1 overflow-y-auto text-sm" aria-label="Copies it will cancel">
+                  <ul class="t-meta max-h-44 space-y-1 overflow-y-auto" aria-label="Copies it will cancel">
                     <For each={scheduled()} keyed={byId}>
                       {(p) => (
                         <li class="flex gap-2" data-testid="cancelled-copy">
@@ -172,7 +170,7 @@ const Row = (props: { channel: Channel }) => {
         </Popover>
       </div>
       <Show when={broken()}>
-        <div class="t-meta col-span-full space-y-2 text-ochre-ink md:col-start-2 md:col-span-3">
+        <div class="t-meta col-span-full space-y-2 pl-[38px] text-ochre-ink">
           <p>
             {c().lastError ?? "Sign in again to keep posting."}
             <Show when={scheduled().length > 0}> {copies(scheduled().length)} will not go out.</Show>
@@ -180,7 +178,7 @@ const Row = (props: { channel: Channel }) => {
           {reconnectButton("min-h-11 w-full md:hidden", "Reconnect account")}
         </div>
       </Show>
-      <Show when={error()}>{(m) => <p class="t-meta col-span-full text-rust-ink md:col-start-2 md:col-span-3">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="t-meta col-span-full pl-[38px] text-rust-ink">{m()}</p>}</Show>
       <Show when={bluesky()}>
         <BlueskyReconnect channel={c()} done={() => setBluesky(false)} />
       </Show>
@@ -230,13 +228,13 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
   const toggle = (channelId: string) => save({ channelIds: g().channelIds.includes(channelId) ? g().channelIds.filter((id) => id !== channelId) : [...g().channelIds, channelId] })
 
   return (
-    <li class={[cardClass, "flex min-w-0 flex-col gap-2.5 p-4"]} data-testid="group">
+    <li class={[cardClass, "flex min-w-0 flex-col gap-2.5 p-card"]} data-testid="group">
       <div class="flex items-start gap-1">
         <Show
           when={renaming()}
           fallback={
             <>
-              <h3 class="min-w-0 py-1 text-base leading-6 font-semibold wrap-anywhere" title={g().name}>{g().name}</h3>
+              <h3 class="t-head min-w-0 py-0.5 wrap-anywhere" title={g().name}>{g().name}</h3>
               <Button variant="ghost" size="icon-sm" class="shrink-0" type="button" disabled={busy()} aria-label={`Rename group ${g().name}`} title="Rename" onClick={() => setRenaming(true)}>
                 <Icon name="compose" class="size-3.5" />
               </Button>
@@ -281,26 +279,24 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
           </DialogContent>
         </Dialog>
       </div>
-      <div class="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-        <span class="flex shrink-0 [&>*]:ring-2 [&>*]:ring-card [&>*+*]:-ml-2">
-          <For each={members().slice(0, 4)}>{(c) => <AccountMark network={c.network} size={24} />}</For>
-        </span>
+      <div class="t-meta flex min-w-0 items-center gap-2 text-muted-foreground">
+        <AccountStack channels={members()} size="md" max={4} />
         <span class="line-clamp-2 wrap-anywhere" data-testid="group-members" title={members().map((c) => c.handle).join(", ")}>{members().length > 0 ? members().map((c) => c.handle).join(", ") : "No accounts yet"}</span>
       </div>
       <div class="flex items-center justify-between gap-2">
-        <label class="flex items-center gap-2.5 text-sm [@media(pointer:coarse)]:min-h-11">
+        <label class="t-body flex items-center gap-2.5 [@media(pointer:coarse)]:min-h-11">
           <Switch checked={g().publishTarget} disabled={busy()} onChange={(e) => void save({ publishTarget: e.currentTarget.checked })} />
           Show in composer
         </label>
         <Popover>
           <PopoverTrigger class={buttonVariants({ variant: "ghost", size: "sm" })}>Edit members</PopoverTrigger>
           <PopoverContent align="end" class="w-64" aria-label={`Members of ${g().name}`}>
-            <p class="px-2 pt-1 pb-1.5 text-[11px] text-muted-foreground">Members of {g().name}</p>
+            <p class="t-meta px-2 pt-1 pb-1.5 text-muted-foreground">Members of {g().name}</p>
             <For each={props.channels}>
               {(c) => (
-                <label class="flex h-[30px] items-center gap-2 rounded-lg px-2 text-[13px] hover:bg-accent">
+                <label class="t-meta flex h-[30px] items-center gap-2 rounded-lg px-2 hover:bg-accent [@media(pointer:coarse)]:h-11">
                   <input type="checkbox" checked={g().channelIds.includes(c.id)} disabled={busy()} aria-label={`${g().name}: ${channelName(c)}`} onChange={() => void toggle(c.id)} />
-                  <AccountMark network={c.network} size={16} />
+                  <Avatar channel={c} size="sm" decorative />
                   <span class="truncate">{c.handle}</span>
                 </label>
               )}
@@ -308,7 +304,7 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
           </PopoverContent>
         </Popover>
       </div>
-      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
     </li>
   )
 }
@@ -320,7 +316,7 @@ const Groups = (props: { channels: ReadonlyArray<Channel> }) => {
   return (
     <section class="space-y-3" aria-labelledby="groups-heading">
       <div class="flex flex-wrap items-start justify-between gap-3">
-        <h2 class="font-semibold" id="groups-heading">Groups</h2>
+        <h2 class="t-head" id="groups-heading">Groups</h2>
         <Popover>
           <PopoverTrigger class={buttonVariants({ variant: "secondary" })}>
             <Icon name="plus" />
@@ -340,14 +336,14 @@ const Groups = (props: { channels: ReadonlyArray<Channel> }) => {
               }}
             >
               <Input name="name" placeholder="Group name, e.g. Personal" aria-label="New group name" required />
-              <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
+              <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
               <Button type="submit" disabled={busy()}>Create group</Button>
             </form>
           </PopoverContent>
         </Popover>
       </div>
       <Show when={groups().length === 0}>
-        <p class="text-sm text-muted-foreground">Group accounts to pick them together when you write.</p>
+        <p class="t-meta text-muted-foreground">Group accounts to pick them together when you write.</p>
       </Show>
       <ul class="grid gap-3 md:grid-cols-2">
         <For each={groups()} keyed={(g) => g.id}>{(g) => <GroupCard group={g()} channels={props.channels} />}</For>
@@ -394,10 +390,10 @@ export const Accounts = () => {
         <AddAccount />
       </PageHeader>
       <PageBody narrow class="space-y-8">
-        <Show when={search.error}>{(m) => <p class="rounded-field bg-rust-soft p-3 text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
-        <Show when={outcome()}>{(m) => <p class="rounded-field bg-moss-soft p-3 text-sm text-moss-ink" role="status">{m()}</p>}</Show>
+        <Show when={search.error}>{(m) => <p class="t-body rounded-field bg-rust-soft p-3 text-rust-ink" role="alert">{m()}</p>}</Show>
+        <Show when={outcome()}>{(m) => <p class="t-body rounded-field bg-moss-soft p-3 text-moss-ink" role="status">{m()}</p>}</Show>
         <Show when={!board()} fallback={<AccountsBoard />}>
-          <Show when={channels().length > 0} fallback={<p class="text-sm text-muted-foreground">No accounts yet. Use Add account to connect one.</p>}>
+          <Show when={channels().length > 0} fallback={<p class="t-body text-muted-foreground">No accounts yet. Use Add account to connect one.</p>}>
             <ul class="space-y-3">
               <For each={sorted()} keyed={(c) => c.id}>{(c) => <Row channel={c()} />}</For>
             </ul>
