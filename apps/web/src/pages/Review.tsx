@@ -72,6 +72,29 @@ const Feedback = (props: { token: string; page: Page }) => {
 
   const [unnamed, setUnnamed] = createSignal(false)
 
+  /** A phone mounts the field only once a name is asked for, after named() has looked for it. */
+  const focusName = (el: HTMLInputElement) => {
+    name = el
+
+    if (unnamed()) el.focus()
+  }
+
+  /** The count the decision covers, in the button that makes it. */
+  const approveLabel = () => {
+    const versions = props.page.targets.length
+
+    return versions > 1 ? `Approve all ${versions} versions` : versions === 1 ? "Approve this version" : "Approve"
+  }
+
+  // The fixed bar's height, read when it is laid out and when it changes (the name field joins it), never on a timer.
+  const [barHeight, setBarHeight] = createSignal(0)
+
+  const watchBar = (bar: HTMLElement) => {
+    const observer = new ResizeObserver(() => setBarHeight(bar.offsetHeight))
+    observer.observe(bar)
+    onCleanup(() => observer.disconnect())
+  }
+
   const named = () => {
     setUnnamed(!author().trim())
 
@@ -109,11 +132,6 @@ const Feedback = (props: { token: string; page: Page }) => {
   return (
     <section class="space-y-4" aria-labelledby="feedback">
       <h2 id="feedback" class="text-base font-semibold">Your feedback</h2>
-      <label class="block">
-        <span class="label">Your name</span>
-        <Input ref={(el: HTMLInputElement) => (name = el)} class={FIELD} autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), setUnnamed(false))} />
-      </label>
-      <Show when={unnamed()}><p class="-mt-2 text-sm text-rust-ink" role="alert">Add your name first.</p></Show>
       <form class="space-y-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
         <label class="block">
           <span class="label">Comment</span>
@@ -132,10 +150,25 @@ const Feedback = (props: { token: string; page: Page }) => {
       </form>
       <Show when={sent()}>{(message) => <p class="text-sm text-moss-ink" role="status" data-testid="review-sent">{message()}</p>}</Show>
       <Show when={decision.error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
-      {/* On a phone the decision stays in reach while the page scrolls. */}
-      <div class={["flex gap-2", narrow() ? "fixed inset-x-0 bottom-0 z-10 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur" : ""]}>
-        <Button type="button" class="flex-1 [@media(hover:none)]:h-11" disabled={decision.busy()} onClick={() => void decide("approved")}><Icon name="check" />Approve</Button>
-        <Button type="button" variant="secondary" class="flex-1 [@media(hover:none)]:h-11" disabled={decision.busy()} onClick={() => void decide("changes_requested")}><Icon name="compose" />Request changes</Button>
+      {/* On a phone the decision stays in reach while the page scrolls; the spacer under it is as tall as the bar, so the form above is never covered. */}
+      <Show when={narrow()}><div style={{ height: `${barHeight()}px` }} aria-hidden="true" /></Show>
+      <div
+        ref={watchBar}
+        class={["space-y-2", narrow() ? "fixed inset-x-0 bottom-0 z-10 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur" : ""]}
+      >
+        {/* The name sits on the bar: a phone asks for it when a decision or comment is first tried, a window always shows it. */}
+        <Show when={!narrow() || unnamed() || author() !== ""}>
+          <label class="block">
+            <span class="label">Your name</span>
+            <Input ref={focusName} class={FIELD} autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), setUnnamed(false))} />
+          </label>
+        </Show>
+        <Show when={unnamed()}><p class="text-sm text-rust-ink" role="alert">Add your name first.</p></Show>
+        <p class="text-xs text-muted-foreground">Your decision applies to every version shown.</p>
+        <div class="flex gap-2">
+          <Button type="button" size="lg" class="min-w-0 flex-1" disabled={decision.busy()} onClick={() => void decide("approved")}><Show when={!narrow()}><Icon name="check" /></Show>{approveLabel()}</Button>
+          <Button type="button" size="lg" variant="secondary" class={narrow() ? "" : "flex-1"} disabled={decision.busy()} onClick={() => void decide("changes_requested")}><Icon name="compose" />Request changes</Button>
+        </div>
       </div>
     </section>
   )
@@ -228,7 +261,7 @@ export const ReviewPage = (props: { token: string }) => {
   guardAddress()
 
   return (
-    <main class="mx-auto max-w-3xl space-y-6 px-4 py-6 pb-28 md:py-10 md:pb-10">
+    <main class="mx-auto max-w-3xl space-y-6 px-4 py-6 md:py-10">
       <header class="flex items-center gap-2">
         <FerryMark />
         <span class="font-display text-[17px] font-semibold">J-Post</span>

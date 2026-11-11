@@ -34,6 +34,8 @@ export const Carousel = (props: { readonly media: ReadonlyArray<DraftMedia> }) =
   </Show>
 )
 
+const FRAME_HEIGHT_REM = 12
+
 /**
  * Instagram: the first attachment in a frame clamped to the shapes the
  * network takes (4:5 to 1.91:1), dots under a carousel, a square placeholder
@@ -53,8 +55,9 @@ export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia
   }
 
   return (
-    <div class="bg-muted">
-      <div class="mx-auto max-h-36 overflow-hidden" style={{ "aspect-ratio": `${aspect()}` }}>
+    <div class="px-3">
+      {/* Sized from the height cap, so the frame hugs the media's shape instead of sitting in a wide band. */}
+      <div class="mx-auto overflow-hidden rounded-lg bg-muted" style={{ "aspect-ratio": `${aspect()}`, width: `min(100%, ${aspect() * FRAME_HEIGHT_REM}rem)` }}>
         <Show when={first()} fallback={<div class="flex size-full items-center justify-center text-xs text-muted-foreground">No image yet</div>}>{(m) => <Tile media={m()} />}</Show>
       </div>
       <Show when={props.media.length > 1}>
