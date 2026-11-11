@@ -10,7 +10,7 @@ import { Icon } from "./Icons.tsx"
 import { RepeatControl } from "./RepeatControl.tsx"
 
 const option = "flex cursor-pointer items-center gap-2 rounded-field px-2.5 py-1.5 text-sm hover:bg-accent/60"
-const chip = "inline-flex h-7 items-center rounded-full border border-control bg-card px-2.5 text-xs font-medium hover:bg-accent"
+const chip = "inline-flex h-7 items-center rounded-field border border-control bg-card px-2.5 text-xs font-medium hover:bg-accent"
 
 /** "Tomorrow 09:30" or "Sat 1 Jun 09:30", or a prompt while the field holds no valid time. */
 const slot = (at: string) => {
@@ -70,7 +70,7 @@ export const WhenField = (props: {
     <Show when={!props.bare}><span class="text-sm text-muted-foreground">When</span></Show>
     <Popover>
       <PopoverTrigger
-        class={`inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full border border-control bg-card px-3 text-[13px] font-medium whitespace-nowrap tabular-nums hover:bg-accent [@media(pointer:coarse)]:h-11 ${props.block ? "w-full justify-between" : ""}`}
+        class={`inline-flex h-9 min-w-0 items-center gap-1.5 rounded-field border border-control bg-card px-3 text-[13px] font-medium whitespace-nowrap tabular-nums hover:bg-accent [@media(pointer:coarse)]:h-11 ${props.block ? "w-full justify-between" : ""}`}
         aria-label="Choose when to post"
         data-testid="send-time"
         data-essential

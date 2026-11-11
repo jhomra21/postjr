@@ -53,7 +53,7 @@ export const Avatar = (props: { readonly channel: AccountChannel; readonly size?
         {(url) => <img src={url()} alt="" loading="lazy" decoding="async" width={size().avatar} height={size().avatar} class="size-full rounded-full object-cover" onError={() => setFailed(url())} />}
       </Show>
       <span
-        class="absolute -right-[3px] -bottom-[3px] flex items-center justify-center rounded-full text-white ring-2 ring-card"
+        class="absolute right-0 bottom-0 flex items-center justify-center rounded-full text-white ring-2 ring-card"
         style={{ width: `${size().badge}px`, height: `${size().badge}px`, background: colour() }}
         aria-hidden="true"
       >

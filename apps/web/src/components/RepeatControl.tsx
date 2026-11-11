@@ -19,7 +19,7 @@ const ENDS = [
 const DAY_NAMES = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" } as const
 const WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const satisfies ReadonlyArray<(typeof WEEKDAYS)[number]>
 
-const chip = "inline-flex h-7 items-center justify-center rounded-full border border-control bg-card px-2.5 text-xs font-medium hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground [@media(hover:none)]:h-10 [@media(hover:none)]:px-3"
+const chip = "inline-flex h-7 items-center justify-center rounded-field border border-control bg-card px-2.5 text-xs font-medium hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground [@media(hover:none)]:h-10 [@media(hover:none)]:px-3"
 
 /** The Repeat part of the schedule popover: a preset, its details, when it stops, and the rule in words. */
 export const RepeatControl = (props: {
