@@ -24,6 +24,7 @@ Per screen (Sol / Opus, desktop then phone): calendar week 7.7, 8.1 / 7.3, 7.3; 
 7. **Review on a phone:** images capped near 320px tall with "View full image"; a version selector above the preview.
 8. **Settings:** a "Danger zone" heading with 32px above the Delete account row.
 9. **Sidebar "Next departure":** two lines for the post, not one cut line.
+10. **The 16 overlaps the new check found** (checks-12): phone Accounts' "N scheduled" 44px tap area covers the handle line; phone Calendar and Agenda post links run under their "…" button by 4–9px; the desktop calendar's now label sits on the 10:00 hour label (hide the hour label it covers). Fix each in the shared part.
 
 ## Checks (built before round 12, see DESIGN.md › How we check UI)
 
