@@ -102,26 +102,25 @@ Two changes cut the heavy profile: the composer sends its own description JPEG (
 
 | Users | light before / after | medium before / after | heavy before / after |
 | --- | --- | --- | --- |
-| 1,000 | $5.00 / $5.00 | $5.18 / $5.18 | $38.69 / $10.94 |
-| 10,000 | $12.51 / $12.26 | $59.08 / $58.44 | $820.21 / $518.89 |
-| 100,000 | $246.73 / $244.05 | $1,097.01 / $1,088.71 | $9,072.08 / $6,036.62 |
+| 1,000 | $5.00 / $5.00 | $5.18 / $5.18 | $38.69 / $11.50 |
+| 10,000 | $12.51 / $12.27 | $59.08 / $58.46 | $857.71 / $563.58 |
+| 100,000 | $246.73 / $244.03 | $1,097.01 / $1,088.69 | $9,447.08 / $6,483.98 |
 
-The heavy figures leave out the Durable Object duration line, which depends on how loaded the local runtime is. Both columns are priced with the corrected model (queue CPU per message, see "Worker CPU estimate"): the "before" receipts were measured before the cost changes and priced again with `bun run cost reproject`, so the two columns compare like for like. The "before" receipt as measured is $51.19, $920.21 and $9,997.08; its duration line is $12.50, $100 and $925 (24.75 GB-s per user-day in that run). The "after" receipt as measured is $23.44, $606.39 and $6,861.62; its duration is $12.50, $87.50 and $825 (22.08 GB-s per user-day). Heavy at 1,000 users, per service:
+Both columns use the same model (pricing model version 2): queue CPU per message and the modelled Durable Object duration (see "Durable Object duration"). The "before" receipts were measured on the tree before the cost changes and priced again with `bun run cost reproject`, so the columns compare like for like. With duration modelled, heavy uses about 295,000 GB-s a month at 1,000 users in both columns, under the 400,000 allowance, so the duration line is $0 there and $37.50 / $375 at 10,000 / 100,000. Earlier versions of this section priced the duration each local run happened to measure and reported $51.19 → $23.44; those figures came from load, not from the product. Heavy at 1,000 users, per service:
 
 | Service | before | after |
 | --- | --- | --- |
 | Plan | $5.00 | $5.00 |
-| Workers requests | $2.35 | $2.15 |
-| Workers CPU (estimated) | $0.66 | $0.62 |
-| Durable Objects requests | $1.20 | $1.20 |
-| Durable Objects duration | $12.50 (24.75 GB-s a day, load) | $12.50 (22.08 GB-s a day, load) |
+| Workers requests | $2.35 | $2.48 |
+| Workers CPU (estimated) | $0.66 | $0.69 |
+| Durable Objects requests | $1.20 | $1.35 |
+| Durable Objects duration | $0 (295,074 GB-s) | $0 (295,074 GB-s) |
 | Queues | $1.90 | $1.90 |
 | R2 | $0.08 | $0.08 |
 | Images | $27.50 | $0 |
-| Total | $51.19 ($38.69 without duration) | $23.44 ($10.94 without duration) |
+| Total | $38.69 | $11.50 |
 
-That is a 72% cut against the duration-free "before" figure and 54% against the measured one, because both measured runs sit on the duration cliff; the target was 75% of the duration-free figure (about $9.70). What remains above the plan fee sits in lines that cannot move without changing what they are for: Durable Object requests ($1.20), Queues ($1.90) and the Workers request line ($2.15). See "Measured and left alone". Durable Object duration is a cliff: past 400,000 GB-s the line rounds up to a whole million ($12.50). Heavy at 1,000 users used about 310,000 GB-s in an earlier run and about 662,000 in this one, so the same tree lands on either side depending on how loaded the machine is.
-
+That is a 70% cut; the target was 75% (about $9.67). The Images line is gone; the rest is lines that cannot move without changing what they are for: Workers requests, Durable Object requests and Queues (see "Measured and left alone"). The "after" receipt ran on a loaded machine, which inflated its request counts by 4–7% over the earlier quiet "after" run ($10.94, a 72% cut); the duration line is unaffected by load. The duration cliff still matters: heavy sits at 74% of the allowance at 1,000 users, and an agent that starts waiting about 1.8 s earlier than the assumed 5 s would cross it and add $12.50.
 The receipts in `e2e/cost/results/` are the "after" runs of 2026-11-11 on the final tree, rerun after the two harness fixes below; `e2e/cost/results/before/` holds the "before" run (the tree before the cost changes, with the new harness), re-priced with the fixed model. Its measurements are untouched.
 
 ### Harness fixes, 2026-11-11
