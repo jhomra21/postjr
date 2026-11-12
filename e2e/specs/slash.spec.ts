@@ -196,5 +196,6 @@ test("slash activates only at whitespace, Escape preserves text, and command mod
   await page.getByRole("tab", { name: "All accounts" }).click()
   await text.fill(`/group ${groupName}`)
   await page.keyboard.press("Enter")
-  await expect(page.getByTestId("to-row").getByText(groupMember.handle).first()).toBeVisible()
+  // The row shows two chips and folds the rest into "+N"; the member is the third account, so its copy tab is where it shows.
+  await expect(page.getByRole("tab", { name: new RegExp(groupMember.handle) })).toBeVisible()
 })

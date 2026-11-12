@@ -6,7 +6,10 @@ import { Button } from "../../ui/button.tsx"
 import { Avatar } from "../Account.tsx"
 import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel } from "../TikTokSettings.tsx"
 
-export const bodyClass = "t-input block w-full min-h-[160px] grow resize-none bg-transparent px-4 pt-4 pb-3 outline-none [field-sizing:content] placeholder:text-faint"
+/** The chip's width (44px) plus its 6px inset and a 6px gap, in px. */
+const CHIP_ROOM = 56
+
+export const bodyClass = "t-input block w-full min-h-[160px] md:min-h-[var(--editor-min,160px)] grow resize-none bg-transparent px-4 pt-4 pb-3 outline-none [field-sizing:content] placeholder:text-faint"
 
 const tabClass = (on: boolean) =>
   `t-meta relative inline-flex h-8 [@media(hover:none)]:h-11 max-w-[220px] shrink-0 snap-start items-center gap-1.5 rounded-field px-2.5 font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
@@ -68,9 +71,12 @@ export const CopyTabs = (props: {
   const [hidden, setHidden] = createSignal(0)
   let row: HTMLElement | undefined
 
+  /** On touch the "+N" chip sits over the row's right end, so that much of the row is not room for a tab. */
+  const reserve = () => (matchMedia("(pointer:coarse)").matches ? CHIP_ROOM : 0)
+
   const measure = () => {
     if (!row) return
-    const edge = row.getBoundingClientRect().right
+    const edge = row.getBoundingClientRect().right - reserve()
     setHidden([...row.querySelectorAll<HTMLElement>("[role=tab]")].filter((tab) => tab.getBoundingClientRect().right > edge + 1).length)
   }
 
@@ -94,19 +100,19 @@ export const CopyTabs = (props: {
 
     if (!row || !tab) return
     const [bounds, at] = [row.getBoundingClientRect(), tab.getBoundingClientRect()]
-    const by = at.left < bounds.left ? at.left - bounds.left - 6 : at.right > bounds.right ? at.right - bounds.right + 6 : 0
+    const right = bounds.right - reserve()
+    const by = at.left < bounds.left ? at.left - bounds.left - 6 : at.right > right ? at.right - right + 6 : 0
 
     if (by !== 0) row.scrollBy({ left: by })
   })
 
-  // Tabs pad 10px inside, so 6px here puts their labels on the text's 16px inset. The row scrolls rather than wrapping, its edge fading while more sits behind it. On touch a "+N" chip beside the row (never over it) says how many are out of view and scrolls to them.
-  return <div class="flex items-start pr-1.5">
+  // Tabs pad 10px inside, so 6px here puts their labels on the text's 16px inset. The row scrolls rather than wrapping, its edge fading while more sits behind it. On touch a "+N" chip sits over the row's right end, which is padded (pr-14) so the last tab scrolls clear of it, and the row fades out 16px before the chip so no tab is cut under it.
+  return <div class="relative">
   <div
     ref={watch}
     role="tablist"
     aria-label="Copy"
-    class="flex min-w-0 flex-1 snap-x gap-1.5 overflow-x-auto px-1.5 pt-3 pb-1 [scrollbar-width:none] [@media(pointer:coarse)]:pt-2"
-    style={{ "mask-image": hidden() > 0 ? "linear-gradient(to right, #000 calc(100% - 32px), transparent)" : undefined }}
+    class={`flex min-w-0 snap-x gap-1.5 overflow-x-auto px-1.5 pt-3 pb-1 [scrollbar-width:none] [@media(pointer:coarse)]:pt-2 [@media(pointer:coarse)]:pr-14 ${hidden() > 0 ? "[mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)] [@media(pointer:coarse)]:[mask-image:linear-gradient(to_right,#000_calc(100%-72px),transparent_calc(100%-56px))]" : ""}`}
     onScroll={measure}
     onKeyDown={onKeyDown}
   >
@@ -133,7 +139,7 @@ export const CopyTabs = (props: {
   </div>
   <Show when={hidden() > 0}>
     <button
-      class="t-meta mt-2 hidden h-11 min-w-11 shrink-0 items-center justify-center rounded-field border border-control bg-card px-2 font-medium tabular-nums whitespace-nowrap [@media(pointer:coarse)]:inline-flex"
+      class="t-meta absolute top-2 right-1.5 hidden h-11 min-w-11 items-center justify-center rounded-field border border-control bg-card px-2 font-medium tabular-nums whitespace-nowrap [@media(pointer:coarse)]:inline-flex"
       type="button"
       aria-label={`${hidden()} more ${hidden() === 1 ? "version" : "versions"}`}
       onClick={() => row?.scrollBy({ left: row.clientWidth * 0.75, behavior: "smooth" })}
@@ -159,7 +165,7 @@ export const ChannelCopy = (props: {
       <Show
         when={override() !== undefined}
         fallback={
-          <div class="min-h-[160px] flex-1 px-4 pt-4 pb-3">
+          <div class="min-h-[160px] flex-1 px-4 md:min-h-[var(--editor-min,160px)] pt-4 pb-3">
             <p class="t-body whitespace-pre-wrap">{props.draft.body || <span class="text-faint">Nothing yet</span>}</p>
             <div class="mt-3 flex items-center gap-3">
               <Button variant="secondary" type="button" onClick={() => props.onOverride(props.draft.body)}>

@@ -2,6 +2,7 @@ import { type Channel, type PublicReview, REVIEW } from "@j-post/domain/api"
 import { createMemo, createSignal, Errored, For, Loading, onCleanup, Show } from "solid-js"
 import { ulid } from "ulid"
 import { ApiError, api, getPublicReview } from "../api.ts"
+import { ActionMenu } from "../components/ActionMenu.tsx"
 import { type Fact, Facts } from "../components/Facts.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { FerryMark } from "../components/Marks.tsx"
@@ -45,6 +46,8 @@ const FIELD = "t-input! [@media(hover:none)]:h-11"
 
 /** Preview columns by version count, indexed 1 to 3: a lone version keeps a readable width. */
 const COLUMNS = ["", "max-w-[560px]", "grid-cols-2", "grid-cols-3"] as const
+
+const NAME_HINT = "Add your name to approve"
 
 const REFUSALS = {
   404: { title: "This link is not available", hint: "It may have expired or been replaced. Ask the person who sent it for a new link." },
@@ -99,16 +102,19 @@ const createFeedback = (props: {
     void decide("approved")
   }
 
-  /** On a phone, with versions unread, the next unread version is the primary action and approving stays within reach but quieter. */
+  /** On a phone, with versions unread, the next unread version is the one primary action; approving waits in a menu, a deliberate second step. */
   const unread = () => narrow() && unviewed() > 0
+
+  /** Decisions need a name; the buttons say so until one is typed. */
+  const hasName = () => author().trim() !== ""
 
   /** The count the decision covers, in the button that makes it. */
   const approveLabel = () => {
     const versions = props.page.targets.length
 
-    if (unread()) return `Approve all (${unviewed()} unread)`
+    if (versions > 1) return narrow() ? `Approve all ${versions}` : `Approve all ${versions} versions`
 
-    return versions > 1 ? `Approve all ${versions} versions` : versions === 1 ? "Approve this version" : "Approve"
+    return versions === 1 ? "Approve this version" : "Approve"
   }
 
   // The fixed bar's height, read when it is laid out and when it changes (the unopened-versions prompt replaces its buttons), never on a timer.
@@ -178,41 +184,57 @@ const createFeedback = (props: {
     if (ok) setSent(value === "approved" ? "You approved this post." : "You asked for changes.")
   }
 
-  /** One name for the comment and the decision, asked for before the versions are read so a decision never turns into a form to fill. */
+  /** One name for the comment and the decision, asked for beside the comment box: after the versions, where the reviewer has something to say. */
   const nameField = () => (
     <div class="space-y-1">
       <label class="block md:max-w-sm">
-        <span class="label">Your name, required to approve or comment</span>
+        <span class="label">Your name</span>
         <Input ref={(el) => (name = el)} class={FIELD} autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), setUnnamed(false))} />
       </label>
       <Show when={unnamed()}><p class="t-meta text-rust-ink" role="alert">Add your name first.</p></Show>
     </div>
   )
 
+  const askName = () => {
+    name?.focus()
+    name?.scrollIntoView({ block: "center" })
+  }
+
   const bar = () => (
     <>
-      {/* A phone's bar is fixed to the screen, its spacer as tall as it, so the form is never covered. A window's sticks under the top edge, above the previews it decides on. */}
+      {/* A phone's bar is fixed to the screen, its spacer as tall as it, so the form is never covered. A window's sticks to the bottom edge while the versions above it are read, and rests under them. */}
       <Show when={narrow()}><div style={{ height: `${barHeight()}px` }} aria-hidden="true" /></Show>
       <div
         ref={watchBar}
         class={narrow()
           ? `fixed inset-x-0 bottom-0 z-10 space-y-2 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur ${typing() ? "hidden" : ""}`
-          : "sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-border bg-background/95 py-2.5 backdrop-blur"}
+          : "sticky bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-border bg-background/95 py-2.5 backdrop-blur"}
         data-testid="decision-bar"
       >
-        <p class="t-meta min-w-0 text-muted-foreground md:flex-1 md:whitespace-nowrap">
-          <Show when={total() > 1}><span class="block font-medium text-foreground" data-testid="review-viewed">Viewed {props.viewed} of {total()} versions</span></Show>
-          Applies to every version
-        </p>
+        <Show when={total() > 1 || !hasName() || !narrow()}>
+          <p class="t-meta min-w-0 text-muted-foreground md:flex-1 md:whitespace-nowrap">
+            <Show when={total() > 1}><span class="font-medium text-foreground md:block" data-testid="review-viewed">{props.viewed} of {total()} viewed</span></Show>
+            <Show when={!hasName()} fallback={<Show when={!narrow()}>Applies to every version</Show>}>
+              <Show when={narrow()} fallback={<button class="link" type="button" id="name-hint" onClick={askName}>{NAME_HINT}</button>}>
+                <span id="name-hint">{total() > 1 ? ` · ${NAME_HINT}` : NAME_HINT}</span>
+              </Show>
+            </Show>
+          </p>
+        </Show>
         <Show
           when={confirming() && unviewed() > 0}
           fallback={
-            <div class="flex flex-wrap gap-2">
+            <div class="flex gap-2">
               <Show when={unread()}>
-                <Button type="button" size="lg" class="h-11 w-full" onClick={props.onReviewRemaining}>Review next</Button>
+                <Button type="button" size="lg" class="h-11 min-w-0 flex-1" onClick={props.onReviewRemaining}>Next version</Button>
               </Show>
-              <Button type="button" size={unread() ? "default" : "lg"} variant={unread() ? "outline" : "default"} class={["h-11 min-w-0 flex-1 md:h-10", { "border border-input!": unread() }]} disabled={decision.busy()} onClick={approve}><Show when={!narrow()}><Icon name="check" /></Show>{approveLabel()}</Button>
-              <Button type="button" size={unread() ? "default" : "lg"} variant="outline" class="h-11 border border-input! md:h-10" disabled={decision.busy() || comment.busy()} onClick={() => void requestChanges()}><Icon name="compose" />Request changes</Button>
+              <Show when={!unread()}>
+                <Button type="button" size="lg" class="h-11 min-w-0 flex-1 md:h-10" disabled={decision.busy() || !hasName()} aria-describedby={hasName() ? undefined : "name-hint"} onClick={approve}><Show when={!narrow()}><Icon name="check" /></Show>{approveLabel()}</Button>
+              </Show>
+              <Button type="button" size={unread() ? "default" : "lg"} variant="outline" class="h-11 border border-input! md:h-10" disabled={decision.busy() || comment.busy() || !hasName()} aria-describedby={hasName() ? undefined : "name-hint"} onClick={() => void requestChanges()}><Show when={!narrow()}><Icon name="compose" /></Show>Request changes</Button>
+              <Show when={unread()}>
+                <ActionMenu class="size-11" label="More decisions" actions={[{ label: `Approve all ${total()} without opening them`, disabled: !hasName() || decision.busy(), onSelect: approve }]} />
+              </Show>
             </div>
           }
         >
@@ -231,6 +253,7 @@ const createFeedback = (props: {
   const form = () => (
     <section class="space-y-4" aria-labelledby="feedback">
       <h2 id="feedback" class="t-head">Your feedback</h2>
+      {nameField()}
       <form class="space-y-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
         <label class="block">
           <span class="label">Comment</span>
@@ -260,7 +283,7 @@ const createFeedback = (props: {
     </section>
   )
 
-  return { bar, form, name: nameField }
+  return { bar, form }
 }
 
 const Conversation = (props: { page: Page }) => (
@@ -348,9 +371,6 @@ const Content = (props: { token: string }) => {
         </div>
         <div data-testid="review-context"><Facts facts={facts()} zone /></div>
       </div>
-      {feedback.name()}
-      {/* A window decides from the top, a phone from the bottom edge. */}
-      <Show when={!narrow()}>{feedback.bar()}</Show>
       <Show
         when={page().targets.length > 0}
         fallback={
@@ -370,9 +390,10 @@ const Content = (props: { token: string }) => {
           </For>
         </div>
       </Show>
+      {/* The decision follows the versions it is about: stuck to the window's bottom edge beside them, fixed to a phone's. */}
+      {feedback.bar()}
       <Conversation page={page()} />
       {feedback.form()}
-      <Show when={narrow()}>{feedback.bar()}</Show>
     </div>
   )
 }

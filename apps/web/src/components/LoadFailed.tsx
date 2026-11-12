@@ -18,8 +18,8 @@ const Failure = (props: { error: unknown; reset: () => void; compact: boolean })
     <div
       role="alert"
       class={[
-        "flex flex-col items-start gap-3 text-sm transition-[opacity,translate] duration-[180ms] ease-[var(--ease-out)] starting:translate-y-1 starting:opacity-0 motion-reduce:duration-[120ms] motion-reduce:starting:translate-y-0",
-        props.compact ? "p-2.5 text-xs group-data-[state=collapsed]/sidebar:hidden" : "p-7",
+        "flex flex-col items-start gap-3 t-meta transition-[opacity,translate] duration-[180ms] ease-[var(--ease-out)] starting:translate-y-1 starting:opacity-0 motion-reduce:duration-[120ms] motion-reduce:starting:translate-y-0",
+        props.compact ? "p-2.5 t-meta group-data-[state=collapsed]/sidebar:hidden" : "p-7",
       ]}
     >
       <p class="text-muted-foreground">{friendlyError(props.error, "Something went wrong loading this.")}</p>

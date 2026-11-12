@@ -277,6 +277,7 @@ test("Delete account counts every published copy, not only the first page the Ag
   await page.goto("/agenda")
   await page.waitForLoadState("networkidle")
   await page.getByRole("link", { name: "Settings" }).click()
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Delete account" }).click()
   await expect(page.getByText("205 posts you published are still on the networks")).toBeVisible()
   expect(errors).toEqual([])
   await context.close()

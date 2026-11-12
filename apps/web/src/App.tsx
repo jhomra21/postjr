@@ -68,7 +68,7 @@ const SignedIn = (props: { children?: JSX.Element }) => {
             </SheetContent>
           </Sheet>
           <FerryMark />
-          <span class="font-display text-[17px] font-semibold">J-Post</span>
+          <span class="font-display t-head font-semibold">J-Post</span>
           <Button variant="ghost" size="icon" class="ml-auto" aria-label="Search" onClick={() => setPaletteOpen(true)}>
             <Icon name="search" />
           </Button>

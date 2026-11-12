@@ -153,7 +153,7 @@ export const PreviewColumn = (props: {
   return (
     <Show when={props.phone} fallback={
       <aside
-        class={`mt-3 w-full md:basis-[340px] md:shrink-0 md:grow-0 md:w-[340px] lg:sticky lg:top-4 lg:mt-3 ${scrolls() ? "lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:[mask-image:linear-gradient(to_bottom,#000_calc(100%-28px),transparent)]" : ""}`}
+        class={`mt-3 w-full md:w-[400px] md:shrink-0 md:grow-0 md:basis-[400px] lg:sticky lg:top-4 lg:mt-0 ${scrolls() ? "lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:[mask-image:linear-gradient(to_bottom,#000_calc(100%-28px),transparent)]" : ""}`}
         aria-label="Previews"
       >
         {body}

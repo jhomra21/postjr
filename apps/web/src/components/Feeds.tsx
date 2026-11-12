@@ -10,16 +10,16 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from "../ui/input.tsx"
 
 const phoneButton = "max-md:h-11"
-const phoneInput = "max-md:text-base"
+const phoneInput = "max-md:t-field"
 
 const Items = (props: { readonly items: ReadonlyArray<typeof FeedItem.Type>; readonly testid: string }) => (
-  <Show when={props.items.length > 0} fallback={<p class="text-sm text-muted-foreground">No items in this feed.</p>}>
-    <ol class="space-y-1.5 text-sm" data-testid={props.testid}>
+  <Show when={props.items.length > 0} fallback={<p class="t-meta text-muted-foreground">No items in this feed.</p>}>
+    <ol class="space-y-1.5 t-meta" data-testid={props.testid}>
       <For each={props.items}>
         {(item) => (
           <li class="min-w-0">
             <p class="truncate font-medium" title={item.title}>{item.title || "Untitled"}</p>
-            <p class="truncate text-xs text-muted-foreground" title={item.link ?? undefined}>
+            <p class="truncate t-meta text-muted-foreground" title={item.link ?? undefined}>
               {item.publishedAt === null ? "" : `${formatDateTime(item.publishedAt)} · `}{item.link ?? "no link"}
             </p>
           </li>
@@ -79,7 +79,7 @@ const FeedForm = (props: { readonly feed?: Feed; readonly onDone: () => void }) 
   return (
     <form class="grid gap-3" onSubmit={submit} data-testid={editing() ? "edit-feed-form" : "add-feed-form"}>
       <Show when={!editing()}>
-        <label class="grid gap-1 text-sm font-medium">
+        <label class="grid gap-1 t-meta font-medium">
           Feed address
           <div class="flex gap-2">
             <Input class={phoneInput} name="url" type="url" inputmode="url" autocomplete="off" placeholder="https://example.com/feed.xml" required onInput={(e) => { setUrl(e.currentTarget.value); setPreview(null) }} />
@@ -94,38 +94,38 @@ const FeedForm = (props: { readonly feed?: Feed; readonly onDone: () => void }) 
             </Button>
           </div>
         </label>
-        <Show when={probe.error()}>{(m) => <p class="text-sm text-rust-ink" role="alert" data-testid="preview-error">{m()}</p>}</Show>
+        <Show when={probe.error()}>{(m) => <p class="t-meta text-rust-ink" role="alert" data-testid="preview-error">{m()}</p>}</Show>
         <Show when={preview()}>
           {(p) => (
             <div class="grid gap-1.5 rounded-field bg-muted p-3" data-testid="feed-preview">
-              <p class="truncate text-sm font-semibold" title={p().title}>{p().title || "Untitled feed"}</p>
+              <p class="truncate t-meta font-semibold" title={p().title}>{p().title || "Untitled feed"}</p>
               <Items items={p().items.slice(0, 5)} testid="preview-items" />
             </div>
           )}
         </Show>
       </Show>
-      <label class="grid gap-1 text-sm font-medium">
+      <label class="grid gap-1 t-meta font-medium">
         Name
         <Input class={phoneInput} name="name" maxlength={80} placeholder={editing() ? undefined : "The feed's own title"} value={editing()?.name ?? ""} required={!!editing()} />
       </label>
-      <label class="grid gap-1 text-sm font-medium">
+      <label class="grid gap-1 t-meta font-medium">
         Draft text
         <Input class={phoneInput} name="template" maxlength={1000} placeholder={DEFAULT_FEED_TEMPLATE} value={editing()?.template ?? ""} />
-        <span class="text-xs font-normal text-muted-foreground">{"{title}"}, {"{link}"}, {"{summary}"}, {"{author}"} and {"{feed}"} are filled in.</span>
+        <span class="t-meta font-normal text-muted-foreground">{"{title}"}, {"{link}"}, {"{summary}"}, {"{author}"} and {"{feed}"} are filled in.</span>
       </label>
-      <label class="grid gap-1 text-sm font-medium">
+      <label class="grid gap-1 t-meta font-medium">
         Group
-        <select class="h-[34px] w-full min-w-0 rounded-field border border-input bg-card px-3 text-sm max-md:h-11 max-md:text-base" name="group" value={editing()?.groupId ?? ""}>
+        <select class="h-[34px] w-full min-w-0 rounded-field border border-input bg-card px-3 t-meta max-md:h-11 max-md:t-field" name="group" value={editing()?.groupId ?? ""}>
           <option value="">No group: the accounts below</option>
           <For each={groups()}>{(g) => <option value={g.id}>{g.name}</option>}</For>
         </select>
       </label>
       <fieldset class="grid gap-1">
-        <legend class="mb-1 text-sm font-medium">Accounts</legend>
-        <Show when={channels().length > 0} fallback={<p class="text-sm text-muted-foreground">No connected accounts. Drafts are made without one.</p>}>
+        <legend class="mb-1 t-meta font-medium">Accounts</legend>
+        <Show when={channels().length > 0} fallback={<p class="t-meta text-muted-foreground">No connected accounts. Drafts are made without one.</p>}>
           <For each={channels()}>
             {(c) => (
-              <label class="flex min-w-0 items-center gap-2 text-sm max-md:min-h-11">
+              <label class="flex min-w-0 items-center gap-2 t-meta max-md:min-h-11">
                 <input class="accent-primary" type="checkbox" name="channel" value={c.id} checked={editing()?.channelIds.includes(c.id) ?? false} />
                 <span class="min-w-0 truncate" title={c.handle}>{c.handle}</span>
               </label>
@@ -134,15 +134,15 @@ const FeedForm = (props: { readonly feed?: Feed; readonly onDone: () => void }) 
         </Show>
       </fieldset>
       <Show when={!editing()}>
-        <label class="grid gap-1 text-sm font-medium">
+        <label class="grid gap-1 t-meta font-medium">
           First fetch
-          <select class="h-[34px] w-full min-w-0 rounded-field border border-input bg-card px-3 text-sm max-md:h-11 max-md:text-base" name="firstFetch">
+          <select class="h-[34px] w-full min-w-0 rounded-field border border-input bg-card px-3 t-meta max-md:h-11 max-md:t-field" name="firstFetch">
             <option value="latest">Draft the newest item now</option>
             <option value="none">Draft nothing until a new item appears</option>
           </select>
         </label>
       </Show>
-      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert" data-testid="feed-error">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert" data-testid="feed-error">{m()}</p>}</Show>
       <DialogFooter>
         <DialogClose class={phoneButton} variant="secondary">Cancel</DialogClose>
         <Button class={phoneButton} type="submit" disabled={busy()}>{busy() ? "Saving…" : editing() ? "Save" : "Follow feed"}</Button>
@@ -171,20 +171,20 @@ const FeedRow = (props: { readonly feed: Feed; readonly groupName: (id: string) 
         <Show when={paused()}><Badge variant="outline">Paused</Badge></Show>
         <Show when={f().failures > 0 && !paused()}><Badge variant="ochre">Failing</Badge></Show>
       </div>
-      <p class="truncate text-xs text-muted-foreground" title={f().url}>{f().url}</p>
-      <p class="text-xs text-muted-foreground">
+      <p class="truncate t-meta text-muted-foreground" title={f().url}>{f().url}</p>
+      <p class="t-meta text-muted-foreground">
         {destination(f(), props.groupName)} · {f().drafts} {f().drafts === 1 ? "draft" : "drafts"}
         {paused() ? "" : ` · next check ${formatDateTime(f().nextCheckAt)}`}
       </p>
       <Show when={f().lastError}>
         {(message) => (
-          <p class="rounded-field bg-ochre-soft p-2 text-xs text-ochre-ink wrap-anywhere" role="status" data-testid="feed-last-error">
+          <p class="rounded-field bg-ochre-soft p-2 t-meta text-ochre-ink wrap-anywhere" role="status" data-testid="feed-last-error">
             {message()} {f().failures > 1 ? `Failed ${f().failures} times in a row.` : ""}
           </p>
         )}
       </Show>
       <Show when={f().latest.length > 0}>
-        <details class="text-sm">
+        <details class="t-meta">
           <summary class="inline-flex min-h-7 cursor-pointer items-center text-muted-foreground max-md:min-h-11">Latest items</summary>
           <div class="pt-1"><Items items={f().latest.slice(0, 5)} testid="latest-items" /></div>
         </details>
@@ -220,7 +220,7 @@ const FeedRow = (props: { readonly feed: Feed; readonly groupName: (id: string) 
           </DialogContent>
         </Dialog>
       </div>
-      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
     </li>
   )
 }
@@ -237,7 +237,7 @@ export const Feeds = () => {
       <div class="flex items-start gap-3">
         <div class="min-w-0">
           <h2 class="font-semibold">Feeds</h2>
-          <p class="text-sm text-muted-foreground">
+          <p class="t-meta text-muted-foreground">
             Each new item of an RSS or Atom feed becomes a draft. Nothing is published. Feeds are checked about every 30 minutes.
           </p>
         </div>
@@ -252,9 +252,9 @@ export const Feeds = () => {
           </DialogContent>
         </Dialog>
       </div>
-      <Show when={full()}><p class="text-sm text-muted-foreground" data-testid="feeds-full">{MAX_FEEDS} feeds is the most. Remove one to add another.</p></Show>
-      <Show when={feeds().length > 0} fallback={<p class="text-sm text-muted-foreground" data-testid="feeds-empty">No feeds yet.</p>}>
-        <ul class="divide-y divide-rule text-sm">
+      <Show when={full()}><p class="t-meta text-muted-foreground" data-testid="feeds-full">{MAX_FEEDS} feeds is the most. Remove one to add another.</p></Show>
+      <Show when={feeds().length > 0} fallback={<p class="t-meta text-muted-foreground" data-testid="feeds-empty">No feeds yet.</p>}>
+        <ul class="divide-y divide-rule t-meta">
           <For each={feeds()} keyed={(f) => f.id}>{(f) => <FeedRow feed={f()} groupName={(id) => groups().get(id)} />}</For>
         </ul>
       </Show>

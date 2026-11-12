@@ -191,7 +191,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
       </div>
 
       <Show when={!editable()}>
-        <p class="text-sm text-muted-foreground">This browser cannot decode this video's format, so it cannot crop or trim it. You can still post it unedited.</p>
+        <p class="t-meta text-muted-foreground">This browser cannot decode this video's format, so it cannot crop or trim it. You can still post it unedited.</p>
       </Show>
 
       <div class="grid gap-3 sm:grid-cols-4">
@@ -250,7 +250,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
         </Show>
       </div>
 
-      <Show when={trimError() ?? error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
+      <Show when={trimError() ?? error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
 
       <div class="flex items-center gap-2">
         <Button type="button" disabled={status() !== null || trimError() !== null} onClick={() => void use()}>
@@ -270,7 +270,7 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
             </Button>
           )}
         </Show>
-        <Show when={status()}>{(text) => <p class="text-sm text-muted-foreground" role="status">{text()}</p>}</Show>
+        <Show when={status()}>{(text) => <p class="t-meta text-muted-foreground" role="status">{text()}</p>}</Show>
       </div>
     </Card>
   )

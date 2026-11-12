@@ -10,7 +10,7 @@ export const RepeatMark = (props: { series: Publication["series"] | undefined; w
       const words = () => `${describeRule(series().rule)}${series().state === "active" ? "" : " (series ended)"}`
 
       return (
-        <span class={["inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground", props.class]} data-testid="repeat-mark" title={words()} aria-label={props.words ? undefined : `Repeats: ${words()}`}>
+        <span class={["inline-flex min-w-0 items-center gap-1 t-meta text-muted-foreground", props.class]} data-testid="repeat-mark" title={words()} aria-label={props.words ? undefined : `Repeats: ${words()}`}>
           <Icon name="repeat" class="size-3" />
           <Show when={props.words}><span class="truncate">{words()}</span></Show>
         </span>

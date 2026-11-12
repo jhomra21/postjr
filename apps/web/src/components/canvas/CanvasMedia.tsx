@@ -84,14 +84,14 @@ export const CanvasMedia = (props: {
       <Show
         when={props.inPost}
         fallback={
-          <button class={`${cornerButton} left-1.5 px-2 text-xs font-medium`} type="button" aria-label={`Add ${props.file.kind} ${props.index + 1} to the post`} onClick={() => props.onAdd()}>
+          <button class={`${cornerButton} left-1.5 px-2 t-meta font-medium`} type="button" aria-label={`Add ${props.file.kind} ${props.index + 1} to the post`} onClick={() => props.onAdd()}>
             Add to post
           </button>
         }
       >
-        <span class="absolute top-1.5 left-1.5 inline-flex size-5 items-center justify-center rounded-full bg-moss text-[11px] font-semibold text-white" title="In the post" aria-hidden="true">✓</span>
+        <span class="absolute top-1.5 left-1.5 inline-flex size-5 items-center justify-center rounded-full bg-moss t-micro font-semibold text-white" title="In the post" aria-hidden="true">✓</span>
       </Show>
-      <button class={`${cornerButton} right-1.5 w-6 text-sm`} type="button" aria-label={`Remove ${props.file.kind} ${props.index + 1} from the canvas`} onClick={() => props.onRemove()}>
+      <button class={`${cornerButton} right-1.5 w-6 t-meta`} type="button" aria-label={`Remove ${props.file.kind} ${props.index + 1} from the canvas`} onClick={() => props.onRemove()}>
         ×
       </button>
     </div>

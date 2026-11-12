@@ -1,12 +1,12 @@
 /**
- * Settings: the section list, API keys, and long text on a phone.
+ * Settings: one section at a time behind linkable addresses, API keys, and long text on a phone.
  *
  * Failure modes guarded against:
  * - a double click on Create key makes two keys
  * - the new key is printed in the page with no Copy, and stays after it is dismissed
  * - Revoke acts at once, or a refused revoke says nothing and leaves the row looking live
  * - a long key name or email pushes Revoke or the card past the screen edge
- * - the section list is missing, or its links do not scroll to the section
+ * - the section tabs are missing, a section address shows another section or several at once, or Delete account is not last
  */
 import { Schema } from "effect"
 import { ApiKey } from "../../packages/domain/src/api.ts"
@@ -29,7 +29,7 @@ test("Create key cannot double submit, shows the key once in a dialog with Copy,
     await route.continue()
   })
 
-  await page.goto("/settings")
+  await page.goto("/settings?section=developer")
   await page.getByLabel("Key name", { exact: true }).fill("double click")
   await page.getByRole("button", { name: "Create key" }).dblclick()
   const dialog = page.getByRole("dialog", { name: "New API key" })
@@ -63,7 +63,7 @@ test("Revoke asks first, and a refused revoke is reported with the key still lis
     } else await route.continue()
   })
 
-  await page.goto("/settings")
+  await page.goto("/settings?section=developer")
   const trigger = page.getByRole("button", { name: `Revoke key ${name}` })
   await trigger.click()
   const dialog = page.getByRole("alertdialog", { name: `Revoke ${name}?` })
@@ -97,7 +97,7 @@ test("on a 360 phone long key names and a long email wrap inside their cards and
   }
 
   const page = await context.newPage()
-  await page.goto("/settings")
+  await page.goto("/settings?section=developer")
   const revoke = page.getByRole("button", { name: /^Revoke key/ })
   await expect(revoke).toHaveCount(2)
 
@@ -106,6 +106,7 @@ test("on a 360 phone long key names and a long email wrap inside their cards and
     expect(box.x + box.width).toBeLessThanOrEqual(360)
   }
 
+  await page.goto("/settings")
   const card = page.locator("#account")
   const email = card.getByText(account.email)
   expect(((await email.boundingBox())!.x) + (await email.boundingBox())!.width).toBeLessThanOrEqual((await card.boundingBox())!.x + (await card.boundingBox())!.width)
@@ -114,15 +115,28 @@ test("on a 360 phone long key names and a long email wrap inside their cards and
   await context.close()
 })
 
-test("the section list scrolls to each section", async ({ browser, baseURL }) => {
-  const { context, page } = await freshUser(browser, baseURL!, { width: 1440, height: 500 })
+test("each section is its own address, with the tabs in one row and Delete account last", async ({ browser, baseURL }) => {
+  const { context, page } = await freshUser(browser, baseURL!, { width: 1440, height: 700 })
   await page.goto("/settings")
   const sections = page.getByRole("navigation", { name: "Settings sections" })
-  await expect(sections.getByRole("link")).toHaveText(["Account", "Password", "Passkeys", "Feeds", "API keys", "Agents"])
-  await sections.getByRole("link", { name: "API keys" }).click()
-  await expect(page.getByRole("heading", { name: "API keys" })).toBeInViewport()
-  // Deleting the account is not a section to jump to: it sits apart under "Danger zone", last on the page.
-  await expect(page.getByRole("heading", { name: "Danger zone" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Delete account" })).toBeAttached()
+  await expect(sections.getByRole("link")).toHaveText(["Account", "Security", "Publishing", "Developer access", "Delete account"])
+  await expect(sections.getByRole("link", { name: "Account", exact: true })).toHaveAttribute("aria-current", "page")
+  await expect(page.getByRole("region", { name: "Account", exact: true })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Passkeys" })).toHaveCount(0)
+  // The tabs sit in one row at the top of the content, not in a column beside it.
+  const [first, last] = await Promise.all([sections.getByRole("link").first().boundingBox(), sections.getByRole("link").last().boundingBox()])
+  expect(last!.y).toBe(first!.y)
+
+  await sections.getByRole("link", { name: "Developer access" }).click()
+  await expect(page).toHaveURL(/\/settings\?section=developer$/)
+  await expect(page.getByRole("heading", { name: "API keys" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Connected agent apps" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Account", exact: true })).toHaveCount(0)
+
+  await page.goto("/settings?section=security")
+  await expect(page.getByRole("region", { name: "Passkeys", exact: true })).toBeVisible()
+  await expect(sections.getByRole("link", { name: "Security" })).toHaveAttribute("aria-current", "page")
+  await page.goto("/settings?section=delete")
+  await expect(page.getByRole("region", { name: "Delete account" })).toBeVisible()
   await context.close()
 })

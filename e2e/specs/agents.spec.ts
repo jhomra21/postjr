@@ -7,7 +7,7 @@ import { connectFake, CreatedKey, fakeFor, fakePosts, json, jsonLine, SIGNED_OUT
 test("an API key works from a client with no session, until it is revoked", async ({ page, request, playwright, baseURL }) => {
   const handle = unique("key")
   const channel = await connectFake(request, handle)
-  await page.goto("/settings")
+  await page.goto("/settings?section=developer")
   await page.getByLabel("Key name", { exact: true }).fill("e2e script")
   await page.getByRole("button", { name: "Create key" }).click()
   // The new key opens in a dialog; its text arrives with the server's answer.

@@ -1,10 +1,10 @@
 /**
- * The composer's layout: one centered column with no page heading, the same for a new post and an edit.
+ * The composer's layout: a page heading ("New post" or "Edit post"), then the editor and its previews, the same for a new post and an edit.
  *
  * Failure modes guarded against:
- * - a window opens on the canvas instead of the editor, the editor is wider than 680 px or not on top, or the previews sit under the editor, off the right edge, or without their own column
+ * - a window opens on the canvas instead of the editor, the editor is narrower than 560 px or not on top, or the previews sit under the editor, off the right edge, or without their own column
  * - Canvas (the stage) is not reachable from Write, or the choice is lost on reload
- * - a page heading or revision line comes back above the "To" row, or the sidebar offers Compose twice
+ * - the heading is missing or says the wrong thing, a revision line comes back above the "To" row, the "To" row wraps, or the sidebar offers Compose twice
  * - removing a chip, or adding an account from the menu, leaves the selection and the chips out of step
  * - a customized copy shows no marker on its tab, or "Use shared text" leaves the marker behind
  * - the split button says Publish while a time is set, or shows no time
@@ -18,13 +18,13 @@ import { SQUARE_JPG, TALL_JPG } from "../fixtures.ts"
 
 // A different picture: the same bytes upload as the same asset, which the composer attaches once.
 
-test("a new post and an edit share one composer with no page heading", async ({ page, request }) => {
+test("a new post and an edit share one composer under a page heading", async ({ page, request }) => {
   const handle = unique("layout")
   const other = unique("layout-b")
   await connectFake(request, handle)
   await connectFake(request, other)
   await page.goto("/compose")
-  await expect(page.getByRole("main").getByRole("heading")).toHaveCount(0)
+  await expect(page.getByRole("heading", { level: 1, name: "New post" })).toBeVisible()
   await expect(page.getByRole("link", { name: "Compose" })).toHaveCount(0)
   await expect(page.getByRole("link", { name: "New post" })).toBeVisible()
 
@@ -73,8 +73,7 @@ test("a new post and an edit share one composer with no page heading", async ({ 
 
   const draft = await createPost(request, `Edit layout ${handle}`)
   await page.goto(`/posts/${draft.id}`)
-  await expect(page.getByRole("main").getByRole("heading")).toHaveCount(0)
-  await expect(page.getByText("Edit post")).toHaveCount(0)
+  await expect(page.getByRole("heading", { level: 1, name: "Edit post" })).toBeVisible()
   await expect(page.getByText(/Revision \d/)).toHaveCount(0)
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue(`Edit layout ${handle}`)
   await expect(page.getByRole("button", { name: "Account or group" })).toBeVisible()
@@ -84,7 +83,7 @@ test("a new post and an edit share one composer with no page heading", async ({ 
   await page.screenshot({ path: test.info().outputPath("compose-edit-desktop.png"), fullPage: true })
 })
 
-test("a window opens in Write view: the editor on top at 680 px, previews in a column to its right, and Canvas is a choice that survives a reload", async ({ page, request }) => {
+test("a window opens in Write view: the editor at 560 px or more, previews in a 400 px column to its right, and Canvas is a choice that survives a reload", async ({ page, request }) => {
   const [a, b] = [unique("write-a"), unique("write-b")]
   await connectFake(request, a)
   await connectFake(request, b)
@@ -98,16 +97,17 @@ test("a window opens in Write view: the editor on top at 680 px, previews in a c
 
   const editor = (await page.locator("[data-composer]").boundingBox())!
   const column = (await page.getByRole("complementary", { name: "Previews" }).boundingBox())!
-  expect(editor.width).toBeGreaterThanOrEqual(640)
-  expect(editor.width).toBeLessThanOrEqual(680)
-  expect(editor.y).toBeLessThan(120)
+  expect(editor.width).toBeGreaterThanOrEqual(560)
+  expect(editor.width).toBeLessThanOrEqual(700)
+  expect(editor.y).toBeLessThan(220)
   expect(column.x).toBeGreaterThanOrEqual(editor.x + editor.width)
-  expect(column.width).toBeGreaterThanOrEqual(320)
-  expect(column.width).toBeLessThanOrEqual(360)
+  expect(column.width).toBeGreaterThanOrEqual(380)
+  expect(column.width).toBeLessThanOrEqual(420)
   expect(column.x + column.width).toBeLessThanOrEqual(1440)
   // The card is as tall as its content, and its footer holds Save draft, the time and the primary action.
   const card = page.locator('[data-drop="post"]')
-  expect((await card.boundingBox())!.height).toBeLessThan(480)
+  expect((await card.boundingBox())!.height).toBeGreaterThan(400)
+  expect((await page.getByTestId("to-row").boundingBox())!.height).toBeLessThan(48)
   const footer = card.getByTestId("schedule-footer")
   await expect(footer.getByRole("button", { name: "Save draft" })).toBeVisible()
   await expect(footer.getByTestId("send-time")).toBeVisible()

@@ -50,11 +50,11 @@ export const CanvasNote = (props: {
   }
 
   return <article tabindex="0" aria-label={`Note ${props.note.name} on the canvas${props.inPost ? ", in the post" : ""}`} class="absolute flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-lg outline-2 outline-offset-2 outline-transparent focus-visible:outline-ring" style={{ left: `${props.item.x}px`, top: `${props.item.y}px`, width: `${props.item.w}px`, height: `${props.item.h}px`, "z-index": props.item.z }} data-testid="canvas-note" onKeyDown={onKeyDown}>
-    <header ref={(node) => (header = node)} class="flex cursor-grab items-center gap-2 border-b border-rule px-3 py-2 text-sm font-medium">
+    <header ref={(node) => (header = node)} class="flex cursor-grab items-center gap-2 border-b border-rule px-3 py-2 t-meta font-medium">
       <span class="min-w-0 flex-1 truncate" title={props.note.name}>{props.note.name}</span>
       {props.inPost ? <span aria-label="In the post">✓</span> : <button type="button" onClick={props.onAdd}>Add to post</button>}
       <button type="button" aria-label={`Remove ${props.note.name} from canvas`} onClick={props.onRemove}>×</button>
     </header>
-    <textarea maxlength={10_000} aria-label={`Text in ${props.note.name}`} class="min-h-0 flex-1 resize-none bg-background p-2 text-sm" value={props.note.text} onInput={(e) => props.onEdit(e.currentTarget.value)} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} />
+    <textarea maxlength={10_000} aria-label={`Text in ${props.note.name}`} class="min-h-0 flex-1 resize-none bg-background p-2 t-meta" value={props.note.text} onInput={(e) => props.onEdit(e.currentTarget.value)} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} />
   </article>
 }

@@ -468,7 +468,7 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
     { name: "history", path: "/history", ready: (page: Page) => expect(page.getByTestId("publication").first()).toBeVisible() },
     { name: "accounts", path: "/accounts", ready: (page: Page) => expect(page.getByTestId("channel")).toHaveCount(5) },
     // Full page so the account's destructive actions at the foot are in the set.
-    { name: "settings", path: "/settings", fullPage: true, ready: (page: Page) => expect(page.getByText("Agent laptop").first()).toBeVisible() },
+    { name: "settings", path: "/settings?section=developer", fullPage: true, ready: (page: Page) => expect(page.getByText("Agent laptop").first()).toBeVisible() },
     { name: "review", path: reviewUrl, public: true, fullPage: true, ready: (page: Page) => expect(page.getByRole("heading", { name: "Review this post" })).toBeVisible() },
   ]
 
@@ -478,7 +478,7 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
       name: "composer-accounts-open",
       base: "composer",
       open: async (page: Page) => {
-        await page.getByTestId("to-row").locator("button[aria-haspopup=dialog]").click()
+        await page.getByTestId("to-row").getByRole("button", { name: /^(Account or group|Accounts: \d+ chosen)$/ }).click()
         await expect(page.getByRole("dialog", { name: "Accounts and groups" })).toBeVisible()
       },
     },

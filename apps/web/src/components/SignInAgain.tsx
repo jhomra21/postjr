@@ -38,7 +38,7 @@ export const SignInAgain = (props: { email: string; providers: ReadonlySet<strin
   }
 
   return (
-    <div class="space-y-2 rounded-field bg-accent p-3 text-sm" role="group" aria-label="Sign in again">
+    <div class="space-y-2 rounded-field bg-accent p-3 t-meta" role="group" aria-label="Sign in again">
       <p>For your safety, confirm it is you first.</p>
       <Show when={props.providers.has("credential")}>
         <form class="flex flex-wrap items-end gap-2" onSubmit={(event) => {

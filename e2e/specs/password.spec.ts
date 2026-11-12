@@ -43,6 +43,7 @@ test("a password change needs the current password, signs out other devices, and
   const main = await signIn(OLD)
   await expect(main.page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   await main.page.getByRole("link", { name: "Settings" }).click()
+  await main.page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Security" }).click()
   const section = main.page.getByRole("region", { name: "Password", exact: true })
 
   await section.getByLabel("Current password").fill("not the current password")

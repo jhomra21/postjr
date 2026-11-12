@@ -19,7 +19,7 @@ const ENDS = [
 const DAY_NAMES = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" } as const
 const WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const satisfies ReadonlyArray<(typeof WEEKDAYS)[number]>
 
-const chip = "inline-flex h-7 items-center justify-center rounded-field border border-control bg-card px-2.5 text-xs font-medium hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground [@media(hover:none)]:h-10 [@media(hover:none)]:px-3"
+const chip = "inline-flex h-7 items-center justify-center rounded-field border border-control bg-card px-2.5 t-meta font-medium hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground [@media(hover:none)]:h-10 [@media(hover:none)]:px-3"
 
 /** The Repeat part of the schedule popover: a preset, its details, when it stops, and the rule in words. */
 export const RepeatControl = (props: {
@@ -43,7 +43,7 @@ export const RepeatControl = (props: {
 
   return (
     <div class="mt-1 grid gap-2 border-t border-rule px-2.5 pt-2.5 pb-1" data-testid="repeat-control">
-      <div class="text-xs font-medium text-muted-foreground" id="repeat-label">Repeat</div>
+      <div class="t-meta font-medium text-muted-foreground" id="repeat-label">Repeat</div>
       <div class="flex flex-wrap gap-1.5" role="group" aria-labelledby="repeat-label">
         <For each={PRESETS}>
           {([id, label]) => (
@@ -65,14 +65,14 @@ export const RepeatControl = (props: {
         </div>
       </Show>
       <Show when={props.draft.frequency === "monthly"}>
-        <label class="flex items-center gap-2 text-sm">
+        <label class="flex items-center gap-2 t-meta">
           On day
           <Input class="w-16" type="number" min={1} max={31} inputmode="numeric" aria-label="Day of the month" value={String(props.draft.monthDay)}
             onInput={(e) => set({ monthDay: Math.min(31, Math.max(1, Math.round(Number(e.currentTarget.value)) || 1)) })} />
         </label>
       </Show>
       <Show when={props.draft.frequency !== "none"}>
-        <div class="text-xs font-medium text-muted-foreground" id="repeat-end-label">Ends</div>
+        <div class="t-meta font-medium text-muted-foreground" id="repeat-end-label">Ends</div>
         <div class="flex flex-wrap gap-1.5" role="group" aria-labelledby="repeat-end-label">
           <For each={ENDS}>
             {([id, label]) => (
@@ -84,13 +84,13 @@ export const RepeatControl = (props: {
           <Input type="date" aria-label="Repeat until" min={props.at.slice(0, 10)} value={props.draft.until} onInput={(e) => set({ until: e.currentTarget.value })} />
         </Show>
         <Show when={props.draft.end === "count"}>
-          <label class="flex items-center gap-2 text-sm">
+          <label class="flex items-center gap-2 t-meta">
             <Input class="w-20" type="number" min={1} max={MAX_REPEAT_COUNT} inputmode="numeric" aria-label="Number of times" value={String(props.draft.count)}
               onInput={(e) => set({ count: Number(e.currentTarget.value) })} />
             times
           </label>
         </Show>
-        <p class={`text-xs ${props.problem ? "text-rust-ink" : "text-muted-foreground"}`} data-testid="repeat-summary" role={props.problem ? "alert" : undefined}>
+        <p class={`t-meta ${props.problem ? "text-rust-ink" : "text-muted-foreground"}`} data-testid="repeat-summary" role={props.problem ? "alert" : undefined}>
           {props.problem ?? props.summary}
         </p>
       </Show>

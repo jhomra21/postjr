@@ -52,8 +52,8 @@ const Row = (props: { post: Post; channels: ReadonlyMap<string, Channel>; curren
         props.onOpen()
       }}
     >
-      <span class="block truncate text-[13px] font-medium">{excerpt(props.post.body, 60)}</span>
-      <span class="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+      <span class="block truncate t-meta font-medium">{excerpt(props.post.body, 60)}</span>
+      <span class="mt-0.5 flex items-center gap-1.5 t-meta text-muted-foreground">
         <span class="truncate">{props.current ? "Editing" : `Saved ${savedLabel(props.post.updatedAt, props.now)}`}</span>
         <For each={props.post.channelIds.flatMap((id) => props.channels.get(id) ?? [])}>{(c) => <AccountMark network={c.network} size={14} />}</For>
       </span>
@@ -82,7 +82,7 @@ const List = (props: { posts: Pages<Post>; current?: string; onOpen: (id: string
           </div>
         )}
       </Show>
-      <Show when={drafts().length > 0} fallback={<p class="px-3 pb-3 text-xs text-muted-foreground">No drafts yet.</p>}>
+      <Show when={drafts().length > 0} fallback={<p class="px-3 pb-3 t-meta text-muted-foreground">No drafts yet.</p>}>
         <ul class="min-h-0 flex-1 overflow-y-auto px-2 pb-3" aria-label="Drafts">
           <For each={drafts()}>{(post) => <Row post={post} channels={byId()} current={post.id === props.current} now={now()} onOpen={() => props.onOpen(post.id)} />}</For>
         </ul>
@@ -95,7 +95,7 @@ const List = (props: { posts: Pages<Post>; current?: string; onOpen: (id: string
 /** Drafts among the posts loaded so far; "+" while more may follow. */
 const Count = (props: { posts: Pages<Post> }) => <>{props.posts.items().filter(isDraft).length}{props.posts.more() ? "+" : ""}</>
 
-const countBadge = "rounded-full bg-accent px-1.5 text-[11px] font-semibold text-muted-foreground"
+const countBadge = "rounded-full bg-accent px-1.5 t-micro font-semibold text-muted-foreground"
 
 /** On a desktop the closed rail leaves no column: this button in the composer's header brings it back. */
 export const DraftsButton = (props: { onToggle: () => void }) => {
@@ -103,7 +103,7 @@ export const DraftsButton = (props: { onToggle: () => void }) => {
 
   return (
     <button
-      class="inline-flex h-7 items-center gap-1.5 rounded-field border border-border bg-card px-3 text-[13px] font-medium shadow-sm hover:bg-accent/60"
+      class="inline-flex h-7 items-center gap-1.5 rounded-field border border-border bg-card px-3 t-meta font-medium shadow-sm hover:bg-accent/60"
       type="button"
       aria-label="Show drafts"
       aria-expanded="false"
@@ -152,7 +152,7 @@ export const DraftsRail = (props: {
           >
             <Icon name={props.narrow ? "chevron" : "panel"} class={props.narrow && !props.open ? "-rotate-90" : ""} />
           </button>
-          <span class="text-[13px] font-semibold">Drafts</span>
+          <span class="t-meta font-semibold">Drafts</span>
           <Loading fallback={<Skeleton class="h-3 w-4" />}>
             <span class={countBadge} aria-label="Drafts count">
               <Count posts={posts} />

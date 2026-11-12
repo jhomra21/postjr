@@ -40,9 +40,9 @@ export const ConnectedAgents = () => {
   return (
     <section class={[cardClass, "space-y-4 p-4"]} aria-labelledby="agents-heading">
       <div><h2 class="font-semibold" id="agents-heading">Connected agent apps</h2>
-        <p class="text-sm text-muted-foreground">Apps you approved through MCP. Revoking stops their access and refresh tokens immediately.</p></div>
-      <Show when={error()}>{(message) => <p role="alert" class="text-sm text-rust-ink">{message()}</p>}</Show>
-      <ul class="divide-y divide-rule text-sm">
+        <p class="t-meta text-muted-foreground">Apps you approved through MCP. Revoking stops their access and refresh tokens immediately.</p></div>
+      <Show when={error()}>{(message) => <p role="alert" class="t-meta text-rust-ink">{message()}</p>}</Show>
+      <ul class="divide-y divide-rule t-meta">
         <For each={apps()} fallback={<li class="text-muted-foreground">No connected agent apps.</li>}>
           {(app) => <li class="flex items-center gap-3 py-2">
             <span class="min-w-0 break-words font-medium">{app.name}</span>

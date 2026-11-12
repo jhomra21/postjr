@@ -57,7 +57,7 @@ const Toggle = (props: { label: string; checked: boolean; disabled?: boolean; no
   <label class={`flex items-center gap-2 ${props.disabled ? "text-faint" : ""}`}>
     <input type="checkbox" checked={props.checked && !props.disabled} disabled={props.disabled} onChange={(e) => props.onChange(e.currentTarget.checked)} />
     {props.label}
-    <Show when={props.disabled && props.note}><span class="text-xs">({props.note})</span></Show>
+    <Show when={props.disabled && props.note}><span class="t-meta">({props.note})</span></Show>
   </label>
 )
 
@@ -74,7 +74,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
   const branded = () => d().disclose && d().brandedContent
 
   return (
-    <div class="mt-3 space-y-3 text-sm" data-testid="tiktok-settings">
+    <div class="mt-3 space-y-3 t-meta" data-testid="tiktok-settings">
       <Separator />
       <Loading fallback={<p class="text-muted-foreground">Reading your TikTok settings…</p>}>
         <Show when={creator()} keyed>

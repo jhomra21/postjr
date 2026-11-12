@@ -147,7 +147,7 @@ export const Stage = (props: {
         {props.toolbar}
         <div class="flex items-center gap-1 rounded-field border border-border bg-card p-1 shadow-sm">
           <Button variant="ghost" size="icon-sm" type="button" aria-label="Zoom out" disabled={camera().z <= ZOOM.min} onClick={() => zoomBy(1 / 1.25)}>−</Button>
-          <span class="min-w-11 text-center text-xs tabular-nums text-muted-foreground">{Math.round(camera().z * 100)}%</span>
+          <span class="min-w-11 text-center t-meta tabular-nums text-muted-foreground">{Math.round(camera().z * 100)}%</span>
           <Button variant="ghost" size="icon-sm" type="button" aria-label="Zoom in" disabled={camera().z >= ZOOM.max} onClick={() => zoomBy(1.25)}>+</Button>
           <Button variant="ghost" size="sm" type="button" onClick={fitAll}>Fit</Button>
         </div>

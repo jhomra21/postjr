@@ -120,7 +120,7 @@ export const SignIn = () => {
         <FerryMark size={30} />
         <h1 class="title">J-Post</h1>
       </div>
-      <p class="mb-6 text-sm text-muted-foreground">{INTROS[mode()]}</p>
+      <p class="mb-6 t-meta text-muted-foreground">{INTROS[mode()]}</p>
       <form class={[cardClass, "space-y-4 p-5"]} onSubmit={submit} onInput={() => setError(null)}>
         <Show when={mode() === "sign-up"}>
           <div>
@@ -134,7 +134,7 @@ export const SignIn = () => {
             <Input id="email" name="email" type="email" autocomplete="email" required />
           </div>
         }>
-          <p class="text-sm">For <span class="font-medium">{reset?.email}</span></p>
+          <p class="t-meta">For <span class="font-medium">{reset?.email}</span></p>
           {/* Lets password managers save the new password under the right account. */}
           <input type="hidden" name="email" autocomplete="username" value={reset?.email ?? ""} />
         </Show>
@@ -152,13 +152,13 @@ export const SignIn = () => {
             />
           </div>
         </Show>
-        <Show when={error()}>{(message) => <p class="text-sm text-rust-ink" role="alert">{message()}</p>}</Show>
-        <Show when={notice()}>{(message) => <p class="text-sm text-foreground" role="status">{message()}</p>}</Show>
+        <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
+        <Show when={notice()}>{(message) => <p class="t-meta text-foreground" role="status">{message()}</p>}</Show>
         <Button class="w-full" type="submit" disabled={busy()}>
           {busy() ? "Please wait…" : SUBMITS[mode()]}
         </Button>
         <Show when={mode() === "sign-in" && health().mail}>
-          <button class="text-sm text-muted-foreground underline" type="button" disabled={busy()} onClick={() => switchTo("forgot")}>Forgot your password?</button>
+          <button class="t-meta text-muted-foreground underline" type="button" disabled={busy()} onClick={() => switchTo("forgot")}>Forgot your password?</button>
         </Show>
         <Show when={mode() === "sign-in" && PASSKEYS}>
           <Button variant="secondary" class="w-full" type="button" disabled={busy()} onClick={signInPasskey}>Sign in with a passkey</Button>
@@ -174,10 +174,10 @@ export const SignIn = () => {
           </div>
         </Show>
       </form>
-      <button class="mt-4 text-sm text-muted-foreground underline" type="button" disabled={busy()} onClick={() => switchTo(mode() === "sign-in" ? "sign-up" : "sign-in")}>
+      <button class="mt-4 t-meta text-muted-foreground underline" type="button" disabled={busy()} onClick={() => switchTo(mode() === "sign-in" ? "sign-up" : "sign-in")}>
         {SWITCH_LABELS[mode()]}
       </button>
-      <p class="mt-8 text-xs text-muted-foreground">
+      <p class="mt-8 t-meta text-muted-foreground">
         <a class="underline" href="/privacy">Privacy</a> · <a class="underline" href="/terms">Terms</a> · <a class="underline" href="/data-deletion">Deleting your data</a>
       </p>
     </main>

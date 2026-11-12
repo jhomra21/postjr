@@ -144,7 +144,7 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
         run: go("/accounts"),
       })),
       ...(props.onToggleSidebar ? [{ id: "sidebar", group: "Actions", label: "Toggle sidebar", icon: "panel", shortcut: [MOD, "B"], run: props.onToggleSidebar } satisfies Command] : []),
-      { id: "create-key", group: "Actions", label: "Create API key", icon: "settings", run: go("/settings#api-keys") },
+      { id: "create-key", group: "Actions", label: "Create API key", icon: "settings", run: go("/settings?section=developer") },
       { id: "sign-out", group: "Actions", label: "Sign out", icon: "signOut", run: () => void signOut() },
     ]
   })
@@ -211,7 +211,7 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
         <Icon name="search" />
         <input
           ref={(node) => (input = node)}
-          class="min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+          class="min-w-0 flex-1 bg-transparent t-input text-foreground outline-none placeholder:text-muted-foreground"
           type="text"
           role="combobox"
           aria-label="Search commands, posts and accounts"
@@ -234,20 +234,20 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
         <For each={groups()}>
           {(group) => (
             <div role="group" aria-labelledby={`${id}-group-${group.name}`}>
-              <div id={`${id}-group-${group.name}`} role="presentation" class="px-2.5 pt-2 pb-1 text-[11px] text-muted-foreground">{group.name}</div>
+              <div id={`${id}-group-${group.name}`} role="presentation" class="px-2.5 pt-2 pb-1 t-meta text-muted-foreground">{group.name}</div>
               <For each={group.items}>
                 {({ command, index }) => (
                   <div
                     id={optionId(index)}
                     role="option"
                     aria-selected={current() === index ? "true" : "false"}
-                    class="flex h-8 cursor-default items-center gap-2.5 rounded-lg px-2.5 text-[13px] aria-selected:bg-accent"
+                    class="flex h-8 cursor-default items-center gap-2.5 rounded-lg px-2.5 t-meta aria-selected:bg-accent"
                     onPointerMove={() => setActive(index)}
                     onClick={() => run(command)}
                   >
                     {command.network ? <AccountMark network={command.network} size={18} /> : command.icon && <Icon name={command.icon} class="text-muted-foreground" />}
                     <span class="min-w-0 truncate">{command.label}</span>
-                    <span class="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <span class="ml-auto flex shrink-0 items-center gap-1.5 t-meta text-muted-foreground">
                       {command.meta}
                       <For each={command.shortcut}>{(key) => <Kbd>{key}</Kbd>}</For>
                     </span>
@@ -258,10 +258,10 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
           )}
         </For>
         <Show when={flat().length === 0}>
-          <p class="px-3 py-6 text-center text-sm text-muted-foreground" role="status">No matches</p>
+          <p class="px-3 py-6 text-center t-meta text-muted-foreground" role="status">No matches</p>
         </Show>
       </div>
-      <footer class="flex shrink-0 gap-3.5 border-t border-border px-3.5 py-2 text-[11px] text-muted-foreground max-md:hidden">
+      <footer class="flex shrink-0 gap-3.5 border-t border-border px-3.5 py-2 t-meta text-muted-foreground max-md:hidden">
         <span class="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> move</span>
         <span class="flex items-center gap-1"><Kbd>↵</Kbd> open</span>
         <span class="flex items-center gap-1"><Kbd>esc</Kbd> close</span>
@@ -284,7 +284,7 @@ export const CommandPalette = (props: { open: boolean; onOpenChange: (open: bool
     >
       <DialogTitle class="sr-only">Command palette</DialogTitle>
       <Show when={props.open}>
-        <Loading fallback={<p class="p-6 text-center text-sm text-muted-foreground">Loading…</p>}>
+        <Loading fallback={<p class="p-6 text-center t-meta text-muted-foreground">Loading…</p>}>
           <Palette onClose={() => props.onOpenChange(false)} onToggleSidebar={props.onToggleSidebar} />
         </Loading>
       </Show>

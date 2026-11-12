@@ -156,7 +156,7 @@ test("OAuth discovery, real consent, official SDK tools, refresh, and Settings r
       const rotated = flow.tokens()
       expect(rotated.refresh_token).not.toBe(tokens.refresh_token)
       expect((await mcpRequest(anonymous, rotated.access_token)).status()).toBe(200)
-      await page.goto("/settings")
+      await page.goto("/settings?section=developer")
       const section = page.getByRole("region", { name: "Connected agent apps" })
       await expect(section.getByText(name, { exact: true })).toBeVisible()
       await designShot(page, "mcp-oauth", "settings.png", true)

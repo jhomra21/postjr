@@ -103,7 +103,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
           <Show when={busy()}>{(label) => <p class="t-meta text-muted-foreground" role="status">{label()}</p>}</Show>
           <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
           <Show when={needsSignIn() && confirm() === "DELETE"}>
-            <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={() => remove(null)} />
+            <SignInAgain email={props.email} providers={props.providers} returnTo="/settings?section=delete" then={() => remove(null)} />
           </Show>
           <div class="flex items-center justify-end gap-3">
             <Show when={blocked()}>{(why) => <p class="t-meta text-muted-foreground" id="delete-why">{why()}</p>}</Show>

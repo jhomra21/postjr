@@ -1,6 +1,6 @@
 import { derivePasswordKey } from "@j-post/domain/password"
-import type { JSX } from "@solidjs/web"
-import { createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js"
+import { useNavigate, useSearchParams } from "@solidjs/router"
+import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { getHealth, getMe } from "../api.ts"
 import { ApiKeys } from "../components/ApiKeys.tsx"
 import { DeleteAccount } from "../components/DeleteAccount.tsx"
@@ -12,7 +12,7 @@ import { formatDateTime } from "../format.ts"
 import { authClient, takeLinkError } from "../session.ts"
 import { field, friendlyError } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
-import { Button, buttonVariants } from "../ui/button.tsx"
+import { Button } from "../ui/button.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { SettingRow, SettingsCard } from "../components/SettingsCard.tsx"
 import { Input, inputClass } from "../ui/input.tsx"
@@ -70,7 +70,7 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
           <Button class="shrink-0" variant="secondary" type="submit" disabled={busy() || list().isPending}>{busy() ? "Please wait…" : "Add a passkey"}</Button>
         </form>
         <Show when={pending()}>
-          {(name) => <div class="mt-3"><SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={async () => void (await add(name()))} /></div>}
+          {(name) => <div class="mt-3"><SignInAgain email={props.email} providers={props.providers} returnTo="/settings?section=security" then={async () => void (await add(name()))} /></div>}
         </Show>
         <Show when={error() || list().error?.message}>
           {(message) => <p class="t-meta mt-2 text-rust-ink" role="alert">{message()}</p>}
@@ -183,131 +183,88 @@ const PasswordChange = (props: { email: string }) => {
   )
 }
 
-/** One of the page's three groups: a heading over the cards that belong together. */
-const Group = (props: { readonly label: string; readonly children: JSX.Element }) => (
-  <section class="space-y-4" aria-label={props.label}>
-    <h2 class="t-head">{props.label}</h2>
-    {props.children}
-  </section>
-)
-
+/** One panel at a time; the id is the `?section=` that opens it, and Account (the first) is the page without one. Delete account comes last. */
 const SECTIONS = [
   ["account", "Account"],
-  ["password", "Password"],
-  ["passkeys", "Passkeys"],
-  ["feeds", "Feeds"],
-  ["api-keys", "API keys"],
-  ["agents", "Agents"],
+  ["security", "Security"],
+  ["publishing", "Publishing"],
+  ["developer", "Developer access"],
+  ["delete", "Delete account"],
 ] as const
+
+type SectionId = (typeof SECTIONS)[number][0]
+
+const sectionHref = (id: string) => (id === "account" ? "/settings" : `/settings?section=${id}`)
+
+const tab = "t-meta relative inline-flex h-11 shrink-0 items-center px-3 whitespace-nowrap text-muted-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:after:bg-primary md:h-10"
 
 export const Settings = () => {
   const me = createMemo(() => getMe())
   const health = createMemo(() => getHealth())
+  const navigate = useNavigate()
+  const [search] = useSearchParams<{ section?: string }>()
   /** An email verification link lands here; Better Auth reports a failure as ?error=. */
   const linkError = takeLinkError()
   /** How this account signs in: "credential" (a password), "github", "google". Passkey-only accounts have none of them. */
   const providers = createMemo(async () => new Set(((await authClient.listAccounts()).data ?? []).map((a) => a.providerId)))
-  // The section whose top is highest in the upper third of the screen is the one the page is on; a click on its link names it at once.
-  const [current, setCurrent] = createSignal<string>(SECTIONS[0][0])
-  const visible = () => SECTIONS.filter(([id]) => id !== "password" || providers().has("credential"))
-
-  onSettled(() => {
-    const seen = new Set<string>()
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (e.isIntersecting) seen.add(e.target.id)
-          else seen.delete(e.target.id)
-        }
-
-        const first = SECTIONS.find(([id]) => seen.has(id))
-
-        if (first) setCurrent(first[0])
-      },
-      { rootMargin: "0px 0px -66% 0px" },
-    )
-
-    for (const [id] of SECTIONS) {
-      const section = document.getElementById(id)
-
-      if (section) observer.observe(section)
-    }
-
-    return () => observer.disconnect()
-  })
+  const current = (): SectionId => SECTIONS.find(([id]) => id === search.section)?.[0] ?? "account"
 
   return (
     <>
       <PageHeader title="Settings" finding={me().email} />
-      {/* From md up the sections are a 160px column beside the cards, the current one on the sidebar's beige; on a phone one full-width menu that lists them all. */}
-      {/* On a phone the section menu stays at the top while the cards scroll under it, and a section it jumps to clears it (64px = its 44px and 8px of padding either side). */}
-      <PageBody narrow class="max-md:[&_[id]]:scroll-mt-16 md:grid md:grid-cols-[160px_minmax(0,1fr)] md:items-start md:gap-8">
-      <nav class="sticky top-0 z-20 -mx-5 mb-4 bg-background px-5 py-2 md:top-6 md:mx-0 md:mb-0 md:flex md:flex-col md:gap-1 md:bg-transparent md:p-0" aria-label="Settings sections" data-own-current>
-        <div class="relative md:hidden">
-          <label class="sr-only" for="settings-section">Section</label>
-          <span class="t-input pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true">Section:</span>
-          <select
-            id="settings-section"
-            class={[inputClass, "h-11 appearance-none pr-9 pl-[5.5rem] t-input! font-medium!"]}
-            value={current()}
-            onChange={(e) => {
-              setCurrent(e.currentTarget.value)
-              document.getElementById(e.currentTarget.value)?.scrollIntoView()
-            }}
-          >
-            <For each={visible()}>{([id, label]) => <option value={id}>{label}</option>}</For>
-          </select>
-          <Icon name="chevron" class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground" />
-        </div>
-        <For each={visible()}>
-          {([id, label]) => (
-            <a
-              class={buttonVariants({ variant: "ghost", size: "sm", class: ["max-md:hidden md:justify-start", { "bg-accent font-semibold text-foreground": current() === id }] })}
-              href={`#${id}`}
-              aria-current={current() === id ? "location" : undefined}
-              onClick={() => setCurrent(id)}
+      <PageBody narrow>
+        {/* The sections are tabs in one sticky row under the title (in the page, not a second sidebar); on a phone one full-width menu that lists them all. */}
+        <nav class="sticky top-0 z-20 -mx-5 mb-4 bg-background px-5 py-2 md:mx-0 md:mb-6 md:border-b md:border-border md:px-0 md:py-0" aria-label="Settings sections" data-own-current>
+          <div class="relative md:hidden">
+            <label class="sr-only" for="settings-section">Section</label>
+            <span class="t-input pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true">Section:</span>
+            <select
+              id="settings-section"
+              class={[inputClass, "h-11 appearance-none pr-9 pl-[5.5rem] t-input! font-medium!"]}
+              value={current()}
+              onChange={(e) => navigate(sectionHref(e.currentTarget.value))}
             >
-              {label}
-            </a>
-          )}
-        </For>
-      </nav>
-      <div class="min-w-0 space-y-10">
-        <Group label="Account & security">
-          <SettingsCard id="account" heading="account-heading" title="Account">
-            <SettingRow label="Name"><p class="wrap-anywhere">{me().name}</p></SettingRow>
-            <SettingRow label="Email" help="You sign in with it and get review replies at it.">
-              <p class="wrap-anywhere">{me().email}</p>
-              <Show when={!me().emailVerified && health().mail}>
-                <div class="mt-2"><VerifyEmail email={me().email} /></div>
+              <For each={SECTIONS}>{([id, label]) => <option value={id}>{label}</option>}</For>
+            </select>
+            <Icon name="chevron" class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground" />
+          </div>
+          <div class="flex gap-1 max-md:hidden">
+            <For each={SECTIONS}>
+              {([id, label]) => (
+                <a class={[tab, { "text-rust-ink!": id === "delete" }]} href={sectionHref(id)} aria-current={current() === id ? "page" : undefined}>{label}</a>
+              )}
+            </For>
+          </div>
+        </nav>
+        <div class="min-w-0 space-y-4">
+          <Switch>
+            <Match when={current() === "account"}>
+              <SettingsCard id="account" heading="account-heading" title="Account">
+                {/* The API has no call that renames an account, so the name is shown, not edited. */}
+                <SettingRow label="Name"><p class="wrap-anywhere">{me().name}</p></SettingRow>
+                <SettingRow label="Email" help="You sign in with it and get review replies at it.">
+                  <p class="wrap-anywhere">{me().email}</p>
+                  <Show when={!me().emailVerified && health().mail}>
+                    <div class="mt-2"><VerifyEmail email={me().email} /></div>
+                  </Show>
+                  <Show when={linkError}>{(message) => <p class="t-meta mt-2 text-rust-ink" role="alert">{message()}</p>}</Show>
+                </SettingRow>
+              </SettingsCard>
+            </Match>
+            <Match when={current() === "security"}>
+              <Show when={providers().has("credential")}>
+                <PasswordChange email={me().email} />
               </Show>
-              <Show when={linkError}>{(message) => <p class="t-meta mt-2 text-rust-ink" role="alert">{message()}</p>}</Show>
-            </SettingRow>
-          </SettingsCard>
-
-          <Show when={providers().has("credential")}>
-            <PasswordChange email={me().email} />
-          </Show>
-
-          <Passkeys email={me().email} providers={providers()} />
-        </Group>
-
-        <Group label="Publishing & feeds">
-          <Feeds />
-        </Group>
-
-        <Group label="Developer access">
-          <ApiKeys />
-
-          <div id="agents" class="scroll-mt-4"><ConnectedAgents /></div>
-        </Group>
-
-        <div id="danger" class="scroll-mt-4 space-y-3 border-t border-rust-line pt-6">
-          <h2 class="t-meta font-semibold tracking-wide text-rust-ink uppercase">Danger zone</h2>
-          <DeleteAccount email={me().email} providers={providers()} />
+              <Passkeys email={me().email} providers={providers()} />
+            </Match>
+            <Match when={current() === "publishing"}><Feeds /></Match>
+            <Match when={current() === "developer"}>
+              <ApiKeys />
+              <ConnectedAgents />
+            </Match>
+            <Match when={current() === "delete"}><DeleteAccount email={me().email} providers={providers()} /></Match>
+          </Switch>
         </div>
-      </div>
       </PageBody>
     </>
   )

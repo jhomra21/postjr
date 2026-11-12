@@ -41,11 +41,11 @@ const BlueskyForm = (props: { done: () => void }) => {
     >
       <Input name="identifier" placeholder="you.bsky.social" aria-label="Bluesky handle" required />
       <Input name="password" type="password" placeholder="xxxx-xxxx-xxxx-xxxx" aria-label="App password" required />
-      <details class="text-sm">
+      <details class="t-meta">
         <summary class="cursor-pointer text-muted-foreground">Self-hosted PDS</summary>
         <Input class="mt-2" name="service" placeholder="https://bsky.social" aria-label="PDS URL" />
       </details>
-      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
       <Button type="submit" disabled={busy()}>Connect Bluesky</Button>
     </form>
   )
@@ -66,7 +66,7 @@ const MastodonForm = () => {
       }}
     >
       <Input name="instance" placeholder="mastodon.social" aria-label="Mastodon server" required />
-      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
       <Button type="submit" disabled={busy()}>Continue to Mastodon</Button>
     </form>
   )
@@ -78,7 +78,7 @@ const OAuthConnect = (props: { network: typeof OAuthNetwork.Type }) => {
 
   return (
     <div class="space-y-3">
-      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
       <Button
         type="button"
         disabled={busy()}
@@ -107,7 +107,7 @@ const FakeForm = (props: { done: () => void }) => {
       }}
     >
       <Input name="handle" placeholder="handle" aria-label="Test handle" required />
-      <Show when={error()}>{(m) => <p class="text-sm text-rust-ink" role="alert">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
       <Button type="submit" disabled={busy()}>Connect test channel</Button>
     </form>
   )
@@ -159,7 +159,7 @@ export const AddAccount = (props: { variant?: ButtonVariant; /** Opens on this n
                       <li>
                         <button
                           type="button"
-                          class="flex h-12 w-full items-center gap-2.5 rounded-field border border-control bg-card px-3 text-sm font-medium hover:bg-accent"
+                          class="flex h-12 w-full items-center gap-2.5 rounded-field border border-control bg-card px-3 t-meta font-medium hover:bg-accent"
                           onClick={() => setNetwork(n)}
                         >
                           <span aria-hidden="true"><AccountMark network={n} size={24} /></span>

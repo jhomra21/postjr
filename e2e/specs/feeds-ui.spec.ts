@@ -40,7 +40,7 @@ test("follow, preview, pause, edit, fail, recover and remove a feed from Setting
     await connectFake(request, handle)
     await setFeed(request, name, { body: rss("Ferry Notes", entries(name, 6, 6)), contentType: "application/rss+xml" })
 
-    await page.goto("/settings")
+    await page.goto("/settings?section=publishing")
     await expect(section(page).getByTestId("feeds-empty")).toHaveText("No feeds yet.")
     await designShot(page, FOLDER, "feeds-empty-1440.png")
 
@@ -86,7 +86,7 @@ test("follow, preview, pause, edit, fail, recover and remove a feed from Setting
     await designShot(page, FOLDER, "feeds-draft-in-drafts-1440.png")
 
     // Pause stops the check; Resume brings it back.
-    await page.goto("/settings")
+    await page.goto("/settings?section=publishing")
     await row.getByRole("button", { name: "Pause" }).click()
     await expect(row).toHaveAttribute("data-status", "paused")
     await expect(row).toContainText("Paused")
@@ -159,7 +159,7 @@ test("the Add button stops at 20 feeds, long text stays inside a 390 px phone, a
       expect((await request.post("/v1/feeds", { data: { url: feedUrl(`${name}-${i}`), firstFetch: "none" } })).ok()).toBe(true)
     }
 
-    await page.goto("/settings")
+    await page.goto("/settings?section=publishing")
     await expect(section(page).getByRole("button", { name: "Add feed" })).toBeEnabled()
     expect((await request.post("/v1/feeds", { data: { url: feedUrl(name), firstFetch: "none" } })).ok()).toBe(true)
     await page.reload()
@@ -185,7 +185,7 @@ test("the Add button stops at 20 feeds, long text stays inside a 390 px phone, a
     await page.keyboard.press("Escape")
 
     // Another workspace sees none of them.
-    await other.page.goto("/settings")
+    await other.page.goto("/settings?section=publishing")
     await expect(section(other.page).getByTestId("feeds-empty")).toBeVisible()
     expect(await json(await other.request.get("/v1/feeds"), Schema.Array(Feed))).toHaveLength(0)
   } finally {

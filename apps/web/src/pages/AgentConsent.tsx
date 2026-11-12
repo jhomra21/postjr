@@ -38,14 +38,14 @@ export const AgentConsent = () => {
   return (
     <main class="mx-auto mt-16 max-w-sm px-4 md:mt-24">
       <div class="mb-1 flex items-center gap-2.5"><FerryMark size={30} /><h1 class="title">Connect an agent</h1></div>
-      <p class="mb-6 text-sm text-muted-foreground">Choose who can work in your J-Post workspace.</p>
-      <Show when={details()} fallback={<p role="alert" class="text-sm text-rust-ink">This connection request changed or expired. Start again from your agent.</p>}>
+      <p class="mb-6 t-meta text-muted-foreground">Choose who can work in your J-Post workspace.</p>
+      <Show when={details()} fallback={<p role="alert" class="t-meta text-rust-ink">This connection request changed or expired. Start again from your agent.</p>}>
         {(d) => <section class={[cardClass, "space-y-4 p-5"]}>
-          <p class="break-words text-sm"><strong>{d().clientName}</strong> wants access to <strong>{d().workspaceName}</strong>.</p>
-          <p class="break-words text-sm text-muted-foreground">The client name is supplied by the app. You will return to <strong>{d().redirectHost}</strong>.</p>
-          <p class="text-sm">It can read your connected accounts and posts, draft, schedule, publish, and delete posts. It cannot manage API keys or your sign-in.</p>
-          <p class="text-sm text-muted-foreground">Access continues while you are away. Revoke it at any time in Settings.</p>
-          <Show when={error()}>{(message) => <p role="alert" class="text-sm text-rust-ink">{message()}</p>}</Show>
+          <p class="break-words t-meta"><strong>{d().clientName}</strong> wants access to <strong>{d().workspaceName}</strong>.</p>
+          <p class="break-words t-meta text-muted-foreground">The client name is supplied by the app. You will return to <strong>{d().redirectHost}</strong>.</p>
+          <p class="t-meta">It can read your connected accounts and posts, draft, schedule, publish, and delete posts. It cannot manage API keys or your sign-in.</p>
+          <p class="t-meta text-muted-foreground">Access continues while you are away. Revoke it at any time in Settings.</p>
+          <Show when={error()}>{(message) => <p role="alert" class="t-meta text-rust-ink">{message()}</p>}</Show>
           <div class="flex gap-2">
             <Button class="flex-1" variant="secondary" disabled={busy()} onClick={() => decide(false)}>Deny</Button>
             <Button class="flex-1" disabled={busy()} onClick={() => decide(true)}>{busy() ? "Please wait…" : "Approve"}</Button>

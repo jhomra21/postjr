@@ -116,17 +116,24 @@ const Compose = (props: ComposerProps & {
           </div>
         )}
       </Show>
-      {/* In Write mode this column is the editor (top aligned, 680px) with the previews in a column to its right; in Canvas mode it does not lay anything out, and the dock below sits over the stage. */}
-      <div class={canvas() ? "contents" : "md:mx-auto md:flex md:max-w-[1076px] md:flex-wrap md:items-start md:justify-center md:gap-x-8 md:px-8 md:pt-4"}>
+      {/* In Write mode this column is the heading over the editor (at least 560px, taking what the previews leave) with the previews in a 400px column to its right, which fold under it in a narrower window; in Canvas mode it does not lay anything out, and the dock below sits over the stage. */}
+      <div class={canvas() ? "contents" : "md:mx-auto md:flex md:max-w-[1120px] md:flex-wrap md:items-start md:gap-x-8 md:px-8 md:pt-6"}>
         <Show when={!narrow() && !canvas()}>
-          <div class="hidden w-full items-center justify-between md:flex">{props.drafts()}<span class="ml-auto"><ModeSwitch mode={mode()} onMode={chooseMode} /></span></div>
+          <div class="hidden w-full items-start justify-between gap-4 pb-4 md:flex">
+            <div class="min-w-0">
+              <h1 class="title">{props.post ? "Edit post" : "New post"}</h1>
+              <div class="wave mt-1 mb-1.5 w-[84px] opacity-45" aria-hidden="true" />
+              <p class="t-meta text-muted-foreground" data-testid="draft-state">{composer.everywhere() ? "Scheduled" : "Draft"}</p>
+            </div>
+            <div class="flex items-center gap-2">{props.drafts()}<ModeSwitch mode={mode()} onMode={chooseMode} /></div>
+          </div>
         </Show>
         {/* The dock spans the width for its scroll; beside the column the stage still takes the pointer. */}
         <div
           ref={setDock}
           class={canvas()
-            ? "px-5 pt-5 pb-7 md:pointer-events-none md:absolute md:inset-x-0 md:bottom-0 md:max-h-[78dvh] md:overflow-y-auto md:px-7 md:pb-5"
-            : "min-w-0 px-5 pt-3 pb-7 md:max-w-[680px] md:flex-1 md:basis-[560px] md:px-0 md:pt-3 md:pb-10"}
+            ? "px-5 pt-5 pb-7 [&>div]:mx-auto [&>div]:max-w-[680px] md:pointer-events-none md:absolute md:inset-x-0 md:bottom-0 md:max-h-[78dvh] md:overflow-y-auto md:px-7 md:pb-5"
+            : "min-w-0 px-5 pt-3 pb-7 max-md:[&>div]:mx-auto max-md:[&>div]:max-w-[680px] md:flex-1 md:basis-[560px] md:px-0 md:pt-0 md:pb-10 md:[--editor-min:320px]"}
           style={{ "padding-bottom": narrow() && keyboard() > 0 ? `calc(1.75rem + ${keyboard()}px)` : undefined }}
           data-composer
         >

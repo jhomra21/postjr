@@ -64,7 +64,9 @@ export const Composer = (props: {
 
   /** A phone's tool row shows one counter, behind which the rest open. */
   const [countsOpen, setCountsOpen] = createSignal(false)
-  const [detailsOpen, setDetailsOpen] = createSignal(false)
+  /** Delivery details open by themselves while they say something about this draft (an X account's cost); a click after that wins. */
+  const [detailsChosen, setDetailsChosen] = createSignal<boolean>()
+  const detailsOpen = () => detailsChosen() ?? selectedChannels().some((c) => c.network === "x")
 
   /** The network the tab edits, or on All accounts the one with the least room left. */
   const leadNetwork = () => {
@@ -121,7 +123,7 @@ export const Composer = (props: {
   )
 
   return (
-    <div class="mx-auto max-w-[680px] space-y-3 md:pointer-events-auto">
+    <div class="space-y-3 md:pointer-events-auto">
       {/* Who gets it. Post actions sit here, away from the buttons that send. */}
       <div class="flex items-start gap-2">
         <div class="min-w-0 flex-1">
@@ -322,6 +324,36 @@ export const Composer = (props: {
           </Show>
         </div>
 
+        {/* Delivery notes and the review link, above the send controls. The row's height does not depend on either, so a save landing does not move the page. */}
+        <div class="t-meta border-t border-rule text-muted-foreground">
+          <div class="flex min-h-11 items-center gap-2 py-1 pr-4 pl-2 md:min-h-12">
+            <button
+              class={buttonVariants({ variant: "ghost", class: "gap-1.5 pr-2.5 pl-3 [@media(hover:none)]:h-11" })}
+              type="button"
+              aria-expanded={detailsOpen() ? "true" : "false"}
+              aria-controls="delivery-details"
+              onClick={() => setDetailsChosen(!detailsOpen())}
+            >
+              Delivery details
+              <Icon name="chevron" class={`size-4 text-muted-foreground transition-transform ${detailsOpen() ? "rotate-180" : ""}`} />
+            </button>
+            <Show when={session.revision() !== null}><ReviewPanel postId={id} /></Show>
+            <Show when={narrow()}><span class="ml-auto">{saveState()}</span></Show>
+          </div>
+          {/* Rendered while closed too, so the cost note is in the page for tools that read it. */}
+          <div id="delivery-details" class="space-y-1 px-4 pb-3" hidden={!detailsOpen()}>
+            <For each={selectedChannels().filter((c) => c.network === "x")}>
+              {(c) => (
+                <p class="tabular-nums" data-testid="x-cost" title={X_COST_NOTE}>
+                  Posting to X costs about {xCostCents(copyOf(draft, c.id), draft.media.filter((m) => m.alt.trim()).length)}¢
+                </p>
+              )}
+            </For>
+            <p>Times are in {zoneLabel()}. Drafts save as you write.</p>
+            <p class="[@media(hover:none)]:hidden">Type / for commands · Ctrl or Cmd + Enter {!timeChosen(draft.when, draft.at) ? "sends once a time is chosen" : draft.when === "now" ? "publishes" : "schedules"}.</p>
+          </div>
+        </div>
+
         {/* A window's send controls belong to the card: Save draft on the left, the time beside the primary action. A phone has its own bar. */}
         <Show when={!narrow()}>
           <div class="flex items-center gap-2 border-t border-rule px-4 py-3" data-testid="schedule-footer">
@@ -333,38 +365,6 @@ export const Composer = (props: {
             </div>
           </div>
         </Show>
-      </div>
-
-      {/* One quiet line under the card: the delivery notes on the left, what the draft is doing and the review link on the right. Its height does not depend on either, so a save landing does not move the page. */}
-      <div class="flex items-start gap-2">
-      <div class="t-meta min-w-0 flex-1 text-muted-foreground">
-        <div class="flex min-h-9 items-center gap-2 [@media(pointer:coarse)]:min-h-11">
-          <button
-            class={buttonVariants({ variant: "secondary", class: "gap-1.5 pr-2.5 pl-3" })}
-            type="button"
-            aria-expanded={detailsOpen() ? "true" : "false"}
-            aria-controls="delivery-details"
-            onClick={() => setDetailsOpen(!detailsOpen())}
-          >
-            Delivery details
-            <Icon name="chevron" class={`size-4 text-muted-foreground transition-transform ${detailsOpen() ? "rotate-180" : ""}`} />
-          </button>
-          <Show when={session.revision() !== null}><ReviewPanel postId={id} /></Show>
-          <Show when={narrow()}><span class="ml-auto pr-1">{saveState()}</span></Show>
-        </div>
-        {/* Rendered while closed too, so the cost note is in the page for tools that read it. */}
-        <div id="delivery-details" class="space-y-1 px-2 pt-1 pb-2" hidden={!detailsOpen()}>
-            <For each={selectedChannels().filter((c) => c.network === "x")}>
-              {(c) => (
-                <p class="tabular-nums" data-testid="x-cost" title={X_COST_NOTE}>
-                  Posting to X costs about {xCostCents(copyOf(draft, c.id), draft.media.filter((m) => m.alt.trim()).length)}¢
-                </p>
-              )}
-            </For>
-            <p>Times are in {zoneLabel()}. Drafts save as you write.</p>
-            <p class="[@media(hover:none)]:hidden">Type / for commands · Ctrl or Cmd + Enter {!timeChosen(draft.when, draft.at) ? "sends once a time is chosen" : draft.when === "now" ? "publishes" : "schedules"}.</p>
-        </div>
-      </div>
       </div>
 
       <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>

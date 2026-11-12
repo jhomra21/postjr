@@ -7,6 +7,7 @@ import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { CustomMark } from "../compose/CopyTabs.tsx"
 import { Icon } from "../Icons.tsx"
 import { Avatar } from "../Account.tsx"
+import { AccountMark } from "../Marks.tsx"
 import { Carousel, InstagramFrame, MediaGrid, TikTokFrame } from "./PreviewMedia.tsx"
 
 /** The media's slot: on cards that line up it is one height for every network. */
@@ -84,7 +85,7 @@ export const Preview = (props: {
   const identity = (
     <>
       <Avatar channel={props.channel} decorative />
-      <div class="min-w-0 flex-1 leading-tight">
+      <div class="min-w-0 flex-1">
         <Show when={named()}>
           <div class="t-meta truncate font-semibold">{props.channel.displayName ?? props.channel.handle.replace(/^@/, "")}</div>
         </Show>
@@ -130,7 +131,18 @@ export const Preview = (props: {
     >
       <Show when={props.eyebrow}><div class={`t-meta px-3 pt-2.5 font-medium text-muted-foreground ${failing() ? "rounded-t-card bg-rust-bg" : ""}`}>{props.eyebrow}</div></Show>
       <header class={`flex shrink-0 items-center gap-2.5 px-3 ${folded() ? "py-2.5 [@media(pointer:coarse)]:py-0" : props.eyebrow ? "pt-1.5" : "pt-3"} ${failing() ? `bg-rust-bg pb-2.5 ${props.eyebrow ? "" : "rounded-t-card"}` : ""}`}>
-        <Show when={props.collapsible} fallback={identity}>
+        <Show
+          when={props.collapsible}
+          fallback={
+            <>
+              {identity}
+              <span class="t-meta inline-flex shrink-0 items-center gap-1.5 font-medium" data-testid="preview-network">
+                <AccountMark network={network()} size={16} />
+                {NETWORK_LABELS[network()]}
+              </span>
+            </>
+          }
+        >
           <button class="flex min-w-0 flex-1 items-center gap-2.5 text-left [@media(pointer:coarse)]:min-h-11" type="button" aria-expanded={open() ? "true" : "false"} aria-label={`Preview for ${channelName(props.channel)}`} onClick={props.onToggle}>
             {identity}
             <Icon name="chevron" class={open() ? "rotate-180" : ""} />
@@ -160,13 +172,10 @@ export const Preview = (props: {
             <For each={issues()}>{(issue) => <p>{issue}</p>}</For>
           </div>
         </Show>
-        {/* The avatar's badge carries the network's logo and a folded card's header names it, so the network is written once: here, on an open card. */}
-        <footer class="t-meta mt-auto flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-rule px-3 py-1.5 text-muted-foreground" hidden={props.collapsible && !props.onEdit}>
-          <Show when={!props.collapsible}>
-            {NETWORK_LABELS[network()]}
-            <Show when={edited()}>
-              <span class="ml-1 inline-flex items-center gap-1.5 text-ochre-ink"><CustomMark />Custom copy</span>
-            </Show>
+        {/* The header names the network beside the author; the footer holds only what an open card can do or say about its copy. */}
+        <footer class="t-meta mt-auto flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-rule px-3 py-1.5 text-muted-foreground" hidden={!props.onEdit && (props.collapsible || !edited())}>
+          <Show when={!props.collapsible && edited()}>
+            <span class="inline-flex items-center gap-1.5 text-ochre-ink"><CustomMark />Custom copy</span>
           </Show>
           <Show when={props.onEdit}>
             <button class="ml-auto rounded-field px-1.5 py-0.5 font-medium text-foreground hover:bg-accent [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onEdit}>

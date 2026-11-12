@@ -46,7 +46,7 @@ const Step = (props: { n: number; title: string; done: boolean; current: boolean
   <li class="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-3" data-testid="first-run-step" data-state={props.done ? "done" : props.current ? "now" : "later"}>
     <span
       class={[
-        "inline-flex size-7 items-center justify-center rounded-full border-[1.5px] font-display text-[13px] leading-none font-semibold",
+        "inline-flex size-7 items-center justify-center rounded-full border-[1.5px] font-display t-meta font-semibold",
         props.done ? "border-moss bg-moss text-white" : props.current ? "border-primary text-primary" : "border-control text-muted-foreground",
       ]}
     >
@@ -59,7 +59,7 @@ const Step = (props: { n: number; title: string; done: boolean; current: boolean
           <span class="sr-only"> (done)</span>
         </Show>
       </p>
-      <p class={["mt-0.5 text-[13px]", props.done || props.current ? "text-muted-foreground" : "text-faint"]}>{props.children}</p>
+      <p class={["mt-0.5 t-meta", props.done || props.current ? "text-muted-foreground" : "text-faint"]}>{props.children}</p>
       <Show when={props.current && props.action}>
         <div class="mt-2">{props.action}</div>
       </Show>
@@ -85,10 +85,10 @@ const Steps = (props: { onDismiss: () => void }) => {
       <section class={[cardClass, "relative mb-5 grid overflow-hidden md:grid-cols-[1.1fr_1fr]"]} aria-labelledby="first-run-heading" data-testid="first-run">
         <div class="flex flex-col gap-4 p-5 md:p-7">
           <div>
-            <h2 class="font-display text-2xl leading-tight font-semibold tracking-[-0.01em]" id="first-run-heading">Welcome aboard.</h2>
-            <p class="mt-1.5 text-sm text-muted-foreground">Three steps to your first post. The agenda fills in as you go.</p>
+            <h2 class="title" id="first-run-heading">Welcome aboard.</h2>
+            <p class="mt-1.5 t-meta text-muted-foreground">Three steps to your first post. The agenda fills in as you go.</p>
           </div>
-          <ol class="flex flex-col gap-4 text-sm">
+          <ol class="flex flex-col gap-4 t-meta">
             <Step n={1} title="Connect an account" done={done()[0]} current={current() === 0} action={<AddAccount />}>
               Bluesky takes an app password. Mastodon signs you in on your server and brings you back.
             </Step>
@@ -111,7 +111,7 @@ const Steps = (props: { onDismiss: () => void }) => {
               Pick a time. J-Post publishes while you sleep and tells you what went out.
             </Step>
           </ol>
-          <p class="text-xs text-muted-foreground">
+          <p class="t-meta text-muted-foreground">
             Prefer the terminal? <code class="rounded bg-accent px-1 py-px">j-post channels connect</code> does step 1. Agents can use the MCP server from Settings.
           </p>
         </div>

@@ -112,7 +112,7 @@ test("the command palette creates an API key by going to its section", async ({ 
   await expect(page.getByRole("option")).toHaveCount(1)
   await expect(page.getByRole("option", { name: /Create API key/ })).toBeVisible()
   await page.keyboard.press("Enter")
-  await expect(page).toHaveURL(/\/settings#api-keys$/)
+  await expect(page).toHaveURL(/\/settings\?section=developer$/)
   await expect(page.getByLabel("Key name", { exact: true })).toBeInViewport()
   await context.close()
 })
