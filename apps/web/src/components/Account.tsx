@@ -7,9 +7,9 @@ import { NETWORK_LOGOS } from "./network-logos.ts"
 /** What is shown of an account; a `Channel` fits. */
 export type AccountChannel = Pick<Channel, "network" | "avatarUrl" | "handle" | "displayName">
 
-/** Avatar and network badge, in px. `xs` is a calendar card's mark, `sm` sits in dense rows and stacks, `md` leads a row. */
+/** Avatar and network badge, in px. `xs` is a calendar card's mark: under 24px a face is unreadable, so it is the network's logo alone. `sm` sits in dense rows and stacks, `md` leads a row. */
 const SIZES = {
-  xs: { avatar: 20, badge: 12, glyph: 8, text: "t-micro" },
+  xs: { avatar: 20, badge: 0, glyph: 12, text: "t-micro" },
   sm: { avatar: 24, badge: 14, glyph: 9, text: "t-micro" },
   md: { avatar: 32, badge: 16, glyph: 10, text: "t-meta" },
 } as const
@@ -31,6 +31,9 @@ export const Avatar = (props: { readonly channel: AccountChannel; readonly size?
   const colour = () => NETWORK_COLORS[props.channel.network]
   const picture = () => (props.channel.avatarUrl !== failed() ? props.channel.avatarUrl : null)
 
+  // `xs` has no photo and no badge: the logo is the whole mark, on a disc tinted with the network colour.
+  const logoOnly = () => size().badge === 0
+
   return (
     <span
       class="relative inline-flex shrink-0"
@@ -40,29 +43,44 @@ export const Avatar = (props: { readonly channel: AccountChannel; readonly size?
       aria-hidden={props.decorative ? "true" : undefined}
     >
       <Show
-        when={picture()}
+        when={!logoOnly()}
         fallback={
           <span
-            class={`flex size-full items-center justify-center rounded-full font-semibold text-foreground ring-1 ring-foreground/10 ring-inset ${size().text}`}
-            // The badge takes the lower right; the initial is centred in what is left.
-            style={{ background: `color-mix(in srgb, ${colour()} 18%, var(--color-card))`, "padding-right": `${size().badge / 2}px`, "padding-bottom": `${size().badge / 2}px` }}
+            class="flex size-full items-center justify-center rounded-full ring-1 ring-foreground/10 ring-inset"
+            style={{ background: `color-mix(in srgb, ${colour()} 14%, var(--color-card))`, color: colour() }}
             aria-hidden="true"
           >
-            {initialOf(props.channel)}
+            <svg viewBox="0 0 24 24" width={size().glyph} height={size().glyph} fill="currentColor">
+              <path d={NETWORK_LOGOS[props.channel.network]} />
+            </svg>
           </span>
         }
       >
-        {(url) => <img src={url()} alt="" loading="lazy" decoding="async" width={size().avatar} height={size().avatar} class="size-full rounded-full object-cover" onError={() => setFailed(url())} />}
+        <Show
+          when={picture()}
+          fallback={
+            <span
+              class={`flex size-full items-center justify-center rounded-full font-semibold text-foreground ring-1 ring-foreground/10 ring-inset ${size().text}`}
+              // The badge takes the lower right; the initial is centred in what is left.
+              style={{ background: `color-mix(in srgb, ${colour()} 18%, var(--color-card))`, "padding-right": `${size().badge / 2}px`, "padding-bottom": `${size().badge / 2}px` }}
+              aria-hidden="true"
+            >
+              {initialOf(props.channel)}
+            </span>
+          }
+        >
+          {(url) => <img src={url()} alt="" loading="lazy" decoding="async" width={size().avatar} height={size().avatar} class="size-full rounded-full object-cover" onError={() => setFailed(url())} />}
+        </Show>
+        <span
+          class="absolute right-0 bottom-0 flex items-center justify-center rounded-full text-white ring-2 ring-card"
+          style={{ width: `${size().badge}px`, height: `${size().badge}px`, background: colour() }}
+          aria-hidden="true"
+        >
+          <svg viewBox="0 0 24 24" width={size().glyph} height={size().glyph} fill="currentColor">
+            <path d={NETWORK_LOGOS[props.channel.network]} />
+          </svg>
+        </span>
       </Show>
-      <span
-        class="absolute right-0 bottom-0 flex items-center justify-center rounded-full text-white ring-2 ring-card"
-        style={{ width: `${size().badge}px`, height: `${size().badge}px`, background: colour() }}
-        aria-hidden="true"
-      >
-        <svg viewBox="0 0 24 24" width={size().glyph} height={size().glyph} fill="currentColor">
-          <path d={NETWORK_LOGOS[props.channel.network]} />
-        </svg>
-      </span>
     </span>
   )
 }

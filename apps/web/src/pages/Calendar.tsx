@@ -389,7 +389,7 @@ const CalendarPage = () => {
               {/* The title shares its row with the post's picture on a phone's card (48px). */}
               <div class={narrow() ? "col-span-2 flex items-start gap-1.5" : "contents"}>
                 <a
-                  class={["col-span-2 font-medium", narrow() ? "t-task line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere] [@media(pointer:coarse)]:min-h-11" : "t-meta truncate [@media(hover:none)]:pr-12"]}
+                  class={["col-span-2 font-medium", narrow() ? "t-task line-clamp-2 min-w-0 flex-1 break-words hyphens-auto [@media(pointer:coarse)]:min-h-11" : "t-meta truncate [@media(hover:none)]:pr-12"]}
                   href={`/posts/${props.block.postId}`}
                   draggable={false}
                 >
@@ -404,14 +404,13 @@ const CalendarPage = () => {
           <span class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span class={["t-meta inline-flex shrink-0 items-center gap-1", failing() ? "" : "text-muted-foreground"]}>
               {formatTime(props.block.dueAt)}
+              <RepeatMark series={props.block.copies[0]?.series} />
             </span>
             <AccountStack channels={accounts()} max={2} size="xs" />
             <PostChip copies={props.block.visible} small />
           </span>
           <div class="flex items-start gap-1.5">
-            {/* The repeat mark sits with the title: the header's width goes to the time and the state word. */}
-            <RepeatMark series={props.block.copies[0]?.series} class="mt-0.5 shrink-0" />
-            <a class={["t-post min-w-0 flex-1 [overflow-wrap:anywhere]", props.lines === 3 ? "line-clamp-3" : "line-clamp-2"]} href={`/posts/${props.block.postId}`} draggable={false}>{props.block.text}</a>
+            <a class={["t-post min-w-0 flex-1 break-words hyphens-auto", props.lines === 3 ? "line-clamp-3" : "line-clamp-2"]} href={`/posts/${props.block.postId}`} draggable={false}>{props.block.text}</a>
             <PostThumb size="xs" media={props.block.copies[0]?.media} />
           </div>
         </Show>
@@ -697,18 +696,22 @@ const CalendarPage = () => {
             <For each={cells()}>
               {(d) => {
                 const hidden = () => later(d)
-                const count = () => hidden().reduce((n, s) => n + s.blocks.length, 0)
+                const posts = () => hidden().flatMap((s) => s.blocks)
+                const count = () => posts().length
+                const failed = () => posts().filter((b) => b.state === "failed" || b.state === "unconfirmed").length
+                // "at 18:00" when every hidden post starts together, else "later".
+                const when = () => (posts().every((b) => b.dueAt === posts()[0]!.dueAt) ? `at ${formatTime(posts()[0]!.dueAt)}` : "later")
 
                 return (
                   <div class="flex min-h-8 min-w-0 items-center justify-end border-l border-rule px-2 py-0.5">
                     <Show when={count() > 0}>
                       <button
-                        class="t-meta inline-flex min-h-6 items-center rounded-field px-1 font-medium whitespace-nowrap text-primary-hover hover:underline [@media(pointer:coarse)]:min-h-11"
+                        class={["t-meta inline-flex min-h-6 items-center rounded-field px-1 font-medium whitespace-nowrap underline decoration-current/40 underline-offset-2 hover:decoration-current [@media(pointer:coarse)]:min-h-11", failed() > 0 ? "text-rust-ink" : "text-primary-hover"]}
                         type="button"
                         aria-label={`${count()} later ${count() === 1 ? "post" : "posts"} on ${formatWeekday(d)} ${formatDayMonth(d)}`}
                         onClick={() => scrollToY(Math.max(0, hidden()[0]!.top - scale().row / 2), true)}
                       >
-                        +{count()} later
+                        +{count()} {when()}{failed() > 0 ? ` · ${failed()} failed` : ""}
                       </button>
                     </Show>
                   </div>

@@ -2,7 +2,8 @@ import type { Publication } from "@j-post/domain/api"
 import { Show } from "solid-js"
 
 const SIZES = {
-  xs: { box: "size-7", px: "28" },
+  // Inside a container under 170px wide (a narrow week card) the words get the whole width.
+  xs: { box: "size-7 @max-[170px]:hidden", px: "28" },
   sm: { box: "size-8", px: "32" },
   md: { box: "size-12", px: "48" },
   lg: { box: "size-14", px: "56" },
