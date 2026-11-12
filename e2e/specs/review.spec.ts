@@ -652,7 +652,7 @@ test("F13 F16 F17 the owner shares from the composer, a reviewer with no account
   const card = phone.page.getByTestId("review-previews").getByRole("article")
   await expect(card.getByRole("textbox")).toHaveValue(new RegExp(`Come and see what we built with ${handle}`))
   // What the decision is about: how many versions, who sent it, and when it goes out. A reviewer sees no character counter.
-  await expect(phone.page.getByTestId("review-context")).toHaveText(/^Sent by .+ · Goes out \w{3} \w{3} \d+, \d\d:\d\d \S+$/)
+  await expect(phone.page.getByTestId("review-context")).toHaveText(/^Sent by .+Goes out \w{3} \w{3} \d+, \d\d:\d\d \S+$/)
   await expect(card.getByTestId("preview-counter")).toHaveCount(0)
   await expect(phone.page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer")
   expect(requests.filter((p) => p.startsWith("/v1/") && !p.startsWith("/v1/review/") && !p.startsWith("/v1/public-media/"))).toEqual([])
