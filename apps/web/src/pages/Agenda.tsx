@@ -386,11 +386,11 @@ const AgendaPage = () => {
               <Show when={attention().length > 0}>
                 <section id="attention" class="rounded-card border border-rust-line bg-rust-bg px-card pt-3 pb-1" aria-labelledby="attention-heading">
                   <h2 class="mb-1 flex items-baseline gap-2 t-head text-rust-ink" id="attention-heading">Needs attention <span class="t-meta font-normal">{needing()}</span></h2>
-                  {/* A phone starts with a summary (the first failure, one line for the post and one for why) and opens in place to every item with its fix. */}
+                  {/* A phone starts with a summary (the first failure: one line for the post, then why in full, since the reason says how to fix it) and opens in place to every item with its fix. */}
                   <Show when={narrow() && !allIssues()}>
                     <div class="pb-1">
                       <a class="t-task block truncate [@media(pointer:coarse)]:py-3" href={`/posts/${attention()[0]!.postId}`}>{attention()[0]!.text}</a>
-                      <p class="t-meta truncate text-rust-ink">{attention()[0]!.errorMessage ?? (attention()[0]!.state === "failed" ? "Failed" : "Could not confirm it went out")}</p>
+                      <p class="t-meta line-clamp-3 text-rust-ink" data-essential>{attention()[0]!.errorMessage ?? (attention()[0]!.state === "failed" ? "Failed" : "Could not confirm it went out")}</p>
                       <button type="button" class="t-control inline-flex min-h-11 items-center text-rust-ink underline underline-offset-2" aria-expanded="false" aria-controls="attention-list" onClick={() => setAllIssues(true)}>
                         {attention().length === 1 ? "Review 1 issue" : `Review ${attention().length} issues`}
                       </button>

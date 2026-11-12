@@ -278,13 +278,15 @@ nav:not([data-own-current]) a[data-active] svg {
       "foot foot foot"
       "detail detail detail";
   }
-  /* With no picture, the words take the row's full width instead of starting under the lead's column. */
-  [data-slot="entry-grid"]:not(:has(> [data-part="thumb"] > *)) {
-    grid-template-areas:
-      "lead meta actions"
-      "title title title"
-      "foot foot foot"
-      "detail detail detail";
+  /* Narrow and with no picture, the words take the row's full width instead of starting under the lead's column. Scoped to the narrow layout: the selector outranks the wide layout's, so unscoped it would keep wide rows on these areas. */
+  @container (width < 30rem) {
+    [data-slot="entry-grid"]:not(:has(> [data-part="thumb"] > *)) {
+      grid-template-areas:
+        "lead meta actions"
+        "title title title"
+        "foot foot foot"
+        "detail detail detail";
+    }
   }
   [data-slot="entry-grid"] [data-part]:empty,
   [data-part="foot"]:not(:has(> :not(:empty))) {
