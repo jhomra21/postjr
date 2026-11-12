@@ -217,14 +217,24 @@
 @utility page-narrow {
   max-width: 960px;
 }
-/* Facts on one line ("Network · handle · 5 scheduled"): the "·" belongs to the item after it, so a wrap never leaves one at a line's end. */
+/*
+ * Facts on one line ("Network · handle · 5 scheduled"). Every item carries its "·" in a 12px lead; the list starts 12px early and clips
+ * that strip, so whichever item starts a line, the first included, shows no separator, and a wrap never leaves one at either end.
+ */
 @utility dot-list {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 6px;
-  & > * + *::before {
+  margin-left: -12px;
+  clip-path: inset(0 0 0 12px);
+  & > * {
+    padding-left: 12px;
+  }
+  & > *::before {
     content: "·";
-    margin-right: 6px;
+    display: inline-block;
+    width: 12px;
+    margin-left: -12px;
+    text-align: center;
   }
 }
 /* Grows a small, absolutely placed control's tap area to 44px around its centre on touch screens without changing how it looks. */
@@ -402,10 +412,10 @@ nav:not([data-own-current]) a[data-active] svg {
       justify-self: end;
       margin-top: -2px;
     }
-    /* The toggle is the row's account stack (a button), so it takes the accounts' place; the button's own 8px padding sits outside the stack's edge. */
+    /* The toggle is the row's account stack (a button), so it takes the accounts' place and ends at the state track's edge. */
     [data-part="toggle"] {
       grid-area: accounts;
-      margin: -6px -8px 0 12px;
+      margin: -6px 0 0 12px;
       justify-self: end;
     }
   }

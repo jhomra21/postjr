@@ -288,9 +288,10 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
           lead={checkbox("mt-0.5")}
           meta={
             <>
-              <p class="t-meta flex min-w-0 items-center gap-1 text-muted-foreground">
-                <span class="truncate" title={p().handle} data-essential>{p().handle}</span>
-                <span class="shrink-0 whitespace-nowrap" data-essential>· {formatDateTime(p().dueAt)}</span>
+              {/* The handle is never cut: it wraps whole, and the time follows it or takes the next line. */}
+              <p class="t-meta dot-list min-w-0 text-muted-foreground">
+                <span class="min-w-0 break-words" data-essential>{p().handle}</span>
+                <span class="whitespace-nowrap" data-essential>{formatDateTime(p().dueAt)}</span>
               </p>
               <RepeatMark series={p().series} words />
             </>
