@@ -57,21 +57,20 @@ export const PostEntry = (props: {
   readonly toggle?: JSX.Element
   readonly actions?: JSX.Element
   readonly children?: JSX.Element
-  /** Whether a wide row keeps a track for `actions` when it has none, so its state ends where the other rows' do; a row that draws its actions in `children` sets it false. */
-  readonly actionsTrack?: boolean
 }) => (
   <div data-slot="entry">
     <div data-slot="entry-grid">
       <div data-part="lead">{props.lead}</div>
       <div data-part="thumb"><PostThumb media={props.media} /></div>
-      <a data-part="title" class={`t-task wrap-anywhere ${props.lines === 3 ? "line-clamp-3" : "line-clamp-2"} whitespace-pre-wrap [@media(pointer:coarse)]:min-h-11`} href={props.href}>{props.text}</a>
+      {/* The link is inline text in the clamped paragraph; on touch its ::after is the row's tap target (styles.css). */}
+      <p data-part="title" class={`t-task wrap-anywhere ${props.lines === 3 ? "line-clamp-3" : "line-clamp-2"} whitespace-pre-wrap`}><a href={props.href}>{props.text}</a></p>
       <div data-part="meta">{props.meta}</div>
       <div data-part="foot">
         <div data-part="accounts"><AccountStack channels={props.accounts ?? []} size="sm" max={2} /></div>
         <div data-part="state">{props.badge}</div>
         <div data-part="toggle">{props.toggle}</div>
       </div>
-      <div data-part="actions" data-track={props.actionsTrack === false ? undefined : ""} class="relative z-10 items-center gap-2">{props.actions}</div>
+      <div data-part="actions" class="relative z-10 items-center gap-2">{props.actions}</div>
       <div data-part="detail">{props.children}</div>
     </div>
   </div>

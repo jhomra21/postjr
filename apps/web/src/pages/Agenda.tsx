@@ -3,7 +3,7 @@ import { useNavigate } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getPublications, getUpcoming, messageWithProblems, type Pages, useAttentionCount, usePostPages } from "../api.ts"
 import type { JSX } from "@solidjs/web"
-import { ActionMenu } from "../components/ActionMenu.tsx"
+import { ActionMenu, type MenuAction } from "../components/ActionMenu.tsx"
 import { BatchAction, createSelection, DeletePostDialog, isDraft } from "../components/DeletePost.tsx"
 import { FirstRun } from "../components/FirstRun.tsx"
 import { Icon } from "../components/Icons.tsx"
@@ -191,6 +191,9 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channe
   )
 }
 
+/** A broken account's copy also offers the way to fix the account. */
+const reconnectOf = (channel?: Channel): ReadonlyArray<MenuAction> => (channel?.status === "needs_reconnect" ? [{ label: "Reconnect account", href: "/accounts", quick: true }] : [])
+
 /**
  * A failed or unconfirmed copy, with what to do about it, in the shared row: the account and when it happened in the header, the words, then
  * the reason and its fix as the detail. A phone leaves the date to the post.
@@ -203,7 +206,6 @@ const Attention = (props: { publication: Publication; account: AccountChannel; c
       <PostEntry
         text={p().text}
         href={`/posts/${p().postId}`}
-        actionsTrack={false}
         meta={
           // On a phone the handle wraps rather than truncates: it says which account failed.
           <div class="t-meta flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground">
@@ -220,7 +222,7 @@ const Attention = (props: { publication: Publication; account: AccountChannel; c
           persist
           class="mt-1.5 max-sm:justify-start"
           superseded={props.superseded}
-          extra={props.channel?.status === "needs_reconnect" ? [{ label: "Reconnect account", href: "/accounts", quick: true }] : []}
+          extra={reconnectOf(props.channel)}
         />
       </PostEntry>
       <Show when={p().state === "unconfirmed"}><ResolveUnconfirmed publication={p()} /></Show>
@@ -371,6 +373,7 @@ const AgendaPage = () => {
   )
 
   const draftsCard = (fold?: boolean) => <Drafts drafts={drafts()} posts={posts} selecting={selecting()} onSelecting={select} selection={selection} fold={fold} />
+  const phoneDrafts = () => narrow() && (drafts().length > 0 || posts.more())
 
   return (
     <>
@@ -384,16 +387,22 @@ const AgendaPage = () => {
         <Show when={!empty()} fallback={<p class="t-body text-muted-foreground">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>
           <>
               <Show when={attention().length > 0}>
-                <section id="attention" class="rounded-card border border-rust-line bg-rust-bg px-card pt-3 pb-1" aria-labelledby="attention-heading">
+                <section id="attention" class="rounded-card border border-rust-line bg-rust-bg px-card pt-2.5 pb-1 max-md:pb-0" aria-labelledby="attention-heading">
                   <h2 class="mb-1 flex items-baseline gap-2 t-head text-rust-ink" id="attention-heading">Needs attention <span class="t-meta font-normal">{needing()}</span></h2>
-                  {/* A phone starts with a summary (the first failure: one line for the post, then why in full, since the reason says how to fix it) and opens in place to every item with its fix. */}
+                  {/* A phone starts with a summary (the first failure: its post over two lines, why in full since the reason says how to fix it, and its fix beside "Review N issues") and opens in place to every item. */}
                   <Show when={narrow() && !allIssues()}>
-                    <div class="pb-1">
-                      <a class="t-task block truncate [@media(pointer:coarse)]:py-3" href={`/posts/${attention()[0]!.postId}`}>{attention()[0]!.text}</a>
+                    <div>
+                      <p class="t-task line-clamp-2 [overflow-wrap:anywhere]"><a href={`/posts/${attention()[0]!.postId}`}>{attention()[0]!.text}</a></p>
                       <p class="t-meta line-clamp-3 text-rust-ink" data-essential>{attention()[0]!.errorMessage ?? (attention()[0]!.state === "failed" ? "Failed" : "Could not confirm it went out")}</p>
-                      <button type="button" class="t-control inline-flex min-h-11 items-center text-rust-ink underline underline-offset-2" aria-expanded="false" aria-controls="attention-list" onClick={() => setAllIssues(true)}>
-                        {attention().length === 1 ? "Review 1 issue" : `Review ${attention().length} issues`}
-                      </button>
+                      <div class="flex items-center justify-between gap-2">
+                        <PostActions copies={[attention()[0]!]} dueAt={attention()[0]!.dueAt} inline persist superseded={superseded()} extra={reconnectOf(channels().get(attention()[0]!.channelId))} />
+                        {/* More than one item, or one whose answer (an unconfirmed post's link form) lives only in the full list. */}
+                        <Show when={attention().length > 1 || attention()[0]!.state === "unconfirmed"}>
+                          <button type="button" class="t-control inline-flex min-h-11 shrink-0 items-center text-rust-ink underline underline-offset-2" aria-expanded="false" aria-controls="attention-list" onClick={() => setAllIssues(true)}>
+                            {attention().length === 1 ? "Review 1 issue" : `Review ${attention().length} issues`}
+                          </button>
+                        </Show>
+                      </div>
                     </div>
                   </Show>
                   <div id="attention-list" hidden={narrow() && !allIssues()}>
@@ -407,14 +416,13 @@ const AgendaPage = () => {
                   </Show>
                 </section>
               </Show>
-              {/* A phone keeps drafts one tap away, under the failures, instead of after the whole schedule. */}
-              <Show when={narrow() && (drafts().length > 0 || posts.more())}>{draftsCard(true)}</Show>
-              {/* Keyed by day, as the rows are: a live refetch must not rebuild a row under an open menu or a focused button. */}
-              <For each={byDay(rows())} keyed={(group) => dayKey(group[0]!.dueAt)}>
-                {(group) => {
+              {/* Keyed by day, as the rows are: a live refetch must not rebuild a row under an open menu or a focused button. A phone's drafts fold under the first day, so Today stays at the top and drafts stay one scroll away. */}
+              <For each={byDay(rows())} keyed={(group) => dayKey(group[0]!.dueAt)} fallback={<Show when={phoneDrafts()}>{draftsCard(true)}</Show>}>
+                {(group, index) => {
                   const day = () => startOfDay(group()[0]!.dueAt)
 
                   return (
+                    <>
                     <section class="card-surface px-card pt-card" aria-label={dayLabel(day(), now())}>
                       <h2 class="flex items-baseline gap-2 pb-2 t-head">
                         {dayLabel(day(), now())}
@@ -424,6 +432,8 @@ const AgendaPage = () => {
                       </h2>
                       <For each={group()} keyed={(r) => r.key}>{(row) => <AgendaRow row={row()} channels={channels()} accountOf={accountOf} />}</For>
                     </section>
+                    <Show when={index() === 0 && phoneDrafts()}>{draftsCard(true)}</Show>
+                    </>
                   )
                 }}
               </For>

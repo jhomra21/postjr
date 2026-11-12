@@ -20,13 +20,11 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from "../ui/input.tsx"
 import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Switch } from "../ui/switch.tsx"
+import { useNarrow } from "../viewport.ts"
 
 const menuItem = "t-body flex h-8 w-full items-center rounded-lg px-2.5 hover:bg-accent disabled:opacity-50"
 
 const copies = (n: number) => `${n} scheduled ${n === 1 ? "copy" : "copies"}`
-
-/** A handle that wraps only after a dot or an @ ("jordan.bsky.<wbr>social"), so it never breaks mid-word on a phone. */
-const HandleBreaks = (props: { readonly handle: string }) => <For each={props.handle.split(/(?<=[.@])/)}>{(part, i) => <>{i() > 0 && <wbr />}{part}</>}</For>
 
 /** One row of the connected and the not-connected lists, so both have the same height and padding. */
 const ROW = "min-h-[72px] items-center gap-x-3 px-card py-3"
@@ -76,34 +74,38 @@ const Row = (props: { channel: Channel }) => {
   )
 
   const name = () => distinctName(c())
+  const narrow = useNarrow()
+
+  // The calendar keeps its filter in this browser, so the link sets it to this account before it opens. On a phone it ends the second line, with a 44px hit area that overhangs the line.
+  const scheduledLink = () => (
+    <Show when={scheduled().length > 0}>
+      <a
+        class="t-meta inline-flex items-center rounded-field px-1.5 font-medium whitespace-nowrap text-primary hover:underline [@media(pointer:coarse)]:-my-3 [@media(pointer:coarse)]:min-h-11"
+        href="/calendar"
+        data-testid="account-scheduled"
+        aria-label={`Show the ${copies(scheduled().length)} for ${c().handle} on the calendar`}
+        onClick={() => saveFilter({ ...NO_FILTER, channels: new Set([c().id]) })}
+      >
+        {scheduled().length} scheduled
+      </a>
+    </Show>
+  )
 
   return (
     <li class={[ROW, "flex flex-wrap", broken() && "border-l-4 border-l-ochre bg-notice"]} data-testid="channel" data-status={c().status} title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>
-      {/* Handles truncate, never break mid-word; the full one is in the tooltip. */}
+      {/* The handle (or the name, when it adds something) takes the line's full width and wraps only if it must, never mid-word; line 2 holds the network and, on a phone, what is scheduled. */}
       <Account channel={c()} size="md" class="flex-1">
-        <p class="t-task truncate" title={name() ?? c().handle}>{name() ?? c().handle}</p>
-        {/* The handle is who the account is, so it wraps instead of being cut; the name above may truncate. */}
-        <p class="t-meta whitespace-normal wrap-anywhere text-muted-foreground">
-          <Show when={name()}><HandleBreaks handle={c().handle} />{" · "}</Show>{NETWORK_LABELS[c().network]}
+        <p class="t-task whitespace-normal break-words" title={name() ?? c().handle}>{name() ?? c().handle}</p>
+        <p class="t-meta flex flex-wrap items-center gap-x-1 whitespace-normal break-words text-muted-foreground">
+          <Show when={name()}><span>{c().handle} ·</span></Show>
+          <span>{NETWORK_LABELS[c().network]}</span>
+          <Show when={narrow() && !broken()}>{" · "}{scheduledLink()}</Show>
         </p>
       </Account>
-      {/* One line at every width: the account's words, then its state on the right. A healthy account says nothing but what is scheduled; a broken one says so in ochre. */}
+      {/* From md up one line: the account's words, then its state on the right. A healthy account says nothing but what is scheduled; a broken one says so in ochre. */}
       <Show
         when={broken()}
-        fallback={
-          <Show when={scheduled().length > 0}>
-            {/* The calendar keeps its filter in this browser, so the link sets it to this account before it opens. */}
-            <a
-              class="t-meta inline-flex items-center rounded-field px-1.5 font-medium whitespace-nowrap text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
-              href="/calendar"
-              data-testid="account-scheduled"
-              aria-label={`Show the ${copies(scheduled().length)} for ${c().handle} on the calendar`}
-              onClick={() => saveFilter({ ...NO_FILTER, channels: new Set([c().id]) })}
-            >
-              {scheduled().length} scheduled
-            </a>
-          </Show>
-        }
+        fallback={<Show when={!narrow()}>{scheduledLink()}</Show>}
       >
         <Badge variant="ochre"><span class="max-md:hidden">Needs reconnecting</span><span class="md:hidden">Reconnect</span></Badge>
       </Show>

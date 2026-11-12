@@ -334,14 +334,37 @@ nav:not([data-own-current]) a[data-active] svg {
     min-width: 0;
     margin-top: 4px;
   }
+  /* On touch the title link stretches over the whole row, so the row is the tap target and the title needs no height of its own; what is interactive inside the row sits above the cover. */
+  @media (pointer: coarse) {
+    [data-slot="entry-grid"] {
+      position: relative;
+    }
+    [data-part="title"] a::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+    [data-part="lead"],
+    [data-part="toggle"],
+    [data-part="detail"] {
+      position: relative;
+      z-index: 1;
+    }
+    /* The 44px menu button overhangs the header line by 10px each way instead of making the line 44px tall. */
+    @container (width < 30rem) {
+      [data-part="actions"] {
+        margin-block: -10px;
+      }
+    }
+  }
   @container (min-width: 30rem) {
     [data-slot="entry-grid"] {
-      grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
+      grid-template-columns: auto auto minmax(0, 1fr) auto auto;
       grid-template-areas:
-        "lead thumb title accounts state actions"
-        "lead thumb meta accounts state actions"
-        "lead thumb toggle accounts state actions"
-        ". . detail detail detail detail";
+        "lead thumb title accounts state"
+        "lead thumb meta accounts state"
+        "lead thumb toggle accounts state"
+        ". . detail detail detail";
     }
     [data-part="meta"] {
       align-self: start;
@@ -361,13 +384,37 @@ nav:not([data-own-current]) a[data-active] svg {
       grid-area: state;
       margin: -2px 0 0 12px;
     }
+    /*
+     * The menu has no track of its own: every row's state ends at the row's right edge, so states share one column whether or not a row has
+     * a menu. Where the pointer hovers, the menu waits (see row-actions above) and, once the row is hovered or focused, sits over the
+     * accounts' end on a card-coloured patch, never over the state. A touch screen cannot hover, so it keeps a track of its own.
+     */
     [data-part="actions"] {
-      min-width: 36px;
-      margin-left: 8px;
+      grid-area: accounts;
+      justify-self: end;
+      margin-top: -2px;
     }
-    /* The track is kept when empty, so a row with no menu still ends its state where the others do. */
-    [data-slot="entry-grid"] > [data-part="actions"][data-track] {
-      display: flex;
+    @media (hover: hover) {
+      [data-row]:is(:hover, :focus-within) [data-part="actions"] {
+        border-radius: var(--radius-field);
+        background: var(--color-card);
+        box-shadow: 0 0 0 1px var(--color-border);
+      }
+    }
+    @media (hover: none) {
+      [data-slot="entry-grid"] {
+        grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
+        grid-template-areas:
+          "lead thumb title accounts state actions"
+          "lead thumb meta accounts state actions"
+          "lead thumb toggle accounts state actions"
+          ". . detail detail detail detail";
+      }
+      [data-part="actions"] {
+        grid-area: actions;
+        min-width: 36px;
+        margin-left: 8px;
+      }
     }
     [data-part="toggle"] {
       grid-area: toggle;

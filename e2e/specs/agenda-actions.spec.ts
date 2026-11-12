@@ -568,7 +568,10 @@ test("on a touch screen the menu buttons and the draft links are big enough to h
   await page.getByRole("region", { name: /^Drafts/ }).getByRole("button", { name: /^Drafts · \d+$/ }).tap()
   const draft = page.getByRole("region", { name: /^Drafts/ }).getByTestId("draft").filter({ hasText: `A draft to open ${handle}` })
   await expect(draft).toBeVisible()
-  expect((await draft.getByRole("link").first().boundingBox())!.height).toBeGreaterThanOrEqual(32)
+  // The title link is inline text whose cover stretches over the row, so the row is what a finger hits: a tap beside the words opens the draft.
+  expect((await draft.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  const row = (await draft.boundingBox())!
+  expect(await draft.evaluate((el, at) => el.contains(document.elementFromPoint(at.x, at.y)) && document.elementFromPoint(at.x, at.y)?.closest("a") !== null, { x: row.x + row.width / 2, y: row.y + row.height / 2 })).toBe(true)
   await atLeast(draft.getByRole("button", { name: /^Actions for draft/ }), 44)
 
   await page.goto("/calendar")

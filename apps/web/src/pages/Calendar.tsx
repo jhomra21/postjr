@@ -12,7 +12,7 @@ import { PostActions } from "../components/PostActions.tsx"
 import { PostThumb } from "../components/PostThumb.tsx"
 import { useAccountOf } from "../components/PublicationItem.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
-import { PostChip, PostStatusDot } from "../components/ReviewBadge.tsx"
+import { PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
 import { addDays, dayLabel, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
@@ -41,9 +41,9 @@ const toBlocks = (publications: ReadonlyArray<Publication>) =>
 
 const EDGE: Record<Publication["state"], string> = {
   scheduled: "border-l-primary bg-white",
-  claimed: "border-l-primary bg-sea-soft",
-  publishing: "border-l-primary bg-sea-soft",
-  processing: "border-l-primary bg-sea-soft",
+  claimed: "border-l-primary bg-primary/15",
+  publishing: "border-l-primary bg-primary/15",
+  processing: "border-l-primary bg-primary/15",
   published: "border-l-moss text-muted-foreground",
   failed: "border-l-destructive bg-rust-soft text-rust-ink",
   unconfirmed: "border-l-destructive bg-rust-soft text-rust-ink",
@@ -103,19 +103,26 @@ const gridY = (date: Date, s: Scale) => (date.getHours() - s.first + date.getMin
 /** A post outside the drawn hours sits at the nearest edge; its own time says when it is. */
 const blockY = (date: Date, s: Scale) => Math.min(Math.max(gridY(date, s), 0), s.hours * s.row - BLOCK_HEIGHT)
 
-/** One card per stretch of the day: the first post shows in full, and the posts that start under it wait in its overflow lane. */
+/** What a card's header line and padding take, and what its overflow lane takes, of the room its stack has. */
+const CARD_HEADER = 28
+const LANE = 24
+
+/** The title's room (pixels) at which a card gives its title a third line. */
+const THREE_LINES = 60
+
+/** One card per stretch of the day: the first post shows in full, and the posts that start under it wait in its overflow lane. `room` is what the card's title has before the next card or the grid's end. */
 const stackBlocks = (day: ReadonlyArray<Block>, s: Scale) => {
-  const out: Array<{ top: number; blocks: Array<Block> }> = []
+  const out: Array<{ top: number; blocks: Array<Block>; room: number }> = []
 
   for (const b of day.toSorted((a, c) => a.dueAt - c.dueAt)) {
     const top = blockY(new Date(b.dueAt), s)
     const last = out.at(-1)
 
     if (last && top < last.top + (last.blocks.length > 1 ? STACK_HEIGHT : BLOCK_HEIGHT)) last.blocks.push(b)
-    else out.push({ top, blocks: [b] })
+    else out.push({ top, blocks: [b], room: 0 })
   }
 
-  return out
+  return out.map((stack, i) => ({ ...stack, room: (out[i + 1]?.top ?? s.hours * s.row) - stack.top - CARD_HEADER - (stack.blocks.length > 1 ? LANE : 0) }))
 }
 
 /** `minmax(0, 1fr)`: a plain `1fr` lets a header's content widen its column, so the header drifts from the body. */
@@ -334,7 +341,7 @@ const CalendarPage = () => {
   // The wrapper is not draggable: the menu and its dialog sit beside the block, so a text field in the dialog is not inside a drag source.
   // On a phone the menu sits inside the card's top-right corner: its first row (time, status, accounts) is 32px tall and stops short of it, so it covers nothing.
   // `kind` is where it is drawn: a month cell, a week column, or (neither) the phone's list.
-  const Event = (props: { block: Block; compact?: boolean; kind?: "month" | "week" }) => {
+  const Event = (props: { block: Block; compact?: boolean; kind?: "month" | "week"; lines?: 2 | 3 }) => {
     const accounts = () => props.block.visible.map(accountOf)
     const failing = () => props.block.state === "failed" || props.block.state === "unconfirmed"
 
@@ -342,8 +349,8 @@ const CalendarPage = () => {
     <div class="relative" data-row>
       <div
         class={[
-          "transition-opacity duration-150 ease-(--ease-out) rounded-field border-l-[3px] px-1.5",
-          props.kind === "week" ? "flex flex-col gap-0.5 py-1" : "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 py-1",
+          "transition-opacity duration-150 ease-(--ease-out) rounded-field border-l-[3px]",
+          props.kind === "week" ? "flex flex-col gap-0.5 px-1 py-1" : "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 px-1.5 py-1",
           edge(props.block),
           { "cursor-grab active:cursor-grabbing": props.block.draggable, "opacity-60": pending()?.key === props.block.key || dragging() === props.block.key },
         ]}
@@ -390,20 +397,21 @@ const CalendarPage = () => {
             </>
           }
         >
-          {/* A week card: a header line (time, the state's dot, the accounts), the title across the full width, and the state in words only when it is not plain Scheduled, whose dot and left edge already say so. */}
-          <span class="flex min-w-0 items-center gap-1.5">
+          {/* A week card, as the phone's: a header line (time, the state's dot and word, the accounts, which clip before they take the title's width) and the title across the full width. */}
+          <span class="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
             <span class={["t-meta inline-flex shrink-0 items-center gap-1", failing() ? "" : "text-muted-foreground"]}>
               {formatTime(props.block.dueAt)}
-              <RepeatMark series={props.block.copies[0]?.series} />
             </span>
-            <PostStatusDot copies={props.block.visible} />
-            <span class="ml-auto flex min-w-0 items-center"><AccountStack channels={accounts()} max={2} size="sm" /></span>
+            <PostChip copies={props.block.visible} small />
+            {/* A column under about 170px has no room for the stack beside the word, so it is read out and not drawn there (the tooltip lists the handles). */}
+            <span class="sr-only items-center 2xl:not-sr-only 2xl:ml-auto 2xl:flex"><AccountStack channels={accounts()} max={2} size="sm" /></span>
           </span>
           <div class="flex items-start gap-1.5">
-            <a class="t-meta line-clamp-2 min-w-0 flex-1 font-medium [overflow-wrap:anywhere]" href={`/posts/${props.block.postId}`} draggable={false}>{props.block.text}</a>
+            {/* The repeat mark sits with the title: the header's width goes to the time and the state word. */}
+            <RepeatMark series={props.block.copies[0]?.series} class="mt-0.5 shrink-0" />
+            <a class={["t-meta min-w-0 flex-1 font-medium [overflow-wrap:anywhere]", props.lines === 3 ? "line-clamp-3" : "line-clamp-2"]} href={`/posts/${props.block.postId}`} draggable={false}>{props.block.text}</a>
             <PostThumb size="xs" media={props.block.copies[0]?.media} />
           </div>
-          <span class="flex empty:hidden"><PostChip copies={props.block.visible} quiet /></span>
         </Show>
       </div>
       <PostActions
@@ -556,7 +564,7 @@ const CalendarPage = () => {
           {(s) => (
             <div class="absolute right-1 left-1 z-[2] min-w-0" style={{ top: `${s().top}px` }}>
               <div class="rounded-field shadow-[0_0_0_1px_var(--color-border)]">
-                <Event block={s().blocks[0]!} kind="week" />
+                <Event block={s().blocks[0]!} kind="week" lines={s().room >= THREE_LINES ? 3 : 2} />
               </div>
               <Show when={s().blocks.length > 1}><MoreOnDay day={props.day} blocks={s().blocks} /></Show>
             </div>
@@ -612,11 +620,12 @@ const CalendarPage = () => {
           <div />
           <For each={cells()}>
             {(d) => (
-              <div class="flex min-w-0 items-baseline gap-1 border-l border-rule px-2 pt-2.5 pb-2 whitespace-nowrap" data-row data-testid="calendar-week-day">
+              <div class="flex min-w-0 items-center gap-1 border-l border-rule px-2 pt-2.5 pb-2 whitespace-nowrap" data-row data-testid="calendar-week-day">
                 <span class="t-meta text-muted-foreground">{formatWeekday(d)}</span>
-                <span class={`font-display t-head ${sameDay(d, now()) ? "inline-flex h-7 min-w-7 items-center justify-center self-center rounded-full bg-primary px-1 text-primary-foreground" : ""}`}>{d.getDate()}</span>
+                {/* Every date has today's box, so the numbers share one line and only today is filled. */}
+                <span class={`inline-flex h-7 min-w-7 items-center justify-center rounded-full px-1 font-display t-head ${sameDay(d, now()) ? "bg-primary text-primary-foreground" : ""}`}>{d.getDate()}</span>
                 <Show when={on(d).length}>{(n) => <span class="t-meta hidden text-muted-foreground xl:inline">{n()} {n() === 1 ? "post" : "posts"}</span>}</Show>
-                <span class="ml-auto flex items-center self-center"><AddOnDay day={d} /></span>
+                <span class="ml-auto flex items-center"><AddOnDay day={d} /></span>
               </div>
             )}
           </For>
@@ -753,7 +762,8 @@ const CalendarPage = () => {
                   >
                     {formatWeekday(d)}
                     <span class={["font-semibold text-foreground", sameDay(d, now()) && "rounded-full bg-primary px-1.5 text-primary-foreground"]}>{d.getDate()}</span>
-                    <Show when={posts().length > 0}><i class={["absolute top-1.5 right-1.5 size-1.5 rounded-full", failing() ? "bg-destructive" : "bg-primary"]} aria-hidden="true" /></Show>
+                    {/* Under the number, in a slot of its own, so a day without posts keeps the same height. */}
+                    <i class={["mt-0.5 size-1.5 rounded-full", posts().length === 0 ? "invisible" : failing() ? "bg-destructive" : "bg-primary"]} aria-hidden="true" />
                   </button>
                 )
               }}
@@ -781,8 +791,10 @@ const CalendarPage = () => {
   }
 
   // Functions: a node sits in one place only, and these are drawn in the header's title row on a phone and its controls otherwise.
-  const prev = () => <Button variant="secondary" size="icon" class="t-head" type="button" aria-label="Previous" aria-keyshortcuts="ArrowLeft" title="Previous (←)" onClick={() => step(-1)}>‹</Button>
-  const next = () => <Button variant="secondary" size="icon" class="t-head" type="button" aria-label="Next" aria-keyshortcuts="ArrowRight" title="Next (→)" onClick={() => step(1)}>›</Button>
+  // Beside the title on a phone they have no border, so the 44px target's own empty space is the gap between glyph and title; a bordered button would touch it.
+  const arrow = () => (narrow() ? "ghost" : "secondary")
+  const prev = () => <Button variant={arrow()} size="icon" class="t-head" type="button" aria-label="Previous" aria-keyshortcuts="ArrowLeft" title="Previous (←)" onClick={() => step(-1)}>‹</Button>
+  const next = () => <Button variant={arrow()} size="icon" class="t-head" type="button" aria-label="Next" aria-keyshortcuts="ArrowRight" title="Next (→)" onClick={() => step(1)}>›</Button>
 
   return (
     <div class={["flex flex-col", { "h-screen": !narrow() }]}>
