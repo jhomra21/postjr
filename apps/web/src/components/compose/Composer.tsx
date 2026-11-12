@@ -1,5 +1,3 @@
-
-import type { Network } from "@j-post/domain/networks"
 import { xCostCents } from "@j-post/domain/text"
 import { createSignal, For, onCleanup, Show } from "solid-js"
 import { AccountPicker } from "../AccountPicker.tsx"
@@ -7,10 +5,10 @@ import { MediaStrip } from "../canvas/MediaStrip.tsx"
 import { ActionMenu } from "../ActionMenu.tsx"
 import { DeletePostDialog } from "../DeletePost.tsx"
 import { bodyClass, ChannelCopy, CopyHeading, CopyTabs } from "./CopyTabs.tsx"
+import { Counter } from "./Counter.tsx"
 import { MediaRow } from "./MediaRow.tsx"
 import { SlashMenu } from "./SlashMenu.tsx"
 import { Icon } from "../Icons.tsx"
-import { AccountMark } from "../Marks.tsx"
 import { MediaEditor } from "../MediaEditor.tsx"
 import { PreviewColumn } from "../previews/PreviewColumn.tsx"
 import { PublishButton, WhenField } from "../PublishButton.tsx"
@@ -20,7 +18,6 @@ import { tiktokDraft } from "../TikTokSettings.tsx"
 import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
 import { copyOf, timeChosen } from "../../compose/draft.ts"
 import { overBy, statusOf } from "../../compose/preview-status.ts"
-import { NETWORK_LABELS } from "../../format.ts"
 import { Button, buttonVariants } from "../../ui/button.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip.tsx"
 import { createPresence } from "../../ui/presence.ts"
@@ -40,7 +37,7 @@ export const Composer = (props: {
   const {
     editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, busy, publishing,
     picked, setPicked, setTab, altOpen, setAltOpen, noteOpen, setNoteOpen, dragging, setDragging, dropping,
-    narrow, selectedChannels, copyId, mediaFull, altIndex, networks, room, blocked, toggle, toggleGroup,
+    narrow, selectedChannels, copyId, mediaFull, altIndex, blocked, toggle, toggleGroup,
     pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
     slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting, active,
     targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setBodyInput, setFileInput,
@@ -62,8 +59,6 @@ export const Composer = (props: {
   /** The phone's send bar, measured: the spacer under the page is as tall as the bar is. */
   const [barHeight, setBarHeight] = createSignal(0)
 
-  /** A phone's tool row shows one counter, behind which the rest open. */
-  const [countsOpen, setCountsOpen] = createSignal(false)
   /** Delivery details are one summary line that opens what X will cost and the shortcuts. */
   const [detailsOpen, setDetailsOpen] = createSignal(false)
   const xAccounts = () => selectedChannels().filter((c) => c.network === "x")
@@ -74,15 +69,6 @@ export const Composer = (props: {
     if (draft.overrides[channelId] === undefined) setOverride(channelId, draft.body)
     editVersion(channelId)
   }
-
-  /** The network the tab edits, or on All accounts the one with the least room left. */
-  const leadNetwork = () => {
-    const tab = selectedChannels().find((c) => c.id === copyId())
-
-    return tab?.network ?? networks().reduce<Network | undefined>((best, n) => (best === undefined || room(n) < room(best) ? n : best), undefined)
-  }
-
-  const roomText = (network: Network) => (room(network) < 0 ? `${-room(network)} over` : `${room(network)} left`)
 
   /** Versions that cannot be sent as they are; the disclosure says so while closed. */
   const failing = () => selectedChannels().filter((c) => statusOf(c, draft)?.level === "error").length
@@ -131,16 +117,6 @@ export const Composer = (props: {
 
   return (
     <div class="space-y-3 md:pointer-events-auto">
-      {/* Who gets it. Post actions sit here, away from the buttons that send. */}
-      <div class="flex items-start gap-2">
-        <div class="min-w-0 flex-1">
-          <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} />
-        </div>
-        {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
-        <Show when={session.revision() !== null}>
-          <ActionMenu class="[@media(hover:none)]:size-11" label="Post actions" actions={[{ label: everywhere() ? "Delete everywhere" : "Delete post", destructive: true, onSelect: () => setDeleting(true) }]} />
-        </Show>
-      </div>
       <Show when={narrow()}>{whenField({})}</Show>
 
       <div
@@ -167,14 +143,23 @@ export const Composer = (props: {
           void addFiles(files, "post")
         }}
       >
+        {/* Who gets it: the card's first row, on the text's 16px inset. */}
+        <div class="px-4 pt-3 pb-1.5">
+          <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} />
+        </div>
+        <CopyHeading
+          channel={selectedChannels().find((c) => c.id === copyId())}
+          custom={copyId() !== undefined && draft.overrides[copyId()!] !== undefined}
+          channels={selectedChannels()}
+          overrides={draft.overrides}
+          onCustomize={customize}
+        >
+          {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
+          <Show when={session.revision() !== null}>
+            <ActionMenu class="[@media(hover:none)]:size-11" label="Post actions" actions={[{ label: everywhere() ? "Delete everywhere" : "Delete post", destructive: true, onSelect: () => setDeleting(true) }]} />
+          </Show>
+        </CopyHeading>
         <Show when={selectedChannels().length > 0}>
-          <CopyHeading
-            channel={selectedChannels().find((c) => c.id === copyId())}
-            custom={copyId() !== undefined && draft.overrides[copyId()!] !== undefined}
-            channels={selectedChannels()}
-            overrides={draft.overrides}
-            onCustomize={customize}
-          />
           <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} tiktok={draft.tiktok} />
         </Show>
 
@@ -294,53 +279,8 @@ export const Composer = (props: {
               </TooltipTrigger>
               <TooltipContent>Attach media</TooltipContent>
             </Tooltip>
-            <Show
-              when={narrow()}
-              fallback={
-                <div class="t-meta ml-auto flex flex-wrap items-center justify-end gap-x-3.5 gap-y-1">
-                  <For each={networks()}>
-                    {(network) => (
-                      <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
-                        <AccountMark network={network} size={14} />
-                        <span class="text-muted-foreground">{NETWORK_LABELS[network]}</span>
-                        <span class={room(network) < 0 ? "font-semibold text-rust-ink" : "tabular-nums"} data-testid="counter" data-network={network}>{roomText(network)}</span>
-                      </span>
-                    )}
-                  </For>
-                </div>
-              }
-            >
-              <Show when={leadNetwork()}>
-                {(network) => (
-                  <button
-                    class="t-meta -mr-2 ml-auto inline-flex h-11 min-w-0 items-center gap-1.5 rounded-field px-2 whitespace-nowrap"
-                    type="button"
-                    aria-expanded={countsOpen() ? "true" : "false"}
-                    aria-controls="network-counts"
-                    onClick={() => setCountsOpen(!countsOpen())}
-                  >
-                    <AccountMark network={network()} size={14} />
-                    <span class="text-muted-foreground">{NETWORK_LABELS[network()]} limit ·</span>
-                    <span class={`tabular-nums whitespace-nowrap ${room(network()) < 0 ? "font-semibold text-rust-ink" : ""}`} data-testid="counter" data-network={network()}>{roomText(network())}</span>
-                    <Icon name="chevron" class={`size-4 shrink-0 text-muted-foreground transition-transform ${countsOpen() ? "rotate-180" : ""}`} />
-                  </button>
-                )}
-              </Show>
-            </Show>
+            <div class="ml-auto"><Counter channels={selectedChannels()} draft={draft} /></div>
           </div>
-          <Show when={narrow() && countsOpen()}>
-            <ul id="network-counts" class="t-meta flex flex-wrap gap-x-4 gap-y-1 px-4 pb-3" aria-label="Room left by network">
-              <For each={networks()}>
-                {(network) => (
-                  <li class="inline-flex items-center gap-1.5 whitespace-nowrap">
-                    <AccountMark network={network} size={14} />
-                    <span class="text-muted-foreground">{NETWORK_LABELS[network]}</span>
-                    <span class={`tabular-nums whitespace-nowrap ${room(network) < 0 ? "font-semibold text-rust-ink" : ""}`}>{roomText(network)}</span>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Show>
         </div>
 
         {/* Delivery notes and the review link, above the send controls. The row's height does not depend on either, so a save landing does not move the page. */}
@@ -373,9 +313,9 @@ export const Composer = (props: {
           </div>
         </div>
 
-        {/* A window's send controls belong to the card: Save draft on the left, the time beside the primary action. A phone has its own bar. */}
+        {/* A window's send controls belong to the card: Save draft on the left, the time beside the primary action. They stay at the foot of the screen while the card is taller than it. A phone has its own bar. */}
         <Show when={!narrow()}>
-          <div class="flex items-center gap-2 border-t border-rule px-4 py-3" data-testid="schedule-footer">
+          <div class="sticky bottom-0 z-10 flex items-center gap-2 rounded-b-card border-t border-rule bg-card px-4 py-3" data-testid="schedule-footer">
             {saveDraft()}
             {saveState()}
             <div class="ml-auto flex min-w-0 items-center gap-2">

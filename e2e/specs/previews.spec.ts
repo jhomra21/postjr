@@ -221,9 +221,12 @@ test("each network frames the post its own way, from the same rules", async ({ p
   for (const network of ["x", "tiktok", "threads", "instagram"] as const) {
     const preview = previewFor(page, ids[network]!)
     await expect(preview.getByTestId("preview-counter")).toHaveCount(0)
-    await expect(composerCounter(page, network)).toBeVisible()
     await preview.screenshot({ path: test.info().outputPath(`preview-${network}.png`) })
   }
+
+  // Far from every limit, the counter row is one line, for the nearest limit.
+  await expect(page.getByTestId("counter")).toHaveCount(1)
+  await expect(composerCounter(page, "x")).toBeVisible()
 
   // TikTok takes video only: no image in its frame, and the rule as a problem; the others show the picture.
   const picture = (network: string) => previewFor(page, ids[network]!).locator('img[alt="The harbour at dawn"]')

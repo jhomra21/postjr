@@ -203,11 +203,8 @@ const SignInMethods = (props: { providers: ReadonlySet<string>; offered: { reado
   const action = (label: string, href: string) => <a class={buttonVariants({ variant: "secondary", size: "sm" })} href={href}>{label}</a>
 
   const row = (label: string, state: string, act?: JSX.Element) => (
-    <SettingRow compact label={label}>
-      <div class="flex items-center justify-between gap-3">
-        <p class="t-body">{state}</p>
-        {act}
-      </div>
+    <SettingRow compact label={label} action={act}>
+      <p class="t-body">{state}</p>
     </SettingRow>
   )
 

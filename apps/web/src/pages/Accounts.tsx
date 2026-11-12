@@ -416,9 +416,9 @@ export const Accounts = () => {
         title="Accounts"
         finding={
           <>
-            {channels().length} {channels().length === 1 ? "account" : "accounts"} · {channels().length - broken()} connected
+            {channels().length} {channels().length === 1 ? "account" : "accounts"}
             <Show when={broken() > 0}>
-              {" "}· <span class="font-medium text-ochre-ink">{broken()} needs reconnecting</span>
+              {" "}· <span class="font-medium text-ochre-ink">{broken()} {broken() === 1 ? "needs" : "need"} reconnecting</span>
             </Show>
           </>
         }

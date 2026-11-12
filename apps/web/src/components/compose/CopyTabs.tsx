@@ -1,4 +1,5 @@
 import type { Channel } from "@j-post/domain/api"
+import type { JSX } from "@solidjs/web"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import type { Draft } from "../../compose/draft.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
@@ -29,6 +30,8 @@ export const CopyHeading = (props: {
   channels: ReadonlyArray<Channel>
   overrides: Draft["overrides"]
   onCustomize: (id: string) => void
+  /** The post's own actions, at the end of the header. */
+  children?: JSX.Element
 }) => (
   <div class="flex items-center justify-between gap-2 pt-1.5 pr-2 pl-4">
     <h3 class="t-meta flex min-w-0 items-center gap-1.5 font-semibold" data-testid="copy-heading">
@@ -38,7 +41,7 @@ export const CopyHeading = (props: {
       </Show>
     </h3>
     <Popover>
-      <PopoverTrigger class={buttonVariants({ variant: "ghost", size: "sm", class: "shrink-0 gap-1" })} disabled={props.channels.length === 0}>
+      <PopoverTrigger class={buttonVariants({ variant: "ghost", size: "sm", class: "ml-auto shrink-0 gap-1" })} disabled={props.channels.length === 0}>
         Customize for…
         <Icon name="chevron" class="size-4 text-muted-foreground" />
       </PopoverTrigger>
@@ -62,6 +65,7 @@ export const CopyHeading = (props: {
         </For>
       </PopoverContent>
     </Popover>
+    {props.children}
   </div>
 )
 

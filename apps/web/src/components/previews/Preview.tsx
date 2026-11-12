@@ -6,6 +6,7 @@ import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { CustomMark } from "../compose/CopyTabs.tsx"
 import { Icon } from "../Icons.tsx"
 import { Avatar } from "../Account.tsx"
+import { AccountMark } from "../Marks.tsx"
 import { Carousel, InstagramFrame, MediaGrid, TikTokFrame } from "./PreviewMedia.tsx"
 
 /**
@@ -126,8 +127,8 @@ export const Preview = (props: {
           fallback={
             <>
               {identity}
-              {/* The avatar's badge is the network's mark; drawing it again beside the word read "X x". */}
-              <span class="t-meta shrink-0 font-medium" data-testid="preview-network">{NETWORK_LABELS[network()]}</span>
+              {/* The same 14px mark as everywhere else: the network's name as a bare letter read as a close button. */}
+              <AccountMark network={network()} size={14} />
             </>
           }
         >
