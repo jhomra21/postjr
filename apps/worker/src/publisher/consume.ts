@@ -85,10 +85,20 @@ const finishAttempt = (id: string, outcome: string, fields: { status?: number | 
     id, Date.now(), outcome, fields.status ?? null, fields.code ?? null, fields.detail ? truncate(fields.detail) : null,
   )
 
-const failPublication = (id: string, fromState: string, code: string, message: string) =>
+/** Request statuses that mean "this request's content is not acceptable". 401 to 403 and 429 are about the account or the rate, 5xx and timeouts about the network. */
+const CONTENT_STATUSES = new Set([400, 413, 415, 422])
+
+/** Refusals an adapter makes itself (no HTTP status) about the post's media or settings, and Instagram's spam block (400, but about the account, not the post). */
+const CONTENT_CODES = new Set(["media_required", "video_required", "video_too_long", "settings_required", "privacy_not_offered", "processing_failed", "video_failed"])
+const SPAM_CODE = "2207051"
+
+/** Would editing the post change this refusal? Retrying it unchanged cannot succeed. */
+const rejectsContent = (e: Rejected) => e.code !== SPAM_CODE && (e.status === undefined ? CONTENT_CODES.has(e.code) : CONTENT_STATUSES.has(e.status))
+
+const failPublication = (id: string, fromState: string, code: string, message: string, contentRejected = false) =>
   stmt(
-    "UPDATE publication SET state = 'failed', claim_token = NULL, lease_until = NULL, error_code = ?2, error_message = ?3, updated_at = ?4 WHERE id = ?1 AND state = ?5",
-    id, code, truncate(message), Date.now(), fromState,
+    "UPDATE publication SET state = 'failed', claim_token = NULL, lease_until = NULL, error_code = ?2, error_message = ?3, content_rejected = ?4, updated_at = ?5 WHERE id = ?1 AND state = ?6",
+    id, code, truncate(message), contentRejected ? 1 : 0, Date.now(), fromState,
   )
 
 const toUnconfirmed = (id: string, fromState: string, message: string) =>
@@ -145,7 +155,7 @@ const record = (row: PublicationRow, channel: ChannelRow, version: number, attem
 
     yield* Match.value(result.failure).pipe(
       Match.tagsExhaustive({
-        Rejected: (e) => batch([finishAttempt(attemptId, "rejected", { status: e.status, code: e.code, detail: e.message }), failPublication(row.id, "publishing", e.code, e.message)]),
+        Rejected: (e) => batch([finishAttempt(attemptId, "rejected", { status: e.status, code: e.code, detail: e.message }), failPublication(row.id, "publishing", e.code, e.message, rejectsContent(e))]),
         Unauthorized: (e) =>
           Effect.andThen(
             batch([finishAttempt(attemptId, "rejected", { status: 401, code: "unauthorized", detail: e.message }), failPublication(row.id, "publishing", "unauthorized", e.message)]),
@@ -209,7 +219,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
 
     if (images === null || (snapshot.video && !(yield* hasObject(snapshot.video.key)))) {
       const message = "An attached file is missing from storage. Attach it again and schedule a new post."
-      yield* batch([finishAttempt(attemptId, "rejected", { code: "media_missing" }), failPublication(row.id, "publishing", "media_missing", message)])
+      yield* batch([finishAttempt(attemptId, "rejected", { code: "media_missing" }), failPublication(row.id, "publishing", "media_missing", message, true)])
 
       return
     }

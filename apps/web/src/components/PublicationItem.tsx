@@ -59,20 +59,33 @@ export const PostEntry = (props: {
   readonly actions?: JSX.Element
   /** Under the meta line, inside the words' column. */
   readonly children?: JSX.Element
+  /** Whether the right-hand tracks reserve a slot for `actions`; a row whose caller draws its actions elsewhere sets it false. */
+  readonly actionsTrack?: boolean
 }) => (
-  <div class="flex flex-wrap items-start gap-x-3 gap-y-1.5">
-    {props.lead}
-    <PostThumb media={props.media} />
-    <div class="min-w-0 flex-[1_1_8rem]">
-      <a class={`t-task block wrap-anywhere ${props.lines === 3 ? "line-clamp-3" : "line-clamp-2"} whitespace-pre-wrap [@media(pointer:coarse)]:min-h-11`} href={props.href}>{props.text}</a>
-      {props.meta}
-      {props.children}
-    </div>
-    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 max-sm:basis-full sm:shrink-0">
-      <AccountStack channels={props.accounts} size="sm" />
-      {props.badge}
-      {props.toggle}
-      <Show when={props.actions}><div class="relative z-10 ml-auto flex items-center">{props.actions}</div></Show>
+  <div class="@container">
+    {/* A row wide enough for it lays the accounts, the state and the actions in fixed right-hand tracks, so every row's state sits in one column. Narrower, the cluster wraps under the words. */}
+    <div class="flex flex-wrap items-start gap-x-3 gap-y-1.5 @min-[30rem]:flex-nowrap">
+      {props.lead}
+      <PostThumb media={props.media} />
+      <div class="min-w-0 flex-[1_1_8rem]">
+        <a class={`t-task wrap-anywhere ${props.lines === 3 ? "line-clamp-3" : "line-clamp-2"} whitespace-pre-wrap [@media(pointer:coarse)]:min-h-11`} href={props.href}>{props.text}</a>
+        {props.meta}
+        {props.children}
+        <Show when={props.toggle}><div class="mt-1">{props.toggle}</div></Show>
+      </div>
+      <div
+        class={[
+          "flex flex-wrap items-center gap-x-2 gap-y-1 max-sm:basis-full sm:shrink-0",
+          "@min-[30rem]:grid @min-[30rem]:gap-x-3",
+          props.actionsTrack === false ? "@min-[30rem]:grid-cols-[72px_152px]" : "@min-[30rem]:grid-cols-[72px_152px_36px]",
+        ]}
+      >
+        <div class="flex justify-end"><AccountStack channels={props.accounts} size="sm" max={2} /></div>
+        <div class="min-w-0">{props.badge}</div>
+        <Show when={props.actionsTrack !== false}>
+          <div class="relative z-10 ml-auto flex items-center justify-end empty:hidden @min-[30rem]:empty:flex">{props.actions}</div>
+        </Show>
+      </div>
     </div>
   </div>
 )
@@ -258,10 +271,12 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
           }
           accounts={[props.accountOf(p())]}
           badge={<Badge variant={STATE_BADGES[p().state]} data-testid="post-summary" data-essential>{outcome([p()])}</Badge>}
-          actions={actions()}
+          actions={p().state === "failed" ? undefined : actions()}
         >
           <RepeatMark series={p().series} words class="mt-0.5 flex" />
           <Show when={p().errorMessage}>{(message) => <p class="t-meta mt-0.5 text-rust-ink" data-essential>{message()}</p>}</Show>
+          {/* A failed copy's next step (Fix image, Retry) is wider than the actions track, so it sits under the reason it answers. */}
+          <Show when={p().state === "failed"}><div class="mt-1.5">{actions()}</div></Show>
         </PostEntry>
         {extras}
       </div>

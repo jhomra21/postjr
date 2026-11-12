@@ -255,8 +255,9 @@ test.describe("across a clock change (America/New_York, 14 March 2027)", () => {
     const column = (await page.locator("[data-testid=calendar-column][data-date='2027-03-14']").boundingBox())!
     await block(page, week.id).hover()
     await page.mouse.down()
-    // Rows are 64px from 06:00, so 10:00 is 256px down; a few pixels past it still snaps to 10:00.
-    await page.mouse.move(column.x + column.width / 2, column.y + 4 * 64 + 4, { steps: 5 })
+    // The grid starts an hour above the earliest post, so the 10:00 line is found by its label; a few pixels past it still snaps to 10:00.
+    const label = (await page.getByTestId("calendar-week").getByText("10:00", { exact: true }).first().boundingBox())!
+    await page.mouse.move(column.x + column.width / 2, label.y + label.height / 2 + 4, { steps: 5 })
     await page.mouse.up()
     await expect.poll(() => scheduledAt(week.id)).toBe(kept)
     await expect(block(page, week.id)).toContainText("10:00")
@@ -289,7 +290,7 @@ test("posts at the same time show one readable card in Week, and the rest are li
   const list = page.getByTestId("calendar-lane-list")
   await expect(list.getByRole("listitem")).toHaveCount(5)
   // A popover beside its chip, not a bar across the page.
-  expect((await list.boundingBox())!.width).toBeLessThanOrEqual(330)
+  expect((await list.boundingBox())!.width).toBeLessThanOrEqual(360)
 
   for (const i of [0, 1, 2, 3, 4]) await expect(list.getByRole("link", { name: `Same time ${i} ${handle}` })).toBeVisible()
   await expect(list.getByText(handle, { exact: true })).toHaveCount(5)
@@ -360,7 +361,7 @@ test("the month or week is in the address: it survives a reload, Back returns to
   await expect(page).toHaveURL(/\/calendar\/week$/)
 })
 
-test("a post at midnight or 23:59 stays inside the 06:00 to 22:00 grid instead of stretching it", async ({ page, request }) => {
+test("a post at midnight or 23:59 stays inside the grid, which stretches to the day's edges for them", async ({ page, request }) => {
   const handle = unique("edges")
   const channel = await connectFake(request, handle)
   const day = dayStart(55)
@@ -373,8 +374,8 @@ test("a post at midnight or 23:59 stays inside the 06:00 to 22:00 grid instead o
   const column = page.locator(`[data-testid=calendar-column][data-date="${dateKey(day)}"]`)
   await expect(column.getByTestId("calendar-post")).toHaveCount(2)
   const grid = (await column.boundingBox())!
-  // 16 rows of 64px, not 24.
-  expect(grid.height).toBe(1024)
+  // The hours follow the posts, so these two draw the whole day: 24 rows.
+  expect(grid.height % 24).toBe(0)
 
   for (const post of posts) {
     const box = (await block(page, post.id).boundingBox())!

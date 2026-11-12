@@ -165,7 +165,7 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channe
   const folded = (p: Publication) => multi() && !open() && !urgent(p, channelOf(p))
 
   return (
-    <div class="relative grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-rule py-2.5 pb-3 sm:grid-cols-[52px_minmax(0,1fr)_auto]" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
+    <div class="relative grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-rule py-2.5 pb-3 sm:grid-cols-[52px_minmax(0,1fr)_176px]" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
       <div class="t-task pt-px text-muted-foreground" data-essential>{formatTime(props.row.dueAt)}</div>
       <div class="min-w-0 max-sm:pr-8">
         <PostEntry
@@ -174,6 +174,7 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channe
           media={copies()[0]?.media}
           accounts={copies().map(props.accountOf)}
           badge={<PostChip copies={copies()} />}
+          actionsTrack={false}
           toggle={
             <Show when={multi()}>
               <button
@@ -203,7 +204,7 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channe
         copies={copies()}
         dueAt={props.row.dueAt}
         inline={!narrow()}
-        class={narrow() ? "absolute top-0 right-0 z-10" : "col-start-2 -mt-1 sm:col-start-3"}
+        class={narrow() ? "absolute top-0 right-0 z-10" : "col-start-2 -mt-1 sm:col-start-3 sm:mt-0 sm:justify-end"}
       />
     </div>
   )
@@ -218,11 +219,12 @@ const Attention = (props: { publication: Publication; account: AccountChannel; c
 
   return (
     <div class="border-t border-rust-line py-2.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+      <div class="grid grid-cols-1 items-center gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto]">
         <div class="min-w-0 [overflow-wrap:anywhere]">
-          <div class="truncate sm:whitespace-normal"><a class="t-task" href={`/posts/${p().postId}`}>{excerpt(p().text, 80)}</a></div>
-          <div class="t-meta mt-0.5 flex min-w-0 items-center gap-1.5 text-muted-foreground">
-            <Account channel={props.account} size="sm" label class="shrink" />
+          <a class="t-task line-clamp-2 [@media(pointer:coarse)]:min-h-11" href={`/posts/${p().postId}`}>{excerpt(p().text, 80)}</a>
+          {/* On a phone the handle wraps rather than truncates: it says which account failed. */}
+          <div class="t-meta mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground">
+            <Account channel={props.account} size="sm" label class="shrink [&>span:last-child]:whitespace-normal [&>span:last-child]:wrap-anywhere" />
             <span class="shrink-0 whitespace-nowrap" data-essential>· {p().state === "failed" ? "Failed" : "Unconfirmed"}<span class="max-sm:hidden"> {p().state === "failed" ? "" : "since "}{formatDateTime(p().updatedAt)}</span></span>
           </div>
           <Show when={p().errorMessage}>{(message) => <p class="t-meta mt-0.5 text-rust-ink" data-essential>{message()}</p>}</Show>
@@ -232,6 +234,7 @@ const Attention = (props: { publication: Publication; account: AccountChannel; c
           dueAt={p().dueAt}
           inline
           persist
+          class="max-sm:justify-start"
           superseded={props.superseded}
           extra={props.channel?.status === "needs_reconnect" ? [{ label: "Reconnect account", href: "/accounts", quick: true }] : []}
         />
@@ -386,7 +389,6 @@ const AgendaPage = () => {
     <>
       <PageHeader inline title="Agenda" finding={facts()}>
         <ViewSwitch current="agenda" titled />
-        <a class={buttonVariants({ variant: "outline", class: "max-md:hidden" })} href="/compose" aria-keyshortcuts="N" title="New post (N)"><Icon name="compose" />New post</a>
       </PageHeader>
       <NewPostButton />
       <PageBody class="fab-clear">

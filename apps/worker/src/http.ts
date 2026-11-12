@@ -480,6 +480,7 @@ Schema.encodeExit(Schema.toCodecJson(Post))({
       externalUrl: null,
       errorCode: null,
       errorMessage: null,
+      contentRejected: false,
       updatedAt: 0,
     },
   ],

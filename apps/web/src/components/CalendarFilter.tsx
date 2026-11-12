@@ -74,8 +74,8 @@ const toggled = <T,>(set: ReadonlySet<T>, ...values: ReadonlyArray<T>) => {
 /** Groups listed before "Show all", so Accounts and State are not pushed below a screen of groups. */
 const GROUPS_SHOWN = 4
 
-const option = "flex cursor-pointer items-center gap-2 rounded-field px-2.5 py-1.5 text-sm hover:bg-accent/60"
-const heading = "px-2.5 pt-1 pb-0.5 text-xs font-medium text-muted-foreground"
+const option = "t-meta flex cursor-pointer items-center gap-2 rounded-field px-2.5 py-1.5 hover:bg-accent/60"
+const heading = "t-meta px-2.5 pt-1 pb-0.5 font-medium text-muted-foreground"
 
 /** The calendar's Filter button and the popover under it: groups and accounts to include, and the states of their copies. */
 export const CalendarFilterMenu = (props: {
@@ -94,7 +94,7 @@ export const CalendarFilterMenu = (props: {
         <Icon name="filter" />
         <span class="max-md:sr-only">Filter</span>
         <Show when={filterCount(props.value)}>
-          {(n) => <span class="rounded-full bg-foreground px-1.5 text-[11px] leading-[18px] text-background max-md:absolute max-md:-top-1 max-md:-right-1" data-testid="filter-count">{n()}</span>}
+          {(n) => <span class="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-foreground px-1.5 t-micro text-background max-md:absolute max-md:-top-1 max-md:-right-1" data-testid="filter-count">{n()}</span>}
         </Show>
       </PopoverTrigger>
       <PopoverContent class="max-h-[min(28rem,calc(100dvh-6rem))] w-80 max-w-[calc(100vw-2rem)]" aria-label="Filter calendar">
@@ -112,14 +112,14 @@ export const CalendarFilterMenu = (props: {
               )}
             </For>
             <Show when={groups().length > GROUPS_SHOWN}>
-              <button class="h-8 w-full rounded-lg px-2.5 text-left text-sm text-primary hover:bg-accent/60" type="button" onClick={() => setEveryGroup((all) => !all)}>
+              <button class="t-meta h-8 w-full rounded-lg px-2.5 text-left text-primary hover:bg-accent/60" type="button" onClick={() => setEveryGroup((all) => !all)}>
                 {everyGroup() ? "Show fewer groups" : `Show all ${groups().length} groups`}
               </button>
             </Show>
           </div>
         </Show>
         <p class={heading}>Accounts</p>
-        <For each={props.channels} fallback={<p class="px-2.5 py-1.5 text-sm text-muted-foreground">No accounts yet.</p>}>
+        <For each={props.channels} fallback={<p class="t-meta px-2.5 py-1.5 text-muted-foreground">No accounts yet.</p>}>
           {(channel) => (
             <label class={option}>
               <input class="shrink-0 accent-primary" type="checkbox" checked={props.value.channels.has(channel.id)} onChange={() => props.onChange({ ...props.value, channels: toggled(props.value.channels, channel.id) })} />
@@ -141,7 +141,7 @@ export const CalendarFilterMenu = (props: {
           </For>
         </div>
         <Show when={filterCount(props.value) > 0}>
-          <button class="mt-1.5 flex h-8 w-full items-center rounded-lg border-t border-rule px-2.5 text-sm text-primary hover:bg-accent/60" type="button" onClick={() => props.onChange(NO_FILTER)}>Clear filter</button>
+          <button class="t-meta mt-1.5 flex h-8 w-full items-center rounded-lg border-t border-rule px-2.5 text-primary hover:bg-accent/60" type="button" onClick={() => props.onChange(NO_FILTER)}>Clear filter</button>
         </Show>
       </PopoverContent>
     </Popover>

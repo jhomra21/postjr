@@ -37,6 +37,7 @@ export interface PublicationRow {
   readonly deletion: DeletionState | null
   readonly error_code: string | null
   readonly error_message: string | null
+  readonly content_rejected: number
   readonly updated_at: number
   readonly needs_approval: number
   readonly review_state: Publication["review"]
@@ -80,6 +81,7 @@ export const toPublication = (r: PublicationRow): Publication => ({
   externalUrl: r.external_url,
   errorCode: r.error_code,
   errorMessage: r.error_message,
+  contentRejected: r.content_rejected === 1,
   held: r.state === "scheduled" && r.needs_approval === 1 && r.review_state !== "approved",
   review: r.review_state,
   media: r.media_id === null ? null : { id: r.media_id, kind: r.media_kind! },

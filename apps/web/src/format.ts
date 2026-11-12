@@ -141,6 +141,9 @@ export const STATE_LABELS: Record<Publication["state"], string> = {
   cancelled: "Cancelled",
 }
 
+/** What a copy the network refused for its content asks of its owner: the picture or video it carries, or else the words. */
+export const fixLabel = (p: Pick<Publication, "media">) => (p.media ? (p.media.kind === "video" ? "Fix video" : "Fix image") : "Edit post")
+
 /** The Badge tint for a copy's state: pale blue for what is still to come, solid blue for work in flight, moss for done, rust for a failure. Ochre is left to holds (approval, reconnect). */
 export const STATE_BADGES: Record<Publication["state"], BadgeVariant> = {
   scheduled: "sea",

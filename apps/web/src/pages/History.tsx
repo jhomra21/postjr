@@ -104,6 +104,18 @@ const HistoryPage = () => {
               </select>
               <Icon name="chevron" class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground" />
             </label>
+            {/* The select hides the failure count inside its options; a failure is the one count worth a standing control. */}
+            <Show when={count("failed") > 0}>
+              <button
+                class={["t-meta inline-flex min-h-11 shrink-0 items-center rounded-full border px-3 font-medium whitespace-nowrap", tab() === "failed" ? "border-rust-ink bg-rust-ink text-white" : "border-rust-line bg-rust-soft text-rust-ink"]}
+                type="button"
+                aria-pressed={tab() === "failed" ? "true" : "false"}
+                data-testid="failed-chip"
+                onClick={() => setTab(tab() === "failed" ? "all" : "failed")}
+              >
+                {count("failed")} failed
+              </button>
+            </Show>
           </div>
           <TabsList aria-label="State, counted in deliveries" class="max-w-full max-md:hidden">
             <For each={TABS}>

@@ -33,7 +33,7 @@ export const PostRow = (props: {
       <PostThumb media={props.media} />
       <div class="min-w-0 flex-1">
         <Show when={props.href} fallback={<p class={`t-task wrap-anywhere ${words()}`}>{props.text}</p>}>
-          {(href) => <a class={`t-task block wrap-anywhere ${words()}`} href={href()}>{props.text}</a>}
+          {(href) => <a class={`t-task wrap-anywhere ${words()}`} href={href()}>{props.text}</a>}
         </Show>
         <Show when={props.time}>
           <p class="t-meta mt-0.5 text-muted-foreground" data-essential>{props.time}</p>

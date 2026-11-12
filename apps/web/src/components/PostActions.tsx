@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web"
 import { useNavigate } from "@solidjs/router"
 import { createSignal, For, Show } from "solid-js"
 import { api, messageWithProblems } from "../api.ts"
-import { excerpt, formatDateTime, toLocalInput } from "../format.ts"
+import { excerpt, fixLabel, formatDateTime, toLocalInput } from "../format.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
 import { Input } from "../ui/input.tsx"
@@ -128,12 +128,19 @@ export const PostActions = (props: {
     return [
       { label: "Open", href: `/posts/${first().postId}` },
       ...(live ? [{ label: "View post", href: live.externalUrl!, external: true }] : []),
-      ...failed().map((c): MenuAction => ({
-        label: failed().length > 1 ? `Retry ${c.handle}` : "Retry",
-        quick: true,
-        primary: true,
-        onSelect: () => void api.schedule(c.postId, [c.channelId]).catch(failedToast("Could not retry")),
-      })),
+      ...failed().flatMap((c): ReadonlyArray<MenuAction> => {
+        const many = failed().length > 1
+
+        // Sending a refused post unchanged fails the same way, so a content refusal leads with the edit and keeps Retry for after it.
+        const retry: MenuAction = {
+          label: many ? `Retry ${c.handle}` : "Retry",
+          quick: true,
+          primary: !c.contentRejected,
+          onSelect: () => void api.schedule(c.postId, [c.channelId]).catch(failedToast("Could not retry")),
+        }
+
+        return c.contentRejected ? [{ label: many ? `${fixLabel(c)} for ${c.handle}` : fixLabel(c), href: `/posts/${c.postId}`, quick: true, primary: true }, retry] : [retry]
+      }),
       ...(scheduled().length > 0 ? [{ label: "Move to…", quick: true, onSelect: () => setMoving(true) }] : []),
       { label: "Duplicate", onSelect: () => void duplicate() },
       ...(scheduled().length > 0
@@ -156,7 +163,7 @@ export const PostActions = (props: {
           <For each={actions().filter((a) => a.quick)} keyed={byLabel}>
             {(a) =>
               a().href ? (
-                <a class={buttonVariants({ variant: "ghost", size: "sm" })} href={a().href}>{a().label}</a>
+                <a class={buttonVariants({ variant: a().primary ? "default" : "ghost", size: "sm" })} href={a().href}>{a().label}</a>
               ) : (
                 <Button variant={a().primary ? "default" : "ghost"} size="sm" class={{ "text-rust-ink": a().destructive }} disabled={a().disabled} onClick={() => a().onSelect?.()}>{a().label}</Button>
               )}

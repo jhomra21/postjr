@@ -194,6 +194,8 @@ export const Publication = Schema.Struct({
   externalUrl: Nullable(Schema.String),
   errorCode: Nullable(Schema.String),
   errorMessage: Nullable(Schema.String),
+  /** The network refused this post's content (its media or text): sending it again unchanged fails the same way, so the next step is to edit it. False for a timeout, a rate limit, a lost connection or a refused account. */
+  contentRejected: Schema.Boolean,
   /** Scheduled but waiting for its post's approval: not published until a reviewer approves, however late its time. */
   held: Schema.Boolean,
   /** Its post's review state, for lists that show a copy without the post. */

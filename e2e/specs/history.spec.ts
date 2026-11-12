@@ -114,7 +114,7 @@ test("the row menu offers what each copy can take, and a search that hides a sel
   }
 
   expect(await labels("published")).toEqual(["Open", "Duplicate", "Delete from Test network"])
-  expect(await labels("failed")).toEqual(["Open", "Retry", "Duplicate"])
+  expect(await labels("failed")).toEqual(["Open", "Edit post", "Retry", "Duplicate"])
   expect(await labels("cancelled")).toEqual(["Open", "Duplicate"])
 
   const published = rows(page).and(page.locator("[data-state=published]"))
@@ -212,7 +212,8 @@ test("Retry goes once the account has a newer copy, so a second click cannot pub
     return found
   }
 
-  expect(await labels()).toEqual(["Open", "Retry", "Duplicate"])
+  // The fake refuses with a 400, a content refusal: the edit leads and Retry follows it.
+  expect(await labels()).toEqual(["Open", "Edit post", "Retry", "Duplicate"])
   await failed.getByRole("button", { name: /^Actions for/ }).click()
   await failed.getByRole("menuitem", { name: "Retry" }).click()
   // The new copy went out: it is a fourth row, and the failed one has nothing left to retry.
@@ -263,12 +264,11 @@ test("on a phone a long handle is cut short beside its row actions, and nothing 
   expect(actions.x + actions.width).toBeLessThanOrEqual(rowBox.x + rowBox.width)
   // The words wrap at any point, so the unbroken handle inside them never runs sideways.
   expect(await row.getByRole("link", { name: /^Long handle/ }).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-  // The handle is cut to one line under the words; the state and the actions share the row below it.
+  // The handle is cut to one line under the words; the actions (an edit and a Retry, for a refused post) take a row of their own under the error, and the state comes last.
   expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
   expect(await badge.isVisible()).toBe(true)
   const badgeBox = (await badge.boundingBox())!
-  expect(actions.x).toBeGreaterThanOrEqual(badgeBox.x + badgeBox.width - 1)
-  expect(Math.abs(actions.y + actions.height / 2 - (badgeBox.y + badgeBox.height / 2))).toBeLessThan(badgeBox.height)
+  expect(actions.y + actions.height).toBeLessThanOrEqual(badgeBox.y + 1)
   await designShot(phone, "round-3", "history-phone-long-handle.png")
   await context.close()
 })

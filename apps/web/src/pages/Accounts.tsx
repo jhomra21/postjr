@@ -6,7 +6,9 @@ import { Account, AccountStack, Avatar } from "../components/Account.tsx"
 import { AccountsBoard } from "../components/AccountsBoard.tsx"
 import { ActionMenu } from "../components/ActionMenu.tsx"
 import { AddAccount } from "../components/AddAccount.tsx"
+import { NO_FILTER, saveFilter } from "../components/CalendarFilter.tsx"
 import { Icon } from "../components/Icons.tsx"
+import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId } from "../components/PublicationItem.tsx"
 import { channelName, distinctName, excerpt, formatDateTime, NETWORK_LABELS, offeredNetworks } from "../format.ts"
@@ -22,6 +24,9 @@ import { Switch } from "../ui/switch.tsx"
 const menuItem = "t-body flex h-8 w-full items-center rounded-lg px-2.5 hover:bg-accent disabled:opacity-50"
 
 const copies = (n: number) => `${n} scheduled ${n === 1 ? "copy" : "copies"}`
+
+/** One row of the connected and the not-connected lists, so both have the same height and padding. */
+const ROW = "min-h-[72px] items-center gap-x-3 px-card py-3"
 
 /** Bluesky has no sign-in page: reconnecting takes a new app password for the same handle. */
 const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
@@ -71,10 +76,7 @@ const Row = (props: { channel: Channel }) => {
 
   return (
     <li
-      class={[
-        "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 p-card md:grid-cols-[minmax(0,1fr)_auto_auto]",
-        broken() ? "rounded-card border border-notice-line border-l-4 border-l-ochre bg-notice text-card-foreground" : cardClass,
-      ]}
+      class={[ROW, "grid grid-cols-[minmax(0,1fr)_auto] gap-y-1.5 md:grid-cols-[minmax(0,1fr)_auto_auto]", broken() && "border-l-4 border-l-ochre bg-notice"]}
       data-testid="channel"
       data-status={c().status}
     >
@@ -86,14 +88,25 @@ const Row = (props: { channel: Channel }) => {
         </p>
       </Account>
       {/* Healthy accounts get quiet text; only a problem gets a badge. Under the handle (38px in: avatar and gap) on a phone, in its own column beside the menu from md up. */}
-      <div class="max-md:col-start-1 max-md:row-start-2 max-md:pl-[38px] md:col-start-2 md:row-start-1">
+      <div class="max-md:col-start-1 max-md:row-start-2 max-md:pl-[42px] md:col-start-2 md:row-start-1">
         <Show
           when={broken()}
           fallback={
-            <p class="t-meta inline-flex items-center gap-1.5 whitespace-nowrap text-muted-foreground" title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>
-              <Icon name="check" class="size-3.5 text-moss" />
+            <p class="t-meta flex items-center gap-1.5 whitespace-nowrap text-muted-foreground" title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>
+              <Icon name="check" class="size-4 text-moss" />
               Connected
-              <Show when={scheduled().length > 0}> · {scheduled().length} scheduled</Show>
+              <Show when={scheduled().length > 0}>
+                {/* The calendar keeps its filter in this browser, so the link sets it to this account before it opens. */}
+                <a
+                  class="inline-flex items-center rounded-field px-1.5 font-medium text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
+                  href="/calendar"
+                  data-testid="account-scheduled"
+                  aria-label={`Show the ${copies(scheduled().length)} for ${c().handle} on the calendar`}
+                  onClick={() => saveFilter({ ...NO_FILTER, channels: new Set([c().id]) })}
+                >
+                  {scheduled().length} scheduled
+                </a>
+              </Show>
             </p>
           }
         >
@@ -170,7 +183,7 @@ const Row = (props: { channel: Channel }) => {
         </Popover>
       </div>
       <Show when={broken()}>
-        <div class="t-meta col-span-full space-y-2 pl-[38px] text-ochre-ink">
+        <div class="t-meta col-span-full space-y-2 pl-[42px] text-ochre-ink">
           <p>
             {c().lastError ?? "Sign in again to keep posting."}
             <Show when={scheduled().length > 0}> {copies(scheduled().length)} will not go out.</Show>
@@ -178,7 +191,7 @@ const Row = (props: { channel: Channel }) => {
           {reconnectButton("min-h-11 w-full md:hidden", "Reconnect account")}
         </div>
       </Show>
-      <Show when={error()}>{(m) => <p class="t-meta col-span-full pl-[38px] text-rust-ink">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="t-meta col-span-full pl-[42px] text-rust-ink">{m()}</p>}</Show>
       <Show when={bluesky()}>
         <BlueskyReconnect channel={c()} done={() => setBluesky(false)} />
       </Show>
@@ -394,7 +407,7 @@ export const Accounts = () => {
         <Show when={outcome()}>{(m) => <p class="t-body rounded-field bg-moss-soft p-3 text-moss-ink" role="status">{m()}</p>}</Show>
         <Show when={!board()} fallback={<AccountsBoard />}>
           <Show when={channels().length > 0} fallback={<p class="t-body text-muted-foreground">No accounts yet. Use Add account to connect one.</p>}>
-            <ul class="space-y-3">
+            <ul class="divide-y divide-rule overflow-hidden card-surface">
               <For each={sorted()} keyed={(c) => c.id}>{(c) => <Row channel={c()} />}</For>
             </ul>
           </Show>
@@ -402,8 +415,16 @@ export const Accounts = () => {
           <Show when={channels().length > 0 && unconnected().length > 0}>
             <section class="space-y-3" aria-labelledby="unconnected-heading">
               <h2 class="t-head" id="unconnected-heading">Not connected</h2>
-              <ul class="flex flex-wrap gap-2">
-                <For each={unconnected()}>{(n) => <li><AddAccount variant="secondary" network={n} /></li>}</For>
+              <ul class="divide-y divide-rule overflow-hidden card-surface">
+                <For each={unconnected()}>
+                  {(n) => (
+                    <li class={[ROW, "flex"]} data-testid="unconnected">
+                      <span aria-hidden="true"><AccountMark network={n} size={32} off /></span>
+                      <span class="t-task min-w-0 flex-1 truncate">{NETWORK_LABELS[n]}</span>
+                      <AddAccount variant="secondary" network={n} />
+                    </li>
+                  )}
+                </For>
               </ul>
             </section>
           </Show>

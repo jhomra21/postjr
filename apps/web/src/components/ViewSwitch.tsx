@@ -7,7 +7,7 @@ import { Icon } from "./Icons.tsx"
 type View = "month" | "week" | "agenda"
 
 const LABELS: Record<View, string> = { month: "Month", week: "Week", agenda: "Agenda" }
-const item = "flex h-11 w-full items-center rounded-lg px-2.5 text-left text-sm hover:bg-accent focus-visible:bg-accent aria-[current=page]:font-semibold"
+const item = "flex h-11 w-full items-center rounded-lg px-2.5 text-left t-body hover:bg-accent focus-visible:bg-accent aria-[current=page]:font-semibold"
 
 /**
  * Month, Week and Agenda: a pill of three links from md up, and on a phone one

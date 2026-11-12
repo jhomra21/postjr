@@ -489,7 +489,8 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
       desktopOnly: true,
       open: async (page: Page) => {
         await page.getByTestId("calendar-lane-more").first().click()
-        await expect(page.getByTestId("calendar-lane-list")).toBeVisible()
+        // A fitted week can hold several "+N more" pills; the one just clicked is the open one.
+        await expect(page.locator("[data-testid=calendar-lane-list][data-state=open]")).toBeVisible()
       },
     },
     {

@@ -61,7 +61,7 @@ const AgendaBadge = () => {
 
   return (
     <Show when={attention() > 0}>
-      <span class={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rust-soft px-[5px] t-micro font-semibold text-rust-ink ${railOnly}`}>{attention()}</span>
+      <span class={`inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rust-soft px-1 t-meta font-semibold text-rust-ink ${railOnly}`}>{attention()}</span>
     </Show>
   )
 }
@@ -84,7 +84,7 @@ const AccountsBadge = () => {
 
   return (
     <Show when={broken() > 0}>
-      <span class={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-ochre-soft px-[5px] t-micro font-semibold text-ochre-ink ${railOnly}`} title="Needs reconnecting" data-testid="accounts-badge">{broken()}</span>
+      <span class={`inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-ochre-soft px-1 t-meta font-semibold text-ochre-ink ${railOnly}`} title="Needs reconnecting" data-testid="accounts-badge">{broken()}</span>
     </Show>
   )
 }
@@ -173,8 +173,8 @@ const Departures = () => {
           <Show when={next()} fallback={<span class="block">Nothing scheduled</span>}>
             {(p) => (
               <>
-                <span class="t-meta block font-medium">{formatDeparture(p().dueAt, new Date())}</span>
-                <span class="line-clamp-2 [overflow-wrap:anywhere]">{excerpt(p().text, 80)}</span>
+                <span class="block font-semibold">{formatDeparture(p().dueAt, new Date())}</span>
+                <span class="block truncate">{excerpt(p().text, 80)}</span>
               </>
             )}
           </Show>
@@ -205,7 +205,12 @@ const Departures = () => {
 const Workspace = () => {
   const me = createMemo(() => getMe())
 
-  return <div class="t-meta mt-0.5 truncate text-muted-foreground">{me().name} · personal</div>
+  return (
+    <div class="t-meta mt-0.5 text-muted-foreground">
+      <span class="block truncate">{me().name}</span>
+      <span class="block">Personal workspace</span>
+    </div>
+  )
 }
 
 const User = () => {
@@ -217,7 +222,7 @@ const User = () => {
         class={`mt-3 flex min-h-10 w-full items-center gap-2.5 rounded-field px-1.5 py-1 text-left t-meta hover:bg-accent/60 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0`}
         aria-label="Account menu"
       >
-        <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent t-micro font-semibold text-foreground">{me().name.slice(0, 1).toUpperCase()}</span>
+        <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent t-meta font-semibold text-foreground">{me().name.slice(0, 1).toUpperCase()}</span>
         <span class={`min-w-0 flex-1 ${railOnly}`}>
           <span class="block truncate">{me().name}</span>
           <span class="block truncate text-muted-foreground">{me().email}</span>
@@ -256,9 +261,9 @@ export const Sidebar = (props: SidebarProps) => {
         <div class="flex items-center gap-2.5 px-2 pb-2.5 group-data-[state=collapsed]/sidebar:flex-col group-data-[state=collapsed]/sidebar:px-0">
           <FerryMark />
           <div class={`min-w-0 ${railOnly}`}>
-            <div class="font-display t-head leading-none">J-Post</div>
+            <div class="font-display t-head">J-Post</div>
             <Quiet>
-              <Loading fallback={<Skeleton class="mt-1 h-[11px] w-28" />}>
+              <Loading fallback={<Skeleton class="mt-1 h-[18px] w-28" />}>
                 <Workspace />
               </Loading>
             </Quiet>

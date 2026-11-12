@@ -101,7 +101,7 @@ test("Retry plans a new copy now for that account only and keeps the failed one,
   const trigger = blockActions(page, second.postId)
   await trigger.click()
   const menu = page.getByRole("menu", { name: /^Actions for/ })
-  await expect(menu.getByRole("menuitem")).toHaveText(["Open", "Retry", "Duplicate"])
+  await expect(menu.getByRole("menuitem")).toHaveText(["Open", "Edit post", "Retry", "Duplicate"])
   await designShot(page, "phase-5", "calendar-block-menu-failed.png")
   const calendarSent = scheduleRequest(page, second.postId)
   await menu.getByRole("menuitem", { name: "Retry" }).click()

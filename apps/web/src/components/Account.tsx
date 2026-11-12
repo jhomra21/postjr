@@ -9,8 +9,8 @@ export type AccountChannel = Pick<Channel, "network" | "avatarUrl" | "handle" | 
 
 /** Avatar and network badge, in px. `sm` sits in dense rows and stacks, `md` leads a row. */
 const SIZES = {
-  sm: { avatar: 20, badge: 10, glyph: 6, text: "text-[10px]" },
-  md: { avatar: 28, badge: 14, glyph: 9, text: "text-xs" },
+  sm: { avatar: 24, badge: 14, glyph: 9, text: "t-micro" },
+  md: { avatar: 32, badge: 16, glyph: 10, text: "t-meta" },
 } as const
 
 export type AccountSize = keyof typeof SIZES
@@ -92,7 +92,7 @@ export const AccountStack = (props: { readonly channels: ReadonlyArray<AccountCh
       <span class="inline-flex shrink-0 items-center" role="group" aria-label={props.channels.map(channelName).join(", ")}>
         <For each={shown()}>{(c, i) => <span class={i() > 0 ? "flex -ml-1.5" : "flex"}><Avatar channel={c} size={props.size} decorative /></span>}</For>
         <Show when={more() > 0}>
-          <span class="t-meta -ml-1.5 inline-flex h-5 items-center rounded-full bg-accent px-1.5 font-medium tabular-nums text-accent-foreground ring-2 ring-card" aria-hidden="true">+{more()}</span>
+          <span class="t-meta -ml-1.5 inline-flex h-6 items-center rounded-full bg-accent px-1.5 font-medium tabular-nums text-accent-foreground ring-2 ring-card" aria-hidden="true">+{more()}</span>
         </Show>
       </span>
     </Show>

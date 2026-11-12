@@ -108,14 +108,14 @@
 }
 
 @utility label {
-  @apply mb-1 block text-sm font-medium text-foreground;
+  @apply mb-1 block t-meta font-medium text-foreground;
 }
 @utility link {
   @apply text-primary underline underline-offset-2;
 }
 /* The page title, in Fraunces, with the wave rule the Ferry style draws under it (opacity set where it is drawn). */
 @utility title {
-  @apply font-display text-[28px] leading-[1.1] font-semibold tracking-[-0.01em];
+  @apply font-display text-[28px] leading-8 font-semibold tracking-[-0.01em];
 }
 @utility wave {
   height: 10px;
@@ -126,7 +126,7 @@
   @apply inline-flex h-[34px] items-stretch gap-0.5 rounded-field border border-control bg-accent p-0.5 [@media(pointer:coarse)]:h-auto [@media(pointer:coarse)]:gap-0 [@media(pointer:coarse)]:p-0;
 }
 @utility seg-item {
-  @apply flex items-center rounded-lg px-3 text-sm font-medium text-muted-foreground [@media(pointer:coarse)]:min-h-11;
+  @apply flex items-center rounded-lg px-3 t-meta font-medium text-muted-foreground [@media(pointer:coarse)]:min-h-11;
 }
 /*
  * Type roles. Pages say what the text is, never a size: `title` (above) names
