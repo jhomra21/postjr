@@ -264,7 +264,7 @@ test.describe("across a clock change (America/New_York, 14 March 2027)", () => {
   })
 })
 
-test("posts at the same time show one readable card in Week, and the rest are listed in full under +N more", async ({ page, request }) => {
+test("posts at the same time sit two across in Week, and the rest are listed in full under +N more", async ({ page, request }) => {
   const handle = unique("lanes")
   const channel = await connectFake(request, handle)
   const due = local(`${dateKey(dayStart(40))}T10:00`)
@@ -275,24 +275,25 @@ test("posts at the same time show one readable card in Week, and the rest are li
   await onlyAccount(page, handle)
   const column = page.locator(`[data-testid=calendar-column][data-date="${dateKey(due)}"]`)
   const shown = column.getByTestId("calendar-post")
-  await expect(shown).toHaveCount(1)
-  await expect(column.getByTestId("calendar-lane-more")).toHaveText(/^\+4 at \d\d:\d\d$/)
+  await expect(shown).toHaveCount(2)
+  await expect(column.getByTestId("calendar-lane-more")).toHaveText(/^\+3 at \d\d:\d\d$/)
 
-  // The one card keeps the column's width (never a sliver beside another) and its status word whole.
-  const [card, columnBox] = [(await shown.boundingBox())!, (await column.boundingBox())!]
-  expect(card.width).toBeGreaterThan(columnBox.width - 16)
+  // Two cards share the column's width, side by side at the same top.
+  const [first, second] = [(await shown.nth(0).boundingBox())!, (await shown.nth(1).boundingBox())!]
+  expect(Math.abs(first.y - second.y)).toBeLessThan(1)
+  expect(Math.abs(first.x - second.x)).toBeGreaterThan(first.width / 2)
   // Every card says its state in its header line, a Scheduled one too.
-  await expect(shown.getByTestId("state-chip")).toHaveText("Scheduled")
+  await expect(shown.first().getByTestId("state-chip")).toHaveText("Scheduled")
   await page.screenshot({ path: test.info().outputPath("calendar-lanes.png") })
 
   await column.getByTestId("calendar-lane-more").click()
   const list = page.getByTestId("calendar-lane-list")
-  await expect(list.getByRole("listitem")).toHaveCount(5)
+  await expect(list.getByRole("listitem")).toHaveCount(3)
   // A popover beside its chip, not a bar across the page.
   expect((await list.boundingBox())!.width).toBeLessThanOrEqual(360)
 
-  for (const i of [0, 1, 2, 3, 4]) await expect(list.getByRole("link", { name: `Same time ${i} ${handle}` })).toBeVisible()
-  await expect(list.getByText(handle, { exact: true })).toHaveCount(5)
+  await expect(list.getByRole("link", { name: new RegExp(`^Same time \\d ${handle}$`) })).toHaveCount(3)
+  await expect(list.getByText(handle, { exact: true })).toHaveCount(3)
   await expect(list.getByTestId("state-chip").first()).toHaveText("Scheduled")
 })
 

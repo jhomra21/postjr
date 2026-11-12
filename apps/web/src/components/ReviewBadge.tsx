@@ -15,9 +15,13 @@ const isFailing = (c: Pick<Publication, "state">) => c.state === "failed" || c.s
  */
 interface Chip {
   readonly label: string
+  /** The word a week card's 150px header has room for beside the time; `label` stays in the tooltip. */
+  readonly short?: string
   readonly variant: BadgeVariant
   readonly review: boolean
 }
+
+const REVIEW_SHORT: Partial<Record<keyof typeof REVIEW_LABELS, string>> = { waiting: "Review", changes_requested: "Changes" }
 
 const chipOf = (copies: Copies): Chip => {
   const state = worstState(copies)
@@ -27,16 +31,21 @@ const chipOf = (copies: Copies): Chip => {
     const word = state === "unconfirmed" && failing.every((c) => c.state === "unconfirmed") ? "unconfirmed" : "failed"
     const label = copies.length === 1 ? (word === "failed" ? "Failed" : "Unconfirmed") : `${failing.length} of ${copies.length} ${word}`
 
-    return { label, variant: STATE_BADGES[state], review: false }
+    return { label, short: word === "failed" ? "Failed" : undefined, variant: STATE_BADGES[state], review: false }
   }
 
   if (state !== "scheduled") return { label: STATE_LABELS[state], variant: STATE_BADGES[state], review: false }
   const review = copies[0]?.review ?? "none"
 
-  if (copies.some((c) => c.held) && review !== "changes_requested") return { label: HELD_LABEL, variant: "held", review: true }
+  if (copies.some((c) => c.held) && review !== "changes_requested") return { label: HELD_LABEL, short: "Approval", variant: "review", review: true }
 
-  return review === "none" ? { label: STATE_LABELS.scheduled, variant: STATE_BADGES.scheduled, review: false } : { label: REVIEW_LABELS[review], variant: REVIEW_BADGES[review], review: true }
+  return review === "none"
+    ? { label: STATE_LABELS.scheduled, variant: STATE_BADGES.scheduled, review: false }
+    : { label: REVIEW_LABELS[review], short: REVIEW_SHORT[review], variant: REVIEW_BADGES[review], review: true }
 }
+
+/** Whether the post is waiting on a reviewer (held, awaiting review or changes requested). */
+export const inReview = (copies: Copies) => chipOf(copies).review
 
 /** The post's state as a chip, on a calendar block or an agenda row. `truncate` shortens the label with an ellipsis where the row is too narrow for it; `small` is the card's size. */
 export const PostChip = (props: { copies: Copies; truncate?: boolean; small?: boolean }) => {
@@ -53,7 +62,7 @@ export const PostChip = (props: { copies: Copies; truncate?: boolean; small?: bo
       data-review={review()}
       data-held={props.copies.some((c) => c.held) ? "true" : "false"}
     >
-      {chip().label}
+      {(props.small && chip().short) || chip().label}
     </Badge>
   )
 }

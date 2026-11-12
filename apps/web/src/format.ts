@@ -167,7 +167,7 @@ export const STATE_LABELS: Record<Publication["state"], string> = {
 /** What a copy the network refused for its content asks of its owner: the picture or video it carries, or else the words. */
 export const fixLabel = (p: Pick<Publication, "media">) => (p.media ? (p.media.kind === "video" ? "Fix video" : "Fix image") : "Edit post")
 
-/** The Badge tint for a copy's state: pale blue for what is still to come, solid blue for work in flight, moss for done, rust for a failure. Ochre is left to holds (approval, reconnect). */
+/** The Badge tint for a copy's state: pale blue for what is still to come, solid blue for work in flight, moss for done, rust for a failure. Reviews have their own ring-dot variant and ochre is left to reconnecting; rust is only for failures. */
 export const STATE_BADGES: Record<Publication["state"], BadgeVariant> = {
   scheduled: "sea",
   claimed: "default",
@@ -184,7 +184,7 @@ type ReviewState = Post["review"]["state"]
 /** What the badge says about a post's review. "none" shows no badge. */
 export const REVIEW_LABELS: Record<ReviewState, string> = { none: "", waiting: "Awaiting review", approved: "Approved", changes_requested: "Changes requested" }
 
-export const REVIEW_BADGES: Record<ReviewState, BadgeVariant> = { none: "outline", waiting: "ochre", approved: "moss", changes_requested: "destructive" }
+export const REVIEW_BADGES: Record<ReviewState, BadgeVariant> = { none: "outline", waiting: "review", approved: "moss", changes_requested: "review" }
 
 /** A scheduled copy held for approval is not "Scheduled": it will not go out until a reviewer approves. */
 export const HELD_LABEL = "Needs approval"
