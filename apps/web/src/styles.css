@@ -269,10 +269,11 @@ nav:not([data-own-current]) a[data-active] svg {
 
 /*
  * A post row's anatomy (components/PublicationItem.tsx `PostEntry`). The parts are `lead`, `thumb`, `title`, `meta`, `accounts`, `state`,
- * `actions`, `toggle` and `detail`; `foot` groups accounts, state and toggle. The row picks one of two layouts by its own width, not
- * the screen's. Narrow: a header line (lead and meta left, actions right), the words, one footer line (accounts, state, the toggle
- * pushed right), then the detail. Wide: the words with meta and toggle under them, and accounts, state and actions in tracks that hug the
- * right edge, so every row's state ends in one column.
+ * `actions`, `toggle` and `detail`; `foot` groups accounts, state and toggle. The toggle is the account stack as a button, so a row has
+ * either accounts or a toggle, never both. The row picks one of two layouts by its own width, not the screen's. Narrow: a header line
+ * (lead and meta left, actions right), the words, one footer line (accounts, state, the toggle pushed right), then the detail. Wide: the
+ * words with meta under them, and accounts (or the toggle), state and actions in tracks that hug the right edge, so every row's state
+ * ends in one column.
  */
 @layer components {
   [data-slot="entry"] {
@@ -369,7 +370,6 @@ nav:not([data-own-current]) a[data-active] svg {
       grid-template-areas:
         "lead title thumb accounts state"
         "lead meta thumb accounts state"
-        "lead toggle thumb accounts state"
         ". detail detail detail detail";
     }
     [data-part="meta"] {
@@ -413,7 +413,6 @@ nav:not([data-own-current]) a[data-active] svg {
         grid-template-areas:
           "lead title thumb accounts state actions"
           "lead meta thumb accounts state actions"
-          "lead toggle thumb accounts state actions"
           ". detail detail detail detail detail";
       }
       [data-part="actions"] {
@@ -422,11 +421,11 @@ nav:not([data-own-current]) a[data-active] svg {
         margin-left: 8px;
       }
     }
+    /* The toggle is the row's account stack (a button), so it takes the accounts' place; the button's own 8px padding sits outside the stack's edge. */
     [data-part="toggle"] {
-      grid-area: toggle;
-      /* The button's own 8px padding sits outside the words' left edge. */
-      margin: 4px 0 0 -8px;
-      justify-self: start;
+      grid-area: accounts;
+      margin: -6px -8px 0 12px;
+      justify-self: end;
     }
   }
 }

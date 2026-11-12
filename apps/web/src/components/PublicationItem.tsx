@@ -37,6 +37,25 @@ export const useAccountOf = () => {
   return (p: Pick<Publication, "channelId" | "network" | "handle">): AccountChannel => byChannel().get(p.channelId) ?? { network: p.network, handle: p.handle, avatarUrl: null, displayName: null }
 }
 
+/** What failures share: copies the network refused for the same reason read as one, so a list says the reason once. Any other copy stands alone. */
+export const failureKey = (p: Publication) => (p.state === "failed" && p.errorMessage ? p.errorMessage : p.id)
+
+/** The copies that repeat an earlier copy's failure, in list order. Only the first of each reason gets the solid button; these get `quiet` ones. */
+export const quietCopies = (copies: ReadonlyArray<Publication>): ReadonlySet<string> => {
+  const seen = new Set<string>()
+
+  const repeats = copies.filter((p) => {
+    const key = failureKey(p)
+    const repeat = seen.has(key)
+
+    seen.add(key)
+
+    return repeat
+  })
+
+  return new Set(repeats.map(byId))
+}
+
 /**
  * The one shape of a post in a list: History's, the Agenda's, a failure's. Its parts (styles.css, "A post row's anatomy") are `lead` (a
  * checkbox or the time), the picture, the words, `meta` (time, handle, repeat), the accounts, the state, the `toggle` that opens per-account
@@ -76,15 +95,16 @@ export const PostEntry = (props: {
   </div>
 )
 
-/** "3 accounts ▾": opens the per-account lines of a post. The row's `toggle` part. */
-export const AccountsToggle = (props: { readonly open: boolean; readonly count: number; readonly onToggle: () => void }) => (
+/** The post's accounts and a chevron as one button: opens the per-account lines. It is the row's only account stack, so the row names its recipients once. */
+export const AccountsToggle = (props: { readonly open: boolean; readonly accounts: ReadonlyArray<AccountChannel>; readonly onToggle: () => void }) => (
   <button
-    class="t-control inline-flex h-7 shrink-0 items-center gap-1 rounded-field px-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground [@media(pointer:coarse)]:h-11"
+    class="inline-flex h-7 shrink-0 items-center gap-1 rounded-field px-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground [@media(pointer:coarse)]:h-11"
     type="button"
     aria-expanded={props.open ? "true" : "false"}
+    aria-label={`${props.accounts.length} accounts, ${props.open ? "hide" : "show"} details`}
     onClick={props.onToggle}
   >
-    {props.open ? "Hide accounts" : `${props.count} accounts`}
+    <AccountStack channels={props.accounts} size="sm" max={2} />
     <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${props.open ? "rotate-180" : ""}`} />
   </button>
 )
@@ -174,7 +194,7 @@ interface Selection {
  * the post (the link's ::after covers it); the checkbox and the actions sit above that cover. A published copy shows a small check instead of
  * a badge, since the row's summary already says how many went out.
  */
-const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf: (p: Publication) => AccountChannel; superseded: (copy: Publication) => boolean; selection?: Selection }) => {
+const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf: (p: Publication) => AccountChannel; superseded: (copy: Publication) => boolean; quiet: ReadonlySet<string>; selection?: Selection }) => {
   const p = () => props.publication
   const [error, setError] = createSignal<string | null>(null)
   const [busy, setBusy] = createSignal(false)
@@ -194,7 +214,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
   }
 
   const actions = (class_?: string) => (
-    <PostActions copies={[p()]} dueAt={p().dueAt} inline persist={p().state === "failed"} extra={deleteAction()} superseded={props.superseded} class={class_} />
+    <PostActions copies={[p()]} dueAt={p().dueAt} inline persist={p().state === "failed"} quiet={props.quiet.has(p().id)} extra={deleteAction()} superseded={props.superseded} class={class_} />
   )
 
   const checkbox = (class_: string) => (
@@ -295,16 +315,18 @@ const isSettled = (copies: ReadonlyArray<Publication>) => copies.length > 1 && c
  * A post's copies that went out together. One copy is one row. Several are a row for the post (its words and time once, its accounts, what
  * they came to) and a line per account under it, folded away behind a chevron when all of them succeeded.
  */
-export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication) => AccountChannel; superseded: (copy: Publication) => boolean; selection?: { readonly has: (id: string) => boolean; readonly toggle: (id: string) => void } }) => {
+export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication) => AccountChannel; superseded: (copy: Publication) => boolean; quiet: ReadonlySet<string>; selection?: { readonly has: (id: string) => boolean; readonly toggle: (id: string) => void } }) => {
   const accountOf = props.accountOf
   const [open, setOpen] = createSignal(false)
   const copies = () => props.group.copies
   const settled = () => isSettled(copies())
   // Ticking copies needs their lines, so selecting opens every block.
   const expanded = () => !settled() || open() || props.selection !== undefined
+  // The toggle draws the accounts when the lines can fold; otherwise the row's own stack does.
+  const folds = () => settled() && props.selection === undefined
 
   const item = (p: () => Publication) => (
-    <CopyItem publication={p()} group={props.group} accountOf={accountOf} superseded={props.superseded} selection={props.selection && { selected: props.selection.has(p().id), toggle: () => props.selection!.toggle(p().id) }} />
+    <CopyItem publication={p()} group={props.group} accountOf={accountOf} superseded={props.superseded} quiet={props.quiet} selection={props.selection && { selected: props.selection.has(p().id), toggle: () => props.selection!.toggle(p().id) }} />
   )
 
   return (
@@ -317,13 +339,16 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
           media={copies()[0]?.media}
           meta={
             <>
-              <p class="t-meta text-muted-foreground" data-essential>{formatDateTime(props.group.dueAt)}</p>
+              <p class="t-meta flex min-w-0 items-center gap-1 text-muted-foreground">
+                <span class="truncate" data-essential>{copies().length} accounts</span>
+                <span class="shrink-0 whitespace-nowrap" data-essential>· {formatDateTime(props.group.dueAt)}</span>
+              </p>
               <RepeatMark series={copies()[0]?.series} words />
             </>
           }
-          accounts={copies().map(accountOf)}
+          accounts={folds() ? undefined : copies().map(accountOf)}
           badge={<Badge variant={STATE_BADGES[worstState(copies())]} data-testid="post-summary" data-essential>{outcome(copies())}</Badge>}
-          toggle={<Show when={settled() && props.selection === undefined}><AccountsToggle open={open()} count={copies().length} onToggle={() => setOpen(!open())} /></Show>}
+          toggle={<Show when={folds()}><AccountsToggle open={open()} accounts={copies().map(accountOf)} onToggle={() => setOpen(!open())} /></Show>}
         />
         {/* The lines reach into the block's padding, so a line's hover background is wider than its text. */}
         <Show when={expanded()}>

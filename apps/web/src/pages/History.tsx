@@ -5,7 +5,7 @@ import { groupCopies, supersededIn } from "../copies.ts"
 import { BatchAction, createSelection } from "../components/DeletePost.tsx"
 import { LoadMore } from "../components/LoadMore.tsx"
 import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
-import { byId, isLive, PostBlock, useAccountOf } from "../components/PublicationItem.tsx"
+import { byId, isLive, PostBlock, quietCopies, useAccountOf } from "../components/PublicationItem.tsx"
 import { NETWORK_LABELS } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Account, type AccountChannel } from "../components/Account.tsx"
@@ -46,6 +46,7 @@ const HistoryPage = () => {
   const items = createMemo(() => (tab() === "all" ? matching() : matching().filter((p) => p.state === tab())))
   // One block per post and time; the tab and the search have already narrowed which copies a block lists.
   const blocks = createMemo(() => groupCopies(items()))
+  const quiet = createMemo(() => quietCopies(items()))
   const selection = createSelection(() => items().filter(isLive).map(byId))
   // Checkboxes wait behind "Select", as the drafts list's do; leaving the mode drops what was ticked.
   const [selecting, setSelecting] = createSignal(false)
@@ -181,7 +182,7 @@ const HistoryPage = () => {
         <Show when={items().length > 0} fallback={<p class="t-body text-muted-foreground">{all().length === 0 ? "Nothing here yet." : partial() ? "No match yet." : "Nothing matches."}</p>}>
           <div role="tabpanel" aria-label={TABS.find(([id]) => id === tab())![1]} class="card-surface px-2.5">
             <ul>
-              <For each={blocks()} keyed={(g) => g.key}>{(group) => <PostBlock group={group()} accountOf={accountOf} superseded={superseded()} selection={selecting() ? selection : undefined} />}</For>
+              <For each={blocks()} keyed={(g) => g.key}>{(group) => <PostBlock group={group()} accountOf={accountOf} superseded={superseded()} quiet={quiet()} selection={selecting() ? selection : undefined} />}</For>
             </ul>
           </div>
         </Show>

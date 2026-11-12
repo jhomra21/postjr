@@ -15,7 +15,7 @@ import { PostActions } from "../components/PostActions.tsx"
 import { SelectToggle } from "../components/SelectToggle.tsx"
 import { ViewSwitch } from "../components/ViewSwitch.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
-import { AccountsToggle, byId, PostEntry, ResolveUnconfirmed, useAccountOf } from "../components/PublicationItem.tsx"
+import { AccountsToggle, byId, failureKey, PostEntry, quietCopies, ResolveUnconfirmed, useAccountOf } from "../components/PublicationItem.tsx"
 import { PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
 import { addDays, channelName, dayKey, dayLabel, excerpt, formatDateTime, formatDayMonth, formatTime, formatWeekday, startOfDay, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
@@ -172,14 +172,14 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channe
         media={copies()[0]?.media}
         meta={
           <>
-            {/* One account is named in the row's header; several are listed under the row. */}
-            <Show when={!multi()}>{chip(copies()[0]!)}</Show>
+            {/* One account is named by its handle, several by their count; the copies are listed under the row. */}
+            <Show when={multi()} fallback={chip(copies()[0]!)}><span class="t-meta text-muted-foreground" data-essential>{copies().length} accounts</span></Show>
             <RepeatMark series={copies()[0]?.series} words />
           </>
         }
-        accounts={copies().map(props.accountOf)}
+        accounts={multi() ? undefined : [props.accountOf(copies()[0]!)]}
         badge={<PostChip copies={copies()} />}
-        toggle={<Show when={multi()}><AccountsToggle open={open()} count={copies().length} onToggle={() => setOpen(!open())} /></Show>}
+        toggle={<Show when={multi()}><AccountsToggle open={open()} accounts={copies().map(props.accountOf)} onToggle={() => setOpen(!open())} /></Show>}
         actions={<PostActions copies={copies()} dueAt={props.row.dueAt} />}
       >
         <Show when={multi()}>
@@ -359,7 +359,7 @@ const AgendaPage = () => {
     const groups = new Map<string, Array<Publication>>()
 
     for (const p of attention()) {
-      const key = p.state === "failed" && p.errorMessage ? p.errorMessage : p.id
+      const key = failureKey(p)
       const group = groups.get(key)
 
       if (group) group.push(p)
@@ -368,6 +368,8 @@ const AgendaPage = () => {
 
     return [...groups].map(([key, items]) => ({ key, items }))
   })
+
+  const quiet = createMemo(() => quietCopies(attention()))
 
   // The sidebar badge counts the same copies, so the page says the same number and names what it leaves to History.
   const needing = useAttentionCount()
@@ -429,7 +431,7 @@ const AgendaPage = () => {
                             <p class="t-meta border-t border-rust-line pt-2.5 font-medium text-rust-ink" data-testid="attention-reason" data-essential>{group().items.length} posts · {group().key}</p>
                           </Show>
                           <For each={group().items} keyed={byId}>
-                            {(p, i) => <Attention publication={p()} account={accountOf(p())} channel={channels().get(p().channelId)} superseded={superseded()} reason={group().items.length === 1} quiet={i() > 0} />}
+                            {(p) => <Attention publication={p()} account={accountOf(p())} channel={channels().get(p().channelId)} superseded={superseded()} reason={group().items.length === 1} quiet={quiet().has(p().id)} />}
                           </For>
                         </>
                       )}

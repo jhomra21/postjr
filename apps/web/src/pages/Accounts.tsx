@@ -79,7 +79,7 @@ const Row = (props: { channel: Channel; lastPost?: number }) => {
   // How the connection is doing: when the account last posted, else when J-Post last checked it. A broken account says so in its own words.
   const health = () => (props.lastPost !== undefined ? `Last post ${formatAgo(props.lastPost)}` : c().lastCheckedAt ? `Checked ${formatAgo(c().lastCheckedAt!)}` : null)
 
-  // The calendar keeps its filter in this browser, so the link sets it to this account before it opens. On a phone it is a line of its own under the account's words: its 44px area covers nothing else.
+  // The calendar keeps its filter in this browser, so the link sets it to this account before it opens. On a phone it ends the account's second line, which grows to its 44px area.
   const scheduledLink = () => (
     <Show when={scheduled().length > 0}>
       <a
@@ -96,14 +96,14 @@ const Row = (props: { channel: Channel; lastPost?: number }) => {
 
   return (
     <li class={[ROW, "flex flex-wrap", broken() && "border-l-4 border-l-ochre bg-notice"]} data-testid="channel" data-status={c().status} title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>
-      {/* The handle (or the name, when it adds something) takes the line's full width and wraps only if it must, never mid-word; line 2 holds the network and, on a phone, what is scheduled. */}
+      {/* Line 1 is the handle, which wraps only as a whole. Line 2 is "Network · name · health", and on a phone ends with what is scheduled. */}
       <Account channel={c()} size="md" class="flex-1">
-        <p class="t-task whitespace-normal break-words" title={name() ?? c().handle}>{name() ?? c().handle}</p>
-        {/* "Network · handle" under the name (the handle is the name when there is no other), then how the connection is doing. */}
-        <p class="t-meta dot-list items-center whitespace-normal break-words text-muted-foreground">
+        <p class="t-task whitespace-normal break-words" title={c().handle}>{c().handle}</p>
+        <p class="t-meta dot-list items-center whitespace-normal text-muted-foreground">
           <span>{NETWORK_LABELS[c().network]}</span>
-          <Show when={name()}><span data-essential class="wrap-anywhere">{c().handle}</span></Show>
+          <Show when={name()}><span data-essential>{name()}</span></Show>
           <Show when={!broken() ? health() : null}>{(text) => <span data-testid="account-health">{text()}</span>}</Show>
+          <Show when={narrow() && !broken()}>{scheduledLink()}</Show>
         </p>
       </Account>
 
@@ -183,8 +183,6 @@ const Row = (props: { channel: Channel; lastPost?: number }) => {
           </PopoverContent>
         </Popover>
       </div>
-      {/* After the menu, so the account's words and the menu share the first line. */}
-      <Show when={narrow() && !broken() && scheduled().length > 0}><div class="basis-full pl-9">{scheduledLink()}</div></Show>
       <Show when={broken()}>
         <div class="t-meta basis-full space-y-2 pl-[42px] text-ochre-ink">
           <p>
@@ -363,7 +361,8 @@ const Groups = (props: { channels: ReadonlyArray<Channel> }) => {
       <Show when={groups().length === 0}>
         <p class="t-meta text-muted-foreground">Group accounts to pick them together when you write.</p>
       </Show>
-      <ul class="grid gap-3 md:grid-cols-2">
+      {/* auto-fit drops empty tracks, so one group takes the row instead of leaving half of it blank. */}
+      <ul class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-3">
         <For each={groups()} keyed={(g) => g.id}>{(g) => <GroupCard group={g()} channels={props.channels} />}</For>
       </ul>
     </section>
