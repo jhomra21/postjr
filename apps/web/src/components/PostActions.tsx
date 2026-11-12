@@ -162,7 +162,7 @@ export const PostActions = (props: {
 
   return (
     <>
-      <div data-slot="row-actions" data-persist={props.persist || undefined} class={["flex items-center gap-1", props.class]}>
+      <div data-slot="row-actions" data-persist={props.persist || undefined} class={["flex flex-wrap items-center gap-1", props.class]}>
         <Show when={props.inline}>
           <For each={actions().filter((a) => a.quick && (!props.primaryOnly || a.primary))} keyed={byLabel}>
             {(a) => {

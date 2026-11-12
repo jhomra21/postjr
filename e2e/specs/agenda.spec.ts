@@ -41,7 +41,8 @@ test("a failed copy needs attention, and an account that needs reconnecting gets
   const attention = page.getByRole("region", { name: /Needs attention/ })
   const row = attention.locator(`[data-testid=publication][data-handle="${handle}"]`)
   await expect(row).toHaveAttribute("data-state", "failed")
-  await expect(row).toContainText("rejected this post")
+  // Identical failures from other specs share one reason line above their rows, so the reason is looked for in the section.
+  await expect(attention).toContainText("rejected this post")
   await expect(page.locator(`[data-testid=agenda-row][data-post="${upcoming.id}"] [data-testid=publication]`)).toHaveAttribute("data-state", "scheduled")
   await expect(page.getByTestId("next-departure")).toContainText("Still to go")
   await expect(page.locator(`[data-testid=sidebar-account]`).filter({ hasText: handle })).toHaveAttribute("data-status", "active")

@@ -1,6 +1,6 @@
 # Round 13: what still holds the scores down
 
-Round 12: GPT Sol 8.4 (runs 8.3, 8.4), Opus 7.8 (7.6, 7.9); Buffer 8.6 / 7.6. Goal: every screen 8.3 or more from both. Reviews: reviews/r12-*.md. Every change follows DESIGN.md at the repo root (four rules were added after round 12); fix the shared part, not one screen.
+Round 12: GPT Sol 8.4 (runs 8.3, 8.4), Opus 7.8 (7.6, 7.9); Buffer 8.6 / 7.6. Goal (owner, 2026-11-12): J-Post overall at least 0.5 above Buffer with each reviewer, and every screen, desktop and phone, above 8.0 from both reviewers. The climb continues until both hold. Reviews: reviews/r12-*.md. Every change follows DESIGN.md at the repo root (four rules were added after round 12); fix the shared part, not one screen.
 
 Per screen (Sol runs 1 and 2 / Opus runs 1 and 2, desktop then phone): calendar week 7.5, 8.0 and 7.8, 8.2 / 7.1, 7.5 and 7.0, 8.2; composer 8.0, 7.9 and 8.4, 8.2 / 7.5, 7.8 and 7.9, 7.6; accounts 8.3, 8.1 and 8.5, 8.1 / 7.5, 7.0 and 7.6, 7.7; history 8.5, 8.4 and 8.4, 7.9 / 7.8, 7.4 and 7.8, 7.9; settings 8.6, 8.4 and 8.8, 8.6 / 7.4, 7.6 and 8.0, 8.0; agenda 8.7, 8.5 and 8.7, 8.3 / 8.0, 7.9 and 8.0, 8.1; review 8.8, 8.3 and 8.5, 8.3 / 7.9, 7.7 and 7.7, 7.8.
 
