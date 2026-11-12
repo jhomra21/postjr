@@ -3,14 +3,15 @@ import { createSignal, onCleanup, Show } from "solid-js"
 const CLAMP = { 2: "line-clamp-2", 3: "line-clamp-3" } as const
 
 /**
- * A post's words as a link, clamped to `lines`. Only when the clamp really cuts them does "Show full post" appear; it opens the rest in
+ * A post's words as a link, clamped to `lines`. With `expandable`, and only when the clamp really cuts them, "Show full post" appears; it opens the rest in
  * place and "Show less" folds it back. The row's width decides the cut, so the button follows when the row resizes.
  */
-export const ExpandableText = (props: { readonly text: string; readonly href: string; readonly lines?: 2 | 3 }) => {
+export const ExpandableText = (props: { readonly text: string; readonly href: string; readonly lines?: 2 | 3; readonly expandable?: boolean }) => {
   const [open, setOpen] = createSignal(false)
   const [cut, setCut] = createSignal(false)
 
   const observe = (el: HTMLElement) => {
+    if (!props.expandable) return
     const observer = new ResizeObserver(() => setCut(open() || el.scrollHeight > el.clientHeight + 1))
     observer.observe(el)
     onCleanup(() => observer.disconnect())

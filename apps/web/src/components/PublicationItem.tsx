@@ -68,6 +68,8 @@ export const PostEntry = (props: {
   readonly text: string
   readonly href: string
   readonly lines?: 2 | 3
+  /** A record people read back (History) offers "Show full post" when the clamp cuts the words; a queue opens the post instead. */
+  readonly expandable?: boolean
   readonly media?: Publication["media"]
   readonly meta?: JSX.Element
   readonly accounts?: ReadonlyArray<AccountChannel>
@@ -83,7 +85,7 @@ export const PostEntry = (props: {
       <div data-part="lead">{props.lead}</div>
       <div data-part="thumb"><PostThumb media={props.media} /></div>
       {/* The link is inline text in the clamped paragraph; on touch its ::after is the row's tap target (styles.css). */}
-      <div data-part="title"><ExpandableText text={props.text} href={props.href} lines={props.lines} /></div>
+      <div data-part="title"><ExpandableText text={props.text} href={props.href} lines={props.lines} expandable={props.expandable} /></div>
       <div data-part="meta">{props.meta}</div>
       <div data-part="foot">
         <div data-part="accounts"><AccountStack channels={props.accounts ?? []} size="sm" max={2} /></div>
@@ -105,7 +107,7 @@ export const AccountsToggle = (props: { readonly open: boolean; readonly account
     aria-label={`${props.accounts.length} accounts, ${props.open ? "hide" : "show"} each account's state${props.failed ? `, ${props.failed} failed` : ""}`}
     onClick={props.onToggle}
   >
-    <AccountStack channels={props.accounts} size="sm" max={4} />
+    <AccountStack channels={props.accounts} size="sm" max={6} />
     {/* The lead handle and how many more; a phone's footer has room for the state and the stack, not the words, and the button's name still says them. */}
     <span class="whitespace-nowrap max-md:hidden">{props.accounts[0]?.handle} +{props.accounts.length - 1}</span>
     <Show when={props.failed}><span class="font-medium text-rust-ink">· {props.failed} failed</span></Show>
@@ -280,6 +282,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
         <PostEntry
           text={props.group.text}
           href={`/posts/${p().postId}`}
+          expandable
           lines={3}
           media={p().media}
           lead={checkbox("mt-0.5")}
@@ -336,6 +339,7 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
         <PostEntry
           text={props.group.text}
           href={`/posts/${props.group.postId}`}
+          expandable
           lines={3}
           media={copies()[0]?.media}
           meta={
