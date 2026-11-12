@@ -2,6 +2,7 @@ import type { Channel, Group } from "@j-post/domain/api"
 import { createEffect, For, Show } from "solid-js"
 import { NETWORK_LABELS } from "../format.ts"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
+import { useNarrow } from "../viewport.ts"
 import { Avatar } from "./Account.tsx"
 import { Icon } from "./Icons.tsx"
 
@@ -29,6 +30,7 @@ export const AccountPicker = (props: {
   onToggle: (id: string) => void
   onToggleGroup: (members: ReadonlyArray<string>) => void
 }) => {
+  const narrow = useNarrow()
   const chosen = (id: string) => props.selected.some((c) => c.id === id)
 
   const choices = () => <>
@@ -86,9 +88,32 @@ export const AccountPicker = (props: {
 
   const menu = () => <PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] min-w-64" aria-label="Accounts and groups">{choices()}</PopoverContent>
 
-  return (
-    <div class="flex flex-wrap items-center gap-2" data-testid="to-row">
-      <span class="t-meta text-muted-foreground">To</span>
+  /** A phone's whole row is one button that opens the menu: compact chips, then "+ Add account". Removal is the menu's checkbox. */
+  const phoneRow = () => (
+    <Popover>
+      <PopoverTrigger class="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-2 text-left">
+        <For each={props.selected.slice(0, CHIPS_SHOWN)}>
+          {(channel) => (
+            <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-2 rounded-field border border-control bg-card px-2">
+              <Avatar channel={channel} size="sm" decorative />
+              <span class="min-w-0 font-medium wrap-anywhere" data-essential>{channel.handle}</span>
+            </span>
+          )}
+        </For>
+        <Show when={props.selected.length > CHIPS_SHOWN}>
+          <span class="t-meta inline-flex h-8 items-center rounded-field border border-control bg-card px-2.5 font-medium tabular-nums">+{props.selected.length - CHIPS_SHOWN}</span>
+        </Show>
+        <span class="t-meta inline-flex h-8 items-center gap-1 rounded-field border border-dashed border-input px-3 text-muted-foreground">
+          <Icon name="plus" class="size-3" />
+          Add account
+        </span>
+      </PopoverTrigger>
+      {menu()}
+    </Popover>
+  )
+
+  const windowRow = () => (
+    <>
       <For each={props.selected.slice(0, CHIPS_SHOWN)}>
         {(channel) => (
           <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-2 rounded-field border border-control bg-card pr-1 pl-2 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:pr-0">
@@ -119,15 +144,23 @@ export const AccountPicker = (props: {
           {/* Once accounts are chosen the button is a plus alone, so the chips keep the room. */}
           <PopoverTrigger
             class="t-meta inline-flex h-8 shrink-0 items-center gap-1 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 justify-center rounded-field border border-dashed border-input px-3 text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-            aria-label="Account or group"
-            title="Account or group"
+            aria-label="Add account"
+            title="Add account or group"
           >
             <Icon name="plus" class="size-3" />
-            <Show when={props.selected.length === 0}>Account or group</Show>
+            <Show when={props.selected.length === 0}>Add account</Show>
           </PopoverTrigger>
           {menu()}
         </Popover>
       </Show>
+    </>
+  )
+
+  return (
+    <div class="flex flex-wrap items-center gap-2" data-testid="to-row">
+      <span class="t-meta text-muted-foreground">To</span>
+      <Show when={narrow() && props.active.length > 0} fallback={windowRow()}>{phoneRow()}</Show>
     </div>
   )
 }
+

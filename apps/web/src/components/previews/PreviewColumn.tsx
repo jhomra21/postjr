@@ -61,7 +61,7 @@ export const PreviewColumn = (props: {
     if (props.channels.length === 0) return []
     const lead = props.channels.find((c) => c.id === props.copyId()) ?? tightest()
     const room = roomLeft(lead, props.draft)
-    const eyebrow = props.copyId() === undefined && props.channels.length > 1 ? `${named(lead)} limit · ${room < 0 ? `${-room} over` : `${room} left`}` : undefined
+    const eyebrow = props.copyId() === undefined && props.channels.length > 1 && room < 0 ? `${named(lead)} limit · ${-room} over` : undefined
 
     if (compare()) return props.channels.map((channel) => ({ channel, mode: "full", eyebrow: channel.id === lead.id ? eyebrow : undefined }))
     const rest = props.channels.filter((c) => c.id !== lead.id)

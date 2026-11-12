@@ -44,7 +44,7 @@ test("one whole preview and a row per other account, a preview marks text over t
   // Two accounts on All accounts: the tightest (a tie goes to the first chosen) in full, the other as a row.
   await expect(previews(page)).toHaveCount(1)
   await expect(previewFor(page, first.id)).toBeVisible()
-  await expect(previewFor(page, first.id).getByText(/ limit · \d+ left$/)).toBeVisible()
+  await expect(previewFor(page, first.id).getByText(/ limit · /)).toHaveCount(0)
   const row = column(page).getByRole("button", { name: new RegExp(b) })
   await expect(row).toHaveAttribute("aria-expanded", "false")
   expect((await row.boundingBox())!.height).toBe(36)
@@ -53,8 +53,8 @@ test("one whole preview and a row per other account, a preview marks text over t
   await expect(text).toHaveValue("Three shots from the harbour walk.\n\nMore tomorrow.")
   await expect(previewFor(page, first.id).getByText(`Fake ${a}`)).toBeVisible()
   await expect(previewFor(page, first.id).getByText(`@${a}`)).toBeVisible()
-  // A healthy version shows no count of its own: the lead's eyebrow says "X limit · N left" once, and the editor's footer holds the numbers.
-  await expect(column(page).getByText(/\d+ left/)).toHaveCount(1)
+  // A healthy version shows no count and no limit line: the editor's footer holds the numbers.
+  await expect(column(page).getByText(/\d+ left/)).toHaveCount(0)
   await expect(previewFor(page, first.id).getByTestId("preview-status")).toHaveCount(0)
 
   // A row opens its preview in place and leaves the copy tab where it was.
@@ -110,7 +110,7 @@ test("the tightest account leads, a version over its limit opens in full under t
   await text.fill("Short enough for both.")
   // X has the fewest characters left, so it leads although Test network was chosen first.
   await expect(previews(page)).toHaveCount(1)
-  await expect(previewFor(page, xId).getByText(/^X limit · \d+ left$/)).toBeVisible()
+  await expect(previewFor(page, xId)).toBeVisible()
   const row = column(page).getByRole("button", { name: new RegExp(f) })
   await expect(row).toBeVisible()
   const live = column(page).getByRole("status")

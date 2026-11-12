@@ -9,7 +9,7 @@ const Tile = (props: { readonly media: DraftMedia; readonly class?: string }) =>
 )
 
 /** Tallest a single image is drawn, in rem, by where the card sits: the canvas stacks 256px cards over the stage and cannot spare much; the composer's column has room; the review page inspects (320px, so on a phone the media does not push the other versions off the screen). */
-const MAX_REM = { canvas: 7, column: 18, inspect: 20 } as const
+const MAX_REM = { canvas: 7, column: 10, inspect: 20 } as const
 
 export type MediaPlace = keyof typeof MAX_REM
 

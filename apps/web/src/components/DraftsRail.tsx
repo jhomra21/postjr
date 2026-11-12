@@ -32,7 +32,7 @@ export const lastDraft = () => readStored(LAST_KEY) ?? undefined
 export const rememberDraft = (id: string) => writeStored(LAST_KEY, id)
 
 /** "09:30" for today, else "Tomorrow" or "Sat 7 Nov". */
-const savedLabel = (ms: number, now: Date) => (sameDay(new Date(ms), now) ? formatTime(ms) : dayLabel(startOfDay(ms), now))
+export const savedLabel = (ms: number, now: Date) => (sameDay(new Date(ms), now) ? formatTime(ms) : dayLabel(startOfDay(ms), now))
 
 const Row = (props: { post: Post; channels: ReadonlyMap<string, Channel>; current: boolean; now: Date; onOpen: () => void }) => (
   <li>

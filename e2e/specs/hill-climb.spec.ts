@@ -538,7 +538,7 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
       name: "composer-accounts-open",
       base: "composer",
       open: async (page: Page) => {
-        await page.getByTestId("to-row").getByRole("button", { name: "Account or group" }).click()
+        await page.getByTestId("to-row").getByRole("button", { name: "Add account" }).click()
         await expect(page.getByRole("dialog", { name: "Accounts and groups" })).toBeVisible()
       },
     },

@@ -326,13 +326,13 @@ export const freshUser = async (browser: Browser, baseURL: string, viewport = { 
 /** Opens the composer in its Canvas view (the stage behind a docked editor), which is a choice a window makes: Write is the default. Call before the first goto. */
 export const canvasMode = (page: Page) => page.addInitScript(() => localStorage.setItem("j-post.compose-mode", "canvas"))
 
-/** Adds accounts to the composer through its "Account or group" menu, then closes the menu. */
+/** Adds accounts to the composer through its "Add account" menu, then closes the menu. */
 export const addAccounts = async (page: Page, ...handles: Array<string>) => {
   const menu = page.getByRole("dialog", { name: "Accounts and groups" })
 
   for (const handle of handles) {
     // Other tests share the workspace; a live channels refetch can close the menu between two picks.
-    if (!(await menu.isVisible())) await page.getByRole("button", { name: "Account or group" }).click()
+    if (!(await menu.isVisible())) await page.getByRole("button", { name: "Add account" }).click()
     await menu.getByRole("checkbox", { name: new RegExp(handle) }).check()
   }
 

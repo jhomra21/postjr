@@ -71,6 +71,8 @@ const Decision = (props: {
   page: Page
   /** How many versions the reviewer has had open; all of them when every one is on screen. */
   viewed: number
+  /** How many versions the page shows: a phone merges identical ones into one. */
+  total: number
   /** Opens the first version not yet looked at. */
   onReviewRemaining: () => void
 }) => {
@@ -92,7 +94,7 @@ const Decision = (props: {
   /** "Request changes" with nothing written: the comment field is asked for instead of sending a bare decision. */
   const [uncommented, setUncommented] = createSignal(false)
 
-  const total = () => props.page.targets.length
+  const total = () => props.total
   const unviewed = () => total() - props.viewed
   const [confirming, setConfirming] = createSignal(false)
 
@@ -247,7 +249,34 @@ const Content = (props: { token: string }) => {
   /** On a phone the first version is open and a tap opens another in its place; the rest stay folded so the decision is not pages away. */
   const [openAt, setOpenAt] = createSignal(0)
   const [seen, setSeen] = createSignal<ReadonlySet<number>>(new Set([0]))
-  const total = () => page().targets.length
+
+  /** Target indexes by version: a window shows each account's version; a phone merges identical texts, which share the post's media, into one. */
+  const versions = createMemo(() => {
+    const list: number[][] = []
+
+    page().targets.forEach((t, i) => {
+      const same = narrow() ? list.find((v) => page().targets[v[0]!]!.text === t.text) : undefined
+
+      if (same) same.push(i)
+      else list.push([i])
+    })
+
+    return list
+  })
+
+  const total = () => versions().length
+
+  /** Who a version goes to: the network, or the handle where two accounts share one. */
+  const nameOf = (i: number) => {
+    const t = page().targets[i]!
+
+    return page().targets.filter((o) => o.network === t.network).length > 1 ? t.handle : NETWORK_LABELS[t.network]
+  }
+
+  /** "X and Bluesky · same text and image", for a version several accounts share. */
+  const mergedNote = (version: number[]) =>
+    version.length > 1 ? `${new Intl.ListFormat("en").format(version.map(nameOf))} · same text${page().media.length > 0 ? " and image" : ""}` : undefined
+
   /** A window shows every version at once; a phone has seen the ones it opened. */
   const viewed = () => (narrow() ? seen().size : total())
 
@@ -272,19 +301,16 @@ const Content = (props: { token: string }) => {
     const next = !all()
     setAll(next)
 
-    if (next) setSeen(new Set(page().targets.keys()))
+    if (next) setSeen(new Set(versions().keys()))
   }
 
   const reviewRemaining = () => {
-    const next = page().targets.findIndex((_, i) => !seen().has(i))
+    const next = versions().findIndex((_, i) => !seen().has(i))
 
     if (next < 0) return
     toggle(next)
-    document.querySelector(`[data-testid="preview-target-${next}"]`)?.scrollIntoView({ block: "start" })
+    document.querySelector(`[data-testid="preview-target-${versions()[next]![0]}"]`)?.scrollIntoView({ block: "start" })
   }
-
-  /** Next and Previous step from the open version; with every version open they start from the first. */
-  const step = (by: number) => select(Math.min(total() - 1, Math.max(0, openAt() + by)))
 
   /** "Sent by Jordan Ellis · Goes out Thu Mar 13, 13:00 UTC" */
   const meta = () => {
@@ -308,6 +334,9 @@ const Content = (props: { token: string }) => {
             <For each={meta()}>{(part, i) => <><Show when={i() > 0}> · </Show><span class="whitespace-nowrap">{part}</span></>}</For>
           </p>
         </Show>
+        <Show when={narrow()}>
+          <button class="link t-meta inline-flex min-h-11 items-center" type="button" onClick={() => document.getElementById("decision")?.scrollIntoView({ block: "start" })}>Go to decision</button>
+        </Show>
       </div>
       <Show
         when={page().targets.length > 0}
@@ -320,33 +349,29 @@ const Content = (props: { token: string }) => {
       >
         <Show when={narrow() && total() > 1}>
           {/* The version being read is named above its preview, so the others are one tap away without scrolling past the media. */}
-          <div class="space-y-2">
+          <div class="space-y-1">
+            <p class="t-meta font-medium text-foreground" data-testid="review-viewed">Versions · {viewed()} of {total()} viewed</p>
             <div class="flex flex-wrap gap-2" role="group" aria-label="Versions">
-              <For each={page().targets}>
-                {(t, i) => (
+              <For each={versions()}>
+                {(v, i) => (
                   <Button type="button" variant="outline" class="h-11 min-w-11 border border-input! aria-pressed:bg-sea-soft aria-pressed:text-primary" aria-pressed={isOpen(i()) && !all() ? "true" : "false"} onClick={() => select(i())}>
-                    {page().targets.filter((o) => o.network === t.network).length > 1 ? t.handle : NETWORK_LABELS[t.network]}
+                    {v.map(nameOf).join(" + ")}
                   </Button>
                 )}
               </For>
-            </div>
-            <div class="flex items-center justify-between gap-2">
-              <Button type="button" variant="outline" class="h-11 border border-input!" disabled={!all() && openAt() <= 0} onClick={() => step(-1)}>Previous</Button>
-              <p class="t-meta font-medium text-foreground" data-testid="review-viewed">{viewed()} of {total()} viewed</p>
-              <Button type="button" variant="outline" class="h-11 border border-input!" disabled={!all() && openAt() >= total() - 1} onClick={() => step(1)}>Next</Button>
             </div>
             <button class="link t-meta inline-flex min-h-11 items-center" type="button" aria-pressed={all() ? "true" : "false"} onClick={toggleAll}>{all() ? "Show one at a time" : "Show all versions"}</button>
           </div>
         </Show>
         {/* One column per version up to three, so no card is wider than the others; a lone version stays a readable width. */}
         <div class={narrow() ? "space-y-2" : `grid items-stretch gap-4 ${COLUMNS[Math.min(total(), 3)]}`} data-testid="review-previews">
-          <For each={page().targets}>
-            {(t, i) => <Preview channel={channelOf(t, i())} draft={draft()} custom={t.custom} collapsible={narrow()} inspect open={isOpen(i())} onToggle={() => toggle(i())} />}
+          <For each={versions()}>
+            {(v, i) => <Preview channel={channelOf(page().targets[v[0]!]!, v[0]!)} draft={draft()} custom={page().targets[v[0]!]!.custom} collapsible={narrow()} inspect eyebrow={mergedNote(v)} open={isOpen(i())} onToggle={() => toggle(i())} />}
           </For>
         </div>
       </Show>
       <Conversation page={page()} />
-      <Decision token={props.token} page={page()} viewed={viewed()} onReviewRemaining={reviewRemaining} />
+      <Decision token={props.token} page={page()} viewed={viewed()} total={total()} onReviewRemaining={reviewRemaining} />
     </div>
   )
 }

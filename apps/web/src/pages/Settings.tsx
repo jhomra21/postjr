@@ -215,11 +215,12 @@ const SignInMethods = (props: { providers: ReadonlySet<string>; offered: { reado
     <SettingsCard id="sign-in" heading="sign-in-heading" title="Sign-in methods" help="What you can use to sign in.">
       {row("Password", props.providers.has("credential") ? "On" : "Off", props.providers.has("credential") ? action("Change password", sectionHref("security")) : undefined)}
       {row("Passkeys", passkeys() > 0 ? `${passkeys()} added` : "None added", action("Add passkey", `${sectionHref("security")}#passkeys`))}
-      <For each={PROVIDERS}>
+      {/* A provider this server does not offer and the account never linked is not a method, so it is not listed. */}
+      <For each={PROVIDERS.filter(([id]) => props.providers.has(id) || props.offered[id])}>
         {([id, label]) => row(
           label,
           props.providers.has(id) ? "Linked" : "Not linked",
-          !props.providers.has(id) && props.offered[id] ? <Button variant="secondary" size="sm" type="button" onClick={() => void link(id)}>Link {label}</Button> : undefined,
+          !props.providers.has(id) ? <Button variant="secondary" size="sm" type="button" onClick={() => void link(id)}>Link {label}</Button> : undefined,
         )}
       </For>
       <Show when={error()}>{(message) => <p class="t-meta py-3 text-rust-ink" role="alert">{message()}</p>}</Show>

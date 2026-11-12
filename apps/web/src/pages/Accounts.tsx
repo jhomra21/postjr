@@ -67,9 +67,9 @@ const Row = (props: { channel: Channel; lastPost?: number }) => {
         })
 
   // Beside the menu from md up, under the account's words on a phone, where the name row has no room for it.
-  const reconnectButton = (cls: string, label = "Reconnect") => (
+  const reconnectButton = (cls: string) => (
     <Show when={broken() && c().network !== "fake"}>
-      <Button class={cls} type="button" disabled={busy()} onClick={reconnect}>{label}</Button>
+      <Button class={cls} type="button" disabled={busy()} onClick={reconnect}>Reconnect account</Button>
     </Show>
   )
 
@@ -99,15 +99,20 @@ const Row = (props: { channel: Channel; lastPost?: number }) => {
 
   return (
     <li class={[ROW, "flex flex-wrap", broken() && "border-l-4 border-l-ochre bg-notice"]} data-testid="channel" data-status={c().status} title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>
-      {/* Line 1 is the handle, which wraps only as a whole. Line 2 is "Network · name · health", and on a phone ends with what is scheduled. */}
+      {/* Line 1 is the handle, which wraps only as a whole. A window's line 2 is "Network · name · health"; a phone keeps that to "Network · name" and gives line 3 to "health · what is scheduled". */}
       <Account channel={c()} size="md" class="flex-1">
         <p class="t-task whitespace-normal break-words" title={c().handle}>{c().handle}</p>
         <p class="t-meta dot-list items-center whitespace-normal text-muted-foreground">
           <span>{NETWORK_LABELS[c().network]}</span>
           <Show when={name()}><span data-essential>{name()}</span></Show>
-          <Show when={!broken() ? health() : null}>{(text) => <span data-testid="account-health">{text()}</span>}</Show>
-          <Show when={narrow() && !broken() && scheduled().length > 0}><span>{scheduled().length} scheduled</span></Show>
+          <Show when={!narrow() && !broken() ? health() : null}>{(text) => <span data-testid="account-health">{text()}</span>}</Show>
         </p>
+        <Show when={narrow() && !broken() && (health() !== null || scheduled().length > 0)}>
+          <p class="t-meta dot-list items-center whitespace-normal text-muted-foreground">
+            <Show when={health()}>{(text) => <span data-testid="account-health">{text()}</span>}</Show>
+            <Show when={scheduled().length > 0}><span>{scheduled().length} scheduled</span></Show>
+          </p>
+        </Show>
       </Account>
 
       {/* From md up one line: the account's words, then its state on the right. A healthy account says nothing but what is scheduled; a broken one says so in ochre. */}
@@ -115,7 +120,7 @@ const Row = (props: { channel: Channel; lastPost?: number }) => {
         when={broken()}
         fallback={<Show when={!narrow()}>{scheduledLink()}</Show>}
       >
-        <Badge variant="ochre"><span class="max-md:hidden">Needs reconnecting</span><span class="md:hidden">Reconnect</span></Badge>
+        <Badge variant="ochre">Disconnected</Badge>
       </Show>
       <div class="flex shrink-0 items-center gap-2">
         {reconnectButton("max-md:hidden")}
@@ -195,7 +200,7 @@ const Row = (props: { channel: Channel; lastPost?: number }) => {
             {c().lastError ?? "Sign in again to keep posting."}
             <Show when={scheduled().length > 0}> {copies(scheduled().length)} will not go out.</Show>
           </p>
-          {reconnectButton("min-h-11 w-full md:hidden", "Reconnect account")}
+          {reconnectButton("min-h-11 w-full md:hidden")}
         </div>
       </Show>
       <Show when={error()}>{(m) => <p class="t-meta basis-full pl-[42px] text-rust-ink">{m()}</p>}</Show>
@@ -383,7 +388,8 @@ export const Accounts = () => {
   const broken = () => channels().filter((c) => c.status === "needs_reconnect").length
   // Accounts that need reconnecting lead the list; the rest keep their order.
   const sorted = () => channels().toSorted((a, b) => Number(b.status === "needs_reconnect") - Number(a.status === "needs_reconnect"))
-  const unconnected = () => offeredNetworks(health()).filter((n) => !channels().some((c) => c.network === n))
+  // The test network is a fixture for checks; it is offered in Add account but is not a network to invite someone to connect.
+  const unconnected = () => offeredNetworks(health()).filter((n) => n !== "fake" && !channels().some((c) => c.network === n))
   // Newest published copy per account among the latest page of published copies (the API has no per-account "last post"); an account with none there says when it was last checked instead.
   const published = createMemo(() => getPublications("published"))
 

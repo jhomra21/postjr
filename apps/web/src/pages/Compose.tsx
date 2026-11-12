@@ -8,7 +8,7 @@ import { CanvasMedia } from "../components/canvas/CanvasMedia.tsx"
 import { CanvasNote } from "../components/canvas/CanvasNote.tsx"
 import { Stage } from "../components/canvas/Stage.tsx"
 import type { JSX } from "@solidjs/web"
-import { DraftsButton, DraftsRail, rememberDraft, useRailOpen } from "../components/DraftsRail.tsx"
+import { DraftsButton, DraftsRail, rememberDraft, savedLabel, useRailOpen } from "../components/DraftsRail.tsx"
 import { type ComposeMode, ModeSwitch } from "../components/compose/ModeSwitch.tsx"
 import { Preview } from "../components/previews/Preview.tsx"
 import { PreviewColumn } from "../components/previews/PreviewColumn.tsx"
@@ -126,7 +126,7 @@ const Compose = (props: ComposerProps & {
               {/* `props.post` is any post opened by address, drafts included; a draft is still the post being made, so only one with copies on the networks (scheduled or published) is an edit. */}
               <h1 class="title">{composer.everywhere() ? "Edit post" : props.post ? "Edit draft" : "New post"}</h1>
               <div class="wave mt-1 mb-1.5 w-[84px] opacity-45" aria-hidden="true" />
-              <p class="t-meta text-muted-foreground" data-testid="draft-state">{composer.everywhere() ? "Scheduled" : "Draft"}</p>
+              <p class="t-meta text-muted-foreground" data-testid="draft-state">{composer.everywhere() ? "Scheduled" : props.post ? `Saved ${savedLabel(props.post.updatedAt, new Date())}` : "Draft"}</p>
             </div>
             <div class="flex items-center gap-2">{props.drafts()}<Show when={!narrow()}><ModeSwitch mode={mode()} onMode={chooseMode} /></Show></div>
           </div>

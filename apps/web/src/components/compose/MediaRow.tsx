@@ -15,7 +15,7 @@ const insertionIndex = (row: HTMLUListElement, x: number, y: number) => {
     : tiles.findIndex((tile) => x < tile.getBoundingClientRect().left + tile.getBoundingClientRect().width / 2)
 }
 
-const tile = "group relative size-16 [@media(pointer:coarse)]:size-24"
+const tile = "group relative size-24"
 
 const RemoveButton = (props: { label: string; onRemove: () => void }) => (
   <button class="absolute top-0 right-0 hidden items-start justify-end p-1 group-hover:flex group-focus-within:flex [@media(hover:none)]:flex [@media(pointer:coarse)]:size-11" type="button" aria-label={props.label} onClick={props.onRemove}>
@@ -52,7 +52,7 @@ const Thumbnail = (props: {
     },
   })))
 
-  // On touch the tile is 96px so Alt (bottom left) and Remove (top right) are two 44px squares with an 8px gap between them.
+  // The tile is 96px so Alt (bottom left) and Remove (top right) are two 44px squares with an 8px gap between them.
   return <li ref={(node) => (el = node)} class={`${tile} touch-none`} data-attachment-index={props.index} data-asset-id={props.item.assetId}>
     {props.insert ? <span data-testid="reorder-indicator" class="pointer-events-none absolute -left-[5px] top-0 z-[60] h-full w-0.5 bg-ring" aria-hidden="true" /> : null}
     {props.insertEnd ? <span data-testid="reorder-indicator" class="pointer-events-none absolute -right-[5px] top-0 z-[60] h-full w-0.5 bg-ring" aria-hidden="true" /> : null}
