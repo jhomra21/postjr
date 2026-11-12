@@ -74,9 +74,12 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
   }
 
   return (
+    <>
+    {/* The heading's 16px of padding joins the stack's 16px gap: 32px from the routine settings above. */}
+    <h3 class="t-head pt-4" id="danger-zone-heading">Danger zone</h3>
     <section id="danger-zone" class="card flex flex-wrap items-center justify-between gap-x-6 gap-y-3 scroll-mt-4" aria-labelledby="delete-account-heading">
       <div class="min-w-0 flex-1 basis-64">
-        <h3 class="t-task" id="delete-account-heading">Delete account</h3>
+        <h4 class="t-task" id="delete-account-heading">Delete account</h4>
         <p class="t-meta text-muted-foreground">Removes your accounts, posts, media and API keys for good.</p>
       </div>
       <Dialog open={open()} onOpenChange={onOpenChange}>
@@ -139,5 +142,6 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
         </DialogContent>
       </Dialog>
     </section>
+    </>
   )
 }

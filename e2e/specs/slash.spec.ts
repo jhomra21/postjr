@@ -196,6 +196,6 @@ test("slash activates only at whitespace, Escape preserves text, and command mod
   await page.getByRole("tab", { name: "Shared" }).click()
   await text.fill(`/group ${groupName}`)
   await page.keyboard.press("Enter")
-  // The row shows two chips and folds the rest into "+N"; the member is the third account, so the "+1" menu is where it shows.
-  await expect(page.getByTestId("to-row").getByRole("button", { name: "1 more accounts" })).toBeVisible()
+  // The row shows a chip for each of up to six accounts; the group's member is the third.
+  await expect(page.getByTestId("to-row").getByRole("button", { name: `Remove ${groupMember.handle}` })).toBeVisible()
 })

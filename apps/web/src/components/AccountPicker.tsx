@@ -7,8 +7,8 @@ import { Icon } from "./Icons.tsx"
 
 const MARKS_SHOWN = 4
 
-/** Chips a window's "To" row shows before the rest fold into one "+N"; the row stays on one line. */
-const CHIPS_SHOWN = 2
+/** Chips a window's "To" row shows before the rest fold into one "+N"; the chips wrap to further lines until then. */
+const CHIPS_SHOWN = 6
 
 const option = "t-body flex min-w-0 cursor-pointer items-center gap-2.5 rounded-field px-2.5 py-1.5 hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
 
@@ -105,13 +105,13 @@ export const AccountPicker = (props: {
   )
 
   const full = () => (
-    <div class="flex items-center gap-2" data-testid="to-row">
+    <div class="flex flex-wrap items-center gap-2" data-testid="to-row">
       <span class="t-meta text-muted-foreground">To</span>
       <For each={props.selected.slice(0, CHIPS_SHOWN)}>
         {(channel) => (
           <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-2 rounded-field border border-control bg-card pr-1 pl-2 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:pr-0">
             <Avatar channel={channel} size="sm" decorative />
-            <span class="min-w-0 truncate font-medium" title={channel.handle} data-essential>{channel.handle}</span>
+            <span class="font-medium whitespace-nowrap" data-essential>{channel.handle}</span>
             <button
               class="inline-flex size-6 shrink-0 items-center justify-center rounded-field text-muted-foreground [@media(pointer:coarse)]:size-11 hover:bg-accent hover:text-foreground"
               type="button"
@@ -123,7 +123,7 @@ export const AccountPicker = (props: {
           </span>
         )}
       </For>
-      {/* The row never wraps: the accounts past the chips are one "+N" that opens the menu, where each can be unchecked. */}
+      {/* Past six chips the rest are one "+N" that opens the menu, where each can be unchecked. */}
       <Show when={props.selected.length > CHIPS_SHOWN}>
         <Popover>
           <PopoverTrigger class="t-meta inline-flex h-8 shrink-0 items-center gap-1.5 rounded-field border border-control bg-card px-2.5 font-medium tabular-nums [@media(pointer:coarse)]:h-11" aria-label={`${props.selected.length - CHIPS_SHOWN} more accounts`}>
@@ -134,7 +134,7 @@ export const AccountPicker = (props: {
       </Show>
       <Show when={props.active.length > 0} fallback={none()}>
         <Popover>
-          {/* Once accounts are chosen the button is a plus alone: the row has no room to wrap, so the chips keep it. */}
+          {/* Once accounts are chosen the button is a plus alone, so the chips keep the room. */}
           <PopoverTrigger
             class="t-meta inline-flex h-8 shrink-0 items-center gap-1 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 justify-center rounded-field border border-dashed border-input px-3 text-muted-foreground hover:bg-accent/60 hover:text-foreground"
             aria-label="Account or group"
@@ -149,22 +149,5 @@ export const AccountPicker = (props: {
     </div>
   )
 
-  /** Every destination by network, with the handles where a network has two accounts: "X · Bluesky · Threads (@a, @b)". */
-  const summary = () => {
-    const byNetwork = new Map<Channel["network"], Array<Channel>>()
-
-    for (const c of props.selected) byNetwork.set(c.network, [...(byNetwork.get(c.network) ?? []), c])
-
-    return [...byNetwork].map(([network, channels]) => channels.length > 1 ? `${NETWORK_LABELS[network]} (${channels.map((c) => c.handle).join(", ")})` : NETWORK_LABELS[network]).join(" · ")
-  }
-
-  return (
-    <div class="space-y-1">
-      <Show when={props.compact} fallback={full()}>{compact()}</Show>
-      {/* The row's chips are compact: two names and a "+N". This line is where the whole list is read. */}
-      <Show when={props.selected.length > (props.compact ? 1 : CHIPS_SHOWN)}>
-        <p class="t-meta wrap-anywhere text-muted-foreground" data-testid="to-summary">{summary()}</p>
-      </Show>
-    </div>
-  )
+  return <Show when={props.compact} fallback={full()}>{compact()}</Show>
 }

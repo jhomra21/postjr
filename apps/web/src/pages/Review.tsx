@@ -9,7 +9,7 @@ import { FerryMark } from "../components/Marks.tsx"
 import { Preview } from "../components/previews/Preview.tsx"
 import type { Draft } from "../compose/draft.ts"
 import { noRepeat } from "../compose/repeat.ts"
-import { formatDateTime, REVIEW_BADGES, REVIEW_LABELS } from "../format.ts"
+import { formatDateTime, NETWORK_LABELS, REVIEW_BADGES, REVIEW_LABELS } from "../format.ts"
 import { friendlyError, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button } from "../ui/button.tsx"
@@ -328,6 +328,13 @@ const Content = (props: { token: string }) => {
     setSeen((s) => new Set(s).add(i))
   }
 
+  /** The selector shows one version, in place of whichever was open. */
+  const select = (i: number) => {
+    setOpenAt(i)
+    setAll(false)
+    setSeen((s) => new Set(s).add(i))
+  }
+
   /** Every version open at once counts as having looked at each. */
   const toggleAll = () => {
     const next = !all()
@@ -375,11 +382,21 @@ const Content = (props: { token: string }) => {
         fallback={
           <article class="card space-y-3" data-testid="review-plain">
             <p class="t-body whitespace-pre-wrap [overflow-wrap:anywhere]">{page().body}</p>
-            <For each={page().media}>{(m) => <Show when={m.kind === "image"} fallback={<video src={m.url} controls muted class="w-full rounded-lg bg-black" />}><img src={m.url} alt={m.alt} class="w-full rounded-lg" /></Show>}</For>
+            <For each={page().media}>{(m) => <Show when={m.kind === "image"} fallback={<video src={m.url} controls muted class="w-full rounded-lg bg-black" />}><img src={m.url} alt={m.alt} class="max-h-80 w-full rounded-lg object-contain" /></Show>}</For>
           </article>
         }
       >
         <Show when={narrow() && total() > 1}>
+          {/* The version being read is named above its preview, so the others are one tap away without scrolling past the media. */}
+          <div class="flex flex-wrap gap-2" role="group" aria-label="Versions">
+            <For each={page().targets}>
+              {(t, i) => (
+                <Button type="button" variant="outline" class="h-11 border border-input! aria-pressed:bg-sea-soft aria-pressed:text-primary" aria-pressed={isOpen(i()) && !all() ? "true" : "false"} onClick={() => select(i())}>
+                  {page().targets.filter((o) => o.network === t.network).length > 1 ? t.handle : NETWORK_LABELS[t.network]}
+                </Button>
+              )}
+            </For>
+          </div>
           <Button type="button" variant="outline" class="h-11 w-full border border-input!" aria-pressed={all() ? "true" : "false"} onClick={toggleAll}>{all() ? "Show one at a time" : "Show all versions"}</Button>
         </Show>
         {/* One column per version up to three, so no card is wider than the others; a lone version stays a readable width. */}

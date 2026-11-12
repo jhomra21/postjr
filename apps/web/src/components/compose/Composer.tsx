@@ -36,8 +36,6 @@ export const Composer = (props: {
   composer: ComposerSession
   /** Shows the canvas media strip in the card: where the stage is not on screen to hold those items. */
   strip: boolean
-  /** In Write view the card takes the column's height; docked over the canvas it stays as tall as its content. */
-  fill: boolean
 }) => {
   const {
     editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, busy, publishing,
@@ -147,7 +145,6 @@ export const Composer = (props: {
       <div
         class={[
           "flex flex-col rounded-card border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring",
-          props.fill && "md:min-h-[calc(100dvh-14rem)]",
           dragging() || dropping() === "post" ? "border-ring ring-2 ring-ring/20" : "border-border",
         ]}
         data-drop="post"
@@ -180,8 +177,8 @@ export const Composer = (props: {
           <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} tiktok={draft.tiktok} />
         </Show>
 
-        {/* The text has a floor (160px, 280px from md up), grows with what is written, and in a window takes the column's spare height so Save draft and Schedule sit at its foot; attached media follows it. */}
-        <div ref={(el) => (editor = el)} class={["relative flex flex-1 flex-col", props.fill && "md:min-h-[280px]"]} role="tabpanel">
+        {/* The text starts at 160px (200px from md up) and grows with what is written; attached media sits 12px under it, never pushed to the card's foot. */}
+        <div ref={(el) => (editor = el)} class="relative flex flex-col" role="tabpanel">
           <Show when={slashPresence.mounted()}>
             <SlashMenu
               open={!!slashMenu.state()}
@@ -286,7 +283,7 @@ export const Composer = (props: {
         </Show>
 
         {/* Only what belongs to the writing: attach on the left, what the networks have room for on the right. 7px left puts the icon button's glyph (9px in) on the text's 16px inset. A phone shows one counter, with the others behind it. */}
-        <div class="mt-auto border-t border-rule">
+        <div class="border-t border-rule">
           <div class="flex items-center gap-x-3 py-1.5 pr-4 pl-[7px] md:flex-wrap md:gap-y-1">
             <Tooltip>
               <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon", class: "[@media(pointer:coarse)]:size-11" })} type="button" aria-label="Attach media" disabled={picked() !== null} onClick={openFilePicker}>

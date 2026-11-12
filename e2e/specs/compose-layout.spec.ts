@@ -111,11 +111,12 @@ test("a window opens in Write view: the editor at 560 px or more, previews in a 
   expect(column.width).toBeGreaterThanOrEqual(380)
   expect(column.width).toBeLessThanOrEqual(420)
   expect(column.x + column.width).toBeLessThanOrEqual(1440)
-  // The card fills the column (the editor takes the spare height, 280px at least), and its footer holds Save draft, the time and the primary action.
+  // The editor starts at 200px and grows with its text, not with the window; the card's footer holds Save draft, the time and the primary action.
   const card = page.locator('[data-drop="post"]')
-  expect((await card.boundingBox())!.height).toBeGreaterThan(560)
-  expect((await card.boundingBox())!.height).toBeLessThan(760)
-  expect((await page.getByRole("tabpanel").boundingBox())!.height).toBeGreaterThanOrEqual(280)
+  expect((await card.boundingBox())!.height).toBeLessThan(560)
+  const editorHeight = (await page.getByRole("tabpanel").boundingBox())!.height
+  expect(editorHeight).toBeGreaterThanOrEqual(200)
+  expect(editorHeight).toBeLessThanOrEqual(260)
   expect((await page.getByTestId("to-row").boundingBox())!.height).toBeLessThan(48)
   const footer = card.getByTestId("schedule-footer")
   await expect(footer.getByRole("button", { name: "Save draft" })).toBeVisible()

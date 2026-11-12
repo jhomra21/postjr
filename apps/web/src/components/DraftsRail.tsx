@@ -98,16 +98,16 @@ const Count = (props: { posts: Pages<Post> }) => <>{props.posts.items().filter(i
 /** A count is text beside its label; a pill is for a state. */
 const countBadge = "t-meta tabular-nums text-muted-foreground"
 
-/** On a desktop the closed rail leaves no column: this button in the composer's header brings it back. */
-export const DraftsButton = (props: { onToggle: () => void }) => {
+/** The control on the composer's title row: on a desktop it brings back a closed rail; on a phone it folds the list open and shut. */
+export const DraftsButton = (props: { open?: boolean; onToggle: () => void }) => {
   const posts = usePostPages()
 
   return (
     <button
-      class="inline-flex h-7 items-center gap-1.5 rounded-field border border-border bg-card px-3 t-meta font-medium shadow-sm hover:bg-accent/60"
+      class="inline-flex h-7 items-center gap-1.5 rounded-field border border-border bg-card px-3 t-meta font-medium shadow-sm hover:bg-accent/60 [@media(pointer:coarse)]:h-11"
       type="button"
-      aria-label="Show drafts"
-      aria-expanded="false"
+      aria-label={props.open ? "Hide drafts" : "Show drafts"}
+      aria-expanded={props.open ? "true" : "false"}
       onClick={props.onToggle}
     >
       <Icon name="panel" class="size-3.5 text-muted-foreground" />
@@ -121,9 +121,9 @@ export const DraftsButton = (props: { onToggle: () => void }) => {
 
 /**
  * The pile of drafts beside the composer: a column on a desktop, gone when
- * closed (DraftsButton reopens it); a header above the composer on a phone,
- * with the list under it when opened. Clicking a draft opens it through the
- * page, so a pending save finishes first.
+ * closed (DraftsButton reopens it); on a phone only the list, under the
+ * title row, when opened (DraftsButton there is the control). Clicking a
+ * draft opens it through the page, so a pending save finishes first.
  */
 export const DraftsRail = (props: {
   /** The draft open in the composer, if any. */
@@ -138,28 +138,30 @@ export const DraftsRail = (props: {
   return (
     <Show when={props.narrow || props.open}>
       <aside
-        class={["shrink-0", props.narrow ? "px-5 pt-2" : "flex w-[272px] flex-col border-r border-rule bg-background md:h-dvh"]}
+        class={["shrink-0", props.narrow ? "px-5" : "flex w-[272px] flex-col border-r border-rule bg-background md:h-dvh"]}
         aria-label="Drafts"
         data-testid="drafts-rail"
         data-state={props.open ? "open" : "closed"}
       >
-        <div class={["flex items-center gap-1.5", props.narrow ? "" : "px-3 pt-3 pb-2"]}>
-          <button
-            class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "[@media(hover:none)]:size-11" })}
-            type="button"
-            aria-label={props.open ? "Hide drafts" : "Show drafts"}
-            aria-expanded={props.open ? "true" : "false"}
-            onClick={props.onToggle}
-          >
-            <Icon name={props.narrow ? "chevron" : "panel"} class={props.narrow && !props.open ? "-rotate-90" : ""} />
-          </button>
-          <span class="t-meta font-semibold">Drafts</span>
-          <Loading fallback={<Skeleton class="h-3 w-4" />}>
-            <span class={countBadge} aria-label="Drafts count">
-              <Count posts={posts} />
-            </span>
-          </Loading>
-        </div>
+        <Show when={!props.narrow}>
+          <div class="flex items-center gap-1.5 px-3 pt-3 pb-2">
+            <button
+              class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "[@media(hover:none)]:size-11" })}
+              type="button"
+              aria-label="Hide drafts"
+              aria-expanded="true"
+              onClick={props.onToggle}
+            >
+              <Icon name="panel" />
+            </button>
+            <span class="t-meta font-semibold">Drafts</span>
+            <Loading fallback={<Skeleton class="h-3 w-4" />}>
+              <span class={countBadge} aria-label="Drafts count">
+                <Count posts={posts} />
+              </span>
+            </Loading>
+          </div>
+        </Show>
         <Show when={props.open}>
           <Loading fallback={<Skeleton class="mx-3 h-10" />}>
             <List posts={posts} current={props.current} onOpen={props.onOpen} />

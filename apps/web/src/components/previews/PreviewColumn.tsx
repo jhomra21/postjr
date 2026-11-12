@@ -4,7 +4,8 @@ import type { Draft } from "../../compose/draft.ts"
 import { roomLeft, statusOf } from "../../compose/preview-status.ts"
 import { NETWORK_LABELS } from "../../format.ts"
 import { readStored, writeStored } from "../../storage.ts"
-import { Account } from "../Account.tsx"
+import { Avatar } from "../Account.tsx"
+import { Icon } from "../Icons.tsx"
 import { Preview } from "./Preview.tsx"
 
 /** The choice is a layout preference only: no tokens or text are stored. */
@@ -98,13 +99,15 @@ export const PreviewColumn = (props: {
 
     return (
       <button
-        class="t-meta flex h-9 w-full items-center gap-2 rounded-field border border-border bg-card px-3 text-left hover:bg-accent/60 [@media(pointer:coarse)]:h-11"
+        class="t-meta flex min-h-9 w-full items-center gap-2 rounded-field border border-border bg-card px-3 py-1 text-left hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
         type="button"
         aria-expanded={entry().mode === "open" ? "true" : "false"}
         onClick={() => toggleRow(entry().channel.id)}
       >
-        <Account channel={entry().channel} size="sm" label class="flex-1" />
+        <Avatar channel={entry().channel} size="sm" decorative />
+        <span class="min-w-0 flex-1 wrap-anywhere" data-essential>{NETWORK_LABELS[entry().channel.network]} · {entry().channel.handle}</span>
         <Show when={status()}>{(s) => <span class={`shrink-0 ${statusClass(s().level)}`}>{s().text}</span>}</Show>
+        <Icon name="chevron" class={`size-4 shrink-0 text-muted-foreground transition-transform ${entry().mode === "open" ? "rotate-180" : ""}`} />
       </button>
     )
   }

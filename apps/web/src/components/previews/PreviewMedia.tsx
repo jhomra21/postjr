@@ -8,8 +8,8 @@ const Tile = (props: { readonly media: DraftMedia; readonly class?: string }) =>
   </Show>
 )
 
-/** Tallest a single image is drawn, in rem, by where the card sits: the canvas stacks 256px cards over the stage and cannot spare much; the composer's column has room; the review page inspects (360px). */
-const MAX_REM = { canvas: 7, column: 18, inspect: 22.5 } as const
+/** Tallest a single image is drawn, in rem, by where the card sits: the canvas stacks 256px cards over the stage and cannot spare much; the composer's column has room; the review page inspects (320px, so on a phone the media does not push the other versions off the screen). */
+const MAX_REM = { canvas: 7, column: 18, inspect: 20 } as const
 
 export type MediaPlace = keyof typeof MAX_REM
 
@@ -92,6 +92,9 @@ export const Carousel = (props: { readonly media: ReadonlyArray<DraftMedia> }) =
 
 const FRAME_HEIGHT_REM = 12
 
+/** The review page's frame stands as tall as a single image does. */
+const frameHeightRem = (place: MediaPlace) => (place === "inspect" ? MAX_REM.inspect : FRAME_HEIGHT_REM)
+
 /**
  * Instagram: the first attachment in a frame clamped to the shapes the
  * network takes (4:5 to 1.91:1), dots under a carousel, a square placeholder
@@ -112,10 +115,13 @@ export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia
 
   return (
     <div class="px-3">
-      {/* Sized from the height cap, so the frame hugs the media's shape instead of sitting in a wide band; the review page's inspection takes the card's full width at the same ratio, so cards side by side line up. */}
-      <div class="mx-auto overflow-hidden rounded-lg bg-muted" style={{ "aspect-ratio": `${aspect()}`, width: props.place === "inspect" ? "100%" : `min(100%, ${aspect() * FRAME_HEIGHT_REM}rem)` }}>
+      {/* Sized from the height cap, so the frame hugs the media's shape instead of sitting in a wide band. */}
+      <div class="mx-auto overflow-hidden rounded-lg bg-muted" style={{ "aspect-ratio": `${aspect()}`, width: `min(100%, ${aspect() * frameHeightRem(props.place)}rem)` }}>
         <Show when={first()} fallback={<div class="t-meta flex size-full items-center justify-center text-muted-foreground">No image yet</div>}>{(m) => <Tile media={m()} />}</Show>
       </div>
+      <Show when={props.place === "inspect" && first()?.kind === "image"}>
+        <a class="link t-meta mt-1.5 inline-flex items-center [@media(hover:none)]:min-h-11" href={first()!.url} target="_blank" rel="noreferrer">View full image</a>
+      </Show>
       <Show when={props.media.length > 1}>
         <div class="flex justify-center gap-1 py-1.5">
           <For each={props.media}>{(_, i) => <i class={`size-1.5 rounded-full ${i() === 0 ? "bg-primary" : "bg-control"}`} />}</For>

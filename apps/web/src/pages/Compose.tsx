@@ -22,6 +22,8 @@ const MODE_KEY = "j-post.compose-mode"
 const Compose = (props: ComposerProps & {
   /** The button that reopens a closed drafts rail; empty while the rail is open or on a phone. */
   readonly drafts: () => JSX.Element
+  /** On a phone the drafts list opens under the title row; empty on a desktop, where the rail is a column beside the page. */
+  readonly rail: () => JSX.Element
 }) => {
   const composer = createComposer(props)
 
@@ -118,16 +120,17 @@ const Compose = (props: ComposerProps & {
       </Show>
       {/* In Write mode this column is the heading over the editor (at least 560px, taking what the previews leave) with the previews in a 400px column to its right, which fold under it in a narrower window; in Canvas mode it does not lay anything out, and the dock below sits over the stage. */}
       <div class={canvas() ? "contents" : "md:mx-auto md:flex md:max-w-[1120px] md:flex-wrap md:items-start md:gap-x-8 md:px-8 md:pt-6"}>
-        <Show when={!narrow() && !canvas()}>
-          <div class="hidden w-full items-start justify-between gap-4 pb-4 md:flex">
+        <Show when={!canvas()}>
+          <div class="flex w-full items-start justify-between gap-4 px-5 pt-4 pb-1 md:px-0 md:pt-0 md:pb-4">
             <div class="min-w-0">
               {/* `props.post` is any post opened by address, drafts included; a draft is still the post being made, so only one with copies on the networks (scheduled or published) is an edit. */}
               <h1 class="title">{composer.everywhere() ? "Edit post" : "New post"}</h1>
               <div class="wave mt-1 mb-1.5 w-[84px] opacity-45" aria-hidden="true" />
               <p class="t-meta text-muted-foreground" data-testid="draft-state">{composer.everywhere() ? "Scheduled" : "Draft"}</p>
             </div>
-            <div class="flex items-center gap-2">{props.drafts()}<ModeSwitch mode={mode()} onMode={chooseMode} /></div>
+            <div class="flex items-center gap-2">{props.drafts()}<Show when={!narrow()}><ModeSwitch mode={mode()} onMode={chooseMode} /></Show></div>
           </div>
+          <Show when={narrow()}>{props.rail()}</Show>
         </Show>
         {/* The dock spans the width for its scroll; beside the column the stage still takes the pointer. */}
         <div
@@ -138,7 +141,7 @@ const Compose = (props: ComposerProps & {
           style={{ "padding-bottom": narrow() && keyboard() > 0 ? `calc(1.75rem + ${keyboard()}px)` : undefined }}
           data-composer
         >
-          <Composer composer={composer} strip={narrow() || (!canvas() && draft.canvas.length > 0)} fill={!canvas()} />
+          <Composer composer={composer} strip={narrow() || (!canvas() && draft.canvas.length > 0)} />
         </div>
         <Show when={!narrow() && !canvas()}>
           <PreviewColumn channels={selectedChannels()} draft={draft} copyId={composer.copyId} onText={setOverride} onEdit={editVersion} />
@@ -154,7 +157,7 @@ const Compose = (props: ComposerProps & {
  * Each attachment's facts load once, for the network rules; the canvas items'
  * assets load the same way.
  */
-const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void; drafts: () => JSX.Element }) => {
+const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void; drafts: () => JSX.Element; rail: () => JSX.Element }) => {
   /** Null once the post is gone: deleted here, in another tab, or by an agent. A live refetch then 404s. */
   const post = createMemo(async () => {
     try {
@@ -190,7 +193,7 @@ const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void; dr
           return { initial, media, assets }
         })
 
-        return <Show when={loaded()}>{(ready) => <Compose post={untrack(ready).initial} media={untrack(ready).media} assets={untrack(ready).assets} ref={props.ref} drafts={props.drafts} />}</Show>
+        return <Show when={loaded()}>{(ready) => <Compose post={untrack(ready).initial} media={untrack(ready).media} assets={untrack(ready).assets} ref={props.ref} drafts={props.drafts} rail={props.rail} />}</Show>
       }}
     </Show>
   )
@@ -236,18 +239,21 @@ export const ComposePage = () => {
     navigate(`/posts/${id}`)
   }
 
-  const drafts = () => <Show when={!narrow() && !railOpen()}><DraftsButton onToggle={toggleRail} /></Show>
+  /** A desktop shows the button only once the rail is closed; a phone always, as the control that opens its list. */
+  const drafts = () => <Show when={narrow() || !railOpen()}><DraftsButton open={narrow() && railOpen()} onToggle={toggleRail} /></Show>
+  const rail = () => <DraftsRail current={current()} open={railOpen()} narrow={narrow()} onToggle={toggleRail} onOpen={(id) => void open(id)} />
 
   return (
     <div class={narrow() ? "" : "md:flex md:h-dvh"}>
-      <DraftsRail current={current()} open={railOpen()} narrow={narrow()} onToggle={toggleRail} onOpen={(id) => void open(id)} />
+      <Show when={!narrow()}>{rail()}</Show>
       <Show when={view()} keyed>
         {(v) =>
           v.id ? (
-            <EditPost id={v.id} ref={(h) => (composer = h)} drafts={drafts} />
+            <EditPost id={v.id} ref={(h) => (composer = h)} drafts={drafts} rail={rail} />
           ) : (
             <Compose
               drafts={drafts}
+              rail={rail}
               ref={(h) => (composer = h)}
               onCreated={(id) => {
                 setCreated(id)
