@@ -196,16 +196,15 @@ const SignInMethods = (props: { providers: ReadonlySet<string> }) => {
   ]
 
   return (
-    <SettingsCard id="sign-in" heading="sign-in-heading" title="Sign-in methods" help="What you can use to sign in.">
+    <SettingsCard
+      id="sign-in"
+      heading="sign-in-heading"
+      title="Sign-in methods"
+      help="What you can use to sign in."
+      action={<a class="link t-meta inline-flex items-center whitespace-nowrap [@media(hover:none)]:min-h-11" href={sectionHref("security")}>Manage sign-in methods</a>}
+    >
       <For each={methods()}>
-        {(method) => (
-          <SettingRow label={method.label}>
-            <div class="flex items-center justify-between gap-3 md:max-w-sm">
-              <span class="t-body">{method.state}</span>
-              <a class="link t-meta inline-flex items-center [@media(hover:none)]:min-h-11 [@media(hover:none)]:min-w-11 [@media(hover:none)]:justify-end" href={sectionHref("security")}>Manage<span class="sr-only"> {method.label}</span></a>
-            </div>
-          </SettingRow>
-        )}
+        {(method) => <SettingRow compact label={method.label}><p class="t-body">{method.state}</p></SettingRow>}
       </For>
     </SettingsCard>
   )
@@ -268,8 +267,8 @@ export const Settings = () => {
             <Match when={current() === "account"}>
               <SettingsCard id="account" heading="account-heading" title="Profile">
                 {/* The API has no call that renames an account, so the name is shown, not edited. */}
-                <SettingRow label="Name"><p class="wrap-anywhere">{me().name}</p></SettingRow>
-                <SettingRow label="Email" help="You sign in with it and get review replies at it.">
+                <SettingRow compact label="Name"><p class="wrap-anywhere">{me().name}</p></SettingRow>
+                <SettingRow compact label="Email" help="You sign in with it and get review replies at it.">
                   <p class="wrap-anywhere">{me().email}</p>
                   <Show when={!me().emailVerified && health().mail}>
                     <div class="mt-2"><VerifyEmail email={me().email} /></div>

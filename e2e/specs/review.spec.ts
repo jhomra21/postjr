@@ -620,7 +620,7 @@ const reviewer = async (browser: Browser, baseURL: string, viewport: { width: nu
 
 const openReview = async (owner: Page, postId: string) => {
   await owner.goto(`/posts/${postId}`)
-  await owner.getByRole("button", { name: "Review", exact: true }).click()
+  await owner.getByRole("button", { name: "Get approval…", exact: true }).click()
   const panel = owner.getByRole("dialog", { name: "Client review" })
   await expect(panel).toBeVisible()
 

@@ -149,7 +149,7 @@ export const Preview = (props: {
       </header>
       <Show when={!folded()}>
         <Show when={network() === "instagram"}>
-          <div class="mt-2 shrink-0"><InstagramFrame media={media()} /></div>
+          <div class="mt-2 shrink-0"><InstagramFrame media={media()} place={props.inspect ? "inspect" : props.fill ? "column" : "canvas"} /></div>
         </Show>
         <Show when={network() === "tiktok"}><div class="shrink-0"><TikTokFrame media={media()} /></div></Show>
         {body}

@@ -30,8 +30,8 @@ const shifted = (at: string) => {
 
 type When = "now" | "later"
 
-/** "Fri Mar 14, 09:00 UTC" with the zone's offset in place of a long zone name; "Now"; or "Choose a time" while the field holds none. */
-const whenLabel = (when: When, at: string, ask = false) => {
+/** "Fri Mar 14, 09:00"; "Now"; or "Choose a time" while the field holds none. `zone` appends the zone's name where none sits beside the pill. */
+const whenLabel = (when: When, at: string, ask = false, zone = false) => {
   const ms = new Date(at).getTime()
 
   if (when === "now") return "Now"
@@ -39,8 +39,11 @@ const whenLabel = (when: When, at: string, ask = false) => {
   if (Number.isNaN(ms)) return ask ? "Choose a time" : "No time set"
   const date = new Date(ms)
 
-  return `${formatWeekday(date)} ${formatDayMonth(date)}, ${formatTime(ms)} ${zoneLabel(date).split(" · ").pop()}`
+  return `${formatWeekday(date)} ${formatDayMonth(date)}, ${formatTime(ms)}${zone ? ` ${zoneName()}` : ""}`
 }
+
+/** "UTC", or the offset ("UTC−04:00") where the zone has a long name. */
+const zoneName = () => zoneLabel().split(" · ").pop()
 
 /**
  * When the post goes out, in plain view beside the accounts: "Now" or the
@@ -77,7 +80,7 @@ export const WhenField = (props: {
         title={`Sends: ${whenLabel(props.when, props.at, true)}`}
       >
         <Icon name={repeating() ? "repeat" : "clock"} class="size-3.5 shrink-0 text-muted-foreground" />
-        <span class={`min-w-0 truncate ${props.block ? "flex-1 text-left" : ""}`} data-essential>{whenLabel(props.when, props.at, props.block === true)}</span>
+        <span class={`min-w-0 truncate ${props.block ? "flex-1 text-left" : ""}`} data-essential>{whenLabel(props.when, props.at, props.block === true, props.block === true)}</span>
         <Icon name="chevron" class="size-3 shrink-0 text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent align="end" class="w-72" aria-label="When to post">
@@ -129,6 +132,8 @@ export const WhenField = (props: {
         </Show>
       </PopoverContent>
     </Popover>
+    {/* The pill's time is in this zone; "Now" has none to name. A full-width pill (the phone's bar) carries it inside. */}
+    <Show when={props.when === "later" && !props.block}><span class="t-meta shrink-0 text-muted-foreground" data-testid="send-zone" title={zoneLabel()}>{zoneName()}</span></Show>
   </div>
   )
 }

@@ -97,7 +97,7 @@ const FRAME_HEIGHT_REM = 12
  * network takes (4:5 to 1.91:1), dots under a carousel, a square placeholder
  * when there is nothing yet. A video reads as a Reel.
  */
-export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia> }) => {
+export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia>; readonly place: MediaPlace }) => {
   const first = () => props.media[0]
 
   const aspect = () => {
@@ -112,8 +112,8 @@ export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia
 
   return (
     <div class="px-3">
-      {/* Sized from the height cap, so the frame hugs the media's shape instead of sitting in a wide band. */}
-      <div class="mx-auto overflow-hidden rounded-lg bg-muted" style={{ "aspect-ratio": `${aspect()}`, width: `min(100%, ${aspect() * FRAME_HEIGHT_REM}rem)` }}>
+      {/* Sized from the height cap, so the frame hugs the media's shape instead of sitting in a wide band; the review page's inspection takes the card's full width at the same ratio, so cards side by side line up. */}
+      <div class="mx-auto overflow-hidden rounded-lg bg-muted" style={{ "aspect-ratio": `${aspect()}`, width: props.place === "inspect" ? "100%" : `min(100%, ${aspect() * FRAME_HEIGHT_REM}rem)` }}>
         <Show when={first()} fallback={<div class="t-meta flex size-full items-center justify-center text-muted-foreground">No image yet</div>}>{(m) => <Tile media={m()} />}</Show>
       </div>
       <Show when={props.media.length > 1}>

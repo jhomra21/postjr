@@ -20,7 +20,7 @@ import { tiktokDraft } from "../TikTokSettings.tsx"
 import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
 import { copyOf, timeChosen } from "../../compose/draft.ts"
 import { overBy, statusOf } from "../../compose/preview-status.ts"
-import { NETWORK_LABELS, zoneLabel } from "../../format.ts"
+import { NETWORK_LABELS } from "../../format.ts"
 import { Button, buttonVariants } from "../../ui/button.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip.tsx"
 import { createPresence } from "../../ui/presence.ts"
@@ -36,6 +36,8 @@ export const Composer = (props: {
   composer: ComposerSession
   /** Shows the canvas media strip in the card: where the stage is not on screen to hold those items. */
   strip: boolean
+  /** In Write view the card takes the column's height; docked over the canvas it stays as tall as its content. */
+  fill: boolean
 }) => {
   const {
     editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, busy, publishing,
@@ -64,11 +66,10 @@ export const Composer = (props: {
 
   /** A phone's tool row shows one counter, behind which the rest open. */
   const [countsOpen, setCountsOpen] = createSignal(false)
-  /** Delivery details are one summary line (the time zone, what X will cost) that opens the rest. */
+  /** Delivery details are one summary line that opens what X will cost and the shortcuts. */
   const [detailsOpen, setDetailsOpen] = createSignal(false)
   const xAccounts = () => selectedChannels().filter((c) => c.network === "x")
   const altCount = () => draft.media.filter((m) => m.alt.trim()).length
-  const xCost = () => xAccounts().reduce((sum, c) => sum + xCostCents(copyOf(draft, c.id), altCount()), 0)
 
   /** Starts an own copy of the shared text for one account and opens its tab. */
   const customize = (channelId: string) => {
@@ -146,6 +147,7 @@ export const Composer = (props: {
       <div
         class={[
           "flex flex-col rounded-card border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring",
+          props.fill && "md:min-h-[calc(100dvh-14rem)]",
           dragging() || dropping() === "post" ? "border-ring ring-2 ring-ring/20" : "border-border",
         ]}
         data-drop="post"
@@ -178,8 +180,8 @@ export const Composer = (props: {
           <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} tiktok={draft.tiktok} />
         </Show>
 
-        {/* The card is as tall as its content: the text has a 160px floor, grows with what is written, and attached media follows it. */}
-        <div ref={(el) => (editor = el)} class="relative flex flex-col" role="tabpanel">
+        {/* The text has a floor (160px, 280px from md up), grows with what is written, and in a window takes the column's spare height so Save draft and Schedule sit at its foot; attached media follows it. */}
+        <div ref={(el) => (editor = el)} class={["relative flex flex-1 flex-col", props.fill && "md:min-h-[280px]"]} role="tabpanel">
           <Show when={slashPresence.mounted()}>
             <SlashMenu
               open={!!slashMenu.state()}
@@ -318,7 +320,7 @@ export const Composer = (props: {
                     onClick={() => setCountsOpen(!countsOpen())}
                   >
                     <AccountMark network={network()} size={14} />
-                    <span class="text-muted-foreground">{copyId() === undefined && networks().length > 1 ? `Tightest: ${NETWORK_LABELS[network()]} ·` : NETWORK_LABELS[network()]}</span>
+                    <span class="text-muted-foreground">{NETWORK_LABELS[network()]} limit ·</span>
                     <span class={`tabular-nums whitespace-nowrap ${room(network()) < 0 ? "font-semibold text-rust-ink" : ""}`} data-testid="counter" data-network={network()}>{roomText(network())}</span>
                     <Icon name="chevron" class={`size-4 shrink-0 text-muted-foreground transition-transform ${countsOpen() ? "rotate-180" : ""}`} />
                   </button>
@@ -351,7 +353,7 @@ export const Composer = (props: {
               aria-controls="delivery-details"
               onClick={() => setDetailsOpen(!detailsOpen())}
             >
-              Times in {zoneLabel()}{xAccounts().length > 0 ? ` · X ≈ ${xCost()}¢` : ""}
+              Delivery details
               <Icon name="chevron" class={`size-4 text-muted-foreground transition-transform ${detailsOpen() ? "rotate-180" : ""}`} />
             </button>
             <Show when={session.revision() !== null}><ReviewPanel postId={id} /></Show>
@@ -362,7 +364,7 @@ export const Composer = (props: {
             <For each={xAccounts()}>
               {(c) => (
                 <p class="tabular-nums" data-testid="x-cost" title={X_COST_NOTE}>
-                  Posting to X costs about {xCostCents(copyOf(draft, c.id), altCount())}¢
+                  Estimated X cost: {xCostCents(copyOf(draft, c.id), altCount())}¢ per post
                 </p>
               )}
             </For>

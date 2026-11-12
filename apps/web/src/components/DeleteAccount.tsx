@@ -6,9 +6,9 @@ import { isLive, isMarkable } from "./PublicationItem.tsx"
 import { SignInAgain } from "./SignInAgain.tsx"
 import { authClient } from "../session.ts"
 import { field } from "../form.ts"
-import { Button } from "../ui/button.tsx"
+import { Button, buttonVariants } from "../ui/button.tsx"
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog.tsx"
 import { Input } from "../ui/input.tsx"
-import { SettingRow, SettingsCard } from "./SettingsCard.tsx"
 
 /**
  * Deletes the account and everything in it. Posts already on the networks stay
@@ -23,6 +23,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
   const stranded = () => published().filter(isMarkable)
   /** The server refuses to delete the account until these finish; live events refresh the list. */
   const deleting = () => published().filter((p) => p.deletion === "pending").length
+  const [open, setOpen] = createSignal(false)
   const [confirm, setConfirm] = createSignal("")
   const [busy, setBusy] = createSignal<string | null>(null)
   const [error, setError] = createSignal<string | null>(null)
@@ -62,55 +63,81 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
       location.assign("/")
     })
 
+  /** Closing starts the next opening clean: nothing typed or failed carries over. */
+  const onOpenChange = (open: boolean) => {
+    setOpen(open)
+
+    if (open) return
+    setConfirm("")
+    setError(null)
+    setNeedsSignIn(false)
+  }
+
   return (
-    <SettingsCard danger id="danger-zone" heading="delete-account-heading" title="Danger zone" help="Deleting your account removes its channels, posts, media and API keys. This cannot be undone.">
-      <Show when={live().length > 0}>
-        <div class="t-meta my-3 space-y-2 rounded-field bg-notice p-3">
-          <p>
-            {live().length === 1 ? "1 post you published is" : `${live().length} posts you published are`} still on the networks. Deleting your
-            account does not remove them, and afterwards J-Post cannot.
-          </p>
-          <Button variant="secondary" type="button" disabled={busy() !== null} onClick={removeLive}>Delete them from the networks first</Button>
-        </div>
-      </Show>
-      <Show when={stranded().length > 0}>
-        <p class="t-meta my-3 rounded-field bg-notice p-3">
-          {stranded().length === 1 ? "1 post stays" : `${stranded().length} posts stay`} on {[...new Set(stranded().map((p) => NETWORK_LABELS[p.network]))].join(" and ")} after
-          you delete your account: those networks do not let apps delete posts. Delete {stranded().length === 1 ? "it" : "them"} there first.
-        </p>
-      </Show>
-      <Show when={deleting() > 0}>
-        <p class="t-meta my-3 text-muted-foreground" role="status">
-          Deleting {deleting() === 1 ? "1 post" : `${deleting()} posts`} from the networks. You can delete your account once they are gone.
-        </p>
-      </Show>
-      <form
-        class="divide-y divide-rust-line"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void remove(hasPassword() ? field(event.currentTarget, "password") : null)
-        }}
-      >
-        <SettingRow label="Type DELETE to confirm" for="delete-confirm">
-          <Input id="delete-confirm" class="md:max-w-sm" name="confirm" autocomplete="off" value={confirm()} onInput={(e) => setConfirm(e.currentTarget.value)} disabled={busy() !== null} />
-        </SettingRow>
-        <Show when={hasPassword()}>
-          <SettingRow label="Password" for="delete-password">
-            <Input id="delete-password" class="md:max-w-sm" name="password" type="password" autocomplete="current-password" required disabled={busy() !== null} />
-          </SettingRow>
-        </Show>
-        <div class="space-y-3 py-3">
-          <Show when={busy()}>{(label) => <p class="t-meta text-muted-foreground" role="status">{label()}</p>}</Show>
-          <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
-          <Show when={needsSignIn() && confirm() === "DELETE"}>
-            <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={() => remove(null)} />
-          </Show>
-          <div class="flex items-center justify-end gap-3">
-            <Show when={blocked()}>{(why) => <p class="t-meta text-muted-foreground" id="delete-why">{why()}</p>}</Show>
-            <Button variant="destructive" type="submit" disabled={busy() !== null || blocked() !== null} aria-describedby={blocked() ? "delete-why" : undefined}>Delete account</Button>
-          </div>
-        </div>
-      </form>
-    </SettingsCard>
+    <section id="danger-zone" class="card flex flex-wrap items-center justify-between gap-x-6 gap-y-3 scroll-mt-4" aria-labelledby="delete-account-heading">
+      <div class="min-w-0 flex-1 basis-64">
+        <h3 class="t-task" id="delete-account-heading">Delete account</h3>
+        <p class="t-meta text-muted-foreground">Removes your accounts, posts, media and API keys for good.</p>
+      </div>
+      <Dialog open={open()} onOpenChange={onOpenChange}>
+        <DialogTrigger class={buttonVariants({ variant: "destructive" })}>Delete account</DialogTrigger>
+        <DialogContent role="alertdialog" class="overflow-x-hidden">
+          <DialogHeader>
+            <DialogTitle>Delete your account?</DialogTitle>
+            <DialogDescription>Deleting your account removes its channels, posts, media and API keys. This cannot be undone.</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <Show when={live().length > 0}>
+              <div class="t-meta space-y-2 rounded-field bg-notice p-3">
+                <p>
+                  {live().length === 1 ? "1 post you published is" : `${live().length} posts you published are`} still on the networks. Deleting your
+                  account does not remove them, and afterwards J-Post cannot.
+                </p>
+                <Button variant="secondary" type="button" disabled={busy() !== null} onClick={removeLive}>Delete them from the networks first</Button>
+              </div>
+            </Show>
+            <Show when={stranded().length > 0}>
+              <p class="t-meta rounded-field bg-notice p-3">
+                {stranded().length === 1 ? "1 post stays" : `${stranded().length} posts stay`} on {[...new Set(stranded().map((p) => NETWORK_LABELS[p.network]))].join(" and ")} after
+                you delete your account: those networks do not let apps delete posts. Delete {stranded().length === 1 ? "it" : "them"} there first.
+              </p>
+            </Show>
+            <Show when={deleting() > 0}>
+              <p class="t-meta text-muted-foreground" role="status">
+                Deleting {deleting() === 1 ? "1 post" : `${deleting()} posts`} from the networks. You can delete your account once they are gone.
+              </p>
+            </Show>
+            <form
+              class="grid gap-3"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void remove(hasPassword() ? field(event.currentTarget, "password") : null)
+              }}
+            >
+              <label class="block">
+                <span class="label">Type DELETE to confirm</span>
+                <Input name="confirm" autocomplete="off" value={confirm()} onInput={(e) => setConfirm(e.currentTarget.value)} disabled={busy() !== null} />
+              </label>
+              <Show when={hasPassword()}>
+                <label class="block">
+                  <span class="label">Password</span>
+                  <Input name="password" type="password" autocomplete="current-password" required disabled={busy() !== null} />
+                </label>
+              </Show>
+              <Show when={busy()}>{(label) => <p class="t-meta text-muted-foreground" role="status">{label()}</p>}</Show>
+              <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
+              <Show when={needsSignIn() && confirm() === "DELETE"}>
+                <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={() => remove(null)} />
+              </Show>
+              <Show when={blocked()}>{(why) => <p class="t-meta text-muted-foreground" id="delete-why">{why()}</p>}</Show>
+              <DialogFooter>
+                <DialogClose variant="secondary" disabled={busy() !== null}>Keep my account</DialogClose>
+                <Button variant="destructive" type="submit" disabled={busy() !== null || blocked() !== null} aria-describedby={blocked() ? "delete-why" : undefined}>Delete account</Button>
+              </DialogFooter>
+            </form>
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
+    </section>
   )
 }

@@ -197,10 +197,11 @@ const createFeedback = (props: {
 
   /** One name for the comment and the decision, in the decision bar beside the buttons that need it. */
   const nameField = () => (
-    <div class="space-y-1 md:w-60">
-      <Input ref={(el) => (name = el)} class={FIELD} aria-label="Your name" placeholder="Your name" autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), writeStored(nameKey, e.currentTarget.value), setUnnamed(false))} />
-      <Show when={unnamed()}><p class="t-meta text-rust-ink" role="alert">Add your name first.</p></Show>
-    </div>
+    <label class="block space-y-1 md:w-72">
+      <span class="label">Your name, shown with your decision</span>
+      <Input ref={(el) => (name = el)} class={FIELD} placeholder="Your name" autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), writeStored(nameKey, e.currentTarget.value), setUnnamed(false))} />
+      <Show when={unnamed()}><span class="t-meta block text-rust-ink" role="alert">Add your name first.</span></Show>
+    </label>
   )
 
   const bar = () => (
@@ -214,7 +215,10 @@ const createFeedback = (props: {
         data-testid="decision-bar"
       >
         <Show when={total() > 1}>
-          <p class="t-meta min-w-0 font-medium text-foreground md:whitespace-nowrap" data-testid="review-viewed">{props.viewed} of {total()} viewed</p>
+          <div class="flex items-baseline justify-between gap-3 md:contents">
+            <p class="t-meta min-w-0 font-medium text-foreground md:whitespace-nowrap" data-testid="review-viewed">{props.viewed} of {total()} viewed</p>
+            <Show when={unread() && !confirming()}><p class="t-meta min-w-0 text-right text-muted-foreground">View all {total()} versions, then approve</p></Show>
+          </div>
         </Show>
         <Show when={!narrow() || asking()}>{nameField()}</Show>
         <Show
@@ -222,7 +226,7 @@ const createFeedback = (props: {
           fallback={
             <div class="flex gap-2">
               <Show when={unread()}>
-                <Button type="button" size="lg" class="h-11 min-w-0 flex-1" onClick={props.onReviewRemaining}>Next version</Button>
+                <Button type="button" size="lg" class="h-11 min-w-0 flex-1" onClick={props.onReviewRemaining}>Next version · {props.viewed + 1} of {total()}</Button>
               </Show>
               <Show when={!unread()}>
                 <Button type="button" size="lg" class="h-11 min-w-0 flex-1 md:h-10" disabled={decision.busy()} onClick={approve}><Show when={!narrow()}><Icon name="check" /></Show>{approveLabel()}</Button>
@@ -379,7 +383,7 @@ const Content = (props: { token: string }) => {
           <Button type="button" variant="outline" class="h-11 w-full border border-input!" aria-pressed={all() ? "true" : "false"} onClick={toggleAll}>{all() ? "Show one at a time" : "Show all versions"}</Button>
         </Show>
         {/* One column per version up to three, so no card is wider than the others; a lone version stays a readable width. */}
-        <div class={narrow() ? "space-y-2" : `grid items-start gap-4 ${COLUMNS[Math.min(total(), 3)]}`} data-testid="review-previews">
+        <div class={narrow() ? "space-y-2" : `grid items-stretch gap-4 ${COLUMNS[Math.min(total(), 3)]}`} data-testid="review-previews">
           <For each={page().targets}>
             {(t, i) => <Preview channel={channelOf(t, i())} draft={draft()} custom={t.custom} collapsible={narrow()} inspect open={isOpen(i())} onToggle={() => toggle(i())} />}
           </For>

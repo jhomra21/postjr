@@ -158,7 +158,7 @@ export const ReviewPanel = (props: { postId: string }) => {
 
   return (
     <Dialog open={open()} onOpenChange={setOpen}>
-      <DialogTrigger class={buttonVariants({ variant: "secondary", class: "[@media(hover:none)]:h-11" })} data-testid="review-open">Review</DialogTrigger>
+      <DialogTrigger class={buttonVariants({ variant: "secondary", class: "[@media(hover:none)]:h-11" })} data-testid="review-open">Get approval…</DialogTrigger>
       <DialogContent class="w-[min(520px,calc(100vw-2rem))]">
         <DialogHeader>
           <DialogTitle>Client review</DialogTitle>

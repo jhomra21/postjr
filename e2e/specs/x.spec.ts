@@ -180,7 +180,7 @@ test("the composer counts as X does and shows each post's cost; the rules refuse
   await page.goto(`/posts/${draft.id}`)
   await addAccounts(page, handle)
   await expect(page.getByTestId("counter")).toHaveText("0 left")
-  await expect(page.getByTestId("x-cost")).toHaveText("Posting to X costs about 20¢")
+  await expect(page.getByTestId("x-cost")).toHaveText("Estimated X cost: 20¢ per post")
   const body = page.getByLabel("Text", { exact: true })
   await body.fill(`${exact}x`)
   await expect(page.getByTestId("counter")).toHaveText("1 over")
@@ -191,7 +191,7 @@ test("the composer counts as X does and shows each post's cost; the rules refuse
   const plain = "Kana かな and an emoji 🎉, no link"
   await body.fill(plain)
   await expect(page.getByTestId("counter")).toHaveText(`${280 - twitterText.parseTweet(plain).weightedLength} left`)
-  await expect(page.getByTestId("x-cost")).toHaveText("Posting to X costs about 1.5¢")
+  await expect(page.getByTestId("x-cost")).toHaveText("Estimated X cost: 1.5¢ per post")
   await body.fill("$AAPL beats $GOOG")
   await expect(page.getByTestId("issues").getByText("X allows one $cashtag in a post made through its API.")).toBeVisible()
 
@@ -200,7 +200,7 @@ test("the composer counts as X does and shows each post's cost; the rules refuse
   const withImage = await createPost(request, `Priced ${handle}`, [{ assetId: image, alt: "A square" }])
   await page.goto(`/posts/${withImage.id}`)
   await addAccounts(page, handle)
-  await expect(page.getByTestId("x-cost")).toHaveText("Posting to X costs about 2¢")
+  await expect(page.getByTestId("x-cost")).toHaveText("Estimated X cost: 2¢ per post")
   await page.screenshot({ path: test.info().outputPath("x-cost.png"), fullPage: true })
 
   // X's own count (twitter-text in the fake) accepts the 280-character text J-Post let through.

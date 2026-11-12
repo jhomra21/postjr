@@ -149,5 +149,22 @@ export const AccountPicker = (props: {
     </div>
   )
 
-  return <Show when={props.compact} fallback={full()}>{compact()}</Show>
+  /** Every destination by network, with the handles where a network has two accounts: "X · Bluesky · Threads (@a, @b)". */
+  const summary = () => {
+    const byNetwork = new Map<Channel["network"], Array<Channel>>()
+
+    for (const c of props.selected) byNetwork.set(c.network, [...(byNetwork.get(c.network) ?? []), c])
+
+    return [...byNetwork].map(([network, channels]) => channels.length > 1 ? `${NETWORK_LABELS[network]} (${channels.map((c) => c.handle).join(", ")})` : NETWORK_LABELS[network]).join(" · ")
+  }
+
+  return (
+    <div class="space-y-1">
+      <Show when={props.compact} fallback={full()}>{compact()}</Show>
+      {/* The row's chips are compact: two names and a "+N". This line is where the whole list is read. */}
+      <Show when={props.selected.length > (props.compact ? 1 : CHIPS_SHOWN)}>
+        <p class="t-meta wrap-anywhere text-muted-foreground" data-testid="to-summary">{summary()}</p>
+      </Show>
+    </div>
+  )
 }

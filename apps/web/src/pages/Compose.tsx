@@ -121,7 +121,8 @@ const Compose = (props: ComposerProps & {
         <Show when={!narrow() && !canvas()}>
           <div class="hidden w-full items-start justify-between gap-4 pb-4 md:flex">
             <div class="min-w-0">
-              <h1 class="title">{props.post ? "Edit post" : "New post"}</h1>
+              {/* `props.post` is any post opened by address, drafts included; a draft is still the post being made, so only one with copies on the networks (scheduled or published) is an edit. */}
+              <h1 class="title">{composer.everywhere() ? "Edit post" : "New post"}</h1>
               <div class="wave mt-1 mb-1.5 w-[84px] opacity-45" aria-hidden="true" />
               <p class="t-meta text-muted-foreground" data-testid="draft-state">{composer.everywhere() ? "Scheduled" : "Draft"}</p>
             </div>
@@ -137,7 +138,7 @@ const Compose = (props: ComposerProps & {
           style={{ "padding-bottom": narrow() && keyboard() > 0 ? `calc(1.75rem + ${keyboard()}px)` : undefined }}
           data-composer
         >
-          <Composer composer={composer} strip={narrow() || (!canvas() && draft.canvas.length > 0)} />
+          <Composer composer={composer} strip={narrow() || (!canvas() && draft.canvas.length > 0)} fill={!canvas()} />
         </div>
         <Show when={!narrow() && !canvas()}>
           <PreviewColumn channels={selectedChannels()} draft={draft} copyId={composer.copyId} onText={setOverride} onEdit={editVersion} />

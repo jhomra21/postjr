@@ -79,7 +79,8 @@ test("a new post and an edit share one composer under a page heading", async ({ 
 
   const draft = await createPost(request, `Edit layout ${handle}`)
   await page.goto(`/posts/${draft.id}`)
-  await expect(page.getByRole("heading", { level: 1, name: "Edit post" })).toBeVisible()
+  // A saved draft is still the post being made; "Edit post" is for one with scheduled or published copies.
+  await expect(page.getByRole("heading", { level: 1, name: "New post" })).toBeVisible()
   await expect(page.getByText(/Revision \d/)).toHaveCount(0)
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue(`Edit layout ${handle}`)
   await expect(page.getByRole("button", { name: "Account or group" })).toBeVisible()
@@ -110,10 +111,11 @@ test("a window opens in Write view: the editor at 560 px or more, previews in a 
   expect(column.width).toBeGreaterThanOrEqual(380)
   expect(column.width).toBeLessThanOrEqual(420)
   expect(column.x + column.width).toBeLessThanOrEqual(1440)
-  // The card is as tall as its content (a 160px editor that grows with the text), and its footer holds Save draft, the time and the primary action.
+  // The card fills the column (the editor takes the spare height, 280px at least), and its footer holds Save draft, the time and the primary action.
   const card = page.locator('[data-drop="post"]')
-  expect((await card.boundingBox())!.height).toBeGreaterThan(300)
-  expect((await card.boundingBox())!.height).toBeLessThan(420)
+  expect((await card.boundingBox())!.height).toBeGreaterThan(560)
+  expect((await card.boundingBox())!.height).toBeLessThan(760)
+  expect((await page.getByRole("tabpanel").boundingBox())!.height).toBeGreaterThanOrEqual(280)
   expect((await page.getByTestId("to-row").boundingBox())!.height).toBeLessThan(48)
   const footer = card.getByTestId("schedule-footer")
   await expect(footer.getByRole("button", { name: "Save draft" })).toBeVisible()
