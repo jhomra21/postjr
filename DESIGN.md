@@ -1,0 +1,75 @@
+# J-Post design rules
+
+Rules for anyone building or changing J-Post's UI, with the reason for each. They come from the owner's decisions and from what blind design reviews found again and again (docs/design/hill-climb/reviews/). The visual style (Ferry: Fraunces and Work Sans, sand ground, sea blue as the one hue, rust only for failures, weeks starting Monday) is recorded in docs/design/web-redesign.md under "Owner decisions"; its tokens live in apps/web/src/styles.css.
+
+## Principles
+
+- **Fix a UI problem in the shared part that draws it, never with a page-only override.** The shared parts are the type roles and the row anatomy in `apps/web/src/styles.css`, the primitives in `ui/*`, `components/Account.tsx`, `Badge` and `PostChip`, `PostEntry`, and `PageBody`.
+  Why: patches move a problem from one screen to the next; a fix in the shared part improves every screen that uses it, so the UI can grow.
+  <!-- 2026-11-12: "stop doing blind fixes. Let's tackle all the problems ... at their root. Not band-aid or patches, fix root issues so that our UI can grow and get better" -->
+
+## Layout
+
+- **Settings shows one section per tab (`/settings?section=`). Destructive actions sit in a Danger zone row at the bottom of the Account section and open a confirmation dialog; they are never a tab.**
+  Why: tabs keep each section short; a delete action does not belong beside routine settings.
+  <!-- 2026-11-12: "Keep tabs, add Danger zone" -->
+- **Anything that shows a post (a row, a calendar card, a popover) also shows where it goes, at least as network marks, at every width. It is never screen-reader-only at common widths.**
+  Why: "which network is this going to?" is the first question about a scheduled post. Hiding the accounts at 1440px to fit a state word made every reviewer rank the calendar last.
+  <!-- 2026-11-12: round 11 reviews, all four -->
+- **A set (a post's recipients, a group's members) appears in one control. Recipients are chips that wrap to more lines, collapsing to "+N" only past 6; there is no extra text line listing the networks.**
+  Why: each chip already carries its network badge; repeating the set as chips, a text line and a list makes the reader compare three copies.
+  <!-- 2026-11-12: owner agreed with the recommendation (Opus r11: recipients shown three times) -->
+- **Every page, phone included, starts with its title (24/30 on a phone). A secondary collection such as Drafts is a control on that row, never the first heading.**
+  Why: the title says what the page is for; the phone composer opening on "Drafts 6" left people unsure what they were editing.
+  <!-- 2026-11-12: round 11 reviews -->
+
+## Color and state
+
+- **Every state is a dot plus a word, drawn by `Badge`/`PostChip`, never by color alone. Publishing is solid (`bg-primary`, white text and dot); Scheduled is the quiet sea tint. Pills are for states only: counts, "+N", overflow and filters are text or links.**
+  Why: in round 10, dropping Scheduled's word and making Publishing pale like Scheduled cut the reviewers' state-clarity score from 8.7 to 8.1; a count drawn as a pill reads as a state.
+  <!-- 2026-11-12: round 10 and 11 reviews -->
+
+## Typography
+
+- **Pages name a type role (`title`, `t-head`, `t-task`, `t-body`, `t-meta`, `t-control`, `t-micro`, `t-input`, `t-field`), never a raw size (`text-xs`…`text-3xl`, `text-[Npx]`, `leading-none`, `leading-[…]`). `t-micro` is only for coordinates such as hour labels. A post's words are never set in `t-meta`. No screen renders more than 7 font-size/line-height pairs.**
+  Why: raw sizes produced off-scale pairs (13/18.57, 13/19.5) that make rows look slightly different screen to screen; post words at the metadata size lost their identity on calendar cards.
+  <!-- 2026-11-12: rounds 8 to 11 -->
+- **An account handle is never cut off or broken mid-word. It gets its own line; the network and counts go on the next line, and a "·" separator wraps together with the item after it.**
+  Why: the handle is what tells two accounts apart (jordanmakes on X and jordan.makes on Threads differ by one dot).
+  <!-- 2026-11-12: rounds 9 to 11 -->
+
+## Spacing and layout
+
+- **Every list row uses `PostEntry`'s anatomy. Narrow: a header line, then the words at full width, then one footer line (accounts, state, toggle). Nothing sits alone on a line except a failure reason or its fix. The line clamp cuts text once; `excerpt()` is only for labels, aria and toasts. Words start at the same left edge whether or not the row has a thumbnail.**
+  Why: wrapped desktop rows left the state under a lone chevron on phones; ragged left edges slow scanning.
+  <!-- 2026-11-12: rounds 9 to 11 -->
+- **Text fields start at 160–220px and grow with their content (`field-sizing: content`); attached media sits 12px under the text. A field never stretches to fill the screen.**
+  Why: a full-height editor left 330px of empty space between two lines of text and their image.
+  <!-- 2026-11-12: round 11 reviews -->
+
+## Interaction
+
+- **On a phone, New post is a 44px icon button in the top bar beside Search. Nothing floats over the content.**
+  Why: a floating button covers row menus and states while the list scrolls.
+  <!-- 2026-11-12: "Yes, move it to the top bar"; why confirmed by the owner -->
+- **The composer never fills in a send time. Schedule stays disabled, saying "Choose a time", until one is chosen.**
+  Why: a default time publishes at a moment the person never chose.
+  <!-- 2026-11-12: owner decision; why confirmed by the owner -->
+- **When a network refuses the content, the fix leads ("Fix image", "Fix video", "Edit post") and Retry comes second or goes in the menu. The reason is shown in full. Identical failures do not each get a solid primary button.**
+  Why: sending the same image again fails the same way; several solid buttons leave the eye nowhere to land.
+  <!-- 2026-11-12: rounds 8 to 11 -->
+- **A fold or overflow says what it hides, failures first ("Earlier this week · 1 failed", "+2 · 1 failed"), and looks clickable.**
+  Why: a failure behind a 6px dot or a generic "2 days" is missed.
+  <!-- 2026-11-12: round 11 reviews -->
+
+## Copy
+
+- **Labels say what happens in plain words: "Estimated X cost: 2¢ per post", "X limit · 150 left", not "X ≈ 2¢" or "Tightest". An ellipsis marks only a button that opens a step asking for more.**
+  Why: shorthand reads as noise to someone who did not build the feature.
+  <!-- 2026-11-12: rounds 10 and 11 -->
+
+## How we check UI
+
+- **Check every UI change in screenshots at 1440 and 390 (`HILL_LABEL=<label> bun run --cwd e2e test specs/hill-climb.spec.ts`) and look for overlapping elements as well as the measured checks.**
+  Why: the round-10 row overlap passed every measured check and shipped.
+  <!-- 2026-11-12: round 10 -->

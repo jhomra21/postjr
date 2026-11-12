@@ -64,6 +64,10 @@ Before finishing a change, run `bun run typecheck`, `bun run lint` and `bun run 
 
 `bun run lint` runs Oxlint with the Effect language service rules from `@effect/tsgo` (type-aware, warnings fail). Fix what it reports. Turn a rule off only in `.oxlintrc.json`, or for one line with `// oxlint-disable-next-line <rule> -- <reason>`, and always write the reason. Unstable Effect modules are allowed by name in each tsconfig's `allowedUnstableApis`; add a module there rather than disabling the rule. For editor diagnostics and quick fixes, use `effect-tsgo` as the only TypeScript language server (`bunx effect-tsgo get-exe-path` prints it); do not run it alongside the stock `tsgo`.
 
+## UI design
+
+Before building or changing UI, read DESIGN.md.
+
 ## Writing
 
 Use the unslop writing rules: https://github.com/cursor/plugins/blob/main/pstack/skills/unslop/SKILL.md
