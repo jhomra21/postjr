@@ -4,7 +4,7 @@ import { api, getUpcoming, usePublicationPages } from "../api.ts"
 import { groupCopies, supersededIn } from "../copies.ts"
 import { BatchAction, createSelection } from "../components/DeletePost.tsx"
 import { LoadMore } from "../components/LoadMore.tsx"
-import { NewPostButton, PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
+import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { byId, isLive, PostBlock, useAccountOf } from "../components/PublicationItem.tsx"
 import { NETWORK_LABELS } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
@@ -89,11 +89,9 @@ const HistoryPage = () => {
     <>
       {/* The tabs and the account rail count deliveries (one post to one account), so the header says what they are made of. */}
       <PageHeader title="History" finding={<Facts facts={[{ value: items().length, label: `${items().length === 1 ? "delivery" : "deliveries"} from ${posts()} ${posts() === 1 ? "post" : "posts"}` }]} />} />
-      <NewPostButton />
       {/* From lg up the list has the account rail beside it; below that the list takes the width. */}
       <PageBody
         template="list"
-        class="fab-clear"
         aside={
       <aside class="card max-lg:hidden" aria-labelledby="history-accounts-heading" data-testid="history-accounts">
         <h2 class="mb-1.5 t-head" id="history-accounts-heading">Deliveries by account</h2>

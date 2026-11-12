@@ -10,7 +10,7 @@ import { Icon } from "../components/Icons.tsx"
 import { LoadMore } from "../components/LoadMore.tsx"
 import { Account, type AccountChannel } from "../components/Account.tsx"
 import { Facts } from "../components/Facts.tsx"
-import { NewPostButton, PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
+import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
 import { SelectToggle } from "../components/SelectToggle.tsx"
 import { ViewSwitch } from "../components/ViewSwitch.tsx"
@@ -198,28 +198,28 @@ const reconnectOf = (channel?: Channel): ReadonlyArray<MenuAction> => (channel?.
  * A failed or unconfirmed copy, with what to do about it, in the shared row: the account and when it happened in the header, the words, then
  * the reason and its fix as the detail. A phone leaves the date to the post.
  */
-const Attention = (props: { publication: Publication; account: AccountChannel; channel?: Channel; superseded: (copy: Publication) => boolean }) => {
+const AttentionMeta = (props: { publication: Publication; account: AccountChannel }) => (
+  // On a phone the handle wraps rather than truncates: it says which account failed.
+  <div class="t-meta flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground">
+    <Account channel={props.account} size="sm" label class="shrink [&>span:last-child]:whitespace-normal [&>span:last-child]:wrap-anywhere" />
+    <span class="shrink-0 whitespace-nowrap" data-essential>· {props.publication.state === "failed" ? "Failed" : "Unconfirmed"}<span class="max-sm:hidden"> {props.publication.state === "failed" ? "" : "since "}{formatDateTime(props.publication.updatedAt)}</span></span>
+  </div>
+)
+
+/** `reason` is false for a copy whose failure the group's line above it already says; `quiet` for one whose group already has its solid button. */
+const Attention = (props: { publication: Publication; account: AccountChannel; channel?: Channel; superseded: (copy: Publication) => boolean; reason?: boolean; quiet?: boolean }) => {
   const p = () => props.publication
 
   return (
     <div class="border-t border-rust-line py-2.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <PostEntry
-        text={p().text}
-        href={`/posts/${p().postId}`}
-        meta={
-          // On a phone the handle wraps rather than truncates: it says which account failed.
-          <div class="t-meta flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground">
-            <Account channel={props.account} size="sm" label class="shrink [&>span:last-child]:whitespace-normal [&>span:last-child]:wrap-anywhere" />
-            <span class="shrink-0 whitespace-nowrap" data-essential>· {p().state === "failed" ? "Failed" : "Unconfirmed"}<span class="max-sm:hidden"> {p().state === "failed" ? "" : "since "}{formatDateTime(p().updatedAt)}</span></span>
-          </div>
-        }
-      >
-        <Show when={p().errorMessage}>{(message) => <p class="t-meta text-rust-ink" data-essential>{message()}</p>}</Show>
+      <PostEntry text={p().text} href={`/posts/${p().postId}`} meta={<AttentionMeta publication={p()} account={props.account} />}>
+        <Show when={props.reason !== false && p().errorMessage}>{(message) => <p class="t-meta text-rust-ink" data-essential>{message()}</p>}</Show>
         <PostActions
           copies={[p()]}
           dueAt={p().dueAt}
           inline
           persist
+          quiet={props.quiet}
           class="mt-1.5 max-sm:justify-start"
           superseded={props.superseded}
           extra={reconnectOf(props.channel)}
@@ -353,6 +353,22 @@ const AgendaPage = () => {
   const navigate = useNavigate()
   usePageKeys({ ...rowKeys, n: () => navigate("/compose") })
   const attention = () => [...review(), ...failed().slice(0, ATTENTION_FAILED)]
+
+  // Failures with the same reason read as one: the reason is said once above them and only the first has the solid button.
+  const attentionGroups = createMemo(() => {
+    const groups = new Map<string, Array<Publication>>()
+
+    for (const p of attention()) {
+      const key = p.state === "failed" && p.errorMessage ? p.errorMessage : p.id
+      const group = groups.get(key)
+
+      if (group) group.push(p)
+      else groups.set(key, [p])
+    }
+
+    return [...groups].map(([key, items]) => ({ key, items }))
+  })
+
   // The sidebar badge counts the same copies, so the page says the same number and names what it leaves to History.
   const needing = useAttentionCount()
   const superseded = createMemo(() => supersededIn([...upcoming(), ...recent(), ...failed(), ...review()]))
@@ -380,33 +396,44 @@ const AgendaPage = () => {
       <PageHeader inline title="Agenda" finding={facts()}>
         <ViewSwitch current="agenda" titled />
       </PageHeader>
-      <NewPostButton />
       {/* Posts per account is gone: nothing it listed opens a filtered view, and the header already counts the posts. */}
-      <PageBody template="list" class="fab-clear" aside={<Show when={!empty() && !narrow()}><aside>{draftsCard()}</aside></Show>}>
+      <PageBody template="list" aside={<Show when={!empty() && !narrow()}><aside>{draftsCard()}</aside></Show>}>
         <FirstRun />
         <Show when={!empty()} fallback={<p class="t-body text-muted-foreground">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>
           <>
               <Show when={attention().length > 0}>
                 <section id="attention" class="rounded-card border border-rust-line bg-rust-bg px-card pt-2.5 pb-1 max-md:pb-0" aria-labelledby="attention-heading">
                   <h2 class="mb-1 flex items-baseline gap-2 t-head text-rust-ink" id="attention-heading">Needs attention <span class="t-meta font-normal">{needing()}</span></h2>
-                  {/* A phone starts with a summary (the first failure: its post over two lines, why in full since the reason says how to fix it, and its fix beside "Review N issues") and opens in place to every item. */}
+                  {/* A phone starts with a summary (the first failure: its account, its post over two lines, why in full since the reason says how to fix it, and its one fix beside "View all N issues") and opens in place to every item. */}
                   <Show when={narrow() && !allIssues()}>
                     <div>
+                      <AttentionMeta publication={attention()[0]!} account={accountOf(attention()[0]!)} />
                       <p class="t-task line-clamp-2 [overflow-wrap:anywhere]"><a href={`/posts/${attention()[0]!.postId}`}>{attention()[0]!.text}</a></p>
                       <p class="t-meta line-clamp-3 text-rust-ink" data-essential>{attention()[0]!.errorMessage ?? (attention()[0]!.state === "failed" ? "Failed" : "Could not confirm it went out")}</p>
                       <div class="flex items-center justify-between gap-2">
-                        <PostActions copies={[attention()[0]!]} dueAt={attention()[0]!.dueAt} inline persist superseded={superseded()} extra={reconnectOf(channels().get(attention()[0]!.channelId))} />
+                        <PostActions copies={[attention()[0]!]} dueAt={attention()[0]!.dueAt} inline persist primaryOnly superseded={superseded()} extra={reconnectOf(channels().get(attention()[0]!.channelId))} />
                         {/* More than one item, or one whose answer (an unconfirmed post's link form) lives only in the full list. */}
                         <Show when={attention().length > 1 || attention()[0]!.state === "unconfirmed"}>
                           <button type="button" class="t-control inline-flex min-h-11 shrink-0 items-center text-rust-ink underline underline-offset-2" aria-expanded="false" aria-controls="attention-list" onClick={() => setAllIssues(true)}>
-                            {attention().length === 1 ? "Review 1 issue" : `Review ${attention().length} issues`}
+                            {attention().length === 1 ? "View 1 issue" : `View all ${attention().length} issues`}
                           </button>
                         </Show>
                       </div>
                     </div>
                   </Show>
                   <div id="attention-list" hidden={narrow() && !allIssues()}>
-                    <For each={attention()} keyed={byId}>{(p) => <Attention publication={p()} account={accountOf(p())} channel={channels().get(p().channelId)} superseded={superseded()} />}</For>
+                    <For each={attentionGroups()} keyed={(g) => g.key}>
+                      {(group) => (
+                        <>
+                          <Show when={group().items.length > 1}>
+                            <p class="t-meta border-t border-rust-line pt-2.5 font-medium text-rust-ink" data-testid="attention-reason" data-essential>{group().items.length} posts · {group().key}</p>
+                          </Show>
+                          <For each={group().items} keyed={byId}>
+                            {(p, i) => <Attention publication={p()} account={accountOf(p())} channel={channels().get(p().channelId)} superseded={superseded()} reason={group().items.length === 1} quiet={i() > 0} />}
+                          </For>
+                        </>
+                      )}
+                    </For>
                   </div>
                   <Show when={narrow() && allIssues()}>
                     <button type="button" class="t-control inline-flex min-h-11 items-center text-rust-ink underline underline-offset-2" aria-expanded="true" aria-controls="attention-list" onClick={() => setAllIssues(false)}>Show less</button>

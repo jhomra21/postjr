@@ -69,7 +69,11 @@ const SignedIn = (props: { children?: JSX.Element }) => {
           </Sheet>
           <FerryMark />
           <span class="font-display t-head font-semibold">J-Post</span>
-          <Button variant="ghost" size="icon" class="ml-auto" aria-label="Search" onClick={() => setPaletteOpen(true)}>
+          {/* The phone's primary action lives in the bar, never over the content as a floating button. */}
+          <a class={buttonVariants({ class: "ml-auto size-11 px-0" })} href="/compose" aria-label="New post" title="New post">
+            <Icon name="compose" />
+          </a>
+          <Button variant="ghost" size="icon" aria-label="Search" onClick={() => setPaletteOpen(true)}>
             <Icon name="search" />
           </Button>
         </header>

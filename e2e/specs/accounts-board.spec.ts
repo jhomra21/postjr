@@ -92,8 +92,8 @@ test("a members popover taller than the screen stays inside it and scrolls to it
   const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 600 } })
   const page = await context.newPage()
   await page.goto("/accounts")
-  await page.locator("li").filter({ hasText: name }).getByRole("button", { name: "Edit members" }).click()
-  const popover = page.getByRole("dialog", { name: `Members of ${name}` })
+  await page.locator("li").filter({ hasText: name }).getByRole("button", { name: `Manage group ${name}` }).click()
+  const popover = page.getByRole("dialog", { name: `Manage group ${name}` })
   await expect(popover).toBeVisible()
   await settled(popover)
   const box = (await popover.boundingBox())!

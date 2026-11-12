@@ -1,22 +1,21 @@
 import type { Channel, Group } from "@j-post/domain/api"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
-import { api, getChannels, getGroups, getHealth, getUpcoming } from "../api.ts"
-import { Account, AccountStack, Avatar } from "../components/Account.tsx"
+import { api, getChannels, getGroups, getHealth, getPublications, getUpcoming } from "../api.ts"
+import { Account, Avatar } from "../components/Account.tsx"
 import { AccountsBoard } from "../components/AccountsBoard.tsx"
-import { ActionMenu } from "../components/ActionMenu.tsx"
 import { AddAccount } from "../components/AddAccount.tsx"
 import { NO_FILTER, saveFilter } from "../components/CalendarFilter.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId } from "../components/PublicationItem.tsx"
-import { channelName, distinctName, excerpt, formatDateTime, NETWORK_LABELS, offeredNetworks } from "../format.ts"
+import { channelName, distinctName, excerpt, formatAgo, formatDateTime, NETWORK_LABELS, offeredNetworks } from "../format.ts"
 import { field, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog.tsx"
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog.tsx"
 import { Input } from "../ui/input.tsx"
 import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Switch } from "../ui/switch.tsx"
@@ -50,7 +49,8 @@ const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
   )
 }
 
-const Row = (props: { channel: Channel }) => {
+/** `lastPost` is when the account's newest published copy went out, when the page has one. */
+const Row = (props: { channel: Channel; lastPost?: number }) => {
   const { busy, error, run } = useAction()
   const [bluesky, setBluesky] = createSignal(false)
   const c = () => props.channel
@@ -76,11 +76,14 @@ const Row = (props: { channel: Channel }) => {
   const name = () => distinctName(c())
   const narrow = useNarrow()
 
-  // The calendar keeps its filter in this browser, so the link sets it to this account before it opens. On a phone it ends the second line, with a 44px hit area that overhangs the line.
+  // How the connection is doing: when the account last posted, else when J-Post last checked it. A broken account says so in its own words.
+  const health = () => (props.lastPost !== undefined ? `Last post ${formatAgo(props.lastPost)}` : c().lastCheckedAt ? `Checked ${formatAgo(c().lastCheckedAt!)}` : null)
+
+  // The calendar keeps its filter in this browser, so the link sets it to this account before it opens. On a phone it is a line of its own under the account's words: its 44px area covers nothing else.
   const scheduledLink = () => (
     <Show when={scheduled().length > 0}>
       <a
-        class="t-meta inline-flex items-center rounded-field px-1.5 font-medium whitespace-nowrap text-primary hover:underline [@media(pointer:coarse)]:-my-3 [@media(pointer:coarse)]:min-h-11"
+        class="t-meta inline-flex items-center rounded-field px-1.5 font-medium whitespace-nowrap text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
         href="/calendar"
         data-testid="account-scheduled"
         aria-label={`Show the ${copies(scheduled().length)} for ${c().handle} on the calendar`}
@@ -96,12 +99,14 @@ const Row = (props: { channel: Channel }) => {
       {/* The handle (or the name, when it adds something) takes the line's full width and wraps only if it must, never mid-word; line 2 holds the network and, on a phone, what is scheduled. */}
       <Account channel={c()} size="md" class="flex-1">
         <p class="t-task whitespace-normal break-words" title={name() ?? c().handle}>{name() ?? c().handle}</p>
-        <p class="t-meta flex flex-wrap items-center gap-x-1 whitespace-normal break-words text-muted-foreground">
-          <Show when={name()}><span>{c().handle} ·</span></Show>
+        {/* "Network · handle" under the name (the handle is the name when there is no other), then how the connection is doing. */}
+        <p class="t-meta dot-list items-center whitespace-normal break-words text-muted-foreground">
           <span>{NETWORK_LABELS[c().network]}</span>
-          <Show when={narrow() && !broken()}>{" · "}{scheduledLink()}</Show>
+          <Show when={name()}><span data-essential class="wrap-anywhere">{c().handle}</span></Show>
+          <Show when={!broken() ? health() : null}>{(text) => <span data-testid="account-health">{text()}</span>}</Show>
         </p>
       </Account>
+
       {/* From md up one line: the account's words, then its state on the right. A healthy account says nothing but what is scheduled; a broken one says so in ochre. */}
       <Show
         when={broken()}
@@ -178,6 +183,8 @@ const Row = (props: { channel: Channel }) => {
           </PopoverContent>
         </Popover>
       </div>
+      {/* After the menu, so the account's words and the menu share the first line. */}
+      <Show when={narrow() && !broken() && scheduled().length > 0}><div class="basis-full pl-9">{scheduledLink()}</div></Show>
       <Show when={broken()}>
         <div class="t-meta basis-full space-y-2 pl-[42px] text-ochre-ink">
           <p>
@@ -195,9 +202,12 @@ const Row = (props: { channel: Channel }) => {
   )
 }
 
+/** Members a group's card names before it says "+N more". */
+const GROUP_SHOWN = 6
+
 /**
  * One group: its name, whether composing offers it, and which accounts are in
- * it. The card keeps the group as the API last answered it, so a change shows
+ * it, as a summary; "Manage group" opens what changes them. The card keeps the group as the API last answered it, so a change shows
  * at once and the next save sends the revision the previous one returned; a
  * refused save puts the server's state back. A refetch replaces it.
  */
@@ -212,13 +222,8 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
     },
   )
 
-  const [renaming, setRenaming] = createSignal(false)
+  const [managing, setManaging] = createSignal(false)
   const [deleting, setDeleting] = createSignal(false)
-  let nameInput: HTMLInputElement | undefined
-
-  createEffect(renaming, (on) => {
-    if (on) nameInput?.focus()
-  })
 
   const members = () => {
     const ids = new Set(g().channelIds)
@@ -238,82 +243,86 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
 
   return (
     <li class={[cardClass, "flex min-w-0 flex-col gap-2.5 p-card"]} data-testid="group">
-      <div class="flex items-start gap-1">
-        <Show
-          when={renaming()}
-          fallback={
-            <>
-              <h3 class="t-head min-w-0 py-0.5 wrap-anywhere" title={g().name}>{g().name}</h3>
-              <Button variant="ghost" size="icon-sm" class="shrink-0" type="button" disabled={busy()} aria-label={`Rename group ${g().name}`} title="Rename" onClick={() => setRenaming(true)}>
-                <Icon name="compose" class="size-3.5" />
-              </Button>
-            </>
-          }
-        >
-          <Input
-            ref={(el) => (nameInput = el)}
-            class="h-8 font-semibold"
-            aria-label={`Group name: ${g().name}`}
-            title={g().name}
-            value={g().name}
-            disabled={busy()}
-            onChange={(e) => {
-              const name = e.currentTarget.value.trim()
+      {/* The card is a summary: the name, what the group does, who is in it. Everything that changes it is behind "Manage group". */}
+      <div class="flex items-start justify-between gap-2">
+        <h3 class="t-head min-w-0 py-0.5 wrap-anywhere" title={g().name}>{g().name}</h3>
+        <Button variant="secondary" class="shrink-0" type="button" aria-label={`Manage group ${g().name}`} onClick={() => setManaging(true)}>Manage group</Button>
+      </div>
+      <p class="t-meta dot-list text-muted-foreground">
+        <span data-testid="group-count">{members().length} {members().length === 1 ? "account" : "accounts"}</span>
+        <span>{g().publishTarget ? "Shown in composer" : "Not shown in composer"}</span>
+      </p>
+      <Show when={members().length > 0} fallback={<p class="t-meta text-muted-foreground" data-testid="group-members">No accounts yet</p>}>
+        {/* Each member is its own line of picture, network mark and handle; a group past six says how many more. */}
+        <ul class="t-meta flex flex-wrap gap-x-4 gap-y-2" data-testid="group-members" aria-label={`Accounts in ${g().name}`}>
+          <For each={members().slice(0, GROUP_SHOWN)} keyed={(c) => c.id}>{(c) => <li class="min-w-0"><Account channel={c()} size="sm" label /></li>}</For>
+          <Show when={members().length > GROUP_SHOWN}><li class="self-center text-muted-foreground">+{members().length - GROUP_SHOWN} more</li></Show>
+        </ul>
+      </Show>
+      <Dialog open={managing()} onOpenChange={setManaging}>
+        <DialogContent class="w-[min(440px,calc(100vw-2rem))] overflow-x-hidden">
+          <DialogHeader>
+            <DialogTitle class="wrap-anywhere">Manage group {g().name}</DialogTitle>
+            <DialogDescription>Who is in it and whether composing offers it.</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+          <div class="space-y-4">
+            <label class="block">
+              <span class="label">Group name</span>
+              <Input
+                aria-label={`Group name: ${g().name}`}
+                title={g().name}
+                value={g().name}
+                disabled={busy()}
+                onChange={(e) => {
+                  const name = e.currentTarget.value.trim()
 
-              if (name && name !== g().name) void save({ name })
-              // A blank name is not saved; the field goes back to the saved one so it does not look saved.
-              else e.currentTarget.value = g().name
-            }}
-            onBlur={() => setRenaming(false)}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-          />
-        </Show>
-        <ActionMenu
-          class="ml-auto [@media(pointer:coarse)]:size-11!"
-          label={`Actions for group ${g().name}`}
-          actions={[{ label: "Delete group", destructive: true, disabled: busy(), onSelect: () => setDeleting(true) }]}
-        />
-        <Dialog open={deleting()} onOpenChange={setDeleting}>
-          <DialogContent role="alertdialog" class="overflow-x-hidden">
-            <DialogHeader>
-              <DialogTitle class="wrap-anywhere">Delete group {g().name}?</DialogTitle>
-              <DialogDescription class="wrap-anywhere">
-                {members().length > 0 ? `${members().map((c) => c.handle).join(", ")} stay connected.` : "It has no accounts."}{g().publishTarget ? " It stops being offered when composing." : ""}
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <DialogClose variant="secondary">Keep</DialogClose>
-              <DialogClose variant="destructive" onClick={() => void run(() => api.deleteGroup(g().id))}>Delete group</DialogClose>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      </div>
-      <div class="t-meta flex min-w-0 items-center gap-2 text-muted-foreground">
-        <AccountStack channels={members()} size="md" max={4} />
-        <span class="line-clamp-2 wrap-anywhere" data-testid="group-members" title={members().map((c) => c.handle).join(", ")}>{members().length > 0 ? members().map((c) => c.handle).join(", ") : "No accounts yet"}</span>
-      </div>
-      <div class="flex items-center justify-between gap-2">
-        <label class="t-body flex items-center gap-2.5 [@media(pointer:coarse)]:min-h-11">
-          <Switch checked={g().publishTarget} disabled={busy()} onChange={(e) => void save({ publishTarget: e.currentTarget.checked })} />
-          Show in composer
-        </label>
-        <Popover>
-          <PopoverTrigger class={buttonVariants({ variant: "ghost", size: "sm" })}>Edit members</PopoverTrigger>
-          <PopoverContent align="end" class="w-64" aria-label={`Members of ${g().name}`}>
-            <p class="t-meta px-2 pt-1 pb-1.5 text-muted-foreground">Members of {g().name}</p>
-            <For each={props.channels}>
-              {(c) => (
-                <label class="t-meta flex h-[30px] items-center gap-2 rounded-lg px-2 hover:bg-accent [@media(pointer:coarse)]:h-11">
-                  <input type="checkbox" checked={g().channelIds.includes(c.id)} disabled={busy()} aria-label={`${g().name}: ${channelName(c)}`} onChange={() => void toggle(c.id)} />
-                  <Avatar channel={c} size="sm" decorative />
-                  <span class="truncate">{c.handle}</span>
-                </label>
-              )}
-            </For>
-          </PopoverContent>
-        </Popover>
-      </div>
-      <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
+                  if (name && name !== g().name) void save({ name })
+                  // A blank name is not saved; the field goes back to the saved one so it does not look saved.
+                  else e.currentTarget.value = g().name
+                }}
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              />
+            </label>
+            <label class="t-body flex items-center justify-between gap-2.5 [@media(pointer:coarse)]:min-h-11">
+              Show in composer
+              <Switch checked={g().publishTarget} disabled={busy()} onChange={(e) => void save({ publishTarget: e.currentTarget.checked })} />
+            </label>
+            <fieldset>
+              <legend class="label">Members</legend>
+              <For each={props.channels}>
+                {(c) => (
+                  <label class="t-meta flex h-[30px] items-center gap-2 rounded-lg px-2 hover:bg-accent [@media(pointer:coarse)]:h-11">
+                    <input type="checkbox" checked={g().channelIds.includes(c.id)} disabled={busy()} aria-label={`${g().name}: ${channelName(c)}`} onChange={() => void toggle(c.id)} />
+                    <Avatar channel={c} size="sm" decorative />
+                    <span class="truncate">{c.handle}</span>
+                  </label>
+                )}
+              </For>
+            </fieldset>
+            <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
+          </div>
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="destructive" type="button" disabled={busy()} onClick={() => (setManaging(false), setDeleting(true))}>Delete group</Button>
+            <DialogClose variant="secondary">Done</DialogClose>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={deleting()} onOpenChange={setDeleting}>
+        <DialogContent role="alertdialog" class="overflow-x-hidden">
+          <DialogHeader>
+            <DialogTitle class="wrap-anywhere">Delete group {g().name}?</DialogTitle>
+            <DialogDescription class="wrap-anywhere">
+              {members().length > 0 ? `${members().map((c) => c.handle).join(", ")} stay connected.` : "It has no accounts."}{g().publishTarget ? " It stops being offered when composing." : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose variant="secondary">Keep</DialogClose>
+            <DialogClose variant="destructive" onClick={() => void run(() => api.deleteGroup(g().id))}>Delete group</DialogClose>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </li>
   )
 }
@@ -370,6 +379,16 @@ export const Accounts = () => {
   // Accounts that need reconnecting lead the list; the rest keep their order.
   const sorted = () => channels().toSorted((a, b) => Number(b.status === "needs_reconnect") - Number(a.status === "needs_reconnect"))
   const unconnected = () => offeredNetworks(health()).filter((n) => !channels().some((c) => c.network === n))
+  // Newest published copy per account among the latest page of published copies (the API has no per-account "last post"); an account with none there says when it was last checked instead.
+  const published = createMemo(() => getPublications("published"))
+
+  const lastPost = createMemo(() => {
+    const latest = new Map<string, number>()
+
+    for (const p of published()) latest.set(p.channelId, Math.max(latest.get(p.channelId) ?? 0, p.dueAt))
+
+    return latest
+  })
 
   // Names the account that came back, so a sign-in as the wrong account is seen at once.
   const outcome = () => {
@@ -404,7 +423,7 @@ export const Accounts = () => {
         <Show when={!board()} fallback={<AccountsBoard />}>
           <Show when={channels().length > 0} fallback={<p class="t-body text-muted-foreground">No accounts yet. Use Add account to connect one.</p>}>
             <ul class="divide-y divide-rule overflow-hidden card-surface">
-              <For each={sorted()} keyed={(c) => c.id}>{(c) => <Row channel={c()} />}</For>
+              <For each={sorted()} keyed={(c) => c.id}>{(c) => <Row channel={c()} lastPost={lastPost().get(c().id)} />}</For>
             </ul>
           </Show>
           <Groups channels={channels()} />

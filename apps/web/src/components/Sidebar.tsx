@@ -2,7 +2,7 @@ import type { Channel, Publication } from "@j-post/domain/api"
 import type { JSX } from "@solidjs/web"
 import { type Accessor, createContext, createMemo, createSignal, Errored, For, Loading, omit, Show, useContext } from "solid-js"
 import { getChannels, getHealth, getMe, getUpcoming, useAttentionCount } from "../api.ts"
-import { excerpt, formatDeparture, offeredNetworks } from "../format.ts"
+import { formatDeparture, offeredNetworks } from "../format.ts"
 import { signOut } from "../session.ts"
 import { MOD } from "../shell.ts"
 import { Account } from "./Account.tsx"
@@ -174,7 +174,7 @@ const Departures = () => {
             {(p) => (
               <>
                 <span class="block font-semibold">{formatDeparture(p().dueAt, new Date())}</span>
-                <span class="block truncate">{excerpt(p().text, 80)}</span>
+                <span class="line-clamp-2 wrap-anywhere" title={p().text}>{p().text}</span>
               </>
             )}
           </Show>

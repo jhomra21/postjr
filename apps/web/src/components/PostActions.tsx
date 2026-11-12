@@ -69,6 +69,10 @@ export const PostActions = (props: {
   inline?: boolean
   /** Keeps the actions in view on a hovering pointer too, for a row whose next step is one of them (a failed copy's Retry). */
   persist?: boolean
+  /** Draws the primary action as a secondary button: another copy beside it fails the same way and already has the solid one. */
+  quiet?: boolean
+  /** Shows only the primary action beside the "…"; the others wait in the menu. */
+  primaryOnly?: boolean
   /** Whether a later copy already replaced this one; Retry is not offered for it. */
   superseded?: (copy: Publication) => boolean
   class?: JSX.ClassValue
@@ -160,13 +164,16 @@ export const PostActions = (props: {
     <>
       <div data-slot="row-actions" data-persist={props.persist || undefined} class={["flex items-center gap-1", props.class]}>
         <Show when={props.inline}>
-          <For each={actions().filter((a) => a.quick)} keyed={byLabel}>
-            {(a) =>
-              a().href ? (
-                <a class={buttonVariants({ variant: a().primary ? "default" : "ghost", size: "sm" })} href={a().href}>{a().label}</a>
+          <For each={actions().filter((a) => a.quick && (!props.primaryOnly || a.primary))} keyed={byLabel}>
+            {(a) => {
+              const variant = () => (a().primary ? (props.quiet ? "secondary" : "default") : "ghost")
+
+              return a().href ? (
+                <a class={buttonVariants({ variant: variant(), size: "sm" })} href={a().href}>{a().label}</a>
               ) : (
-                <Button variant={a().primary ? "default" : "ghost"} size="sm" class={{ "text-rust-ink": a().destructive }} disabled={a().disabled} onClick={() => a().onSelect?.()}>{a().label}</Button>
-              )}
+                <Button variant={variant()} size="sm" class={{ "text-rust-ink": a().destructive }} disabled={a().disabled} onClick={() => a().onSelect?.()}>{a().label}</Button>
+              )
+            }}
           </For>
         </Show>
         <ActionMenu class={{ "size-5!": !props.inline, "[@media(pointer:coarse)]:size-11!": true }} label={`Actions for ${excerpt(first().text, 40)}`} actions={actions()} />

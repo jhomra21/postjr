@@ -186,6 +186,12 @@
     line-height: 20px;
   }
 }
+/* t-post 14/20 500: a post's words on a calendar card, where t-task's 15/21 is too wide and t-meta's 13/18 is too small to say what the post is. */
+@utility t-post {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
 /* A phone's form control: 16px, because iOS Safari zooms the page when a field under 16px takes focus. */
 @utility t-field {
   font-size: 16px;
@@ -211,10 +217,14 @@
 @utility page-narrow {
   max-width: 960px;
 }
-/* The bottom padding of a page that shows the phone's New post button, so the button never covers its last item. */
-@utility fab-clear {
-  @media (width < 48rem) {
-    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+/* Facts on one line ("Network · handle · 5 scheduled"): the "·" belongs to the item after it, so a wrap never leaves one at a line's end. */
+@utility dot-list {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  & > * + *::before {
+    content: "·";
+    margin-right: 6px;
   }
 }
 /* Grows a small, absolutely placed control's tap area to 44px around its centre on touch screens without changing how it looks. */
@@ -274,21 +284,12 @@ nav:not([data-own-current]) a[data-active] svg {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
       "lead meta actions"
-      "thumb title title"
+      "title title thumb"
       "foot foot foot"
       "detail detail detail";
   }
-  /* Narrow and with no picture, the words take the row's full width instead of starting under the lead's column. Scoped to the narrow layout: the selector outranks the wide layout's, so unscoped it would keep wide rows on these areas. */
-  @container (width < 30rem) {
-    [data-slot="entry-grid"]:not(:has(> [data-part="thumb"] > *)) {
-      grid-template-areas:
-        "lead meta actions"
-        "title title title"
-        "foot foot foot"
-        "detail detail detail";
-    }
-  }
   [data-slot="entry-grid"] [data-part]:empty,
+  [data-part="thumb"]:not(:has(> *)),
   [data-part="foot"]:not(:has(> :not(:empty))) {
     display: none;
   }
@@ -296,9 +297,10 @@ nav:not([data-own-current]) a[data-active] svg {
     grid-area: lead;
     margin-right: 12px;
   }
+  /* The picture sits after the words, so they start at the same left edge in a row with one and a row without. */
   [data-part="thumb"] {
     grid-area: thumb;
-    margin-right: 12px;
+    margin-left: 12px;
   }
   [data-part="title"] {
     grid-area: title;
@@ -350,21 +352,25 @@ nav:not([data-own-current]) a[data-active] svg {
       position: relative;
       z-index: 1;
     }
-    /* The 44px menu button overhangs the header line by 10px each way instead of making the line 44px tall. */
+    /* The 44px menu button overhangs the header line upward (into the row's padding) and ends with it, so it never covers the words under the line; the line is 32px tall and its text stays at the top, level with the button's centre. */
     @container (width < 30rem) {
       [data-part="actions"] {
-        margin-block: -10px;
+        margin-block: -12px 0;
+      }
+      [data-part="lead"],
+      [data-part="meta"] {
+        align-self: start;
       }
     }
   }
   @container (min-width: 30rem) {
     [data-slot="entry-grid"] {
-      grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+      grid-template-columns: auto minmax(0, 1fr) auto auto auto;
       grid-template-areas:
-        "lead thumb title accounts state"
-        "lead thumb meta accounts state"
-        "lead thumb toggle accounts state"
-        ". . detail detail detail";
+        "lead title thumb accounts state"
+        "lead meta thumb accounts state"
+        "lead toggle thumb accounts state"
+        ". detail detail detail detail";
     }
     [data-part="meta"] {
       align-self: start;
@@ -403,12 +409,12 @@ nav:not([data-own-current]) a[data-active] svg {
     }
     @media (hover: none) {
       [data-slot="entry-grid"] {
-        grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
+        grid-template-columns: auto minmax(0, 1fr) auto auto auto auto;
         grid-template-areas:
-          "lead thumb title accounts state actions"
-          "lead thumb meta accounts state actions"
-          "lead thumb toggle accounts state actions"
-          ". . detail detail detail detail";
+          "lead title thumb accounts state actions"
+          "lead meta thumb accounts state actions"
+          "lead toggle thumb accounts state actions"
+          ". detail detail detail detail detail";
       }
       [data-part="actions"] {
         grid-area: actions;

@@ -7,8 +7,9 @@ import { NETWORK_LOGOS } from "./network-logos.ts"
 /** What is shown of an account; a `Channel` fits. */
 export type AccountChannel = Pick<Channel, "network" | "avatarUrl" | "handle" | "displayName">
 
-/** Avatar and network badge, in px. `sm` sits in dense rows and stacks, `md` leads a row. */
+/** Avatar and network badge, in px. `xs` is a calendar card's mark, `sm` sits in dense rows and stacks, `md` leads a row. */
 const SIZES = {
+  xs: { avatar: 20, badge: 12, glyph: 8, text: "t-micro" },
   sm: { avatar: 24, badge: 14, glyph: 9, text: "t-micro" },
   md: { avatar: 32, badge: 16, glyph: 10, text: "t-meta" },
 } as const

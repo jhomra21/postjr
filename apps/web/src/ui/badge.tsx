@@ -22,7 +22,7 @@ export type BadgeVariant = keyof typeof VARIANTS
 
 const StateDot = (props: { readonly variant: BadgeVariant }) => <i class={`size-1.5 shrink-0 rounded-full ${VARIANTS[props.variant].dot}`} aria-hidden="true" />
 
-/** `small` is the mark for a card too tight for the full pill: the same dot and word, 20px tall. */
+/** `small` is the mark for a card too tight for the full pill: the same dot and word, 20px tall. Inside a container under 170px wide it keeps the dot and gives up the word, which stays for screen readers and the tooltip. */
 export const Badge = (props: JSX.HTMLAttributes<HTMLSpanElement> & { readonly variant?: BadgeVariant; readonly small?: boolean }) => {
   const variant = () => props.variant ?? "default"
 
@@ -34,7 +34,7 @@ export const Badge = (props: JSX.HTMLAttributes<HTMLSpanElement> & { readonly va
       class={["inline-flex w-fit shrink-0 items-center rounded-full t-control whitespace-nowrap", props.small ? "h-5 gap-1 px-1" : "h-6 gap-1.5 px-2", VARIANTS[variant()].tint, props.class]}
     >
       <StateDot variant={variant()} />
-      <span class="min-w-0 truncate">{props.children}</span>
+      <span class={["min-w-0 truncate", props.small && "@max-[170px]:sr-only"]}>{props.children}</span>
     </span>
   )
 }

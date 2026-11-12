@@ -21,6 +21,26 @@ export const formatMonth = (date: Date) => monthYear.format(date)
 /** "7 Nov". */
 export const formatDayMonth = (date: Date) => dayMonth.format(date)
 
+const dayHeading = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "short", day: "numeric" })
+
+/** "Wednesday, Mar 12": a day named in full, for a list's heading. */
+export const formatDayHeading = (date: Date) => dayHeading.format(date)
+
+/** How long ago, in the largest whole unit: "just now", "5 min ago", "2 h ago", "2 d ago"; past 30 days the date. */
+export const formatAgo = (ms: number, now = Date.now()) => {
+  const minutes = Math.floor((now - ms) / 60_000)
+
+  if (minutes < 1) return "just now"
+
+  if (minutes < 60) return `${minutes} min ago`
+
+  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} h ago`
+
+  if (minutes < 60 * 24 * 30) return `${Math.floor(minutes / (60 * 24))} d ago`
+
+  return formatDateTime(ms)
+}
+
 /** "Mar 10 – 16" inside a month, "Mar 30 – Apr 5" across two; the order of day and month follows the locale. */
 export const formatDayRange = (first: Date, last: Date) => dayMonth.formatRange(first, last)
 
