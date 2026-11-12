@@ -36,6 +36,10 @@
  * - typePairs: the distinct font-size / line-height pairs among rendered text, with how many elements use each.
  * - tap targets (390 wide only): button, a[href], [role=button], input, select under 44x44 CSS px. Inline links inside text,
  *   hidden inputs and 1-2px visually hidden controls are skipped; a checkbox or radio inside a label counts as the label.
+ * - overlap: pairs of elements that show their own text or are controls (a, button, input, select, textarea, [role=button], badges), inside
+ *   the viewport and outside aria-hidden, whose boxes intersect by more than 2px in both axes. Not counted: an element and its ancestor
+ *   or descendant; a pair where one is in an open popover, menu or dialog and the other is not (layers overlap by design); a pair where
+ *   one is in a fixed or sticky bar and the other is not. Up to 10 example pairs are kept.
  * Contrast looks at the viewport (what the shot shows); overflow and tap targets look at every rendered element.
  *
  * Failure modes, listed before the spec was written:
@@ -121,7 +125,10 @@ interface TapItem { selector: string; label: string; width: number; height: numb
 
 interface ClippedItem { selector: string; text: string; scrollWidth: number; clientWidth: number; scrollHeight: number; clientHeight: number }
 
+interface OverlapItem { a: { selector: string; text: string }; b: { selector: string; text: string }; width: number; height: number }
+
 interface Audit {
+  overlap: { count: number; items: Array<OverlapItem> }
   contrast: { checked: number; unknownBackground: number; failing: number; items: Array<ContrastItem> }
   truncatedEssential: { count: number; items: Array<ClippedItem> }
   truncatedText: { count: number; items: Array<ClippedItem> }
@@ -301,7 +308,60 @@ const audit = (options: { phone: boolean }): Audit => {
     }
   }
 
+  // Elements that show their own words or can be pressed, in the viewport, outside aria-hidden. Each sits in a layer (the page, or the open
+  // popover, menu or dialog it is in) and is pinned or not (inside a fixed or sticky bar); pairs across layers or across pinned are by design.
+  // An inline element wrapping over lines has one box per line, and a clamped or clipped element shows only what its ancestors let through,
+  // so each box is cut to the clipping ancestors and the boxes of one element are compared one by one.
+  const boxes = new Array<{ el: Element; rects: Array<{ left: number; right: number; top: number; bottom: number }>; layer: Element | null; pinned: boolean }>()
+
+  for (const el of document.body.querySelectorAll("*")) {
+    if (el.closest("svg, [aria-hidden=true]") || !rendered(el)) continue
+    const own = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() !== "")
+
+    if (!own && !el.matches("a, button, input:not([type=hidden]), select, textarea, [role=button], [data-slot=badge]")) continue
+    const clips = new Array<DOMRect>()
+    let pinned = false
+
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      const cs = getComputedStyle(n)
+      pinned ||= cs.position === "fixed" || cs.position === "sticky"
+
+      if (n !== el && (cs.overflowX !== "visible" || cs.overflowY !== "visible")) clips.push(n.getBoundingClientRect())
+    }
+
+    const rects = [...el.getClientRects()].flatMap((r) => {
+      const cut = {
+        left: Math.max(r.left, 0, ...clips.map((c) => c.left)),
+        right: Math.min(r.right, innerWidth, ...clips.map((c) => c.right)),
+        top: Math.max(r.top, 0, ...clips.map((c) => c.top)),
+        bottom: Math.min(r.bottom, innerHeight, ...clips.map((c) => c.bottom)),
+      }
+
+      return cut.right - cut.left > 2 && cut.bottom - cut.top > 2 ? [cut] : []
+    })
+
+    if (rects.length === 0) continue
+    boxes.push({ el, rects, pinned, layer: el.closest("dialog[open], [role=dialog], [role=menu], [popover]:popover-open, [data-testid=calendar-lane-list]") })
+  }
+
+  const overlaps = new Array<{ a: { selector: string; text: string }; b: { selector: string; text: string }; width: number; height: number }>()
+  const describe = (el: Element) => ({ selector: selector(el), text: (el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 40) })
+
+  for (const [i, a] of boxes.entries()) {
+    for (const b of boxes.slice(i + 1)) {
+      if (a.layer !== b.layer || a.pinned !== b.pinned || a.el.contains(b.el) || b.el.contains(a.el)) continue
+
+      const hit = a.rects.flatMap((ra) => b.rects.map((rb) => ({
+        width: Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left),
+        height: Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top),
+      }))).find((r) => r.width > 2 && r.height > 2)
+
+      if (hit) overlaps.push({ a: describe(a.el), b: describe(b.el), width: Math.round(hit.width), height: Math.round(hit.height) })
+    }
+  }
+
   return {
+    overlap: { count: overlaps.length, items: overlaps.slice(0, 10) },
     contrast: { checked: contrast.checked, unknownBackground: contrast.unknownBackground, failing: contrast.failing.length, items: cap(contrast.failing) },
     truncatedEssential: { count: essential.length, items: cap(essential) },
     truncatedText: { count: clipped.length, items: clipped.slice(0, 20) },
@@ -592,6 +652,7 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
       truncatedEssential: r.truncatedEssential.count,
       truncatedText: r.truncatedText.count,
       typePairs: r.typePairs.count,
+      overlap: r.overlap.count,
     }])),
     totals: {
       screens: results.length,
@@ -601,8 +662,25 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
       smallTapTargets: sum((r) => r.tapTargets?.small ?? 0),
       truncatedEssential: sum((r) => r.truncatedEssential.count),
       truncatedText: sum((r) => r.truncatedText.count),
+      overlap: sum((r) => r.overlap.count),
     },
   }
 
   await writeFile(fileURLToPath(new URL("checks.json", OUT)), `${JSON.stringify({ label: LABEL, frozenAt: new Date(NOW).toISOString(), summary, screens: results }, null, 2)}\n`)
+
+  // The shots and checks.json are written first, so a failing run still leaves everything to look at.
+  const failures = results.flatMap((r) => {
+    const bad = ([
+      ["contrast", r.contrast.failing],
+      ["overflow", r.overflow.elements + (r.overflow.documentWider ? 1 : 0)],
+      ["small tap targets", r.tapTargets?.small ?? 0],
+      ["truncatedEssential", r.truncatedEssential.count],
+      ["overlap", r.overlap.count],
+      ["typePairs over 7", Math.max(0, r.typePairs.count - 7)],
+    ] as const).flatMap(([label, n]) => (n > 0 ? [`${n} ${label}`] : []))
+
+    return bad.length > 0 ? [`${r.file.replace(".png", "")}: ${bad.join(", ")}`] : []
+  })
+
+  expect(failures, `DESIGN.md checks failed (details in ${fileURLToPath(new URL("checks.json", OUT))}):\n${failures.join("\n")}`).toEqual([])
 })

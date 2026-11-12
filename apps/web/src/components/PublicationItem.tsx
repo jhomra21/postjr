@@ -265,7 +265,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
           meta={
             <>
               <p class="t-meta flex min-w-0 items-center gap-1 text-muted-foreground">
-                <span class="truncate" title={p().handle}>{p().handle}</span>
+                <span class="truncate" title={p().handle} data-essential>{p().handle}</span>
                 <span class="shrink-0 whitespace-nowrap" data-essential>· {formatDateTime(p().dueAt)}</span>
               </p>
               <RepeatMark series={p().series} words />

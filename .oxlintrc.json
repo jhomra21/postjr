@@ -6,7 +6,8 @@
   // Vendored anti-slop rules live in tools/oxlint/anti-slop (provenance in its UPSTREAM.md).
   "jsPlugins": [
     { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" },
-    { "name": "anti-slop-effect", "specifier": "./tools/oxlint/anti-slop/effect/index.ts" }
+    { "name": "anti-slop-effect", "specifier": "./tools/oxlint/anti-slop/effect/index.ts" },
+    { "name": "j-post", "specifier": "./tools/oxlint/j-post.ts" }
   ],
   "rules": {
     // Our Schema classes are tagged errors: their `_tag` literal already keeps them apart.
@@ -37,6 +38,12 @@
     "anti-slop-effect/prefer-effect-match": "error"
   },
   "overrides": [
+    {
+      // DESIGN.md › Typography. The ui/* primitives may define sizes; CSS files are not linted.
+      "files": ["apps/web/src/**/*.{ts,tsx}"],
+      "excludeFiles": ["apps/web/src/ui/**"],
+      "rules": { "j-post/no-raw-text-size": "error" }
+    },
     {
       // docs/one-api-many-clients.md, step 5: MCP tools present the API through @j-post/client and never
       // reach a service or the database, so they cannot drift from what REST, the web app and the CLI do.

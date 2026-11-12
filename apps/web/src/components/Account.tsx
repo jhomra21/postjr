@@ -74,7 +74,7 @@ export const Account = (props: { readonly channel: AccountChannel; readonly size
   <span class={`inline-flex min-w-0 items-center gap-2.5 ${props.class ?? ""}`}>
     <Avatar channel={props.channel} size={props.size} decorative={props.label === true || props.children !== undefined} />
     <Show when={props.children ?? props.label}>
-      <span class="min-w-0 flex-1 truncate" title={props.children === undefined ? props.channel.handle : undefined}>
+      <span class="min-w-0 flex-1 truncate" title={props.children === undefined ? props.channel.handle : undefined} data-essential>
         {props.children ?? props.channel.handle}
       </span>
     </Show>

@@ -141,7 +141,7 @@ const Chip = (props: { publication: Publication; account: AccountChannel; channe
 
   return (
     <span class="t-meta flex max-w-full flex-wrap items-center gap-x-1.5 text-muted-foreground" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <Show when={props.list} fallback={<span class="max-w-full truncate" title={p().handle}>{p().handle}</span>}>
+      <Show when={props.list} fallback={<span class="max-w-full truncate" title={p().handle} data-essential>{p().handle}</span>}>
         <Account channel={props.account} size="sm" label class="max-w-full" />
       </Show>
       {note()}
