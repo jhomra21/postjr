@@ -793,7 +793,9 @@ const CalendarPage = () => {
     const foldPast = () => view() === "week" && !showPast() && cells().some((d) => sameDay(d, now()))
     const startOfToday = () => startOfDay(now().getTime()).getTime()
     const past = () => (foldPast() ? withPosts().filter((d) => d.getTime() < startOfToday()) : [])
-    const pastFailed = () => past().reduce((n, d) => n + on(d).filter((b) => b.state === "failed" || b.state === "unconfirmed").length, 0)
+    const failedOn = (d: Date) => on(d).filter((b) => b.state === "failed" || b.state === "unconfirmed").length
+    const pastFailed = () => past().reduce((n, d) => n + failedOn(d), 0)
+    const pastPosts = () => past().reduce((n, d) => n + on(d).length, 0)
     const shown = () => withPosts().filter((d) => !foldPast() || d.getTime() >= startOfToday())
     const dayId = (d: Date) => `day-${isoDay(d)}`
 
@@ -836,7 +838,7 @@ const CalendarPage = () => {
         <Show when={past().length > 0}>
           <button class="t-meta flex min-h-11 w-full items-center justify-between rounded-card border border-border px-card font-medium text-muted-foreground" type="button" onClick={() => setShowPast(true)}>
             <span>
-              Earlier this week · {past().length} {past().length === 1 ? "day" : "days"}
+              Earlier this week · {past().length} {past().length === 1 ? "day" : "days"} · {pastPosts()} {pastPosts() === 1 ? "post" : "posts"}
               <Show when={pastFailed() > 0}>{" "}· <span class="text-rust-ink">{pastFailed()} failed</span></Show>
             </span>
             <Icon name="chevron" />
@@ -845,7 +847,11 @@ const CalendarPage = () => {
         <For each={shown()} fallback={<p class="t-body text-muted-foreground">{past().length > 0 ? "Nothing more this week." : "Nothing on these days."}</p>}>
           {(day) => (
             <section class="card scroll-mt-3" id={dayId(day)}>
-              <h2 class="mb-2 t-head">{dayLabel(day, now())}</h2>
+              <h2 class="mb-2 t-head">
+                {dayLabel(day, now())}
+                <span class="t-meta font-normal text-muted-foreground"> · {on(day).length} {on(day).length === 1 ? "post" : "posts"}</span>
+                <Show when={failedOn(day) > 0}><span class="t-meta font-normal text-rust-ink"> · {failedOn(day)} failed</span></Show>
+              </h2>
               <div class="space-y-1">
                 <For each={on(day)} keyed={byKey}>{(b) => <Event block={b()} />}</For>
               </div>
