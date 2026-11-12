@@ -389,7 +389,7 @@ const CalendarPage = () => {
               {/* The title shares its row with the post's picture on a phone's card (48px). */}
               <div class={narrow() ? "col-span-2 flex items-start gap-1.5" : "contents"}>
                 <a
-                  class={["col-span-2 font-medium", narrow() ? "t-task line-clamp-2 min-w-0 flex-1 break-words hyphens-auto [@media(pointer:coarse)]:min-h-11" : "t-meta truncate [@media(hover:none)]:pr-12"]}
+                  class={["col-span-2 font-medium", narrow() ? "t-task line-clamp-2 min-w-0 flex-1 break-words [@media(pointer:coarse)]:min-h-11" : "t-meta truncate [@media(hover:none)]:pr-12"]}
                   href={`/posts/${props.block.postId}`}
                   draggable={false}
                 >
@@ -410,7 +410,7 @@ const CalendarPage = () => {
             <PostChip copies={props.block.visible} small />
           </span>
           <div class="flex items-start gap-1.5">
-            <a class={["t-post min-w-0 flex-1 break-words hyphens-auto", props.lines === 3 ? "line-clamp-3" : "line-clamp-2"]} href={`/posts/${props.block.postId}`} draggable={false}>{props.block.text}</a>
+            <a class={["t-post min-w-0 flex-1 break-words", props.lines === 3 ? "line-clamp-3" : "line-clamp-2"]} href={`/posts/${props.block.postId}`} draggable={false}>{props.block.text}</a>
             <PostThumb size="xs" media={props.block.copies[0]?.media} />
           </div>
         </Show>
