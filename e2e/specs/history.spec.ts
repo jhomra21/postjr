@@ -243,7 +243,7 @@ test("a search that has only the first page to read says so, and offers the rest
   await designShot(page, "round-3", "history-search-partial.png")
 })
 
-test("on a phone a long handle is cut short beside its row actions, and nothing reaches past the card", async ({ browser, baseURL, request }) => {
+test("on a phone a long handle wraps whole beside its row actions, and nothing reaches past the card", async ({ browser, baseURL, request }) => {
   const handle = `${unique("hist-long")}-${"m".repeat(70)}`
   const channel = await connectFake(request, handle)
   await fakeFor(request, handle, { publish: "reject" })
@@ -259,12 +259,13 @@ test("on a phone a long handle is cut short beside its row actions, and nothing 
   const row = rows(phone).first()
   await expect(row).toHaveAttribute("data-state", "failed")
   expect(await phone.evaluate(() => document.querySelector("main")!.scrollWidth)).toBeLessThanOrEqual(360)
-  const [rowBox, actions, name, badge] = [(await row.boundingBox())!, (await row.locator("[data-slot=row-actions]").boundingBox())!, row.locator("p span.truncate").first(), row.getByText("Failed", { exact: true })]
+  const [rowBox, actions, name, badge] = [(await row.boundingBox())!, (await row.locator("[data-slot=row-actions]").boundingBox())!, row.getByText(handle, { exact: true }).first(), row.getByText("Failed", { exact: true })]
   expect(actions.x + actions.width).toBeLessThanOrEqual(rowBox.x + rowBox.width)
   // The words wrap at any point, so the unbroken handle inside them never runs sideways.
   expect(await row.getByRole("link", { name: /^Long handle/ }).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-  // The handle is cut to one line in the header; the state sits in the footer under the words, and the actions (an edit and a Retry, for a refused post) take a row of their own under the error after it.
-  expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  // The handle is never cut (DESIGN.md): it wraps in the header, breaking only where it alone is wider than the row. The state sits in the footer under the words, and the actions (an edit and a Retry, for a refused post) take a row of their own under the error after it.
+  expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect((await name.boundingBox())!.x + (await name.boundingBox())!.width).toBeLessThanOrEqual(rowBox.x + rowBox.width)
   expect(await badge.isVisible()).toBe(true)
   const badgeBox = (await badge.boundingBox())!
   expect(actions.y).toBeGreaterThanOrEqual(badgeBox.y + badgeBox.height - 1)
