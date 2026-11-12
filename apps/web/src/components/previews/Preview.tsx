@@ -29,7 +29,7 @@ export const Preview = (props: {
   /** Whether a collapsible card shows the whole post; the parent opens one at a time. */
   readonly open?: boolean
   readonly onToggle?: () => void
-  /** A line over the header, such as "Tightest limit · Bluesky". */
+  /** A line over the header, such as "Bluesky limit · 150 left". */
   readonly eyebrow?: string
   /** Posts the shared text again instead of an own copy. Absent: the card is read-only, as a reviewer sees it. */
   readonly onText?: (text: string | null) => void

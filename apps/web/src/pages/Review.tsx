@@ -2,14 +2,11 @@ import { type Channel, type PublicReview, REVIEW } from "@j-post/domain/api"
 import { createEffect, createMemo, createSignal, Errored, For, Loading, onCleanup, Show } from "solid-js"
 import { ulid } from "ulid"
 import { ApiError, api, getPublicReview } from "../api.ts"
-import { ActionMenu } from "../components/ActionMenu.tsx"
-import { type Fact, Facts } from "../components/Facts.tsx"
-import { Icon } from "../components/Icons.tsx"
 import { FerryMark } from "../components/Marks.tsx"
 import { Preview } from "../components/previews/Preview.tsx"
 import type { Draft } from "../compose/draft.ts"
 import { noRepeat } from "../compose/repeat.ts"
-import { formatDateTime, NETWORK_LABELS, REVIEW_BADGES, REVIEW_LABELS } from "../format.ts"
+import { formatDateTime, formatDayMonth, formatTime, formatWeekday, NETWORK_LABELS, REVIEW_BADGES, REVIEW_LABELS, zoneName } from "../format.ts"
 import { friendlyError, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button } from "../ui/button.tsx"
@@ -65,8 +62,11 @@ const Unavailable = (props: { error: unknown }) => {
   )
 }
 
-/** The comment form and the decision bar share one name and one set of requests, so they are made together and placed apart. */
-const createFeedback = (props: {
+/**
+ * The one decision form, under the comment thread: a name, a comment (required to request changes, optional to approve) and the two
+ * decisions. A comment goes first, then the decision, so the owner reads why.
+ */
+const Decision = (props: {
   token: string
   page: Page
   /** How many versions the reviewer has had open; all of them when every one is on screen. */
@@ -74,12 +74,9 @@ const createFeedback = (props: {
   /** Opens the first version not yet looked at. */
   onReviewRemaining: () => void
 }) => {
-  const narrow = useNarrow()
   /** The name is remembered per link, in this browser only. The key keeps just the start of the link's secret. */
   const nameKey = `j-post.review-name.${props.token.slice(0, 12)}`
   const [author, setAuthor] = createSignal(readStored(nameKey) ?? "")
-  /** A phone shows the name field only once a decision or comment needs it. */
-  const [asking, setAsking] = createSignal(false)
   /** Counts the times a name was asked for, so each press without one moves focus to the field again. */
   const [asked, setAsked] = createSignal(0)
   const [body, setBody] = createSignal("")
@@ -99,48 +96,15 @@ const createFeedback = (props: {
   const unviewed = () => total() - props.viewed
   const [confirming, setConfirming] = createSignal(false)
 
-  /** Approving with versions unopened asks once, so "approve all" is never a claim about text nobody read. */
-  const approve = () => {
-    if (!named()) return
-
-    if (unviewed() > 0 && !confirming()) return setConfirming(true)
-    void decide("approved")
-  }
-
-  /** On a phone, with versions unread, the next unread version is the one primary action; approving waits in a menu, a deliberate second step. */
-  const unread = () => narrow() && unviewed() > 0
-
   /** The count the decision covers, in the button that makes it. */
-  const approveLabel = () => {
-    const versions = props.page.targets.length
+  const approveLabel = () => (total() > 1 ? `Approve all ${total()} versions` : total() === 1 ? "Approve this version" : "Approve")
 
-    if (versions > 1) return narrow() ? `Approve all ${versions}` : `Approve all ${versions} versions`
-
-    return versions === 1 ? "Approve this version" : "Approve"
-  }
-
-  // The fixed bar's height, read when it is laid out and when it changes (the unopened-versions prompt replaces its buttons), never on a timer.
-  const [barHeight, setBarHeight] = createSignal(0)
-  /** A phone's keyboard covers the bottom edge, so the bar steps aside while the comment is being written. */
-  const [typing, setTyping] = createSignal(false)
-
-  const watchBar = (bar: HTMLElement) => {
-    // A hidden bar measures 0; the spacer keeps its height so the page does not move when the bar comes back.
-    const observer = new ResizeObserver(() => { if (bar.offsetHeight > 0) setBarHeight(bar.offsetHeight) })
-    observer.observe(bar)
-    onCleanup(() => observer.disconnect())
-  }
-
-  /** True with a name. Without one the bar shows its name field, focuses it and says why. */
+  /** True with a name. Without one the form says why and focuses the field. */
   const named = () => {
     const missing = !author().trim()
     setUnnamed(missing)
 
-    if (missing) {
-      setTyping(false)
-      setAsking(true)
-      setAsked(asked() + 1)
-    }
+    if (missing) setAsked(asked() + 1)
 
     return !missing
   }
@@ -157,27 +121,9 @@ const createFeedback = (props: {
     if (ok) {
       setBody("")
       setCommentId(ulid())
-      setSent("Comment sent.")
-      // Sending keeps the field focused (so the bar does not jump over the button); once sent, the bar returns.
-      field?.blur()
     }
 
     return ok
-  }
-
-  /** Changes need saying: the comment goes first, then the decision; with no comment the field is brought into view. */
-  const requestChanges = async () => {
-    if (!named()) return
-
-    if (!body().trim()) {
-      setUncommented(true)
-      field?.focus()
-      field?.scrollIntoView({ block: "center" })
-
-      return
-    }
-
-    if (await send()) await decide("changes_requested")
   }
 
   const decide = async (value: "approved" | "changes_requested") => {
@@ -195,94 +141,80 @@ const createFeedback = (props: {
     if (ok) setSent(value === "approved" ? "You approved this post." : "You asked for changes.")
   }
 
-  /** One name for the comment and the decision, in the decision bar beside the buttons that need it. */
-  const nameField = () => (
-    <label class="block space-y-1 md:w-72">
-      <span class="label">Your name, shown with your decision</span>
-      <Input ref={(el) => (name = el)} class={FIELD} placeholder="Your name" autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), writeStored(nameKey, e.currentTarget.value), setUnnamed(false))} />
-      <Show when={unnamed()}><span class="t-meta block text-rust-ink" role="alert">Add your name first.</span></Show>
-    </label>
-  )
+  const approveAll = async () => {
+    if (body().trim() && !(await send())) return
+    await decide("approved")
+  }
 
-  const bar = () => (
-    <>
-      {/* A phone's bar is fixed to the screen, and the page keeps room as tall as it at its foot, so the form is never covered. A window's sticks to the bottom edge while the versions above it are read, and rests under them. */}
-      <div
-        ref={watchBar}
-        class={narrow()
-          ? `fixed inset-x-0 bottom-0 z-10 space-y-2 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur ${typing() ? "hidden" : ""}`
-          : "sticky bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-border bg-background/95 py-2.5 backdrop-blur"}
-        data-testid="decision-bar"
+  /** Approving with versions unopened asks once, so "approve all" is never a claim about text nobody read. */
+  const approve = () => {
+    if (!named()) return
+
+    if (unviewed() > 0 && !confirming()) return setConfirming(true)
+    void approveAll()
+  }
+
+  /** Changes need saying: the comment goes first, then the decision; with no comment the field is brought into view. */
+  const requestChanges = async () => {
+    if (!named()) return
+
+    if (!body().trim()) {
+      setUncommented(true)
+      field?.focus()
+      field?.scrollIntoView({ block: "center" })
+
+      return
+    }
+
+    if (await send()) await decide("changes_requested")
+  }
+
+  return (
+    <section class="space-y-3" aria-labelledby="decision" data-testid="decision-form">
+      <h2 id="decision" class="t-head">Your decision</h2>
+      <label class="block space-y-1 md:w-72">
+        <span class="label">Your name, shown with your decision</span>
+        <Input ref={(el) => (name = el)} class={FIELD} placeholder="Your name" autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), writeStored(nameKey, e.currentTarget.value), setUnnamed(false))} />
+        <Show when={unnamed()}><span class="t-meta block text-rust-ink" role="alert">Add your name first.</span></Show>
+      </label>
+      <label class="block">
+        <span class="label">Comment</span>
+        <textarea
+          ref={(el) => (field = el)}
+          class={[inputClass, "min-h-24 t-input!"]}
+          maxlength={REVIEW.commentChars}
+          aria-invalid={uncommented() ? "true" : undefined}
+          aria-describedby="comment-hint"
+          value={body()}
+          onInput={(e) => { setBody(e.currentTarget.value); setCommentId(ulid()); setUncommented(false) }}
+        />
+      </label>
+      <p id="comment-hint" class={`t-meta ${uncommented() ? "text-rust-ink" : "text-muted-foreground"}`} role={uncommented() ? "alert" : undefined}>
+        {uncommented() ? "Say what to change, then request changes." : "Required to request changes, optional to approve."}
+        <span class="tabular-nums"> {body().length}/{REVIEW.commentChars}</span>
+      </p>
+      <Show when={comment.error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
+      <Show
+        when={confirming() && unviewed() > 0}
+        fallback={
+          <div class="flex flex-col gap-2 md:flex-row">
+            <Button type="button" size="lg" class="h-11 md:h-10" disabled={decision.busy() || comment.busy()} onClick={approve}>{approveLabel()}</Button>
+            <Button type="button" size="lg" variant="outline" class="h-11 border border-input! md:h-10" disabled={decision.busy() || comment.busy()} onClick={() => void requestChanges()}>Request changes</Button>
+          </div>
+        }
       >
-        <Show when={total() > 1}>
-          <div class="flex items-baseline justify-between gap-3 md:contents">
-            <p class="t-meta min-w-0 font-medium text-foreground md:whitespace-nowrap" data-testid="review-viewed">{props.viewed} of {total()} viewed</p>
-            <Show when={unread() && !confirming()}><p class="t-meta min-w-0 text-right text-muted-foreground">View all {total()} versions, then approve</p></Show>
+        <div class="space-y-2" role="group" aria-label="Versions not opened">
+          <p class="t-meta font-medium">{unviewed()} {unviewed() === 1 ? "version has" : "versions have"} not been opened.</p>
+          <div class="flex flex-col gap-2 md:flex-row">
+            <Button type="button" size="lg" class="h-11 md:h-10" onClick={() => { setConfirming(false); props.onReviewRemaining() }}>Review remaining versions</Button>
+            <Button type="button" size="lg" variant="outline" class="h-11 border border-input! md:h-10" disabled={decision.busy() || comment.busy()} onClick={() => void approveAll()}>Approve all anyway</Button>
           </div>
-        </Show>
-        <Show when={!narrow() || asking()}>{nameField()}</Show>
-        <Show
-          when={confirming() && unviewed() > 0}
-          fallback={
-            <div class="flex gap-2">
-              <Show when={unread()}>
-                <Button type="button" size="lg" class="h-11 min-w-0 flex-1" onClick={props.onReviewRemaining}>Next version · {props.viewed + 1} of {total()}</Button>
-              </Show>
-              <Show when={!unread()}>
-                <Button type="button" size="lg" class="h-11 min-w-0 flex-1 md:h-10" disabled={decision.busy()} onClick={approve}><Show when={!narrow()}><Icon name="check" /></Show>{approveLabel()}</Button>
-              </Show>
-              <Button type="button" size={unread() ? "default" : "lg"} variant="outline" class="h-11 border border-input! md:h-10" disabled={decision.busy() || comment.busy()} onClick={() => void requestChanges()}><Show when={!narrow()}><Icon name="compose" /></Show>Request changes</Button>
-              <Show when={unread()}>
-                <ActionMenu class="size-11" label="More decisions" actions={[{ label: `Approve all ${total()} without opening them`, disabled: decision.busy(), onSelect: approve }]} />
-              </Show>
-            </div>
-          }
-        >
-          <div class="space-y-2 md:flex md:flex-wrap md:items-center md:gap-3 md:space-y-0" role="group" aria-label="Versions not opened">
-            <p class="t-meta font-medium">{unviewed()} {unviewed() === 1 ? "version has" : "versions have"} not been opened.</p>
-            <div class="flex gap-2">
-              <Button type="button" size="lg" class="h-11 min-w-0 flex-1 md:h-10" onClick={() => { setConfirming(false); props.onReviewRemaining() }}>Review remaining versions</Button>
-              <Button type="button" size="lg" variant="outline" class="h-11 border border-input! md:h-10" disabled={decision.busy()} onClick={() => void decide("approved")}>Approve all anyway</Button>
-            </div>
-          </div>
-        </Show>
-      </div>
-    </>
-  )
-
-  const form = () => (
-    <section class="space-y-4" aria-labelledby="feedback">
-      <h2 id="feedback" class="t-head">Your feedback</h2>
-      <form class="space-y-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
-        <label class="block">
-          <span class="label">Comment</span>
-          <textarea
-            ref={(el) => (field = el)}
-            class={[inputClass, "min-h-24 t-input!"]}
-            maxlength={REVIEW.commentChars}
-            aria-invalid={uncommented() ? "true" : undefined}
-            value={body()}
-            onFocus={() => setTyping(true)}
-            onBlur={() => setTyping(false)}
-            onInput={(e) => { setBody(e.currentTarget.value); setCommentId(ulid()); setUncommented(false) }}
-          />
-        </label>
-        <Show when={uncommented()}><p class="t-meta text-rust-ink" role="alert">Say what to change, then request changes.</p></Show>
-        <div class="flex items-center justify-between gap-2">
-          <span class="t-meta text-muted-foreground tabular-nums">
-            {body().length}/{REVIEW.commentChars}
-            <Show when={!body().trim()}> <span id="comment-hint">· Write a comment to send it.</span></Show>
-          </span>
-          <Button type="submit" variant="outline" class="border border-input! [@media(hover:none)]:h-11" onMouseDown={(e) => e.preventDefault()} disabled={comment.busy() || !body().trim()} aria-describedby={body().trim() ? undefined : "comment-hint"}>Send comment</Button>
         </div>
-        <Show when={comment.error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
-      </form>
+      </Show>
       <Show when={sent()}>{(message) => <p class="t-meta text-moss-ink" role="status" data-testid="review-sent">{message()}</p>}</Show>
       <Show when={decision.error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
     </section>
   )
-
-  return { bar, form, barHeight }
 }
 
 const Conversation = (props: { page: Page }) => (
@@ -351,31 +283,31 @@ const Content = (props: { token: string }) => {
     document.querySelector(`[data-testid="preview-target-${next}"]`)?.scrollIntoView({ block: "start" })
   }
 
-  const facts = (): ReadonlyArray<Fact> => {
-    const versions = page().targets.length
+  /** Next and Previous step from the open version; with every version open they start from the first. */
+  const step = (by: number) => select(Math.min(total() - 1, Math.max(0, openAt() + by)))
+
+  /** "Sent by Jordan Ellis · Goes out Thu Mar 13, 13:00 UTC" */
+  const meta = () => {
+    const planned = page().plannedAt
 
     return [
-      versions > 0 ? { value: versions, label: versions === 1 ? "network version to review" : "network versions to review" } : null,
-      page().sender ? { value: page().sender!, label: "sent it" } : null,
-      page().plannedAt !== null ? { value: formatDateTime(page().plannedAt!), label: "planned" } : null,
-    ].filter((fact) => fact !== null)
+      page().sender ? `Sent by ${page().sender}` : null,
+      planned !== null ? `Goes out ${formatWeekday(new Date(planned))} ${formatDayMonth(new Date(planned))}, ${formatTime(planned)} ${zoneName()}` : null,
+    ].filter((part) => part !== null)
   }
 
-  const feedback = createFeedback({
-    token: props.token,
-    get page() { return page() },
-    get viewed() { return viewed() },
-    onReviewRemaining: reviewRemaining,
-  })
-
   return (
-    <div class="space-y-6" style={{ "padding-bottom": narrow() ? `${feedback.barHeight()}px` : undefined }}>
+    <div class="space-y-6">
       <div class="space-y-1.5" data-testid="review-page-state" data-state={page().state}>
         <div class="flex flex-wrap items-center gap-2">
           <h1 class="title">Review this post</h1>
           <Badge variant={REVIEW_BADGES[page().state]} class="h-7 px-3">{REVIEW_LABELS[page().state] || "Waiting for review"}</Badge>
         </div>
-        <div data-testid="review-context"><Facts facts={facts()} zone /></div>
+        <Show when={meta().length > 0}>
+          <p class="t-meta text-muted-foreground" data-testid="review-context">
+            <For each={meta()}>{(part, i) => <><Show when={i() > 0}> · </Show><span class="whitespace-nowrap">{part}</span></>}</For>
+          </p>
+        </Show>
       </div>
       <Show
         when={page().targets.length > 0}
@@ -388,16 +320,23 @@ const Content = (props: { token: string }) => {
       >
         <Show when={narrow() && total() > 1}>
           {/* The version being read is named above its preview, so the others are one tap away without scrolling past the media. */}
-          <div class="flex flex-wrap gap-2" role="group" aria-label="Versions">
-            <For each={page().targets}>
-              {(t, i) => (
-                <Button type="button" variant="outline" class="h-11 min-w-11 border border-input! aria-pressed:bg-sea-soft aria-pressed:text-primary" aria-pressed={isOpen(i()) && !all() ? "true" : "false"} onClick={() => select(i())}>
-                  {page().targets.filter((o) => o.network === t.network).length > 1 ? t.handle : NETWORK_LABELS[t.network]}
-                </Button>
-              )}
-            </For>
+          <div class="space-y-2">
+            <div class="flex flex-wrap gap-2" role="group" aria-label="Versions">
+              <For each={page().targets}>
+                {(t, i) => (
+                  <Button type="button" variant="outline" class="h-11 min-w-11 border border-input! aria-pressed:bg-sea-soft aria-pressed:text-primary" aria-pressed={isOpen(i()) && !all() ? "true" : "false"} onClick={() => select(i())}>
+                    {page().targets.filter((o) => o.network === t.network).length > 1 ? t.handle : NETWORK_LABELS[t.network]}
+                  </Button>
+                )}
+              </For>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <Button type="button" variant="outline" class="h-11 border border-input!" disabled={!all() && openAt() <= 0} onClick={() => step(-1)}>Previous</Button>
+              <p class="t-meta font-medium text-foreground" data-testid="review-viewed">{viewed()} of {total()} viewed</p>
+              <Button type="button" variant="outline" class="h-11 border border-input!" disabled={!all() && openAt() >= total() - 1} onClick={() => step(1)}>Next</Button>
+            </div>
+            <button class="link t-meta inline-flex min-h-11 items-center" type="button" aria-pressed={all() ? "true" : "false"} onClick={toggleAll}>{all() ? "Show one at a time" : "Show all versions"}</button>
           </div>
-          <Button type="button" variant="outline" class="h-11 w-full border border-input!" aria-pressed={all() ? "true" : "false"} onClick={toggleAll}>{all() ? "Show one at a time" : "Show all versions"}</Button>
         </Show>
         {/* One column per version up to three, so no card is wider than the others; a lone version stays a readable width. */}
         <div class={narrow() ? "space-y-2" : `grid items-stretch gap-4 ${COLUMNS[Math.min(total(), 3)]}`} data-testid="review-previews">
@@ -406,10 +345,8 @@ const Content = (props: { token: string }) => {
           </For>
         </div>
       </Show>
-      {/* The decision follows the versions it is about: stuck to the window's bottom edge beside them, fixed to a phone's. */}
-      {feedback.bar()}
       <Conversation page={page()} />
-      {feedback.form()}
+      <Decision token={props.token} page={page()} viewed={viewed()} onReviewRemaining={reviewRemaining} />
     </div>
   )
 }

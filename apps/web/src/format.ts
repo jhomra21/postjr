@@ -56,6 +56,9 @@ export const zoneLabel = (at = new Date()) => {
   return `${timeZone} · UTC${offset < 0 ? "−" : "+"}${twoDigits(Math.floor(Math.abs(offset) / 60))}:${twoDigits(Math.abs(offset) % 60)}`
 }
 
+/** "UTC", or the offset ("UTC−04:00") where the zone has a long name. */
+export const zoneName = () => zoneLabel().split(" · ").pop()
+
 /** Local calendar day, for grouping the agenda. */
 export const dayKey = (ms: number) => {
   const d = new Date(ms)

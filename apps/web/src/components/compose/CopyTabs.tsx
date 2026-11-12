@@ -11,7 +11,7 @@ import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel } from "../Tik
 /** The chip's width (44px) plus its 6px inset and a 6px gap, in px. */
 const CHIP_ROOM = 56
 
-export const bodyClass = "t-input block w-full min-h-[160px] resize-none md:min-h-[200px] bg-transparent px-4 pt-4 pb-3 outline-none [field-sizing:content] placeholder:text-faint"
+export const bodyClass = "t-input block w-full resize-none bg-transparent px-4 pt-4 pb-3 outline-none [field-sizing:content] placeholder:text-faint"
 
 const tabClass = (on: boolean) =>
   `t-meta relative inline-flex h-8 [@media(hover:none)]:h-11 max-w-[220px] shrink-0 snap-start items-center gap-1.5 rounded-field px-2.5 font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`

@@ -2,7 +2,7 @@ import { describeRule } from "@j-post/domain/recurrence"
 import { For, Show } from "solid-js"
 import { timeChosen } from "../compose/draft.ts"
 import { type RepeatDraft, ruleOf } from "../compose/repeat.ts"
-import { dayLabel, formatDayMonth, formatTime, formatWeekday, QUICK_TIMES, quickTime, startOfDay, toLocalInput, zoneLabel } from "../format.ts"
+import { dayLabel, formatDayMonth, formatTime, formatWeekday, QUICK_TIMES, quickTime, startOfDay, toLocalInput, zoneLabel, zoneName } from "../format.ts"
 import { buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
@@ -41,9 +41,6 @@ const whenLabel = (when: When, at: string, ask = false, zone = false) => {
 
   return `${formatWeekday(date)} ${formatDayMonth(date)}, ${formatTime(ms)}${zone ? ` ${zoneName()}` : ""}`
 }
-
-/** "UTC", or the offset ("UTC−04:00") where the zone has a long name. */
-const zoneName = () => zoneLabel().split(" · ").pop()
 
 /**
  * When the post goes out, in plain view beside the accounts: "Now" or the

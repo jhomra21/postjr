@@ -332,8 +332,7 @@ export const addAccounts = async (page: Page, ...handles: Array<string>) => {
 
   for (const handle of handles) {
     // Other tests share the workspace; a live channels refetch can close the menu between two picks.
-    // A phone's picker is one row of marks named by its count; a window's is the "Account or group" chip.
-    if (!(await menu.isVisible())) await page.getByRole("button", { name: /^(Account or group|Accounts: \d+ chosen)$/ }).click()
+    if (!(await menu.isVisible())) await page.getByRole("button", { name: "Account or group" }).click()
     await menu.getByRole("checkbox", { name: new RegExp(handle) }).check()
   }
 

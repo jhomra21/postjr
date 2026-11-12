@@ -12,7 +12,8 @@ import { formatDateTime } from "../format.ts"
 import { authClient, takeLinkError } from "../session.ts"
 import { field, friendlyError } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
-import { Button } from "../ui/button.tsx"
+import type { JSX } from "@solidjs/web"
+import { Button, buttonVariants } from "../ui/button.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { SettingRow, SettingsCard } from "../components/SettingsCard.tsx"
 import { Input, inputClass } from "../ui/input.tsx"
@@ -182,30 +183,46 @@ const PasswordChange = (props: { email: string }) => {
   )
 }
 
-/** How the account signs in, each with its state; changing any of them is in Security. */
-const SignInMethods = (props: { providers: ReadonlySet<string> }) => {
+const PROVIDERS = [["github", "GitHub"], ["google", "Google"]] as const
+
+/** How the account signs in, each with its state and its own action: password and passkeys change in Security, GitHub and Google link here. */
+const SignInMethods = (props: { providers: ReadonlySet<string>; offered: { readonly github: boolean; readonly google: boolean } }) => {
   const [list, setList] = createSignal(authClient.useListPasskeys.get())
   onCleanup(authClient.useListPasskeys.subscribe((value) => setList(() => value)))
   const passkeys = () => list().data?.length ?? 0
+  const [error, setError] = createSignal<string | null>(null)
 
-  const methods = () => [
-    { label: "Password", state: props.providers.has("credential") ? "On" : "Off" },
-    { label: "Passkeys", state: passkeys() > 0 ? `${passkeys()} added` : "None added" },
-    { label: "GitHub", state: props.providers.has("github") ? "Linked" : "Not linked" },
-    { label: "Google", state: props.providers.has("google") ? "Linked" : "Not linked" },
-  ]
+  /** Leaves for the provider's consent page; a refusal comes back as words. */
+  const link = async (provider: "github" | "google") => {
+    setError(null)
+    const result = await authClient.linkSocial({ provider, callbackURL: "/settings" }).catch((cause: unknown) => ({ error: { message: friendlyError(cause) } }))
+
+    if (result.error) setError(result.error.message ?? "The account was not linked. Try again.")
+  }
+
+  const action = (label: string, href: string) => <a class={buttonVariants({ variant: "secondary", size: "sm" })} href={href}>{label}</a>
+
+  const row = (label: string, state: string, act?: JSX.Element) => (
+    <SettingRow compact label={label}>
+      <div class="flex items-center justify-between gap-3">
+        <p class="t-body">{state}</p>
+        {act}
+      </div>
+    </SettingRow>
+  )
 
   return (
-    <SettingsCard
-      id="sign-in"
-      heading="sign-in-heading"
-      title="Sign-in methods"
-      help="What you can use to sign in."
-      action={<a class="link t-meta inline-flex items-center whitespace-nowrap [@media(hover:none)]:min-h-11" href={sectionHref("security")}>Manage sign-in methods</a>}
-    >
-      <For each={methods()}>
-        {(method) => <SettingRow compact label={method.label}><p class="t-body">{method.state}</p></SettingRow>}
+    <SettingsCard id="sign-in" heading="sign-in-heading" title="Sign-in methods" help="What you can use to sign in.">
+      {row("Password", props.providers.has("credential") ? "On" : "Off", props.providers.has("credential") ? action("Change password", sectionHref("security")) : undefined)}
+      {row("Passkeys", passkeys() > 0 ? `${passkeys()} added` : "None added", action("Add passkey", `${sectionHref("security")}#passkeys`))}
+      <For each={PROVIDERS}>
+        {([id, label]) => row(
+          label,
+          props.providers.has(id) ? "Linked" : "Not linked",
+          !props.providers.has(id) && props.offered[id] ? <Button variant="secondary" size="sm" type="button" onClick={() => void link(id)}>Link {label}</Button> : undefined,
+        )}
       </For>
+      <Show when={error()}>{(message) => <p class="t-meta py-3 text-rust-ink" role="alert">{message()}</p>}</Show>
     </SettingsCard>
   )
 }
@@ -237,15 +254,15 @@ export const Settings = () => {
 
   return (
     <>
-      <PageHeader title="Settings" finding={me().email} />
+      <PageHeader title="Settings" />
       <PageBody narrow>
         {/* The sections are tabs in one sticky row under the title (in the page, not a second sidebar); on a phone one full-width menu that lists them all. */}
         <nav class="sticky top-0 z-20 -mx-5 mb-4 bg-background px-5 py-2 md:mx-0 md:mb-6 md:border-b md:border-border md:px-0 md:py-0" aria-label="Settings sections" data-own-current>
           <div class="relative md:hidden">
-            <label class="sr-only" for="settings-section">Section</label>
             <span class="t-input pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true">Section:</span>
             <select
               id="settings-section"
+              aria-label="Section"
               class={[inputClass, "h-11 appearance-none pr-9 pl-[5.5rem] t-input! font-medium!"]}
               value={current()}
               onChange={(e) => navigate(sectionHref(e.currentTarget.value))}
@@ -267,16 +284,16 @@ export const Settings = () => {
             <Match when={current() === "account"}>
               <SettingsCard id="account" heading="account-heading" title="Profile">
                 {/* The API has no call that renames an account, so the name is shown, not edited. */}
-                <SettingRow compact label="Name"><p class="wrap-anywhere">{me().name}</p></SettingRow>
+                <SettingRow compact label="Name"><p class="t-body wrap-anywhere">{me().name}</p></SettingRow>
                 <SettingRow compact label="Email" help="You sign in with it and get review replies at it.">
-                  <p class="wrap-anywhere">{me().email}</p>
+                  <p class="t-body wrap-anywhere">{me().email}</p>
                   <Show when={!me().emailVerified && health().mail}>
                     <div class="mt-2"><VerifyEmail email={me().email} /></div>
                   </Show>
                   <Show when={linkError}>{(message) => <p class="t-meta mt-2 text-rust-ink" role="alert">{message()}</p>}</Show>
                 </SettingRow>
               </SettingsCard>
-              <SignInMethods providers={providers()} />
+              <SignInMethods providers={providers()} offered={health().signIn} />
               <DeleteAccount email={me().email} providers={providers()} />
             </Match>
             <Match when={current() === "security"}>

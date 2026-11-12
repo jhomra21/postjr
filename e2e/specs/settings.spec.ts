@@ -124,7 +124,11 @@ test("each section is its own address, with the tabs in one row and Delete accou
   await expect(page.getByRole("region", { name: "Profile", exact: true })).toBeVisible()
   await expect(page.getByRole("region", { name: "Sign-in methods" })).toBeVisible()
   await expect(page.getByRole("region", { name: "Delete account" })).toBeVisible()
-  await expect(page.getByRole("link", { name: "Manage sign-in methods" })).toHaveCount(1)
+  // Each sign-in method has its own action on its row, and the title carries no repeated email.
+  const methods = page.getByRole("region", { name: "Sign-in methods" })
+  await expect(methods.getByRole("link", { name: "Change password" })).toHaveAttribute("href", "/settings?section=security")
+  await expect(methods.getByRole("link", { name: "Add passkey" })).toHaveAttribute("href", "/settings?section=security#passkeys")
+  await expect(page.getByRole("link", { name: "Manage sign-in methods" })).toHaveCount(0)
   await expect(page.getByRole("region", { name: "Passkeys" })).toHaveCount(0)
   // The tabs sit in one row at the top of the content, not in a column beside it.
   const [first, last] = await Promise.all([sections.getByRole("link").first().boundingBox(), sections.getByRole("link").last().boundingBox()])

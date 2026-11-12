@@ -134,13 +134,14 @@ export const Composer = (props: {
       {/* Who gets it. Post actions sit here, away from the buttons that send. */}
       <div class="flex items-start gap-2">
         <div class="min-w-0 flex-1">
-          <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} compact={narrow()} />
+          <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} />
         </div>
         {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
         <Show when={session.revision() !== null}>
           <ActionMenu class="[@media(hover:none)]:size-11" label="Post actions" actions={[{ label: everywhere() ? "Delete everywhere" : "Delete post", destructive: true, onSelect: () => setDeleting(true) }]} />
         </Show>
       </div>
+      <Show when={narrow()}>{whenField({})}</Show>
 
       <div
         class={[
@@ -177,7 +178,8 @@ export const Composer = (props: {
           <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} tiktok={draft.tiktok} />
         </Show>
 
-        {/* The text starts at 160px (200px from md up) and grows with what is written; attached media sits 12px under it, never pushed to the card's foot. */}
+        {/* The editor block (text and attached media) starts at 160px (200px from md up); the text grows with what is written and the media sits 12px under it, never pushed to the block's foot. */}
+        <div class="min-h-[160px] md:min-h-[200px]">
         <div ref={(el) => (editor = el)} class="relative flex flex-col" role="tabpanel">
           <Show when={slashPresence.mounted()}>
             <SlashMenu
@@ -275,6 +277,7 @@ export const Composer = (props: {
           onNoteDragAt={onNoteDragAt}
           onNoteDrop={onNoteDrop}
         />
+        </div>
         {/* A phone's canvas strip is the library of what was placed on the stage; with nothing on the canvas the paperclip below is the one way to attach. */}
         <Show when={props.strip && (!narrow() || draft.canvas.length > 0)}>
           <div class="border-t border-rule px-3 py-2.5">
@@ -421,7 +424,7 @@ export const Composer = (props: {
         </div>
       </Show>
 
-      {/* A phone's send bar stays in reach and rides above the keyboard: the time on a row of its own, so it never truncates, then Save draft and the primary action. The spacer takes the bar's measured height. */}
+      {/* A phone's send bar stays in reach and rides above the keyboard: one row, Save draft and the primary action; the time is the field under "To". The spacer takes the bar's measured height. */}
       <Show when={narrow()}>
         <div style={{ height: `${barHeight()}px` }} aria-hidden="true" />
         <div
@@ -430,15 +433,12 @@ export const Composer = (props: {
             observer.observe(bar)
             onCleanup(() => observer.disconnect())
           }}
-          class="fixed inset-x-0 z-20 flex flex-col gap-2 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
+          class="fixed inset-x-0 z-20 flex items-center gap-2 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
           style={{ bottom: `${keyboard()}px` }}
           data-testid="send-bar"
         >
-          {whenField({ bare: true, block: true, class: "w-full" })}
-          <div class="flex items-center gap-2">
-            {saveDraft()}
-            {publishButton({ class: "min-w-0 flex-1" })}
-          </div>
+          {saveDraft()}
+          {publishButton({ class: "min-w-0 flex-1" })}
         </div>
       </Show>
     </div>

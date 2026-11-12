@@ -2,15 +2,13 @@ import type { Channel, Group } from "@j-post/domain/api"
 import { createEffect, For, Show } from "solid-js"
 import { NETWORK_LABELS } from "../format.ts"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
-import { Avatar, AccountStack } from "./Account.tsx"
+import { Avatar } from "./Account.tsx"
 import { Icon } from "./Icons.tsx"
-
-const MARKS_SHOWN = 4
 
 /** Chips a window's "To" row shows before the rest fold into one "+N"; the chips wrap to further lines until then. */
 const CHIPS_SHOWN = 6
 
-const option = "t-body flex min-w-0 cursor-pointer items-center gap-2.5 rounded-field px-2.5 py-1.5 hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
+const option = "t-body flex min-w-0 cursor-pointer items-center gap-2.5 rounded-field px-2.5 py-1.5 hover:bg-accent/60 min-h-[52px]"
 
 const none = () => (
   <span class="t-meta text-muted-foreground">No connected accounts. <a class="link" href="/accounts">Connect one</a>.</span>
@@ -30,8 +28,6 @@ export const AccountPicker = (props: {
   groups: ReadonlyArray<{ group: Group; members: ReadonlyArray<string> }>
   onToggle: (id: string) => void
   onToggleGroup: (members: ReadonlyArray<string>) => void
-  /** Avatars and a count in one button that opens the picker, for a phone. */
-  compact?: boolean
 }) => {
   const chosen = (id: string) => props.selected.some((c) => c.id === id)
 
@@ -77,8 +73,10 @@ export const AccountPicker = (props: {
             <label class={option}>
               <input class="accent-primary" type="checkbox" checked={chosen(channel.id)} onChange={() => props.onToggle(channel.id)} />
               <Avatar channel={channel} size="sm" decorative />
-              <span class="min-w-0 truncate font-medium">{channel.handle}</span>
-              <span class="t-meta shrink-0 text-muted-foreground">{NETWORK_LABELS[channel.network]}</span>
+              <span class="min-w-0 flex-1">
+                <span class="block font-medium wrap-anywhere" data-essential>{channel.handle}</span>
+                <span class="t-meta block wrap-anywhere text-muted-foreground">{[NETWORK_LABELS[channel.network], channel.displayName].filter(Boolean).join(" · ")}</span>
+              </span>
             </label>
           </li>
         )}
@@ -88,30 +86,14 @@ export const AccountPicker = (props: {
 
   const menu = () => <PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] min-w-64" aria-label="Accounts and groups">{choices()}</PopoverContent>
 
-  const compact = () => (
-    <div class="flex min-w-0 items-center gap-2" data-testid="to-row">
-      <span class="t-meta text-muted-foreground">To</span>
-      <Show when={props.active.length > 0} fallback={none()}>
-        <Popover>
-          <PopoverTrigger class="t-meta inline-flex h-11 min-w-0 items-center gap-2 rounded-field border border-control bg-card px-3" aria-label={`Accounts: ${props.selected.length} chosen`}>
-            <AccountStack channels={props.selected} size="sm" max={MARKS_SHOWN} />
-            <span class="font-medium whitespace-nowrap" data-essential>{props.selected.length > 0 ? count(props.selected.length) : "Choose accounts"}</span>
-            <Icon name="chevron" class="size-3 shrink-0 text-muted-foreground" />
-          </PopoverTrigger>
-          {menu()}
-        </Popover>
-      </Show>
-    </div>
-  )
-
-  const full = () => (
+  return (
     <div class="flex flex-wrap items-center gap-2" data-testid="to-row">
       <span class="t-meta text-muted-foreground">To</span>
       <For each={props.selected.slice(0, CHIPS_SHOWN)}>
         {(channel) => (
           <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-2 rounded-field border border-control bg-card pr-1 pl-2 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:pr-0">
             <Avatar channel={channel} size="sm" decorative />
-            <span class="font-medium whitespace-nowrap" data-essential>{channel.handle}</span>
+            <span class="min-w-0 font-medium wrap-anywhere" data-essential>{channel.handle}</span>
             <button
               class="inline-flex size-6 shrink-0 items-center justify-center rounded-field text-muted-foreground [@media(pointer:coarse)]:size-11 hover:bg-accent hover:text-foreground"
               type="button"
@@ -148,6 +130,4 @@ export const AccountPicker = (props: {
       </Show>
     </div>
   )
-
-  return <Show when={props.compact} fallback={full()}>{compact()}</Show>
 }

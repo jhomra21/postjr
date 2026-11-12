@@ -124,7 +124,7 @@ const Compose = (props: ComposerProps & {
           <div class="flex w-full items-start justify-between gap-4 px-5 pt-4 pb-1 md:px-0 md:pt-0 md:pb-4">
             <div class="min-w-0">
               {/* `props.post` is any post opened by address, drafts included; a draft is still the post being made, so only one with copies on the networks (scheduled or published) is an edit. */}
-              <h1 class="title">{composer.everywhere() ? "Edit post" : "New post"}</h1>
+              <h1 class="title">{composer.everywhere() ? "Edit post" : props.post ? "Edit draft" : "New post"}</h1>
               <div class="wave mt-1 mb-1.5 w-[84px] opacity-45" aria-hidden="true" />
               <p class="t-meta text-muted-foreground" data-testid="draft-state">{composer.everywhere() ? "Scheduled" : "Draft"}</p>
             </div>

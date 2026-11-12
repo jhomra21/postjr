@@ -13,6 +13,12 @@ const MAX_REM = { canvas: 7, column: 18, inspect: 20 } as const
 
 export type MediaPlace = keyof typeof MAX_REM
 
+/** A frame of one attachment: the review page's fills its card and is cut at the height cap; elsewhere a tall image narrows to stay inside the cap instead. */
+const frameStyle = (place: MediaPlace, aspect: number, capRem: number) =>
+  place === "inspect"
+    ? { "aspect-ratio": `${aspect}`, width: "100%", "max-height": `${capRem}rem` }
+    : { "aspect-ratio": `${aspect}`, width: `min(100%, ${aspect * capRem}rem)` }
+
 /** The shape of the attachment, width over height; 16:9 while a file's size is unknown. */
 const naturalAspect = (m: DraftMedia) => (m.width > 0 && m.height > 0 ? m.width / m.height : 16 / 9)
 
@@ -66,10 +72,7 @@ export const MediaGrid = (props: { readonly media: ReadonlyArray<DraftMedia>; re
           }
         >
           {/* Sized from the height cap, so a tall image narrows instead of growing the card. */}
-          <div
-            class="overflow-hidden rounded-lg bg-muted"
-            style={{ "aspect-ratio": `${SINGLE_ASPECT[rules()](naturalAspect(shown()[0]!))}`, width: `min(100%, ${SINGLE_ASPECT[rules()](naturalAspect(shown()[0]!)) * cap()}rem)` }}
-          >
+          <div class="overflow-hidden rounded-lg bg-muted" style={frameStyle(props.place, SINGLE_ASPECT[rules()](naturalAspect(shown()[0]!)), cap())}>
             <Tile media={shown()[0]!} />
           </div>
           <Show when={props.place === "inspect" && shown()[0]!.kind === "image"}>
@@ -116,7 +119,7 @@ export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia
   return (
     <div class="px-3">
       {/* Sized from the height cap, so the frame hugs the media's shape instead of sitting in a wide band. */}
-      <div class="mx-auto overflow-hidden rounded-lg bg-muted" style={{ "aspect-ratio": `${aspect()}`, width: `min(100%, ${aspect() * frameHeightRem(props.place)}rem)` }}>
+      <div class="mx-auto overflow-hidden rounded-lg bg-muted" style={frameStyle(props.place, aspect(), frameHeightRem(props.place))}>
         <Show when={first()} fallback={<div class="t-meta flex size-full items-center justify-center text-muted-foreground">No image yet</div>}>{(m) => <Tile media={m()} />}</Show>
       </div>
       <Show when={props.place === "inspect" && first()?.kind === "image"}>

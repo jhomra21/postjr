@@ -114,11 +114,11 @@ test("on a phone one preview is whole and the others are rows; a row opens to ed
   const card = (id: string) => page.getByTestId(`preview-${id}`)
   await expect(card(first.id)).toContainText(`@${a}`)
 
-  // The other is one 44px row with its handle and no number.
+  // The other is one 44px row with its handle and no number; the one count is the lead's "X limit · N left" eyebrow.
   const row = page.getByTestId("previews").getByRole("button", { name: new RegExp(b) })
   await expect(row).toHaveAttribute("aria-expanded", "false")
   expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  await expect(page.getByTestId("previews").getByText(/\d+ left/)).toHaveCount(0)
+  await expect(page.getByTestId("previews").getByText(/\d+ left/)).toHaveCount(1)
 
   // Open: the same copy binding as the desktop previews.
   await row.tap()

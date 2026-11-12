@@ -79,8 +79,8 @@ test("a new post and an edit share one composer under a page heading", async ({ 
 
   const draft = await createPost(request, `Edit layout ${handle}`)
   await page.goto(`/posts/${draft.id}`)
-  // A saved draft is still the post being made; "Edit post" is for one with scheduled or published copies.
-  await expect(page.getByRole("heading", { level: 1, name: "New post" })).toBeVisible()
+  // A loaded draft is "Edit draft"; "Edit post" is for one with scheduled or published copies.
+  await expect(page.getByRole("heading", { level: 1, name: "Edit draft" })).toBeVisible()
   await expect(page.getByText(/Revision \d/)).toHaveCount(0)
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue(`Edit layout ${handle}`)
   await expect(page.getByRole("button", { name: "Account or group" })).toBeVisible()
@@ -114,7 +114,7 @@ test("a window opens in Write view: the editor at 560 px or more, previews in a 
   // The editor starts at 200px and grows with its text, not with the window; the card's footer holds Save draft, the time and the primary action.
   const card = page.locator('[data-drop="post"]')
   expect((await card.boundingBox())!.height).toBeLessThan(560)
-  const editorHeight = (await page.getByRole("tabpanel").boundingBox())!.height
+  const editorHeight = (await page.getByRole("tabpanel").locator("..").boundingBox())!.height
   expect(editorHeight).toBeGreaterThanOrEqual(200)
   expect(editorHeight).toBeLessThanOrEqual(260)
   expect((await page.getByTestId("to-row").boundingBox())!.height).toBeLessThan(48)
@@ -137,7 +137,7 @@ test("a window opens in Write view: the editor at 560 px or more, previews in a 
 })
 
 for (const width of [360, 390]) {
-  test(`at ${width} px a long handle and five accounts stay on screen: the accounts are one row of marks with the first handle and the count, the tabs scroll in one row, the picker rows truncate`, async ({ browser, baseURL, request }) => {
+  test(`at ${width} px a long handle and five accounts stay on screen: the accounts are wrapping chips, the tabs scroll in one row, the picker rows wrap`, async ({ browser, baseURL, request }) => {
     const long = unique("bartholomew.fitzgerald@very.long.instance.social")
     const handles = [long, unique("short-a"), unique("short-b"), unique("short-c"), unique("short-d")]
     await Promise.all(handles.map((handle) => connectFake(request, handle)))
@@ -146,13 +146,12 @@ for (const width of [360, 390]) {
     await page.goto("/compose")
     await addAccounts(page, ...handles)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
-    // The accounts are one 44px row: marks, the first handle and "5 accounts", whatever the handles are; the handles show in the picker.
-    const picker = page.getByRole("button", { name: "Accounts: 5 chosen" })
-    await expect(picker).toContainText("5 accounts")
-    // The control is one row, and the only place the recipients show.
-    expect((await picker.boundingBox())!.height).toBeLessThanOrEqual(48)
-    await expect(page.getByTestId("to-handles")).toHaveCount(0)
-    expect((await picker.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    // The accounts are the window's wrapping chips, each with its whole handle; there is no "N accounts" summary.
+    const chips = page.getByTestId("to-row")
+
+    for (const handle of handles) await expect(chips.getByText(handle, { exact: true }).first()).toBeVisible()
+    await expect(chips.getByRole("button", { name: /^Accounts: / })).toHaveCount(0)
+    const picker = chips.getByRole("button", { name: "Account or group" })
 
     // Six tabs (Shared and five customized accounts) would wrap into several rows; they stay in one and scroll.
 
@@ -213,19 +212,19 @@ test("on a phone the composer takes the full width and the primary action stays 
   await expect(page.getByRole("button", { name: "Choose a time", exact: true })).toBeInViewport()
   await expect(page.getByRole("button", { name: "Save draft" })).toBeInViewport()
 
-  // The send bar is two rows: the whole time on top (asking for one while none is chosen), then Save draft and the primary action.
+  // The send bar is one row, Save draft and the primary action; the time is a field in the form, under "To".
   const bar = page.getByTestId("send-bar")
-  const time = bar.getByTestId("send-time")
-  await expect(time).toHaveText("Choose a time")
+  const time = page.getByTestId("send-time")
+  await expect(bar.getByTestId("send-time")).toHaveCount(0)
+  await expect(time).toHaveText("No time set")
   await scheduleAt(page, "2030-06-01T09:30")
-  await expect(time).toHaveText(/Sat Jun 1, 09:30 .+/)
+  await expect(time).toHaveText(/Sat Jun 1, 09:30/)
   const barBox = (await bar.boundingBox())!
   const pill = (await time.boundingBox())!
   const save = (await bar.getByRole("button", { name: "Save draft" }).boundingBox())!
   const primary = (await bar.getByRole("button", { name: /^Schedule · / }).boundingBox())!
-  expect(pill.width).toBeGreaterThanOrEqual(barBox.width - 24 - 1)
-  expect(await time.locator("span").first().evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-  expect(pill.y + pill.height + 8).toBeLessThanOrEqual(save.y + 1)
+  expect(barBox.height).toBeLessThanOrEqual(72)
+  expect(pill.y + pill.height).toBeLessThanOrEqual((await page.locator('[data-drop="post"]').boundingBox())!.y)
   expect(save.y).toBe(primary.y)
 
   for (const control of [pill, save, primary]) expect(control.height).toBeGreaterThanOrEqual(44)
