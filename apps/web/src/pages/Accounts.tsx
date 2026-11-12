@@ -79,7 +79,10 @@ const Row = (props: { channel: Channel; lastPost?: number }) => {
   // How the connection is doing: when the account last posted, else when J-Post last checked it. A broken account says so in its own words.
   const health = () => (props.lastPost !== undefined ? `Last post ${formatAgo(props.lastPost)}` : c().lastCheckedAt ? `Checked ${formatAgo(c().lastCheckedAt!)}` : null)
 
-  // The calendar keeps its filter in this browser, so the link sets it to this account before it opens. On a phone it ends the account's second line, which grows to its 44px area.
+  // The calendar keeps its filter in this browser, so the link sets it to this account before it opens.
+  const showScheduled = () => saveFilter({ ...NO_FILTER, channels: new Set([c().id]) })
+
+  // From md up the count is a link beside the menu. A phone has no room for its 44px area, so line 2 states the count and the menu holds the link.
   const scheduledLink = () => (
     <Show when={scheduled().length > 0}>
       <a
@@ -87,7 +90,7 @@ const Row = (props: { channel: Channel; lastPost?: number }) => {
         href="/calendar"
         data-testid="account-scheduled"
         aria-label={`Show the ${copies(scheduled().length)} for ${c().handle} on the calendar`}
-        onClick={() => saveFilter({ ...NO_FILTER, channels: new Set([c().id]) })}
+        onClick={showScheduled}
       >
         {scheduled().length} scheduled
       </a>
@@ -103,7 +106,7 @@ const Row = (props: { channel: Channel; lastPost?: number }) => {
           <span>{NETWORK_LABELS[c().network]}</span>
           <Show when={name()}><span data-essential>{name()}</span></Show>
           <Show when={!broken() ? health() : null}>{(text) => <span data-testid="account-health">{text()}</span>}</Show>
-          <Show when={narrow() && !broken()}>{scheduledLink()}</Show>
+          <Show when={narrow() && !broken() && scheduled().length > 0}><span>{scheduled().length} scheduled</span></Show>
         </p>
       </Account>
 
@@ -121,6 +124,9 @@ const Row = (props: { channel: Channel; lastPost?: number }) => {
             <Icon name="more" />
           </PopoverTrigger>
           <PopoverContent align="end" class="w-44" aria-label={`Actions for ${c().handle}`}>
+            <Show when={narrow() && scheduled().length > 0}>
+              <a class={menuItem} href="/calendar" onClick={showScheduled}>Show on calendar</a>
+            </Show>
             <button
               class={menuItem}
               type="button"
