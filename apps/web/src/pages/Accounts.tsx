@@ -25,6 +25,9 @@ const menuItem = "t-body flex h-8 w-full items-center rounded-lg px-2.5 hover:bg
 
 const copies = (n: number) => `${n} scheduled ${n === 1 ? "copy" : "copies"}`
 
+/** A handle that wraps only after a dot or an @ ("jordan.bsky.<wbr>social"), so it never breaks mid-word on a phone. */
+const HandleBreaks = (props: { readonly handle: string }) => <For each={props.handle.split(/(?<=[.@])/)}>{(part, i) => <>{i() > 0 && <wbr />}{part}</>}</For>
+
 /** One row of the connected and the not-connected lists, so both have the same height and padding. */
 const ROW = "min-h-[72px] items-center gap-x-3 px-card py-3"
 
@@ -79,8 +82,9 @@ const Row = (props: { channel: Channel }) => {
       {/* Handles truncate, never break mid-word; the full one is in the tooltip. */}
       <Account channel={c()} size="md" class="flex-1">
         <p class="t-task truncate" title={name() ?? c().handle}>{name() ?? c().handle}</p>
-        <p class="t-meta truncate text-muted-foreground" title={c().handle}>
-          {name() ? `${c().handle} · ` : ""}{NETWORK_LABELS[c().network]}
+        {/* The handle is who the account is, so it wraps instead of being cut; the name above may truncate. */}
+        <p class="t-meta whitespace-normal wrap-anywhere text-muted-foreground">
+          <Show when={name()}><HandleBreaks handle={c().handle} />{" · "}</Show>{NETWORK_LABELS[c().network]}
         </p>
       </Account>
       {/* One line at every width: the account's words, then its state on the right. A healthy account says nothing but what is scheduled; a broken one says so in ochre. */}
