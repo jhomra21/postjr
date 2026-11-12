@@ -1,0 +1,2046 @@
+{
+  "label": "round-8",
+  "frozenAt": "2031-03-12T10:00:00.000Z",
+  "summary": {
+    "perScreen": {
+      "calendar-week-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 14,
+        "typePairs": 11
+      },
+      "agenda-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 4,
+        "typePairs": 12
+      },
+      "composer-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 2,
+        "typePairs": 8
+      },
+      "history-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 2,
+        "typePairs": 14
+      },
+      "accounts-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 2,
+        "typePairs": 11
+      },
+      "settings-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 2,
+        "typePairs": 12
+      },
+      "review-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 0,
+        "typePairs": 6
+      },
+      "composer-accounts-open-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 2,
+        "typePairs": 9
+      },
+      "calendar-more-open-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 14,
+        "typePairs": 12
+      },
+      "agenda-menu-open-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 4,
+        "typePairs": 12
+      },
+      "calendar-week-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 10,
+        "typePairs": 7
+      },
+      "agenda-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 2,
+        "typePairs": 8
+      },
+      "composer-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 0,
+        "typePairs": 5
+      },
+      "history-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 0,
+        "typePairs": 8
+      },
+      "accounts-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 1,
+        "typePairs": 8
+      },
+      "settings-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 0,
+        "typePairs": 9
+      },
+      "review-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 0,
+        "typePairs": 5
+      },
+      "composer-accounts-open-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 0,
+        "typePairs": 7
+      },
+      "agenda-menu-open-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 2,
+        "typePairs": 9
+      }
+    },
+    "totals": {
+      "screens": 19,
+      "contrastBelowLimit": 0,
+      "overflowElements": 0,
+      "documentsWiderThanViewport": 0,
+      "smallTapTargets": 0,
+      "truncatedEssential": 0,
+      "truncatedText": 61
+    }
+  },
+  "screens": [
+    {
+      "screen": "calendar-week",
+      "theme": "light",
+      "width": 1440,
+      "file": "calendar-week-1440.png",
+      "contrast": {
+        "checked": 120,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 14,
+        "items": [
+          {
+            "selector": "aside.group/sidebar.flex > div.flex.items-center > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > div.t-meta.mt-0.5",
+            "text": "Jordan Ellis · personal",
+            "scrollWidth": 140,
+            "clientWidth": 138,
+            "scrollHeight": 18,
+            "clientHeight": 18
+          },
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > span.line-clamp-2.[overflow-wrap:anywhere]",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 164,
+            "clientWidth": 164,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Reminder: office hours are tomorrow at 15:00 UTC. Bring your",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 108,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "New on the blog: how we test a scheduler without waiting for",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 90,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Launch day. Two years of work, one button. Come and see what",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 90,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Good morning from the studio. Coffee first, then the queue.",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 90,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "A small thing that made a big difference: showing the time z",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 108,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Good morning. One thing to do today: schedule next week.",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Launch day. Two years of work, one button. Come and see what",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 90,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Q2 launch announcement: the new calendar, review links and r",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 108,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "We rebuilt the scheduler from the ground up this quarter, an",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 108,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "新機能のお知らせ 🎉 予約投稿がもっと見やすくなりました。ぜひ試してみてください！ ✨🚀",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 90,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Weekend project: a dashboard for our own posting habits.",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 54,
+            "clientHeight": 36
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 11,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 65
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 19
+          },
+          {
+            "pair": "12px/16px",
+            "elements": 13
+          },
+          {
+            "pair": "14px/20px",
+            "elements": 10
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 6
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 5
+          },
+          {
+            "pair": "10px/15px",
+            "elements": 3
+          },
+          {
+            "pair": "11px/11px",
+            "elements": 2
+          },
+          {
+            "pair": "16px/16px",
+            "elements": 1
+          },
+          {
+            "pair": "28px/30.8px",
+            "elements": 1
+          },
+          {
+            "pair": "16px/28px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "agenda",
+      "theme": "light",
+      "width": 1440,
+      "file": "agenda-1440.png",
+      "contrast": {
+        "checked": 83,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 4,
+        "items": [
+          {
+            "selector": "aside.group/sidebar.flex > div.flex.items-center > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > div.t-meta.mt-0.5",
+            "text": "Jordan Ellis · personal",
+            "scrollWidth": 140,
+            "clientWidth": 138,
+            "scrollHeight": 18,
+            "clientHeight": 18
+          },
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > span.line-clamp-2.[overflow-wrap:anywhere]",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 164,
+            "clientWidth": 164,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "li[data-testid=draft] > div.min-w-0.flex-1 > a.t-task.line-clamp-2",
+            "text": "Idea: a short thread on what we got wrong in the first versi",
+            "scrollWidth": 250,
+            "clientWidth": 250,
+            "scrollHeight": 63,
+            "clientHeight": 42
+          },
+          {
+            "selector": "li[data-testid=draft] > div.min-w-0.flex-1 > a.t-task.line-clamp-2",
+            "text": "Big news from the studio: we are opening the doors on Friday",
+            "scrollWidth": 250,
+            "clientWidth": 250,
+            "scrollHeight": 105,
+            "clientHeight": 42
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 12,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 46
+          },
+          {
+            "pair": "15px/21px",
+            "elements": 36
+          },
+          {
+            "pair": "12px/16px",
+            "elements": 17
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 12
+          },
+          {
+            "pair": "14px/20px",
+            "elements": 5
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 5
+          },
+          {
+            "pair": "10px/15px",
+            "elements": 5
+          },
+          {
+            "pair": "13px/18.5714px",
+            "elements": 3
+          },
+          {
+            "pair": "11px/11px",
+            "elements": 2
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 2
+          },
+          {
+            "pair": "16px/16px",
+            "elements": 1
+          },
+          {
+            "pair": "28px/30.8px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "composer",
+      "theme": "light",
+      "width": 1440,
+      "file": "composer-1440.png",
+      "contrast": {
+        "checked": 60,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 2,
+        "items": [
+          {
+            "selector": "aside.group/sidebar.flex > div.flex.items-center > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > div.t-meta.mt-0.5",
+            "text": "Jordan Ellis · personal",
+            "scrollWidth": 140,
+            "clientWidth": 138,
+            "scrollHeight": 18,
+            "clientHeight": 18
+          },
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > span.line-clamp-2.[overflow-wrap:anywhere]",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 164,
+            "clientWidth": 164,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 8,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 46
+          },
+          {
+            "pair": "14px/20px",
+            "elements": 5
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 5
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 3
+          },
+          {
+            "pair": "11px/11px",
+            "elements": 2
+          },
+          {
+            "pair": "16px/16px",
+            "elements": 1
+          },
+          {
+            "pair": "13px/19.5px",
+            "elements": 1
+          },
+          {
+            "pair": "11px/16.5px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "history",
+      "theme": "light",
+      "width": 1440,
+      "file": "history-1440.png",
+      "contrast": {
+        "checked": 86,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 2,
+        "items": [
+          {
+            "selector": "aside.group/sidebar.flex > div.flex.items-center > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > div.t-meta.mt-0.5",
+            "text": "Jordan Ellis · personal",
+            "scrollWidth": 140,
+            "clientWidth": 138,
+            "scrollHeight": 18,
+            "clientHeight": 18
+          },
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > span.line-clamp-2.[overflow-wrap:anywhere]",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 164,
+            "clientWidth": 164,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 14,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 45
+          },
+          {
+            "pair": "12px/16px",
+            "elements": 14
+          },
+          {
+            "pair": "15px/21px",
+            "elements": 10
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 5
+          },
+          {
+            "pair": "13px/19.5px",
+            "elements": 4
+          },
+          {
+            "pair": "13px/18.5714px",
+            "elements": 3
+          },
+          {
+            "pair": "11px/11px",
+            "elements": 2
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 2
+          },
+          {
+            "pair": "10px/15px",
+            "elements": 2
+          },
+          {
+            "pair": "16px/16px",
+            "elements": 1
+          },
+          {
+            "pair": "14px/20px",
+            "elements": 1
+          },
+          {
+            "pair": "28px/30.8px",
+            "elements": 1
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 1
+          },
+          {
+            "pair": "10px/18px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "accounts",
+      "theme": "light",
+      "width": 1440,
+      "file": "accounts-1440.png",
+      "contrast": {
+        "checked": 50,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 2,
+        "items": [
+          {
+            "selector": "aside.group/sidebar.flex > div.flex.items-center > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > div.t-meta.mt-0.5",
+            "text": "Jordan Ellis · personal",
+            "scrollWidth": 140,
+            "clientWidth": 138,
+            "scrollHeight": 18,
+            "clientHeight": 18
+          },
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > span.line-clamp-2.[overflow-wrap:anywhere]",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 164,
+            "clientWidth": 164,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 11,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 21
+          },
+          {
+            "pair": "14px/20px",
+            "elements": 7
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 6
+          },
+          {
+            "pair": "15px/21px",
+            "elements": 5
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 3
+          },
+          {
+            "pair": "11px/11px",
+            "elements": 2
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 2
+          },
+          {
+            "pair": "16px/16px",
+            "elements": 1
+          },
+          {
+            "pair": "28px/30.8px",
+            "elements": 1
+          },
+          {
+            "pair": "12px/16px",
+            "elements": 1
+          },
+          {
+            "pair": "13px/18.5714px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "settings",
+      "theme": "light",
+      "width": 1440,
+      "file": "settings-1440.png",
+      "contrast": {
+        "checked": 51,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 2,
+        "items": [
+          {
+            "selector": "aside.group/sidebar.flex > div.flex.items-center > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > div.t-meta.mt-0.5",
+            "text": "Jordan Ellis · personal",
+            "scrollWidth": 140,
+            "clientWidth": 138,
+            "scrollHeight": 18,
+            "clientHeight": 18
+          },
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > span.line-clamp-2.[overflow-wrap:anywhere]",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 164,
+            "clientWidth": 164,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 12,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 28
+          },
+          {
+            "pair": "14px/20px",
+            "elements": 12
+          },
+          {
+            "pair": "15px/21px",
+            "elements": 10
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 8
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 7
+          },
+          {
+            "pair": "13px/18.5714px",
+            "elements": 7
+          },
+          {
+            "pair": "11px/11px",
+            "elements": 2
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 2
+          },
+          {
+            "pair": "16px/24px",
+            "elements": 2
+          },
+          {
+            "pair": "16px/16px",
+            "elements": 1
+          },
+          {
+            "pair": "28px/30.8px",
+            "elements": 1
+          },
+          {
+            "pair": "12px/16px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "review",
+      "theme": "light",
+      "width": 1440,
+      "file": "review-1440.png",
+      "contrast": {
+        "checked": 29,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 0,
+        "items": []
+      },
+      "typePairs": {
+        "count": 6,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 22
+          },
+          {
+            "pair": "14px/20px",
+            "elements": 5
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 3
+          },
+          {
+            "pair": "28px/30.8px",
+            "elements": 1
+          },
+          {
+            "pair": "12px/16px",
+            "elements": 1
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "composer-accounts-open",
+      "theme": "light",
+      "width": 1440,
+      "file": "composer-accounts-open-1440.png",
+      "contrast": {
+        "checked": 73,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 2,
+        "items": [
+          {
+            "selector": "aside.group/sidebar.flex > div.flex.items-center > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > div.t-meta.mt-0.5",
+            "text": "Jordan Ellis · personal",
+            "scrollWidth": 140,
+            "clientWidth": 138,
+            "scrollHeight": 18,
+            "clientHeight": 18
+          },
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > span.line-clamp-2.[overflow-wrap:anywhere]",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 164,
+            "clientWidth": 164,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 9,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 52
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 11
+          },
+          {
+            "pair": "14px/20px",
+            "elements": 5
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 3
+          },
+          {
+            "pair": "11px/11px",
+            "elements": 2
+          },
+          {
+            "pair": "16px/16px",
+            "elements": 1
+          },
+          {
+            "pair": "13px/19.5px",
+            "elements": 1
+          },
+          {
+            "pair": "11px/16.5px",
+            "elements": 1
+          },
+          {
+            "pair": "10px/22px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "calendar-more-open",
+      "theme": "light",
+      "width": 1440,
+      "file": "calendar-more-open-1440.png",
+      "contrast": {
+        "checked": 129,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 14,
+        "items": [
+          {
+            "selector": "aside.group/sidebar.flex > div.flex.items-center > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > div.t-meta.mt-0.5",
+            "text": "Jordan Ellis · personal",
+            "scrollWidth": 140,
+            "clientWidth": 138,
+            "scrollHeight": 18,
+            "clientHeight": 18
+          },
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > span.line-clamp-2.[overflow-wrap:anywhere]",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 164,
+            "clientWidth": 164,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Reminder: office hours are tomorrow at 15:00 UTC. Bring your",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 108,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "New on the blog: how we test a scheduler without waiting for",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 90,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Launch day. Two years of work, one button. Come and see what",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 90,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Good morning from the studio. Coffee first, then the queue.",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 90,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "A small thing that made a big difference: showing the time z",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 108,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Good morning. One thing to do today: schedule next week.",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Launch day. Two years of work, one button. Come and see what",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 90,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Q2 launch announcement: the new calendar, review links and r",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 108,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "We rebuilt the scheduler from the ground up this quarter, an",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 108,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "新機能のお知らせ 🎉 予約投稿がもっと見やすくなりました。ぜひ試してみてください！ ✨🚀",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 90,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Weekend project: a dashboard for our own posting habits.",
+            "scrollWidth": 127,
+            "clientWidth": 127,
+            "scrollHeight": 54,
+            "clientHeight": 36
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 12,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 69
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 19
+          },
+          {
+            "pair": "12px/16px",
+            "elements": 15
+          },
+          {
+            "pair": "14px/20px",
+            "elements": 10
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 6
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 5
+          },
+          {
+            "pair": "10px/15px",
+            "elements": 4
+          },
+          {
+            "pair": "11px/11px",
+            "elements": 2
+          },
+          {
+            "pair": "15px/21px",
+            "elements": 2
+          },
+          {
+            "pair": "16px/16px",
+            "elements": 1
+          },
+          {
+            "pair": "28px/30.8px",
+            "elements": 1
+          },
+          {
+            "pair": "16px/28px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "agenda-menu-open",
+      "theme": "light",
+      "width": 1440,
+      "file": "agenda-menu-open-1440.png",
+      "contrast": {
+        "checked": 85,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 4,
+        "items": [
+          {
+            "selector": "aside.group/sidebar.flex > div.flex.items-center > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > div.t-meta.mt-0.5",
+            "text": "Jordan Ellis · personal",
+            "scrollWidth": 140,
+            "clientWidth": 138,
+            "scrollHeight": 18,
+            "clientHeight": 18
+          },
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.group-data-[state=collapsed]/sidebar:hidden > span.line-clamp-2.[overflow-wrap:anywhere]",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 164,
+            "clientWidth": 164,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "li[data-testid=draft] > div.min-w-0.flex-1 > a.t-task.line-clamp-2",
+            "text": "Idea: a short thread on what we got wrong in the first versi",
+            "scrollWidth": 250,
+            "clientWidth": 250,
+            "scrollHeight": 63,
+            "clientHeight": 42
+          },
+          {
+            "selector": "li[data-testid=draft] > div.min-w-0.flex-1 > a.t-task.line-clamp-2",
+            "text": "Big news from the studio: we are opening the doors on Friday",
+            "scrollWidth": 250,
+            "clientWidth": 250,
+            "scrollHeight": 105,
+            "clientHeight": 42
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 12,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 46
+          },
+          {
+            "pair": "15px/21px",
+            "elements": 36
+          },
+          {
+            "pair": "12px/16px",
+            "elements": 17
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 12
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 7
+          },
+          {
+            "pair": "14px/20px",
+            "elements": 5
+          },
+          {
+            "pair": "10px/15px",
+            "elements": 5
+          },
+          {
+            "pair": "13px/18.5714px",
+            "elements": 3
+          },
+          {
+            "pair": "11px/11px",
+            "elements": 2
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 2
+          },
+          {
+            "pair": "16px/16px",
+            "elements": 1
+          },
+          {
+            "pair": "28px/30.8px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "calendar-week",
+      "theme": "light",
+      "width": 390,
+      "file": "calendar-week-390.png",
+      "contrast": {
+        "checked": 33,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 10,
+        "items": [
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Reminder: office hours are tomorrow at 15:00 UTC. Bring your",
+            "scrollWidth": 301,
+            "clientWidth": 301,
+            "scrollHeight": 63,
+            "clientHeight": 44
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "New on the blog: how we test a scheduler without waiting for",
+            "scrollWidth": 247,
+            "clientWidth": 247,
+            "scrollHeight": 63,
+            "clientHeight": 44
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Launch day. Two years of work, one button. Come and see what",
+            "scrollWidth": 247,
+            "clientWidth": 247,
+            "scrollHeight": 63,
+            "clientHeight": 44
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 301,
+            "clientWidth": 301,
+            "scrollHeight": 63,
+            "clientHeight": 44
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "A small thing that made a big difference: showing the time z",
+            "scrollWidth": 301,
+            "clientWidth": 301,
+            "scrollHeight": 63,
+            "clientHeight": 44
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Launch day. Two years of work, one button. Come and see what",
+            "scrollWidth": 247,
+            "clientWidth": 247,
+            "scrollHeight": 63,
+            "clientHeight": 44
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Q2 launch announcement: the new calendar, review links and r",
+            "scrollWidth": 247,
+            "clientWidth": 247,
+            "scrollHeight": 84,
+            "clientHeight": 44
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "We rebuilt the scheduler from the ground up this quarter, an",
+            "scrollWidth": 301,
+            "clientWidth": 301,
+            "scrollHeight": 84,
+            "clientHeight": 44
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Friday question box is open: ask us anything about schedulin",
+            "scrollWidth": 301,
+            "clientWidth": 301,
+            "scrollHeight": 63,
+            "clientHeight": 44
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "新機能のお知らせ 🎉 予約投稿がもっと見やすくなりました。ぜひ試してみてください！ ✨🚀",
+            "scrollWidth": 301,
+            "clientWidth": 301,
+            "scrollHeight": 63,
+            "clientHeight": 44
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 7,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 28
+          },
+          {
+            "pair": "12px/16px",
+            "elements": 14
+          },
+          {
+            "pair": "15px/21px",
+            "elements": 14
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 7
+          },
+          {
+            "pair": "10px/15px",
+            "elements": 4
+          },
+          {
+            "pair": "17px/25.5px",
+            "elements": 1
+          },
+          {
+            "pair": "20px/22px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 35,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "agenda",
+      "theme": "light",
+      "width": 390,
+      "file": "agenda-390.png",
+      "contrast": {
+        "checked": 28,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 2,
+        "items": [
+          {
+            "selector": "div[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.min-w-0.[overflow-wrap:anywhere] > div.truncate.sm:whitespace-normal",
+            "text": "New on the blog: how we test a scheduler without waiting for",
+            "scrollWidth": 532,
+            "clientWidth": 200,
+            "scrollHeight": 24,
+            "clientHeight": 24
+          },
+          {
+            "selector": "div.min-w-0.[overflow-wrap:anywhere] > div.t-meta.mt-0.5 > span.inline-flex.min-w-0 > span.min-w-0.flex-1",
+            "text": "jordan.makes.studio",
+            "scrollWidth": 139,
+            "clientWidth": 116,
+            "scrollHeight": 20,
+            "clientHeight": 20
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 8,
+        "pairs": [
+          {
+            "pair": "15px/21px",
+            "elements": 31
+          },
+          {
+            "pair": "14px/20px",
+            "elements": 29
+          },
+          {
+            "pair": "12px/16px",
+            "elements": 17
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 12
+          },
+          {
+            "pair": "10px/15px",
+            "elements": 5
+          },
+          {
+            "pair": "17px/25.5px",
+            "elements": 1
+          },
+          {
+            "pair": "20px/22px",
+            "elements": 1
+          },
+          {
+            "pair": "13px/18.5714px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 48,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "composer",
+      "theme": "light",
+      "width": 390,
+      "file": "composer-390.png",
+      "contrast": {
+        "checked": 21,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 0,
+        "items": []
+      },
+      "typePairs": {
+        "count": 5,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 22
+          },
+          {
+            "pair": "17px/25.5px",
+            "elements": 1
+          },
+          {
+            "pair": "13px/19.5px",
+            "elements": 1
+          },
+          {
+            "pair": "11px/16.5px",
+            "elements": 1
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 21,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "history",
+      "theme": "light",
+      "width": 390,
+      "file": "history-390.png",
+      "contrast": {
+        "checked": 21,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 0,
+        "items": []
+      },
+      "typePairs": {
+        "count": 8,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 26
+          },
+          {
+            "pair": "15px/21px",
+            "elements": 10
+          },
+          {
+            "pair": "12px/16px",
+            "elements": 10
+          },
+          {
+            "pair": "13px/18.5714px",
+            "elements": 3
+          },
+          {
+            "pair": "10px/15px",
+            "elements": 2
+          },
+          {
+            "pair": "17px/25.5px",
+            "elements": 1
+          },
+          {
+            "pair": "28px/30.8px",
+            "elements": 1
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 28,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "accounts",
+      "theme": "light",
+      "width": 390,
+      "file": "accounts-390.png",
+      "contrast": {
+        "checked": 22,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 1,
+        "items": [
+          {
+            "selector": "li[data-testid=channel] > span.inline-flex.min-w-0 > span.min-w-0.flex-1 > p.t-meta.truncate",
+            "text": "jordan@hachyderm.io · Mastodon",
+            "scrollWidth": 228,
+            "clientWidth": 222,
+            "scrollHeight": 20,
+            "clientHeight": 20
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 8,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 18
+          },
+          {
+            "pair": "15px/21px",
+            "elements": 5
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 3
+          },
+          {
+            "pair": "17px/25.5px",
+            "elements": 1
+          },
+          {
+            "pair": "28px/30.8px",
+            "elements": 1
+          },
+          {
+            "pair": "12px/16px",
+            "elements": 1
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 1
+          },
+          {
+            "pair": "13px/18.5714px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 17,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "settings",
+      "theme": "light",
+      "width": 390,
+      "file": "settings-390.png",
+      "contrast": {
+        "checked": 19,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 0,
+        "items": []
+      },
+      "typePairs": {
+        "count": 9,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 30
+          },
+          {
+            "pair": "15px/21px",
+            "elements": 10
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 9
+          },
+          {
+            "pair": "16px/24px",
+            "elements": 3
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 2
+          },
+          {
+            "pair": "17px/25.5px",
+            "elements": 1
+          },
+          {
+            "pair": "28px/30.8px",
+            "elements": 1
+          },
+          {
+            "pair": "12px/16px",
+            "elements": 1
+          },
+          {
+            "pair": "13px/18.5714px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 18,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "review",
+      "theme": "light",
+      "width": 390,
+      "file": "review-390.png",
+      "contrast": {
+        "checked": 30,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 0,
+        "items": []
+      },
+      "typePairs": {
+        "count": 5,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 29
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 3
+          },
+          {
+            "pair": "28px/30.8px",
+            "elements": 1
+          },
+          {
+            "pair": "12px/16px",
+            "elements": 1
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 9,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "composer-accounts-open",
+      "theme": "light",
+      "width": 390,
+      "file": "composer-accounts-open-390.png",
+      "contrast": {
+        "checked": 34,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 0,
+        "items": []
+      },
+      "typePairs": {
+        "count": 7,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 28
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 6
+          },
+          {
+            "pair": "17px/25.5px",
+            "elements": 1
+          },
+          {
+            "pair": "13px/19.5px",
+            "elements": 1
+          },
+          {
+            "pair": "11px/16.5px",
+            "elements": 1
+          },
+          {
+            "pair": "10px/22px",
+            "elements": 1
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 27,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "agenda-menu-open",
+      "theme": "light",
+      "width": 390,
+      "file": "agenda-menu-open-390.png",
+      "contrast": {
+        "checked": 30,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 2,
+        "items": [
+          {
+            "selector": "div[data-testid=publication] > div.grid.grid-cols-[minmax(0,1fr)_auto] > div.min-w-0.[overflow-wrap:anywhere] > div.truncate.sm:whitespace-normal",
+            "text": "New on the blog: how we test a scheduler without waiting for",
+            "scrollWidth": 532,
+            "clientWidth": 200,
+            "scrollHeight": 24,
+            "clientHeight": 24
+          },
+          {
+            "selector": "div.min-w-0.[overflow-wrap:anywhere] > div.t-meta.mt-0.5 > span.inline-flex.min-w-0 > span.min-w-0.flex-1",
+            "text": "jordan.makes.studio",
+            "scrollWidth": 139,
+            "clientWidth": 116,
+            "scrollHeight": 20,
+            "clientHeight": 20
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 9,
+        "pairs": [
+          {
+            "pair": "15px/21px",
+            "elements": 31
+          },
+          {
+            "pair": "14px/20px",
+            "elements": 29
+          },
+          {
+            "pair": "12px/16px",
+            "elements": 17
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 12
+          },
+          {
+            "pair": "10px/15px",
+            "elements": 5
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 2
+          },
+          {
+            "pair": "17px/25.5px",
+            "elements": 1
+          },
+          {
+            "pair": "20px/22px",
+            "elements": 1
+          },
+          {
+            "pair": "13px/18.5714px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 50,
+        "small": 0,
+        "items": []
+      }
+    }
+  ]
+}
