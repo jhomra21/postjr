@@ -6,6 +6,7 @@ import { api, getChannels, messageOf } from "../api.ts"
 import type { CopyGroup } from "../copies.ts"
 import { channelName, excerpt, formatDateTime, NETWORK_LABELS, STATE_BADGES, STATE_LABELS, worstState } from "../format.ts"
 import { type AccountChannel, Account, AccountStack } from "./Account.tsx"
+import { ExpandableText } from "./ExpandableText.tsx"
 import { Icon } from "./Icons.tsx"
 import { Badge } from "../ui/badge.tsx"
 import { Button } from "../ui/button.tsx"
@@ -82,7 +83,7 @@ export const PostEntry = (props: {
       <div data-part="lead">{props.lead}</div>
       <div data-part="thumb"><PostThumb media={props.media} /></div>
       {/* The link is inline text in the clamped paragraph; on touch its ::after is the row's tap target (styles.css). */}
-      <p data-part="title" class={`t-task wrap-anywhere ${props.lines === 3 ? "line-clamp-3" : "line-clamp-2"} whitespace-pre-wrap`}><a href={props.href}>{props.text}</a></p>
+      <div data-part="title"><ExpandableText text={props.text} href={props.href} lines={props.lines} /></div>
       <div data-part="meta">{props.meta}</div>
       <div data-part="foot">
         <div data-part="accounts"><AccountStack channels={props.accounts ?? []} size="sm" max={2} /></div>
@@ -104,9 +105,9 @@ export const AccountsToggle = (props: { readonly open: boolean; readonly account
     aria-label={`${props.accounts.length} accounts, ${props.open ? "hide" : "show"} each account's state${props.failed ? `, ${props.failed} failed` : ""}`}
     onClick={props.onToggle}
   >
-    <AccountStack channels={props.accounts} size="sm" max={2} />
-    {/* A phone's footer has room for the state and the stack, not the words; the button's name still says them. */}
-    <span class="max-md:hidden">Account states</span>
+    <AccountStack channels={props.accounts} size="sm" max={4} />
+    {/* The lead handle and how many more; a phone's footer has room for the state and the stack, not the words, and the button's name still says them. */}
+    <span class="whitespace-nowrap max-md:hidden">{props.accounts[0]?.handle} +{props.accounts.length - 1}</span>
     <Show when={props.failed}><span class="font-medium text-rust-ink">· {props.failed} failed</span></Show>
     <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${props.open ? "rotate-180" : ""}`} />
   </button>
@@ -340,10 +341,10 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
           meta={
             <>
               <p class="t-meta flex min-w-0 items-center gap-1 text-muted-foreground">
-                <Show when={partialResult(copies())} fallback={<span class="truncate" data-essential>{copies().length} accounts</span>}>
-                  {(result) => <span class="truncate" data-essential>{result()}</span>}
+                <Show when={partialResult(copies())}>
+                  {(result) => <span class="truncate" data-essential>{result()} ·</span>}
                 </Show>
-                <span class="shrink-0 whitespace-nowrap" data-essential>· {formatDateTime(props.group.dueAt)}</span>
+                <span class="shrink-0 whitespace-nowrap" data-essential>{formatDateTime(props.group.dueAt)}</span>
               </p>
               <RepeatMark series={copies()[0]?.series} words />
             </>

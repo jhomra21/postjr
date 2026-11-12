@@ -170,8 +170,8 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channe
         media={copies()[0]?.media}
         meta={
           <>
-            {/* One account is named by its handle, several by their count; the copies are listed under the row. */}
-            <Show when={multi()} fallback={chip(copies()[0]!)}><span class="t-meta text-muted-foreground" data-essential>{copies().length} accounts</span></Show>
+            {/* One account is named by its handle; several are named once, by the toggle, and listed under the row. */}
+            <Show when={!multi()}>{chip(copies()[0]!)}</Show>
             <RepeatMark series={copies()[0]?.series} words />
           </>
         }

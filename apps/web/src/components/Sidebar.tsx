@@ -5,10 +5,11 @@ import { getChannels, getHealth, getMe, getUpcoming, useAttentionCount } from ".
 import { formatDeparture, offeredNetworks } from "../format.ts"
 import { signOut } from "../session.ts"
 import { MOD } from "../shell.ts"
-import { Account } from "./Account.tsx"
+import { Account, AccountStack } from "./Account.tsx"
 import { Icon, type IconName } from "./Icons.tsx"
 import { LoadFailed } from "./LoadFailed.tsx"
 import { FerryMark } from "./Marks.tsx"
+import { useAccountOf } from "./PublicationItem.tsx"
 import { buttonVariants } from "../ui/button.tsx"
 import { Kbd } from "../ui/kbd.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
@@ -154,6 +155,7 @@ const Departures = () => {
   const upcoming = createMemo(() => getUpcoming())
   const scheduled = () => upcoming().filter((p) => p.state === "scheduled")
   const channels = createMemo(() => getChannels())
+  const accountOf = useAccountOf()
 
   const next = () => {
     const now = Date.now()
@@ -173,8 +175,11 @@ const Departures = () => {
           <Show when={next()} fallback={<span class="block">Nothing scheduled</span>}>
             {(p) => (
               <>
-                <span class="block font-semibold">{formatDeparture(p().dueAt, new Date())}</span>
-                <span class="block truncate" title={p().text}>{p().text}</span>
+                <span class="flex flex-wrap items-center gap-x-2">
+                  <span class="font-semibold">{formatDeparture(p().dueAt, new Date())}</span>
+                  <AccountStack channels={scheduled().filter((c) => c.postId === p().postId).map(accountOf)} size="sm" />
+                </span>
+                <span class="block line-clamp-2 wrap-anywhere" title={p().text}>{p().text}</span>
               </>
             )}
           </Show>
