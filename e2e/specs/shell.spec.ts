@@ -214,7 +214,8 @@ test("on a phone the sidebar is a sheet without a collapse button, and the palet
   const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 } })
   const page = await context.newPage()
   await page.goto("/agenda")
-  const menu = page.getByRole("button", { name: "Menu" })
+  // Exact: other specs' posts in this workspace can carry "menu" in their action labels.
+  const menu = page.getByRole("button", { name: "Menu", exact: true })
   await expect(menu).toBeVisible()
   await expect(page.getByRole("link", { name: "History" })).toBeHidden()
   await page.keyboard.press("Control+b")
