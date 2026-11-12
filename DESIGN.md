@@ -28,7 +28,7 @@ Rules for anyone building or changing J-Post's UI, with the reason for each. The
 
 ## Color and state
 
-- **Every state is a dot plus a word, drawn by `Badge`/`PostChip`, never by color alone. The one exception: a week-calendar card narrower than 170px shows Scheduled and Published as the dot alone, with the word kept for screen readers and the card's colored left edge as the second signal. Failed always keeps its word. Publishing is solid (`bg-primary`, white text and dot); Scheduled is the quiet sea tint. Pills are for states only: counts, "+N", overflow and filters are text or links.**
+- **Every state is a dot plus a word, drawn by `Badge`/`PostChip`, never by color alone. The one exception: a week-calendar card narrower than 170px shows Scheduled and Published as the dot alone, with the word kept for screen readers and the card's colored left edge as the second signal. Failed and the review states (Awaiting approval, Changes requested) always keep their word, and no state other than Failed uses rust or a hue near it. Publishing is solid (`bg-primary`, white text and dot); Scheduled is the quiet sea tint. Pills are for states only: counts, "+N", overflow and filters are text or links.**
   Why: in round 10, dropping Scheduled's word and making Publishing pale like Scheduled cut the reviewers' state-clarity score from 8.7 to 8.1; a count drawn as a pill reads as a state.
   <!-- 2026-11-12: round 10 and 11 reviews; round 12: owner chose to keep "Failed" on narrow cards -->
 
