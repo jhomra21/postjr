@@ -61,7 +61,7 @@ test("one whole preview and a row per other account, a preview marks text over t
   await row.click()
   await expect(row).toHaveAttribute("aria-expanded", "true")
   await expect(previewFor(page, second.id)).toBeVisible()
-  await expect(page.getByRole("tab", { name: "All accounts" })).toHaveAttribute("aria-selected", "true")
+  await expect(page.getByTestId("copy-heading")).toHaveText("Shared copy")
   await row.click()
   await expect(previewFor(page, second.id)).toHaveCount(0)
 
@@ -128,14 +128,15 @@ test("the tightest account leads, a version over its limit opens in full under t
   await expect(live).toHaveText("X: over by 20")
 
   // On Test network's tab, X's failing version expands under it and its row is gone.
-  await page.getByRole("tab", { name: new RegExp(f) }).click()
+  await page.getByRole("button", { name: "Customize for…" }).click()
+  await page.getByRole("menuitem", { name: new RegExp(f) }).click()
   await expect(previews(page)).toHaveCount(2)
-  await expect(column(page).getByRole("button", { name: new RegExp(f) })).toHaveCount(0)
+  await expect(column(page).getByRole("button", { name: new RegExp(f), expanded: false })).toHaveCount(0)
   await expect(previewFor(page, xId).getByTestId("preview-status")).toHaveText("Over by 21")
   await expect(previewFor(page, fId)).toBeVisible()
   await expect(previewFor(page, xId).locator("mark")).toHaveText("y".repeat(21))
 
-  await page.getByRole("tab", { name: "All accounts" }).click()
+  await page.getByRole("tab", { name: "Shared" }).click()
   await text.fill("Back to fitting.")
   await expect(live).toHaveText("All versions fit")
   await expect(previews(page)).toHaveCount(1)
@@ -173,7 +174,7 @@ test("editing a preview makes that account's own copy; the composer keeps updati
   // The composer's tab for the account shows the same copy.
   const tab = page.getByRole("tab", { name: new RegExp(b) })
   await expect(tab).toContainText("Custom copy")
-  await page.getByRole("tab", { name: "All accounts" }).click()
+  await page.getByRole("tab", { name: "Shared" }).click()
   await expect(shared).toHaveValue("Shared text")
 
   await shared.fill("Shared text, revised")
@@ -196,7 +197,8 @@ test("editing a preview makes that account's own copy; the composer keeps updati
   await page.getByRole("button", { name: `Reset ${b} to the shared text` }).click()
   await expect(textB).toHaveValue("Shared text, revised")
   await expect(previewFor(page, second.id)).toHaveAttribute("data-edited", "false")
-  await expect(tab).not.toContainText("Custom copy")
+  // Back on the shared text, the account's tab is gone.
+  await expect(tab).toHaveCount(0)
 })
 
 test("each network frames the post its own way, from the same rules", async ({ page, request }) => {

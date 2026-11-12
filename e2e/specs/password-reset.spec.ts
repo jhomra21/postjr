@@ -122,7 +122,7 @@ test("sign-up emails a verification link, and Settings can send another", async 
   await page.getByLabel("Password").fill(account.password)
   await page.getByRole("button", { name: "Sign in", exact: true }).click()
   await page.getByRole("link", { name: "Settings" }).click()
-  await expect(page.getByText("This address is not verified.")).toBeVisible()
+  await expect(page.getByText("Not verified", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Send a verification link" }).click()
   await expect(page.getByRole("status").filter({ hasText: "Sent. Open the link in this browser within the hour." })).toBeVisible()
   const second = await linkFrom(request, account.email, /verify/i, 1)
@@ -130,7 +130,7 @@ test("sign-up emails a verification link, and Settings can send another", async 
 
   await page.goto(second.pathname + second.search)
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible()
-  await expect(page.getByText("This address is not verified.")).toHaveCount(0)
+  await expect(page.getByText("Not verified", { exact: true })).toHaveCount(0)
   expect((await json(await account.api.get("/v1/me"), Me)).emailVerified).toBe(true)
   expect(first.searchParams.get("token")).toBeTruthy()
   await context.close()

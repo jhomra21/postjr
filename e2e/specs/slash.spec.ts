@@ -179,23 +179,23 @@ test("slash activates only at whitespace, Escape preserves text, and command mod
   await page.keyboard.press("Enter")
   await expect(page.getByRole("tab", { name: new RegExp(handle) })).toHaveAttribute("aria-selected", "true")
   await expect(page.getByLabel(`Text for ${handle} on Test network`)).toBeVisible()
-  await page.getByRole("tab", { name: "All accounts" }).click()
+  await page.getByRole("tab", { name: "Shared" }).click()
 
   await text.fill("/")
   await page.keyboard.press("Backspace")
   await expect(page.getByRole("listbox")).toHaveCount(0)
   await expect(text).toHaveValue("")
 
-  await page.getByRole("tab", { name: new RegExp(handle) }).click()
-  await page.getByRole("button", { name: "Customize", exact: true }).click()
+  await page.getByRole("button", { name: "Customize for…" }).click()
+  await page.getByRole("menuitem", { name: new RegExp(handle) }).click()
   const accountCopy = page.getByTestId(`variant-${channel.id}`).getByRole("textbox")
   await accountCopy.fill("/now")
   await expect(page.getByRole("listbox")).toHaveCount(0)
   await expect(accountCopy).toHaveValue("/now")
 
-  await page.getByRole("tab", { name: "All accounts" }).click()
+  await page.getByRole("tab", { name: "Shared" }).click()
   await text.fill(`/group ${groupName}`)
   await page.keyboard.press("Enter")
-  // The row shows two chips and folds the rest into "+N"; the member is the third account, so its copy tab is where it shows.
-  await expect(page.getByRole("tab", { name: new RegExp(groupMember.handle) })).toBeVisible()
+  // The row shows two chips and folds the rest into "+N"; the member is the third account, so the "+1" menu is where it shows.
+  await expect(page.getByTestId("to-row").getByRole("button", { name: "1 more accounts" })).toBeVisible()
 })

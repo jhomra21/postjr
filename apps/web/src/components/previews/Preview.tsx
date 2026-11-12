@@ -1,5 +1,4 @@
 import type { Channel } from "@j-post/domain/api"
-import type { JSX } from "@solidjs/web"
 import { For, Show } from "solid-js"
 import { type Draft, issuesOf, rulesOf } from "../../compose/draft.ts"
 import { fittingLength, overBy, statusOf } from "../../compose/preview-status.ts"
@@ -9,13 +8,6 @@ import { Icon } from "../Icons.tsx"
 import { Avatar } from "../Account.tsx"
 import { AccountMark } from "../Marks.tsx"
 import { Carousel, InstagramFrame, MediaGrid, TikTokFrame } from "./PreviewMedia.tsx"
-
-/** The media's slot: on cards that line up it is one height for every network. */
-const Room = (props: { readonly even?: boolean; readonly children: JSX.Element }) => (
-  <Show when={props.even} fallback={props.children}>
-    <div class="flex h-56 shrink-0 flex-col justify-center overflow-hidden">{props.children}</div>
-  </Show>
-)
 
 /**
  * One account's post the way its network shows it: name and handle, the text
@@ -43,8 +35,8 @@ export const Preview = (props: {
   readonly onText?: (text: string | null) => void
   /** Switches the editor to this account's text. */
   readonly onEdit?: () => void
-  /** Gives every attachment the same room whatever the network's framing, so cards side by side end together. */
-  readonly evenMedia?: boolean
+  /** The review page's view: images at their network's shape up to 360px tall, with a link to the whole image. */
+  readonly inspect?: boolean
 }) => {
   const rules = () => rulesOf(props.channel)
   /** The text without the attached notes, which show as their own sections under it. */
@@ -76,7 +68,6 @@ export const Preview = (props: {
   }
 
   const network = () => props.channel.network
-  const even = () => props.evenMedia === true && props.draft.media.length > 0
   const open = () => props.open === true
   const folded = () => props.collapsible === true && !open()
   /** Every network shows the same header, avatar then name over handle, so cards side by side start alike. A folded phone row is the handle alone. */
@@ -158,15 +149,15 @@ export const Preview = (props: {
       </header>
       <Show when={!folded()}>
         <Show when={network() === "instagram"}>
-          <Room even={even()}><div class="mt-2 shrink-0"><InstagramFrame media={media()} /></div></Room>
+          <div class="mt-2 shrink-0"><InstagramFrame media={media()} /></div>
         </Show>
-        <Show when={network() === "tiktok"}><Room even={even()}><div class="shrink-0"><TikTokFrame media={media()} /></div></Room></Show>
+        <Show when={network() === "tiktok"}><div class="shrink-0"><TikTokFrame media={media()} /></div></Show>
         {body}
         <For each={props.draft.attachedNotes.map((id) => props.draft.notes.find((note) => note.id === id)).filter((note) => note !== undefined)}>
           {(note) => <section class="t-meta mx-3 mb-2 shrink-0 rounded-md border border-rule bg-background px-2 py-1.5" aria-label={`From ${note.name}`}><div class="mb-1 font-medium text-muted-foreground">From {note.name}</div><p class="whitespace-pre-wrap">{note.text}</p></section>}
         </For>
-        <Show when={network() === "threads"}><Room even={even()}><div class="shrink-0"><Carousel media={media()} /></div></Room></Show>
-        <Show when={!["instagram", "tiktok", "threads"].includes(network())}><Room even={even()}><div class="shrink-0"><MediaGrid media={media()} /></div></Room></Show>
+        <Show when={network() === "threads"}><div class="shrink-0"><Carousel media={media()} /></div></Show>
+        <Show when={!["instagram", "tiktok", "threads"].includes(network())}><div class="shrink-0"><MediaGrid media={media()} network={network()} place={props.inspect ? "inspect" : props.fill ? "column" : "canvas"} /></div></Show>
         <Show when={issues().length > 0}>
           <div class="t-meta space-y-0.5 px-3 pb-2 text-rust-ink">
             <For each={issues()}>{(issue) => <p>{issue}</p>}</For>

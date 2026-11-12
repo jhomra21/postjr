@@ -75,8 +75,8 @@ test("a canvas item dragged onto the media row joins the post and keeps its plac
   await expect(item).toBeInViewport()
   await page.screenshot({ path: test.info().outputPath("canvas-in-post.png") })
 
-  // Dragging it again adds nothing.
-  await dragTo(page, await centre(item), await centre(row))
+  // Dragging it again adds nothing. The card is shorter now, so its centre is the media row; the text is the post's own target.
+  await dragTo(page, await centre(item), await centre(page.getByLabel("Text", { exact: true })))
   await page.mouse.up()
   await expect(attached).toHaveCount(1)
   expect(await item.evaluate((el) => [el.style.left, el.style.top])).toEqual(["100px", "100px"])

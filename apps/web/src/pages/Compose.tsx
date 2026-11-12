@@ -133,7 +133,7 @@ const Compose = (props: ComposerProps & {
           ref={setDock}
           class={canvas()
             ? "px-5 pt-5 pb-7 [&>div]:mx-auto [&>div]:max-w-[680px] md:pointer-events-none md:absolute md:inset-x-0 md:bottom-0 md:max-h-[78dvh] md:overflow-y-auto md:px-7 md:pb-5"
-            : "min-w-0 px-5 pt-3 pb-7 max-md:[&>div]:mx-auto max-md:[&>div]:max-w-[680px] md:flex-1 md:basis-[560px] md:px-0 md:pt-0 md:pb-10 md:[--editor-min:320px]"}
+            : "min-w-0 px-5 pt-3 pb-7 max-md:[&>div]:mx-auto max-md:[&>div]:max-w-[680px] md:flex-1 md:basis-[560px] md:px-0 md:pt-0 md:pb-10"}
           style={{ "padding-bottom": narrow() && keyboard() > 0 ? `calc(1.75rem + ${keyboard()}px)` : undefined }}
           data-composer
         >

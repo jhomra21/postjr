@@ -15,6 +15,13 @@
  */
 import { addAccounts, connectFake, createPost, expect, ownerState, postNow, scheduleAt, settled, test, unique } from "../support.ts"
 import { SQUARE_JPG, TALL_JPG } from "../fixtures.ts"
+import type { Page } from "@playwright/test"
+
+/** Gives one account its own text through the heading's "Customize for…" menu; its tab appears. */
+const customizeFor = async (page: Page, handle: string) => {
+  await page.getByRole("button", { name: "Customize for…" }).click()
+  await page.getByRole("menuitem", { name: new RegExp(handle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).click()
+}
 
 // A different picture: the same bytes upload as the same asset, which the composer attaches once.
 
@@ -33,16 +40,15 @@ test("a new post and an edit share one composer under a page heading", async ({ 
   await expect(to.getByRole("button", { name: `Remove ${other}` })).toBeVisible()
   await to.getByRole("button", { name: `Remove ${other}` }).click()
   await expect(to.getByRole("button", { name: `Remove ${other}` })).toHaveCount(0)
-  await expect(page.getByRole("tab")).toHaveCount(2)
+  // One text, and no tabs until an account has text of its own.
+  await expect(page.getByRole("tab")).toHaveCount(0)
 
   await page.getByLabel("Text", { exact: true }).fill("One text for the layout check")
+  await customizeFor(page, handle)
   const tab = page.getByRole("tab", { name: new RegExp(handle) })
-  await tab.click()
-  await page.getByRole("button", { name: "Customize", exact: true }).click()
   await expect(tab).toContainText("Custom copy")
   await page.getByRole("button", { name: "Use shared text" }).click()
-  await expect(tab).not.toContainText("Custom copy")
-  await page.getByRole("tab", { name: "All accounts" }).click()
+  await expect(page.getByRole("tab")).toHaveCount(0)
 
   await postNow(page)
   const publish = page.getByRole("button", { name: "Publish now", exact: true })
@@ -104,9 +110,10 @@ test("a window opens in Write view: the editor at 560 px or more, previews in a 
   expect(column.width).toBeGreaterThanOrEqual(380)
   expect(column.width).toBeLessThanOrEqual(420)
   expect(column.x + column.width).toBeLessThanOrEqual(1440)
-  // The card is as tall as its content, and its footer holds Save draft, the time and the primary action.
+  // The card is as tall as its content (a 160px editor that grows with the text), and its footer holds Save draft, the time and the primary action.
   const card = page.locator('[data-drop="post"]')
-  expect((await card.boundingBox())!.height).toBeGreaterThan(400)
+  expect((await card.boundingBox())!.height).toBeGreaterThan(300)
+  expect((await card.boundingBox())!.height).toBeLessThan(420)
   expect((await page.getByTestId("to-row").boundingBox())!.height).toBeLessThan(48)
   const footer = card.getByTestId("schedule-footer")
   await expect(footer.getByRole("button", { name: "Save draft" })).toBeVisible()
@@ -144,7 +151,9 @@ for (const width of [360, 390]) {
     await expect(page.getByTestId("to-handles")).toHaveCount(0)
     expect((await picker.boundingBox())!.height).toBeGreaterThanOrEqual(44)
 
-    // Six tabs would wrap into several rows; they stay in one and scroll.
+    // Six tabs (Shared and five customized accounts) would wrap into several rows; they stay in one and scroll.
+
+    for (const handle of handles) await customizeFor(page, handle)
     const tabs = page.getByRole("tablist", { name: "Copy" })
     await expect(tabs).toHaveCSS("overflow-x", "auto")
     expect((await tabs.boundingBox())!.height).toBeLessThan(56)
@@ -168,8 +177,11 @@ test("copy tabs move with the arrow keys, Home and End, and only the selected ta
   await Promise.all(handles.map((handle) => connectFake(request, handle)))
   await page.goto("/compose")
   await addAccounts(page, ...handles)
+
+  for (const handle of handles) await customizeFor(page, handle)
   const tabs = page.getByRole("tab")
   await expect(tabs).toHaveCount(3)
+  await tabs.nth(0).click()
   await expect(tabs.nth(0)).toHaveAttribute("tabindex", "0")
   await expect(tabs.nth(1)).toHaveAttribute("tabindex", "-1")
   await tabs.nth(0).focus()

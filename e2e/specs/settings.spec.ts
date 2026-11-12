@@ -115,13 +115,15 @@ test("on a 360 phone long key names and a long email wrap inside their cards and
   await context.close()
 })
 
-test("each section is its own address, with the tabs in one row and Delete account last", async ({ browser, baseURL }) => {
+test("each section is its own address, with the tabs in one row and Delete account in Account's danger zone", async ({ browser, baseURL }) => {
   const { context, page } = await freshUser(browser, baseURL!, { width: 1440, height: 700 })
   await page.goto("/settings")
   const sections = page.getByRole("navigation", { name: "Settings sections" })
-  await expect(sections.getByRole("link")).toHaveText(["Account", "Security", "Publishing", "Developer access", "Delete account"])
+  await expect(sections.getByRole("link")).toHaveText(["Account", "Security", "Publishing", "Developer access"])
   await expect(sections.getByRole("link", { name: "Account", exact: true })).toHaveAttribute("aria-current", "page")
-  await expect(page.getByRole("region", { name: "Account", exact: true })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Profile", exact: true })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Sign-in methods" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "Danger zone" })).toBeVisible()
   await expect(page.getByRole("region", { name: "Passkeys" })).toHaveCount(0)
   // The tabs sit in one row at the top of the content, not in a column beside it.
   const [first, last] = await Promise.all([sections.getByRole("link").first().boundingBox(), sections.getByRole("link").last().boundingBox()])
@@ -131,12 +133,10 @@ test("each section is its own address, with the tabs in one row and Delete accou
   await expect(page).toHaveURL(/\/settings\?section=developer$/)
   await expect(page.getByRole("heading", { name: "API keys" })).toBeVisible()
   await expect(page.getByRole("region", { name: "Connected agent apps" })).toBeVisible()
-  await expect(page.getByRole("region", { name: "Account", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Profile", exact: true })).toHaveCount(0)
 
   await page.goto("/settings?section=security")
   await expect(page.getByRole("region", { name: "Passkeys", exact: true })).toBeVisible()
   await expect(sections.getByRole("link", { name: "Security" })).toHaveAttribute("aria-current", "page")
-  await page.goto("/settings?section=delete")
-  await expect(page.getByRole("region", { name: "Delete account" })).toBeVisible()
   await context.close()
 })

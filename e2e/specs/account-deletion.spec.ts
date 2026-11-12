@@ -73,8 +73,7 @@ test("deleting an account removes everything in it, and nothing of another accou
 
   const { context, page } = await signInPage(browser, baseURL!, doomed, "192.0.2.63")
   await page.getByRole("link", { name: "Settings" }).click()
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Delete account" }).click()
-  const section = page.getByRole("region", { name: "Delete account" })
+  const section = page.getByRole("region", { name: "Danger zone" })
   await expect(section.getByText("1 post you published is still on the networks")).toBeVisible()
   await fakeFor(doomed.api, handle, { delayMs: 3000 })
   await section.getByRole("button", { name: "Delete them from the networks first" }).click()

@@ -115,7 +115,6 @@ const VerifyEmail = (props: { email: string }) => {
   return (
     <div class="flex flex-wrap items-center gap-2">
       <Badge variant="ochre">Not verified</Badge>
-      <span class="t-meta text-muted-foreground">This address is not verified.</span>
       <Show when={state() === "sent"} fallback={
         <Button variant="secondary" size="sm" type="button" disabled={state() === "sending"} onClick={send}>Send a verification link</Button>
       }>
@@ -183,13 +182,41 @@ const PasswordChange = (props: { email: string }) => {
   )
 }
 
-/** One panel at a time; the id is the `?section=` that opens it, and Account (the first) is the page without one. Delete account comes last. */
+/** How the account signs in, each with its state; changing any of them is in Security. */
+const SignInMethods = (props: { providers: ReadonlySet<string> }) => {
+  const [list, setList] = createSignal(authClient.useListPasskeys.get())
+  onCleanup(authClient.useListPasskeys.subscribe((value) => setList(() => value)))
+  const passkeys = () => list().data?.length ?? 0
+
+  const methods = () => [
+    { label: "Password", state: props.providers.has("credential") ? "On" : "Off" },
+    { label: "Passkeys", state: passkeys() > 0 ? `${passkeys()} added` : "None added" },
+    { label: "GitHub", state: props.providers.has("github") ? "Linked" : "Not linked" },
+    { label: "Google", state: props.providers.has("google") ? "Linked" : "Not linked" },
+  ]
+
+  return (
+    <SettingsCard id="sign-in" heading="sign-in-heading" title="Sign-in methods" help="What you can use to sign in.">
+      <For each={methods()}>
+        {(method) => (
+          <SettingRow label={method.label}>
+            <div class="flex items-center justify-between gap-3 md:max-w-sm">
+              <span class="t-body">{method.state}</span>
+              <a class="link t-meta inline-flex items-center [@media(hover:none)]:min-h-11 [@media(hover:none)]:min-w-11 [@media(hover:none)]:justify-end" href={sectionHref("security")}>Manage<span class="sr-only"> {method.label}</span></a>
+            </div>
+          </SettingRow>
+        )}
+      </For>
+    </SettingsCard>
+  )
+}
+
+/** One panel at a time; the id is the `?section=` that opens it, and Account (the first) is the page without one. Delete account is in Account's danger zone. */
 const SECTIONS = [
   ["account", "Account"],
   ["security", "Security"],
   ["publishing", "Publishing"],
   ["developer", "Developer access"],
-  ["delete", "Delete account"],
 ] as const
 
 type SectionId = (typeof SECTIONS)[number][0]
@@ -231,7 +258,7 @@ export const Settings = () => {
           <div class="flex gap-1 max-md:hidden">
             <For each={SECTIONS}>
               {([id, label]) => (
-                <a class={[tab, { "text-rust-ink!": id === "delete" }]} href={sectionHref(id)} aria-current={current() === id ? "page" : undefined}>{label}</a>
+                <a class={tab} href={sectionHref(id)} aria-current={current() === id ? "page" : undefined}>{label}</a>
               )}
             </For>
           </div>
@@ -239,7 +266,7 @@ export const Settings = () => {
         <div class="min-w-0 space-y-4">
           <Switch>
             <Match when={current() === "account"}>
-              <SettingsCard id="account" heading="account-heading" title="Account">
+              <SettingsCard id="account" heading="account-heading" title="Profile">
                 {/* The API has no call that renames an account, so the name is shown, not edited. */}
                 <SettingRow label="Name"><p class="wrap-anywhere">{me().name}</p></SettingRow>
                 <SettingRow label="Email" help="You sign in with it and get review replies at it.">
@@ -250,6 +277,8 @@ export const Settings = () => {
                   <Show when={linkError}>{(message) => <p class="t-meta mt-2 text-rust-ink" role="alert">{message()}</p>}</Show>
                 </SettingRow>
               </SettingsCard>
+              <SignInMethods providers={providers()} />
+              <DeleteAccount email={me().email} providers={providers()} />
             </Match>
             <Match when={current() === "security"}>
               <Show when={providers().has("credential")}>
@@ -262,7 +291,6 @@ export const Settings = () => {
               <ApiKeys />
               <ConnectedAgents />
             </Match>
-            <Match when={current() === "delete"}><DeleteAccount email={me().email} providers={providers()} /></Match>
           </Switch>
         </div>
       </PageBody>

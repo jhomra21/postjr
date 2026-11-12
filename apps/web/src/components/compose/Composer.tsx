@@ -64,9 +64,17 @@ export const Composer = (props: {
 
   /** A phone's tool row shows one counter, behind which the rest open. */
   const [countsOpen, setCountsOpen] = createSignal(false)
-  /** Delivery details open by themselves while they say something about this draft (an X account's cost); a click after that wins. */
-  const [detailsChosen, setDetailsChosen] = createSignal<boolean>()
-  const detailsOpen = () => detailsChosen() ?? selectedChannels().some((c) => c.network === "x")
+  /** Delivery details are one summary line (the time zone, what X will cost) that opens the rest. */
+  const [detailsOpen, setDetailsOpen] = createSignal(false)
+  const xAccounts = () => selectedChannels().filter((c) => c.network === "x")
+  const altCount = () => draft.media.filter((m) => m.alt.trim()).length
+  const xCost = () => xAccounts().reduce((sum, c) => sum + xCostCents(copyOf(draft, c.id), altCount()), 0)
+
+  /** Starts an own copy of the shared text for one account and opens its tab. */
+  const customize = (channelId: string) => {
+    if (draft.overrides[channelId] === undefined) setOverride(channelId, draft.body)
+    editVersion(channelId)
+  }
 
   /** The network the tab edits, or on All accounts the one with the least room left. */
   const leadNetwork = () => {
@@ -110,7 +118,7 @@ export const Composer = (props: {
   )
 
   const saveDraft = () => (
-    <Button variant="ghost" class="[@media(hover:none)]:h-11" type="button" disabled={busy()} onClick={() => void save(false)}>
+    <Button variant="outline" class="h-9 [@media(hover:none)]:h-11" type="button" disabled={busy()} onClick={() => void save(false)}>
       Save draft
     </Button>
   )
@@ -160,14 +168,18 @@ export const Composer = (props: {
         }}
       >
         <Show when={selectedChannels().length > 0}>
+          <CopyHeading
+            channel={selectedChannels().find((c) => c.id === copyId())}
+            custom={copyId() !== undefined && draft.overrides[copyId()!] !== undefined}
+            channels={selectedChannels()}
+            overrides={draft.overrides}
+            onCustomize={customize}
+          />
           <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} tiktok={draft.tiktok} />
         </Show>
 
-        {/* The card is as tall as its content: the text has a 160px floor, and attached media follows it. */}
+        {/* The card is as tall as its content: the text has a 160px floor, grows with what is written, and attached media follows it. */}
         <div ref={(el) => (editor = el)} class="relative flex flex-col" role="tabpanel">
-          <Show when={selectedChannels().length > 0}>
-            <CopyHeading channel={selectedChannels().find((c) => c.id === copyId())} custom={copyId() !== undefined && draft.overrides[copyId()!] !== undefined} />
-          </Show>
           <Show when={slashPresence.mounted()}>
             <SlashMenu
               open={!!slashMenu.state()}
@@ -208,7 +220,12 @@ export const Composer = (props: {
               <ChannelCopy
                 channel={selectedChannels().find((c) => c.id === channelId)!}
                 draft={draft}
-                onOverride={(text) => setOverride(channelId, text)}
+                onOverride={(text) => {
+                  setOverride(channelId, text)
+
+                  // Back on the shared text, the account's tab goes; TikTok keeps its own for the settings.
+                  if (text === null && selectedChannels().find((c) => c.id === channelId)?.network !== "tiktok") editVersion("all")
+                }}
                 onTikTok={(patch) => setDraft((d) => void (d.tiktok[channelId] = { ...(d.tiktok[channelId] ?? tiktokDraft()), ...patch }))}
                 onKeyDown={shortcut}
               />
@@ -301,7 +318,7 @@ export const Composer = (props: {
                     onClick={() => setCountsOpen(!countsOpen())}
                   >
                     <AccountMark network={network()} size={14} />
-                    <span class="text-muted-foreground">{NETWORK_LABELS[network()]}</span>
+                    <span class="text-muted-foreground">{copyId() === undefined && networks().length > 1 ? `Tightest: ${NETWORK_LABELS[network()]} ·` : NETWORK_LABELS[network()]}</span>
                     <span class={`tabular-nums whitespace-nowrap ${room(network()) < 0 ? "font-semibold text-rust-ink" : ""}`} data-testid="counter" data-network={network()}>{roomText(network())}</span>
                     <Icon name="chevron" class={`size-4 shrink-0 text-muted-foreground transition-transform ${countsOpen() ? "rotate-180" : ""}`} />
                   </button>
@@ -326,15 +343,15 @@ export const Composer = (props: {
 
         {/* Delivery notes and the review link, above the send controls. The row's height does not depend on either, so a save landing does not move the page. */}
         <div class="t-meta border-t border-rule text-muted-foreground">
-          <div class="flex min-h-11 items-center gap-2 py-1 pr-4 pl-2 md:min-h-12">
+          <div class="flex min-h-11 flex-wrap items-center gap-x-2 py-1 pr-4 pl-2 md:min-h-12">
             <button
-              class={buttonVariants({ variant: "ghost", class: "gap-1.5 pr-2.5 pl-3 [@media(hover:none)]:h-11" })}
+              class={buttonVariants({ variant: "ghost", class: "h-auto min-h-8 min-w-0 gap-1.5 py-1 pr-2.5 pl-3 text-left whitespace-normal [@media(hover:none)]:min-h-11" })}
               type="button"
               aria-expanded={detailsOpen() ? "true" : "false"}
               aria-controls="delivery-details"
-              onClick={() => setDetailsChosen(!detailsOpen())}
+              onClick={() => setDetailsOpen(!detailsOpen())}
             >
-              Delivery details
+              Times in {zoneLabel()}{xAccounts().length > 0 ? ` · X ≈ ${xCost()}¢` : ""}
               <Icon name="chevron" class={`size-4 text-muted-foreground transition-transform ${detailsOpen() ? "rotate-180" : ""}`} />
             </button>
             <Show when={session.revision() !== null}><ReviewPanel postId={id} /></Show>
@@ -342,14 +359,14 @@ export const Composer = (props: {
           </div>
           {/* Rendered while closed too, so the cost note is in the page for tools that read it. */}
           <div id="delivery-details" class="space-y-1 px-4 pb-3" hidden={!detailsOpen()}>
-            <For each={selectedChannels().filter((c) => c.network === "x")}>
+            <For each={xAccounts()}>
               {(c) => (
                 <p class="tabular-nums" data-testid="x-cost" title={X_COST_NOTE}>
-                  Posting to X costs about {xCostCents(copyOf(draft, c.id), draft.media.filter((m) => m.alt.trim()).length)}¢
+                  Posting to X costs about {xCostCents(copyOf(draft, c.id), altCount())}¢
                 </p>
               )}
             </For>
-            <p>Times are in {zoneLabel()}. Drafts save as you write.</p>
+            <p>Drafts save as you write.</p>
             <p class="[@media(hover:none)]:hidden">Type / for commands · Ctrl or Cmd + Enter {!timeChosen(draft.when, draft.at) ? "sends once a time is chosen" : draft.when === "now" ? "publishes" : "schedules"}.</p>
           </div>
         </div>

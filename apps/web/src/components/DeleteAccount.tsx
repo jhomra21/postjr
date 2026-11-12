@@ -63,7 +63,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
     })
 
   return (
-    <SettingsCard danger heading="delete-account-heading" title="Delete account" help="Deletes your J-Post account with its channels, posts, media and API keys. This cannot be undone.">
+    <SettingsCard danger id="danger-zone" heading="delete-account-heading" title="Danger zone" help="Deleting your account removes its channels, posts, media and API keys. This cannot be undone.">
       <Show when={live().length > 0}>
         <div class="t-meta my-3 space-y-2 rounded-field bg-notice p-3">
           <p>
@@ -103,7 +103,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
           <Show when={busy()}>{(label) => <p class="t-meta text-muted-foreground" role="status">{label()}</p>}</Show>
           <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
           <Show when={needsSignIn() && confirm() === "DELETE"}>
-            <SignInAgain email={props.email} providers={props.providers} returnTo="/settings?section=delete" then={() => remove(null)} />
+            <SignInAgain email={props.email} providers={props.providers} returnTo="/settings" then={() => remove(null)} />
           </Show>
           <div class="flex items-center justify-end gap-3">
             <Show when={blocked()}>{(why) => <p class="t-meta text-muted-foreground" id="delete-why">{why()}</p>}</Show>

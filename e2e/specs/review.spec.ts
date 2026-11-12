@@ -702,9 +702,7 @@ test("F13 F16 F17 the owner shares from the composer, a reviewer with no account
   await panel.getByRole("button", { name: "Revoke" }).click()
   await expect(panel.getByTestId("review-link")).toHaveAttribute("data-status", "Revoked")
   await phone.page.getByRole("textbox", { name: "Comment", exact: true }).fill("Anyone there?")
-  await phone.page.getByRole("button", { name: "Send comment" }).click()
-  await phone.page.getByLabel("Your name").fill("Ana Reyes")
-  await phone.page.getByRole("textbox", { name: "Comment", exact: true }).focus()
+  // The name from the first comment is remembered for this link, so the reload kept it.
   await phone.page.getByRole("button", { name: "Send comment" }).click()
   await expect(phone.page.getByRole("alert").filter({ hasText: "not valid" })).toBeVisible()
   await phone.page.reload()
@@ -765,17 +763,19 @@ test("F16 three versions sit in three columns at 1440, and on a phone one can op
   const boxes = await Promise.all([0, 1, 2].map((i) => cards.nth(i).boundingBox()))
   expect(new Set(boxes.map((b) => Math.round(b!.y))).size, "one row").toBe(1)
   expect(Math.max(...boxes.map((b) => b!.width)) - Math.min(...boxes.map((b) => b!.width)), "equal widths").toBeLessThan(2)
-  // The versions come first; the one name is asked for beside the comment box, after them, and decisions wait for it.
-  const name = await wide.page.getByLabel("Your name").boundingBox()
-  expect(name!.y).toBeGreaterThan(boxes[0]!.y)
-  await expect(wide.page.getByLabel("Your name")).toHaveCount(1)
-  await expect(wide.page.getByTestId("decision-bar").getByLabel("Your name")).toHaveCount(0)
+  // The one name lives in the decision bar beside the buttons; a press without it asks for it in place instead of doing nothing.
   const bar = wide.page.getByTestId("decision-bar")
-  await expect(bar.getByRole("button", { name: "Approve all 3 versions" })).toBeDisabled()
-  await expect(bar.getByRole("button", { name: "Request changes" })).toBeDisabled()
-  await expect(bar.getByRole("button", { name: "Add your name to approve" })).toBeVisible()
-  await wide.page.getByLabel("Your name").fill("Ben")
+  await expect(wide.page.getByLabel("Your name")).toHaveCount(1)
+  await expect(bar.getByLabel("Your name")).toBeVisible()
   await expect(bar.getByRole("button", { name: "Approve all 3 versions" })).toBeEnabled()
+  await expect(bar.getByRole("button", { name: "Request changes" })).toBeEnabled()
+  await bar.getByRole("button", { name: "Approve all 3 versions" }).click()
+  await expect(bar.getByText("Add your name first.")).toBeVisible()
+  await expect(bar.getByLabel("Your name")).toBeFocused()
+  await bar.getByLabel("Your name").fill("Ben")
+  // The name is kept for this link in this browser.
+  await wide.page.reload()
+  await expect(wide.page.getByLabel("Your name")).toHaveValue("Ben")
   await wide.context.close()
 
   const phone = await reviewer(browser, baseURL!, { width: 390, height: 844 })
@@ -786,10 +786,13 @@ test("F16 three versions sit in three columns at 1440, and on a phone one can op
   // While versions are unread, the next one is the one primary action; approving waits in a menu, and a name is needed for any decision.
   await expect(decisionBar.getByRole("button", { name: "Next version" })).toHaveAttribute("data-variant", "default")
   await expect(decisionBar.getByRole("button", { name: "Approve all 3" })).toHaveCount(0)
-  await expect(decisionBar.getByRole("button", { name: "Request changes" })).toBeDisabled()
+  await expect(decisionBar.getByLabel("Your name")).toHaveCount(0)
   const barBox = (await decisionBar.boundingBox())!
   expect(barBox.height).toBeGreaterThanOrEqual(96)
   expect(barBox.height).toBeLessThanOrEqual(112)
+  // The first press without a name opens the name step in the bar, focused.
+  await decisionBar.getByRole("button", { name: "Request changes" }).click()
+  await expect(decisionBar.getByLabel("Your name")).toBeFocused()
   await expect(fold(1)).toContainText("Custom copy")
   await expect(fold(2)).toContainText("Shared copy")
   await phone.page.getByRole("button", { name: "Next version" }).click()
@@ -798,7 +801,7 @@ test("F16 three versions sit in three columns at 1440, and on a phone one can op
   await phone.page.getByRole("button", { name: "Show all versions" }).click()
   await expect(phone.page.getByTestId("review-viewed")).toHaveText("3 of 3 viewed")
   await expect(phone.page.getByRole("button", { name: "Next version" })).toHaveCount(0)
-  await expect(decisionBar.getByRole("button", { name: "Approve all 3" })).toBeDisabled()
+  await expect(decisionBar.getByRole("button", { name: "Approve all 3" })).toBeEnabled()
 
   for (const i of [0, 1, 2]) await expect(fold(i)).toHaveAttribute("aria-expanded", "true")
   await phone.context.close()

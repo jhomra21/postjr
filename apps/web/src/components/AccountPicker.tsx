@@ -37,6 +37,7 @@ export const AccountPicker = (props: {
 
   const choices = () => <>
     <Show when={props.groups.length > 0}>
+      <p class="t-meta px-2.5 pt-1 pb-0.5 font-semibold text-muted-foreground">Groups</p>
       <ul class="mb-1.5 border-b border-rule pb-1.5">
         <For each={props.groups}>
           {({ group, members }) => {
@@ -57,7 +58,7 @@ export const AccountPicker = (props: {
                   <span class="min-w-0 flex-1">
                     <span class="flex min-w-0 items-baseline gap-2">
                       <span class="min-w-0 truncate font-medium">{group.name}</span>
-                      <span class="t-meta shrink-0 text-muted-foreground">{picked() > 0 && picked() < members.length ? `${picked()} of ${members.length} selected` : count(members.length)}</span>
+                      <span class="t-meta shrink-0 text-muted-foreground">{picked() > 0 ? `${picked()} of ${members.length} selected` : count(members.length)}</span>
                     </span>
                     <span class="t-meta block truncate text-muted-foreground" title={handles()}>{handles()}</span>
                   </span>
@@ -68,6 +69,7 @@ export const AccountPicker = (props: {
         </For>
       </ul>
     </Show>
+    <p class="t-meta px-2.5 pt-1 pb-0.5 font-semibold text-muted-foreground">Accounts</p>
     <ul>
       <For each={props.active}>
         {(channel) => (

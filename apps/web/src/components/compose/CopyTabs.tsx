@@ -2,14 +2,16 @@ import type { Channel } from "@j-post/domain/api"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import type { Draft } from "../../compose/draft.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
-import { Button } from "../../ui/button.tsx"
+import { Button, buttonVariants } from "../../ui/button.tsx"
+import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../../ui/popover.tsx"
 import { Avatar } from "../Account.tsx"
+import { Icon } from "../Icons.tsx"
 import { tiktokDraft, type TikTokDraft, tiktokIssues, TikTokPanel } from "../TikTokSettings.tsx"
 
 /** The chip's width (44px) plus its 6px inset and a 6px gap, in px. */
 const CHIP_ROOM = 56
 
-export const bodyClass = "t-input block w-full min-h-[160px] md:min-h-[var(--editor-min,160px)] grow resize-none bg-transparent px-4 pt-4 pb-3 outline-none [field-sizing:content] placeholder:text-faint"
+export const bodyClass = "t-input block w-full min-h-[160px] grow resize-none bg-transparent px-4 pt-4 pb-3 outline-none [field-sizing:content] placeholder:text-faint"
 
 const tabClass = (on: boolean) =>
   `t-meta relative inline-flex h-8 [@media(hover:none)]:h-11 max-w-[220px] shrink-0 snap-start items-center gap-1.5 rounded-field px-2.5 font-medium ${on ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`
@@ -17,14 +19,50 @@ const tabClass = (on: boolean) =>
 /** The one sign of an account's own text: tabs, the heading over the editor and the previews all show it. */
 export const CustomMark = () => <i class="size-1.5 shrink-0 rounded-full bg-ochre" aria-hidden="true" />
 
-/** Names the text the editor holds, so a reader never has to guess whether a keystroke reaches every account. */
-export const CopyHeading = (props: { channel: Channel | undefined; custom: boolean }) => (
-  <h3 class="t-meta flex items-center gap-1.5 px-4 pt-2 font-semibold" data-testid="copy-heading">
-    <Show when={props.channel && props.custom} fallback="Shared copy">
-      <CustomMark />
-      {NETWORK_LABELS[props.channel!.network]} · custom copy
-    </Show>
-  </h3>
+/**
+ * Names the text the editor holds, so a reader never has to guess whether a keystroke reaches every account, and
+ * holds the one way to give an account its own text: "Customize for…" lists the chosen accounts.
+ */
+export const CopyHeading = (props: {
+  channel: Channel | undefined
+  custom: boolean
+  channels: ReadonlyArray<Channel>
+  overrides: Draft["overrides"]
+  onCustomize: (id: string) => void
+}) => (
+  <div class="flex items-center justify-between gap-2 pt-1.5 pr-2 pl-4">
+    <h3 class="t-meta flex min-w-0 items-center gap-1.5 font-semibold" data-testid="copy-heading">
+      <Show when={props.channel && props.custom} fallback="Shared copy">
+        <CustomMark />
+        {NETWORK_LABELS[props.channel!.network]} · custom copy
+      </Show>
+    </h3>
+    <Popover>
+      <PopoverTrigger class={buttonVariants({ variant: "ghost", size: "sm", class: "shrink-0 gap-1" })} disabled={props.channels.length === 0}>
+        Customize for…
+        <Icon name="chevron" class="size-4 text-muted-foreground" />
+      </PopoverTrigger>
+      <PopoverContent align="end" role="menu" aria-label="Customize for" class="min-w-56">
+        <For each={props.channels}>
+          {(c) => (
+            <button
+              role="menuitem"
+              type="button"
+              class="t-body flex h-8 w-full items-center gap-2 rounded-field px-2.5 text-left hover:bg-accent focus-visible:bg-accent [@media(pointer:coarse)]:h-11"
+              onClick={(e) => {
+                closeMenu(e.currentTarget)
+                props.onCustomize(c.id)
+              }}
+            >
+              <Avatar channel={c} size="sm" decorative />
+              <span class="min-w-0 truncate">{channelName(c)}</span>
+              <Show when={props.overrides[c.id] !== undefined}><CustomMark /><span class="sr-only">Custom copy</span></Show>
+            </button>
+          )}
+        </For>
+      </PopoverContent>
+    </Popover>
+  </div>
 )
 
 /** Where a key sends the selection, from the selected tab's index among `count` tabs. */
@@ -35,27 +73,31 @@ const TAB_KEYS = new Map<string, (at: number, count: number) => number>([
   ["End", (_, count) => count - 1],
 ])
 
-/** One tab per chosen account, after All accounts; a dot marks an own copy and TikTok choices still missing. */
+/**
+ * Shared, then one tab per account that has text of its own (or settings of its own, like TikTok's), and the account
+ * being edited. A dot marks an own copy and TikTok choices still missing. No tabs while nothing is customized.
+ */
 export const CopyTabs = (props: {
   channels: ReadonlyArray<Channel>
-  /** The tab's account; undefined while All accounts shows. */
+  /** The tab's account; undefined while Shared shows. */
   copyId: () => string | undefined
   onTab: (id: string) => void
   overrides: Draft["overrides"]
   tiktok: Draft["tiktok"]
 }) => {
   const current = () => props.copyId() ?? "all"
+  const tabs = createMemo(() => props.channels.filter((c) => props.overrides[c.id] !== undefined || c.network === "tiktok" || c.id === props.copyId()))
 
-  /** Networks with more than one chosen account: only those tabs need the handle to tell them apart. */
+  /** Networks with more than one tabbed account: only those tabs need the handle to tell them apart. */
   const shared = createMemo(() => {
     const seen = new Set<string>()
 
-    return new Set(props.channels.flatMap((c) => (seen.has(c.network) ? [c.network] : (seen.add(c.network), []))))
+    return new Set(tabs().flatMap((c) => (seen.has(c.network) ? [c.network] : (seen.add(c.network), []))))
   })
 
   // Arrows, Home and End select and focus a tab; only the selected one is a tab stop.
   const onKeyDown = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
-    const ids = ["all", ...props.channels.map((c) => c.id)]
+    const ids = ["all", ...tabs().map((c) => c.id)]
     const at = ids.indexOf(current())
 
     const move = TAB_KEYS.get(e.key)
@@ -89,7 +131,7 @@ export const CopyTabs = (props: {
   }
 
   // The row's own size does not change when a font loads or a tab is added; its tabs' sizes do.
-  createEffect(() => props.channels.length, () => {
+  createEffect(() => tabs().map((c) => c.id).join(), () => {
     row?.querySelectorAll("[role=tab]").forEach((tab) => observer.observe(tab))
     measure()
   })
@@ -107,19 +149,19 @@ export const CopyTabs = (props: {
   })
 
   // Tabs pad 10px inside, so 6px here puts their labels on the text's 16px inset. The row scrolls rather than wrapping, its edge fading while more sits behind it. On touch a "+N" chip sits over the row's right end, which is padded (pr-14) so the last tab scrolls clear of it, and the row fades out 16px before the chip so no tab is cut under it.
-  return <div class="relative">
+  return <Show when={tabs().length > 0}><div class="relative">
   <div
     ref={watch}
     role="tablist"
     aria-label="Copy"
-    class={`flex min-w-0 snap-x gap-1.5 overflow-x-auto px-1.5 pt-3 pb-1 [scrollbar-width:none] [@media(pointer:coarse)]:pt-2 [@media(pointer:coarse)]:pr-14 ${hidden() > 0 ? "[mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)] [@media(pointer:coarse)]:[mask-image:linear-gradient(to_right,#000_calc(100%-72px),transparent_calc(100%-56px))]" : ""}`}
+    class={`flex min-w-0 snap-x gap-1.5 overflow-x-auto px-1.5 pt-1 pb-1 [scrollbar-width:none] [@media(pointer:coarse)]:pr-14 ${hidden() > 0 ? "[mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)] [@media(pointer:coarse)]:[mask-image:linear-gradient(to_right,#000_calc(100%-72px),transparent_calc(100%-56px))]" : ""}`}
     onScroll={measure}
     onKeyDown={onKeyDown}
   >
     <button class={tabClass(props.copyId() === undefined)} type="button" role="tab" tabindex={current() === "all" ? 0 : -1} aria-selected={props.copyId() === undefined ? "true" : "false"} onClick={() => props.onTab("all")}>
-      All accounts
+      Shared
     </button>
-    <For each={props.channels}>
+    <For each={tabs()}>
       {(c) => (
         <button class={tabClass(props.copyId() === c.id)} type="button" role="tab" title={c.handle} tabindex={current() === c.id ? 0 : -1} aria-selected={props.copyId() === c.id ? "true" : "false"} onClick={() => props.onTab(c.id)}>
           <Avatar channel={c} size="sm" decorative />
@@ -139,7 +181,7 @@ export const CopyTabs = (props: {
   </div>
   <Show when={hidden() > 0}>
     <button
-      class="t-meta absolute top-2 right-1.5 hidden h-11 min-w-11 items-center justify-center rounded-field border border-control bg-card px-2 font-medium tabular-nums whitespace-nowrap [@media(pointer:coarse)]:inline-flex"
+      class="t-meta absolute top-1 right-1.5 hidden h-11 min-w-11 items-center justify-center rounded-field border border-control bg-card px-2 font-medium tabular-nums whitespace-nowrap [@media(pointer:coarse)]:inline-flex"
       type="button"
       aria-label={`${hidden()} more ${hidden() === 1 ? "version" : "versions"}`}
       onClick={() => row?.scrollBy({ left: row.clientWidth * 0.75, behavior: "smooth" })}
@@ -147,7 +189,7 @@ export const CopyTabs = (props: {
       +{hidden()}
     </button>
   </Show>
-  </div>
+  </div></Show>
 }
 
 /** One account's tab: its own text once customized (the shared text until then), and the settings that belong to its network. */
@@ -165,7 +207,7 @@ export const ChannelCopy = (props: {
       <Show
         when={override() !== undefined}
         fallback={
-          <div class="min-h-[160px] flex-1 px-4 md:min-h-[var(--editor-min,160px)] pt-4 pb-3">
+          <div class="min-h-[160px] flex-1 px-4 pt-4 pb-3">
             <p class="t-body whitespace-pre-wrap">{props.draft.body || <span class="text-faint">Nothing yet</span>}</p>
             <div class="mt-3 flex items-center gap-3">
               <Button variant="secondary" type="button" onClick={() => props.onOverride(props.draft.body)}>

@@ -8,18 +8,74 @@ const Tile = (props: { readonly media: DraftMedia; readonly class?: string }) =>
   </Show>
 )
 
+/** Tallest a single image is drawn, in rem, by where the card sits: the canvas stacks 256px cards over the stage and cannot spare much; the composer's column has room; the review page inspects (360px). */
+const MAX_REM = { canvas: 7, column: 18, inspect: 22.5 } as const
+
+export type MediaPlace = keyof typeof MAX_REM
+
+/** The shape of the attachment, width over height; 16:9 while a file's size is unknown. */
+const naturalAspect = (m: DraftMedia) => (m.width > 0 && m.height > 0 ? m.width / m.height : 16 / 9)
+
+type GridNetwork = "x" | "bluesky" | "mastodon"
+
 /**
- * The grid Mastodon, Bluesky, X and the test network share: one attachment
- * full width, two side by side, three as one tall left and two stacked
- * right, four in a 2×2.
+ * What each network draws for one image, from its own source or help page:
+ * - X shows it whole when it is between 2:1 and 3:4, and crops beyond that
+ *   (help.x.com, "How to post photos or GIFs on X").
+ * - Bluesky draws the image's own shape, at most as tall as the post is wide and
+ *   cut at 1:2 (social-app, AutoSizedImage's "constrained" crop on the web).
+ * - Mastodon draws the image's own shape (media_gallery.jsx sets the gallery's
+ *   aspect-ratio to the attachment's).
  */
-export const MediaGrid = (props: { readonly media: ReadonlyArray<DraftMedia> }) => {
+const SINGLE_ASPECT: Record<GridNetwork, (natural: number) => number> = {
+  x: (a) => Math.min(2, Math.max(0.75, a)),
+  bluesky: (a) => Math.max(0.5, a),
+  mastodon: (a) => a,
+}
+
+/** The box of a group of images, width over height: Mastodon's gallery is 3:2, X's is 16:9, Bluesky's is square for two and three, 3:2 cells in a 2×2 for four. */
+const GROUP_ASPECT: Record<GridNetwork, (count: number) => number> = {
+  x: () => 16 / 9,
+  bluesky: (count) => (count === 4 ? 3 / 2 : 1),
+  mastodon: () => 3 / 2,
+}
+
+/**
+ * The grid Mastodon, Bluesky, X and the test network share: one attachment in
+ * its network's shape, two side by side, three as one tall left and two
+ * stacked right, four in a 2×2. The height follows the width. `place` "inspect"
+ * is the review page's view: taller, with a link to the whole image.
+ */
+export const MediaGrid = (props: { readonly media: ReadonlyArray<DraftMedia>; readonly network: string; readonly place: MediaPlace }) => {
   const shown = () => props.media.slice(0, 4)
+  const rules = (): GridNetwork => (props.network === "x" || props.network === "bluesky" ? props.network : "mastodon")
+  const cap = () => MAX_REM[props.place]
 
   return (
     <Show when={shown().length > 0}>
-      <div class={`mx-3 mb-3 grid h-28 gap-0.5 overflow-hidden rounded-lg bg-muted ${shown().length > 1 ? "grid-cols-2" : ""} ${shown().length > 2 ? "grid-rows-2" : ""}`}>
-        <For each={shown()}>{(m, i) => <Tile media={m} class={shown().length === 3 && i() === 0 ? "row-span-2" : ""} />}</For>
+      <div class="mx-3 mb-3">
+        <Show
+          when={shown().length === 1}
+          fallback={
+            <div
+              class={`grid gap-0.5 overflow-hidden rounded-lg bg-muted grid-cols-2 ${shown().length > 2 ? "grid-rows-2" : ""}`}
+              style={{ "aspect-ratio": `${GROUP_ASPECT[rules()](shown().length)}` }}
+            >
+              <For each={shown()}>{(m, i) => <Tile media={m} class={shown().length === 3 && i() === 0 ? "row-span-2" : ""} />}</For>
+            </div>
+          }
+        >
+          {/* Sized from the height cap, so a tall image narrows instead of growing the card. */}
+          <div
+            class="overflow-hidden rounded-lg bg-muted"
+            style={{ "aspect-ratio": `${SINGLE_ASPECT[rules()](naturalAspect(shown()[0]!))}`, width: `min(100%, ${SINGLE_ASPECT[rules()](naturalAspect(shown()[0]!)) * cap()}rem)` }}
+          >
+            <Tile media={shown()[0]!} />
+          </div>
+          <Show when={props.place === "inspect" && shown()[0]!.kind === "image"}>
+            <a class="link t-meta mt-1.5 inline-flex items-center [@media(hover:none)]:min-h-11" href={shown()[0]!.url} target="_blank" rel="noreferrer">View full image</a>
+          </Show>
+        </Show>
       </div>
     </Show>
   )

@@ -1,5 +1,5 @@
 import { type Channel, type PublicReview, REVIEW } from "@j-post/domain/api"
-import { createMemo, createSignal, Errored, For, Loading, onCleanup, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, Errored, For, Loading, onCleanup, Show } from "solid-js"
 import { ulid } from "ulid"
 import { ApiError, api, getPublicReview } from "../api.ts"
 import { ActionMenu } from "../components/ActionMenu.tsx"
@@ -15,6 +15,7 @@ import { Badge } from "../ui/badge.tsx"
 import { Button } from "../ui/button.tsx"
 import { inputClass, Input } from "../ui/input.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
+import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
 
 type Page = typeof PublicReview.Type
@@ -47,8 +48,6 @@ const FIELD = "t-input! [@media(hover:none)]:h-11"
 /** Preview columns by version count, indexed 1 to 3: a lone version keeps a readable width. */
 const COLUMNS = ["", "max-w-[560px]", "grid-cols-2", "grid-cols-3"] as const
 
-const NAME_HINT = "Add your name to approve"
-
 const REFUSALS = {
   404: { title: "This link is not available", hint: "It may have expired or been replaced. Ask the person who sent it for a new link." },
   429: { title: "Too many requests", hint: "Wait a minute, then reload." },
@@ -76,7 +75,13 @@ const createFeedback = (props: {
   onReviewRemaining: () => void
 }) => {
   const narrow = useNarrow()
-  const [author, setAuthor] = createSignal("")
+  /** The name is remembered per link, in this browser only. The key keeps just the start of the link's secret. */
+  const nameKey = `j-post.review-name.${props.token.slice(0, 12)}`
+  const [author, setAuthor] = createSignal(readStored(nameKey) ?? "")
+  /** A phone shows the name field only once a decision or comment needs it. */
+  const [asking, setAsking] = createSignal(false)
+  /** Counts the times a name was asked for, so each press without one moves focus to the field again. */
+  const [asked, setAsked] = createSignal(0)
   const [body, setBody] = createSignal("")
   // A resend of the same comment carries the same id, so a lost answer cannot post it twice; a changed text is a new comment.
   const [commentId, setCommentId] = createSignal(ulid())
@@ -105,9 +110,6 @@ const createFeedback = (props: {
   /** On a phone, with versions unread, the next unread version is the one primary action; approving waits in a menu, a deliberate second step. */
   const unread = () => narrow() && unviewed() > 0
 
-  /** Decisions need a name; the buttons say so until one is typed. */
-  const hasName = () => author().trim() !== ""
-
   /** The count the decision covers, in the button that makes it. */
   const approveLabel = () => {
     const versions = props.page.targets.length
@@ -129,14 +131,23 @@ const createFeedback = (props: {
     onCleanup(() => observer.disconnect())
   }
 
+  /** True with a name. Without one the bar shows its name field, focuses it and says why. */
   const named = () => {
     const missing = !author().trim()
     setUnnamed(missing)
 
-    if (missing) name?.focus()
+    if (missing) {
+      setTyping(false)
+      setAsking(true)
+      setAsked(asked() + 1)
+    }
 
     return !missing
   }
+
+  createEffect(asked, (count) => {
+    if (count > 0) name?.focus()
+  })
 
   /** Whether the comment landed; an empty comment is not sent and is not a failure. */
   const send = async () => {
@@ -184,26 +195,17 @@ const createFeedback = (props: {
     if (ok) setSent(value === "approved" ? "You approved this post." : "You asked for changes.")
   }
 
-  /** One name for the comment and the decision, asked for beside the comment box: after the versions, where the reviewer has something to say. */
+  /** One name for the comment and the decision, in the decision bar beside the buttons that need it. */
   const nameField = () => (
-    <div class="space-y-1">
-      <label class="block md:max-w-sm">
-        <span class="label">Your name</span>
-        <Input ref={(el) => (name = el)} class={FIELD} autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), setUnnamed(false))} />
-      </label>
+    <div class="space-y-1 md:w-60">
+      <Input ref={(el) => (name = el)} class={FIELD} aria-label="Your name" placeholder="Your name" autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), writeStored(nameKey, e.currentTarget.value), setUnnamed(false))} />
       <Show when={unnamed()}><p class="t-meta text-rust-ink" role="alert">Add your name first.</p></Show>
     </div>
   )
 
-  const askName = () => {
-    name?.focus()
-    name?.scrollIntoView({ block: "center" })
-  }
-
   const bar = () => (
     <>
-      {/* A phone's bar is fixed to the screen, its spacer as tall as it, so the form is never covered. A window's sticks to the bottom edge while the versions above it are read, and rests under them. */}
-      <Show when={narrow()}><div style={{ height: `${barHeight()}px` }} aria-hidden="true" /></Show>
+      {/* A phone's bar is fixed to the screen, and the page keeps room as tall as it at its foot, so the form is never covered. A window's sticks to the bottom edge while the versions above it are read, and rests under them. */}
       <div
         ref={watchBar}
         class={narrow()
@@ -211,16 +213,10 @@ const createFeedback = (props: {
           : "sticky bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-border bg-background/95 py-2.5 backdrop-blur"}
         data-testid="decision-bar"
       >
-        <Show when={total() > 1 || !hasName() || !narrow()}>
-          <p class="t-meta min-w-0 text-muted-foreground md:flex-1 md:whitespace-nowrap">
-            <Show when={total() > 1}><span class="font-medium text-foreground md:block" data-testid="review-viewed">{props.viewed} of {total()} viewed</span></Show>
-            <Show when={!hasName()} fallback={<Show when={!narrow()}>Applies to every version</Show>}>
-              <Show when={narrow()} fallback={<button class="link" type="button" id="name-hint" onClick={askName}>{NAME_HINT}</button>}>
-                <span id="name-hint">{total() > 1 ? ` · ${NAME_HINT}` : NAME_HINT}</span>
-              </Show>
-            </Show>
-          </p>
+        <Show when={total() > 1}>
+          <p class="t-meta min-w-0 font-medium text-foreground md:whitespace-nowrap" data-testid="review-viewed">{props.viewed} of {total()} viewed</p>
         </Show>
+        <Show when={!narrow() || asking()}>{nameField()}</Show>
         <Show
           when={confirming() && unviewed() > 0}
           fallback={
@@ -229,11 +225,11 @@ const createFeedback = (props: {
                 <Button type="button" size="lg" class="h-11 min-w-0 flex-1" onClick={props.onReviewRemaining}>Next version</Button>
               </Show>
               <Show when={!unread()}>
-                <Button type="button" size="lg" class="h-11 min-w-0 flex-1 md:h-10" disabled={decision.busy() || !hasName()} aria-describedby={hasName() ? undefined : "name-hint"} onClick={approve}><Show when={!narrow()}><Icon name="check" /></Show>{approveLabel()}</Button>
+                <Button type="button" size="lg" class="h-11 min-w-0 flex-1 md:h-10" disabled={decision.busy()} onClick={approve}><Show when={!narrow()}><Icon name="check" /></Show>{approveLabel()}</Button>
               </Show>
-              <Button type="button" size={unread() ? "default" : "lg"} variant="outline" class="h-11 border border-input! md:h-10" disabled={decision.busy() || comment.busy() || !hasName()} aria-describedby={hasName() ? undefined : "name-hint"} onClick={() => void requestChanges()}><Show when={!narrow()}><Icon name="compose" /></Show>Request changes</Button>
+              <Button type="button" size={unread() ? "default" : "lg"} variant="outline" class="h-11 border border-input! md:h-10" disabled={decision.busy() || comment.busy()} onClick={() => void requestChanges()}><Show when={!narrow()}><Icon name="compose" /></Show>Request changes</Button>
               <Show when={unread()}>
-                <ActionMenu class="size-11" label="More decisions" actions={[{ label: `Approve all ${total()} without opening them`, disabled: !hasName() || decision.busy(), onSelect: approve }]} />
+                <ActionMenu class="size-11" label="More decisions" actions={[{ label: `Approve all ${total()} without opening them`, disabled: decision.busy(), onSelect: approve }]} />
               </Show>
             </div>
           }
@@ -253,7 +249,6 @@ const createFeedback = (props: {
   const form = () => (
     <section class="space-y-4" aria-labelledby="feedback">
       <h2 id="feedback" class="t-head">Your feedback</h2>
-      {nameField()}
       <form class="space-y-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
         <label class="block">
           <span class="label">Comment</span>
@@ -283,7 +278,7 @@ const createFeedback = (props: {
     </section>
   )
 
-  return { bar, form }
+  return { bar, form, barHeight }
 }
 
 const Conversation = (props: { page: Page }) => (
@@ -363,7 +358,7 @@ const Content = (props: { token: string }) => {
   })
 
   return (
-    <div class="space-y-6">
+    <div class="space-y-6" style={{ "padding-bottom": narrow() ? `${feedback.barHeight()}px` : undefined }}>
       <div class="space-y-1.5" data-testid="review-page-state" data-state={page().state}>
         <div class="flex flex-wrap items-center gap-2">
           <h1 class="title">Review this post</h1>
@@ -386,7 +381,7 @@ const Content = (props: { token: string }) => {
         {/* One column per version up to three, so no card is wider than the others; a lone version stays a readable width. */}
         <div class={narrow() ? "space-y-2" : `grid items-start gap-4 ${COLUMNS[Math.min(total(), 3)]}`} data-testid="review-previews">
           <For each={page().targets}>
-            {(t, i) => <Preview channel={channelOf(t, i())} draft={draft()} custom={t.custom} collapsible={narrow()} evenMedia={!narrow()} open={isOpen(i())} onToggle={() => toggle(i())} />}
+            {(t, i) => <Preview channel={channelOf(t, i())} draft={draft()} custom={t.custom} collapsible={narrow()} inspect open={isOpen(i())} onToggle={() => toggle(i())} />}
           </For>
         </div>
       </Show>

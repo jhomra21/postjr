@@ -128,7 +128,7 @@ test("on a phone one preview is whole and the others are rows; a row opens to ed
   await card(second.id).getByRole("button", { name: "Edit this version" }).tap()
   await page.getByRole("button", { name: "Customize", exact: true }).tap()
   await page.getByTestId(`variant-${second.id}`).getByLabel(`Text for ${b} on Test network`).fill("Only for the second account")
-  await page.getByRole("tab", { name: "All accounts" }).tap()
+  await page.getByRole("tab", { name: "Shared" }).tap()
   // The longer copy is the tightest, so it leads; the first account is a row again.
   await expect(card(second.id)).toHaveAttribute("data-edited", "true")
   await page.getByTestId("previews").getByRole("button", { name: new RegExp(a) }).tap()
@@ -301,8 +301,7 @@ test("phone controls have a 44 px touch target", async ({ browser, baseURL, requ
     page.getByRole("button", { name: "Alt text for image 1" }),
     page.getByRole("button", { name: "Remove image 1", exact: true }),
     strip.getByRole("button", { name: "Remove image 1 from the canvas" }),
-    page.getByRole("tab").first(),
-    page.getByRole("tab").last(),
+    page.getByRole("button", { name: "Customize for…" }),
     page.getByRole("button", { name: "Show drafts" }),
     page.getByRole("button", { name: "Post actions" }),
     page.getByRole("button", { name: "Save draft" }),
