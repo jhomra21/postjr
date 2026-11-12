@@ -391,7 +391,7 @@ const Content = (props: { token: string }) => {
           <div class="flex flex-wrap gap-2" role="group" aria-label="Versions">
             <For each={page().targets}>
               {(t, i) => (
-                <Button type="button" variant="outline" class="h-11 border border-input! aria-pressed:bg-sea-soft aria-pressed:text-primary" aria-pressed={isOpen(i()) && !all() ? "true" : "false"} onClick={() => select(i())}>
+                <Button type="button" variant="outline" class="h-11 min-w-11 border border-input! aria-pressed:bg-sea-soft aria-pressed:text-primary" aria-pressed={isOpen(i()) && !all() ? "true" : "false"} onClick={() => select(i())}>
                   {page().targets.filter((o) => o.network === t.network).length > 1 ? t.handle : NETWORK_LABELS[t.network]}
                 </Button>
               )}

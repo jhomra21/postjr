@@ -13,7 +13,7 @@ const noRawTextSizeRule = defineRule({
     docs: { description: "Disallow raw Tailwind text sizes and line heights; use a type role." },
     messages: {
       rawSize:
-        "Name a type role (title, t-head, t-task, t-body, t-meta, t-control, t-micro, t-input, t-field) instead of a raw size. See DESIGN.md › Typography.",
+        "Name a type role (title, t-head, t-task, t-post, t-body, t-meta, t-control, t-micro, t-input, t-field) instead of a raw size. See DESIGN.md › Typography.",
     },
   },
   createOnce(context) {

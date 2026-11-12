@@ -25,13 +25,13 @@ Rules for anyone building or changing J-Post's UI, with the reason for each. The
 
 ## Color and state
 
-- **Every state is a dot plus a word, drawn by `Badge`/`PostChip`, never by color alone. Publishing is solid (`bg-primary`, white text and dot); Scheduled is the quiet sea tint. Pills are for states only: counts, "+N", overflow and filters are text or links.**
+- **Every state is a dot plus a word, drawn by `Badge`/`PostChip`, never by color alone. The one exception: a week-calendar card narrower than 170px shows the dot alone, with the word kept for screen readers and the card's colored left edge as the second signal. Publishing is solid (`bg-primary`, white text and dot); Scheduled is the quiet sea tint. Pills are for states only: counts, "+N", overflow and filters are text or links.**
   Why: in round 10, dropping Scheduled's word and making Publishing pale like Scheduled cut the reviewers' state-clarity score from 8.7 to 8.1; a count drawn as a pill reads as a state.
   <!-- 2026-11-12: round 10 and 11 reviews -->
 
 ## Typography
 
-- **Pages name a type role (`title`, `t-head`, `t-task`, `t-body`, `t-meta`, `t-control`, `t-micro`, `t-input`, `t-field`), never a raw size (`text-xs`…`text-3xl`, `text-[Npx]`, `leading-none`, `leading-[…]`). `t-micro` is only for coordinates such as hour labels. A post's words are never set in `t-meta`. No screen renders more than 7 font-size/line-height pairs.**
+- **Pages name a type role (`title`, `t-head`, `t-task`, `t-post`, `t-body`, `t-meta`, `t-control`, `t-micro`, `t-input`, `t-field`; `t-post` 14/20 500 is a post's words where `t-task` does not fit, such as calendar cards), never a raw size (`text-xs`…`text-3xl`, `text-[Npx]`, `leading-none`, `leading-[…]`). `t-micro` is only for coordinates such as hour labels. A post's words are never set in `t-meta`. No screen renders more than 7 font-size/line-height pairs.**
   Why: raw sizes produced off-scale pairs (13/18.57, 13/19.5) that make rows look slightly different screen to screen; post words at the metadata size lost their identity on calendar cards.
   <!-- 2026-11-12: rounds 8 to 11 -->
 - **An account handle is never cut off or broken mid-word. It gets its own line; the network and counts go on the next line, and a "·" separator wraps together with the item after it.**
