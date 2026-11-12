@@ -157,8 +157,9 @@ export const AccountPicker = (props: {
   )
 
   return (
-    <div class="flex flex-wrap items-center gap-2" data-testid="to-row">
-      <span class="t-meta text-muted-foreground">To</span>
+    <div class="flex flex-wrap items-start gap-2" data-testid="to-row">
+      {/* Level with the first row of chips, however many rows they wrap to. */}
+      <span class="t-meta inline-flex h-8 items-center text-muted-foreground [@media(pointer:coarse)]:h-11">To</span>
       <Show when={narrow() && props.active.length > 0} fallback={windowRow()}>{phoneRow()}</Show>
     </div>
   )

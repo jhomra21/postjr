@@ -98,10 +98,10 @@ const Row = (props: { channel: Channel; lastPost?: number }) => {
   )
 
   return (
-    <li class={[ROW, "flex flex-wrap", broken() && "border-l-4 border-l-ochre bg-notice"]} data-testid="channel" data-status={c().status} title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>
+    <li class={[ROW, "relative flex flex-wrap", broken() && "border-l-4 border-l-ochre bg-notice"]} data-testid="channel" data-status={c().status} title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>
       {/* Line 1 is the handle, which wraps only as a whole. A window's line 2 is "Network · name · health"; a phone keeps that to "Network · name" and gives line 3 to "health · what is scheduled". */}
       <Account channel={c()} size="md" class="flex-1">
-        <p class="t-task whitespace-normal break-words" title={c().handle}>{c().handle}</p>
+        <p class={["t-task whitespace-normal break-words", narrow() && "mr-11"]} title={c().handle}>{c().handle}</p>
         <p class="t-meta dot-list items-center whitespace-normal text-muted-foreground">
           <span>{NETWORK_LABELS[c().network]}</span>
           <Show when={name()}><span data-essential>{name()}</span></Show>
@@ -122,7 +122,8 @@ const Row = (props: { channel: Channel; lastPost?: number }) => {
       >
         <Badge variant="ochre">Disconnected</Badge>
       </Show>
-      <div class="flex shrink-0 items-center gap-2">
+      {/* On a phone the menu sits in the corner beside the handle, so the lines under it keep the row's full width. */}
+      <div class={["flex shrink-0 items-center gap-2", narrow() && "absolute top-3 right-2"]}>
         {reconnectButton("max-md:hidden")}
         <Popover>
           <PopoverTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} aria-label={`More actions for ${c().handle}`}>

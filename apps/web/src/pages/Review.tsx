@@ -330,8 +330,8 @@ const Content = (props: { token: string }) => {
           <Badge variant={REVIEW_BADGES[page().state]} class="h-7 px-3">{REVIEW_LABELS[page().state] || "Waiting for review"}</Badge>
         </div>
         <Show when={meta().length > 0}>
-          <p class="t-meta text-muted-foreground" data-testid="review-context">
-            <For each={meta()}>{(part, i) => <><Show when={i() > 0}> · </Show><span class="whitespace-nowrap">{part}</span></>}</For>
+          <p class="t-meta dot-list text-muted-foreground" data-testid="review-context">
+            <For each={meta()}>{(part) => <span class="whitespace-nowrap">{part}</span>}</For>
           </p>
         </Show>
         <Show when={narrow()}>
