@@ -12,12 +12,11 @@ import { Account, type AccountChannel } from "../components/Account.tsx"
 import { Facts } from "../components/Facts.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { SelectToggle } from "../components/SelectToggle.tsx"
-import { Badge } from "../ui/badge.tsx"
 import { Input, inputClass } from "../ui/input.tsx"
 import { TabsList, TabsTrigger } from "../ui/tabs.tsx"
 
 const TABS = [
-  ["all", "All"],
+  ["all", "All deliveries"],
   ["published", "Published"],
   ["failed", "Failed"],
   ["cancelled", "Cancelled"],
@@ -88,12 +87,42 @@ const HistoryPage = () => {
 
   return (
     <>
-      {/* The tabs and the account rail count deliveries (one post to one account), so the header names that unit beside the posts. */}
-      <PageHeader title="History" finding={<Facts facts={[{ value: posts(), label: posts() === 1 ? "post" : "posts" }, { value: items().length, label: items().length === 1 ? "delivery" : "deliveries" }]} />} />
+      {/* The tabs and the account rail count deliveries (one post to one account), so the header says what they are made of. */}
+      <PageHeader title="History" finding={<Facts facts={[{ value: items().length, label: `${items().length === 1 ? "delivery" : "deliveries"} from ${posts()} ${posts() === 1 ? "post" : "posts"}` }]} />} />
       <NewPostButton />
-      {/* From lg up the list has a rail beside it; below that the list takes the width. */}
-      <PageBody class="fab-clear max-w-[1180px] lg:grid lg:grid-cols-[minmax(0,1fr)_260px] lg:items-start lg:gap-6">
-      <div class="min-w-0 max-w-[960px] space-y-4">
+      {/* From lg up the list has the account rail beside it; below that the list takes the width. */}
+      <PageBody
+        template="list"
+        class="fab-clear"
+        aside={
+      <aside class="card max-lg:hidden" aria-labelledby="history-accounts-heading" data-testid="history-accounts">
+        <h2 class="mb-1.5 t-head" id="history-accounts-heading">Deliveries by account</h2>
+        <ul>
+          <For each={perAccount()} keyed={(a) => a.channel.handle}>
+            {(a) => {
+              const picked = () => search().trim().toLowerCase() === a().channel.handle.toLowerCase()
+
+              return (
+                <li>
+                  <button
+                    class={["t-meta flex h-9 w-full items-center gap-2 rounded-field px-2 text-left hover:bg-accent/60", { "bg-accent font-medium": picked() }]}
+                    type="button"
+                    aria-pressed={picked() ? "true" : "false"}
+                    title={`Search ${a().channel.handle}`}
+                    onClick={() => setSearch(picked() ? "" : a().channel.handle)}
+                  >
+                    <Account channel={a().channel} size="sm" label class="flex-1" />
+                    <span class="text-muted-foreground tabular-nums" title={`${a().n} ${a().n === 1 ? "delivery" : "deliveries"}`}>{a().n}</span>
+                  </button>
+                </li>
+              )
+            }}
+          </For>
+        </ul>
+      </aside>
+        }
+      >
+      <div class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           {/* A phone lists every state in one select, so no tab is cut off. A failure count rides in its option, so there is one control and no second shortcut. */}
           <div class="flex items-center gap-2 max-md:order-2 max-md:w-full md:hidden">
@@ -107,7 +136,7 @@ const HistoryPage = () => {
             {/* The select hides the failure count inside its options; a failure is the one count worth a standing control. */}
             <Show when={count("failed") > 0}>
               <button
-                class={["t-meta inline-flex min-h-11 shrink-0 items-center rounded-full border px-3 font-medium whitespace-nowrap", tab() === "failed" ? "border-rust-ink bg-rust-ink text-white" : "border-rust-line bg-rust-soft text-rust-ink"]}
+                class={["t-control inline-flex min-h-11 shrink-0 items-center px-1 whitespace-nowrap text-rust-ink underline-offset-2", tab() === "failed" ? "underline decoration-2" : "hover:underline"]}
                 type="button"
                 aria-pressed={tab() === "failed" ? "true" : "false"}
                 data-testid="failed-chip"
@@ -122,7 +151,7 @@ const HistoryPage = () => {
               {([id, label]) => (
                 <TabsTrigger selected={tab() === id} onClick={() => setTab(id)}>
                   {label}
-                  <Badge variant={id === "failed" && count(id) > 0 ? "destructive" : "secondary"} data-testid={`count-${id}`} title={`${count(id)} ${count(id) === 1 ? "delivery" : "deliveries"}`}>{count(id)}</Badge>
+                  <span class={["tabular-nums", id === "failed" && count(id) > 0 ? "text-rust-ink" : "text-muted-foreground"]} data-testid={`count-${id}`} title={`${count(id)} ${count(id) === 1 ? "delivery" : "deliveries"}`}>{count(id)}</span>
                 </TabsTrigger>
               )}
             </For>
@@ -163,31 +192,6 @@ const HistoryPage = () => {
         </Show>
         <LoadMore pages={pages} />
       </div>
-      <aside class="card max-lg:hidden" aria-labelledby="history-accounts-heading" data-testid="history-accounts">
-        <h2 class="mb-1.5 t-head" id="history-accounts-heading">By account</h2>
-        <ul>
-          <For each={perAccount()} keyed={(a) => a.channel.handle}>
-            {(a) => {
-              const picked = () => search().trim().toLowerCase() === a().channel.handle.toLowerCase()
-
-              return (
-                <li>
-                  <button
-                    class={["t-meta flex h-9 w-full items-center gap-2 rounded-field px-2 text-left hover:bg-accent/60", { "bg-accent font-medium": picked() }]}
-                    type="button"
-                    aria-pressed={picked() ? "true" : "false"}
-                    title={`Search ${a().channel.handle}`}
-                    onClick={() => setSearch(picked() ? "" : a().channel.handle)}
-                  >
-                    <Account channel={a().channel} size="sm" label class="flex-1" />
-                    <span class="text-muted-foreground tabular-nums" title={`${a().n} ${a().n === 1 ? "delivery" : "deliveries"}`}>{a().n}</span>
-                  </button>
-                </li>
-              )
-            }}
-          </For>
-        </ul>
-      </aside>
       </PageBody>
     </>
   )

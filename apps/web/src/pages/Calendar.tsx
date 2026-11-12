@@ -1,5 +1,4 @@
 import type { Publication } from "@j-post/domain/api"
-import type { JSX } from "@solidjs/web"
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, getChannels, getGroups, getPublicationsBetween, messageWithProblems } from "../api.ts"
@@ -13,9 +12,9 @@ import { PostActions } from "../components/PostActions.tsx"
 import { PostThumb } from "../components/PostThumb.tsx"
 import { useAccountOf } from "../components/PublicationItem.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
-import { PostChip, PostStatusIcon } from "../components/ReviewBadge.tsx"
+import { PostChip, PostStatusDot } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, dayLabel, excerpt, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
+import { addDays, dayLabel, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
@@ -65,14 +64,13 @@ const ROW_MAX = 80
 const SNAP_MS = 15 * 60_000
 
 /**
- * What a week block takes (time and marks, two lines of text, the state chip). A post closer than this to the card before it joins that card's
- * "+N more" list: a column is about 150px wide, so side-by-side cards would cut titles and the status word.
+ * What a week card takes (a header line, two lines of title, the state word when it has one). A post closer than this to the card before it
+ * joins that card's overflow lane: a column is about 150px wide, so side-by-side cards would cut titles and the status word.
  */
 const BLOCK_HEIGHT = 88
 
-/** A card with a "+N more" pill carries one more line; a card with this much room shows a third line of title. */
-const STACK_HEIGHT = 104
-const THREE_LINES = 100
+/** A card with an overflow lane under it takes the lane's line too. */
+const STACK_HEIGHT = 112
 
 /** The week scroller's top padding, which the first hour label (drawn 7px above its line) needs. */
 const GRID_TOP = 10
@@ -105,7 +103,7 @@ const gridY = (date: Date, s: Scale) => (date.getHours() - s.first + date.getMin
 /** A post outside the drawn hours sits at the nearest edge; its own time says when it is. */
 const blockY = (date: Date, s: Scale) => Math.min(Math.max(gridY(date, s), 0), s.hours * s.row - BLOCK_HEIGHT)
 
-/** One card per stretch of the day: the first post shows in full, and the posts that start under it wait in its "+N more" list. `room` is the height before the next card. */
+/** One card per stretch of the day: the first post shows in full, and the posts that start under it wait in its overflow lane. */
 const stackBlocks = (day: ReadonlyArray<Block>, s: Scale) => {
   const out: Array<{ top: number; blocks: Array<Block> }> = []
 
@@ -117,7 +115,7 @@ const stackBlocks = (day: ReadonlyArray<Block>, s: Scale) => {
     else out.push({ top, blocks: [b] })
   }
 
-  return out.map((stack, i) => ({ ...stack, room: (out[i + 1]?.top ?? s.hours * s.row) - stack.top }))
+  return out
 }
 
 /** `minmax(0, 1fr)`: a plain `1fr` lets a header's content widen its column, so the header drifts from the body. */
@@ -336,15 +334,16 @@ const CalendarPage = () => {
   // The wrapper is not draggable: the menu and its dialog sit beside the block, so a text field in the dialog is not inside a drag source.
   // On a phone the menu sits inside the card's top-right corner: its first row (time, status, accounts) is 32px tall and stops short of it, so it covers nothing.
   // `kind` is where it is drawn: a month cell, a week column, or (neither) the phone's list.
-  const Event = (props: { block: Block; compact?: boolean; kind?: "month" | "week"; more?: JSX.Element; lines?: 2 | 3 }) => {
+  const Event = (props: { block: Block; compact?: boolean; kind?: "month" | "week" }) => {
     const accounts = () => props.block.visible.map(accountOf)
+    const failing = () => props.block.state === "failed" || props.block.state === "unconfirmed"
 
     return (
     <div class="relative" data-row>
       <div
         class={[
-          "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 transition-opacity duration-150 ease-(--ease-out) rounded-field border-l-[3px] px-1.5",
-          props.kind === "week" ? "gap-y-px py-0.5" : "py-1",
+          "transition-opacity duration-150 ease-(--ease-out) rounded-field border-l-[3px] px-1.5",
+          props.kind === "week" ? "flex flex-col gap-0.5 py-1" : "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 py-1",
           edge(props.block),
           { "cursor-grab active:cursor-grabbing": props.block.draggable, "opacity-60": pending()?.key === props.block.key || dragging() === props.block.key },
         ]}
@@ -358,56 +357,53 @@ const CalendarPage = () => {
         data-state={props.block.state}
         data-pending={pending()?.key === props.block.key || undefined}
       >
-        <span class={["t-meta inline-flex items-center gap-1", narrow() && "min-h-8", props.block.state === "failed" || props.block.state === "unconfirmed" ? "" : "text-muted-foreground"]}>
-          {formatTime(props.block.dueAt)}
-          <RepeatMark series={props.block.copies[0]?.series} />
-        </span>
-        {/* The first row stays one text line tall (-my-0.5 trims the 20px chip). A week block has its chip and marks on a row of its own: "Needs approval" does not fit beside the time in a 7-column week. Outside the phone list nothing wraps, since the block height is time-proportional. */}
-        <Show when={props.kind !== "week"}>
-          <span class={["flex min-w-0 max-w-full items-center", narrow() ? "min-h-8 gap-x-1.5 pr-9" : "-my-0.5 justify-self-end gap-x-1 overflow-hidden"]}>
-            <Show when={props.kind === "month"}>
-              <span class="flex min-w-0 shrink-[3] items-center overflow-hidden"><AccountStack channels={accounts()} max={2} size="sm" /></span>
-            </Show>
-            <PostChip copies={props.block.visible} truncate={!narrow()} />
-            {/* The phone's destination: the accounts as one stack, then how many more. */}
-            <Show when={narrow()}>
-              <span class="flex min-w-0 items-center overflow-hidden"><AccountStack channels={accounts()} size="sm" /></span>
-            </Show>
-          </span>
-        </Show>
-        {/* A week card's first row ends with its accounts; the status row below holds the chip, which never shrinks, and the "+N more" pill when other posts start under it. */}
-        <Show when={props.kind === "week"}>
-          <span class="-my-0.5 flex min-w-0 items-center justify-self-end @max-[119px]:hidden"><AccountStack channels={accounts()} max={2} size="sm" /></span>
-        </Show>
-        {/* The title shares its row with the post's picture, when it has one: 48px on a phone's card, 32px on a week card wide enough to spare it. */}
-        <div class={narrow() || props.kind === "week" ? "col-span-2 flex items-start gap-1.5" : "contents"}>
-          <a
-            class={[
-              "col-span-2 font-medium",
-              narrow() ? "t-task line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere] [@media(pointer:coarse)]:min-h-11" : props.kind === "week" ? "t-meta min-w-0 flex-1" : "t-meta",
-              props.kind === "week" ? [props.lines === 3 ? "line-clamp-3" : "line-clamp-2", "[overflow-wrap:anywhere]"] : !narrow() && "truncate [@media(hover:none)]:pr-12",
-            ]}
-            href={`/posts/${props.block.postId}`}
-            draggable={false}
-          >
-            {excerpt(props.block.text, narrow() ? 120 : props.kind === "week" ? 120 : props.compact ? 40 : 60)}
-          </a>
-          <Show when={narrow()}><PostThumb media={props.block.copies[0]?.media} /></Show>
-          <Show when={!narrow() && props.kind === "week"}>
-            {/* Only a card wide enough to keep about four words a line beside the 32px thumbnail shows it; narrower, the title needs the room. */}
-            <span class="hidden shrink-0 @min-[180px]:block"><PostThumb size="sm" media={props.block.copies[0]?.media} /></span>
-          </Show>
-        </div>
-        <Show when={props.kind === "week"}>
-          <span class="col-span-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            {/* Under 120px the chip's word does not fit: the block's 3px edge carries the status colour, a 12px icon the meaning, and one account stands for the accounts. */}
-            <span class="flex shrink-0 @max-[119px]:hidden"><PostChip copies={props.block.visible} /></span>
-            <span class="hidden items-center gap-1 @max-[119px]:flex">
-              <PostStatusIcon copies={props.block.visible} />
-              <AccountStack channels={accounts()} max={1} size="sm" />
+        <Show
+          when={props.kind === "week"}
+          fallback={
+            <>
+              <span class={["t-meta inline-flex items-center gap-1", narrow() && "min-h-8", failing() ? "" : "text-muted-foreground"]}>
+                {formatTime(props.block.dueAt)}
+                <RepeatMark series={props.block.copies[0]?.series} />
+              </span>
+              {/* The first row stays one text line tall (-my-0.5 trims the chip). Outside the phone list nothing wraps, since the block height is time-proportional. */}
+              <span class={["flex min-w-0 max-w-full items-center", narrow() ? "min-h-8 gap-x-1.5 pr-9" : "-my-0.5 justify-self-end gap-x-1 overflow-hidden"]}>
+                <Show when={props.kind === "month"}>
+                  <span class="flex min-w-0 shrink-[3] items-center overflow-hidden"><AccountStack channels={accounts()} max={2} size="sm" /></span>
+                </Show>
+                <PostChip copies={props.block.visible} truncate={!narrow()} />
+                {/* The phone's destination: the accounts as one stack, then how many more. */}
+                <Show when={narrow()}>
+                  <span class="flex min-w-0 items-center overflow-hidden"><AccountStack channels={accounts()} size="sm" /></span>
+                </Show>
+              </span>
+              {/* The title shares its row with the post's picture on a phone's card (48px). */}
+              <div class={narrow() ? "col-span-2 flex items-start gap-1.5" : "contents"}>
+                <a
+                  class={["col-span-2 font-medium", narrow() ? "t-task line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere] [@media(pointer:coarse)]:min-h-11" : "t-meta truncate [@media(hover:none)]:pr-12"]}
+                  href={`/posts/${props.block.postId}`}
+                  draggable={false}
+                >
+                  {props.block.text}
+                </a>
+                <Show when={narrow()}><PostThumb media={props.block.copies[0]?.media} /></Show>
+              </div>
+            </>
+          }
+        >
+          {/* A week card: a header line (time, the state's dot, the accounts), the title across the full width, and the state in words only when it is not plain Scheduled, whose dot and left edge already say so. */}
+          <span class="flex min-w-0 items-center gap-1.5">
+            <span class={["t-meta inline-flex shrink-0 items-center gap-1", failing() ? "" : "text-muted-foreground"]}>
+              {formatTime(props.block.dueAt)}
+              <RepeatMark series={props.block.copies[0]?.series} />
             </span>
-            {props.more}
+            <PostStatusDot copies={props.block.visible} />
+            <span class="ml-auto flex min-w-0 items-center"><AccountStack channels={accounts()} max={2} size="sm" /></span>
           </span>
+          <div class="flex items-start gap-1.5">
+            <a class="t-meta line-clamp-2 min-w-0 flex-1 font-medium [overflow-wrap:anywhere]" href={`/posts/${props.block.postId}`} draggable={false}>{props.block.text}</a>
+            <PostThumb size="xs" media={props.block.copies[0]?.media} />
+          </div>
+          <span class="flex empty:hidden"><PostChip copies={props.block.visible} quiet /></span>
         </Show>
       </div>
       <PostActions
@@ -479,7 +475,7 @@ const CalendarPage = () => {
                         <AddOnDay day={day} />
                       </span>
                     </div>
-                    <For each={on(day).slice(0, fits())} keyed={byKey}>{(b) => <Event block={b()} compact kind="month" />}</For>
+                    <For each={on(day).slice(0, fits())} keyed={byKey}>{(b) => <Event block={b()} kind="month" />}</For>
                   </div>
                 )}
               </For>
@@ -558,35 +554,32 @@ const CalendarPage = () => {
       return (
         <For each={stacksOf(props.day)} keyed={(s) => s.blocks[0]!.key}>
           {(s) => (
-            <div class="absolute right-1 left-1 z-[2] min-w-0 @container" style={{ top: `${s().top}px` }}>
+            <div class="absolute right-1 left-1 z-[2] min-w-0" style={{ top: `${s().top}px` }}>
               <div class="rounded-field shadow-[0_0_0_1px_var(--color-border)]">
-                <Event
-                  block={s().blocks[0]!}
-                  kind="week"
-                  lines={s().blocks.length === 1 && s().room >= THREE_LINES ? 3 : 2}
-                  more={s().blocks.length > 1 ? <MoreOnDay day={props.day} blocks={s().blocks} /> : undefined}
-                />
+                <Event block={s().blocks[0]!} kind="week" />
               </div>
+              <Show when={s().blocks.length > 1}><MoreOnDay day={props.day} blocks={s().blocks} /></Show>
             </div>
           )}
         </For>
       )
     }
 
-    /** "+N more" on a week card: what the hidden posts came to ("+2 more · 1 failed"), and under it a list of every post in that stretch of the day, with its full title, accounts and state in words. */
+    /** The overflow lane under a week card, in text: "+1 at 11:30", or "+2 from 11:30" when they start at different times, with "· 1 failed" when some failed. It opens a list of every post in that stretch of the day, with its full title, accounts and state in words. */
     const MoreOnDay = (props: { day: Date; blocks: ReadonlyArray<Block> }) => {
       const hidden = () => props.blocks.slice(1)
       const failed = () => hidden().filter((b) => b.state === "failed" || b.state === "unconfirmed").length
+      const when = () => (hidden().every((b) => b.dueAt === hidden()[0]!.dueAt) ? "at" : "from")
 
       return (
       <Popover>
         <PopoverTrigger
-          class={["t-meta inline-flex min-h-6 items-center rounded-full px-2 font-medium whitespace-nowrap hover:underline [@media(pointer:coarse)]:min-h-11", failed() > 0 ? "bg-rust-soft text-rust-ink" : "bg-accent text-primary-hover"]}
+          class={["t-meta mt-0.5 inline-flex min-h-6 items-center rounded-field px-1 font-medium whitespace-nowrap hover:underline [@media(pointer:coarse)]:min-h-11", failed() > 0 ? "text-rust-ink" : "text-primary-hover"]}
           data-testid="calendar-lane-more"
           data-posts={props.blocks.map((b) => b.postId).join(" ")}
-          aria-label={`${hidden().length} more posts${failed() > 0 ? `, ${failed()} failed,` : ""} around ${formatTime(props.blocks[0]!.dueAt)} on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`}
+          aria-label={`${hidden().length} more posts${failed() > 0 ? `, ${failed()} failed,` : ""} ${when()} ${formatTime(hidden()[0]!.dueAt)} on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`}
         >
-          +{hidden().length} more{failed() > 0 ? ` · ${failed()} failed` : ""}
+          +{hidden().length} {when()} {formatTime(hidden()[0]!.dueAt)}{failed() > 0 ? ` · ${failed()} failed` : ""}
         </PopoverTrigger>
         {/* Below the pill, 360px wide and no taller than the screen: its rows are clamped like the Agenda's, so it never climbs over the title and toolbar. */}
         <PopoverContent align="end" class="w-[360px]! max-h-[min(480px,calc(100vh-2rem))]!" aria-label={`Posts on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`} data-testid="calendar-lane-list">
@@ -641,7 +634,7 @@ const CalendarPage = () => {
                   <div class="flex min-h-8 min-w-0 items-center justify-end border-l border-rule px-2 py-0.5">
                     <Show when={count() > 0}>
                       <button
-                        class="t-meta inline-flex min-h-6 items-center rounded-full bg-accent px-2 font-medium whitespace-nowrap text-foreground hover:underline [@media(pointer:coarse)]:min-h-11"
+                        class="t-meta inline-flex min-h-6 items-center rounded-field px-1 font-medium whitespace-nowrap text-primary-hover hover:underline [@media(pointer:coarse)]:min-h-11"
                         type="button"
                         aria-label={`${count()} earlier ${count() === 1 ? "post" : "posts"} on ${formatWeekday(d)} ${formatDayMonth(d)}`}
                         onClick={() => scrollToY(Math.max(0, hidden()[0]!.top - scale().row / 2), true)}
@@ -696,7 +689,7 @@ const CalendarPage = () => {
                   <div class="flex min-h-8 min-w-0 items-center justify-end border-l border-rule px-2 py-0.5">
                     <Show when={count() > 0}>
                       <button
-                        class="t-meta inline-flex min-h-6 items-center rounded-full bg-accent px-2 font-medium whitespace-nowrap text-foreground hover:underline [@media(pointer:coarse)]:min-h-11"
+                        class="t-meta inline-flex min-h-6 items-center rounded-field px-1 font-medium whitespace-nowrap text-primary-hover hover:underline [@media(pointer:coarse)]:min-h-11"
                         type="button"
                         aria-label={`${count()} later ${count() === 1 ? "post" : "posts"} on ${formatWeekday(d)} ${formatDayMonth(d)}`}
                         onClick={() => scrollToY(Math.max(0, hidden()[0]!.top - scale().row / 2), true)}
@@ -808,7 +801,7 @@ const CalendarPage = () => {
         <ViewSwitch current={view()} at={at()} onToday={narrow() ? today : undefined} />
       </PageHeader>
       <NewPostButton />
-      <PageBody class="flex min-h-0 flex-1 flex-col gap-3 fab-clear">
+      <PageBody template="workspace" class="fab-clear">
         <Show when={narrow()} fallback={<Show when={view() === "month"} fallback={<WeekGrid />}><MonthGrid /></Show>}>
           <DayList />
         </Show>

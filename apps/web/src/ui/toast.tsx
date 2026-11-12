@@ -107,9 +107,9 @@ const Toast = (props: { readonly item: ToastItem }) => {
         </div>
       </Show>
       <div class="min-w-0 flex-1">
-        <div data-slot="toast-title" class="text-[13px] font-semibold">{t().title}</div>
+        <div data-slot="toast-title" class="t-control">{t().title}</div>
         <Show when={t().description || t().networks?.length}>
-          <div data-slot="toast-description" class="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <div data-slot="toast-description" class="mt-0.5 flex items-center gap-1.5 t-meta text-muted-foreground">
             <Show when={t().description}>{(text) => <span class="truncate">{text()}</span>}</Show>
             <For each={t().networks ?? []}>
               {(network, i) => (

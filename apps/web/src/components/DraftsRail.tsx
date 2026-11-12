@@ -95,7 +95,8 @@ const List = (props: { posts: Pages<Post>; current?: string; onOpen: (id: string
 /** Drafts among the posts loaded so far; "+" while more may follow. */
 const Count = (props: { posts: Pages<Post> }) => <>{props.posts.items().filter(isDraft).length}{props.posts.more() ? "+" : ""}</>
 
-const countBadge = "rounded-full bg-accent px-1.5 t-micro font-semibold text-muted-foreground"
+/** A count is text beside its label; a pill is for a state. */
+const countBadge = "t-meta tabular-nums text-muted-foreground"
 
 /** On a desktop the closed rail leaves no column: this button in the composer's header brings it back. */
 export const DraftsButton = (props: { onToggle: () => void }) => {

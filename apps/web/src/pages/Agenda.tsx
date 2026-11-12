@@ -15,7 +15,7 @@ import { PostActions } from "../components/PostActions.tsx"
 import { SelectToggle } from "../components/SelectToggle.tsx"
 import { ViewSwitch } from "../components/ViewSwitch.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
-import { byId, PostEntry, ResolveUnconfirmed, useAccountOf } from "../components/PublicationItem.tsx"
+import { AccountsToggle, byId, PostEntry, ResolveUnconfirmed, useAccountOf } from "../components/PublicationItem.tsx"
 import { PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
 import { addDays, channelName, dayKey, dayLabel, excerpt, formatDateTime, formatDayMonth, formatTime, formatWeekday, startOfDay, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
@@ -150,95 +150,79 @@ const Chip = (props: { publication: Publication; account: AccountChannel; channe
 }
 
 /**
- * One post of the schedule: its send time, then the shared row (`PostEntry`): picture, words, accounts as one stack, state in words. A post
- * with one copy names its handle under the words; with several, a toggle opens the copies one by one, and a copy with something to say
- * (a failure, an account to reconnect) is listed whatever the toggle says. On a phone the "…" sits in the row's top-right corner (the words
- * leave room for it) and the quick actions fold into it.
+ * One post of the schedule in the shared row (`PostEntry`): its send time leads, then picture, words, accounts as one stack, state in words
+ * and the "…" menu. A post with one copy names its handle in the meta; with several, a toggle opens the copies one by one, and a copy with
+ * something to say (a failure, an account to reconnect) is listed whatever the toggle says.
  */
 const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channel>; accountOf: (p: Publication) => AccountChannel }) => {
-  const narrow = useNarrow()
   const [open, setOpen] = createSignal(false)
   const copies = () => props.row.copies
   const multi = () => copies().length > 1
   const status = () => worstState(copies())
   const channelOf = (p: Publication) => props.channels.get(p.channelId)
   const folded = (p: Publication) => multi() && !open() && !urgent(p, channelOf(p))
+  const chip = (p: Publication) => <Chip publication={p} account={props.accountOf(p)} channel={channelOf(p)} status={status()} list={multi()} />
 
   return (
-    <div class="relative grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-rule py-2.5 pb-3 sm:grid-cols-[52px_minmax(0,1fr)_176px]" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
-      <div class="t-task pt-px text-muted-foreground" data-essential>{formatTime(props.row.dueAt)}</div>
-      <div class="min-w-0 max-sm:pr-8">
-        <PostEntry
-          text={excerpt(props.row.text)}
-          href={`/posts/${props.row.postId}`}
-          media={copies()[0]?.media}
-          accounts={copies().map(props.accountOf)}
-          badge={<PostChip copies={copies()} />}
-          actionsTrack={false}
-          toggle={
-            <Show when={multi()}>
-              <button
-                class="t-meta inline-flex h-7 shrink-0 items-center gap-1 rounded-field px-2 font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground max-md:w-7 max-md:justify-center max-md:px-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
-                type="button"
-                aria-expanded={open() ? "true" : "false"}
-                onClick={() => setOpen(!open())}
-              >
-                <span class="max-md:sr-only">{open() ? "Hide accounts" : `${copies().length} accounts`}</span>
-                <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${open() ? "rotate-180" : ""}`} />
-              </button>
-            </Show>
-          }
-        >
-          <RepeatMark series={copies()[0]?.series} words class="mt-0.5 flex" />
+    <div class="border-t border-rule py-2.5" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
+      <PostEntry
+        lead={<span class="t-task text-muted-foreground @min-[30rem]:inline-block @min-[30rem]:w-[52px]" data-essential>{formatTime(props.row.dueAt)}</span>}
+        text={props.row.text}
+        href={`/posts/${props.row.postId}`}
+        media={copies()[0]?.media}
+        meta={
+          <>
+            {/* One account is named in the row's header; several are listed under the row. */}
+            <Show when={!multi()}>{chip(copies()[0]!)}</Show>
+            <RepeatMark series={copies()[0]?.series} words />
+          </>
+        }
+        accounts={copies().map(props.accountOf)}
+        badge={<PostChip copies={copies()} />}
+        toggle={<Show when={multi()}><AccountsToggle open={open()} count={copies().length} onToggle={() => setOpen(!open())} /></Show>}
+        actions={<PostActions copies={copies()} dueAt={props.row.dueAt} />}
+      >
+        <Show when={multi()}>
           {/* Hidden, not removed: a copy's state keeps updating in the page while its line is folded. */}
-          <For each={copies()} keyed={byId}>
-            {(p) => (
-              <div class="mt-0.5" hidden={folded(p())}>
-                <Chip publication={p()} account={props.accountOf(p())} channel={channelOf(p())} status={status()} list={multi()} />
-              </div>
-            )}
-          </For>
-        </PostEntry>
-      </div>
-      <PostActions
-        copies={copies()}
-        dueAt={props.row.dueAt}
-        inline={!narrow()}
-        class={narrow() ? "absolute top-0 right-0 z-10" : "col-start-2 -mt-1 sm:col-start-3 sm:mt-0 sm:justify-end"}
-      />
+          <For each={copies()} keyed={byId}>{(p) => <div class="mt-0.5" hidden={folded(p())}>{chip(p())}</div>}</For>
+        </Show>
+      </PostEntry>
     </div>
   )
 }
 
 /**
- * A failed or unconfirmed copy, with what to do about it. The reason is its own line, whole, on a phone as well; the account is the
- * meta line's, beside when it happened (a phone leaves the date to the post).
+ * A failed or unconfirmed copy, with what to do about it, in the shared row: the account and when it happened in the header, the words, then
+ * the reason and its fix as the detail. A phone leaves the date to the post.
  */
 const Attention = (props: { publication: Publication; account: AccountChannel; channel?: Channel; superseded: (copy: Publication) => boolean }) => {
   const p = () => props.publication
 
   return (
     <div class="border-t border-rust-line py-2.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <div class="grid grid-cols-1 items-center gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <div class="min-w-0 [overflow-wrap:anywhere]">
-          <a class="t-task line-clamp-2 [@media(pointer:coarse)]:min-h-11" href={`/posts/${p().postId}`}>{excerpt(p().text, 80)}</a>
-          {/* On a phone the handle wraps rather than truncates: it says which account failed. */}
-          <div class="t-meta mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground">
+      <PostEntry
+        text={p().text}
+        href={`/posts/${p().postId}`}
+        actionsTrack={false}
+        meta={
+          // On a phone the handle wraps rather than truncates: it says which account failed.
+          <div class="t-meta flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground">
             <Account channel={props.account} size="sm" label class="shrink [&>span:last-child]:whitespace-normal [&>span:last-child]:wrap-anywhere" />
             <span class="shrink-0 whitespace-nowrap" data-essential>· {p().state === "failed" ? "Failed" : "Unconfirmed"}<span class="max-sm:hidden"> {p().state === "failed" ? "" : "since "}{formatDateTime(p().updatedAt)}</span></span>
           </div>
-          <Show when={p().errorMessage}>{(message) => <p class="t-meta mt-0.5 text-rust-ink" data-essential>{message()}</p>}</Show>
-        </div>
+        }
+      >
+        <Show when={p().errorMessage}>{(message) => <p class="t-meta text-rust-ink" data-essential>{message()}</p>}</Show>
         <PostActions
           copies={[p()]}
           dueAt={p().dueAt}
           inline
           persist
-          class="max-sm:justify-start"
+          class="mt-1.5 max-sm:justify-start"
           superseded={props.superseded}
           extra={props.channel?.status === "needs_reconnect" ? [{ label: "Reconnect account", href: "/accounts", quick: true }] : []}
         />
-      </div>
+      </PostEntry>
       <Show when={p().state === "unconfirmed"}><ResolveUnconfirmed publication={p()} /></Show>
     </div>
   )
@@ -306,15 +290,18 @@ const Drafts = (props: { drafts: ReadonlyArray<Post>; posts: Pages<Post>; select
           <ul>
             <For each={props.drafts} keyed={(post) => post.id} fallback={<li class="t-task text-muted-foreground">No drafts.</li>}>
               {(post) => (
-                <li class="flex items-start gap-2 border-t border-rule py-2 first:border-t-0" data-row tabindex="-1" data-testid="draft">
-                  <Show when={props.selecting}>
-                    <input type="checkbox" class="mt-1" aria-label={`Select draft: ${excerpt(post().body)}`} checked={props.selection.has(post().id)} onClick={(e) => tick(post().id, e.shiftKey)} />
-                  </Show>
-                  <div class="min-w-0 flex-1">
-                    <a class="t-task line-clamp-2 font-medium whitespace-pre-wrap [@media(pointer:coarse)]:min-h-11" href={`/posts/${post().id}`}>{post().body || <span class="text-faint">No text</span>}</a>
-                    <p class="t-meta text-muted-foreground">Saved {formatDateTime(post().updatedAt)}</p>
-                  </div>
-                  <DraftMenu post={post()} />
+                <li class="border-t border-rule py-2 first:border-t-0" data-row tabindex="-1" data-testid="draft">
+                  <PostEntry
+                    text={post().body || "No text"}
+                    href={`/posts/${post().id}`}
+                    lead={
+                      <Show when={props.selecting}>
+                        <input type="checkbox" aria-label={`Select draft: ${excerpt(post().body)}`} checked={props.selection.has(post().id)} onClick={(e) => tick(post().id, e.shiftKey)} />
+                      </Show>
+                    }
+                    meta={<p class="t-meta text-muted-foreground">Saved {formatDateTime(post().updatedAt)}</p>}
+                    actions={<DraftMenu post={post()} />}
+                  />
                 </li>
               )}
             </For>
@@ -391,26 +378,30 @@ const AgendaPage = () => {
         <ViewSwitch current="agenda" titled />
       </PageHeader>
       <NewPostButton />
-      <PageBody class="fab-clear">
+      {/* Posts per account is gone: nothing it listed opens a filtered view, and the header already counts the posts. */}
+      <PageBody template="list" class="fab-clear" aside={<Show when={!empty() && !narrow()}><aside>{draftsCard()}</aside></Show>}>
         <FirstRun />
         <Show when={!empty()} fallback={<p class="t-body text-muted-foreground">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>
-          {/* An explicit first track: the implicit `auto` one grows to its content's width and carries a long handle past the screen. */}
-          <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <div class="min-w-0 space-y-5">
+          <>
               <Show when={attention().length > 0}>
                 <section id="attention" class="rounded-card border border-rust-line bg-rust-bg px-card pt-3 pb-1" aria-labelledby="attention-heading">
-                  <div class="mb-1 flex items-center justify-between gap-2">
-                    <h2 class="flex items-baseline gap-2 t-head text-rust-ink" id="attention-heading">Needs attention <span class="t-meta font-normal">{needing()}</span></h2>
-                    {/* A phone shows the first failure and keeps the rest one tap away, so the day's posts stay on the first screen. */}
-                    <Show when={narrow() && attention().length > 1}>
-                      <button type="button" class="inline-flex min-h-11 shrink-0 items-center t-meta font-medium whitespace-nowrap text-rust-ink underline underline-offset-2" aria-expanded={allIssues() ? "true" : "false"} aria-controls="attention-list" onClick={() => setAllIssues(!allIssues())}>
-                        {allIssues() ? "Show less" : attention().length === 2 ? "View both issues" : `View all ${attention().length}`}
+                  <h2 class="mb-1 flex items-baseline gap-2 t-head text-rust-ink" id="attention-heading">Needs attention <span class="t-meta font-normal">{needing()}</span></h2>
+                  {/* A phone starts with a summary (the first failure, one line for the post and one for why) and opens in place to every item with its fix. */}
+                  <Show when={narrow() && !allIssues()}>
+                    <div class="pb-1">
+                      <a class="t-task block truncate [@media(pointer:coarse)]:py-3" href={`/posts/${attention()[0]!.postId}`}>{attention()[0]!.text}</a>
+                      <p class="t-meta truncate text-rust-ink">{attention()[0]!.errorMessage ?? (attention()[0]!.state === "failed" ? "Failed" : "Could not confirm it went out")}</p>
+                      <button type="button" class="t-control inline-flex min-h-11 items-center text-rust-ink underline underline-offset-2" aria-expanded="false" aria-controls="attention-list" onClick={() => setAllIssues(true)}>
+                        {attention().length === 1 ? "Review 1 issue" : `Review ${attention().length} issues`}
                       </button>
-                    </Show>
+                    </div>
+                  </Show>
+                  <div id="attention-list" hidden={narrow() && !allIssues()}>
+                    <For each={attention()} keyed={byId}>{(p) => <Attention publication={p()} account={accountOf(p())} channel={channels().get(p().channelId)} superseded={superseded()} />}</For>
                   </div>
-                  <div id="attention-list">
-                    <For each={narrow() && !allIssues() ? attention().slice(0, 1) : attention()} keyed={byId}>{(p) => <Attention publication={p()} account={accountOf(p())} channel={channels().get(p().channelId)} superseded={superseded()} />}</For>
-                  </div>
+                  <Show when={narrow() && allIssues()}>
+                    <button type="button" class="t-control inline-flex min-h-11 items-center text-rust-ink underline underline-offset-2" aria-expanded="true" aria-controls="attention-list" onClick={() => setAllIssues(false)}>Show less</button>
+                  </Show>
                   <Show when={needing() > attention().length}>
                     <p class="t-meta border-t border-rust-line py-2.5 text-muted-foreground">+{needing() - attention().length} more in <a class="link" href="/history">History</a></p>
                   </Show>
@@ -436,10 +427,7 @@ const AgendaPage = () => {
                   )
                 }}
               </For>
-            </div>
-            {/* Posts per account is gone: nothing it listed opens a filtered view, and the header already counts the posts. */}
-            <Show when={!narrow()}><aside>{draftsCard()}</aside></Show>
-          </div>
+          </>
         </Show>
       </PageBody>
       <Show when={selection.ids().size > 0}>

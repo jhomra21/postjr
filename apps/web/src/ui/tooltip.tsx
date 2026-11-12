@@ -114,7 +114,7 @@ export const TooltipContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
         if (ANCHORED) node.style.cssText = `position-anchor: --${tip.id}; ${ANCHOR_PLACEMENT[side()]}`
       }}
       {...omit(props, "class", "side")}
-      class={["fixed m-0 w-max max-w-xs overflow-visible rounded-lg border-0 bg-foreground px-2.5 py-1.5 text-xs text-white shadow-[0_4px_14px_rgba(31,42,55,.18)]", props.class]}
+      class={["fixed m-0 w-max max-w-xs overflow-visible rounded-lg border-0 bg-foreground px-2.5 py-1.5 t-meta text-white shadow-[0_4px_14px_rgba(31,42,55,.18)]", props.class]}
     />
   )
 }

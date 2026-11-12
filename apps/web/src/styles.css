@@ -116,6 +116,11 @@
 /* The page title, in Fraunces, with the wave rule the Ferry style draws under it (opacity set where it is drawn). */
 @utility title {
   @apply font-display text-[28px] leading-8 font-semibold tracking-[-0.01em];
+  /* One phone size for every page, inline header or not. */
+  @media (width < 48rem) {
+    font-size: 24px;
+    line-height: 30px;
+  }
 }
 @utility wave {
   height: 10px;
@@ -136,6 +141,7 @@
  *   t-task  15/21 500: a post's words in a list, the thing a row is about.
  *   t-body  15/22 400: editor text and running prose.
  *   t-meta  13/18 400: what people act on beside a task (times, handles, counts); 14/20 on a phone.
+ *   t-control 13/18 500 (14/20 on a phone): the label of a button, tab, state or toast title.
  *   t-micro 11/14: the calendar's hour labels and other dense coordinates; never for words to read.
  *   t-input 15/22, 16/22 on a touch screen: text a person types (the editor, fields), where iOS zooms into anything under 16px.
  */
@@ -166,6 +172,15 @@
   font-size: 13px;
   line-height: 18px;
   font-weight: 400;
+  @media (width < 48rem) {
+    font-size: 14px;
+    line-height: 20px;
+  }
+}
+@utility t-control {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
   @media (width < 48rem) {
     font-size: 14px;
     line-height: 20px;
@@ -239,6 +254,117 @@ nav:not([data-own-current]) a[data-active] svg {
 @media (hover: hover) {
   [data-row]:not(:hover, :focus-within) [data-slot="row-actions"]:not([data-persist], :has([aria-expanded="true"])) {
     opacity: 0;
+  }
+}
+
+/*
+ * A post row's anatomy (components/PublicationItem.tsx `PostEntry`). The parts are `lead`, `thumb`, `title`, `meta`, `accounts`, `state`,
+ * `actions`, `toggle` and `detail`; `foot` groups accounts, state and toggle. The row picks one of two layouts by its own width, not
+ * the screen's. Narrow: a header line (lead and meta left, actions right), the words, one footer line (accounts, state, the toggle
+ * pushed right), then the detail. Wide: the words with meta and toggle under them, and accounts, state and actions in tracks that hug the
+ * right edge, so every row's state ends in one column.
+ */
+@layer components {
+  [data-slot="entry"] {
+    container-type: inline-size;
+  }
+  [data-slot="entry-grid"] {
+    display: grid;
+    align-items: start;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "lead meta actions"
+      "thumb title title"
+      "foot foot foot"
+      "detail detail detail";
+  }
+  [data-slot="entry-grid"] [data-part]:empty,
+  [data-part="foot"]:not(:has(> :not(:empty))) {
+    display: none;
+  }
+  [data-part="lead"] {
+    grid-area: lead;
+    margin-right: 12px;
+  }
+  [data-part="thumb"] {
+    grid-area: thumb;
+    margin-right: 12px;
+  }
+  [data-part="title"] {
+    grid-area: title;
+    min-width: 0;
+  }
+  [data-part="meta"] {
+    grid-area: meta;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    min-width: 0;
+    align-self: center;
+  }
+  [data-part="actions"] {
+    grid-area: actions;
+    display: flex;
+    justify-content: flex-end;
+  }
+  [data-part="foot"] {
+    grid-area: foot;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin-top: 6px;
+  }
+  [data-part="toggle"] {
+    margin-left: auto;
+  }
+  [data-part="detail"] {
+    grid-area: detail;
+    min-width: 0;
+    margin-top: 4px;
+  }
+  @container (min-width: 30rem) {
+    [data-slot="entry-grid"] {
+      grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
+      grid-template-areas:
+        "lead thumb title accounts state actions"
+        "lead thumb meta accounts state actions"
+        "lead thumb toggle accounts state actions"
+        ". . detail detail detail detail";
+    }
+    [data-part="meta"] {
+      align-self: start;
+      margin-top: 2px;
+    }
+    [data-part="foot"] {
+      display: contents;
+    }
+    [data-part="accounts"] {
+      grid-area: accounts;
+      display: flex;
+      justify-content: flex-end;
+      min-width: 60px;
+      margin: -2px 0 0 12px;
+    }
+    [data-part="state"] {
+      grid-area: state;
+      margin: -2px 0 0 12px;
+    }
+    [data-part="actions"] {
+      min-width: 36px;
+      margin-left: 8px;
+    }
+    /* The track is kept when empty, so a row with no menu still ends its state where the others do. */
+    [data-slot="entry-grid"] > [data-part="actions"][data-track] {
+      display: flex;
+    }
+    [data-part="toggle"] {
+      grid-area: toggle;
+      /* The button's own 8px padding sits outside the words' left edge. */
+      margin: 4px 0 0 -8px;
+      justify-self: start;
+    }
   }
 }
 

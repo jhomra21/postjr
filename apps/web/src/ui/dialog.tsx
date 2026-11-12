@@ -163,13 +163,13 @@ export const DialogFooter = (props: JSX.HTMLAttributes<HTMLDivElement>) => (
 export const DialogTitle = (props: JSX.HTMLAttributes<HTMLHeadingElement>) => {
   const dialog = useContext(DialogContext)
 
-  return <h2 data-slot="dialog-title" id={dialog.titleId} {...omit(props, "class")} class={["text-base leading-snug font-semibold", props.class]} />
+  return <h2 data-slot="dialog-title" id={dialog.titleId} {...omit(props, "class")} class={["t-head", props.class]} />
 }
 
 export const DialogDescription = (props: JSX.HTMLAttributes<HTMLParagraphElement>) => {
   const dialog = useContext(DialogContext)
 
-  return <p data-slot="dialog-description" id={dialog.descriptionId} {...omit(props, "class")} class={["text-sm text-muted-foreground", props.class]} />
+  return <p data-slot="dialog-description" id={dialog.descriptionId} {...omit(props, "class")} class={["t-meta text-muted-foreground", props.class]} />
 }
 
 /** A button that closes the dialog; styled like Button. */

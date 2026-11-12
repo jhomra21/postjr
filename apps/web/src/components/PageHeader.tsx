@@ -11,12 +11,12 @@ import { Icon } from "./Icons.tsx"
 export const PageHeader = (props: { title: string; finding?: JSX.Element; before?: JSX.Element; after?: JSX.Element; inline?: boolean; children?: JSX.Element }) => (
   <>
     {/* `inline`: on a phone the title and the page's controls share one row. `before` and `after` flank the title (the calendar's ‹ ›), the controls follow it. Without it the controls wrap under the title. */}
-    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 px-5 pt-5 pb-3 md:gap-x-4 md:px-7 md:pt-[22px] ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-y-0 max-md:pt-3" : ""}`}>
+    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 px-5 pt-5 pb-3 md:gap-x-4 md:px-7 md:pt-[22px] ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-1 max-md:gap-y-0 max-md:pt-3" : ""}`}>
       {/* An inline phone grid takes the title row, the wave and the facts line as its own cells (`contents`), so the controls sit beside the title and the facts run the full width under both. */}
       <div class={`min-w-0 ${props.inline ? "max-md:contents" : ""}`}>
-        <div class="flex items-center gap-1 max-md:col-start-1 max-md:row-start-1">
+        <div class="flex items-center gap-1 max-md:col-start-1 max-md:row-start-1 max-md:gap-0">
           {props.before}
-          <h1 class={`title ${props.inline ? "max-md:text-xl max-md:whitespace-nowrap" : ""}`}>{props.title}</h1>
+          <h1 class={`title ${props.inline ? "max-md:whitespace-nowrap" : ""}`}>{props.title}</h1>
           {props.after}
         </div>
         {/* Three of the wave's 28px tiles: an accent under the title itself, so it never lands under the page's controls. */}
@@ -87,8 +87,30 @@ export const PageSkeleton = () => (
   </div>
 )
 
-/** The page body under the header, with the mockups' 28px side padding. `narrow` is the one reading width every one-column page shares. */
-export const PageBody = (props: { class?: string; narrow?: boolean; children?: JSX.Element }) => <div class={`px-5 pb-7 md:px-7 ${props.narrow ? "page-narrow" : ""} ${props.class ?? ""}`}>{props.children}</div>
+/**
+ * The page body under the header, with the mockups' 28px side padding, in one of three templates so a page never picks its own widths:
+ * `list` is a main column with an optional `aside` of 280px from lg up (below that the aside is the page's to show or drop);
+ * `narrow` is one reading column; `workspace` fills the screen's height for a page that scrolls inside itself (the calendar).
+ * `narrow` as a flag is `template="narrow"`.
+ */
+export const PageBody = (props: { class?: string; narrow?: boolean; template?: "list" | "narrow" | "workspace"; aside?: JSX.Element; children?: JSX.Element }) => {
+  const template = () => props.template ?? (props.narrow ? "narrow" : undefined)
+
+  return (
+    <div
+      class={[
+        "px-5 pb-7 md:px-7",
+        template() === "narrow" && "page-narrow",
+        template() === "list" && "max-w-[1264px] lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start lg:gap-6",
+        template() === "workspace" && "flex min-h-0 flex-1 flex-col gap-3",
+        props.class,
+      ]}
+    >
+      {template() === "list" ? <div class="min-w-0 space-y-5">{props.children}</div> : props.children}
+      {props.aside}
+    </div>
+  )
+}
 
 /** Holds the page's title on screen while its data loads, with the rows' skeletons under it. */
 export const PageLoading = (props: { title: string; children: JSX.Element }) => (

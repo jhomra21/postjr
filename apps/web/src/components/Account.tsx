@@ -81,7 +81,7 @@ export const Account = (props: { readonly channel: AccountChannel; readonly size
   </span>
 )
 
-/** Up to `max` avatars overlapping by 6px, then "+N" for the rest; one label names every handle. */
+/** Up to `max` avatars overlapping by 6px, then "+N" in text for the rest; one label names every handle. */
 export const AccountStack = (props: { readonly channels: ReadonlyArray<AccountChannel>; readonly size?: AccountSize; readonly max?: number }) => {
   const max = () => props.max ?? 3
   const shown = () => props.channels.slice(0, max())
@@ -92,7 +92,8 @@ export const AccountStack = (props: { readonly channels: ReadonlyArray<AccountCh
       <span class="inline-flex shrink-0 items-center" role="group" aria-label={props.channels.map(channelName).join(", ")}>
         <For each={shown()}>{(c, i) => <span class={i() > 0 ? "flex -ml-1.5" : "flex"}><Avatar channel={c} size={props.size} decorative /></span>}</For>
         <Show when={more() > 0}>
-          <span class="t-meta -ml-1.5 inline-flex h-6 items-center rounded-full bg-accent px-1.5 font-medium tabular-nums text-accent-foreground ring-2 ring-card" aria-hidden="true">+{more()}</span>
+          {/* Text, not a pill: a pill says "state". */}
+          <span class="t-meta ml-1 tabular-nums text-muted-foreground" aria-hidden="true">+{more()}</span>
         </Show>
       </span>
     </Show>

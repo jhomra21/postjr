@@ -34,7 +34,7 @@ const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
 
   return (
     <form
-      class="col-span-full mt-1 flex w-full flex-wrap items-center gap-2"
+      class="basis-full mt-1 flex w-full flex-wrap items-center gap-2"
       onSubmit={async (e) => {
         e.preventDefault()
         const data = new FormData(e.currentTarget)
@@ -75,45 +75,35 @@ const Row = (props: { channel: Channel }) => {
   const name = () => distinctName(c())
 
   return (
-    <li
-      class={[ROW, "grid grid-cols-[minmax(0,1fr)_auto] gap-y-1.5 md:grid-cols-[minmax(0,1fr)_auto_auto]", broken() && "border-l-4 border-l-ochre bg-notice"]}
-      data-testid="channel"
-      data-status={c().status}
-    >
+    <li class={[ROW, "flex flex-wrap", broken() && "border-l-4 border-l-ochre bg-notice"]} data-testid="channel" data-status={c().status} title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>
       {/* Handles truncate, never break mid-word; the full one is in the tooltip. */}
-      <Account channel={c()} size="md">
+      <Account channel={c()} size="md" class="flex-1">
         <p class="t-task truncate" title={name() ?? c().handle}>{name() ?? c().handle}</p>
         <p class="t-meta truncate text-muted-foreground" title={c().handle}>
           {name() ? `${c().handle} · ` : ""}{NETWORK_LABELS[c().network]}
         </p>
       </Account>
-      {/* Healthy accounts get quiet text; only a problem gets a badge. Under the handle (38px in: avatar and gap) on a phone, in its own column beside the menu from md up. */}
-      <div class="max-md:col-start-1 max-md:row-start-2 max-md:pl-[42px] md:col-start-2 md:row-start-1">
-        <Show
-          when={broken()}
-          fallback={
-            <p class="t-meta flex items-center gap-1.5 whitespace-nowrap text-muted-foreground" title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>
-              <Icon name="check" class="size-4 text-moss" />
-              Connected
-              <Show when={scheduled().length > 0}>
-                {/* The calendar keeps its filter in this browser, so the link sets it to this account before it opens. */}
-                <a
-                  class="inline-flex items-center rounded-field px-1.5 font-medium text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
-                  href="/calendar"
-                  data-testid="account-scheduled"
-                  aria-label={`Show the ${copies(scheduled().length)} for ${c().handle} on the calendar`}
-                  onClick={() => saveFilter({ ...NO_FILTER, channels: new Set([c().id]) })}
-                >
-                  {scheduled().length} scheduled
-                </a>
-              </Show>
-            </p>
-          }
-        >
-          <Badge variant="ochre">Needs reconnecting</Badge>
-        </Show>
-      </div>
-      <div class="flex shrink-0 items-center gap-2 max-md:col-start-2 max-md:row-start-1 md:col-start-3">
+      {/* One line at every width: the account's words, then its state on the right. A healthy account says nothing but what is scheduled; a broken one says so in ochre. */}
+      <Show
+        when={broken()}
+        fallback={
+          <Show when={scheduled().length > 0}>
+            {/* The calendar keeps its filter in this browser, so the link sets it to this account before it opens. */}
+            <a
+              class="t-meta inline-flex items-center rounded-field px-1.5 font-medium whitespace-nowrap text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
+              href="/calendar"
+              data-testid="account-scheduled"
+              aria-label={`Show the ${copies(scheduled().length)} for ${c().handle} on the calendar`}
+              onClick={() => saveFilter({ ...NO_FILTER, channels: new Set([c().id]) })}
+            >
+              {scheduled().length} scheduled
+            </a>
+          </Show>
+        }
+      >
+        <Badge variant="ochre"><span class="max-md:hidden">Needs reconnecting</span><span class="md:hidden">Reconnect</span></Badge>
+      </Show>
+      <div class="flex shrink-0 items-center gap-2">
         {reconnectButton("max-md:hidden")}
         <Popover>
           <PopoverTrigger class={buttonVariants({ variant: "ghost", size: "icon" })} aria-label={`More actions for ${c().handle}`}>
@@ -183,7 +173,7 @@ const Row = (props: { channel: Channel }) => {
         </Popover>
       </div>
       <Show when={broken()}>
-        <div class="t-meta col-span-full space-y-2 pl-[42px] text-ochre-ink">
+        <div class="t-meta basis-full space-y-2 pl-[42px] text-ochre-ink">
           <p>
             {c().lastError ?? "Sign in again to keep posting."}
             <Show when={scheduled().length > 0}> {copies(scheduled().length)} will not go out.</Show>
@@ -191,7 +181,7 @@ const Row = (props: { channel: Channel }) => {
           {reconnectButton("min-h-11 w-full md:hidden", "Reconnect account")}
         </div>
       </Show>
-      <Show when={error()}>{(m) => <p class="t-meta col-span-full pl-[42px] text-rust-ink">{m()}</p>}</Show>
+      <Show when={error()}>{(m) => <p class="t-meta basis-full pl-[42px] text-rust-ink">{m()}</p>}</Show>
       <Show when={bluesky()}>
         <BlueskyReconnect channel={c()} done={() => setBluesky(false)} />
       </Show>

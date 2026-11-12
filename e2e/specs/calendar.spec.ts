@@ -276,14 +276,14 @@ test("posts at the same time show one readable card in Week, and the rest are li
   const column = page.locator(`[data-testid=calendar-column][data-date="${dateKey(due)}"]`)
   const shown = column.getByTestId("calendar-post")
   await expect(shown).toHaveCount(1)
-  await expect(column.getByTestId("calendar-lane-more")).toHaveText("+4 more")
+  await expect(column.getByTestId("calendar-lane-more")).toHaveText(/^\+4 at \d\d:\d\d$/)
 
   // The one card keeps the column's width (never a sliver beside another) and its status word whole.
   const [card, columnBox] = [(await shown.boundingBox())!, (await column.boundingBox())!]
   expect(card.width).toBeGreaterThan(columnBox.width - 16)
-  // The card's own chip row comes after its "+N more" (whose list holds chips too).
-  const chip = shown.getByTestId("state-chip").last()
-  expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  // A plain Scheduled card draws no pill: its dot and left edge say so, and its title has two lines.
+  await expect(shown.getByTestId("state-chip")).toHaveCount(0)
+  await expect(shown.getByRole("img", { name: "Scheduled" })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("calendar-lanes.png") })
 
   await column.getByTestId("calendar-lane-more").click()

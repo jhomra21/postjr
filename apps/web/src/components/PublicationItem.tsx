@@ -38,56 +38,56 @@ export const useAccountOf = () => {
 }
 
 /**
- * The one shape of a post in a list, History's and the Agenda's alike: its picture, words and a meta line, then its accounts, its state in
- * words and its actions. On a phone the accounts and state drop under the words so the words keep the width. What a person must act on
- * (the state, the send time, a failure reason) is `data-essential` where the caller draws it and is never cut.
+ * The one shape of a post in a list: History's, the Agenda's, a failure's. Its parts (styles.css, "A post row's anatomy") are `lead` (a
+ * checkbox or the time), the picture, the words, `meta` (time, handle, repeat), the accounts, the state, the `toggle` that opens per-account
+ * lines, `actions`, and `detail` (`children`: a failure's reason and its fix). The row's own width picks the layout. What a person must act
+ * on (the state, the send time, a failure reason) is `data-essential` where the caller draws it and is never cut.
  */
 export const PostEntry = (props: {
+  /** The post's full words; the clamp cuts them, so a wider row shows more. */
   readonly text: string
   readonly href: string
   readonly lines?: 2 | 3
   readonly media?: Publication["media"]
-  /** Under the words: the time, the handle, a repeat. */
   readonly meta?: JSX.Element
-  readonly accounts: ReadonlyArray<AccountChannel>
+  readonly accounts?: ReadonlyArray<AccountChannel>
   /** The post's state in words. */
-  readonly badge: JSX.Element
-  /** Before the picture: a checkbox. */
+  readonly badge?: JSX.Element
   readonly lead?: JSX.Element
-  /** After the state: what opens the per-account lines. */
   readonly toggle?: JSX.Element
   readonly actions?: JSX.Element
-  /** Under the meta line, inside the words' column. */
   readonly children?: JSX.Element
-  /** Whether the right-hand tracks reserve a slot for `actions`; a row whose caller draws its actions elsewhere sets it false. */
+  /** Whether a wide row keeps a track for `actions` when it has none, so its state ends where the other rows' do; a row that draws its actions in `children` sets it false. */
   readonly actionsTrack?: boolean
 }) => (
-  <div class="@container">
-    {/* A row wide enough for it lays the accounts, the state and the actions in fixed right-hand tracks, so every row's state sits in one column. Narrower, the cluster wraps under the words. */}
-    <div class="flex flex-wrap items-start gap-x-3 gap-y-1.5 @min-[30rem]:flex-nowrap">
-      {props.lead}
-      <PostThumb media={props.media} />
-      <div class="min-w-0 flex-[1_1_8rem]">
-        <a class={`t-task wrap-anywhere ${props.lines === 3 ? "line-clamp-3" : "line-clamp-2"} whitespace-pre-wrap [@media(pointer:coarse)]:min-h-11`} href={props.href}>{props.text}</a>
-        {props.meta}
-        {props.children}
-        <Show when={props.toggle}><div class="mt-1">{props.toggle}</div></Show>
+  <div data-slot="entry">
+    <div data-slot="entry-grid">
+      <div data-part="lead">{props.lead}</div>
+      <div data-part="thumb"><PostThumb media={props.media} /></div>
+      <a data-part="title" class={`t-task wrap-anywhere ${props.lines === 3 ? "line-clamp-3" : "line-clamp-2"} whitespace-pre-wrap [@media(pointer:coarse)]:min-h-11`} href={props.href}>{props.text}</a>
+      <div data-part="meta">{props.meta}</div>
+      <div data-part="foot">
+        <div data-part="accounts"><AccountStack channels={props.accounts ?? []} size="sm" max={2} /></div>
+        <div data-part="state">{props.badge}</div>
+        <div data-part="toggle">{props.toggle}</div>
       </div>
-      <div
-        class={[
-          "flex flex-wrap items-center gap-x-2 gap-y-1 max-sm:basis-full sm:shrink-0",
-          "@min-[30rem]:grid @min-[30rem]:gap-x-3",
-          props.actionsTrack === false ? "@min-[30rem]:grid-cols-[72px_152px]" : "@min-[30rem]:grid-cols-[72px_152px_36px]",
-        ]}
-      >
-        <div class="flex justify-end"><AccountStack channels={props.accounts} size="sm" max={2} /></div>
-        <div class="min-w-0">{props.badge}</div>
-        <Show when={props.actionsTrack !== false}>
-          <div class="relative z-10 ml-auto flex items-center justify-end empty:hidden @min-[30rem]:empty:flex">{props.actions}</div>
-        </Show>
-      </div>
+      <div data-part="actions" data-track={props.actionsTrack === false ? undefined : ""} class="relative z-10 items-center gap-2">{props.actions}</div>
+      <div data-part="detail">{props.children}</div>
     </div>
   </div>
+)
+
+/** "3 accounts ▾": opens the per-account lines of a post. The row's `toggle` part. */
+export const AccountsToggle = (props: { readonly open: boolean; readonly count: number; readonly onToggle: () => void }) => (
+  <button
+    class="t-control inline-flex h-7 shrink-0 items-center gap-1 rounded-field px-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground [@media(pointer:coarse)]:h-11"
+    type="button"
+    aria-expanded={props.open ? "true" : "false"}
+    onClick={props.onToggle}
+  >
+    {props.open ? "Hide accounts" : `${props.count} accounts`}
+    <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${props.open ? "rotate-180" : ""}`} />
+  </button>
 )
 
 /** The note and the action for a copy J-Post cannot delete itself. */
@@ -264,17 +264,19 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
           media={p().media}
           lead={checkbox("mt-0.5")}
           meta={
-            <p class="t-meta flex min-w-0 items-center gap-1 text-muted-foreground">
-              <span class="truncate" title={p().handle}>{p().handle}</span>
-              <span class="shrink-0 whitespace-nowrap" data-essential>· {formatDateTime(p().dueAt)}</span>
-            </p>
+            <>
+              <p class="t-meta flex min-w-0 items-center gap-1 text-muted-foreground">
+                <span class="truncate" title={p().handle}>{p().handle}</span>
+                <span class="shrink-0 whitespace-nowrap" data-essential>· {formatDateTime(p().dueAt)}</span>
+              </p>
+              <RepeatMark series={p().series} words />
+            </>
           }
           accounts={[props.accountOf(p())]}
           badge={<Badge variant={STATE_BADGES[p().state]} data-testid="post-summary" data-essential>{outcome([p()])}</Badge>}
           actions={p().state === "failed" ? undefined : actions()}
         >
-          <RepeatMark series={p().series} words class="mt-0.5 flex" />
-          <Show when={p().errorMessage}>{(message) => <p class="t-meta mt-0.5 text-rust-ink" data-essential>{message()}</p>}</Show>
+          <Show when={p().errorMessage}>{(message) => <p class="t-meta text-rust-ink" data-essential>{message()}</p>}</Show>
           {/* A failed copy's next step (Fix image, Retry) is wider than the actions track, so it sits under the reason it answers. */}
           <Show when={p().state === "failed"}><div class="mt-1.5">{actions()}</div></Show>
         </PostEntry>
@@ -315,28 +317,15 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
           lines={3}
           media={copies()[0]?.media}
           meta={
-            <p class="t-meta text-muted-foreground">
-              <span data-essential>{formatDateTime(props.group.dueAt)}</span>
-            </p>
+            <>
+              <p class="t-meta text-muted-foreground" data-essential>{formatDateTime(props.group.dueAt)}</p>
+              <RepeatMark series={copies()[0]?.series} words />
+            </>
           }
           accounts={copies().map(accountOf)}
           badge={<Badge variant={STATE_BADGES[worstState(copies())]} data-testid="post-summary" data-essential>{outcome(copies())}</Badge>}
-          toggle={
-            <Show when={settled() && props.selection === undefined}>
-              <button
-                class="t-meta inline-flex h-7 shrink-0 items-center gap-1 rounded-field px-2 font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground max-md:w-7 max-md:justify-center max-md:px-0 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
-                type="button"
-                aria-expanded={open() ? "true" : "false"}
-                onClick={() => setOpen(!open())}
-              >
-                <span class="max-md:sr-only">{open() ? "Hide accounts" : `${copies().length} accounts`}</span>
-                <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${open() ? "rotate-180" : ""}`} />
-              </button>
-            </Show>
-          }
-        >
-          <RepeatMark series={copies()[0]?.series} words class="mt-0.5 flex" />
-        </PostEntry>
+          toggle={<Show when={settled() && props.selection === undefined}><AccountsToggle open={open()} count={copies().length} onToggle={() => setOpen(!open())} /></Show>}
+        />
         {/* The lines reach into the block's padding, so a line's hover background is wider than its text. */}
         <Show when={expanded()}>
           <ul class="-mx-1.5 mt-1.5">

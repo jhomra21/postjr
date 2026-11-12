@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web"
 import { omit } from "solid-js"
 
 const BASE =
-  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-field border text-sm font-medium whitespace-nowrap transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-field border t-control whitespace-nowrap transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
 
 const VARIANTS = {
   // Each variant sets its own border colour: a transparent default in BASE would compete with `border-control` on equal specificity.
@@ -17,7 +17,7 @@ const VARIANTS = {
 
 const SIZES = {
   default: "h-[34px] px-3.5 [@media(pointer:coarse)]:h-11",
-  sm: "h-7 px-2.5 text-[13px] [@media(pointer:coarse)]:h-11",
+  sm: "h-7 px-2.5 [@media(pointer:coarse)]:h-11",
   lg: "h-10 px-5 [@media(pointer:coarse)]:h-11",
   icon: "size-[34px] [@media(pointer:coarse)]:size-11",
   "icon-sm": "size-7 [@media(pointer:coarse)]:size-11",

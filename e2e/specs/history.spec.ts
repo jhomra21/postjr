@@ -68,8 +68,7 @@ test("tabs count what they list, the search narrows the counts by text and accou
   await expect(page.getByText("Nothing matches.")).toBeVisible()
   await tab("All").click()
   await expect(rows(page)).toHaveCount(2)
-  await expect(page.getByRole("list", { name: "Facts" }).getByText(/^\d+ posts?$/)).toBeVisible()
-  await expect(page.getByRole("list", { name: "Facts" }).getByText(/^2 deliveries$/)).toBeVisible()
+  await expect(page.getByRole("list", { name: "Facts" })).toContainText(/2 deliveries from \d+ posts?/)
 
   // The other account, typed in capitals; then text that nothing holds.
   await search(page).fill(b.toUpperCase())
@@ -264,11 +263,11 @@ test("on a phone a long handle is cut short beside its row actions, and nothing 
   expect(actions.x + actions.width).toBeLessThanOrEqual(rowBox.x + rowBox.width)
   // The words wrap at any point, so the unbroken handle inside them never runs sideways.
   expect(await row.getByRole("link", { name: /^Long handle/ }).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-  // The handle is cut to one line under the words; the actions (an edit and a Retry, for a refused post) take a row of their own under the error, and the state comes last.
+  // The handle is cut to one line in the header; the state sits in the footer under the words, and the actions (an edit and a Retry, for a refused post) take a row of their own under the error after it.
   expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
   expect(await badge.isVisible()).toBe(true)
   const badgeBox = (await badge.boundingBox())!
-  expect(actions.y + actions.height).toBeLessThanOrEqual(badgeBox.y + 1)
+  expect(actions.y).toBeGreaterThanOrEqual(badgeBox.y + badgeBox.height - 1)
   await designShot(phone, "round-3", "history-phone-long-handle.png")
   await context.close()
 })
