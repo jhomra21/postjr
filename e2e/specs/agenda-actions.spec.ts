@@ -398,10 +398,11 @@ test("on a touch screen the actions are always shown, and the phone's calendar, 
   await designShot(page, "phase-5", "phone-agenda-menu.png")
   await page.keyboard.press("Escape")
 
-  // A phone folds the drafts behind a 44px "Drafts · N" heading under the failures.
+  // A phone opens the drafts from a 44px "Drafts · N" control on the title row.
+  const drafts = page.getByRole("button", { name: /^Drafts · \d+\+?$/ })
+  expect((await drafts.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await drafts.tap()
   const list = page.getByRole("region", { name: /^Drafts/ })
-  expect((await list.getByRole("button", { name: /^Drafts · \d+$/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  await list.getByRole("button", { name: /^Drafts · \d+$/ }).tap()
   await list.getByRole("button", { name: "Select" }).tap()
   await list.getByRole("checkbox", { name: `Select draft: Phone draft ${handle}` }).check()
   const bar = page.getByRole("toolbar", { name: "Selected drafts" })
@@ -565,7 +566,7 @@ test("on a touch screen the menu buttons and the draft links are big enough to h
 
   await page.goto("/agenda")
   await atLeast(actionsOf(page.locator(`[data-testid=agenda-row][data-post="${post.id}"]`)), 44)
-  await page.getByRole("region", { name: /^Drafts/ }).getByRole("button", { name: /^Drafts · \d+$/ }).tap()
+  await page.getByRole("button", { name: /^Drafts · \d+\+?$/ }).tap()
   const draft = page.getByRole("region", { name: /^Drafts/ }).getByTestId("draft").filter({ hasText: `A draft to open ${handle}` })
   await expect(draft).toBeVisible()
   // The title link is inline text whose cover stretches over the row, so the row is what a finger hits: a tap beside the words opens the draft.

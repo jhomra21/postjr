@@ -169,12 +169,12 @@ const Departures = () => {
       <div class="mt-auto flex items-center gap-2.5 rounded-card bg-card p-3 t-meta group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:p-1.5" data-testid="next-departure">
         <FerryMark size={30} />
         <div class={`min-w-0 ${railOnly}`}>
-          <span class="text-muted-foreground">Next departure</span>
+          <span class="text-muted-foreground">Next scheduled post</span>
           <Show when={next()} fallback={<span class="block">Nothing scheduled</span>}>
             {(p) => (
               <>
                 <span class="block font-semibold">{formatDeparture(p().dueAt, new Date())}</span>
-                <span class="line-clamp-2 wrap-anywhere" title={p().text}>{p().text}</span>
+                <span class="block truncate" title={p().text}>{p().text}</span>
               </>
             )}
           </Show>
@@ -199,17 +199,6 @@ const Departures = () => {
         </div>
       </Show>
     </>
-  )
-}
-
-const Workspace = () => {
-  const me = createMemo(() => getMe())
-
-  return (
-    <div class="t-meta mt-0.5 text-muted-foreground">
-      <span class="block truncate">{me().name}</span>
-      <span class="block">Personal workspace</span>
-    </div>
   )
 }
 
@@ -262,11 +251,7 @@ export const Sidebar = (props: SidebarProps) => {
           <FerryMark />
           <div class={`min-w-0 ${railOnly}`}>
             <div class="font-display t-head">J-Post</div>
-            <Quiet>
-              <Loading fallback={<Skeleton class="mt-1 h-[18px] w-28" />}>
-                <Workspace />
-              </Loading>
-            </Quiet>
+            <div class="t-meta mt-0.5 text-muted-foreground">Personal workspace</div>
           </div>
           <Show when={props.onToggle}>
             {(toggle) => (

@@ -166,7 +166,7 @@ test("the sidebar collapses to an icon rail that survives a reload; Ctrl+B and t
 
   // Names survive as accessible names while only icons show.
   for (const name of ["New post", "Calendar", "Agenda", "History", "Settings"]) await expect(sidebar.getByRole("link", { name })).toBeVisible()
-  await expect(sidebar.getByText("Next departure")).toBeHidden()
+  await expect(sidebar.getByText("Next scheduled post")).toBeHidden()
 
   // The button moved under the pointer when the rail closed, so its own tip may be open too.
   const tip = page.getByRole("tooltip", { name: /^(History|Calendar)$/ })

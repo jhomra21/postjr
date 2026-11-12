@@ -95,16 +95,18 @@ export const PostEntry = (props: {
   </div>
 )
 
-/** The post's accounts and a chevron as one button: opens the per-account lines. It is the row's only account stack, so the row names its recipients once. */
-export const AccountsToggle = (props: { readonly open: boolean; readonly accounts: ReadonlyArray<AccountChannel>; readonly onToggle: () => void }) => (
+/** The post's accounts, "Account states" and a chevron as one button: opens each account's state. It is the row's only account stack, so the row names its recipients once; `failed` copies are said on the button, since a failure may sit behind it. */
+export const AccountsToggle = (props: { readonly open: boolean; readonly accounts: ReadonlyArray<AccountChannel>; readonly failed?: number; readonly onToggle: () => void }) => (
   <button
-    class="inline-flex h-7 shrink-0 items-center gap-1 rounded-field px-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground [@media(pointer:coarse)]:h-11"
+    class="t-meta inline-flex h-7 shrink-0 items-center gap-1.5 rounded-field px-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground [@media(pointer:coarse)]:h-11"
     type="button"
     aria-expanded={props.open ? "true" : "false"}
-    aria-label={`${props.accounts.length} accounts, ${props.open ? "hide" : "show"} details`}
+    aria-label={`${props.accounts.length} accounts, ${props.open ? "hide" : "show"} each account's state${props.failed ? `, ${props.failed} failed` : ""}`}
     onClick={props.onToggle}
   >
     <AccountStack channels={props.accounts} size="sm" max={2} />
+    <span>Account states</span>
+    <Show when={props.failed}><span class="font-medium text-rust-ink">· {props.failed} failed</span></Show>
     <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${props.open ? "rotate-180" : ""}`} />
   </button>
 )
@@ -169,18 +171,15 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
   )
 }
 
-/** What a block's copies came to, in words: "Published 2/3", "1 failed". `bad` marks the part that needs a look. */
-const outcome = (copies: ReadonlyArray<Publication>) => {
-  const n = copies.length
+/** What a block's copies came to when they differ, failures first: "1 failed · 2 of 3 published". The pill says only the worst state. */
+const partialResult = (copies: ReadonlyArray<Publication>) => {
   const count = (state: Publication["state"]) => copies.filter((c) => c.state === state).length
   const [published, failed, cancelled] = [count("published"), count("failed"), count("cancelled")]
-  const rest = published > 0
+  const mixed = [published, failed, cancelled].filter((n) => n > 0).length > 1
 
-  return [
-    published > 0 && (n === 1 ? "Published" : `Published ${published}/${n}`),
-    failed > 0 && (rest ? `${failed} failed` : failed === n ? (n === 1 ? "Failed" : `Failed on all ${n} accounts`) : `${failed} of ${n} failed`),
-    cancelled > 0 && (published + failed > 0 ? `${cancelled} cancelled` : cancelled === n ? (n === 1 ? "Cancelled" : `All ${n} cancelled`) : `${cancelled} of ${n} cancelled`),
-  ].filter((part) => part !== false).join(" · ")
+  return mixed
+    ? [failed > 0 && `${failed} failed`, published > 0 && `${published} of ${copies.length} published`, cancelled > 0 && `${cancelled} cancelled`].filter((part) => part !== false).join(" · ")
+    : ""
 }
 
 interface Selection {
@@ -292,7 +291,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
             </>
           }
           accounts={[props.accountOf(p())]}
-          badge={<Badge variant={STATE_BADGES[p().state]} data-testid="post-summary" data-essential>{outcome([p()])}</Badge>}
+          badge={<Badge variant={STATE_BADGES[p().state]} data-testid="post-summary" data-essential>{STATE_LABELS[p().state]}</Badge>}
           actions={p().state === "failed" ? undefined : actions()}
         >
           <Show when={p().errorMessage}>{(message) => <p class="t-meta text-rust-ink" data-essential>{message()}</p>}</Show>
@@ -340,14 +339,16 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
           meta={
             <>
               <p class="t-meta flex min-w-0 items-center gap-1 text-muted-foreground">
-                <span class="truncate" data-essential>{copies().length} accounts</span>
+                <Show when={partialResult(copies())} fallback={<span class="truncate" data-essential>{copies().length} accounts</span>}>
+                  {(result) => <span class="truncate" data-essential>{result()}</span>}
+                </Show>
                 <span class="shrink-0 whitespace-nowrap" data-essential>· {formatDateTime(props.group.dueAt)}</span>
               </p>
               <RepeatMark series={copies()[0]?.series} words />
             </>
           }
           accounts={folds() ? undefined : copies().map(accountOf)}
-          badge={<Badge variant={STATE_BADGES[worstState(copies())]} data-testid="post-summary" data-essential>{outcome(copies())}</Badge>}
+          badge={<Badge variant={STATE_BADGES[worstState(copies())]} data-testid="post-summary" data-essential>{STATE_LABELS[worstState(copies())]}</Badge>}
           toggle={<Show when={folds()}><AccountsToggle open={open()} accounts={copies().map(accountOf)} onToggle={() => setOpen(!open())} /></Show>}
         />
         {/* The lines reach into the block's padding, so a line's hover background is wider than its text. */}

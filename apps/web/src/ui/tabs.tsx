@@ -19,7 +19,7 @@ const moveTab = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
 }
 
 export const TabsList = (props: JSX.HTMLAttributes<HTMLDivElement>) => (
-  <div data-slot="tabs-list" role="tablist" onKeyDown={moveTab} {...omit(props, "class")} class={["flex flex-wrap gap-1.5", props.class]} />
+  <div data-slot="tabs-list" role="tablist" onKeyDown={moveTab} {...omit(props, "class")} class={["flex flex-wrap gap-1 border-b border-border", props.class]} />
 )
 
 export const TabsTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { readonly selected: boolean }) => (
@@ -31,8 +31,8 @@ export const TabsTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement> &
     tabindex={props.selected ? 0 : -1}
     {...omit(props, "class", "selected")}
     class={[
-      "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-field px-3 t-control [@media(pointer:coarse)]:h-11",
-      props.selected ? "bg-sea-soft text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+      "relative inline-flex h-10 shrink-0 items-center gap-1.5 px-3 t-control after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full [@media(pointer:coarse)]:h-11",
+      props.selected ? "text-foreground after:bg-primary" : "text-muted-foreground hover:text-foreground",
       props.class,
     ]}
   />

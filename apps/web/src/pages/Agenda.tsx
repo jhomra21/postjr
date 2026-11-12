@@ -2,11 +2,9 @@ import type { Channel, Post, Publication } from "@j-post/domain/api"
 import { useNavigate } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getPublications, getUpcoming, messageWithProblems, type Pages, useAttentionCount, usePostPages } from "../api.ts"
-import type { JSX } from "@solidjs/web"
 import { ActionMenu, type MenuAction } from "../components/ActionMenu.tsx"
 import { BatchAction, createSelection, DeletePostDialog, isDraft } from "../components/DeletePost.tsx"
 import { FirstRun } from "../components/FirstRun.tsx"
-import { Icon } from "../components/Icons.tsx"
 import { LoadMore } from "../components/LoadMore.tsx"
 import { Account, type AccountChannel } from "../components/Account.tsx"
 import { Facts } from "../components/Facts.tsx"
@@ -179,7 +177,7 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channe
         }
         accounts={multi() ? undefined : [props.accountOf(copies()[0]!)]}
         badge={<PostChip copies={copies()} />}
-        toggle={<Show when={multi()}><AccountsToggle open={open()} accounts={copies().map(props.accountOf)} onToggle={() => setOpen(!open())} /></Show>}
+        toggle={<Show when={multi()}><AccountsToggle open={open()} accounts={copies().map(props.accountOf)} failed={copies().filter((p) => p.state === "failed").length} onToggle={() => setOpen(!open())} /></Show>}
         actions={<PostActions copies={copies()} dueAt={props.row.dueAt} />}
       >
         <Show when={multi()}>
@@ -230,14 +228,6 @@ const Attention = (props: { publication: Publication; account: AccountChannel; c
   )
 }
 
-/** A card's heading as a 44px button that folds its body away, for a phone. */
-const FoldButton = (props: { open: boolean; controls: string; onToggle: () => void; children: JSX.Element }) => (
-  <button type="button" class="t-head flex min-h-11 w-full items-center justify-between gap-2 text-left" aria-expanded={props.open ? "true" : "false"} aria-controls={props.controls} onClick={() => props.onToggle()}>
-    {props.children}
-    <Icon name="chevron" class={`size-4 text-muted-foreground transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${props.open ? "rotate-180" : ""}`} />
-  </button>
-)
-
 /** What a draft's "…" menu offers: open it, or delete it after asking. */
 const DraftMenu = (props: { post: Post }) => {
   const [deleting, setDeleting] = createSignal(false)
@@ -257,8 +247,8 @@ const DraftMenu = (props: { post: Post }) => {
   )
 }
 
-/** Drafts, with checkboxes while `selecting`; the actions on the chosen ones are in the bar at the bottom of the page. `fold` is a phone's: the list sits behind its heading. */
-const Drafts = (props: { drafts: ReadonlyArray<Post>; posts: Pages<Post>; selecting: boolean; onSelecting: (on: boolean) => void; selection: ReturnType<typeof createSelection>; fold?: boolean }) => {
+/** Drafts, with checkboxes while `selecting`; the actions on the chosen ones are in the bar at the bottom of the page. */
+const Drafts = (props: { drafts: ReadonlyArray<Post>; posts: Pages<Post>; selecting: boolean; onSelecting: (on: boolean) => void; selection: ReturnType<typeof createSelection> }) => {
   let lastTicked: string | undefined
 
   // A plain click flips one draft; with Shift held it flips every draft from the last one clicked to this one.
@@ -269,48 +259,32 @@ const Drafts = (props: { drafts: ReadonlyArray<Post>; posts: Pages<Post>; select
     lastTicked = id
   }
 
-  const [open, setOpen] = createSignal(false)
-
-  const select = () => <SelectToggle on={props.selecting} onToggle={() => props.onSelecting(!props.selecting)} />
-
   return (
-    <section class={props.fold ? "card-surface px-card" : "card"} aria-labelledby="drafts-heading">
-      <Show
-        when={props.fold}
-        fallback={
-          <div class="mb-2 flex items-center justify-between gap-2">
-            <h3 class="flex items-baseline gap-2 t-head" id="drafts-heading">Drafts <span class="t-meta font-normal text-muted-foreground">{props.drafts.length}</span></h3>
-            <Show when={props.drafts.length > 0}>{select()}</Show>
-          </div>
-        }
-      >
-        <h3 id="drafts-heading"><FoldButton open={open()} controls="drafts-body" onToggle={() => setOpen(!open())}>Drafts · {props.drafts.length}</FoldButton></h3>
-      </Show>
-      <Show when={!props.fold || open()}>
-        <div id="drafts-body" class={props.fold ? "pb-3" : undefined}>
-          <Show when={props.fold && props.drafts.length > 0}><div class="flex justify-end">{select()}</div></Show>
-          <ul>
-            <For each={props.drafts} keyed={(post) => post.id} fallback={<li class="t-task text-muted-foreground">No drafts.</li>}>
-              {(post) => (
-                <li class="border-t border-rule py-2 first:border-t-0" data-row tabindex="-1" data-testid="draft">
-                  <PostEntry
-                    text={post().body || "No text"}
-                    href={`/posts/${post().id}`}
-                    lead={
-                      <Show when={props.selecting}>
-                        <input type="checkbox" aria-label={`Select draft: ${excerpt(post().body)}`} checked={props.selection.has(post().id)} onClick={(e) => tick(post().id, e.shiftKey)} />
-                      </Show>
-                    }
-                    meta={<p class="t-meta text-muted-foreground">Saved {formatDateTime(post().updatedAt)}</p>}
-                    actions={<DraftMenu post={post()} />}
-                  />
-                </li>
-              )}
-            </For>
-          </ul>
-          <LoadMore class="mt-1" pages={props.posts} />
-        </div>
-      </Show>
+    <section class="card" aria-labelledby="drafts-heading">
+      <div class="mb-2 flex items-center justify-between gap-2">
+        <h3 class="flex items-baseline gap-2 t-head" id="drafts-heading">Drafts <span class="t-meta font-normal text-muted-foreground">{props.drafts.length}</span></h3>
+        <Show when={props.drafts.length > 0}><SelectToggle on={props.selecting} onToggle={() => props.onSelecting(!props.selecting)} /></Show>
+      </div>
+      <ul>
+        <For each={props.drafts} keyed={(post) => post.id} fallback={<li class="t-task text-muted-foreground">No drafts.</li>}>
+          {(post) => (
+            <li class="border-t border-rule py-2 first:border-t-0" data-row tabindex="-1" data-testid="draft">
+              <PostEntry
+                text={post().body || "No text"}
+                href={`/posts/${post().id}`}
+                lead={
+                  <Show when={props.selecting}>
+                    <input type="checkbox" aria-label={`Select draft: ${excerpt(post().body)}`} checked={props.selection.has(post().id)} onClick={(e) => tick(post().id, e.shiftKey)} />
+                  </Show>
+                }
+                meta={<p class="t-meta text-muted-foreground">Saved {formatDateTime(post().updatedAt)}</p>}
+                actions={<DraftMenu post={post()} />}
+              />
+            </li>
+          )}
+        </For>
+      </ul>
+      <LoadMore class="mt-1" pages={props.posts} />
     </section>
   )
 }
@@ -336,6 +310,7 @@ const AgendaPage = () => {
   const drafts = () => posts.items().filter((post) => isDraft(post) && !post.publications.some((p) => p.state === "failed"))
   const [selecting, setSelecting] = createSignal(false)
   const [allIssues, setAllIssues] = createSignal(false)
+  const [draftsOpen, setDraftsOpen] = createSignal(false)
   const selection = createSelection(() => drafts().map((post) => post.id))
 
   const select = (on: boolean) => {
@@ -390,21 +365,28 @@ const AgendaPage = () => {
     />
   )
 
-  const draftsCard = (fold?: boolean) => <Drafts drafts={drafts()} posts={posts} selecting={selecting()} onSelecting={select} selection={selection} fold={fold} />
+  const draftsCard = () => <Drafts drafts={drafts()} posts={posts} selecting={selecting()} onSelecting={select} selection={selection} />
   const phoneDrafts = () => narrow() && (drafts().length > 0 || posts.more())
 
   return (
     <>
       <PageHeader inline title="Agenda" finding={facts()}>
+        {/* A phone has no drafts column; the control sits on the title row and opens the list above the days. */}
+        <Show when={phoneDrafts()}>
+          <Button variant="secondary" aria-expanded={draftsOpen() ? "true" : "false"} aria-controls="phone-drafts" onClick={() => setDraftsOpen(!draftsOpen())}>
+            Drafts · {drafts().length}{posts.more() ? "+" : ""}
+          </Button>
+        </Show>
         <ViewSwitch current="agenda" titled />
       </PageHeader>
       {/* Posts per account is gone: nothing it listed opens a filtered view, and the header already counts the posts. */}
       <PageBody template="list" aside={<Show when={!empty() && !narrow()}><aside>{draftsCard()}</aside></Show>}>
         <FirstRun />
+        <Show when={phoneDrafts() && draftsOpen()}><div id="phone-drafts">{draftsCard()}</div></Show>
         <Show when={!empty()} fallback={<p class="t-body text-muted-foreground">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>
           <>
               <Show when={attention().length > 0}>
-                <section id="attention" class="rounded-card border border-rust-line bg-rust-bg px-card pt-2.5 pb-1 max-md:pb-0" aria-labelledby="attention-heading">
+                <section id="attention" class="card-surface border-l-[3px] border-l-rust-ink px-card pt-2.5 pb-1 max-md:pb-0" aria-labelledby="attention-heading">
                   <h2 class="mb-1 flex items-baseline gap-2 t-head text-rust-ink" id="attention-heading">Needs attention <span class="t-meta font-normal">{needing()}</span></h2>
                   {/* A phone starts with a summary (the first failure: its account, its post over two lines, why in full since the reason says how to fix it, and its one fix beside "View all N issues") and opens in place to every item. */}
                   <Show when={narrow() && !allIssues()}>
@@ -428,7 +410,7 @@ const AgendaPage = () => {
                       {(group) => (
                         <>
                           <Show when={group().items.length > 1}>
-                            <p class="t-meta border-t border-rust-line pt-2.5 font-medium text-rust-ink" data-testid="attention-reason" data-essential>{group().items.length} posts · {group().key}</p>
+                            <p class="t-meta mt-2.5 rounded-field bg-rust-bg px-2.5 py-1.5 font-medium text-rust-ink" data-testid="attention-reason" data-essential>{group().items.length} posts · {group().key}</p>
                           </Show>
                           <For each={group().items} keyed={byId}>
                             {(p) => <Attention publication={p()} account={accountOf(p())} channel={channels().get(p().channelId)} superseded={superseded()} reason={group().items.length === 1} quiet={quiet().has(p().id)} />}
@@ -445,13 +427,12 @@ const AgendaPage = () => {
                   </Show>
                 </section>
               </Show>
-              {/* Keyed by day, as the rows are: a live refetch must not rebuild a row under an open menu or a focused button. A phone's drafts fold under the first day, so Today stays at the top and drafts stay one scroll away. */}
-              <For each={byDay(rows())} keyed={(group) => dayKey(group[0]!.dueAt)} fallback={<Show when={phoneDrafts()}>{draftsCard(true)}</Show>}>
-                {(group, index) => {
+              {/* Keyed by day, as the rows are: a live refetch must not rebuild a row under an open menu or a focused button. */}
+              <For each={byDay(rows())} keyed={(group) => dayKey(group[0]!.dueAt)}>
+                {(group) => {
                   const day = () => startOfDay(group()[0]!.dueAt)
 
                   return (
-                    <>
                     <section class="card-surface px-card pt-card" aria-label={dayLabel(day(), now())}>
                       <h2 class="flex items-baseline gap-2 pb-2 t-head">
                         {dayLabel(day(), now())}
@@ -461,8 +442,6 @@ const AgendaPage = () => {
                       </h2>
                       <For each={group()} keyed={(r) => r.key}>{(row) => <AgendaRow row={row()} channels={channels()} accountOf={accountOf} />}</For>
                     </section>
-                    <Show when={index() === 0 && phoneDrafts()}>{draftsCard(true)}</Show>
-                    </>
                   )
                 }}
               </For>

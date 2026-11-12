@@ -138,7 +138,7 @@
  * a page; the rest are below. A raw `text-sm` or `text-[13px]` in a page is a
  * missing role.
  *   t-head  16/22 600: a section or card heading.
- *   t-task  15/21 500: a post's words in a list, the thing a row is about.
+ *   t-task  15/22 500: a post's words in a list, the thing a row is about.
  *   t-body  15/22 400: editor text and running prose.
  *   t-meta  13/18 400: what people act on beside a task (times, handles, counts); 14/20 on a phone.
  *   t-control 13/18 500 (14/20 on a phone): the label of a button, tab, state or toast title.
@@ -160,7 +160,7 @@
 }
 @utility t-task {
   font-size: 15px;
-  line-height: 21px;
+  line-height: 22px;
   font-weight: 500;
 }
 @utility t-body {
@@ -186,7 +186,7 @@
     line-height: 20px;
   }
 }
-/* t-post 14/20 500: a post's words on a calendar card, where t-task's 15/21 is too wide and t-meta's 13/18 is too small to say what the post is. */
+/* t-post 14/20 500: a post's words on a calendar card, where t-task's 15/22 is too wide and t-meta's 13/18 is too small to say what the post is. */
 @utility t-post {
   font-size: 14px;
   line-height: 20px;
@@ -271,7 +271,7 @@ nav:not([data-own-current]) a[data-active] svg {
  * A post row's anatomy (components/PublicationItem.tsx `PostEntry`). The parts are `lead`, `thumb`, `title`, `meta`, `accounts`, `state`,
  * `actions`, `toggle` and `detail`; `foot` groups accounts, state and toggle. The toggle is the account stack as a button, so a row has
  * either accounts or a toggle, never both. The row picks one of two layouts by its own width, not the screen's. Narrow: a header line
- * (lead and meta left, actions right), the words, one footer line (accounts, state, the toggle pushed right), then the detail. Wide: the
+ * (lead and meta left, actions right), the words, one footer line (state at the left, accounts or the toggle pushed right), then the detail. Wide: the
  * words with meta under them, and accounts (or the toggle), state and actions in tracks that hug the right edge, so every row's state
  * ends in one column.
  */
@@ -329,6 +329,11 @@ nav:not([data-own-current]) a[data-active] svg {
     gap: 4px 8px;
     margin-top: 6px;
   }
+  /* One footer order: the state first at the left, then the accounts or the toggle pushed right. */
+  [data-part="state"] {
+    order: -1;
+  }
+  [data-part="accounts"],
   [data-part="toggle"] {
     margin-left: auto;
   }
