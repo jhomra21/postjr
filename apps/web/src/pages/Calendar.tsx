@@ -14,7 +14,7 @@ import { useAccountOf } from "../components/PublicationItem.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, dayLabel, formatDayHeading, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState } from "../format.ts"
+import { addDays, dayLabel, formatDayHeading, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState, zoneLabel } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
@@ -64,10 +64,10 @@ const ROW_MAX = 80
 const SNAP_MS = 15 * 60_000
 
 /**
- * What a week card takes (a header line, two lines of title, three when the room allows). A post closer than this to the card before it
+ * What a week card takes: CARD_HEADER plus two lines of title. A post closer than this to the card before it
  * joins that card's overflow lane: a column is about 150px wide, so side-by-side cards would cut titles and the status word.
  */
-const BLOCK_HEIGHT = 96
+const BLOCK_HEIGHT = 94
 
 /** A card with an overflow lane under it takes the lane's line too. */
 const STACK_HEIGHT = 120
@@ -90,10 +90,10 @@ interface Scale {
 
 const clock = (ms: number) => new Date(ms).getHours() + new Date(ms).getMinutes() / 60
 
-/** From one hour before the earliest post to the latest one plus a card's height, at least MIN_HOURS long; a week with no posts keeps the default. */
+/** From the hour of the earliest post to the latest one plus a card's height, at least MIN_HOURS long; a week with no posts keeps the default. */
 const hourRange = (clocks: ReadonlyArray<number>) => {
   if (clocks.length === 0) return DEFAULT_HOURS
-  const first = Math.max(0, Math.floor(Math.min(...clocks)) - 1)
+  const first = Math.floor(Math.min(...clocks))
   const last = Math.min(24, Math.ceil(Math.max(...clocks) + BLOCK_HEIGHT / ROW))
   const span = Math.max(MIN_HOURS, last - first)
   const end = Math.min(24, first + span)
@@ -106,12 +106,21 @@ const gridY = (date: Date, s: Scale) => (date.getHours() - s.first + date.getMin
 /** A post outside the drawn hours sits at the nearest edge; its own time says when it is. */
 const blockY = (date: Date, s: Scale) => Math.min(Math.max(gridY(date, s), 0), s.hours * s.row - BLOCK_HEIGHT)
 
-/** What a card's header line and padding take, and what its overflow lane takes, of the room its stack has. */
-const CARD_HEADER = 30
+/** What a card's two header lines (time and state, then the accounts) and its padding take, and what its overflow lane takes, of the room its stack has. */
+const CARD_HEADER = 50
 const LANE = 24
 
-/** The title's room (pixels) at which a card gives its title a third line. */
-const THREE_LINES = 60
+/** A line of a card's title (`t-post`), and the most lines a card shows. The literal classes let Tailwind see them. */
+const TITLE_LINE = 20
+const CLAMP = { 2: "line-clamp-2", 3: "line-clamp-3", 4: "line-clamp-4" } as const
+
+type TitleLines = keyof typeof CLAMP
+
+const titleLines = (room: number): TitleLines => {
+  const fits = Math.floor(room / TITLE_LINE)
+
+  return fits >= 4 ? 4 : fits === 3 ? 3 : 2
+}
 
 /** One card per stretch of the day: the first post shows in full, and the posts that start under it wait in its overflow lane. `room` is what the card's title has before the next card or the grid's end. */
 const stackBlocks = (day: ReadonlyArray<Block>, s: Scale) => {
@@ -171,6 +180,35 @@ const suggestedTime = (day: Date, now: number) => {
   next.setHours(next.getHours() + 1, 0, 0, 0)
 
   return sameDay(next, day) ? next : undefined
+}
+
+/** A post's words, as a link, clamped to three lines; when that cuts them, "Show full post" opens the rest in place, and "Show less" folds it back. */
+const ExpandableText = (props: { text: string; href: string }) => {
+  const [open, setOpen] = createSignal(false)
+  const [cut, setCut] = createSignal(false)
+
+  const observe = (el: HTMLElement) => {
+    // Resizes only: the popover is a fixed width, so this fires once it is laid out.
+    const observer = new ResizeObserver(() => setCut(open() || el.scrollHeight > el.clientHeight + 1))
+    observer.observe(el)
+    onCleanup(() => observer.disconnect())
+  }
+
+  return (
+    <>
+      <a class={["t-task rounded [overflow-wrap:anywhere]", open() ? "block" : "line-clamp-3"]} href={props.href} ref={observe}>{props.text}</a>
+      <Show when={cut()}>
+        <button
+          class="t-meta -mx-1 inline-flex min-h-6 items-center rounded-field px-1 font-medium text-primary-hover hover:underline [@media(pointer:coarse)]:min-h-11"
+          type="button"
+          aria-expanded={open() ? "true" : "false"}
+          onClick={() => setOpen(!open())}
+        >
+          {open() ? "Show less" : "Show full post"}
+        </button>
+      </Show>
+    </>
+  )
 }
 
 const CalendarPage = () => {
@@ -251,12 +289,12 @@ const CalendarPage = () => {
     return (
       <Facts
         facts={[
-          { value: shown.length, label: `${shown.length === 1 ? "post" : "posts"} this ${view()}` },
+          { value: shown.length, label: `${shown.length === 1 ? "post" : "posts"}${narrow() ? "" : ` this ${view()}`}` },
           ...(published > 0 ? [{ value: published, label: "published" }] : []),
           ...(failed > 0 ? [{ value: failed, label: "failed", href: "/agenda#attention", tone: "bad" as const }] : []),
           ...(publishing > 0 ? [{ value: publishing, label: "publishing" }] : []),
         ]}
-        zone
+        zone={!narrow()}
       />
     )
   }
@@ -344,7 +382,7 @@ const CalendarPage = () => {
   // The wrapper is not draggable: the menu and its dialog sit beside the block, so a text field in the dialog is not inside a drag source.
   // On a phone the menu sits inside the card's top-right corner: its first row (time, status, accounts) is 32px tall and stops short of it, so it covers nothing.
   // `kind` is where it is drawn: a month cell, a week column, or (neither) the phone's list.
-  const Event = (props: { block: Block; compact?: boolean; kind?: "month" | "week"; lines?: 2 | 3 }) => {
+  const Event = (props: { block: Block; compact?: boolean; kind?: "month" | "week"; lines?: TitleLines }) => {
     const accounts = () => props.block.visible.map(accountOf)
     const failing = () => props.block.state === "failed" || props.block.state === "unconfirmed"
 
@@ -400,17 +438,17 @@ const CalendarPage = () => {
             </>
           }
         >
-          {/* A week card: a header line (the time, where the post goes, the state) and the title across the full width. A card under 170px wide keeps the state's dot and gives its word to screen readers (Badge `small`), so the accounts are drawn at every width. */}
-          <span class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          {/* A week card: the time and the state on one line, where the post goes on the next (CARD_HEADER), then the title across the full width. A card under 170px wide keeps the state's dot and gives its word to screen readers (Badge `small`), so the accounts are drawn at every width. */}
+          <span class="flex min-w-0 items-center justify-between gap-1.5">
             <span class={["t-meta inline-flex shrink-0 items-center gap-1", failing() ? "" : "text-muted-foreground"]}>
               {formatTime(props.block.dueAt)}
               <RepeatMark series={props.block.copies[0]?.series} />
             </span>
-            <AccountStack channels={accounts()} max={2} size="xs" />
             <PostChip copies={props.block.visible} small />
           </span>
+          <AccountStack channels={accounts()} max={4} size="xs" />
           <div class="flex items-start gap-1.5">
-            <a class={["t-post min-w-0 flex-1 break-words", props.lines === 3 ? "line-clamp-3" : "line-clamp-2"]} href={`/posts/${props.block.postId}`} draggable={false}>{props.block.text}</a>
+            <a class={["t-post min-w-0 flex-1 break-words", CLAMP[props.lines ?? 2]]} href={`/posts/${props.block.postId}`} draggable={false}>{props.block.text}</a>
             <PostThumb size="xs" media={props.block.copies[0]?.media} />
           </div>
         </Show>
@@ -529,7 +567,7 @@ const CalendarPage = () => {
     onCleanup(() => ((scroller = undefined), observer.disconnect()))
   }
 
-  /** "Now": the current week scrolls to the time line; another week goes to this one. */
+  /** "Today" in a week: the current week scrolls to the time line; another week goes to this one. */
   const jumpToNow = () => (cells().some((d) => sameDay(d, now())) ? scrollToY(Math.max(0, gridY(now(), scale()) - scale().row), true) : today())
 
   const WeekGrid = () => {
@@ -565,7 +603,7 @@ const CalendarPage = () => {
           {(s) => (
             <div class="absolute right-1 left-1 z-[2] min-w-0" style={{ top: `${s().top}px` }}>
               <div class="rounded-field shadow-[0_0_0_1px_var(--color-border)]">
-                <Event block={s().blocks[0]!} kind="week" lines={s().room >= THREE_LINES ? 3 : 2} />
+                <Event block={s().blocks[0]!} kind="week" lines={titleLines(s().room)} />
               </div>
               <Show when={s().blocks.length > 1}><MoreOnDay day={props.day} blocks={s().blocks} /></Show>
             </div>
@@ -598,10 +636,8 @@ const CalendarPage = () => {
             <For each={props.blocks} keyed={byKey}>
               {(b) => (
                 <li class="border-t border-rule px-2 py-2 first:border-t-0" data-post={b().postId}>
-                  <a class="block rounded" href={`/posts/${b().postId}`}>
-                    <span class="t-meta flex items-center gap-1.5 text-muted-foreground">{formatTime(b().dueAt)}<RepeatMark series={b().copies[0]?.series} /></span>
-                    <span class="t-task line-clamp-3 [overflow-wrap:anywhere]">{b().text}</span>
-                  </a>
+                  <span class="t-meta flex items-center gap-1.5 text-muted-foreground">{formatTime(b().dueAt)}<RepeatMark series={b().copies[0]?.series} /></span>
+                  <ExpandableText text={b().text} href={`/posts/${b().postId}`} />
                   <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                     <PostChip copies={b().visible} />
                     <AccountStack channels={b().visible.map(accountOf)} size="sm" />
@@ -798,6 +834,8 @@ const CalendarPage = () => {
             </section>
           )}
         </For>
+        {/* The stats line keeps to one row on a phone, so the zone sits under the days. */}
+        <p class="t-meta text-faint" data-testid="zone">Times in {zoneLabel()}</p>
       </div>
     )
   }
@@ -814,11 +852,8 @@ const CalendarPage = () => {
       <PageHeader inline title={title()} finding={facts()} before={narrow() ? prev() : undefined} after={narrow() ? next() : undefined}>
         <Show when={!narrow()}>
           {prev()}
-          <Button variant="secondary" type="button" aria-keyshortcuts="T" title="Today (T)" onClick={today}>Today</Button>
+          <Button variant="secondary" type="button" aria-keyshortcuts="T" title={view() === "week" ? "Today, at the current time (T)" : "Today (T)"} onClick={view() === "week" ? jumpToNow : today}>Today</Button>
           {next()}
-          <Show when={view() === "week"}>
-            <Button variant="secondary" type="button" title="Scroll to the current time" onClick={jumpToNow}><Icon name="clock" />Now</Button>
-          </Show>
         </Show>
         <CalendarFilterMenu channels={channels()} groups={groups()} value={filter()} onChange={setFilter} />
         {/* Last, as on the Agenda: the view switch keeps the same place at the header's right edge in every view. */}
