@@ -107,8 +107,8 @@ test("on a phone one preview is whole and the others are rows; a row opens to ed
   await page.goto("/compose")
   await addAccounts(page, a, b)
   await page.getByLabel("Text", { exact: true }).fill("Shared on the phone")
-  // The disclosure names the first account and the count; opened, the tightest (a tie goes to the first) is whole.
-  await page.getByRole("button", { name: "Preview 2 versions" }).tap()
+  // A tall screen opens the disclosure at once; it names the count, and the tightest (a tie goes to the first) is whole.
+  await expect(page.getByRole("button", { name: "Preview 2 versions" })).toHaveAttribute("aria-expanded", "true")
   const cards = page.getByRole("article", { name: /^Preview for / })
   await expect(cards).toHaveCount(1)
   const card = (id: string) => page.getByTestId(`preview-${id}`)
@@ -233,7 +233,7 @@ test("opened on a phone the previews are one whole preview and rows; a row opens
   const { context, page } = await phone(browser, baseURL)
   await page.goto("/compose")
   await addAccounts(page, a, b)
-  await page.getByRole("button", { name: /^Preview \d+ version/ }).tap()
+  await expect(page.getByRole("button", { name: /^Preview \d+ version/ })).toHaveAttribute("aria-expanded", "true")
   const row = page.getByTestId("previews").getByRole("button", { name: new RegExp(b) })
   await expect(page.getByTestId(`preview-${first.id}`)).toBeVisible()
   await expect(row).toHaveAttribute("aria-expanded", "false")
@@ -350,9 +350,7 @@ test("a desktop window in Canvas view has the stage and unfolded previews; cross
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByTestId("stage")).toHaveCount(0)
   await expect(page.getByTestId("media-strip")).toHaveCount(0)
-  await expect(page.getByRole("article", { name: /^Preview for / })).toHaveCount(0)
-  await page.getByRole("button", { name: /^Preview \d+ version/ }).click()
-  // The disclosure opens the destination being edited, so one tap shows its card.
+  // The window was tall, so the disclosure is open and shows the destination being edited.
   await expect(page.getByRole("article", { name: /^Preview for / })).toHaveCount(1)
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue("Typed on the desktop")
 

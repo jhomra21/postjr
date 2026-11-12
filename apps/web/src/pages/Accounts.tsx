@@ -49,8 +49,10 @@ const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
   )
 }
 
-/** `lastPost` is when the account's newest published copy went out, when the page has one. */
-const Row = (props: { channel: Channel; lastPost?: number }) => {
+const WEEK = 7 * 24 * 60 * 60 * 1000
+
+/** `lastPost` is when the account's newest published copy went out, when the page has one; `failed` counts its copies that failed in the last week. */
+const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) => {
   const { busy, error, run } = useAction()
   const [bluesky, setBluesky] = createSignal(false)
   const c = () => props.channel
@@ -79,6 +81,21 @@ const Row = (props: { channel: Channel; lastPost?: number }) => {
   // How the connection is doing: when the account last posted, else when J-Post last checked it. A broken account says so in its own words.
   const health = () => (props.lastPost !== undefined ? `Last post ${formatAgo(props.lastPost)}` : c().lastCheckedAt ? `Checked ${formatAgo(c().lastCheckedAt!)}` : null)
 
+  // Recent failures outrank the health line: they are what the person came to find, and the link opens them in History.
+  const activity = () => (
+    <Show when={props.failed} fallback={<Show when={health()}>{(text) => <span data-testid="account-health">{text()}</span>}</Show>}>
+      {(n) => (
+        <a
+          class="inline-flex items-center font-medium text-rust-ink hover:underline [@media(pointer:coarse)]:min-h-11"
+          href={`/history?q=${encodeURIComponent(c().handle)}&state=failed`}
+          data-testid="account-failed"
+        >
+          {n()} failed this week
+        </a>
+      )}
+    </Show>
+  )
+
   // The calendar keeps its filter in this browser, so the link sets it to this account before it opens.
   const showScheduled = () => saveFilter({ ...NO_FILTER, channels: new Set([c().id]) })
 
@@ -105,11 +122,11 @@ const Row = (props: { channel: Channel; lastPost?: number }) => {
         <p class="t-meta dot-list items-center whitespace-normal text-muted-foreground">
           <span>{NETWORK_LABELS[c().network]}</span>
           <Show when={name()}><span data-essential>{name()}</span></Show>
-          <Show when={!narrow() && !broken() ? health() : null}>{(text) => <span data-testid="account-health">{text()}</span>}</Show>
+          <Show when={!narrow() && !broken()}>{activity()}</Show>
         </p>
-        <Show when={narrow() && !broken() && (health() !== null || scheduled().length > 0)}>
+        <Show when={narrow() && !broken() && (props.failed || health() !== null || scheduled().length > 0)}>
           <p class="t-meta dot-list items-center whitespace-normal text-muted-foreground">
-            <Show when={health()}>{(text) => <span data-testid="account-health">{text()}</span>}</Show>
+            {activity()}
             <Show when={scheduled().length > 0}><span>{scheduled().length} scheduled</span></Show>
           </p>
         </Show>
@@ -402,6 +419,18 @@ export const Accounts = () => {
     return latest
   })
 
+  // Failed copies per account in the last week, among the latest page of failed copies.
+  const failed = createMemo(() => getPublications("failed"))
+
+  const failedWeek = createMemo(() => {
+    const since = Date.now() - WEEK
+    const counts = new Map<string, number>()
+
+    for (const p of failed()) if (p.dueAt >= since) counts.set(p.channelId, (counts.get(p.channelId) ?? 0) + 1)
+
+    return counts
+  })
+
   // Names the account that came back, so a sign-in as the wrong account is seen at once.
   const outcome = () => {
     const id = search.reconnected ?? search.connected
@@ -435,7 +464,7 @@ export const Accounts = () => {
         <Show when={!board()} fallback={<AccountsBoard />}>
           <Show when={channels().length > 0} fallback={<p class="t-body text-muted-foreground">No accounts yet. Use Add account to connect one.</p>}>
             <ul class="divide-y divide-rule overflow-hidden card-surface">
-              <For each={sorted()} keyed={(c) => c.id}>{(c) => <Row channel={c()} lastPost={lastPost().get(c().id)} />}</For>
+              <For each={sorted()} keyed={(c) => c.id}>{(c) => <Row channel={c()} lastPost={lastPost().get(c().id)} failed={failedWeek().get(c().id)} />}</For>
             </ul>
           </Show>
           <Groups channels={channels()} />

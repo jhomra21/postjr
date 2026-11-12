@@ -233,10 +233,12 @@ test("on a phone the composer takes the full width and the primary action stays 
   // The page's spacer is the bar's own height, so nothing sits under it.
   const spacer = await bar.evaluate((el) => el.previousElementSibling?.getBoundingClientRect().height ?? 0)
   expect(spacer).toBe(Math.round(barBox.height))
-  // Previews wait behind one 44px disclosure; the editor and the publish button come first.
+  // Previews sit behind one 44px disclosure under the editor; an 800px screen opens it, and it folds away again.
   const disclosure = page.getByRole("button", { name: "Preview 1 version" })
   await expect(disclosure).toBeVisible()
   expect((await disclosure.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await expect(page.getByTestId("previews")).toBeVisible()
+  await disclosure.click()
   await expect(page.getByTestId("previews")).toHaveCount(0)
   await disclosure.click()
   await expect(page.getByTestId("previews")).toBeVisible()

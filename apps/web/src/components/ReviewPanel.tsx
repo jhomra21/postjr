@@ -4,7 +4,7 @@ import { api, getReview } from "../api.ts"
 import { formatDateTime, HELD_LABEL, REVIEW_BADGES, REVIEW_LABELS } from "../format.ts"
 import { useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
-import { Button, buttonVariants } from "../ui/button.tsx"
+import { Button } from "../ui/button.tsx"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog.tsx"
 import { Input } from "../ui/input.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
@@ -158,7 +158,7 @@ export const ReviewPanel = (props: { postId: string }) => {
 
   return (
     <Dialog open={open()} onOpenChange={setOpen}>
-      <DialogTrigger class={buttonVariants({ variant: "secondary", class: "[@media(hover:none)]:h-11" })} data-testid="review-open">Get approval…</DialogTrigger>
+      <DialogTrigger class="link t-meta inline-flex h-7 items-center whitespace-nowrap [@media(hover:none)]:h-11" data-testid="review-open">Ask a client to approve…</DialogTrigger>
       <DialogContent class="w-[min(520px,calc(100vw-2rem))]">
         <DialogHeader>
           <DialogTitle>Client review</DialogTitle>

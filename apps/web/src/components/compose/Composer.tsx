@@ -54,8 +54,8 @@ export const Composer = (props: {
   }
 
   const slashPresence = createPresence(() => !!slashMenu.state())
-  /** The phone's previews sit behind one disclosure, so the editor and the publish button stay in the first screens. */
-  const [previewsOpen, setPreviewsOpen] = createSignal(false)
+  /** The phone's previews sit behind one disclosure, so the editor and the publish button stay in the first screens; a tall screen has room to open it, with the first preview whole. */
+  const [previewsOpen, setPreviewsOpen] = createSignal(window.innerHeight >= 800)
   /** The phone's send bar, measured: the spacer under the page is as tall as the bar is. */
   const [barHeight, setBarHeight] = createSignal(0)
 
@@ -156,6 +156,7 @@ export const Composer = (props: {
         >
           {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
           <Show when={session.revision() !== null}>
+            <ReviewPanel postId={id} />
             <ActionMenu class="[@media(hover:none)]:size-11" label="Post actions" actions={[{ label: everywhere() ? "Delete everywhere" : "Delete post", destructive: true, onSelect: () => setDeleting(true) }]} />
           </Show>
         </CopyHeading>
@@ -270,7 +271,7 @@ export const Composer = (props: {
           </div>
         </Show>
 
-        {/* Only what belongs to the writing: attach on the left, what the networks have room for on the right. 7px left puts the icon button's glyph (9px in) on the text's 16px inset. A phone shows one counter, with the others behind it. */}
+        {/* Only what belongs to the writing: attach on the left, what the networks have room for on the right. 7px left puts the icon button's glyph (9px in) on the text's 16px inset. */}
         <div class="border-t border-rule">
           <div class="flex items-center gap-x-3 py-1.5 pr-4 pl-[7px] md:flex-wrap md:gap-y-1">
             <Tooltip>
@@ -283,7 +284,7 @@ export const Composer = (props: {
           </div>
         </div>
 
-        {/* Delivery notes and the review link, above the send controls. The row's height does not depend on either, so a save landing does not move the page. */}
+        {/* Delivery notes, above the send controls. The row's height does not depend on either, so a save landing does not move the page. */}
         <div class="t-meta border-t border-rule text-muted-foreground">
           <div class="flex min-h-11 flex-wrap items-center gap-x-2 py-1 pr-4 pl-2 md:min-h-12">
             <button
@@ -296,7 +297,6 @@ export const Composer = (props: {
               Delivery details
               <Icon name="chevron" class={`size-4 text-muted-foreground transition-transform ${detailsOpen() ? "rotate-180" : ""}`} />
             </button>
-            <Show when={session.revision() !== null}><ReviewPanel postId={id} /></Show>
             <Show when={narrow()}><span class="ml-auto">{saveState()}</span></Show>
           </div>
           {/* Rendered while closed too, so the cost note is in the page for tools that read it. */}

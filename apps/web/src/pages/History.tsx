@@ -1,4 +1,5 @@
 import type { Publication } from "@j-post/domain/api"
+import { useSearchParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getUpcoming, usePublicationPages } from "../api.ts"
 import { groupCopies, supersededIn } from "../copies.ts"
@@ -30,8 +31,10 @@ const found = (needle: string, p: Publication) => [p.text, p.handle, NETWORK_LAB
 const HistoryPage = () => {
   const pages = usePublicationPages("published,failed,cancelled")
   const all = () => pages.items()
-  const [tab, setTab] = createSignal<Tab>("all")
-  const [search, setSearch] = createSignal("")
+  // Accounts links here with `?q=<handle>&state=failed`.
+  const [params] = useSearchParams<{ q?: string; state?: string }>()
+  const [tab, setTab] = createSignal<Tab>(TABS.find(([id]) => id === params.state)?.[0] ?? "all")
+  const [search, setSearch] = createSignal(params.q ?? "")
 
   // Counts follow the search, so a tab's number is what it would list.
   const matching = createMemo(() => {

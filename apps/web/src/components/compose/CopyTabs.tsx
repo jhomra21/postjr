@@ -33,7 +33,7 @@ export const CopyHeading = (props: {
   /** The post's own actions, at the end of the header. */
   children?: JSX.Element
 }) => (
-  <div class="flex items-center justify-between gap-2 pt-1.5 pr-2 pl-4">
+  <div class="flex flex-wrap items-center gap-x-3 pt-1.5 pr-2 pl-4">
     <h3 class="t-meta flex min-w-0 items-center gap-1.5 font-semibold" data-testid="copy-heading">
       <Show when={props.channel && props.custom} fallback="Shared copy">
         <CustomMark />

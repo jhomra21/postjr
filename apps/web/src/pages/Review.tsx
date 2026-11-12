@@ -179,7 +179,7 @@ const Decision = (props: {
         <Input ref={(el) => (name = el)} class={FIELD} placeholder="Your name" autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), writeStored(nameKey, e.currentTarget.value), setUnnamed(false))} />
         <Show when={unnamed()}><span class="t-meta block text-rust-ink" role="alert">Add your name first.</span></Show>
       </label>
-      <label class="block">
+      <label class="block max-w-[640px]">
         <span class="label">Comment</span>
         <textarea
           ref={(el) => (field = el)}

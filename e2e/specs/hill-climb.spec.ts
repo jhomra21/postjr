@@ -524,7 +524,7 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
   const screens = [
     { name: "calendar-week", path: `/calendar/week?at=${WEEK}`, ready: (page: Page) => expect(page.getByTestId("calendar-post").first()).toBeVisible() },
     { name: "agenda", path: "/agenda", ready: (page: Page) => expect(page.getByTestId("agenda-row").first()).toBeVisible() },
-    { name: "composer", path: `/posts/${composerId}`, ready: (page: Page) => expect(page.locator("[data-composer]").getByRole("textbox", { name: "Text" })).toBeVisible() },
+    { name: "composer", path: `/posts/${composerId}`, ready: (page: Page) => expect(page.locator("[data-composer]").getByRole("textbox", { name: "Text", exact: true })).toBeVisible() },
     { name: "history", path: "/history", ready: (page: Page) => expect(page.getByTestId("publication").first()).toBeVisible() },
     { name: "accounts", path: "/accounts", ready: (page: Page) => expect(page.getByTestId("channel")).toHaveCount(5) },
     // Full page, on the first section (Account), which a person lands on.
