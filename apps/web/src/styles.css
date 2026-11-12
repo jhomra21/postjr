@@ -272,8 +272,8 @@ nav:not([data-own-current]) a[data-active] svg {
  * `actions`, `toggle` and `detail`; `foot` groups accounts, state and toggle. The toggle is the account stack as a button, so a row has
  * either accounts or a toggle, never both. The row picks one of two layouts by its own width, not the screen's. Narrow: a header line
  * (lead and meta left, actions right), the words, one footer line (state at the left, accounts or the toggle pushed right), then the detail. Wide: the
- * words with meta under them, and accounts (or the toggle), state and actions in tracks that hug the right edge, so every row's state
- * ends in one column.
+ * words with meta under them, then accounts (or the toggle), the state (a 104px track, pill at its right) and a reserved 32px actions
+ * track at the right edge, so every row's state and menu sit in the same columns.
  */
 @layer components {
   [data-slot="entry"] {
@@ -371,11 +371,11 @@ nav:not([data-own-current]) a[data-active] svg {
   }
   @container (min-width: 30rem) {
     [data-slot="entry-grid"] {
-      grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+      grid-template-columns: auto minmax(0, 1fr) auto auto minmax(104px, auto) 32px;
       grid-template-areas:
-        "lead title thumb accounts state"
-        "lead meta thumb accounts state"
-        ". detail detail detail detail";
+        "lead title thumb accounts state actions"
+        "lead meta thumb accounts state actions"
+        ". detail detail detail detail detail";
     }
     [data-part="meta"] {
       align-self: start;
@@ -391,40 +391,16 @@ nav:not([data-own-current]) a[data-active] svg {
       min-width: 60px;
       margin: -2px 0 0 12px;
     }
+    /* Accounts (or the toggle), then a fixed state track with the pill at its right, then a reserved actions track: every row's columns line up, and the menu never covers the accounts. */
     [data-part="state"] {
       grid-area: state;
-      margin: -2px 0 0 12px;
-    }
-    /*
-     * The menu has no track of its own: every row's state ends at the row's right edge, so states share one column whether or not a row has
-     * a menu. Where the pointer hovers, the menu waits (see row-actions above) and, once the row is hovered or focused, sits over the
-     * accounts' end on a card-coloured patch, never over the state. A touch screen cannot hover, so it keeps a track of its own.
-     */
-    [data-part="actions"] {
-      grid-area: accounts;
       justify-self: end;
       margin-top: -2px;
     }
-    @media (hover: hover) {
-      [data-row]:is(:hover, :focus-within) [data-part="actions"] {
-        border-radius: var(--radius-field);
-        background: var(--color-card);
-        box-shadow: 0 0 0 1px var(--color-border);
-      }
-    }
-    @media (hover: none) {
-      [data-slot="entry-grid"] {
-        grid-template-columns: auto minmax(0, 1fr) auto auto auto auto;
-        grid-template-areas:
-          "lead title thumb accounts state actions"
-          "lead meta thumb accounts state actions"
-          ". detail detail detail detail detail";
-      }
-      [data-part="actions"] {
-        grid-area: actions;
-        min-width: 36px;
-        margin-left: 8px;
-      }
+    [data-part="actions"] {
+      grid-area: actions;
+      justify-self: end;
+      margin-top: -2px;
     }
     /* The toggle is the row's account stack (a button), so it takes the accounts' place; the button's own 8px padding sits outside the stack's edge. */
     [data-part="toggle"] {
