@@ -10,12 +10,15 @@ Rules for anyone building or changing J-Post's UI, with the reason for each. The
 
 ## Layout
 
-- **Settings shows one section per tab (`/settings?section=`). Destructive actions sit in a Danger zone row at the bottom of the Account section and open a confirmation dialog; they are never a tab.**
+- **Settings shows one section per tab (`/settings?section=`). Destructive actions sit in a Danger zone row at the bottom of the Account section and open a confirmation dialog; they are never a tab. Sign-in methods stay in the Account section, and each one has its own action on its row ("Link Google", "Add passkey").**
   Why: tabs keep each section short; a delete action does not belong beside routine settings.
-  <!-- 2026-11-12: "Keep tabs, add Danger zone" -->
+  <!-- 2026-11-12: "Keep tabs, add Danger zone"; round 12: owner kept sign-in methods in Account with per-row actions -->
 - **Anything that shows a post (a row, a calendar card, a popover) also shows where it goes, at least as network marks, at every width. It is never screen-reader-only at common widths.**
   Why: "which network is this going to?" is the first question about a scheduled post. Hiding the accounts at 1440px to fit a state word made every reviewer rank the calendar last.
   <!-- 2026-11-12: round 11 reviews, all four -->
+- **An account stack smaller than 20px (calendar cards, row footers) draws network logos, not profile photos. Photos appear at 24px and up, with a network badge of at least 12px.**
+  Why: one person's accounts all share the same face, so a 7px badge was the only clue to the network and nobody could read it.
+  <!-- 2026-11-12: owner decision after round 12 reviews (both Opus runs) -->
 - **A set (a post's recipients, a group's members) appears in one control. Recipients are chips that wrap to more lines, collapsing to "+N" only past 6; there is no extra text line listing the networks.**
   Why: each chip already carries its network badge; repeating the set as chips, a text line and a list makes the reader compare three copies.
   <!-- 2026-11-12: owner agreed with the recommendation (Opus r11: recipients shown three times) -->
@@ -25,9 +28,9 @@ Rules for anyone building or changing J-Post's UI, with the reason for each. The
 
 ## Color and state
 
-- **Every state is a dot plus a word, drawn by `Badge`/`PostChip`, never by color alone. The one exception: a week-calendar card narrower than 170px shows the dot alone, with the word kept for screen readers and the card's colored left edge as the second signal. Publishing is solid (`bg-primary`, white text and dot); Scheduled is the quiet sea tint. Pills are for states only: counts, "+N", overflow and filters are text or links.**
+- **Every state is a dot plus a word, drawn by `Badge`/`PostChip`, never by color alone. The one exception: a week-calendar card narrower than 170px shows Scheduled and Published as the dot alone, with the word kept for screen readers and the card's colored left edge as the second signal. Failed always keeps its word. Publishing is solid (`bg-primary`, white text and dot); Scheduled is the quiet sea tint. Pills are for states only: counts, "+N", overflow and filters are text or links.**
   Why: in round 10, dropping Scheduled's word and making Publishing pale like Scheduled cut the reviewers' state-clarity score from 8.7 to 8.1; a count drawn as a pill reads as a state.
-  <!-- 2026-11-12: round 10 and 11 reviews -->
+  <!-- 2026-11-12: round 10 and 11 reviews; round 12: owner chose to keep "Failed" on narrow cards -->
 
 ## Typography
 
@@ -58,6 +61,9 @@ Rules for anyone building or changing J-Post's UI, with the reason for each. The
 - **When a network refuses the content, the fix leads ("Fix image", "Fix video", "Edit post") and Retry comes second or goes in the menu. The reason is shown in full. Identical failures do not each get a solid primary button.**
   Why: sending the same image again fails the same way; several solid buttons leave the eye nowhere to land.
   <!-- 2026-11-12: rounds 8 to 11 -->
+- **A client's review decision is one form: name, a comment (required for Request changes, optional for Approve), then the two buttons. The comment thread sits above it.**
+  Why: a decision form and a separate comment box left reviewers unsure whether "Request changes" sent their comment.
+  <!-- 2026-11-12: owner decision after round 12 reviews (Opus run 2) -->
 - **A fold or overflow says what it hides, failures first ("Earlier this week · 1 failed", "+2 · 1 failed"), and looks clickable.**
   Why: a failure behind a 6px dot or a generic "2 days" is missed.
   <!-- 2026-11-12: round 11 reviews -->
