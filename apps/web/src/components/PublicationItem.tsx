@@ -105,7 +105,8 @@ export const AccountsToggle = (props: { readonly open: boolean; readonly account
     onClick={props.onToggle}
   >
     <AccountStack channels={props.accounts} size="sm" max={2} />
-    <span>Account states</span>
+    {/* A phone's footer has room for the state and the stack, not the words; the button's name still says them. */}
+    <span class="max-md:hidden">Account states</span>
     <Show when={props.failed}><span class="font-medium text-rust-ink">· {props.failed} failed</span></Show>
     <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${props.open ? "rotate-180" : ""}`} />
   </button>
