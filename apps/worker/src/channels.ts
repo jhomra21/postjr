@@ -286,7 +286,7 @@ export const disconnectChannel = (channelId: string) =>
       stmt("DELETE FROM channel_group_member WHERE channel_id = ?1", channelId),
       // Parked work with nothing public yet stops too; a later reconnect must not publish it.
       stmt(
-        `UPDATE publication SET state = 'failed', error_code = 'channel_disconnected', error_message = 'The channel was disconnected.',
+        `UPDATE publication SET state = 'failed', error_code = 'channel_disconnected', error_message = 'The channel was disconnected.', content_rejected = 0,
                next_check_at = NULL, updated_at = ?2 WHERE channel_id = ?1 AND state = 'processing' AND processing_phase = 'media'`,
         channelId, now,
       ),

@@ -467,8 +467,8 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
     { name: "composer", path: `/posts/${composerId}`, ready: (page: Page) => expect(page.locator("[data-composer]").getByRole("textbox", { name: "Text" })).toBeVisible() },
     { name: "history", path: "/history", ready: (page: Page) => expect(page.getByTestId("publication").first()).toBeVisible() },
     { name: "accounts", path: "/accounts", ready: (page: Page) => expect(page.getByTestId("channel")).toHaveCount(5) },
-    // Full page so the account's destructive actions at the foot are in the set.
-    { name: "settings", path: "/settings?section=developer", fullPage: true, ready: (page: Page) => expect(page.getByText("Agent laptop").first()).toBeVisible() },
+    // Full page, on the first section (Account), which a person lands on.
+    { name: "settings", path: "/settings", fullPage: true, ready: (page: Page) => expect(page.getByRole("heading", { name: "Account", exact: true })).toBeVisible() },
     { name: "review", path: reviewUrl, public: true, fullPage: true, ready: (page: Page) => expect(page.getByRole("heading", { name: "Review this post" })).toBeVisible() },
   ]
 

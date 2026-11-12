@@ -68,7 +68,7 @@ const retryOrFail = (row: PublicationRow, fromState: string, retryAt: number | n
 
   return row.attempt_count >= MAX_ATTEMPTS
     ? stmt(
-        `UPDATE publication SET state = 'failed', claim_token = NULL, lease_until = NULL, error_code = 'attempts_exhausted',
+        `UPDATE publication SET state = 'failed', claim_token = NULL, lease_until = NULL, error_code = 'attempts_exhausted', content_rejected = 0,
            error_message = ?2, updated_at = ?3 WHERE id = ?1 AND state = ?4`,
         row.id, truncate(`Gave up after ${row.attempt_count} attempts. Last error: ${message}`), now, fromState,
       )
