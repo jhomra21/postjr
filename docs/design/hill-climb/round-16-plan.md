@@ -31,3 +31,13 @@ Root causes: the sidebar card repeats the agenda; `SettingRow` forces every phon
 7. Composer "Previews" is a `t-head` heading like "Shared copy"; a network whose rules the current media breaks opens its preview and shows the reason on its collapsed row. (Opus 2 #10)
 
 Not this round: desktop Accounts and Settings width (Opus 1 #12); decide after B lands, since rows change.
+
+## D. One composer: Canvas only (after A–C merge; owner, 2026-11-12)
+"I don't want to have Write and Canvas, I just want Canvas. Features exclusive to Write go into Canvas; we shouldn't have two options." Root cause: `pages/Compose.tsx` keeps two desktop layouts behind `ModeSwitch` and `j-post.compose-mode`.
+1. Desktop always shows the stage with the composer docked over its bottom edge. Remove `ModeSwitch`, the `mode` signal and `MODE_KEY`; a stored "write" is ignored. Phones are unchanged: they never had the switch, and the stage needs a pointer and room; the phone's media strip stays.
+2. What only Write had, moved into Canvas:
+   - The page title ("New post", "Edit draft", "Edit post") with its wave and draft state, top left over the stage, beside the drafts button (DESIGN: every page starts with its title).
+   - The previews' behaviour from `PreviewColumn`: a network whose rules the current media or text breaks shows its reason and opens; the others can collapse to one line; "Edit this version" switches the copy. The row of preview cards above the dock gets these, so one preview component serves both phone and desktop.
+   - Page scroll for long posts: the dock grows to its max height and scrolls inside; nothing is cut off at the window's bottom.
+3. Remove what only served the switch: Write's two-column layout in Compose.tsx, `strip` on desktop (the stage shows those items), `canvasMode()` in e2e/support.ts and its callers, the compose-mode key in storage. Update the hill-climb capture so the desktop composer screenshot is the canvas page with seeded media on the stage.
+4. DESIGN.md: one line under Layout recording the decision and its reason.
