@@ -1,0 +1,122 @@
+/**
+ * The public page at postjr.com (apps/site/public), served as the Site Worker serves it: static files with the `/*` headers of its _headers file,
+ * so a Content-Security-Policy that blocks the page's own fonts or images fails here and not in production.
+ * Screenshots go to e2e/results/site/ (gitignored).
+ *
+ * Failure modes guarded against:
+ * - the sign-up button or "Sign in" points anywhere but https://app.postjr.com/
+ * - the footer loses Privacy (Google's brand review looks for it on the homepage), Terms, Deleting your data or the support address
+ * - the app name "PostJr" is not visible, or the title, description, Open Graph image or favicon is missing or does not load
+ * - the phone gets the 1440 screenshot, or the page scrolls sideways at 390
+ * - a console error: a blocked font, a missing image, a CSP violation
+ * - the fonts do not load (the page falls back to system type), so the check reads the loaded faces
+ */
+import { createServer, type Server } from "node:http"
+import { readFile, mkdir } from "node:fs/promises"
+import { extname, join, normalize } from "node:path"
+import type { AddressInfo } from "node:net"
+import { fileURLToPath } from "node:url"
+import { expect, test } from "@playwright/test"
+
+const ROOT = fileURLToPath(new URL("../../apps/site/public/", import.meta.url))
+const OUT = fileURLToPath(new URL("../results/site/", import.meta.url))
+const APP = "https://app.postjr.com"
+
+const TYPES = new Map([[".html", "text/html; charset=utf-8"], [".css", "text/css"], [".svg", "image/svg+xml"], [".png", "image/png"], [".woff2", "font/woff2"]])
+
+/** The headers under the `/*` rule of the _headers file. */
+const siteHeaders = async () => {
+  const text = await readFile(join(ROOT, "_headers"), "utf8")
+  const block = text.split(/^(?=\S)/m).find((part) => part.startsWith("/*")) ?? ""
+
+  return block.split("\n").slice(1).flatMap((line) => {
+    const at = line.indexOf(":")
+
+    return at > 0 ? [[line.slice(0, at).trim(), line.slice(at + 1).trim()] as const] : []
+  })
+}
+
+const serve = async () => {
+  const headers = await siteHeaders()
+
+  const server = createServer(async (request, response) => {
+    const path = new URL(request.url ?? "/", "http://site.test").pathname
+    const file = normalize(join(ROOT, path === "/" ? "index.html" : path))
+    const body = file.startsWith(ROOT) ? await readFile(file).catch(() => null) : null
+
+    for (const [name, value] of headers) response.setHeader(name, value)
+    response.statusCode = body ? 200 : 404
+    response.setHeader("content-type", TYPES.get(extname(file)) ?? "application/octet-stream")
+    response.end(body ?? "Not found")
+  })
+
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done))
+
+  return server
+}
+
+const close = (server: Server) => new Promise<void>((done) => server.close(() => done()))
+
+test("the public page shows PostJr, links to the app and fits a phone", async ({ browser }) => {
+  await mkdir(OUT, { recursive: true })
+  const server = await serve()
+  // SAFETY: a server listening on a port reports an AddressInfo, not a pipe path or null.
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  try {
+    for (const [name, width, height] of [["1440", 1440, 900], ["390", 390, 844]] as const) {
+      const phone = width === 390
+      const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: phone, isMobile: phone, reducedMotion: "reduce" })
+      const page = await context.newPage()
+      const problems: Array<string> = []
+      page.on("console", (message) => message.type() === "error" && problems.push(message.text()))
+      page.on("pageerror", (error) => problems.push(error.message))
+      page.on("requestfailed", (request) => problems.push(`${request.url()} ${request.failure()?.errorText}`))
+      page.on("response", (response) => response.status() >= 400 && problems.push(`${response.status()} ${response.url()}`))
+
+      await page.goto(origin)
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+      await expect(page.getByRole("link", { name: "PostJr", exact: true })).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+
+      await expect(page.getByRole("link", { name: "Start your 7-day free trial" })).toHaveAttribute("href", `${APP}/`)
+      await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", `${APP}/`)
+      await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", `${APP}/privacy`)
+      await expect(page.getByRole("link", { name: "Terms" })).toHaveAttribute("href", `${APP}/terms`)
+      await expect(page.getByRole("link", { name: "Deleting your data" })).toHaveAttribute("href", `${APP}/data-deletion`)
+      await expect(page.getByRole("link", { name: "support@postjr.com" })).toHaveAttribute("href", "mailto:support@postjr.com")
+
+      const shot = page.getByRole("img", { name: /week calendar/ })
+      await expect(shot).toBeVisible()
+      expect(await shot.evaluate((img: HTMLImageElement) => img.currentSrc)).toContain(phone ? "/calendar-390.png" : "/calendar-1440.png")
+      expect(await shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+
+      const fonts = await page.evaluate(() => [...document.fonts].flatMap((face) => (face.status === "loaded" ? [face.family] : [])))
+      expect(fonts).toEqual(expect.arrayContaining(["Fraunces", "Work Sans"]))
+
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      expect(overflow, "page scrolls sideways").toBeLessThanOrEqual(0)
+
+      await page.screenshot({ path: join(OUT, `site-${name}.png`), animations: "disabled" })
+      await page.screenshot({ path: join(OUT, `site-${name}-full.png`), animations: "disabled", fullPage: true })
+
+      expect(problems).toEqual([])
+      await context.close()
+    }
+
+    const page = await browser.newPage()
+    await page.goto(origin)
+    await expect(page).toHaveTitle(/PostJr/)
+    await expect(page.locator("meta[name=description]")).toHaveAttribute("content", /PostJr/)
+    await expect(page.locator("meta[property='og:image']")).toHaveAttribute("content", "https://postjr.com/og.png")
+
+    for (const path of ["/og.png", "/favicon.svg", "/apple-touch-icon.png"]) {
+      const asset = await page.request.get(`${origin}${path}`)
+      expect(asset.ok(), path).toBe(true)
+    }
+
+    await page.close()
+  } finally {
+    await close(server)
+  }
+})
