@@ -1,0 +1,270 @@
+/**
+ * The fake network's Stripe, under /stripe (what J-Post calls) and /__stripe (what a spec drives). No real Stripe.
+ *
+ * - POST /stripe/v1/checkout/sessions checks the form J-Post sends (subscription mode, the Price, a card always
+ *   collected, the workspace on the session, a 7-day trial only when asked) and answers a session whose url is the
+ *   fake Checkout page. Each call is a receipt, with the form, whose `handle` is the workspace id.
+ * - GET /stripe/pay/:session is that page; its form completes the checkout: the subscription is made (trialing with a
+ *   trial, active without), signed webhooks go to the Worker in the order Stripe may send them (subscription first),
+ *   and the browser returns to success_url once they were delivered.
+ * - POST /stripe/v1/billing_portal/sessions answers a portal page for a known customer only.
+ * - POST /__stripe/config { webhookUrl, secret, clockBehindMs? } says where webhooks go and how they are signed, and how far behind real time Stripe's clock runs (events' `created`).
+ * - POST /__stripe/subscription { workspaceId, status?, cancelAtPeriodEnd?, createdAgoMs?, events } changes the
+ *   subscription and sends those events: "subscription.updated", "subscription.deleted", "invoice.payment_failed".
+ *   `createdAgoMs` backdates the events' `created`, which is how a failure 8 days ago is made without waiting.
+ * - POST /__stripe/send { type, object, id?, sign } sends one event as given; sign is "valid", "bad", "stale" or "none".
+ * - POST /__stripe/replay { eventId } sends an event it already sent again (a duplicate delivery), freshly signed.
+ * - GET /__stripe/state answers the sessions, customers and subscriptions, and the events sent.
+ */
+import { createHmac } from "node:crypto"
+import { Schema } from "effect"
+import type { ReceiptEntry } from "./meta.ts"
+
+type Status = "trialing" | "active" | "past_due" | "canceled" | "incomplete"
+
+interface Sub {
+  readonly id: string
+  readonly customer: string
+  readonly workspaceId: string
+  status: Status
+  trialEnd: number | null
+  periodEnd: number
+  cancelAtPeriodEnd: boolean
+}
+
+interface Session {
+  readonly id: string
+  readonly customer: string
+  readonly workspaceId: string
+  readonly trialDays: number | null
+  readonly successUrl: string
+  completed: boolean
+}
+
+interface Sent {
+  readonly id: string
+  readonly type: string
+  readonly body: string
+}
+
+type Sign = "valid" | "bad" | "stale" | "none"
+
+/** What a spec posts under /__stripe/ (the fields are listed at the top of this file). */
+const Control = Schema.Struct({
+  webhookUrl: Schema.optional(Schema.String),
+  secret: Schema.optional(Schema.String),
+  clockBehindMs: Schema.optional(Schema.Finite),
+  workspaceId: Schema.optional(Schema.String),
+  status: Schema.optional(Schema.Literals(["trialing", "active", "past_due", "canceled", "incomplete"])),
+  cancelAtPeriodEnd: Schema.optional(Schema.Boolean),
+  createdAgoMs: Schema.optional(Schema.Finite),
+  events: Schema.optional(Schema.Array(Schema.String)),
+  type: Schema.optional(Schema.String),
+  object: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  id: Schema.optional(Schema.String),
+  eventId: Schema.optional(Schema.String),
+  sign: Schema.optional(Schema.Literals(["valid", "bad", "stale", "none"])),
+})
+
+interface Deps {
+  readonly receipt: (entry: ReceiptEntry) => void
+  readonly port: number
+}
+
+const DAY_S = 86_400
+const SECRET_KEY_PREFIX = "sk_test_"
+const PRICE = "price_fake_29"
+
+const failure = (status: number, message: string) => Response.json({ error: { message } }, { status })
+
+const html = (body: string) => new Response(`<!doctype html><meta charset="utf-8"><title>Fake Stripe</title><body style="font:16px sans-serif;max-width:32rem;margin:3rem auto">${body}`, { headers: { "content-type": "text/html" } })
+
+export const stripeFake = (deps: Deps) => {
+  const base = `http://127.0.0.1:${deps.port}`
+  const sessions = new Map<string, Session>()
+  const customers = new Set<string>()
+  const subs = new Map<string, Sub>()
+  const sent: Array<Sent> = []
+  let counter = 0
+  let config: { webhookUrl: string; secret: string; clockBehindMs: number } | undefined
+
+  /** Stripe's clock: how a subscription that is days old is made without waiting. Events' `created` and trial dates read it; signatures and the Worker's own clock do not. */
+  const clock = () => Date.now() - (config?.clockBehindMs ?? 0)
+
+  const next = (prefix: string) => `${prefix}_${++counter}`
+
+  const signature = (body: string, sign: Sign) => {
+    if (sign === "none") return undefined
+    const t = Math.floor(Date.now() / 1000) - (sign === "stale" ? 3600 : 0)
+    const v1 = createHmac("sha256", sign === "bad" ? "whsec_not_the_secret" : config!.secret).update(`${t}.${body}`).digest("hex")
+
+    return `t=${t},v1=${v1}`
+  }
+
+  const deliver = async (body: string, sign: Sign = "valid") => {
+    if (!config) throw new Error("POST /__stripe/config first")
+    const header = signature(body, sign)
+    const response = await fetch(config.webhookUrl, { method: "POST", headers: { "content-type": "application/json", ...(header && { "stripe-signature": header }) }, body })
+
+    return { status: response.status, text: await response.text() }
+  }
+
+  /** The newest API version puts the period on the subscription's item, older ones on the subscription; created events use the first, updates the second, so J-Post reads both. */
+  const subscriptionObject = (sub: Sub, periodOn: "items" | "top") => ({
+    id: sub.id,
+    object: "subscription",
+    customer: sub.customer,
+    status: sub.status,
+    trial_end: sub.trialEnd,
+    cancel_at_period_end: sub.cancelAtPeriodEnd,
+    metadata: { workspace_id: sub.workspaceId },
+    ...(periodOn === "top" ? { current_period_end: sub.periodEnd } : { items: { data: [{ current_period_end: sub.periodEnd }] } }),
+  })
+
+  const send = async (type: string, object: ReceiptEntry, createdAgoMs = 0, sign: Sign = "valid", id = next("evt")) => {
+    const body = JSON.stringify({ id, object: "event", type, created: Math.floor((clock() - createdAgoMs) / 1000), data: { object } })
+    sent.push({ id, type, body })
+    const answer = await deliver(body, sign)
+    deps.receipt({ method: "POST", path: "webhook", handle: null, eventId: id, type, sign, status: answer.status, answer: answer.text })
+
+    return { id, type, ...answer }
+  }
+
+  const form = async (req: Request) => Object.fromEntries(new URLSearchParams(await req.text()))
+
+  const createCheckout = async (req: Request) => {
+    const body = await form(req)
+    const workspaceId = body.client_reference_id ?? ""
+    const problems: Array<string> = []
+
+    if (!req.headers.get("authorization")?.startsWith(`Bearer ${SECRET_KEY_PREFIX}`)) return failure(401, "Invalid API Key provided.")
+
+    if (body.mode !== "subscription") problems.push("mode must be subscription")
+
+    if (body["line_items[0][price]"] !== PRICE || body["line_items[0][quantity]"] !== "1") problems.push("one unit of the price")
+
+    if (body.payment_method_collection !== "always") problems.push("a card must always be collected")
+
+    if (!workspaceId || body["metadata[workspace_id]"] !== workspaceId || body["subscription_data[metadata][workspace_id]"] !== workspaceId) problems.push("the workspace must be on the session and the subscription")
+
+    if (body["subscription_data[trial_period_days]"] !== undefined && body["subscription_data[trial_period_days]"] !== "7") problems.push("trial must be 7 days")
+
+    if (!body.success_url || !body.cancel_url) problems.push("success_url and cancel_url are required")
+
+    deps.receipt({ method: "POST", path: "/v1/checkout/sessions", handle: workspaceId, form: body, problems, status: problems.length ? 400 : 200 })
+
+    if (problems.length) return failure(400, problems.join("; "))
+    const customer = body.customer ?? next("cus")
+    customers.add(customer)
+    const session: Session = { id: next("cs_test"), customer, workspaceId, trialDays: body["subscription_data[trial_period_days]"] ? 7 : null, successUrl: body.success_url!, completed: false }
+    sessions.set(session.id, session)
+
+    return Response.json({ id: session.id, object: "checkout.session", url: `${base}/stripe/pay/${session.id}` })
+  }
+
+  const createPortal = async (req: Request) => {
+    const body = await form(req)
+
+    deps.receipt({ method: "POST", path: "/v1/billing_portal/sessions", handle: body.customer, form: body, status: customers.has(body.customer ?? "") ? 200 : 400 })
+
+    if (!customers.has(body.customer ?? "")) return failure(400, `No such customer: '${body.customer}'`)
+
+    return Response.json({ id: next("bps"), object: "billing_portal.session", url: `${base}/stripe/portal/${body.customer}?return=${encodeURIComponent(body.return_url ?? "")}` })
+  }
+
+  /** The person pays on the fake page: the subscription starts, Stripe's webhooks arrive, and the browser goes back. */
+  const complete = async (session: Session) => {
+    if (!session.completed) {
+      session.completed = true
+      const now = Math.floor(clock() / 1000)
+      const trialEnd = session.trialDays ? now + session.trialDays * DAY_S : null
+      const sub: Sub = { id: next("sub"), customer: session.customer, workspaceId: session.workspaceId, status: trialEnd ? "trialing" : "active", trialEnd, periodEnd: trialEnd ?? now + 30 * DAY_S, cancelAtPeriodEnd: false }
+      subs.set(sub.workspaceId, sub)
+      await send("customer.subscription.created", subscriptionObject(sub, "items"))
+      await send("checkout.session.completed", { id: session.id, object: "checkout.session", mode: "subscription", client_reference_id: session.workspaceId, customer: session.customer, subscription: sub.id, payment_status: trialEnd ? "no_payment_required" : "paid" })
+    }
+
+    return new Response(null, { status: 303, headers: { location: session.successUrl } })
+  }
+
+  const drive = async (req: Request, path: string) => {
+    const body = Schema.decodeUnknownSync(Control)(await req.json())
+
+    if (path === "/__stripe/config") {
+      config = { webhookUrl: body.webhookUrl ?? config?.webhookUrl ?? "", secret: body.secret ?? config?.secret ?? "", clockBehindMs: body.clockBehindMs ?? config?.clockBehindMs ?? 0 }
+
+      return Response.json({ ok: true })
+    }
+
+    // SAFETY: the suite sends a JSON object here, and every JSON value is a receipt value.
+    const object = (body.object ?? {}) as ReceiptEntry
+
+    if (path === "/__stripe/send") return Response.json(await send(body.type ?? "", object, body.createdAgoMs, body.sign, body.id))
+
+    if (path === "/__stripe/replay") {
+      const again = sent.find((e) => e.id === body.eventId)
+
+      if (!again) return failure(404, "No such event")
+      const answer = await deliver(again.body, body.sign)
+
+      return Response.json({ id: again.id, type: again.type, ...answer })
+    }
+
+    const sub = subs.get(body.workspaceId ?? "")
+
+    if (!sub) return failure(404, "No subscription for that workspace")
+
+    if (body.status) sub.status = body.status
+
+    if (body.cancelAtPeriodEnd !== undefined) sub.cancelAtPeriodEnd = body.cancelAtPeriodEnd
+
+    if (body.status === "active" && sub.trialEnd) sub.periodEnd = Math.floor(clock() / 1000) + 30 * DAY_S
+    const delivered = []
+
+    for (const event of body.events ?? []) {
+      delivered.push(
+        event === "invoice.payment_failed"
+          ? await send(event, { id: next("in"), object: "invoice", parent: { subscription_details: { subscription: sub.id } } }, body.createdAgoMs)
+          : await send(`customer.${event}`, subscriptionObject(sub, "top"), body.createdAgoMs),
+      )
+    }
+
+    return Response.json({ delivered })
+  }
+
+  return {
+    reset: () => {
+      sessions.clear()
+      customers.clear()
+      subs.clear()
+      sent.length = 0
+    },
+
+    async handle(req: Request, url: URL): Promise<Response> {
+      const route = `${req.method} ${url.pathname}`
+
+      if (route === "POST /stripe/v1/checkout/sessions") return createCheckout(req)
+
+      if (route === "POST /stripe/v1/billing_portal/sessions") return createPortal(req)
+
+      if (req.method === "POST" && url.pathname.startsWith("/__stripe/")) return drive(req, url.pathname)
+
+      if (route === "GET /__stripe/state") return Response.json({ sessions: [...sessions.values()], customers: [...customers], subscriptions: [...subs.values()], events: sent.map(({ id, type }) => ({ id, type })) })
+
+      const pay = /^\/stripe\/pay\/([^/]+)(\/complete)?$/.exec(url.pathname)
+      const session = pay && sessions.get(pay[1]!)
+
+      if (pay && session) {
+        if (req.method === "POST" && pay[2]) return complete(session)
+
+        return html(`<h1>Fake Checkout</h1><p>$29.00 per month for J-Post.</p><p>${session.trialDays ? `${session.trialDays}-day free trial, then $29.00 per month.` : "Charged today."}</p><form method="post" action="/stripe/pay/${session.id}/complete"><button type="submit">Start trial</button></form>`)
+      }
+
+      const portal = /^\/stripe\/portal\/([^/]+)$/.exec(url.pathname)
+
+      if (portal && customers.has(portal[1]!)) return html(`<h1>Fake billing portal</h1><p>Customer ${portal[1]}</p><a href="${url.searchParams.get("return") ?? "/"}">Return to J-Post</a>`)
+
+      return new Response("not found", { status: 404 })
+    },
+  }
+}

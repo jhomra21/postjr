@@ -396,6 +396,10 @@ const SURFACES = {
   "account.listKeys": ["web"],
   "account.createKey": ["web"],
   "account.revokeKey": ["web"],
+  // Read-only status for every surface; Checkout and the portal are pages a browser opens.
+  "billing.status": ["web", "mcp", "cli"],
+  "billing.checkout": ["web"],
+  "billing.portal": ["web"],
   "channels.list": ["web", "mcp", "cli"],
   "channels.connectFake": ["web"],
   "channels.connectBluesky": ["web", "cli"],

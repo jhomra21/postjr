@@ -46,6 +46,7 @@ import { dirname } from "node:path"
 import { instagramFake } from "./fake/instagram.ts"
 import { mastodonFake } from "./fake/mastodon.ts"
 import { feedsFake } from "./fake/feeds.ts"
+import { stripeFake } from "./fake/stripe.ts"
 import { avatar, type Persona, SentPersona } from "./fake/persona.ts"
 import { mediaUrl } from "./fake/media-url.ts"
 import type { ReceiptEntry } from "./fake/meta.ts"
@@ -205,6 +206,7 @@ const tiktok = tiktokFake({ behaviorOf, receipt, hang, port })
 const x = xFake({ behaviorOf, receipt, hang, port })
 const mastodon = mastodonFake({ receipt, port })
 const feeds = feedsFake()
+const stripe = stripeFake({ receipt, port })
 
 const server = Bun.serve({
   hostname: "127.0.0.1",
@@ -217,6 +219,8 @@ const server = Bun.serve({
     if (req.method === "GET" && url.pathname.startsWith("/__url/")) return mediaUrl(url)
 
     if (url.pathname.startsWith("/__feed/") || url.pathname.startsWith("/__feed-hits/")) return feeds.handle(req, url)
+
+    if (url.pathname.startsWith("/stripe/") || url.pathname.startsWith("/__stripe/")) return stripe.handle(req, url)
 
     if (route === "GET /health") return new Response("ok")
 
@@ -254,6 +258,7 @@ const server = Bun.serve({
       x.reset()
       mastodon.reset()
       feeds.reset()
+      stripe.reset()
       descriptions.length = 0
       heldDescribes.forEach((_, id) => releaseHeld(id))
       heldDescribes.clear()

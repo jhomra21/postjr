@@ -64,6 +64,11 @@ const child = spawn("bun", [
     FAKE_CHANNEL_LEASE_MS: process.env.FAKE_CHANNEL_LEASE_MS ?? "",
     // Only the cost harness (e2e/cost) sets it.
     FAKE_METER: process.env.FAKE_METER ?? "",
+    // Billing is off unless billing.spec.ts starts an instance with the E2E_ values, so a key in the shell never turns it on for the suite.
+    STRIPE_SECRET_KEY: process.env.E2E_STRIPE_SECRET_KEY ?? "",
+    STRIPE_WEBHOOK_SECRET: process.env.E2E_STRIPE_WEBHOOK_SECRET ?? "",
+    STRIPE_PRICE_ID: process.env.E2E_STRIPE_PRICE_ID ?? "",
+    BILLING_EXEMPT_WORKSPACES: process.env.E2E_BILLING_EXEMPT_WORKSPACES ?? "",
     // Networks that need the owner's developer app talk to the fake network's copy of their API.
     THREADS_APP_ID: "fake-threads-app",
     THREADS_APP_SECRET: "fake-threads-secret",
