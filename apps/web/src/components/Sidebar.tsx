@@ -219,8 +219,8 @@ const User = () => {
         <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent t-meta font-semibold text-foreground">{me().name.slice(0, 1).toUpperCase()}</span>
         <span class={`min-w-0 flex-1 ${railOnly}`}>
           <span class="block truncate">{me().name}</span>
-          {/* An address wraps after its "@" ("jordan@" / "example.com"), never inside a word. */}
-          <span class="block text-muted-foreground [overflow-wrap:anywhere]">{me().email.split("@").flatMap((part, i) => (i === 0 ? [part] : ["@", <wbr />, part]))}</span>
+          {/* One line, cut with an ellipsis: the full address is in the title and the account menu. */}
+          <span class="block truncate text-muted-foreground" title={me().email}>{me().email}</span>
         </span>
         <Icon name="chevron" class={`text-muted-foreground ${railOnly}`} />
       </PopoverTrigger>
@@ -257,7 +257,7 @@ export const Sidebar = (props: SidebarProps) => {
           <FerryMark />
           <div class={`min-w-0 ${railOnly}`}>
             <div class="font-display t-head">J-Post</div>
-            <div class="t-meta mt-0.5 text-muted-foreground">Personal workspace</div>
+            <div class="t-meta mt-0.5 text-muted-foreground">Personal</div>
           </div>
           <Show when={props.onToggle}>
             {(toggle) => (

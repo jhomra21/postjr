@@ -88,12 +88,12 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
     <Show when={props.failed}>
       {(n) => (
         <a
-          class="inline-flex items-center gap-1.5 font-medium text-rust-ink hover:underline [@media(pointer:coarse)]:min-h-11"
+          class="inline-flex items-center gap-1.5 font-medium text-rust-ink underline underline-offset-[3px] [@media(pointer:coarse)]:min-h-11"
           href={`/history?q=${encodeURIComponent(c().handle)}&state=failed`}
           data-testid="account-failed"
         >
           <i class="size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
-          {n()} failed this week
+          View {n()} failed {n() === 1 ? "post" : "posts"}
         </a>
       )}
     </Show>
@@ -108,7 +108,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
   const scheduledLink = () => (
     <Show when={scheduled().length > 0}>
       <a
-        class="link t-meta whitespace-nowrap"
+        class="link t-meta whitespace-nowrap underline-offset-[3px]"
         href="/calendar"
         data-testid="account-scheduled"
         aria-label={`Show the ${copies(scheduled().length)} for ${c().handle} on the calendar`}
@@ -275,10 +275,7 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
   return (
     <li class={[cardClass, "flex min-w-0 flex-col gap-2.5 p-card"]} data-testid="group">
       {/* The card is a summary: the name, what the group does, who is in it. Everything that changes it is behind "Manage group". */}
-      <div class="flex items-start justify-between gap-2">
-        <h3 class="t-head min-w-0 py-0.5 wrap-anywhere" title={g().name}>{g().name}</h3>
-        <Button variant="secondary" class="shrink-0" type="button" aria-label={`Manage group ${g().name}`} onClick={() => setManaging(true)}>Manage group</Button>
-      </div>
+      <h3 class="t-head min-w-0 wrap-anywhere" title={g().name}>{g().name}</h3>
       <p class="t-meta dot-list text-muted-foreground">
         <span data-testid="group-count">{members().length} {members().length === 1 ? "account" : "accounts"}</span>
         <span>{g().publishTarget ? "Shown in composer" : "Not shown in composer"}</span>
@@ -290,6 +287,9 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
           <Show when={members().length > GROUP_SHOWN}><li class="self-center text-muted-foreground">+{members().length - GROUP_SHOWN} more</li></Show>
         </ul>
       </Show>
+      <div class="mt-1 flex justify-end border-t border-rule pt-3">
+        <Button variant="secondary" type="button" aria-label={`Manage group ${g().name}`} onClick={() => setManaging(true)}>Manage group</Button>
+      </div>
       <Dialog open={managing()} onOpenChange={setManaging}>
         <DialogContent class="w-[min(440px,calc(100vw-2rem))] overflow-x-hidden">
           <DialogHeader>
@@ -449,7 +449,7 @@ export const Accounts = () => {
     <>
       <PageHeader
         title="Accounts"
-        narrow
+        narrow="split"
         finding={
           <>
             {channels().length} {channels().length === 1 ? "account" : "accounts"}
@@ -465,15 +465,18 @@ export const Accounts = () => {
         </nav>
         <AddAccount />
       </PageHeader>
-      <PageBody narrow class="space-y-8">
+      <PageBody template="split" class="space-y-8">
         <Show when={search.error}>{(m) => <p class="t-body rounded-field bg-rust-soft p-3 text-rust-ink" role="alert">{m()}</p>}</Show>
         <Show when={outcome()}>{(m) => <p class="t-body rounded-field bg-moss-soft p-3 text-moss-ink" role="status">{m()}</p>}</Show>
         <Show when={!board()} fallback={<AccountsBoard />}>
+          {/* From 1200px: the connected accounts at the left, Groups and Add an account in a side column; below that one column in the same order. */}
+          <div class="space-y-8 min-[75rem]:grid min-[75rem]:grid-cols-[minmax(520px,1fr)_360px] min-[75rem]:items-start min-[75rem]:gap-x-6 min-[75rem]:space-y-0">
           <Show when={channels().length > 0} fallback={<p class="t-body text-muted-foreground">No accounts yet. Use Add account to connect one.</p>}>
             <ul class="divide-y divide-rule overflow-hidden card-surface">
               <For each={sorted()} keyed={(c) => c.id}>{(c) => <Row channel={c()} lastPost={lastPost().get(c().id)} failed={failedWeek().get(c().id)} />}</For>
             </ul>
           </Show>
+          <div class="min-w-0 space-y-8">
           <Groups channels={channels()} />
           <Show when={channels().length > 0 && addable().length > 0}>
             <section class="space-y-3" aria-labelledby="addable-heading">
@@ -496,6 +499,8 @@ export const Accounts = () => {
               </ul>
             </section>
           </Show>
+          </div>
+          </div>
         </Show>
       </PageBody>
     </>

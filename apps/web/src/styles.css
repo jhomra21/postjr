@@ -41,7 +41,8 @@
   --color-secondary: #fffbf2;
   --color-secondary-foreground: #1f2a37;
   --color-muted: #e8dec8;
-  --color-muted-foreground: #556070;
+  /* Neutral slate, not blue-tinted, so links and actions in sea blue stand out from metadata; 4.5:1 on sand, cream and the active tint. */
+  --color-muted-foreground: #5b5f63;
   --color-accent: #e8dec8;
   --color-accent-foreground: #1f2a37;
   --color-destructive: #c7482c;
@@ -66,7 +67,7 @@
   --color-canvas-dot: color-mix(in srgb, var(--color-control) 30%, transparent);
   --color-weekend: #faf5ea;
   /* Text only; 4.6:1 on cream. */
-  --color-faint: #616b7e;
+  --color-faint: #5f6367;
   --color-sea-soft: #e3eef6;
   --color-rust-ink: #8a2c17;
   --color-rust-soft: #fbe5dd;
@@ -218,6 +219,20 @@
 /* One-column pages (Settings, Accounts) share this reading width, header included; the list and workspace pages run wider. */
 @utility page-narrow {
   max-width: 800px;
+}
+/* Accounts: one reading column, and from 1200px two (accounts at 520px or more, a 360px side column). */
+@utility page-split {
+  max-width: 800px;
+  @media (width >= 75rem) {
+    max-width: 1000px;
+  }
+}
+/* Settings: one reading column, and from 1024px a 176px section rail beside it. */
+@utility page-rail {
+  max-width: 800px;
+  @media (width >= 64rem) {
+    max-width: 1064px;
+  }
 }
 /*
  * Facts on one line ("Network · handle · 5 scheduled"). Every item carries its "·" in a 12px lead; the list starts 12px early and clips
