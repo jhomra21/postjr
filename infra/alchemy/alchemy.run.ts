@@ -87,12 +87,15 @@ export default Alchemy.Stack(
         X_CLIENT_ID: optional("X_CLIENT_ID"),
         X_CLIENT_SECRET: optional("X_CLIENT_SECRET"),
         MAIL_FROM: optional("MAIL_FROM"),
-        RESEND_API_KEY: optional("RESEND_API_KEY"),
         // Billing is off while STRIPE_SECRET_KEY is empty (apps/worker/src/billing.ts).
         STRIPE_SECRET_KEY: optionalSecret("STRIPE_SECRET_KEY"),
         STRIPE_WEBHOOK_SECRET: optionalSecret("STRIPE_WEBHOOK_SECRET"),
         STRIPE_PRICE_ID: optional("STRIPE_PRICE_ID"),
         BILLING_EXEMPT_WORKSPACES: optional("BILLING_EXEMPT_WORKSPACES"),
+        SMTP_HOST: optional("SMTP_HOST"),
+        SMTP_PORT: optional("SMTP_PORT"),
+        SMTP_USER: optional("SMTP_USER"),
+        SMTP_PASSWORD: optionalSecret("SMTP_PASSWORD"),
         ...fake,
       },
     })
