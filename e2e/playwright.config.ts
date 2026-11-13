@@ -22,8 +22,9 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: [["list"], ["html", { open: "never", outputFolder: `report${suffix}` }], ["json", { outputFile: `results/run${suffix}.json` }]],
   use: {
-    trace: "on",
-    screenshot: "on",
+    // A trace and a screenshot are for reading a failure; the screenshots a check needs, specs save themselves (designShot, outputPath).
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
     launchOptions: process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {},
   },
   globalSetup: "./global-setup.ts",
