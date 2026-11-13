@@ -54,14 +54,18 @@ const Thumbnail = (props: {
     },
   })))
 
-  // The tile is 96px so Alt (bottom left) and Remove (top right) are two 44px squares with an 8px gap between them.
-  return <li ref={(node) => (el = node)} class={`${tile} touch-none`} data-attachment-index={props.index} data-asset-id={props.item.assetId}>
+  // The thumbnail is 96px with Remove at its top right; Alt text and View sit in a utility row under it, 44px tall on a phone.
+  return <li ref={(node) => (el = node)} class="group relative w-max touch-none" data-attachment-index={props.index} data-asset-id={props.item.assetId}>
     {props.insert ? <span data-testid="reorder-indicator" class="pointer-events-none absolute -left-[5px] top-0 z-[60] h-full w-0.5 bg-ring" aria-hidden="true" /> : null}
     {props.insertEnd ? <span data-testid="reorder-indicator" class="pointer-events-none absolute -right-[5px] top-0 z-[60] h-full w-0.5 bg-ring" aria-hidden="true" /> : null}
-    <Show when={props.item.kind === "video"} fallback={<img src={props.item.url} alt="" draggable="false" class="size-full rounded-field border border-border object-cover" />}>
-      <video src={props.item.url} preload="metadata" muted class="size-full rounded-field border border-border object-cover" />
-    </Show>
-    <button class="t-micro absolute bottom-0 left-0 flex items-end p-1 font-semibold [@media(pointer:coarse)]:size-11" title={props.item.describeFailed ? "The description could not be written" : undefined} type="button" aria-label={`Alt text for ${props.item.kind} ${props.index + 1}`} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
+    <div class="relative size-24">
+      <Show when={props.item.kind === "video"} fallback={<img src={props.item.url} alt="" draggable="false" class="size-full rounded-field border border-border object-cover" />}>
+        <video src={props.item.url} preload="metadata" muted class="size-full rounded-field border border-border object-cover" />
+      </Show>
+      <RemoveButton label={`Remove ${props.item.kind} ${props.index + 1}`} onRemove={props.onRemove} />
+    </div>
+    <div class="mt-1 flex items-center gap-1">
+    <button class="t-meta flex items-center font-medium [@media(pointer:coarse)]:min-h-11" title={props.item.describeFailed ? "The description could not be written" : undefined} type="button" aria-label={`Alt text for ${props.item.kind} ${props.index + 1}`} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
       if (!event.altKey || !["ArrowLeft", "ArrowRight"].includes(event.key)) {
         if (!event.altKey && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
           event.preventDefault()
@@ -75,11 +79,9 @@ const Thumbnail = (props: {
       event.preventDefault()
       const direction = event.key === "ArrowLeft" ? -1 : 1
       props.onMove(direction)
-    }}><span class={`rounded px-1 ${props.item.describeFailed ? "bg-rust-bg text-rust-ink" : props.item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`}>{props.item.describing ? "…" : props.item.describeFailed ? "Failed" : "ALT"}</span></button>
-    <button class="absolute right-0 bottom-0 flex items-end justify-end p-1 [@media(pointer:coarse)]:size-11" type="button" aria-label={`View ${props.item.kind} ${props.index + 1}`} onClick={props.onView}>
-      <span class="t-micro rounded bg-card px-1 font-semibold" aria-hidden="true">View</span>
-    </button>
-    <RemoveButton label={`Remove ${props.item.kind} ${props.index + 1}`} onRemove={props.onRemove} />
+    }}><span class={`rounded px-1 ${props.item.describeFailed ? "bg-rust-bg text-rust-ink" : props.item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`}>{props.item.describing ? "Alt text…" : props.item.describeFailed ? "Alt failed" : "Alt text"}</span></button>
+    <button class="t-meta flex items-center rounded px-1 font-medium text-primary hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11" type="button" aria-label={`View ${props.item.kind} ${props.index + 1}`} onClick={props.onView}>View {props.item.kind}</button>
+    </div>
   </li>
 }
 

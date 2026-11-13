@@ -21,6 +21,9 @@ const PREVIEWS_WIDTH = "clamp(240px, 34cqw, 360px)"
 /** The gutter between the editor, the previews and the canvas items (24px). */
 const DOCK_GAP = 24
 
+/** What Fit keeps around the media library; the free region starts this much closer to the editor so the library sits DOCK_GAP from it, and at the editor's 16px left edge. */
+const STAGE_PADDING = 16
+
 /** The editor's width: up to 680px, shrinking on a narrow stage so the previews column still fits beside it. */
 const dockWidth = (previews: boolean) => previews ? `clamp(420px, calc(100cqw - ${PREVIEWS_WIDTH} - 4rem), 680px)` : "min(680px, calc(100cqw - 2rem))"
 
@@ -54,8 +57,8 @@ const Compose = (props: ComposerProps & {
 
   /** What the editor and the previews leave of the stage: the larger of the strip beside them and the band below them. */
   const free = ({ width, height }: { width: number; height: number }) => {
-    const right = (row?.offsetLeft ?? 0) + (row?.offsetWidth ?? 0) + DOCK_GAP
-    const bottom = (row?.offsetTop ?? 0) + (row?.offsetHeight ?? 0) + DOCK_GAP
+    const right = (row?.offsetLeft ?? 0) + (row?.offsetWidth ?? 0) + DOCK_GAP - STAGE_PADDING
+    const bottom = (row?.offsetTop ?? 0) + (row?.offsetHeight ?? 0) + DOCK_GAP - STAGE_PADDING
     const beside = { x: right, y: 0, width: width - right, height }
     const below = { x: 0, y: bottom, width, height: height - bottom }
 
@@ -83,11 +86,12 @@ const Compose = (props: ComposerProps & {
           over={dropping() === "canvas"}
           onFiles={(dropped, at) => void addFiles(dropped, "canvas", at)}
           free={free}
+          padding={STAGE_PADDING}
         >
           {(camera) => <>
             {/* Names the group above its top-left corner, drawn at reading size whatever the zoom. */}
             <Show when={boundsOf(draft.canvas.filter(isCanvasMedia))}>
-              {(bounds) => <p class="pointer-events-none absolute w-max origin-top-left t-micro text-muted-foreground" style={{ left: `${bounds().x}px`, top: `${bounds().y - 8 / camera().z}px`, transform: `scale(${1 / camera().z}) translateY(-100%)` }}>Media library · drag onto the post</p>}
+              {(bounds) => <p class="pointer-events-none absolute w-max origin-top-left t-meta text-muted-foreground" style={{ left: `${bounds().x}px`, top: `${bounds().y - 4 / camera().z}px`, transform: `scale(${1 / camera().z}) translateY(-100%)` }}>Media library · drag onto the post</p>}
             </Show>
             <For each={draft.canvas.filter(isCanvasMedia)}>
               {(item, index) => {
@@ -157,8 +161,11 @@ const Compose = (props: ComposerProps & {
           <Composer composer={composer} />
         </div>
         <Show when={previewsShown()}>
-          <aside class="pointer-events-auto max-h-[calc(100dvh-8rem)] overflow-y-auto" style={{ width: PREVIEWS_WIDTH }} aria-label="Previews">
-            <PreviewColumn layout="column" channels={selectedChannels()} draft={draft} copyId={composer.copyId} onText={setOverride} onEdit={editVersion} />
+          {/* The heading hangs above the column (PreviewColumn), so the first card's top is the editor card's top. The scroller is not positioned, so the heading is not clipped by it. */}
+          <aside class="pointer-events-auto relative" style={{ width: PREVIEWS_WIDTH }} aria-label="Previews">
+            <div class="max-h-[calc(100dvh-8rem)] overflow-y-auto">
+              <PreviewColumn layout="column" channels={selectedChannels()} draft={draft} copyId={composer.copyId} onText={setOverride} onEdit={editVersion} />
+            </div>
           </aside>
         </Show>
       </div>

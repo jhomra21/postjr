@@ -5,7 +5,7 @@ import { formatDateTime, HELD_LABEL, REVIEW_BADGES, REVIEW_LABELS } from "../for
 import { useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button } from "../ui/button.tsx"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog.tsx"
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
 import { Input } from "../ui/input.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
 import { Switch } from "../ui/switch.tsx"
@@ -158,14 +158,9 @@ export const ReviewPanel = (props: {
   postId: string
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Draws the "Ask a client to approve…" link; without it the caller opens the panel from its own menu. */
-  trigger?: boolean
 }) => {
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <Show when={props.trigger}>
-        <DialogTrigger class="link t-meta inline-flex h-7 items-center whitespace-nowrap [@media(hover:none)]:h-11" data-testid="review-open">Ask a client to approve…</DialogTrigger>
-      </Show>
       <DialogContent class="w-[min(520px,calc(100vw-2rem))]">
         <DialogHeader>
           <DialogTitle>Client review</DialogTitle>

@@ -19,8 +19,8 @@ export const placedMedia = (assetId: string, size: Size, at: Point, side: number
   return { assetId, x: Math.round(at.x - w / 2 + index * 24), y: Math.round(at.y - h / 2 + index * 24), w, h, z }
 }
 
-/** A canvas note's size in world pixels. */
-export const NOTE_SIZE = { w: 300, h: 220 } as const
+/** A canvas note's size in world pixels: with the stage's readable first zoom (0.6) it is about 200px wide, as tall as a photo. */
+export const NOTE_SIZE = { w: 340, h: 240 } as const
 
 /** Creates a canvas note at a world-coordinate drop point. */
 export const placedNote = (noteId: string, at: Point, z: number): DraftItem =>

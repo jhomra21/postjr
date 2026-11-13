@@ -146,8 +146,12 @@ test("Ctrl+wheel zooms around the pointer, dragging the background pans, a doubl
   await page.screenshot({ path: test.info().outputPath("canvas-panned.png") })
 
   await page.mouse.dblclick(empty.x, empty.y)
-  await expect.poll(async () => Math.abs((await box(item)).x - before.x)).toBeLessThanOrEqual(1)
-  expect(Math.abs((await box(item)).y - before.y)).toBeLessThanOrEqual(1)
+  // Fit shows every item whole; the first view keeps a readable scale instead, so it is not the same view.
+  await expect.poll(async () => {
+    const fitted = await box(item)
+
+    return fitted.x >= stage.x - 1 && fitted.y >= stage.y - 1 && fitted.x + fitted.width <= stage.x + stage.width + 1 && fitted.y + fitted.height <= stage.y + stage.height + 1
+  }).toBe(true)
   // Moving the view never touched the saved position.
   const canvasOf = async () => (await json(await request.get(`/v1/posts/${id}`), Post)).canvas[0]
   expect(await canvasOf()).toMatchObject({ x: 100, y: 100 })
@@ -155,13 +159,14 @@ test("Ctrl+wheel zooms around the pointer, dragging the background pans, a doubl
   // Dragging the item itself moves it in world pixels (screen pixels over the fitted zoom) and saves once the pointer lifts.
   const zoom = Number(await page.getByTestId("stage").getAttribute("data-zoom"))
   expect(zoom).toBeGreaterThan(0)
-  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2)
+  const fitted = await box(item)
+  await page.mouse.move(fitted.x + fitted.width / 2, fitted.y + fitted.height / 2)
   await page.mouse.down()
-  await page.mouse.move(before.x + before.width / 2 + 25, before.y + before.height / 2 + 15, { steps: 3 })
-  await page.mouse.move(before.x + before.width / 2 + 50, before.y + before.height / 2 + 30, { steps: 3 })
+  await page.mouse.move(fitted.x + fitted.width / 2 - 25, fitted.y + fitted.height / 2 - 15, { steps: 3 })
+  await page.mouse.move(fitted.x + fitted.width / 2 - 50, fitted.y + fitted.height / 2 - 30, { steps: 3 })
   await page.mouse.up()
   await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
-  const dragged = { x: Math.round(100 + 50 / zoom), y: Math.round(100 + 30 / zoom) }
+  const dragged = { x: Math.round(100 - 50 / zoom), y: Math.round(100 - 30 / zoom) }
   expect(await canvasOf()).toMatchObject(dragged)
 
   // The keyboard moves the focused item by 8 world pixels, 64 with Shift, and saves once the keys pause.
@@ -289,11 +294,12 @@ test("a canvas note takes focus and moves with the arrow keys, saving once the k
   await note.focus()
   await expect(note).toBeFocused()
   await page.keyboard.press("ArrowRight")
-  await page.keyboard.press("Shift+ArrowDown")
-  await expect.poll(async () => (await json(await request.get(`/v1/posts/${id}`), Post)).canvas[0]).toMatchObject({ x: 2208, y: 64 })
+  // Up, not down: the first view is a readable scale, so the free band's foot is near and would stop a move down.
+  await page.keyboard.press("Shift+ArrowUp")
+  await expect.poll(async () => (await json(await request.get(`/v1/posts/${id}`), Post)).canvas[0]).toMatchObject({ x: 2208, y: -64 })
   // Typing in the note's text box is typing, not moving.
   await page.getByLabel("Text in far.md").press("ArrowLeft")
-  expect((await json(await request.get(`/v1/posts/${id}`), Post)).canvas[0]).toMatchObject({ x: 2208, y: 64 })
+  expect((await json(await request.get(`/v1/posts/${id}`), Post)).canvas[0]).toMatchObject({ x: 2208, y: -64 })
 })
 
 test("an item dragged past the stage's foot stays in reach", async ({ page, request }) => {

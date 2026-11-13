@@ -8,6 +8,9 @@ import { Button } from "../../ui/button.tsx"
 /** Dots every this many world pixels. */
 const GRID = 24
 
+/** The zoom of the first view: a 240px-tall photo is then 144px, readable; Fit still shows everything. */
+const READABLE_ZOOM = 0.6
+
 /** What the page can ask of a mounted stage. */
 export interface StageHandle {
   /** The world point under a client position. */
@@ -33,6 +36,8 @@ export const Stage = (props: {
   readonly free?: (size: { readonly width: number; readonly height: number }) => Rect
   /** Something dragged from the composer is over the stage, which highlights like a file drag. */
   readonly over?: boolean
+  /** Space kept around the content by Fit and the first view, in screen pixels. */
+  readonly padding?: number
   readonly ref?: (stage: StageHandle) => void
   /** The items, drawn in world space with the camera they can read the scale from. */
   readonly children: (camera: () => Camera) => JSX.Element
@@ -56,11 +61,21 @@ export const Stage = (props: {
     return { width: Math.max(0, free.x + free.width), height: Math.max(0, free.y + free.height) }
   }
 
-  const fitAll = () => {
+  const fitAll = (readable?: number) => {
     const free = freeRect()
 
     if (free.width <= 0 || free.height <= 0) return
-    const at = fit(free, boundsOf(props.items))
+    const bounds = boundsOf(props.items)
+
+    // A first view with content keeps one readable scale, top-left in the free region, and lets what does not fit sit past the edge.
+    if (readable && bounds) {
+      const pad = props.padding ?? 48
+      setCamera({ z: readable, x: free.x + pad - bounds.x * readable, y: free.y + pad - bounds.y * readable })
+
+      return
+    }
+
+    const at = fit(free, bounds, props.padding)
     setCamera({ ...at, x: at.x + free.x, y: at.y + free.y })
   }
 
@@ -94,9 +109,9 @@ export const Stage = (props: {
 
   // Runs once the viewport is in the document and has a size.
   createEffect(() => undefined, () => {
-    fitAll()
+    fitAll(READABLE_ZOOM)
     props.ref?.({ worldAt, worldAtVisible, keepVisible: keep })
-    onCleanup(attachCanvasGestures(viewport, { get: camera, set: setCamera, isBackground, onFit: fitAll }))
+    onCleanup(attachCanvasGestures(viewport, { get: camera, set: setCamera, isBackground, onFit: () => fitAll() }))
 
     // Pasted files land mid-stage unless something editable (the composer's text boxes) has the paste.
     const onPaste = (e: ClipboardEvent) => {
@@ -150,11 +165,11 @@ export const Stage = (props: {
       <div ref={(el) => (world = el)} class="absolute top-0 left-0 origin-top-left" style={{ transform: `translate(${camera().x}px, ${camera().y}px) scale(${camera().z})` }} data-testid="world">
         {props.children(camera)}
       </div>
-      <div class="absolute top-3 right-3 flex items-center text-muted-foreground">
-        <Button variant="ghost" size="icon-sm" class="t-micro" type="button" aria-label="Zoom out" disabled={camera().z <= ZOOM.min} onClick={() => zoomBy(1 / 1.25)}>−</Button>
-        <span class="min-w-10 text-center t-micro tabular-nums">{Math.round(camera().z * 100)}%</span>
-        <Button variant="ghost" size="icon-sm" class="t-micro" type="button" aria-label="Zoom in" disabled={camera().z >= ZOOM.max} onClick={() => zoomBy(1.25)}>+</Button>
-        <Button variant="ghost" size="sm" class="t-micro" type="button" onClick={fitAll}>Fit</Button>
+      <div class="absolute right-3 bottom-3 flex items-center rounded-field border border-control bg-card text-foreground" role="group" aria-label="Canvas zoom" title="Canvas zoom">
+        <Button variant="ghost" size="icon-sm" class="t-control" type="button" aria-label="Zoom out" disabled={camera().z <= ZOOM.min} onClick={() => zoomBy(1 / 1.25)}>−</Button>
+        <span class="min-w-12 text-center t-control tabular-nums">{Math.round(camera().z * 100)}%</span>
+        <Button variant="ghost" size="icon-sm" class="t-control" type="button" aria-label="Zoom in" disabled={camera().z >= ZOOM.max} onClick={() => zoomBy(1.25)}>+</Button>
+        <Button variant="ghost" size="sm" class="t-control" type="button" onClick={() => fitAll()}>Fit</Button>
       </div>
     </div>
   )
