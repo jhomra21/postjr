@@ -2,6 +2,7 @@ import type { Series } from "@j-post/domain/api"
 import { nextOccurrence, type RepeatRule } from "@j-post/domain/recurrence"
 import { Effect } from "effect"
 import { ulid } from "ulid"
+import { lapsedWorkspaces } from "./billing.ts"
 import { all, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import type { ChangedRow } from "./publisher/due.ts"
@@ -80,16 +81,22 @@ const latestCopies = (postId: string) =>
  * occurrence has no scheduled copy (it was claimed, finished or cancelled) gets
  * the next one, due at the first match of its rule after the later of that
  * occurrence's nominal time and now, so downtime skips missed departures instead of
- * publishing them in a burst. Safe to run any number of times at once.
+ * publishing them in a burst. A workspace whose plan does not allow scheduling
+ * gets no new occurrence; its series wait, and the first pass after the plan
+ * returns creates the next one. Safe to run any number of times at once.
  * Returns the publications it created.
  */
 export const advanceSeries = (now: number, workspaceId?: string) =>
   Effect.gen(function* () {
+    const waiting = "s.state = 'active' AND (?1 IS NULL OR s.workspace_id = ?1) AND NOT EXISTS (SELECT 1 FROM publication p WHERE p.post_id = s.last_post_id AND p.state = 'scheduled')"
+    const candidates = yield* all<{ workspace_id: string }>(`SELECT DISTINCT s.workspace_id FROM series s WHERE ${waiting}`, workspaceId ?? null)
+    // Left out in SQL rather than skipped after the fetch, so lapsed workspaces cannot fill the limit and starve the others.
+    const lapsed = yield* lapsedWorkspaces(candidates.map((c) => c.workspace_id))
+
     const due = yield* all<SeriesRow>(
-      `SELECT * FROM series s WHERE s.state = 'active' AND (?1 IS NULL OR s.workspace_id = ?1)
-         AND NOT EXISTS (SELECT 1 FROM publication p WHERE p.post_id = s.last_post_id AND p.state = 'scheduled')
+      `SELECT * FROM series s WHERE ${waiting} AND s.workspace_id NOT IN (SELECT value FROM json_each(?2))
        ORDER BY s.last_at LIMIT ${ADVANCE_LIMIT}`,
-      workspaceId ?? null,
+      workspaceId ?? null, JSON.stringify(lapsed),
     )
 
     const created: Array<Created> = []

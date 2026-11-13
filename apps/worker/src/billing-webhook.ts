@@ -2,7 +2,8 @@ import type { SubscriptionStatus } from "@j-post/domain/billing"
 import { Effect, Option, Schema } from "effect"
 import { batch, first, stmt } from "./db.ts"
 import { env } from "./env.ts"
-import { announceBilling } from "./events.ts"
+import { announce, announceBilling } from "./events.ts"
+import { advanceSeries } from "./series.ts"
 import { verifySignature } from "./stripe.ts"
 
 /**
@@ -165,7 +166,11 @@ export const handleWebhook = (request: Request) =>
       ...(handled?.statements ?? []),
     ])
 
-    if (handled) yield* announceBilling(handled.workspaceId)
+    if (handled) {
+      yield* announceBilling(handled.workspaceId)
+      // A plan that came back resumes the workspace's series now, not at the next daily run.
+      yield* announce((yield* advanceSeries(now, handled.workspaceId)).map((r) => r.id))
+    }
 
     return reply(200, "Handled.")
   })

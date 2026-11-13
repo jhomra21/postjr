@@ -15,6 +15,7 @@
  * - a cancelled plan can schedule or connect
  * - the same event delivered twice is applied twice; a stale event overwrites a newer state
  * - a badly signed, unsigned or old-timestamp webhook changes anything, or is answered 200
+ * - a series keeps creating occurrences after its plan ends, or its already scheduled copy stops publishing, or it does not resume (or resumes with a burst of missed days) when the plan returns
  * - an exempt workspace is refused whatever its subscription says
  * - the refusal shows no plain message or no way to Billing in the web app; a failed payment shows no banner with its date
  * - the trial step, the Billing section or the banner overlap or overflow at 390px
@@ -23,7 +24,7 @@ import { mkdir, writeFile } from "node:fs/promises"
 import { readFileSync } from "node:fs"
 import type { ChildProcess } from "node:child_process"
 import { Schema } from "effect"
-import { BillingStatus, BillingUrl, Me, Publication } from "../../packages/domain/src/api.ts"
+import { BillingStatus, BillingUrl, Me, Post, Publication, Series } from "../../packages/domain/src/api.ts"
 import { DAY_MS } from "../../packages/domain/src/billing.ts"
 import { type Instance, instance } from "../instance.ts"
 import { type APIRequestContext, connectFake, createPost, expect, FAKE, freshUser, json, jsonLine, later, OWNER, parallelIndex, passwordAccount, type Playwright, receiptsFile, Receipt, schedule, SIGNED_OUT, test, tick, unique, untilState } from "../support.ts"
@@ -284,6 +285,35 @@ test.describe.serial("billing on an instance with Stripe", () => {
     } finally {
       await setupStripe(request, { clockBehindMs: 0 })
     }
+  })
+
+  test("a series creates no new occurrence while the plan is cancelled, and resumes once, after now, when it comes back", async ({ playwright, request }) => {
+    const { api, workspaceId } = await signUp(playwright, "series")
+    await startsTrial(api, request)
+    await change(request, workspaceId, { status: "active" }, "subscription.updated")
+    const handle = unique("series")
+    const channel = await connectFake(api, handle)
+    const due = Math.ceil(later(60) / 60_000) * 60_000
+    const time = new Date(due).toISOString().slice(11, 16)
+    const created = await api.post("/v1/posts", { data: { body: `Daily ${handle}`, schedule: { channelIds: [channel.id], at: new Date(due).toISOString(), repeat: { frequency: "daily", time, timeZone: "UTC" } } } })
+    expect(created.status(), await created.text()).toBe(200)
+    const post = await json(created, Post)
+    const mine = async () => (await json(await api.get("/v1/series"), Schema.Array(Series))).find((s) => s.id === post.seriesId)!
+    expect(await mine()).toMatchObject({ createdCount: 1, nextAt: due })
+
+    // The plan ends with the first occurrence still scheduled: it publishes, and no second one is created.
+    await change(request, workspaceId, { status: "canceled" }, "subscription.deleted")
+    expect((await plan(api, "series", "canceled")).canSchedule).toBe(false)
+    await tick(api, due + 1000)
+    expect((await untilState(api, post.publications[0]!.id, ["published"])).state).toBe("published")
+    await tick(api, due + 2 * DAY_MS)
+    expect(await mine()).toMatchObject({ state: "active", createdCount: 1, nextAt: null })
+
+    // Paying again creates the one next occurrence after now, not the days missed.
+    await change(request, workspaceId, { status: "active" }, "subscription.updated")
+    const resumed = await mine()
+    expect(resumed.createdCount).toBe(2)
+    expect(resumed.nextAt).toBe(due + DAY_MS)
   })
 
   test("cancelling in the portal runs to the period end, then the plan stops", async ({ playwright, request }) => {

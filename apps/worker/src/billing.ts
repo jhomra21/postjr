@@ -1,7 +1,7 @@
 import { type BillingStatus, Conflict, PlanRequired } from "@j-post/domain/api"
 import { ACCOUNT_LIMIT_MESSAGE, entitlement, type Entitlement, graceEndsAt, PLAN, refusalMessage, type SubscriptionFacts, type SubscriptionStatus } from "@j-post/domain/billing"
 import { Effect } from "effect"
-import { first } from "./db.ts"
+import { all, first } from "./db.ts"
 import { env } from "./env.ts"
 import { createCheckoutSession, createPortalSession } from "./stripe.ts"
 
@@ -75,6 +75,19 @@ export const requireEntitled = (workspaceId: string) =>
     const verdict = verdictOf(workspaceId, yield* subscriptionOf(workspaceId), Date.now())
 
     if (!verdict.allowed) return yield* new PlanRequired({ message: refusalMessage(verdict.reason), reason: verdict.reason })
+  })
+
+/** The workspaces among `ids` whose plan does not allow new scheduling, by the same verdict as requireEntitled. */
+export const lapsedWorkspaces = (ids: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const held = ids.filter(enforced)
+
+    if (held.length === 0) return []
+    const rows = yield* all<SubscriptionRow>("SELECT * FROM subscription WHERE workspace_id IN (SELECT value FROM json_each(?1))", JSON.stringify(held))
+    const byWorkspace = new Map(rows.map((row) => [row.workspace_id, row]))
+    const now = Date.now()
+
+    return held.filter((id) => !verdictOf(id, byWorkspace.get(id) ?? null, now).allowed)
   })
 
 /** How many accounts the workspace may have; refuses when it may not connect any. A workspace that is not held to a plan has no limit. */

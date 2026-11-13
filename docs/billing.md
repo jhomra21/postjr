@@ -30,7 +30,9 @@ One pure function, `entitlement(subscription, now)` in `packages/domain/src/bill
 
 Refusals are `402 PlanRequired` with a plain `message` and a `reason` (`no_plan`, `past_due`, `canceled`, `account_limit`); nothing is changed. The 7th account is refused with "Your plan includes 6 accounts. Disconnect one to add another." (`account_limit`). Reconnecting an account already counted is never refused for the limit, and a disconnected account does not count.
 
-Not gated, on purpose: drafts, reading anything, copies already scheduled (the publisher keeps sending them, also after the grace), recurring series already running, feed drafts, and everything already published, which is never touched.
+Not gated, on purpose: drafts, reading anything, copies already scheduled (the publisher keeps sending them, also after the grace), feed drafts, and everything already published, which is never touched.
+
+Recurring series stop with the plan: while the workspace is refused (`past_due` after the grace, `canceled`, no plan), a series creates no new occurrence (`advanceSeries` leaves it out, using the same verdict as `requireEntitled`). A copy already scheduled still publishes. When the plan returns (`trialing`, `active`), the webhook runs the series pass at once and each series gets its next occurrence from the first match of its rule after now, so nothing missed in between is sent in a burst. A billing-off or exempt workspace is never held.
 
 ## Where state comes from
 
