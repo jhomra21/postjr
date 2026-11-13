@@ -26,9 +26,10 @@ export const SettingsCard = (props: {
 
 /**
  * One setting: what it is and what it does on the left (240px; 160px for a `compact` row), its control on the right, filling the card.
- * On a phone the control sits under its label, unless the row only shows a value (`compact`): then label and value
- * share a line where they fit. `for` ties the label to the field. `action` is the row's one button: beside the value
- * in a window; on a phone at its natural width (44px tall) on the label's line, wrapping below only when it does not fit.
+ * On a phone the label is above and the control under it, unless the row only shows a value (`compact` without an
+ * `action`): then label and value share a line where they fit. `for` ties the label to the field. `action` is the
+ * row's one button: beside the value in a window; on a phone under the label, the value at the left and the action
+ * at the right (44px tall, 8px apart).
  */
 export const SettingRow = (props: {
   readonly label: JSX.Element
@@ -37,18 +38,22 @@ export const SettingRow = (props: {
   readonly compact?: boolean
   readonly action?: JSX.Element
   readonly children: JSX.Element
-}) => (
-  <div class={["grid gap-2 py-3 md:items-start md:gap-6", props.compact ? "md:grid-cols-[160px_minmax(0,1fr)]" : "md:grid-cols-[240px_minmax(0,1fr)]", { "max-md:flex max-md:flex-wrap max-md:items-baseline max-md:gap-x-4 max-md:gap-y-1": props.compact }]}>
-    {/* Compact on a phone: the label and the value are the row's two items and the help drops under them, full width. */}
-    <div class={["min-w-0", { "max-md:contents": props.compact }]}>
-      <Show when={props.for} fallback={<p class={["t-task wrap-anywhere", { "max-md:w-20 max-md:shrink-0": props.compact }]}>{props.label}</p>}>
-        {(id) => <label class={["t-task block wrap-anywhere", { "max-md:w-20 max-md:shrink-0": props.compact }]} for={id()}>{props.label}</label>}
-      </Show>
-      <Show when={props.help}><p class={["t-meta wrap-anywhere text-muted-foreground", { "max-md:order-last max-md:basis-full": props.compact }]}>{props.help}</p></Show>
+}) => {
+  const inline = () => props.compact && !props.action
+
+  return (
+    <div class={["grid gap-2 py-3 md:items-start md:gap-6", props.compact ? "md:grid-cols-[160px_minmax(0,1fr)]" : "md:grid-cols-[240px_minmax(0,1fr)]", { "max-md:flex max-md:flex-wrap max-md:items-baseline max-md:gap-x-4 max-md:gap-y-1": inline() }]}>
+      {/* Inline on a phone: the label and the value are the row's two items and the help drops under them, full width. */}
+      <div class={["min-w-0", { "max-md:contents": inline() }]}>
+        <Show when={props.for} fallback={<p class={["t-task wrap-anywhere", { "max-md:w-20 max-md:shrink-0": inline() }]}>{props.label}</p>}>
+          {(id) => <label class={["t-task block wrap-anywhere", { "max-md:w-20 max-md:shrink-0": inline() }]} for={id()}>{props.label}</label>}
+        </Show>
+        <Show when={props.help}><p class={["t-meta wrap-anywhere text-muted-foreground", { "max-md:order-last max-md:basis-full": inline() }]}>{props.help}</p></Show>
+      </div>
+      <div class={["min-w-0", { "max-md:contents": inline(), "flex items-center justify-between gap-2 md:gap-3": !!props.action }]}>
+        <div class={["min-w-0", { "max-md:flex-1 max-md:basis-40": inline(), "flex-1": !!props.action }]}>{props.children}</div>
+        <Show when={props.action}><div class="shrink-0 max-md:*:min-h-11">{props.action}</div></Show>
+      </div>
     </div>
-    <div class={["min-w-0", { "max-md:contents": props.compact, "md:flex md:items-center md:justify-between md:gap-3": !!props.action }]}>
-      <div class={["min-w-0", { "max-md:flex-1": props.compact, "max-md:basis-40": props.compact && !props.action, "max-md:basis-20": props.compact && !!props.action, "md:flex-1": !!props.action }]}>{props.children}</div>
-      <Show when={props.action}><div class="shrink-0 max-md:ml-auto max-md:*:min-h-11">{props.action}</div></Show>
-    </div>
-  </div>
-)
+  )
+}

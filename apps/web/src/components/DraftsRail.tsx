@@ -5,7 +5,7 @@ import { dayLabel, excerpt, formatTime, sameDay, startOfDay } from "../format.ts
 import { readStored, writeStored } from "../storage.ts"
 import { buttonVariants } from "../ui/button.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
-import { isDraft } from "./DeletePost.tsx"
+import { isListedDraft } from "./DeletePost.tsx"
 import { Icon } from "./Icons.tsx"
 import { LoadMore } from "./LoadMore.tsx"
 import { AccountMark } from "./Marks.tsx"
@@ -65,7 +65,7 @@ const List = (props: { posts: Pages<Post>; current?: string; onOpen: (id: string
   const channels = createMemo(() => getChannels())
   const byId = createMemo(() => new Map(channels().map((c) => [c.id, c] as const)))
   /** Most recently edited first, as the API lists them. */
-  const drafts = createMemo(() => props.posts.items().filter(isDraft))
+  const drafts = createMemo(() => props.posts.items().filter(isListedDraft))
   // The clock the labels use: read when the list arrives, never on a timer.
   const now = createMemo(() => (props.posts.items(), new Date()))
   /** The draft last open here, when a fresh composer could continue it. */
@@ -93,7 +93,7 @@ const List = (props: { posts: Pages<Post>; current?: string; onOpen: (id: string
 }
 
 /** Drafts among the posts loaded so far; "+" while more may follow. */
-const Count = (props: { posts: Pages<Post> }) => <>{props.posts.items().filter(isDraft).length}{props.posts.more() ? "+" : ""}</>
+const Count = (props: { posts: Pages<Post> }) => <>{props.posts.items().filter(isListedDraft).length}{props.posts.more() ? "+" : ""}</>
 
 /** A count is text beside its label; a pill is for a state. */
 const countBadge = "t-meta tabular-nums text-muted-foreground"

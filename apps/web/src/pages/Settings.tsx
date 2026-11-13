@@ -277,7 +277,7 @@ export const Settings = () => {
             </For>
           </div>
         </nav>
-        <div class="min-w-0 space-y-4">
+        <div class="min-w-0 space-y-4 md:max-w-[720px]">
           <Switch>
             <Match when={current() === "account"}>
               <SettingsCard id="account" heading="account-heading" title="Profile">
