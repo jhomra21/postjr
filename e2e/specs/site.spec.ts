@@ -11,6 +11,9 @@
  * - the app name "PostJr" is not visible, or the title, description, Open Graph image or favicon is missing or does not load
  * - the phone gets the 1440 screenshot, or the page scrolls sideways at 390
  * - a console error: a blocked font, a missing image, a CSP violation
+ * - the Classic / Agentic tabs stop switching, lose arrow-key support, or hide both panels without JavaScript; an agent slot shows a player for a recording that does not exist
+ * - /agents loses the MCP address or a client's setup step, or a script/media source is blocked by the Content-Security-Policy
+ * - the header's start button wraps off the screen at 390
  * - the fonts do not load (the page falls back to system type), so the check reads the loaded faces
  */
 import { createServer, type Server } from "node:http"
@@ -24,7 +27,7 @@ const ROOT = fileURLToPath(new URL("../../apps/site/public/", import.meta.url))
 const OUT = fileURLToPath(new URL("../results/site/", import.meta.url))
 const APP = "https://app.postjr.com"
 
-const TYPES = new Map([[".html", "text/html; charset=utf-8"], [".css", "text/css"], [".svg", "image/svg+xml"], [".png", "image/png"], [".woff2", "font/woff2"]])
+const TYPES = new Map([[".html", "text/html; charset=utf-8"], [".css", "text/css"], [".js", "text/javascript"], [".svg", "image/svg+xml"], [".png", "image/png"], [".woff2", "font/woff2"]])
 
 /** The headers under the `/*` rule of the _headers file. */
 const siteHeaders = async () => {
@@ -65,7 +68,8 @@ const serve = async () => {
       return
     }
 
-    const file = normalize(join(ROOT, path === "/" ? "index.html" : path))
+    // Workers static assets serve /agents from agents.html.
+    const file = normalize(join(ROOT, path === "/" ? "index.html" : extname(path) ? path : `${path}.html`))
     const body = file.startsWith(ROOT) ? await readFile(file).catch(() => null) : null
 
     for (const [name, value] of headers) response.setHeader(name, value)
@@ -103,8 +107,30 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await expect(page.getByRole("link", { name: "PostJr", exact: true })).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
 
-      await expect(page.getByRole("link", { name: "Start your 7-day free trial" })).toHaveAttribute("href", `${APP}/`)
-      await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", `${APP}/`)
+      for (const name of ["Start for $0", "Sign in"]) {
+        const links = page.getByRole("link", { name, exact: true })
+        expect(await links.count(), name).toBeGreaterThanOrEqual(2)
+
+        for (const link of await links.all()) {
+          await expect(link, name).toHaveAttribute("href", `${APP}/`)
+          await expect(link, name).toBeVisible()
+        }
+      }
+
+      // The header's start button sits at the top right, level with the brand.
+      const header = page.locator("header.bar")
+      const start = await header.getByRole("link", { name: "Start for $0" }).boundingBox()
+      const brand = await header.getByRole("link", { name: "PostJr" }).boundingBox()
+      expect(start && brand && Math.abs(start.y + start.height / 2 - (brand.y + brand.height / 2)) < 8, "header start button is not level with the brand").toBe(true)
+      expect(start && start.x + start.width <= width, "header start button leaves the screen").toBe(true)
+      expect((await header.boundingBox())?.height ?? 999, "header wraps onto a second line").toBeLessThan(90)
+      await expect(header.getByRole("link", { name: "AI agents" })).toHaveAttribute("href", "/agents")
+      await expect(page.getByRole("link", { name: /Using Claude, ChatGPT or Codex/ })).toHaveAttribute("href", "/agents")
+      await expect(page.locator("main")).toContainText("$0 today")
+      await expect(page.locator("main")).toContainText("$29 a month for up to 6 accounts")
+      await expect(page.getByRole("list", { name: "Publishes to" }).getByRole("listitem")).toHaveText(["Bluesky", "Mastodon", "X", "TikTok"])
+      await expect(page.getByRole("list", { name: "Coming soon" }).getByRole("listitem")).toHaveText(["Threads", "Instagram", "Facebook", "Coming soon"])
+      await expect(page.locator("body")).not.toContainText("web app")
       await expect(page.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", `${APP}/privacy`)
       await expect(page.getByRole("link", { name: "Terms" })).toHaveAttribute("href", `${APP}/terms`)
       await expect(page.getByRole("link", { name: "Deleting your data" })).toHaveAttribute("href", `${APP}/data-deletion`)
@@ -112,9 +138,8 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
 
       // Google's brand review reads the page for what the app is for and what a Google sign-in is used for.
       const about = page.locator("main")
-      await expect(about).toContainText("PostJr is a web app that schedules and publishes your own posts to your social accounts")
-      await expect(about).toContainText("Bluesky, Mastodon, X and TikTok today. Threads, Instagram and Facebook are coming soon.")
-      await expect(about).toContainText("an AI agent through MCP")
+      await expect(about).toContainText("PostJr schedules and publishes your own posts to your social accounts")
+      await expect(about).toContainText("Fill it from your agent, API or CLI")
       await expect(about).toContainText("Signing in with Google or GitHub is only used to create and sign in to your PostJr account")
       await expect(about).toContainText("no access to your Gmail, Drive or contacts")
 
@@ -132,17 +157,76 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await page.screenshot({ path: join(OUT, `site-${name}.png`), animations: "disabled" })
       await page.screenshot({ path: join(OUT, `site-${name}-full.png`), animations: "disabled", fullPage: true })
 
+      // Classic / Agentic: Classic is open, Agentic shows one slot per agent and no player until a recording exists.
+      const classic = page.getByRole("tab", { name: "Classic" })
+      const agentic = page.getByRole("tab", { name: "Agentic" })
+      await expect(classic).toHaveAttribute("aria-selected", "true")
+      await expect(page.getByRole("tabpanel", { name: "Classic" })).toBeVisible()
+      await expect(page.getByRole("tabpanel", { name: "Agentic" })).toBeHidden()
+      await agentic.click()
+      await expect(agentic).toHaveAttribute("aria-selected", "true")
+      await expect(page.getByRole("tabpanel", { name: "Agentic" })).toBeVisible()
+      await expect(shot).toBeHidden()
+
+      for (const agent of ["Claude Code", "Codex", "ChatGPT"]) {
+        const slot = page.locator("figure.demo", { hasText: agent })
+        await expect(slot.locator(".demo-poster"), agent).toBeVisible()
+        expect(await slot.locator(".demo-poster").evaluate((img: HTMLImageElement) => img.naturalWidth), agent).toBeGreaterThan(0)
+        await expect(slot.locator("video"), `${agent} shows a player with no recording`).toBeHidden()
+        await expect(slot.locator("video")).toHaveAttribute("poster", /^\/demos\/.+\.svg$/)
+        await expect(slot.locator("source")).toHaveAttribute("src", /^\/demos\/(claude-code|codex|chatgpt)\.mp4$/)
+        await expect(slot.locator(".demo-soon")).toBeVisible()
+      }
+
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "agentic tab scrolls sideways").toBeLessThanOrEqual(0)
+      await page.screenshot({ path: join(OUT, `site-${name}-agentic.png`), animations: "disabled", fullPage: true })
+
+      // Arrow keys move between tabs.
+      await agentic.focus()
+      await page.keyboard.press("ArrowLeft")
+      await expect(classic).toHaveAttribute("aria-selected", "true")
+      await expect(classic).toBeFocused()
+      await expect(shot).toBeVisible()
+
+      // The agents page: what an agent needs to connect.
+      await page.goto(`${origin}/agents`)
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("Connect your AI agent")
+      await expect(page.getByRole("link", { name: "Start for $0" }).first()).toHaveAttribute("href", `${APP}/`)
+      const doc = page.locator("main")
+      await expect(doc).toContainText("https://app.postjr.com/mcp")
+      await expect(doc).toContainText("claude mcp add --transport http postjr https://app.postjr.com/mcp")
+      await expect(doc).toContainText("[mcp_servers.postjr]")
+      await expect(doc).toContainText("codex mcp login postjr")
+      await expect(doc).toContainText("Add custom MCP server")
+      await expect(doc).toContainText("Bearer")
+      await expect(page.getByRole("link", { name: "AI agents" }).first()).toHaveAttribute("aria-current", "page")
+      // Long commands scroll inside their box, not the page.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "agents page scrolls sideways").toBeLessThanOrEqual(0)
+      await page.evaluate(() => document.fonts.ready)
+      await page.screenshot({ path: join(OUT, `agents-${name}.png`), animations: "disabled", fullPage: true })
+
       expect(problems).toEqual([])
       await context.close()
     }
+
+    // Without JavaScript the tabs are hidden and both panels show.
+    const plain = await browser.newContext({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false })
+    const bare = await plain.newPage()
+    await bare.goto(origin)
+    await expect(bare.getByRole("tablist")).toBeHidden()
+    await expect(bare.getByRole("img", { name: /week calendar/ })).toBeVisible()
+    await expect(bare.locator("figure.demo").first()).toBeVisible()
+    await bare.screenshot({ path: join(OUT, "site-1440-nojs.png"), animations: "disabled", fullPage: true })
+    await plain.close()
 
     const page = await browser.newPage()
     await page.goto(origin)
     await expect(page).toHaveTitle(/PostJr/)
     await expect(page.locator("meta[name=description]")).toHaveAttribute("content", /PostJr/)
     await expect(page.locator("meta[property='og:image']")).toHaveAttribute("content", "https://postjr.com/og.png")
+    await expect(page.locator("meta[property='og:title']")).toHaveAttribute("content", /handled/)
 
-    for (const path of ["/og.png", "/favicon.svg", "/apple-touch-icon.png"]) {
+    for (const path of ["/og.png", "/favicon.svg", "/apple-touch-icon.png", "/site.js", "/demos/claude-code.svg", "/demos/codex.svg", "/demos/chatgpt.svg"]) {
       const asset = await page.request.get(`${origin}${path}`)
       expect(asset.ok(), path).toBe(true)
     }

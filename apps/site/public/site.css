@@ -49,13 +49,50 @@ a {
 
 .bar,
 .hero,
-.shot,
+.see,
+.doc,
 .foot {
   width: min(100% - 48px, 1200px);
   margin-inline: auto;
 }
+.sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
   padding-block: 20px;
+}
+.bar-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px 20px;
+  white-space: nowrap;
+}
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-underline-offset: 3px;
+}
+.nav-link[aria-current="page"] {
+  text-decoration: underline;
+}
+.button-small {
+  min-height: 44px;
+  padding-inline: 16px;
 }
 .brand {
   display: inline-flex;
@@ -70,7 +107,7 @@ a {
   padding-block: 48px 40px;
 }
 h1 {
-  max-width: 14ch;
+  max-width: 20ch;
   margin: 0;
   font: 600 clamp(36px, 5.2vw, 64px) / 1.06 var(--display);
   letter-spacing: -0.015em;
@@ -125,13 +162,231 @@ h1 {
   line-height: 20px;
 }
 
+.networks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin-top: 28px;
+}
+.network-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 500;
+}
+.network-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.logo {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+.soon {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.soon-tag {
+  font-size: 14px;
+}
+.door {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 24px;
+  max-width: 44rem;
+  margin-top: 32px;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  text-decoration: none;
+  transition: border-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.door:hover {
+  border-color: var(--primary);
+}
+.door-go {
+  color: var(--primary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.see {
+  margin-bottom: 56px;
+}
+.tabs {
+  display: none;
+  gap: 4px;
+  margin-bottom: 20px;
+  padding: 4px;
+  width: fit-content;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+.js .tabs {
+  display: flex;
+}
+.tabs button {
+  min-height: 44px;
+  padding-inline: 20px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--foreground);
+  font: 500 16px/24px var(--sans);
+  cursor: pointer;
+}
+.tabs button[aria-selected="true"] {
+  background: var(--primary);
+  color: #fff;
+}
+.panel[hidden] {
+  display: none;
+}
+.panel + .panel {
+  margin-top: 40px;
+}
+.js .panel-title {
+  display: none;
+}
+.panel-title {
+  margin: 0 0 12px;
+  font: 600 24px/30px var(--display);
+}
+.panel-lede {
+  max-width: 36rem;
+  margin: 0 0 20px;
+}
+.demos {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+}
+.demo {
+  position: relative;
+  margin: 0;
+}
+.demo video,
+.demo-poster {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+.demo:not([data-recorded]) video,
+.demo[data-recorded] .demo-poster,
+.demo[data-recorded] .demo-soon {
+  display: none;
+}
+.demo-soon {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
+.demo figcaption {
+  margin-top: 8px;
+  font-weight: 500;
+}
+
+.doc {
+  max-width: 760px;
+  padding-bottom: 24px;
+}
+.doc h1 {
+  max-width: none;
+  margin-top: 24px;
+}
+.doc section {
+  margin-top: 40px;
+}
+.doc h2 {
+  margin: 0 0 12px;
+  font: 600 24px/30px var(--display);
+}
+.doc p,
+.doc li {
+  max-width: 44rem;
+}
+.doc ol,
+.doc ul {
+  padding-left: 22px;
+}
+.doc li {
+  margin-top: 8px;
+}
+.doc code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--card);
+  font: 500 14px/20px ui-monospace, "Cascadia Mono", Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.doc pre {
+  margin: 12px 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+.doc pre code {
+  padding: 0;
+  background: none;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+.doc a {
+  color: var(--primary);
+  text-underline-offset: 3px;
+}
+.doc .button {
+  color: #fff;
+  text-decoration: none;
+}
+.doc-cta {
+  margin: 40px 0 0;
+}
+.prompts {
+  list-style: none;
+  padding: 0 !important;
+}
+.prompts li {
+  padding: 10px 14px;
+  border-left: 3px solid var(--primary);
+  background: var(--card);
+}
+
 .about {
   width: min(100% - 48px, 1200px);
   margin: 0 auto 48px;
 }
-.about h2 {
-  margin: 0 0 20px;
-  font: 600 24px/30px var(--display);
+.about li a {
+  color: var(--primary);
+  text-underline-offset: 3px;
+}
+.pricing {
+  margin: 28px 0 0;
+  font-weight: 500;
 }
 .about ul {
   display: grid;
@@ -160,7 +415,7 @@ h1 {
 }
 
 .shot {
-  margin-block: 0 56px;
+  margin: 0;
 }
 .shot img {
   display: block;
@@ -198,12 +453,32 @@ h1 {
   text-underline-offset: 3px;
 }
 
+@media (width < 64rem) {
+  .demos {
+    grid-template-columns: 1fr;
+    max-width: 640px;
+  }
+}
 @media (width < 48rem) {
   .bar,
   .hero,
-  .shot,
+  .see,
+  .doc,
   .foot {
     width: min(100% - 32px, 1200px);
+  }
+  .bar-nav {
+    gap: 4px 12px;
+  }
+  .nav-link {
+    font-size: 15px;
+  }
+  .button-small {
+    padding-inline: 12px;
+  }
+  .hero .button {
+    width: 100%;
+    justify-content: center;
   }
   .hero {
     padding-block: 24px 28px;
@@ -219,16 +494,13 @@ h1 {
     font-size: 17px;
     line-height: 26px;
   }
-  .button {
-    width: 100%;
-    justify-content: center;
-  }
   .shot {
-    width: min(100% - 32px, 390px);
+    max-width: 390px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .button {
+  .button,
+  .door {
     transition: none;
   }
 }
