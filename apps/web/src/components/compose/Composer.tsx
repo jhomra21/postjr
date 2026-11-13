@@ -40,7 +40,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
     pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
     slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting, active,
     targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setBodyInput, setFileInput,
-    openFilePicker, keyboard, addPart, editPart, removePart,
+    openFilePicker, keyboard, addPart, editPart, delayPart, removePart,
   } = props.composer
 
   /** The editor's panel; a phone scrolls back up to it from a preview. */
@@ -250,6 +250,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
         <ThreadParts
           parts={draft.thread}
           onEdit={editPart}
+          onDelay={delayPart}
           onRemove={removePart}
           onAdd={addPart}
           onKeyDown={shortcut}

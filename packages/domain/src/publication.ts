@@ -13,6 +13,9 @@ export const LiveStates: ReadonlySet<PublicationState> = new Set(["scheduled", "
 /** Live and not merely waiting: a post with one of these cannot be edited or deleted. */
 export const InFlightStates: ReadonlySet<PublicationState> = new Set(["claimed", "publishing", "processing", "unconfirmed"])
 
+/** A thread part's delay in milliseconds, from its minutes (none means right after). */
+export const partDelayMs = (minutes: number | undefined) => (minutes ?? 0) * 60_000
+
 /**
  * How long a claim or an in-flight attempt owns its row. A queue message gives
  * up after MESSAGE_BUDGET_MS, so a live consumer never outlasts its lease; a

@@ -16,7 +16,7 @@ import { RepeatMark } from "../components/RepeatMark.tsx"
 import { AccountsToggle, byId, failureKey, PostEntry, quietCopies, ResolveUnconfirmed, useAccountOf } from "../components/PublicationItem.tsx"
 import { PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, channelName, dayKey, dayLabel, excerpt, fixLabel, formatDateTime, formatDayMonth, formatTime, formatWeekday, NETWORK_LABELS, type ShownState, startOfDay, STATE_BADGES, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
+import { addDays, channelName, dayKey, dayLabel, excerpt, fixLabel, formatDateTime, formatDayMonth, formatTime, formatWeekday, NETWORK_LABELS, partsStatus, type ShownState, shownState, startOfDay, STATE_BADGES, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
@@ -112,9 +112,12 @@ const urgent = (p: Publication, channel?: Channel) => p.state === "failed" || p.
  */
 const Chip = (props: { publication: Publication; account: AccountChannel; channel?: Channel; status: ShownState; list?: boolean }) => {
   const p = () => props.publication
-  const said = () => STATE_LABELS[p().state] === STATE_LABELS[props.status]
+  const said = () => STATE_LABELS[shownState(p())] === STATE_LABELS[props.status]
 
   const note = () => {
+    // A thread between parts says how far it got and when the next part goes.
+    if (p().betweenParts) return <em class="font-medium text-primary not-italic" data-essential>{partsStatus(p())}</em>
+
     switch (p().state) {
       case "failed":
         if (said()) return p().errorMessage ? <em class="min-w-0 font-medium text-rust-ink not-italic wrap-anywhere" data-essential>{p().errorMessage}</em> : null
@@ -202,7 +205,7 @@ const AttentionMeta = (props: { publication: Publication; account: AccountChanne
   // On a phone the handle wraps rather than truncates: it says which account failed.
   <div class="t-meta flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground">
     <Account channel={props.account} size="sm" label class="shrink [&>span:last-child]:whitespace-normal [&>span:last-child]:wrap-anywhere" />
-    <Badge variant={STATE_BADGES[props.publication.state]} data-essential>{STATE_LABELS[props.publication.state]}</Badge>
+    <Badge variant={STATE_BADGES[shownState(props.publication)]} data-essential>{STATE_LABELS[shownState(props.publication)]}</Badge>
     <span class="t-meta shrink-0 whitespace-nowrap max-sm:hidden" data-essential>{props.publication.state === "failed" ? "" : "since "}{formatDateTime(props.publication.updatedAt)}</span>
   </div>
 )

@@ -1,4 +1,4 @@
-import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS } from "@postjr/domain/publication"
+import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS, partDelayMs } from "@postjr/domain/publication"
 import { type Adapter, Ambiguous, type Credentials, type Published, type PublishError, Reconciled, Rejected, type ReplyTo, Step, Unauthorized, type Wait } from "@postjr/providers/adapter"
 import { Effect, Match, Result } from "effect"
 import { ulid } from "ulid"
@@ -185,13 +185,22 @@ const landed = (row: PublicationRow, channelId: string, attemptId: string, outco
           row.id, row.part, published.externalId, published.url, now, from,
         )]
 
+    const delayMs = partDelayMs(partsOf(snapshotOf(row))[number]?.delayMinutes)
+
     const next = number < total
-      ? stmt(
-          // The next part starts with a clean count: attempts are per part.
-          `UPDATE publication SET state = 'claimed', claim_token = ?2, lease_until = ?3, attempt_count = 0, check_count = 0, next_check_at = NULL, give_up_at = NULL,
-             processing_phase = NULL, error_code = NULL, error_message = NULL, updated_at = ?4 WHERE id = ?1 AND state = ?5`,
-          row.id, token, now + LEASE_MS, now, from,
-        )
+      ? delayMs > 0
+        // Back to scheduled at the part's time, so the due sweep and the workspace alarm send it with no message in flight.
+        ? stmt(
+            `UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, due_at = ?2, attempt_count = 0, check_count = 0, next_check_at = NULL, give_up_at = NULL,
+               processing_phase = NULL, error_code = NULL, error_message = NULL, updated_at = ?3 WHERE id = ?1 AND state = ?4`,
+            row.id, now + delayMs, now, from,
+          )
+        : stmt(
+            // The next part starts with a clean count: attempts are per part.
+            `UPDATE publication SET state = 'claimed', claim_token = ?2, lease_until = ?3, attempt_count = 0, check_count = 0, next_check_at = NULL, give_up_at = NULL,
+               processing_phase = NULL, error_code = NULL, error_message = NULL, updated_at = ?4 WHERE id = ?1 AND state = ?5`,
+            row.id, token, now + LEASE_MS, now, from,
+          )
       : stmt(
           // A thread's address is its first part's.
           `UPDATE publication SET state = 'published', claim_token = NULL, lease_until = NULL, next_check_at = NULL,
@@ -203,7 +212,7 @@ const landed = (row: PublicationRow, channelId: string, attemptId: string, outco
 
     const changed = yield* batch([finishAttempt(attemptId, outcome), ...sent, next])
 
-    if (number < total && changed.at(-1) === 1) {
+    if (number < total && delayMs === 0 && changed.at(-1) === 1) {
       yield* Effect.promise(() => env.PUBLISH_QUEUE.send({ kind: "publish", channelId, publicationId: row.id, claimToken: token }))
     }
   })

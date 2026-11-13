@@ -145,7 +145,7 @@ export const PostActions = (props: {
 
         return c.contentRejected ? [{ label: many ? `${fixLabel(c)} for ${c.handle}` : fixLabel(c), href: `/posts/${c.postId}`, quick: true, primary: true }, retry] : [retry]
       }),
-      ...(scheduled().length > 0 ? [{ label: "Move to…", quick: true, onSelect: () => setMoving(true) }] : []),
+      ...(scheduled().length > 0 && !scheduled().some((c) => c.betweenParts) ? [{ label: "Move to…", quick: true, onSelect: () => setMoving(true) }] : []),
       { label: "Duplicate", onSelect: () => void duplicate() },
       ...(scheduled().length > 0
         ? [{

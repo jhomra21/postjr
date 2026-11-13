@@ -347,12 +347,12 @@ const posts = Command.make("posts").pipe(
     Command.make("get", { id, brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ id, brief }) => out((c) => c.posts.get({ params: { id }, query: { view: brief ? "brief" : undefined } }))),
     Command.make(
       "create",
-      { body: Argument.String("body"), id: Flag.String("id").pipe(Flag.optional, Flag.withDescription("A ULID, so a retry never posts twice")), channel: channels, at, ...repeatFlags, media: Flag.String("media").pipe(Flag.atLeast(0)), thread: Flag.String("thread").pipe(Flag.atLeast(0), Flag.withDescription("A follow-up part, repeated in order; a reply to the part before it on X, Bluesky and Mastodon")), needsApproval: Flag.Boolean("needs-approval").pipe(Flag.optional, Flag.withDescription("Hold scheduling until a reviewer approves")), shortenLinks: Flag.Boolean("shorten-links").pipe(Flag.optional, Flag.withDescription("Send each link in the text as a short link that counts clicks")), brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) },
-      ({ body, id, channel, at, media, thread, needsApproval, shortenLinks, brief, ...repeat }) =>
+      { body: Argument.String("body"), id: Flag.String("id").pipe(Flag.optional, Flag.withDescription("A ULID, so a retry never posts twice")), channel: channels, at, ...repeatFlags, media: Flag.String("media").pipe(Flag.atLeast(0)), thread: Flag.String("thread").pipe(Flag.atLeast(0), Flag.withDescription("A follow-up part, repeated in order; a reply to the part before it on X, Bluesky and Mastodon")), threadDelay: Flag.Int("thread-delay").pipe(Flag.atLeast(0), Flag.withDescription("Minutes to wait before each --thread part, in the same order (0 to 10080); parts without one go right after the part before")), needsApproval: Flag.Boolean("needs-approval").pipe(Flag.optional, Flag.withDescription("Hold scheduling until a reviewer approves")), shortenLinks: Flag.Boolean("shorten-links").pipe(Flag.optional, Flag.withDescription("Send each link in the text as a short link that counts clicks")), brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) },
+      ({ body, id, channel, at, media, thread, threadDelay, needsApproval, shortenLinks, brief, ...repeat }) =>
         repeatOf(repeat).pipe(
           Effect.flatMap((rule) => scheduleOf(channel, at, rule)),
           Effect.flatMap((schedule) =>
-            out((c) => c.posts.create({ payload: { body, id: opt(id), media: media.length ? media.map((assetId) => ({ assetId })) : undefined, thread: thread.length ? thread.map((part) => ({ body: part })) : undefined, schedule, needsApproval: opt(needsApproval), shortenLinks: opt(shortenLinks), view: brief ? "brief" : undefined } })),
+            out((c) => c.posts.create({ payload: { body, id: opt(id), media: media.length ? media.map((assetId) => ({ assetId })) : undefined, thread: thread.length ? thread.map((part, i) => ({ body: part, ...((threadDelay[i] ?? 0) > 0 && { delayMinutes: threadDelay[i] }) })) : undefined, schedule, needsApproval: opt(needsApproval), shortenLinks: opt(shortenLinks), view: brief ? "brief" : undefined } })),
           ),
           Effect.catch(failed),
         ),

@@ -19,7 +19,7 @@ import { reorderIndex, type Draft, type DraftMedia, issuesOf, roomOf, rulesOf, t
 import { sendPost } from "./publish.ts"
 import { fromRule, noRepeat, ruleOf } from "./repeat.ts"
 import { createSlashMenu } from "./slash-menu.ts"
-import { excerpt, formatDeparture, toLocalInput } from "../format.ts"
+import { excerpt, formatDeparture, isScheduled, toLocalInput } from "../format.ts"
 import { isPlanRefusal } from "../form.ts"
 import { toast } from "../ui/toast.tsx"
 import { revealFocusedField, useKeyboardInset, useNarrow } from "../viewport.ts"
@@ -56,7 +56,7 @@ export const createComposer = (props: ComposerProps) => {
     return g.publishTarget && members.length > 0 ? [{ group: g, members }] : []
   })
 
-  const scheduled = props.post?.publications.filter((p) => p.state === "scheduled") ?? []
+  const scheduled = props.post?.publications.filter(isScheduled) ?? []
   /** The repeating series this post is the next occurrence of; the Repeat control opens with its rule. */
   const activeSeries = scheduled.find((p) => p.series?.state === "active")?.series
   // A "+" on a calendar day opens /compose?at=<ISO time>, and a saved draft carries the time chosen for it; a time that has passed would publish at once, so it is ignored.
@@ -70,7 +70,7 @@ export const createComposer = (props: ComposerProps) => {
     canvas: [...(props.post?.canvas ?? [])],
     notes: [...(props.post?.notes ?? [])],
     attachedNotes: [...(props.post?.attachedNotes ?? [])],
-    thread: (props.post?.thread ?? []).map((part) => ({ body: part.body, media: [...part.media] })),
+    thread: (props.post?.thread ?? []).map((part) => ({ body: part.body, media: [...part.media], delayMinutes: part.delayMinutes })),
     overrides: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.body === null ? [] : [[v.channelId, v.body]]))),
     tiktok: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.tiktok ? [[v.channelId, tiktokDraft(v.tiktok)]] : []))),
     // A scheduled copy's account is chosen whatever the saved selection says; a draft's accounts are the saved selection.
@@ -261,9 +261,11 @@ export const createComposer = (props: ComposerProps) => {
   const hasContent = () => draft.body.trim() !== "" || draft.thread.length > 0 || draft.media.length > 0 || draft.canvas.length > 0 || draft.attachedNotes.length > 0
   props.ref?.({ settle: session.settle })
 
-  const addPart = () => setDraft((d) => void d.thread.push({ body: "", media: [] }))
+  const addPart = () => setDraft((d) => void d.thread.push({ body: "", media: [], delayMinutes: 0 }))
 
   const editPart = (index: number, body: string) => setDraft((d) => void (d.thread[index]!.body = body))
+
+  const delayPart = (index: number, delayMinutes: number) => setDraft((d) => void (d.thread[index]!.delayMinutes = delayMinutes))
 
   const removePart = (index: number) => setDraft((d) => void d.thread.splice(index, 1))
 
@@ -399,7 +401,7 @@ export const createComposer = (props: ComposerProps) => {
     id, navigate, draft, setDraft, repeat, files, error, refused, busy, publishing, picked, setPicked, tab, setTab, altOpen, setAltOpen, noteOpen,
     setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, narrow, keyboard, selectedChannels, copyId,
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
-    addToStrip, inPost, togglePost, setOverride, addPart, editPart, removePart, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting,
+    addToStrip, inPost, togglePost, setOverride, addPart, editPart, delayPart, removePart, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
     bodyInput: () => bodyInput, mediaFull, openFilePicker: () => fileInput.click(),
   }

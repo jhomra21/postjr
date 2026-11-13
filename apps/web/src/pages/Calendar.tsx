@@ -15,7 +15,7 @@ import { PartCount } from "../components/PartCount.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { inReview, PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, dayLabel, formatDayHeading, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, type ShownState, startOfWeek, worstState, zoneLabel, zoneName } from "../format.ts"
+import { addDays, dayLabel, formatDayHeading, isScheduled, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, type ShownState, startOfWeek, worstState, zoneLabel, zoneName } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
@@ -37,7 +37,7 @@ const toBlocks = (publications: ReadonlyArray<Publication>) =>
     ...group,
     visible: group.copies,
     state: worstState(group.copies),
-    draggable: group.copies.every((c) => c.state === "scheduled"),
+    draggable: group.copies.every(isScheduled),
   }))
 
 const FILL: Record<ShownState, string> = {

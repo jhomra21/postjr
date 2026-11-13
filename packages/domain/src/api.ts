@@ -113,6 +113,8 @@ export const LIMITS = {
   nameChars: 200,
   /** Parts after the first in one thread. */
   threadParts: 24,
+  /** Longest wait before a thread part: 7 days. */
+  threadDelayMinutes: 7 * 24 * 60,
 } as const
 
 export const NO_ALT_TEXT = "Every image and video needs alt text."
@@ -131,6 +133,8 @@ export const MediaKind = Schema.Literals(["image", "video"])
 export const ThreadPart = Schema.Struct({
   body: Text,
   media: Schema.optional(Schema.Array(MediaRef).check(Schema.isMaxLength(LIMITS.media))),
+  /** Minutes to wait after the part before this one is on the network; 0 or omitted sends it right after. */
+  delayMinutes: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: LIMITS.threadDelayMinutes }))),
 })
 
 export type ThreadPart = typeof ThreadPart.Type
@@ -216,6 +220,8 @@ export const Publication = Schema.Struct({
   parts: Schema.Array(Schema.Struct({ index: Schema.Finite, externalId: Schema.String, externalUrl: Schema.String })),
   dueAt: Millis,
   state: PublicationState,
+  /** A thread with some parts on the network that waits to send the next one (its delay, or a retry): `dueAt` is when that part goes, and the post is not published until the last is out. State stays "scheduled". */
+  betweenParts: Schema.Boolean,
   /** Set once deleting the published post from its network is requested. */
   deletion: Nullable(DeletionState),
   attemptCount: Schema.Finite,
@@ -471,7 +477,7 @@ export const Post = Schema.Struct({
   notes: Schema.Array(Note),
   attachedNotes: Schema.Array(Schema.String),
   /** Follow-up parts of a thread, in order. Networks that send threads reply part to part; the others send part 1 only. */
-  thread: Schema.Array(Schema.Struct({ body: Schema.String, media: Schema.Array(MediaRef) })),
+  thread: Schema.Array(Schema.Struct({ body: Schema.String, media: Schema.Array(MediaRef), delayMinutes: Schema.Finite })),
   /** The channels the draft is addressed to, in the order chosen; a schedule names its own. */
   channelIds: Schema.Array(Schema.String),
   /** The time the draft was planned for (UTC milliseconds), kept so a reopened draft offers it again; null publishes now. */
@@ -1065,7 +1071,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.post("create", "/posts", { payload: Schema.Struct({ ...CreatePostInput.fields, view: View }), success: Schema.Union([Post, PostBrief]), error: [Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Create a post",
-      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. \`thread\` lists up to ${LIMITS.threadParts} follow-up parts, each with its own \`body\` and \`media\`: X, Bluesky and Mastodon send them as replies, in order, each checked against that network's limits; the other networks send part 1 only. ${CHANNELS} Upload with POST /v1/media; PostJr does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. \`thread\` lists up to ${LIMITS.threadParts} follow-up parts, each with its own \`body\` and \`media\`, and an optional \`delayMinutes\` (up to ${LIMITS.threadDelayMinutes}, 7 days): X, Bluesky and Mastodon send them as replies, in order, each checked against that network's limits, each \`delayMinutes\` after the part before it was sent (the first part goes at the post's time); the other networks send part 1 only. A thread waiting for a delayed part keeps state \`scheduled\` with \`betweenParts: true\` and \`dueAt\` at that part's time, and is \`published\` only when every part is out; a failed part retries itself and the parts after it, never the ones sent. ${CHANNELS} Upload with POST /v1/media; PostJr does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
     )),
   )
   .add(

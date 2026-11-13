@@ -55,6 +55,8 @@ export interface SnapshotPart {
   readonly text: string
   readonly images: ReadonlyArray<SnapshotImage>
   readonly video?: SnapshotVideo
+  /** Minutes to wait after the part before it is on the network. Absent for part 1 and for a part sent right after. */
+  readonly delayMinutes?: number
 }
 
 export interface Snapshot extends SnapshotPart {
@@ -98,6 +100,7 @@ export const toPublication = (r: PublicationRow): Publication => {
     parts: JSON.parse(r.parts_json) as Publication["parts"],
     dueAt: r.due_at,
     state: r.state,
+    betweenParts: r.state === "scheduled" && r.part > 0,
     deletion: r.deletion,
     attemptCount: r.attempt_count,
     externalId: r.external_id,
@@ -261,10 +264,11 @@ const ON_UNDELETABLE = `channel_id IN (SELECT id FROM channel WHERE network IN (
 export const HAS_SENT_PARTS = "EXISTS (SELECT 1 FROM publication_part WHERE publication_id = publication.id)"
 
 /**
- * What a publication has live on its network: a published post, or the sent parts of a thread that failed part way.
- * A failed thread's parts stay until it is deleted, so its post is not forgotten while they are out there.
+ * What a publication has live on its network: a published post, or the sent parts of a thread that stopped part way
+ * (failed, cancelled, or waiting to send its next part). Those parts stay until the thread is deleted, so its post is
+ * not forgotten while they are out there.
  */
-export const LIVE_ON_NETWORK = `((state = 'published' AND external_id IS NOT NULL) OR (state = 'failed' AND ${HAS_SENT_PARTS}))`
+export const LIVE_ON_NETWORK = `((state = 'published' AND external_id IS NOT NULL) OR (state IN ('failed', 'cancelled', 'scheduled') AND ${HAS_SENT_PARTS}))`
 
 /** A publication PostJr can ask its network to delete: live there, not already deleted or being deleted, and on a network that can delete. */
 const DELETABLE = `${LIVE_ON_NETWORK} AND (deletion IS NULL OR deletion = 'failed') AND NOT ${ON_UNDELETABLE}`
@@ -296,6 +300,13 @@ export const requestDeletions = (workspaceId: string, publicationIds: ReadonlyAr
     const now = Date.now()
     // A deletion whose message is lost fails after the grace period; arm that wake-up before committing.
     yield* armBefore(workspaceId, now + DELETION_GRACE_MS)
+
+    // A thread waiting to send its next part sends no more: only the parts already out are deleted.
+    yield* run(
+      `UPDATE publication SET state = 'cancelled', error_message = 'Cancelled before every part was sent.', updated_at = ?3
+       WHERE id IN (SELECT value FROM json_each(?2)) AND workspace_id = ?1 AND state = 'scheduled' AND ${HAS_SENT_PARTS}`,
+      workspaceId, JSON.stringify(publicationIds), now,
+    )
 
     const rows = yield* all<{ id: string; channel_id: string }>(
       `UPDATE publication SET deletion = 'pending', deletion_requested_at = ?3, error_code = NULL, error_message = NULL, updated_at = ?3

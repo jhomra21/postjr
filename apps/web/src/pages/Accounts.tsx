@@ -10,7 +10,7 @@ import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId } from "../components/PublicationItem.tsx"
-import { channelName, excerpt, formatAgo, formatDateTime, comingSoonNetworks, NETWORK_LABELS, offeredNetworks } from "../format.ts"
+import { channelName, excerpt, formatAgo, formatDateTime, isScheduled, comingSoonNetworks, NETWORK_LABELS, offeredNetworks } from "../format.ts"
 import { field, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
@@ -60,7 +60,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
   const [bluesky, setBluesky] = createSignal(false)
   const c = () => props.channel
   const upcoming = createMemo(() => getUpcoming())
-  const allScheduled = () => upcoming().filter((p) => p.state === "scheduled")
+  const allScheduled = () => upcoming().filter(isScheduled)
   const scheduled = createMemo(() => allScheduled().filter((p) => p.channelId === c().id).toSorted((a, b) => a.dueAt - b.dueAt))
   const broken = () => c().status === "needs_reconnect"
 
