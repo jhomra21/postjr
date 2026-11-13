@@ -62,7 +62,7 @@ export const Avatar = (props: { readonly channel: AccountChannel; readonly size?
             <span
               class={`flex size-full items-center justify-center rounded-full font-semibold text-foreground ring-1 ring-foreground/10 ring-inset ${size().text}`}
               // The badge takes the lower right; the initial is centred in what is left.
-              style={{ background: `color-mix(in srgb, ${colour()} 18%, var(--color-card))`, "padding-right": `${size().badge / 2}px`, "padding-bottom": `${size().badge / 2}px` }}
+              style={{ background: `color-mix(in srgb, ${colour()} 28%, var(--color-card))`, "padding-right": `${size().badge / 2}px`, "padding-bottom": `${size().badge / 2}px` }}
               aria-hidden="true"
             >
               {initialOf(props.channel)}
@@ -102,43 +102,24 @@ export const Account = (props: { readonly channel: AccountChannel; readonly size
 
 /**
  * A row's recipients as one set: a 20px network logo per account (up to 3, 4px apart, never overlapping), then the first handle and "+N"
- * for the rest, so one count names one set. A phone's footer has no room for the handle, so it shows the logos and any logos left out.
- * Photos belong where an account is the subject (`Avatar`, `Account`).
+ * for the rest, so one count names one set, at every width. Inside a container under 170px wide (a narrow week card) it is the logos alone,
+ * at most 2, then "+N"; `logosOnly` makes that so at any width (a month cell). Photos belong where an account is the subject (`Avatar`, `Account`).
  */
-export const AccountSet = (props: { readonly channels: ReadonlyArray<AccountChannel> }) => {
+export const AccountSet = (props: { readonly channels: ReadonlyArray<AccountChannel>; readonly logosOnly?: boolean }) => {
   const shown = () => props.channels.slice(0, 3)
-  const several = () => props.channels.length > 1
+  const count = () => props.channels.length
 
   return (
-    <Show when={props.channels.length > 0}>
+    <Show when={count() > 0}>
       <span class="t-meta inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground" role="group" aria-label={props.channels.map(channelName).join(", ")}>
         <span class="inline-flex shrink-0 items-center gap-1">
-          <For each={shown()}>{(c) => <Avatar channel={c} size="xs" decorative />}</For>
-          <Show when={props.channels.length > 3}><span class="tabular-nums md:hidden" aria-hidden="true">+{props.channels.length - 3}</span></Show>
+          <For each={shown()}>{(c, i) => <span class={i() < 2 ? "flex" : props.logosOnly ? "hidden" : "flex @max-[170px]:hidden"}><Avatar channel={c} size="xs" decorative /></span>}</For>
+          <Show when={count() > 2}><span class={`tabular-nums ${props.logosOnly ? "" : "hidden @max-[170px]:inline"}`} aria-hidden="true">+{count() - 2}</span></Show>
         </span>
-        <span class={`min-w-0 break-words ${several() ? "max-md:hidden" : ""}`} data-essential>
+        <span class={`min-w-0 break-words ${props.logosOnly ? "hidden" : "@max-[170px]:hidden"}`} data-essential>
           {props.channels[0]!.handle}
-          <Show when={several()}>{" "}<span class="whitespace-nowrap tabular-nums" aria-hidden="true">+{props.channels.length - 1}</span></Show>
+          <Show when={count() > 1}>{" "}<span class="whitespace-nowrap tabular-nums" aria-hidden="true">+{count() - 1}</span></Show>
         </span>
-      </span>
-    </Show>
-  )
-}
-
-/** Up to `max` avatars overlapping by 6px, then "+N" in text for the rest; one label names every handle. */
-export const AccountStack = (props: { readonly channels: ReadonlyArray<AccountChannel>; readonly size?: AccountSize; readonly max?: number }) => {
-  const max = () => props.max ?? 3
-  const shown = () => props.channels.slice(0, max())
-  const more = () => props.channels.length - shown().length
-
-  return (
-    <Show when={props.channels.length > 0}>
-      <span class="inline-flex shrink-0 items-center" role="group" aria-label={props.channels.map(channelName).join(", ")}>
-        <For each={shown()}>{(c, i) => <span class={i() > 0 ? "flex -ml-1.5" : "flex"}><Avatar channel={c} size={props.size} decorative /></span>}</For>
-        <Show when={more() > 0}>
-          {/* Text, not a pill: a pill says "state". */}
-          <span class="t-meta ml-1 tabular-nums text-muted-foreground" aria-hidden="true">+{more()}</span>
-        </Show>
       </span>
     </Show>
   )

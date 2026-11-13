@@ -5,7 +5,7 @@ import { getChannels, getHealth, getMe, getUpcoming, useAttentionCount } from ".
 import { formatDeparture, offeredNetworks } from "../format.ts"
 import { signOut } from "../session.ts"
 import { MOD } from "../shell.ts"
-import { Account, AccountStack } from "./Account.tsx"
+import { Account, AccountSet } from "./Account.tsx"
 import { Icon, type IconName } from "./Icons.tsx"
 import { LoadFailed } from "./LoadFailed.tsx"
 import { FerryMark } from "./Marks.tsx"
@@ -121,7 +121,7 @@ const Accounts = () => {
           aria-controls="sidebar-accounts"
           onClick={() => setOpen(!open())}
         >
-          <span class={text}>Connected accounts · {channels().length}</span>
+          <span class={text}>Accounts · {channels().length}</span>
           <Show when={broken() && !open()}><i class="h-[7px] w-[7px] shrink-0 rounded-full bg-ochre" title="An account needs reconnecting" /></Show>
           <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${open() ? "rotate-180" : ""}`} />
         </button>
@@ -176,7 +176,7 @@ const Departures = () => {
               <>
                 <span class="flex items-center gap-x-2">
                   <span class="min-w-0 truncate font-semibold">{formatDeparture(p().dueAt, new Date())}</span>
-                  <AccountStack channels={scheduled().filter((c) => c.postId === p().postId).map(accountOf)} size="xs" />
+                  <AccountSet channels={scheduled().filter((c) => c.postId === p().postId).map(accountOf)} logosOnly />
                 </span>
                 {/* The whole card is this link: its box is stretched over the card. */}
                 <a class="line-clamp-2 break-words after:absolute after:inset-0 after:rounded-card" href={`/posts/${p().postId}`} title={p().text}>{p().text}</a>
@@ -219,7 +219,7 @@ const User = () => {
         <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent t-meta font-semibold text-foreground">{me().name.slice(0, 1).toUpperCase()}</span>
         <span class={`min-w-0 flex-1 ${railOnly}`}>
           <span class="block truncate">{me().name}</span>
-          <span class="block truncate text-muted-foreground">{me().email}</span>
+          <span class="block truncate text-muted-foreground" title={me().email}>{me().email}</span>
         </span>
         <Icon name="chevron" class={`text-muted-foreground ${railOnly}`} />
       </PopoverTrigger>
