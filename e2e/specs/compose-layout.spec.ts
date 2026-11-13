@@ -2,7 +2,7 @@
  * The composer's layout: a page heading ("New post" or "Edit post"), then the editor and its previews, the same for a new post and an edit.
  *
  * Failure modes guarded against:
- * - a window shows a Write/Canvas switch or a stage-less editor, the title is not top left over the stage, the previews cover the title or sit under the editor, or a long post pushes the editor or its send bar off the window
+ * - a window shows a Write/Canvas switch or a stage-less editor, the title is not top left over the stage, the previews cover the title, the zoom control or the editor, or a long post pushes the editor or its send bar off the window
  * - the heading is missing or says the wrong thing, a revision line comes back above the "To" row, the "To" row wraps, or the sidebar offers Compose twice
  * - removing a chip, or adding an account from the menu, leaves the selection and the chips out of step
  * - a customized copy shows no marker on its tab, or "Use shared text" leaves the marker behind
@@ -89,7 +89,7 @@ test("a new post and an edit share one composer under a page heading", async ({ 
   await page.screenshot({ path: test.info().outputPath("compose-edit-desktop.png"), fullPage: true })
 })
 
-test("a window opens on the canvas with the title over it, the editor docked at the bottom and the previews above it; there is no Write or Canvas switch", async ({ page, request }) => {
+test("a window opens on the canvas with the title over it, the editor docked at the bottom and the previews in a column at the right; there is no Write or Canvas switch", async ({ page, request }) => {
   const [a, b] = [unique("dock-a"), unique("dock-b")]
   await connectFake(request, a)
   await connectFake(request, b)
@@ -119,13 +119,16 @@ test("a window opens on the canvas with the title over it, the editor docked at 
   await expect(footer.getByTestId("send-time")).toBeInViewport()
   await expect(footer.getByRole("button", { name: "Choose a time", exact: true })).toBeInViewport()
 
-  // One whole preview, the other account as a row, both above the editor and under the title.
-  const previews = page.getByTestId("previews")
-  await expect(previews.getByRole("article", { name: /^Preview for / })).toHaveCount(1)
-  await expect(previews.getByRole("button", { name: new RegExp(b) })).toBeVisible()
-  const row = (await previews.boundingBox())!
-  expect(row.y + row.height).toBeLessThanOrEqual(editor.y + 1)
-  expect(row.y).toBeGreaterThanOrEqual(title.y + title.height)
+  // One whole preview, the other account as a row, in a column at the right that starts under the zoom control and ends at the window's foot.
+  const column = page.getByRole("complementary", { name: "Previews" })
+  await expect(column.getByRole("article", { name: /^Preview for / })).toHaveCount(1)
+  await expect(column.getByRole("button", { name: new RegExp(b) })).toBeVisible()
+  const side = (await column.boundingBox())!
+  expect(side.x).toBeGreaterThanOrEqual(editor.x + editor.width)
+  expect(side.x + side.width).toBeLessThanOrEqual(stage.x + stage.width + 1)
+  expect(side.width).toBeGreaterThanOrEqual(340)
+  expect(side.y).toBeGreaterThan(stage.y + 40)
+  expect(side.y + side.height).toBeGreaterThanOrEqual(900 - 1)
   await page.screenshot({ path: test.info().outputPath("compose-canvas.png") })
 
   // A long post: the editor stops growing and scrolls inside; the send bar stays reachable.

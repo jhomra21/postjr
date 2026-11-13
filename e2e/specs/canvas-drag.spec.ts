@@ -49,7 +49,7 @@ test("a canvas item dragged onto the media row joins the post and keeps its plac
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/posts/${id}`)
   await addAccounts(page, handle)
-  // The previews now take the space above the composer; Fit shows the item in what is left.
+  // The previews column and the dock take room; Fit shows the item in what is left.
   await page.getByRole("button", { name: "Fit" }).click()
   const item = page.getByTestId("canvas-item")
   const row = page.locator('[data-drop="post"]')
@@ -67,7 +67,7 @@ test("a canvas item dragged onto the media row joins the post and keeps its plac
   expect(await item.evaluate((el) => [el.style.left, el.style.top])).toEqual(["100px", "100px"])
   await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   await expect.poll(() => stored(request, id)).toMatchObject({ media: [{ assetId: asset }], canvas: [{ assetId: asset, x: 100, y: 100 }] })
-  // The open alt text made the composer taller; Fit brings the item back into what the previews leave.
+  // The open alt text made the composer taller; Fit brings the item back into what the dock and the previews leave.
   await page.getByRole("button", { name: "Fit" }).click()
   await expect(item).toBeInViewport()
   await page.screenshot({ path: test.info().outputPath("canvas-in-post.png") })
@@ -152,7 +152,8 @@ test("a thumbnail dragged onto the stage becomes one canvas item under the point
   // With the drafts rail folded, the stage shows beside the composer's column whatever the composer's height.
   await page.getByRole("button", { name: "Hide drafts" }).click()
   const stage = await box(page.getByTestId("stage"))
-  const target = { x: stage.x + 170, y: stage.y + stage.height / 2 }
+  // Left of the docked card, which is centred in the room the previews column leaves.
+  const target = { x: stage.x + 30, y: stage.y + stage.height / 2 }
 
   const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && /^\/v1\/posts\/[0-9A-Z]{26}$/.test(new URL(r.url()).pathname))
   await dragTo(page, await centre(thumb), target)

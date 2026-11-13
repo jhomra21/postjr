@@ -29,8 +29,10 @@ export const Stage = (props: {
   readonly items: ReadonlyArray<{ readonly x: number; readonly y: number; readonly w: number; readonly h: number }>
   /** Files dropped or pasted onto the stage, with the world point to put them at. */
   readonly onFiles: (files: ReadonlyArray<File>, at: { x: number; y: number }) => void
-  /** The height the docked composer and the previews cover at the bottom, left out when fitting. */
+  /** The height the docked composer covers at the bottom, left out when fitting. */
   readonly covered?: () => number
+  /** The width the previews column covers at the right, left out the same way. */
+  readonly coveredRight?: () => number
   /** Something dragged from the composer is over the stage, which highlights like a file drag. */
   readonly over?: boolean
   readonly ref?: (stage: StageHandle) => void
@@ -46,7 +48,7 @@ export const Stage = (props: {
   const visible = () => {
     const r = viewport.getBoundingClientRect()
 
-    return { width: r.width, height: Math.max(0, r.height - (props.covered?.() ?? 0)) }
+    return { width: Math.max(0, r.width - (props.coveredRight?.() ?? 0)), height: Math.max(0, r.height - (props.covered?.() ?? 0)) }
   }
 
   const fitAll = () => {

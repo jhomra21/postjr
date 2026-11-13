@@ -1,5 +1,5 @@
 /**
- * Previews above the docked editor: one whole preview (the tab's account, or the
+ * Previews in a column over the stage: one whole preview (the tab's account, or the
  * tightest), the other accounts as rows that open in place, each rendered
  * the way its network shows a post and judged by the same rules as the
  * composer.
@@ -28,7 +28,7 @@ const previewFor = (page: Page, channelId: string) => page.getByTestId(`preview-
 const previews = (page: Page) => page.getByRole("article", { name: /^Preview for / })
 const composerCounter = (page: Page, network: string) => page.locator(`[data-testid="counter"][data-network="${network}"]`)
 
-const column = (page: Page) => page.getByRole("region", { name: "Previews" })
+const column = (page: Page) => page.getByRole("complementary", { name: "Previews" })
 const compare = (page: Page) => column(page).getByRole("button", { name: "Compare all" })
 
 test("one whole preview and a row per other account, a preview marks text over the limit by status, and the numbers stay in the editor", async ({ page, request }) => {

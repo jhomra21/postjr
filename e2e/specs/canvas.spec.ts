@@ -15,7 +15,7 @@
  * - the arrow keys do nothing for a focused item, so a drag has no keyboard equivalent
  * - double-clicking the background does not fit the content back into view
  * - the composer's own buttons leave the screen on a desktop viewport once it is docked
- * - Fit leaves items (notes too) off the stage or under the previews, or stops at a zoom floor that cannot hold a full canvas
+ * - Fit leaves items (notes too) off the stage, under the previews column or under the docked editor, or stops at a zoom floor that cannot hold a full canvas
  * - the preview row takes the pointer from the items under its empty space
  * - a dropped note, or a dragged item, ends up outside the stage or behind the composer where it cannot be grabbed
  * - a note cannot take focus or move with the arrow keys as media does
@@ -217,35 +217,37 @@ const crowdedPost = async (request: APIRequestContext, media: number) => {
   return (await json(created, Post)).id
 }
 
-test("Fit shows all 24 items, the note too, above the previews at 1024 px, and the zoom readout is not live", async ({ page, request }) => {
+test("Fit shows all 24 items, the note too, clear of the previews column and the docked editor, and the zoom readout is not live", async ({ page, request }) => {
   const handles = [unique("fit-a"), unique("fit-b"), unique("fit-c")]
   await Promise.all(handles.map((handle) => connectFake(request, handle)))
   const id = await crowdedPost(request, 23)
-  await page.setViewportSize({ width: 1024, height: 900 })
+  await page.addInitScript(() => localStorage.setItem("j-post.drafts-rail", "0"))
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/posts/${id}`)
   await addAccounts(page, ...handles)
   await expect(page.getByTestId("previews")).toBeVisible()
   await page.getByRole("button", { name: "Fit", exact: true }).click()
 
   const stage = await box(page.getByTestId("stage"))
-  const previews = await box(page.getByTestId("previews"))
+  const column = await box(page.getByRole("complementary", { name: "Previews" }))
+  const dock = await box(page.locator("[data-composer] > div"))
 
   await expect.poll(() => page.locator('[data-testid="canvas-item"], [data-testid="canvas-note"]').evaluateAll((els) => els.map((el) => {
     const r = el.getBoundingClientRect()
 
     return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
-  })).then((boxes) => boxes.length === 24 && boxes.every((b) => b.left >= stage.x - 1 && b.right <= stage.x + stage.width + 1 && b.top >= stage.y - 1 && b.bottom <= previews.y + 1))).toBe(true)
+  })).then((boxes) => boxes.length === 24 && boxes.every((b) => b.left >= stage.x - 1 && b.right <= column.x + 1 && b.top >= stage.y - 1 && b.bottom <= dock.y + 1))).toBe(true)
   await page.screenshot({ path: `${SHOTS}/fit-1024.png` })
   await expect(page.getByTestId("stage").locator("[aria-live]")).toHaveCount(0)
 })
 
-test("the preview row passes the pointer through to the canvas except on its cards", async ({ page, request }) => {
+test("the stage beside the previews column stays reachable and the cards take the pointer", async ({ page, request }) => {
   const handles = [unique("through-a"), unique("through-b")]
   await Promise.all(handles.map((handle) => connectFake(request, handle)))
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto("/compose")
   await addAccounts(page, ...handles)
-  const row = await box(page.getByTestId("previews"))
+  const column = await box(page.getByRole("complementary", { name: "Previews" }))
   const card = await box(page.getByRole("article", { name: /^Preview for / }).first())
 
   const under = (x: number, y: number) => page.evaluate(([px, py]) => {
@@ -254,7 +256,7 @@ test("the preview row passes the pointer through to the canvas except on its car
     return { stage: hit?.closest("[data-testid=stage]") !== null, card: hit?.closest("article") !== null }
   }, [x, y])
 
-  expect(await under(row.x + 6, row.y + row.height / 2)).toEqual({ stage: true, card: false })
+  expect(await under(column.x - 6, column.y + column.height / 2)).toEqual({ stage: true, card: false })
   expect(await under(card.x + card.width / 2, card.y + card.height / 2)).toEqual({ stage: false, card: true })
 })
 

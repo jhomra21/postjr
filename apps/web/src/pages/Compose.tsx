@@ -14,8 +14,8 @@ import { pendingSave } from "../compose/autosave.ts"
 import { toDraft } from "../compose/draft.ts"
 import { useNarrow } from "../viewport.ts"
 
-/** The strip across the top of the stage that the previews leave clear for the title block, in px. */
-const TITLE_BAND = 96
+/** The previews column over the stage's right edge: a third of the stage, between 240 and 360px, so a narrow stage keeps room for the dock. */
+const PREVIEWS_WIDTH = "clamp(240px, 34cqw, 360px)"
 
 const Compose = (props: ComposerProps & {
   /** The button that reopens a closed drafts rail; empty while the rail is open or on a phone. */
@@ -40,8 +40,6 @@ const Compose = (props: ComposerProps & {
   /** `props.post` is any post opened by address, drafts included; a draft is still the post being made, so only one with copies on the networks (scheduled or published) is an edit. */
   const title = () => composer.everywhere() ? "Edit post" : props.post ? "Edit draft" : "New post"
 
-  let previewsRow: HTMLDivElement | undefined
-
   // The docked editor sits where toasts appear: lift them above its send bar while it is docked.
   createEffect(
     () => (narrow() ? 0 : dockHeight()),
@@ -52,6 +50,10 @@ const Compose = (props: ComposerProps & {
     },
   )
 
+  let previews: HTMLElement | undefined
+  /** The column shows once an account is chosen; the dock and Fit leave its width clear. */
+  const previewsShown = () => !narrow() && selectedChannels().length > 0
+
   const heading = (
     <div class="min-w-0">
       <h1 class="title">{title()}</h1>
@@ -61,15 +63,16 @@ const Compose = (props: ComposerProps & {
   )
 
   return (
-    // From md up the page is the stage with the editor docked over its bottom edge, the previews above the dock and the title over the stage's corner. A phone has no stage: the title, then the editor in flow.
-    <div class="relative min-w-0 md:h-dvh md:flex-1 md:overflow-hidden">
+    // From md up the page is the stage with the editor docked over its bottom edge, the previews in a column over its right edge and the title over its top left corner. A phone has no stage: the title, then the editor in flow.
+    <div class="relative md:@container min-w-0 md:h-dvh md:flex-1 md:overflow-hidden">
       <Show when={!narrow()}>
         <Stage
           ref={setStage}
           items={draft.canvas}
           over={dropping() === "canvas"}
           onFiles={(dropped, at) => void addFiles(dropped, "canvas", at)}
-          covered={() => composer.dock().offsetHeight + (previewsRow?.offsetHeight ?? 0)}
+          covered={() => composer.dock().offsetHeight}
+          coveredRight={() => (previewsShown() ? previews?.offsetWidth ?? 0 : 0)}
         >
           {(camera) => <>
             <For each={draft.canvas.filter(isCanvasMedia)}>
@@ -114,16 +117,12 @@ const Compose = (props: ComposerProps & {
           <div class="pointer-events-auto">{props.drafts()}</div>
         </div>
       </Show>
-      <Show when={selectedChannels().length > 0 && !narrow()}>
-        {/* Starts under the title block, which the cards never cover. */}
-        <div class="pointer-events-none absolute inset-x-0 flex min-h-0 flex-col items-center justify-end overflow-hidden" style={{ top: `${TITLE_BAND}px`, bottom: `${dockHeight()}px` }}>
-          {/* Only the cards take the pointer; the row's empty space leaves the canvas under it reachable. */}
-          <div ref={(el) => (previewsRow = el)} class="*:pointer-events-auto flex min-h-0 max-h-[min(40dvh,100%)] max-w-full [align-items:safe_flex-end] gap-3 overflow-x-auto overflow-y-auto px-7 pt-3 pb-2" role="region" aria-label="Previews" data-testid="previews">
-            <PreviewColumn layout="row" channels={selectedChannels()} draft={draft} copyId={composer.copyId} onText={setOverride} onEdit={editVersion} />
-          </div>
-        </div>
-      </Show>
-      <Show when={ghost()}>
+      <Show when={previewsShown()}>
+        {/* Below the stage's zoom control, down to the window's foot; it scrolls inside. */}
+        <aside ref={(el) => (previews = el)} class="absolute top-14 right-0 bottom-0 overflow-y-auto px-3" style={{ width: PREVIEWS_WIDTH }} aria-label="Previews">
+          <PreviewColumn layout="column" channels={selectedChannels()} draft={draft} copyId={composer.copyId} onText={setOverride} onEdit={editVersion} />
+        </aside>
+      </Show>      <Show when={ghost()}>
         {(g) => (
           <div class="pointer-events-none fixed z-50 size-16 -translate-1/2 overflow-hidden rounded-field border border-border bg-card opacity-90 shadow-lg" style={{ left: `${g().x}px`, top: `${g().y}px` }} data-testid="drag-ghost" aria-hidden="true">
             <Show when={g().media.kind === "video"} fallback={<img src={g().media.url} alt="" class="size-full object-cover" />}>
@@ -143,7 +142,7 @@ const Compose = (props: ComposerProps & {
       <div
         ref={setDock}
         class="px-5 pt-3 pb-7 [&>div]:mx-auto [&>div]:max-w-[680px] md:pointer-events-none md:absolute md:inset-x-0 md:bottom-0 md:max-h-[78dvh] md:overflow-y-auto md:px-7 md:pt-5 md:pb-5"
-        style={{ "padding-bottom": narrow() && keyboard() > 0 ? `calc(1.75rem + ${keyboard()}px)` : undefined }}
+        style={{ "padding-bottom": narrow() && keyboard() > 0 ? `calc(1.75rem + ${keyboard()}px)` : undefined, right: previewsShown() ? PREVIEWS_WIDTH : undefined }}
         data-composer
       >
         <Composer composer={composer} />
