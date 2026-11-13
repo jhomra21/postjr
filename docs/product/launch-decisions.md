@@ -1,0 +1,7 @@
+# Launch decisions (owner, 2026-11-13)
+
+- Pricing: paid only. One plan, $29 per month, up to 6 connected accounts per workspace. A 7-day free trial, card required at the start, charged on day 7, once per workspace (same as Postiz: https://docs.postiz.com/cloud/trial).
+- Payments: Stripe (owner has an account; keys given when asked). Checkout for sign-up and trial, the Stripe customer portal for card changes and cancelling.
+- Networks at launch: Bluesky, Mastodon, X and TikTok are validated live. Instagram, Threads and Facebook wait on Meta app review and show as "coming soon".
+- Email: no Resend. Buy the domain (postjr.com), route inbound mail with Cloudflare Email Routing to a Gmail account, and send password resets, verification and support mail from that Gmail account as the domain address (Gmail "Send mail as", SMTP with an app password). The Worker sends through Gmail SMTP over a TCP socket. To check before relying on it: SPF must include _spf.google.com, DMARC alignment (Gmail signs DKIM as gmail.com), and Gmail's daily sending limit.
+- First launch feature to build: billing and plan limits.
