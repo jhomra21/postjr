@@ -1,53 +1,13 @@
 import type { ApiKey } from "@postjr/domain/api"
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
+import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getApiKeys } from "../api.ts"
 import { formatDateTime } from "../format.ts"
 import { field, useAction } from "../form.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../ui/dialog.tsx"
 import { Input } from "../ui/input.tsx"
+import { SecretDialog } from "./SecretDialog.tsx"
 import { SettingRow, SettingsCard } from "./SettingsCard.tsx"
-
-/** The secret is shown once, here, and cleared when the dialog closes: the server cannot show it again. */
-const NewKey = (props: { secret: string | null; onClose: () => void }) => {
-  const [copied, setCopied] = createSignal(false)
-  const [failed, setFailed] = createSignal(false)
-  createEffect(
-    () => props.secret,
-    () => {
-      setCopied(false)
-    },
-  )
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(props.secret ?? "")
-      setFailed(false)
-      setCopied(true)
-    } catch {
-      setFailed(true)
-    }
-  }
-
-  return (
-    <Dialog open={props.secret !== null} onOpenChange={(open) => open || props.onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>New API key</DialogTitle>
-          <DialogDescription>Copy it now. It is not shown again.</DialogDescription>
-        </DialogHeader>
-        <code class="t-body rounded-field bg-moss-soft p-3 break-all" data-testid="new-api-key">{props.secret}</code>
-        <Show when={failed()}>
-          <p class="t-meta text-rust-ink" role="alert">Could not copy. Select the key and copy it by hand.</p>
-        </Show>
-        <DialogFooter>
-          <Button variant="secondary" onClick={copy}>{copied() ? "Copied" : "Copy"}</Button>
-          <DialogClose>Done</DialogClose>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
 
 const KeyRow = (props: { apiKey: ApiKey }) => {
   const { busy, error, run } = useAction()
@@ -89,7 +49,7 @@ export const ApiKeys = () => {
       title="API keys"
       help={<>Send a key as <code>Authorization: Bearer &lt;key&gt;</code> to <code>/v1</code> or to the MCP server at <code>/mcp</code>.</>}
     >
-      <NewKey secret={created()} onClose={() => setCreated(null)} />
+      <SecretDialog title="New API key" testid="new-api-key" secret={created()} onClose={() => setCreated(null)} />
       <SettingRow label="Key name" help="Tells this key apart, such as the agent that uses it." for="api-key-name">
         <form
           class="flex gap-2 md:max-w-md"

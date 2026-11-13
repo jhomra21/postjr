@@ -276,6 +276,20 @@ const feeds = Command.make("feeds").pipe(
   ]),
 )
 
+// ---------------------------------------------------------------- webhooks
+
+const webhooks = Command.make("webhooks").pipe(
+  Command.withDescription("HTTPS endpoints that receive publication and post events (docs/webhooks.md)"),
+  Command.withSubcommands([
+    Command.make("list", {}, () => out((c) => c.webhooks.list())),
+    Command.make("add", { url: Argument.String("url") }, ({ url }) => out((c) => c.webhooks.create({ payload: { url } }))).pipe(
+      Command.withDescription("Register an endpoint; the answer holds its signing secret, shown only this once"),
+    ),
+    Command.make("test", { id }, ({ id }) => out((c) => c.webhooks.test({ params: { id } }))).pipe(Command.withDescription("Send one signed test event now")),
+    Command.make("remove", { id }, ({ id }) => out((c) => c.webhooks.delete({ params: { id } }).pipe(Effect.as({ id, removed: true })))),
+  ]),
+)
+
 // ---------------------------------------------------------------- media
 
 const MIME = new Map([[".jpg", "image/jpeg"], [".jpeg", "image/jpeg"], [".png", "image/png"], [".webp", "image/webp"], [".gif", "image/gif"], [".mp4", "video/mp4"], [".mov", "video/quicktime"]])
@@ -478,7 +492,7 @@ const series = Command.make("series").pipe(
 
 const postjr = Command.make("postjr").pipe(
   Command.withDescription("The PostJr API from a terminal: JSON out, problems on stderr"),
-  Command.withSubcommands([status, whoami, billing, login, channelsCommand, groups, feeds, media, posts, review, publications, series]),
+  Command.withSubcommands([status, whoami, billing, login, channelsCommand, groups, feeds, webhooks, media, posts, review, publications, series]),
 )
 
 /** --help and --version print as usual on stdout; a mistyped command is reported below instead, as JSON. */

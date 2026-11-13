@@ -90,6 +90,7 @@ export const makeClient = (options: ClientOptions) =>
       channels: group("channels"),
       groups: group("groups"),
       feeds: group("feeds"),
+      webhooks: group("webhooks"),
       posts: group("posts"),
       reviews: group("reviews"),
       reviewPublic: group("reviewPublic"),

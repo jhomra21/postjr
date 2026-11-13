@@ -1,5 +1,5 @@
 ﻿import { type Client, makeClient, toProblem } from "@postjr/client"
-import { type ApiKey, type BillingStatus, type Channel, type CreateFeedInput, type CreateGroupInput, type CreatePostInput, type CreateReviewLinkInput, type DeleteFromNetworksInput, type Feed, Feed as FeedSchema, type FeedBrief, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, type PublicReview, Review as ReviewSchema, type ReviewBrief, type ReviewCommentInput, type ReviewDecisionInput, SEARCH_CHARS, type UpdateFeedInput, type UpdateGroupInput, type UpdatePostInput } from "@postjr/domain/api"
+import { type ApiKey, type BillingStatus, type Channel, type CreateFeedInput, type CreateGroupInput, type CreatePostInput, type CreateReviewLinkInput, type DeleteFromNetworksInput, type Feed, Feed as FeedSchema, type FeedBrief, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, type PublicReview, Review as ReviewSchema, type ReviewBrief, type ReviewCommentInput, type ReviewDecisionInput, SEARCH_CHARS, type UpdateFeedInput, type UpdateGroupInput, type UpdatePostInput, type WebhookEndpoint } from "@postjr/domain/api"
 import { query, revalidate } from "@solidjs/router"
 import { Array as Arr, Effect, Schema } from "effect"
 import { createMemo } from "solid-js"
@@ -195,6 +195,7 @@ export const getGroups = query((): Promise<ReadonlyArray<Group>> => run((c) => c
 /** A TikTok channel's posting options, read from TikTok each time the composer shows them, as TikTok requires. */
 export const getTikTokCreator = query((channelId: string) => run((c) => c.channels.tiktok({ params: { id: channelId } })), "tiktok-creator")
 export const getApiKeys = query((): Promise<ReadonlyArray<ApiKey>> => run((c) => c.account.listKeys()), "api-keys")
+export const getWebhooks = query((): Promise<ReadonlyArray<WebhookEndpoint>> => run((c) => c.webhooks.list()), "webhooks")
 
 const fullFeed = <E>(effect: Effect.Effect<Feed | typeof FeedBrief.Type, E>) => Effect.map(effect, (feed) => Schema.decodeUnknownSync(FeedSchema)(feed))
 
@@ -306,6 +307,9 @@ export const api = {
   deleteGroup: (id: string) => mutate(["groups"], () => run((c) => c.groups.delete({ params: { id } }))),
   createKey: (name: string) => mutate(["api-keys"], () => run((c) => c.account.createKey({ payload: { name } }))),
   revokeKey: (id: string) => mutate(["api-keys"], () => run((c) => c.account.revokeKey({ params: { id } }))),
+  createWebhook: (url: string) => mutate(["webhooks"], () => run((c) => c.webhooks.create({ payload: { url } }))),
+  testWebhook: (id: string) => mutate(["webhooks"], () => run((c) => c.webhooks.test({ params: { id } }))),
+  deleteWebhook: (id: string) => mutate(["webhooks"], () => run((c) => c.webhooks.delete({ params: { id } }))),
   previewFeed: (url: string) => run((c) => c.feeds.preview({ payload: { url } })),
   // A new feed's first item and a manual check make drafts, which the drafts rail lists.
   createFeed: (input: Omit<typeof CreateFeedInput.Type, "view">) => mutate(["feeds", ...LISTS], () => run((c) => fullFeed(c.feeds.create({ payload: input })))),

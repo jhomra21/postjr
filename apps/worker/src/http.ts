@@ -47,6 +47,7 @@ import { addComment, createReviewLink, decide, getReview, openReview, resolveCom
 import { withChannelLease } from "./publisher/lease.ts"
 import { deleteFromNetworks, getPublicationDetail, listPublications, markDeleted, requestDeletion, waitForPublications } from "./publications.ts"
 import { cancelSeries, listSeries } from "./series-api.ts"
+import { createWebhook, deleteWebhook, listWebhooks, testWebhook } from "./webhooks.ts"
 
 const webRequest = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest
@@ -276,6 +277,16 @@ const FeedsLive = HttpApiBuilder.group(Api, "feeds", (h) =>
     .handle("remove", ({ params }) => inWorkspace((workspaceId) => removeFeed(workspaceId, params.id))),
 )
 
+// ---------------------------------------------------------------- webhooks
+
+const WebhooksLive = HttpApiBuilder.group(Api, "webhooks", (h) =>
+  h
+    .handle("list", () => inWorkspace(listWebhooks))
+    .handle("create", ({ payload }) => inWorkspace((workspaceId) => createWebhook(workspaceId, payload)))
+    .handle("test", ({ params }) => inWorkspace((workspaceId) => testWebhook(workspaceId, params.id)))
+    .handle("delete", ({ params }) => inWorkspace((workspaceId) => deleteWebhook(workspaceId, params.id))),
+)
+
 // ---------------------------------------------------------------- media
 
 const mediaView = (a: AssetRow) => ({
@@ -441,7 +452,7 @@ const SeriesLive = HttpApiBuilder.group(Api, "series", (h) =>
 )
 
 const ApiLive = HttpApiBuilder.layer(Api, { openapiPath: "/v1/openapi.json" }).pipe(
-  Layer.provide([SystemLive, AccountLive, BillingLive, ChannelsLive, GroupsLive, FeedsLive, MediaLive, PostsLive, ReviewsLive, ReviewPublicLive, PublicationsLive, SeriesLive]),
+  Layer.provide([SystemLive, AccountLive, BillingLive, ChannelsLive, GroupsLive, FeedsLive, WebhooksLive, MediaLive, PostsLive, ReviewsLive, ReviewPublicLive, PublicationsLive, SeriesLive]),
   Layer.provide(AuthenticatedLive),
   Layer.provide(HttpServer.layerServices),
 )

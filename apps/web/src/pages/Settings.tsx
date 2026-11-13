@@ -3,6 +3,7 @@ import { revalidate, useNavigate, useSearchParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { getBilling, getHealth, getMe } from "../api.ts"
 import { ApiKeys } from "../components/ApiKeys.tsx"
+import { Webhooks } from "../components/Webhooks.tsx"
 import { DeleteAccount } from "../components/DeleteAccount.tsx"
 import { BillingCard } from "../components/Billing.tsx"
 import { ConnectedAgents } from "../components/ConnectedAgents.tsx"
@@ -353,6 +354,7 @@ export const Settings = () => {
             <Match when={current() === "billing"}><BillingCard /></Match>
             <Match when={current() === "developer"}>
               <ApiKeys />
+              <Webhooks />
               <ConnectedAgents />
             </Match>
           </Switch>

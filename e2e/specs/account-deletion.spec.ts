@@ -12,7 +12,7 @@
 import { expect, test, type APIRequestContext, type Browser, type Playwright, stateDir } from "../support.ts"
 import { execFileSync } from "node:child_process"
 import { Me, Media } from "../../packages/domain/src/api.ts"
-import { connectFake, CreatedKey, createPost, fakeFor, fakePosts, json, later, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
+import { connectFake, CreatedKey, createPost, FAKE, fakeFor, fakePosts, json, later, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
 import { CLIP_MP4, LANDSCAPE_PNG, uploadVideo } from "../fixtures.ts"
 import { entries, feedUrl, rss, setFeed } from "../feed-fixtures.ts"
 
@@ -104,7 +104,7 @@ test("deleting an account removes everything in it, and nothing of another accou
   expect(localState("footprint", doomed.userId, doomed.workspaceId)).toEqual({
     user: 0, session: 0, account: 0, passkey: 0, member: 0, workspace: 0, channel: 0, post: 0,
     variant: 0, publication: 0, attempt: 0, media: 0, apiKey: 0, oauthState: 0, reviewLink: 0, reviewEntry: 0,
-    series: 0, group: 0, groupMember: 0, feed: 0, feedItem: 0, subscription: 0, files: 0,
+    series: 0, group: 0, groupMember: 0, feed: 0, feedItem: 0, webhook: 0, webhookDelivery: 0, subscription: 0, files: 0,
   })
   expect(localState("footprint", kept.userId, kept.workspaceId)).toEqual(keptBefore)
   expect((await doomed.api.get("/v1/me")).status()).toBe(401)
@@ -130,12 +130,14 @@ test("an account with a recurring series, a channel group and a feed deletes, an
   await setFeed(account.api, name, { body: rss("Gone feed", entries("g", 2, 2)) })
   const feed = await account.api.post("/v1/feeds", { data: { url: feedUrl(name), groupId: (await group.json()).id } })
   expect(feed.status(), await feed.text()).toBe(200)
-  expect(localState("footprint", account.userId, account.workspaceId)).toMatchObject({ series: 1, group: 1, groupMember: 1, feed: 1, post: 2 })
+  const hook = await account.api.post("/v1/webhooks", { data: { url: `${FAKE()}/__webhook/${unique("gone")}` } })
+  expect(hook.status(), await hook.text()).toBe(200)
+  expect(localState("footprint", account.userId, account.workspaceId)).toMatchObject({ series: 1, group: 1, groupMember: 1, feed: 1, post: 2, webhook: 1 })
 
   const removed = await account.api.post("/api/auth/delete-user", { data: { password: (await passwordAccount({ ...OWNER, email: account.email, password: account.password }, baseURL!)).password } })
   expect(removed.status(), await removed.text()).toBe(200)
   expect(localState("footprint", account.userId, account.workspaceId)).toMatchObject({
-    user: 0, workspace: 0, member: 0, channel: 0, post: 0, publication: 0, series: 0, group: 0, groupMember: 0, feed: 0, feedItem: 0,
+    user: 0, workspace: 0, member: 0, channel: 0, post: 0, publication: 0, series: 0, group: 0, groupMember: 0, feed: 0, feedItem: 0, webhook: 0, webhookDelivery: 0,
   })
 
   expect((await account.api.get("/v1/me")).status()).toBe(401)

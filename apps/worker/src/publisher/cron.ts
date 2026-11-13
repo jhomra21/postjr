@@ -1,3 +1,4 @@
+import { WEBHOOK_MAX_ATTEMPTS } from "@postjr/domain/webhook"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { all, run } from "../db.ts"
@@ -9,6 +10,8 @@ import { catchUp, CHECK_GRACE_MS, claimStatement, DELETION_GRACE_MS, HELD_SQL, s
 import type { Message } from "./messages.ts"
 
 const HOUR = 60 * 60 * 1000
+
+const WEBHOOK_KEEP_MS = 7 * 24 * HOUR
 
 /** Most workspaces one maintenance run re-arms: each is a Durable Object call, and a Free invocation may make 1,000. */
 const REARM_LIMIT = 500
@@ -37,19 +40,30 @@ export const claim = (now: number, ids?: ReadonlyArray<string>) =>
  */
 const rearm = (now: number) =>
   Effect.gen(function* () {
-    const rows = yield* all<{ workspace_id: string; at: number }>(
-      `SELECT workspace_id, MIN(t) AS at FROM (
-         SELECT workspace_id, due_at AS t FROM publication WHERE state = 'scheduled' AND NOT ${HELD_SQL}
-         UNION ALL SELECT workspace_id, lease_until FROM publication WHERE state IN ('claimed', 'publishing')
-         UNION ALL SELECT workspace_id, next_check_at + ?1 FROM publication WHERE state = 'processing'
-         UNION ALL SELECT workspace_id, deletion_requested_at + ?2 FROM publication WHERE deletion = 'pending'
-         UNION ALL SELECT workspace_id, next_check_at FROM feed WHERE status = 'active' AND next_check_at <= ?3)
-       GROUP BY workspace_id ORDER BY at LIMIT ${REARM_LIMIT}`,
-      CHECK_GRACE_MS, DELETION_GRACE_MS, now,
-    )
+    // D1 allows five SELECTs in one compound query, so webhook retries are read on their own.
+    const [posts, webhooks] = yield* Effect.all([
+      all<{ workspace_id: string; at: number }>(
+        `SELECT workspace_id, MIN(t) AS at FROM (
+           SELECT workspace_id, due_at AS t FROM publication WHERE state = 'scheduled' AND NOT ${HELD_SQL}
+           UNION ALL SELECT workspace_id, lease_until FROM publication WHERE state IN ('claimed', 'publishing')
+           UNION ALL SELECT workspace_id, next_check_at + ?1 FROM publication WHERE state = 'processing'
+           UNION ALL SELECT workspace_id, deletion_requested_at + ?2 FROM publication WHERE deletion = 'pending'
+           UNION ALL SELECT workspace_id, next_check_at FROM feed WHERE status = 'active' AND next_check_at <= ?3)
+         GROUP BY workspace_id ORDER BY at LIMIT ${REARM_LIMIT}`,
+        CHECK_GRACE_MS, DELETION_GRACE_MS, now,
+      ),
+      all<{ workspace_id: string; at: number }>(
+        `SELECT workspace_id, MIN(next_attempt_at) AS at FROM webhook_delivery WHERE state = 'pending' AND attempt_count < ${WEBHOOK_MAX_ATTEMPTS}
+         GROUP BY workspace_id ORDER BY at LIMIT ${REARM_LIMIT}`,
+      ),
+    ])
 
-    if (rows.length === REARM_LIMIT) console.warn(`re-armed only the ${REARM_LIMIT} workspaces with the earliest deadlines`)
-    yield* Effect.forEach(rows, (r) => arm(r.workspace_id, r.at), { concurrency: 10, discard: true })
+    const earliest = new Map<string, number>()
+
+    for (const r of [...posts, ...webhooks]) earliest.set(r.workspace_id, Math.min(r.at, earliest.get(r.workspace_id) ?? r.at))
+
+    if (posts.length === REARM_LIMIT || webhooks.length === REARM_LIMIT) console.warn(`re-armed only the ${REARM_LIMIT} workspaces with the earliest deadlines`)
+    yield* Effect.forEach(earliest, ([workspaceId, at]) => arm(workspaceId, at), { concurrency: 10, discard: true })
   })
 
 const SWEEP_EVERY_MS = 7 * 24 * HOUR
@@ -76,6 +90,8 @@ const maintenance = (now: number) =>
   Effect.gen(function* () {
     yield* run("DELETE FROM oauth_state WHERE expires_at < ?1", now)
     yield* run("DELETE FROM review_hit WHERE slot < ?1", now - HOUR)
+    // A delivery's last answer is shown on its endpoint; the row itself is only kept long enough to dedupe a repeated announcement.
+    yield* run("DELETE FROM webhook_delivery WHERE created_at < ?1", now - WEBHOOK_KEEP_MS)
 
     const expiring = yield* all<{ id: string }>(
       "SELECT id FROM channel WHERE status = 'active' AND access_expires_at IS NOT NULL AND access_expires_at < ?1",

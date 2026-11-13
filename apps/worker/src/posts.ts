@@ -12,6 +12,7 @@ import { decodeCursor, pageOf } from "./cursor.ts"
 import { all, batch, first, stmt } from "./db.ts"
 import { describeAsset } from "./describe.ts"
 import { announce, armBefore } from "./events.ts"
+import { emitScheduled } from "./webhook-events.ts"
 import { factsOf, findAssets, snapshotMedia } from "./media.ts"
 import { claim } from "./publisher/cron.ts"
 import { IN_FLIGHT_SQL, PUBLICATION_SELECT, toPublication, type PublicationRow, type Snapshot } from "./publications.ts"
@@ -389,6 +390,8 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
 
     if (saved?.workspace_id !== workspaceId || saved.mutation_key !== key) return yield* conflict()
 
+    if (content.schedule) yield* emitScheduled(workspaceId, id, plan.ids, token)
+
     if (content.schedule && dueAt <= now) yield* claim(now, plan.ids)
 
     return yield* changedPost(workspaceId, id)
@@ -594,6 +597,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     ])
 
     if (won === 0) return yield* conflict()
+    yield* emitScheduled(workspaceId, postId, ids, token)
 
     if (due <= now) yield* claim(now, ids)
 
@@ -672,6 +676,8 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     const saved = yield* postRow(workspaceId, postId)
 
     if (saved.mutation_key !== key) return yield* conflict()
+
+    if (content.schedule) yield* emitScheduled(workspaceId, postId, plans.flatMap((p) => p.ids), token)
 
     if (content.schedule && scheduledDue! <= now) yield* claim(now, plans.flatMap((p) => p.ids))
 
