@@ -118,6 +118,19 @@ export default Alchemy.Stack(
       settings: { batchSize: 4, maxWaitTimeMs: 1000, maxRetries: 5, retryDelay: 30 },
     })
 
-    return { url: worker.url }
+    // The public page: a second Worker that only serves apps/site/public (no script is uploaded). Without SITE_DOMAIN it does not exist.
+    const siteDomain = yield* optional("SITE_DOMAIN")
+    const siteRedirects = (yield* optional("SITE_REDIRECT_DOMAINS")).split(",").map((host) => host.trim()).filter(Boolean)
+
+    const site = siteDomain
+      ? yield* Cloudflare.Worker("Site", {
+        domain: { name: siteDomain, redirects: siteRedirects },
+        workersDev: false,
+        compatibility: { date: "2026-10-01" },
+        assets: { directory: path.join(root, "apps/site/public"), notFoundHandling: "404-page" },
+      })
+      : undefined
+
+    return { url: worker.url, siteUrl: site?.url }
   }),
 )
