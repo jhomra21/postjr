@@ -128,8 +128,6 @@ test("an X account connects with PKCE; a denied, replayed or permission-less con
   const handle = unique("x-ui")
   await page.goto("/channels")
   await chooseNetwork(page, "X")
-  await expect(page.getByText("about 1.5¢, or 20¢ with a link")).toBeVisible()
-  await page.getByRole("button", { name: "Continue to X" }).click()
   await page.getByLabel("X handle").fill(handle)
   await page.getByRole("button", { name: "Approve" }).click()
   // The display name only repeats the handle, so the account shows the handle alone.
@@ -144,7 +142,6 @@ test("an X account connects with PKCE; a denied, replayed or permission-less con
   expect(receipts(handle).filter((r) => r.grant === "authorization_code").map((r) => r.status)).toEqual([200])
 
   await chooseNetwork(page, "X")
-  await page.getByRole("button", { name: "Continue to X" }).click()
   await page.getByLabel("X handle").fill(unique("x-denied"))
   await page.getByRole("button", { name: "Deny" }).click()
   await expect(page.getByRole("alert")).toHaveText("X did not grant access.")

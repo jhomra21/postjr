@@ -11,15 +11,11 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { Icon } from "./Icons.tsx"
 import { AccountMark } from "./Marks.tsx"
 
-const NOTES: Record<Network, string> = {
+/** What a network that asks for something first needs from the person. */
+const NOTES: Partial<Record<Network, string>> = {
   fake: "Local end-to-end runs only.",
   bluesky: "Create an app password in Bluesky under Settings, Privacy and security, App passwords. J-Post never sees your main password.",
   mastodon: "You will sign in on your server and come back here.",
-  threads: "You will sign in on Threads and come back here.",
-  instagram: "You will sign in with Facebook, choose your Instagram account and its Page, and come back here.",
-  tiktok:
-    "You will sign in on TikTok and come back here. J-Post posts videos. Until TikTok approves J-Post, every post is private (Only me) and your TikTok account must be set to private. TikTok asks you to connect again every 6 months.",
-  x: "You will sign in on X and come back here. Each post spends this J-Post's X API credits: about 1.5¢, or 20¢ with a link.",
 }
 
 const note = (network: Network) => [NOTES[network], accountHint(network)].filter(Boolean).join(" ")
@@ -72,25 +68,35 @@ const MastodonForm = () => {
   )
 }
 
-/** Networks that connect on their own consent page and come back here. */
-const OAuthConnect = (props: { network: typeof OAuthNetwork.Type }) => {
-  const { busy, error, run } = useAction()
+/**
+ * Leaves for a network's own consent page, which comes back to Accounts. The
+ * button stays busy until the page is gone: `useAction` clears its flag as soon
+ * as the address is set, which is before the browser leaves.
+ */
+const useOAuthStart = () => {
+  const { error, run } = useAction()
+  const [leaving, setLeaving] = createSignal<Network | null>(null)
+
+  const start = async (network: typeof OAuthNetwork.Type) => {
+    setLeaving(network)
+
+    if (!(await run(async () => void (window.location.href = (await api.startOAuth(network)).url)))) setLeaving(null)
+  }
+
+  return { error, leaving, start }
+}
+
+/** A connect button for a network that signs in on its own page: no step in between, the button says it is on its way. */
+const OAuthButton = (props: { network: typeof OAuthNetwork.Type; variant?: ButtonVariant }) => {
+  const { error, leaving, start } = useOAuthStart()
 
   return (
-    <div class="space-y-3">
-      <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
-      <Button
-        type="button"
-        disabled={busy()}
-        onClick={() =>
-          run(async () => {
-            window.location.href = (await api.startOAuth(props.network)).url
-          })
-        }
-      >
-        Continue to {NETWORK_LABELS[props.network]}
+    <span class="inline-grid justify-items-end gap-1">
+      <Button type="button" variant={props.variant} disabled={leaving() !== null} aria-busy={leaving() !== null ? "true" : undefined} onClick={() => start(props.network)}>
+        {leaving() ? `Opening ${NETWORK_LABELS[props.network]}…` : `Connect ${NETWORK_LABELS[props.network]}`}
       </Button>
-    </div>
+      <Show when={error()}>{(m) => <span class="t-meta text-rust-ink" role="alert">{m()}</span>}</Show>
+    </span>
   )
 }
 
@@ -113,22 +119,30 @@ const FakeForm = (props: { done: () => void }) => {
   )
 }
 
+/** The networks that need something typed before they connect. */
 const ConnectForm = (props: { network: Network; done: () => void }) => (
   <Switch>
     <Match when={props.network === "bluesky"}><BlueskyForm done={props.done} /></Match>
     <Match when={props.network === "mastodon"}><MastodonForm /></Match>
     <Match when={props.network === "fake"}><FakeForm done={props.done} /></Match>
-    <Match when={oauthNetwork(props.network)}>{(network) => <OAuthConnect network={network()} />}</Match>
   </Switch>
 )
 
 /**
- * The button and the Sheet that connect an account: first the network, then
- * that network's own sign-in. OAuth networks leave for the network's page and
- * come back to Accounts; Bluesky and the test network finish here.
+ * The button that connects an account. A network that signs in on its own page
+ * (Threads, Instagram, TikTok, X) goes there straight from its button or its
+ * item in the list; Bluesky, Mastodon and the test network ask for a handle or
+ * server first, in a Sheet.
  */
-export const AddAccount = (props: { variant?: ButtonVariant; /** Opens on this network's sign-in, and the button names it. */ network?: Network }) => {
+export const AddAccount = (props: { variant?: ButtonVariant; /** Connects this network, and the button names it. */ network?: Network }) => (
+  <Show when={props.network && oauthNetwork(props.network)} fallback={<AddAccountSheet {...props} />}>
+    {(network) => <OAuthButton network={network()} variant={props.variant} />}
+  </Show>
+)
+
+const AddAccountSheet = (props: { variant?: ButtonVariant; network?: Network }) => {
   const health = createMemo(() => getHealth())
+  const oauth = useOAuthStart()
   const [open, setOpen] = createSignal(false)
   const [network, setNetwork] = createSignal<Network | null>(null)
 
@@ -153,22 +167,32 @@ export const AddAccount = (props: { variant?: ButtonVariant; /** Opens on this n
             <Show
               when={network()}
               fallback={
-                <ul class="grid grid-cols-2 gap-2">
-                  <For each={offeredNetworks(health())}>
-                    {(n) => (
-                      <li>
-                        <button
-                          type="button"
-                          class="flex h-12 w-full items-center gap-2.5 rounded-field border border-control bg-card px-3 t-meta font-medium hover:bg-accent"
-                          onClick={() => setNetwork(n)}
-                        >
-                          <span aria-hidden="true"><AccountMark network={n} size={24} /></span>
-                          {NETWORK_LABELS[n]}
-                        </button>
-                      </li>
-                    )}
-                  </For>
-                </ul>
+                <div class="grid gap-2">
+                  <ul class="grid grid-cols-2 gap-2">
+                    <For each={offeredNetworks(health())}>
+                      {(n) => (
+                        <li>
+                          <button
+                            type="button"
+                            class="flex h-12 w-full items-center gap-2.5 rounded-field border border-control bg-card px-3 t-meta font-medium hover:bg-accent disabled:opacity-60"
+                            disabled={oauth.leaving() !== null}
+                            aria-busy={oauth.leaving() === n ? "true" : undefined}
+                            onClick={() => {
+                              const direct = oauthNetwork(n)
+
+                              if (direct) void oauth.start(direct)
+                              else setNetwork(n)
+                            }}
+                          >
+                            <span aria-hidden="true"><AccountMark network={n} size={24} /></span>
+                            {oauth.leaving() === n ? `Opening ${NETWORK_LABELS[n]}…` : NETWORK_LABELS[n]}
+                          </button>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                  <Show when={oauth.error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
+                </div>
               }
             >
               {(n) => (

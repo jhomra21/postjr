@@ -81,7 +81,6 @@ test("an Instagram account connects through Facebook's dialog, and only one shar
   const handle = unique("ig-ui")
   await page.goto("/channels")
   await chooseNetwork(page, "Instagram")
-  await page.getByRole("button", { name: "Continue to Instagram" }).click()
   await page.getByLabel("Instagram handle").fill(handle)
   await page.getByRole("button", { name: "Approve" }).click()
   await expect(page.getByRole("status").filter({ hasText: "Connected" })).toHaveText(`Connected @${handle} on Instagram.`)
@@ -92,7 +91,6 @@ test("an Instagram account connects through Facebook's dialog, and only one shar
   expect(JSON.stringify(await page.context().storageState())).not.toContain("tok-")
 
   await chooseNetwork(page, "Instagram")
-  await page.getByRole("button", { name: "Continue to Instagram" }).click()
   await page.getByLabel("Instagram handle").fill(unique("ig-denied"))
   await page.getByRole("button", { name: "Deny" }).click()
   await expect(page.getByRole("alert")).toHaveText("Instagram did not grant access.")

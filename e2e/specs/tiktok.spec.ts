@@ -112,8 +112,6 @@ test("a TikTok account connects through its consent page; a denied, replayed or 
   const handle = unique("tt-ui")
   await page.goto("/channels")
   await chooseNetwork(page, "TikTok")
-  await expect(page.getByText("every post is private (Only me) and your TikTok account must be set to private")).toBeVisible()
-  await page.getByRole("button", { name: "Continue to TikTok" }).click()
   await page.getByLabel("TikTok handle").fill(handle)
   await page.getByRole("button", { name: "Approve" }).click()
   // The display name only repeats the handle, so the account shows the handle alone.
@@ -126,7 +124,6 @@ test("a TikTok account connects through its consent page; a denied, replayed or 
   expect(state).not.toContain("rft.")
 
   await chooseNetwork(page, "TikTok")
-  await page.getByRole("button", { name: "Continue to TikTok" }).click()
   await page.getByLabel("TikTok handle").fill(unique("tt-denied"))
   await page.getByRole("button", { name: "Deny" }).click()
   await expect(page.getByRole("alert")).toHaveText("TikTok did not grant access.")

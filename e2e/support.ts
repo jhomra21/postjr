@@ -360,7 +360,7 @@ export const openAccountMenu = (page: Page) => page.getByRole("button", { name: 
 /** Resolves when a surface has finished sliding or fading in, so a screenshot shows it at rest. */
 export const settled = (surface: Locator) => surface.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
 
-/** Opens the Add account sheet on a network's own step ("Bluesky", "X", "Test network"). */
+/** Picks a network in the Add account sheet: one that signs in on its own page ("X") goes straight there; "Bluesky" and "Test network" open their form. */
 export const chooseNetwork = async (page: Page, label: string) => {
   await page.getByRole("button", { name: "Add account" }).click()
   await page.getByRole("button", { name: label, exact: true }).click()

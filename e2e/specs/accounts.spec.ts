@@ -70,10 +70,9 @@ test("Add account opens on the networks, connects the test network and closes; t
   const sheet = page.getByRole("dialog", { name: "Add account" })
   await expect(sheet.getByRole("button", { name: "Bluesky", exact: true })).toBeVisible()
 
-  // An OAuth network's step says what will happen; Back returns to the list.
-  await sheet.getByRole("button", { name: "X", exact: true }).click()
-  await expect(sheet).toContainText("X connects the account signed in on x.com in this browser.")
-  await expect(sheet.getByRole("button", { name: "Continue to X" })).toBeVisible()
+  // A form network's step has Back to the list.
+  await sheet.getByRole("button", { name: "Bluesky", exact: true }).click()
+  await expect(sheet.getByLabel("Bluesky handle")).toBeVisible()
   await sheet.getByRole("button", { name: "Back" }).click()
   await expect(sheet.getByRole("button", { name: "Bluesky", exact: true })).toBeVisible()
 
@@ -89,6 +88,16 @@ test("Add account opens on the networks, connects the test network and closes; t
   await expect(sheet.getByLabel("Test handle")).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(sheet).toBeHidden()
+
+  // A network that signs in on its own page goes there from its button, with no step between.
+  await page.getByTestId("unconnected").filter({ hasText: "X" }).getByRole("button", { name: "Connect X" }).click()
+  await expect(page.getByLabel("X handle")).toBeVisible()
+  await page.goto("/accounts")
+
+  // The same from the sheet's list.
+  await page.getByRole("button", { name: "Add account" }).click()
+  await sheet.getByRole("button", { name: "X", exact: true }).click()
+  await expect(page.getByLabel("X handle")).toBeVisible()
   await context.close()
 })
 

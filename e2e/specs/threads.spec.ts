@@ -29,7 +29,6 @@ test("a Threads account connects through its consent page, and a denied or repla
   const handle = unique("th-ui")
   await page.goto("/channels")
   await chooseNetwork(page, "Threads")
-  await page.getByRole("button", { name: "Continue to Threads" }).click()
   await page.getByLabel("Threads handle").fill(handle)
   await page.getByRole("button", { name: "Approve" }).click()
   await expect(page.getByRole("status").filter({ hasText: "Connected" })).toHaveText(`Connected @${handle} on Threads.`)
@@ -40,7 +39,6 @@ test("a Threads account connects through its consent page, and a denied or repla
   expect(JSON.stringify(await page.context().storageState())).not.toContain("tok-")
 
   await chooseNetwork(page, "Threads")
-  await page.getByRole("button", { name: "Continue to Threads" }).click()
   await page.getByLabel("Threads handle").fill(unique("th-denied"))
   await page.getByRole("button", { name: "Deny" }).click()
   await expect(page.getByRole("alert")).toHaveText("Threads did not grant access.")
