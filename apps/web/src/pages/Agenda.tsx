@@ -167,6 +167,7 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channe
       <PostEntry
         lead={<span class="t-task text-muted-foreground @min-[36rem]:inline-block @min-[36rem]:w-[52px]" data-essential>{formatTime(props.row.dueAt)}</span>}
         text={props.row.text}
+        parts={props.row.parts}
         href={`/posts/${props.row.postId}`}
         media={copies()[0]?.media}
         meta={
@@ -212,7 +213,7 @@ const Attention = (props: { publication: Publication; account: AccountChannel; c
 
   return (
     <div class="border-t border-rust-line py-2.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <PostEntry text={p().text} href={`/posts/${p().postId}`} lines={2} meta={<AttentionMeta publication={p()} account={props.account} />}>
+      <PostEntry text={p().text} parts={p().partCount} href={`/posts/${p().postId}`} lines={2} meta={<AttentionMeta publication={p()} account={props.account} />}>
         <Show when={props.reason !== false && p().errorMessage}>{(message) => <p class="t-meta wrap-anywhere text-muted-foreground" data-essential>{message()}</p>}</Show>
         <PostActions
           copies={[p()]}
@@ -321,6 +322,7 @@ const Drafts = (props: { drafts: ReadonlyArray<Post>; posts: Pages<Post>; select
             <li class="border-t border-rule py-2 first:border-t-0" data-row tabindex="-1" data-testid="draft">
               <PostEntry
                 text={post().body || "No text"}
+                parts={post().thread.length + 1}
                 href={`/posts/${post().id}`}
                 lead={
                   <Show when={props.selecting}>

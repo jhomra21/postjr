@@ -1,5 +1,5 @@
 import type { Channel } from "@postjr/domain/api"
-import { copyOf, type Draft, issuesOf, rulesOf } from "./draft.ts"
+import { copyOf, type Draft, issuesOf, roomOf, rulesOf } from "./draft.ts"
 
 /** What a preview or a row says about its account when something is wrong; a healthy version says nothing. */
 export interface PreviewStatus {
@@ -7,19 +7,11 @@ export interface PreviewStatus {
   readonly text: string
 }
 
-/** How far the account's text runs past its network's limit; 0 while it fits. */
-export const overBy = (channel: Channel, draft: Draft) => {
-  const rules = rulesOf(channel)
+/** How far the account's longest part runs past its network's limit; 0 while it fits. */
+export const overBy = (channel: Channel, draft: Draft) => Math.max(0, -roomOf(draft, channel))
 
-  return Math.max(0, rules.length(copyOf(draft, channel.id)) - rules.maxChars)
-}
-
-/** Characters the account's text has left; the tightest account has the fewest. */
-export const roomLeft = (channel: Channel, draft: Draft) => {
-  const rules = rulesOf(channel)
-
-  return rules.maxChars - rules.length(copyOf(draft, channel.id))
-}
+/** Characters the account's fullest part has left; the tightest account has the fewest. */
+export const roomLeft = (channel: Channel, draft: Draft) => roomOf(draft, channel)
 
 /** Instagram frames the first image between 4:5 and 1.91:1; anything else is cropped to the nearer shape. */
 const cropWarning = (channel: Channel, draft: Draft) => {

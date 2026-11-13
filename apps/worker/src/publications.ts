@@ -44,49 +44,71 @@ export interface PublicationRow {
   /** The post's first media asset; NULL when it has none. */
   readonly media_id: string | null
   readonly media_kind: "image" | "video" | null
+  /** Parts already on the network: the index of the part to send next. */
+  readonly part: number
+  /** The sent parts as JSON, in order: `[{index, externalId, externalUrl}]`, index from 1. */
+  readonly parts_json: string
 }
 
-export interface Snapshot {
+/** One part of a thread as the publisher sends it. */
+export interface SnapshotPart {
   readonly text: string
   readonly images: ReadonlyArray<SnapshotImage>
-  /** Absent in snapshots written before video support. */
   readonly video?: SnapshotVideo
+}
+
+export interface Snapshot extends SnapshotPart {
   /** Absent in snapshots written before per-network settings. */
   readonly settings?: PostSettings
+  /** The parts after the first, on a network that sends threads. Absent for a plain post. */
+  readonly thread?: ReadonlyArray<SnapshotPart>
 }
 
 // SAFETY: snapshot_json is written only by the scheduler (posts.ts) with JSON.stringify of a Snapshot.
 export const snapshotOf = (row: Pick<PublicationRow, "snapshot_json">) => JSON.parse(row.snapshot_json) as Snapshot
 
+/** Every part the copy sends, the first included. */
+export const partsOf = (snapshot: Snapshot): ReadonlyArray<SnapshotPart> => [snapshot, ...(snapshot.thread ?? [])]
+
 export const PUBLICATION_SELECT =
   `SELECT p.*, c.network, c.handle, o.needs_approval, o.review_state, s.id AS series_id, s.state AS series_state, s.rule_json AS series_rule_json,
-     m.id AS media_id, m.kind AS media_kind
+     m.id AS media_id, m.kind AS media_kind,
+     (SELECT COUNT(*) FROM publication_part t WHERE t.publication_id = p.id) AS part,
+     (SELECT json_group_array(json_object('index', n.idx + 1, 'externalId', n.external_id, 'externalUrl', n.external_url))
+        FROM (SELECT idx, external_id, external_url FROM publication_part WHERE publication_id = p.id ORDER BY idx) n) AS parts_json
    FROM publication p JOIN channel c ON c.id = p.channel_id JOIN post o ON o.id = p.post_id LEFT JOIN series s ON s.id = o.series_id
    LEFT JOIN media_asset m ON m.id = json_extract(o.media_json, '$[0].assetId') AND m.workspace_id = o.workspace_id`
 
-export const toPublication = (r: PublicationRow): Publication => ({
-  id: r.id,
-  postId: r.post_id,
-  series: r.series_id === null ? null : { id: r.series_id, state: r.series_state!, rule: ruleOf(r.series_rule_json!) },
-  channelId: r.channel_id,
-  network: r.network,
-  handle: r.handle,
-  revision: r.revision,
-  text: snapshotOf(r).text,
-  dueAt: r.due_at,
-  state: r.state,
-  deletion: r.deletion,
-  attemptCount: r.attempt_count,
-  externalId: r.external_id,
-  externalUrl: r.external_url,
-  errorCode: r.error_code,
-  errorMessage: r.error_message,
-  contentRejected: r.content_rejected === 1,
-  held: r.state === "scheduled" && r.needs_approval === 1 && r.review_state !== "approved",
-  review: r.review_state,
-  media: r.media_id === null ? null : { id: r.media_id, kind: r.media_kind! },
-  updatedAt: r.updated_at,
-})
+export const toPublication = (r: PublicationRow): Publication => {
+  const snapshot = snapshotOf(r)
+
+  return {
+    id: r.id,
+    postId: r.post_id,
+    series: r.series_id === null ? null : { id: r.series_id, state: r.series_state!, rule: ruleOf(r.series_rule_json!) },
+    channelId: r.channel_id,
+    network: r.network,
+    handle: r.handle,
+    revision: r.revision,
+    text: snapshot.text,
+    partCount: partsOf(snapshot).length,
+    // SAFETY: parts_json is built by PUBLICATION_SELECT's json_object of the publication_part columns.
+    parts: JSON.parse(r.parts_json) as Publication["parts"],
+    dueAt: r.due_at,
+    state: r.state,
+    deletion: r.deletion,
+    attemptCount: r.attempt_count,
+    externalId: r.external_id,
+    externalUrl: r.external_url,
+    errorCode: r.error_code,
+    errorMessage: r.error_message,
+    contentRejected: r.content_rejected === 1,
+    held: r.state === "scheduled" && r.needs_approval === 1 && r.review_state !== "approved",
+    review: r.review_state,
+    media: r.media_id === null ? null : { id: r.media_id, kind: r.media_kind! },
+    updatedAt: r.updated_at,
+  }
+}
 
 /** One page of a workspace's publications, newest due time first. `state` is one state or several separated by commas. */
 export const listPublications = (
@@ -233,8 +255,17 @@ export const getPublicationDetail = (workspaceId: string, id: string) =>
 /** On a network whose API cannot delete posts (CANNOT_DELETE). */
 const ON_UNDELETABLE = `channel_id IN (SELECT id FROM channel WHERE network IN (${[...CANNOT_DELETE].map((n) => `'${n}'`).join(",")}))`
 
+/** Written for queries that read `publication` unaliased. */
+export const HAS_SENT_PARTS = "EXISTS (SELECT 1 FROM publication_part WHERE publication_id = publication.id)"
+
+/**
+ * What a publication has live on its network: a published post, or the sent parts of a thread that failed part way.
+ * A failed thread's parts stay until it is deleted, so its post is not forgotten while they are out there.
+ */
+export const LIVE_ON_NETWORK = `((state = 'published' AND external_id IS NOT NULL) OR (state = 'failed' AND ${HAS_SENT_PARTS}))`
+
 /** A publication PostJr can ask its network to delete: live there, not already deleted or being deleted, and on a network that can delete. */
-const DELETABLE = `state = 'published' AND external_id IS NOT NULL AND (deletion IS NULL OR deletion = 'failed') AND NOT ${ON_UNDELETABLE}`
+const DELETABLE = `${LIVE_ON_NETWORK} AND (deletion IS NULL OR deletion = 'failed') AND NOT ${ON_UNDELETABLE}`
 
 /** InFlightStates as the list inside `state IN (...)`. */
 export const IN_FLIGHT_SQL = [...InFlightStates].map((s) => `'${s}'`).join(", ")

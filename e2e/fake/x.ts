@@ -29,6 +29,9 @@
  *   `readback: "down"` answers 503, and `lagMs` hides posts younger than that.
  *   `backdateMs` stamps new posts that much older. Its receipt carries the
  *   `startTime` asked for, and a post's receipt its `createdAt`.
+ * - `reply.in_reply_to_tweet_id` must name a post that exists (else 403); the
+ *   post lists it as `replyTo`, and the timeline answers it as a replied_to
+ *   reference. `rejectNth` refuses one numbered post of a handle with 400.
  * - DELETE /2/tweets/:id deletes the account's post, then answers 404.
  */
 import { createHash, type Hash } from "node:crypto"
@@ -53,6 +56,8 @@ export interface XBehavior {
   readonly scopes: string | null
   readonly xUpload: "ok" | "lose-append-answer" | "lose-finalize-answer"
   readonly credits: "ok" | "depleted"
+  /** Refuse the Nth post this handle sends (counting each request), so a thread can fail at one part; 0 refuses none. */
+  readonly rejectNth: number
 }
 
 interface Deps {
@@ -98,6 +103,8 @@ export interface XFakePost {
   readonly images: ReadonlyArray<never>
   readonly media: ReadonlyArray<{ readonly id: string; readonly kind: "image" | "video"; readonly mime: string; readonly bytes: number; readonly sha256: string; readonly hasLocation: boolean; readonly alt: string }>
   readonly createdAt: number
+  /** The post this one answers, or null. */
+  readonly replyTo: string | null
 }
 
 const problem = (status: number, title: string, detail: string, type = "about:blank") =>
@@ -121,10 +128,17 @@ const base64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url"
 const InitializeBody = Schema.Struct({ media_type: Schema.optional(Schema.String), total_bytes: Schema.optional(Schema.Finite), media_category: Schema.optional(Schema.String) })
 const MetadataBody = Schema.Struct({ id: Schema.optional(Schema.String), metadata: Schema.optional(Schema.Struct({ alt_text: Schema.optional(Schema.Struct({ text: Schema.optional(Schema.String) })) })) })
 const TweetBody = Schema.Record(Schema.String, Schema.Unknown)
-const TweetFields = Schema.Struct({ text: Schema.optional(Schema.String), media: Schema.optional(Schema.Struct({ media_ids: Schema.optional(Schema.Array(Schema.String)) })) })
+
+const TweetFields = Schema.Struct({
+  text: Schema.optional(Schema.String),
+  media: Schema.optional(Schema.Struct({ media_ids: Schema.optional(Schema.Array(Schema.String)) })),
+  reply: Schema.optional(Schema.Struct({ in_reply_to_tweet_id: Schema.String })),
+})
 
 export const xFake = (deps: Deps) => {
   let posts: Array<XFakePost> = []
+  /** How many posts each handle has sent, for `rejectNth`. */
+  const sends = new Map<string, number>()
   const media = new Map<string, Media>()
   const pages = consent({ label: "X", decide: `http://127.0.0.1:${deps.port}/x/i/oauth2/decide`, fragment: "" })
   const access = new Map<string, { handle: string; expiresAt: number }>()
@@ -351,7 +365,13 @@ export const xFake = (deps: Deps) => {
 
     if (b.delayMs) await Bun.sleep(b.delayMs)
 
-    if (Object.keys(sent).some((k) => k !== "text" && k !== "media")) return refuse(400, "Invalid Request", "Unknown fields.")
+    if (Object.keys(sent).some((k) => k !== "text" && k !== "media" && k !== "reply")) return refuse(400, "Invalid Request", "Unknown fields.")
+    const replyTo = body.reply?.in_reply_to_tweet_id ?? null
+
+    if (replyTo !== null && !posts.some((p) => p.id === replyTo)) return refuse(403, "Forbidden", "Reply to a post that does not exist.")
+    sends.set(handle, (sends.get(handle) ?? 0) + 1)
+
+    if (b.rejectNth === sends.get(handle)) return refuse(400, "Invalid Request", "The fake X rejected this post.")
 
     const items = mediaIds.flatMap((id) => {
       const item = media.get(id)
@@ -401,7 +421,7 @@ export const xFake = (deps: Deps) => {
     posts.push({
       id, url: `https://x.com/${handle}/status/${id}`, key: null, handle, text, xText: stored(text, items.length > 0), images: [],
       media: items.map((m) => ({ id: m.id, kind: m.kind, mime: m.mime, bytes: m.totalBytes, sha256: m.sha256 ?? "", hasLocation: m.hasLocation, alt: m.alt })),
-      createdAt,
+      createdAt, replyTo,
     })
     record(201, { postId: id, createdAt })
 
@@ -424,6 +444,7 @@ export const xFake = (deps: Deps) => {
 
     const data = page.map((p) => ({
       id: p.id, text: p.xText, edit_history_tweet_ids: [p.id],
+      referenced_tweets: p.replyTo ? [{ type: "replied_to", id: p.replyTo }] : undefined,
       attachments: p.media.length > 0 ? { media_keys: p.media.map((m) => `${m.kind === "video" ? 7 : 3}_${m.id}`) } : undefined,
     }))
 
@@ -506,6 +527,7 @@ export const xFake = (deps: Deps) => {
     refreshTokenOf: (handle: string) => [...refreshTokens].findLast(([, t]) => t.handle === handle && !t.used)?.[0] ?? null,
     reset: () => {
       posts = []
+      sends.clear()
       media.clear()
       pages.clear()
       access.clear()

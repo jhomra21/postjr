@@ -31,6 +31,7 @@ const draftOf = (page: Page): Draft => ({
   canvas: [],
   notes: [],
   attachedNotes: [],
+  thread: [],
   overrides: Object.fromEntries(page.targets.map((t, i) => [`target-${i}`, t.text])),
   tiktok: {},
   selected: [],

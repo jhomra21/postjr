@@ -6,6 +6,8 @@ export interface CopyGroup {
   readonly postId: string
   readonly dueAt: number
   readonly text: string
+  /** Parts of the thread the copies send, the longest of them; 1 for a plain post. */
+  readonly parts: number
   readonly copies: ReadonlyArray<Publication>
 }
 
@@ -43,5 +45,5 @@ export const groupCopies = (publications: ReadonlyArray<Publication>): ReadonlyA
     else groups.set(key, [p])
   }
 
-  return [...groups].map(([key, copies]): CopyGroup => ({ key, postId: copies[0]!.postId, dueAt: copies[0]!.dueAt, text: copies[0]!.text, copies }))
+  return [...groups].map(([key, copies]): CopyGroup => ({ key, postId: copies[0]!.postId, dueAt: copies[0]!.dueAt, text: copies[0]!.text, parts: Math.max(...copies.map((c) => c.partCount)), copies }))
 }

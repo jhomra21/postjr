@@ -193,6 +193,8 @@ export interface FakeBehavior {
   readonly backdateMs?: number
   readonly xUpload?: "ok" | "lose-append-answer" | "lose-finalize-answer"
   readonly credits?: "ok" | "depleted"
+  /** X, Bluesky and Mastodon: refuse the Nth post the handle sends (a thread fails at that part); 0 refuses none. */
+  readonly rejectNth?: number
 }
 
 export const fakeFor = async (request: APIRequestContext, handle: string, behavior: FakeBehavior) =>

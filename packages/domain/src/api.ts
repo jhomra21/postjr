@@ -111,6 +111,8 @@ export const LIMITS = {
   /** Channels one post, variant list, schedule or group names: a workspace has a few. */
   channels: 100,
   nameChars: 200,
+  /** Parts after the first in one thread. */
+  threadParts: 24,
 } as const
 
 export const NO_ALT_TEXT = "Every image and video needs alt text."
@@ -124,6 +126,17 @@ export const MediaRef = Schema.Struct({ assetId: Schema.String, alt: Schema.opti
 export type MediaRef = typeof MediaRef.Type
 
 export const MediaKind = Schema.Literals(["image", "video"])
+
+/** A follow-up part of a thread: its own text and media, sent as a reply to the part before it. */
+export const ThreadPart = Schema.Struct({
+  body: Text,
+  media: Schema.optional(Schema.Array(MediaRef).check(Schema.isMaxLength(LIMITS.media))),
+})
+
+export type ThreadPart = typeof ThreadPart.Type
+
+/** The follow-up parts, in order; part 1 is the post's own body and media. */
+const Thread = Schema.Array(ThreadPart).check(Schema.isMaxLength(LIMITS.threadParts))
 
 export const Media = Schema.Struct({
   id: Schema.String,
@@ -195,7 +208,12 @@ export const Publication = Schema.Struct({
   network: Network,
   handle: Schema.String,
   revision: Schema.Finite,
+  /** The first part's text. */
   text: Schema.String,
+  /** Parts this copy sends: 1 for a plain post, more for a thread on a network that sends threads. */
+  partCount: Schema.Finite,
+  /** The parts already on the network, in order (index counts from 1): after a failure, the retry sends the parts that are not here. Empty for a plain post. */
+  parts: Schema.Array(Schema.Struct({ index: Schema.Finite, externalId: Schema.String, externalUrl: Schema.String })),
   dueAt: Millis,
   state: PublicationState,
   /** Set once deleting the published post from its network is requested. */
@@ -449,6 +467,8 @@ export const Post = Schema.Struct({
   canvas: Schema.Array(CanvasItem),
   notes: Schema.Array(Note),
   attachedNotes: Schema.Array(Schema.String),
+  /** Follow-up parts of a thread, in order. Networks that send threads reply part to part; the others send part 1 only. */
+  thread: Schema.Array(Schema.Struct({ body: Schema.String, media: Schema.Array(MediaRef) })),
   /** The channels the draft is addressed to, in the order chosen; a schedule names its own. */
   channelIds: Schema.Array(Schema.String),
   /** The time the draft was planned for (UTC milliseconds), kept so a reopened draft offers it again; null publishes now. */
@@ -542,6 +562,8 @@ export const PostInput = Schema.Struct({
   canvas: Schema.optional(Schema.Array(CanvasItem)),
   notes: Schema.optional(Schema.Array(Note)),
   attachedNotes: Schema.optional(Schema.Array(Schema.String)),
+  /** Follow-up parts, in order; omitted means none. Each is sent as a reply to the part before it, on X, Bluesky and Mastodon. */
+  thread: Schema.optional(Thread),
   /** Channels of this workspace; one that needs reconnecting may be kept here but not scheduled. */
   channelIds: Schema.optional(ChannelIds),
   /** The time the draft is planned for (UTC milliseconds); omitted or null means none. A schedule names its own time. */
@@ -1011,19 +1033,23 @@ export class Posts extends HttpApiGroup.make("posts")
           length: Schema.Finite,
           limit: Schema.Finite,
           problems: Schema.Array(Schema.String),
+          /** What this channel sends, part by part: one entry for a plain post or a network that sends part 1 only, else one per part. A part's problems are also in `problems`, starting "Part N:". */
+          parts: Schema.Array(Schema.Struct({ index: Schema.Finite, text: Schema.String, length: Schema.Finite, limit: Schema.Finite, problems: Schema.Array(Schema.String) })),
+          /** Things that are not errors, such as a network that sends only part 1 of a thread. */
+          notes: Schema.Array(Schema.String),
         })),
         problems: Schema.Record(Schema.String, Schema.Array(Schema.String)),
       }),
       error: Invalid,
     }).annotateMerge(doc(
       "Check a post",
-      "Validates a post without saving it. An optional schedule also checks its time and channels.",
+      "Validates a post without saving it, part by part for a thread. An optional schedule also checks its time and channels.",
     )),
   )
   .add(
     HttpApiEndpoint.post("create", "/posts", { payload: Schema.Struct({ ...CreatePostInput.fields, view: View }), success: Schema.Union([Post, PostBrief]), error: [Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Create a post",
-      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. ${CHANNELS} Upload with POST /v1/media; PostJr does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. \`thread\` lists up to ${LIMITS.threadParts} follow-up parts, each with its own \`body\` and \`media\`: X, Bluesky and Mastodon send them as replies, in order, each checked against that network's limits; the other networks send part 1 only. ${CHANNELS} Upload with POST /v1/media; PostJr does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
     )),
   )
   .add(
@@ -1045,7 +1071,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Edit a post",
-      `Replaces its body, media, canvas, notes, attachedNotes, variants and channelIds. Notes named by \`attachedNotes\` join each account's own text in tile order. ${ALT} ${CANVAS} ${CHANNELS} With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409, and so does a schedule, cancel or other save that lands while this one validates: reload the post and save again.`,
+      `Replaces its body, media, thread, canvas, notes, attachedNotes, variants and channelIds. Notes named by \`attachedNotes\` join each account's own text in tile order. ${ALT} ${CANVAS} ${CHANNELS} With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409, and so does a schedule, cancel or other save that lands while this one validates: reload the post and save again.`,
     )),
   )
   .add(

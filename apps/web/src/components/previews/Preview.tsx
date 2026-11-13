@@ -1,6 +1,6 @@
 import type { Channel } from "@postjr/domain/api"
 import { For, Show } from "solid-js"
-import { type Draft, issuesOf, rulesOf } from "../../compose/draft.ts"
+import { type Draft, followUpsOf, issuesOf, rulesOf } from "../../compose/draft.ts"
 import { fittingLength, overBy, statusOf } from "../../compose/preview-status.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { CustomMark } from "../compose/CopyTabs.tsx"
@@ -70,6 +70,7 @@ export const Preview = (props: {
   }
 
   const network = () => props.channel.network
+  const followUps = () => followUpsOf(props.draft, props.channel)
   const open = () => props.open === true
   const folded = () => props.collapsible === true && !open()
   /** Every network shows the same header, avatar then name over handle, so cards side by side start alike. A folded phone row is the handle alone. */
@@ -158,6 +159,22 @@ export const Preview = (props: {
         </For>
         <Show when={network() === "threads"}><div class="shrink-0"><Carousel media={media()} /></div></Show>
         <Show when={!["instagram", "tiktok", "threads"].includes(network())}><div class="shrink-0"><MediaGrid media={media()} network={network()} place={props.inspect ? "inspect" : props.fill ? "column" : "canvas"} /></div></Show>
+        {/* The chain: each part is a reply to the one above it. A network without threads posts the first part only, and says so. */}
+        <Show when={followUps().length > 0}>
+          <ol class="mt-1 shrink-0 border-t border-rule" aria-label="Thread">
+            <For each={followUps()}>
+              {(part, i) => (
+                <li class="flex gap-2 border-b border-rule px-3 py-2 last:border-b-0">
+                  <span class="t-meta w-4 shrink-0 text-right tabular-nums text-muted-foreground">{i() + 2}</span>
+                  <p class="t-body min-w-0 whitespace-pre-wrap wrap-anywhere">{part.body}</p>
+                </li>
+              )}
+            </For>
+          </ol>
+        </Show>
+        <Show when={props.draft.thread.length > 0 && followUps().length === 0}>
+          <p class="t-meta shrink-0 border-t border-rule px-3 py-2 text-muted-foreground">{rules().label} posts part 1 only.</p>
+        </Show>
         <Show when={issues().length > 0}>
           <div class="t-meta space-y-0.5 px-3 pb-2 text-rust-ink">
             <For each={issues()}>{(issue) => <p>{issue}</p>}</For>

@@ -1,7 +1,7 @@
 import type { Channel } from "@postjr/domain/api"
 import type { Network } from "@postjr/domain/networks"
 import { For, Show } from "solid-js"
-import { copyOf, type Draft, rulesOf } from "../../compose/draft.ts"
+import { type Draft, roomOf, rulesOf } from "../../compose/draft.ts"
 import { NETWORK_LABELS } from "../../format.ts"
 import { AccountMark } from "../Marks.tsx"
 
@@ -15,9 +15,8 @@ const countsOf = (channels: ReadonlyArray<Channel>, draft: Draft): ReadonlyArray
   const tightest = new Map<Network, Count>()
 
   for (const c of channels) {
-    const rules = rulesOf(c)
-    const room = rules.maxChars - rules.length(copyOf(draft, c.id))
-    const share = room / rules.maxChars
+    const room = roomOf(draft, c)
+    const share = room / rulesOf(c).maxChars
     const best = tightest.get(c.network)
 
     if (best === undefined || share < best.share) tightest.set(c.network, { network: c.network, room, share })

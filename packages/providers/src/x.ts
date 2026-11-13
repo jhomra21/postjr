@@ -104,6 +104,8 @@ interface Ref {
   readonly giveUpAt: number
   /** X refused the post as a duplicate; its words, shown to the owner if no earlier attempt's post explains it. */
   readonly duplicate?: string
+  /** The post this one replies to, when it is part of a thread. */
+  readonly replyTo?: string
 }
 
 /** What X answers, as far as this adapter reads it. */
@@ -262,7 +264,12 @@ export const xAdapter = (config: XConfig): Adapter => {
   const post = (c: XCredentials, text: string, ref: Ref): Effect.Effect<Step, PublishError> =>
     Effect.gen(function* () {
       // X refuses an empty text field and an empty media list, so each is left out when there is none.
-      const body = { text: text || undefined, media: ref.mediaIds.length > 0 ? { media_ids: ref.mediaIds } : undefined }
+      const body = {
+        text: text || undefined,
+        media: ref.mediaIds.length > 0 ? { media_ids: ref.mediaIds } : undefined,
+        reply: ref.replyTo ? { in_reply_to_tweet_id: ref.replyTo } : undefined,
+      }
+
       const sent = yield* Effect.result(call(MediaId, api("/2/tweets"), postJson(c, body), UPLOAD_TIMEOUT_MS))
 
       if (Result.isSuccess(sent)) return done(publishedOf(c.user.username, sent.success.data.id))
@@ -358,11 +365,11 @@ export const xAdapter = (config: XConfig): Adapter => {
       return yield* post(c, text, ref)
     })
 
-  /** The account's posts since shortly before the attempt, without replies and reposts. */
-  const recent = (c: XCredentials, since: number) =>
+  /** The account's posts since shortly before the attempt, without reposts, and without replies unless the post looked for is one. */
+  const recent = (c: XCredentials, since: number, replies: boolean) =>
     call(
       Schema.Struct({ data: Schema.optional(Schema.Array(XPost)), meta: Schema.optional(Schema.Struct({ next_token: Schema.optional(Schema.String) })) }),
-      withQuery(api(`/2/users/${c.user.id}/tweets`), { start_time: new Date(since).toISOString(), max_results: 10, exclude: "replies,retweets", "tweet.fields": "attachments" }),
+      withQuery(api(`/2/users/${c.user.id}/tweets`), { start_time: new Date(since).toISOString(), max_results: 10, exclude: replies ? "retweets" : "replies,retweets", "tweet.fields": "attachments" }),
       { headers: bearer(c) },
     )
 
@@ -402,7 +409,7 @@ export const xAdapter = (config: XConfig): Adapter => {
             postJson(c, { media_type: input.video.mime, total_bytes: input.video.bytes, media_category: "tweet_video" }),
           )
 
-          const ref: Ref = { stage: "upload", mediaIds: [init.data.id], segment: 0, giveUpAt: Date.now() + VIDEO_GIVE_UP_MS }
+          const ref: Ref = { stage: "upload", mediaIds: [init.data.id], segment: 0, giveUpAt: Date.now() + VIDEO_GIVE_UP_MS, replyTo: input.replyTo?.parentId }
           yield* input.saveProviderRef(JSON.stringify(ref))
 
           // Every segment goes in a queue message of its own, with the whole budget for one upload.
@@ -411,7 +418,7 @@ export const xAdapter = (config: XConfig): Adapter => {
 
         // One after another, so X gets them in the post's order.
         const mediaIds = yield* Effect.forEach(input.images, (image) => uploadImage(c, image))
-        const ref: Ref = { stage: "post", mediaIds, giveUpAt: Date.now() + SENT_GIVE_UP_MS }
+        const ref: Ref = { stage: "post", mediaIds, giveUpAt: Date.now() + SENT_GIVE_UP_MS, replyTo: input.replyTo?.parentId }
         // Saved for text alone too: reconcile then knows the post call may have happened.
         yield* input.saveProviderRef(JSON.stringify(ref))
 
@@ -447,7 +454,7 @@ export const xAdapter = (config: XConfig): Adapter => {
         // SAFETY: the ref is what publish or `later` wrote for this attempt with JSON.stringify(ref).
         const ref = JSON.parse(input.providerRef) as Ref
         // The stage is not trusted: a resume cut off by the time limit leaves an older ref saved.
-        const page = yield* recent(c, input.firstStartedAt - SKEW_MS)
+        const page = yield* recent(c, input.firstStartedAt - SKEW_MS, ref.replyTo !== undefined)
         const posts = page.data ?? []
         const byMedia = posts.filter((p) => p.attachments?.media_keys?.some((key) => ref.mediaIds.some((id) => key.endsWith(`_${id}`))))
         // A retry uploads its media again, so an earlier attempt's post is found by its text. Only text can

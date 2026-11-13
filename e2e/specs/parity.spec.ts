@@ -12,7 +12,8 @@
  * - `postjr login` keeps a key the server refused, or leaves its config readable by others, even one that was before
  * - JPOST_URL sends the saved key to another instance
  * - `postjr posts update` drops the post's media, canvas, notes, attached notes, variants or chosen channels, which the API replaces with what it is sent
- * - a surface drops or reshapes the canvas, notes, attached note order, or the chosen channels a post is created with
+ * - a surface drops or reshapes the canvas, notes, attached note order, thread parts, or the chosen channels a post is created with
+ * - `postjr posts update` drops the thread, which the API replaces with what it is sent
  * - a file goes up or comes down changed, or a failed download leaves a file behind
  * - schedule time parsing differs between surfaces (`at`)
  * - list filters differ between surfaces
@@ -36,6 +37,7 @@ type PostInput = {
   readonly canvas: Array<CanvasItem>
   readonly notes: Array<{ id: string; name: string; text: string }>
   readonly attachedNotes: Array<string>
+  readonly thread: Array<{ body: string }>
   readonly channelIds: Array<string>
 }
 
@@ -189,9 +191,10 @@ const flow = async (request: APIRequestContext, surface: Surface, keyId: string,
   expect(media).toEqual(raw)
   const canvas = [{ assetId: media.id, x: 12, y: 34, w: 200, h: 200, z: 0 }]
   const notes = [{ id: "parity-note", name: "parity.md", text: "A parity note." }]
-  const input = { id, body: `Parity ${label}`, canvas, notes, attachedNotes: [notes[0]!.id], channelIds: [channel.id] }
-  const checked = await surface.checkPost({ body: "Parity check", canvas, notes, attachedNotes: input.attachedNotes, channelIds: input.channelIds })
-  seen.push({ checked: checked.channels.map((c: { channelId: string; text: string; problems: Array<string> }) => [c.channelId === channel.id, c.text, c.problems]) })
+  const thread = [{ body: "Parity follow-up" }]
+  const input = { id, body: `Parity ${label}`, canvas, notes, attachedNotes: [notes[0]!.id], thread, channelIds: [channel.id] }
+  const checked = await surface.checkPost({ body: "Parity check", canvas, notes, attachedNotes: input.attachedNotes, thread, channelIds: input.channelIds })
+  seen.push({ checked: checked.channels.map((c: { channelId: string; text: string; problems: Array<string>; parts: Array<unknown>; notes: Array<string> }) => [c.channelId === channel.id, c.text, c.problems, c.parts.length, c.notes]) })
   const post = await surface.createPost(input)
   const replay = await surface.createPost(input)
   seen.push({
@@ -199,6 +202,7 @@ const flow = async (request: APIRequestContext, surface: Surface, keyId: string,
     canvas: post.canvas.map((c: CanvasItem) => "assetId" in c && c.assetId === media.id && [c.x, c.y, c.w, c.h, c.z]),
     notes: post.notes.map((note: { name: string; text: string }) => [note.name, note.text]),
     attachedNotes: post.attachedNotes.length,
+    thread: post.thread.map((part: { body: string }) => part.body),
     channels: post.channelIds.map((c: string) => c === channel.id),
   })
   const scheduled = await surface.schedule(post.id, [channel.id], new Date(Date.now() + 1000).toISOString())
@@ -245,8 +249,8 @@ test("the same flow through REST, MCP and the CLI gives the same results", async
   expect(transcripts.mcp).toEqual(transcripts.rest)
   expect(transcripts.cli).toEqual(transcripts.rest)
   expect(transcripts.rest).toEqual([
-    { checked: [[true, "Parity check\n\nA parity note.", []]] },
-    { created: 1, replayed: 1, canvas: [[12, 34, 200, 200, 0]], notes: [["parity.md", "A parity note."]], attachedNotes: 1, channels: [true] },
+    { checked: [[true, "Parity check\n\nA parity note.", [], 1, ["Test network does not send threads, so only part 1 is posted and the other part is left out."]]] },
+    { created: 1, replayed: 1, canvas: [[12, 34, 200, 200, 0]], notes: [["parity.md", "A parity note."]], attachedNotes: 1, thread: ["Parity follow-up"], channels: [true] },
     { scheduled: [true] },
     { waited: { done: true, publications: [["published", true, null]] } },
     { postedNote: "A parity note." },
@@ -542,9 +546,11 @@ test("the CLI moves files unchanged, and posts update keeps the media, canvas, n
     const variants = [{ channelId: channel.id, body: "Its own text" }]
     const canvas = [{ assetId: media.id, x: 1, y: 2, w: 30, h: 30, z: 0 }]
     const notes = [{ id: "cli-note", name: "cli.md", text: "Kept by the CLI" }]
-    const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "First text", media: post.media, canvas, notes, attachedNotes: [notes[0]!.id], channelIds: [channel.id], variants, expectedRevision: post.revision } })
+    const thread = [{ body: "Second part", media: [{ assetId: media.id, alt: "" }] }]
+    const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "First text", media: post.media, canvas, notes, attachedNotes: [notes[0]!.id], thread, channelIds: [channel.id], variants, expectedRevision: post.revision } })
     expect(edited.ok(), await edited.text()).toBe(true)
-    expect(await ok("posts", "update", post.id, "Second text")).toMatchObject({ body: "Second text", media: [{ assetId: media.id }], canvas, notes, attachedNotes: [notes[0]!.id], channelIds: [channel.id], variants })
+    expect(await ok("posts", "update", post.id, "Second text")).toMatchObject({ body: "Second text", media: [{ assetId: media.id }], canvas, notes, attachedNotes: [notes[0]!.id], thread, channelIds: [channel.id], variants })
+    expect(await ok("posts", "create", "Threaded", "--thread", "Two", "--thread", "Three")).toMatchObject({ thread: [{ body: "Two" }, { body: "Three" }] })
   } finally {
     await request.delete(`/v1/api-keys/${key.id}`)
   }

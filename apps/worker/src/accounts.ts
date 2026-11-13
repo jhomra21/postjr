@@ -49,6 +49,7 @@ export const deleteAccount = (userId: string) =>
     const assets = yield* all<{ id: string; r2_key: string }>(`SELECT id, r2_key FROM media_asset WHERE workspace_id ${inWorkspaces}`, ids)
     yield* batch([
       stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE workspace_id ${inWorkspaces})`, ids),
+      stmt(`DELETE FROM publication_part WHERE publication_id IN (SELECT id FROM publication WHERE workspace_id ${inWorkspaces})`, ids),
       stmt(`DELETE FROM publication WHERE workspace_id ${inWorkspaces}`, ids),
       stmt(`DELETE FROM review_comment WHERE workspace_id ${inWorkspaces}`, ids),
       stmt(`DELETE FROM review_link WHERE workspace_id ${inWorkspaces}`, ids),

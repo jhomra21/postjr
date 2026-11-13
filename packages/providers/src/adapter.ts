@@ -55,8 +55,18 @@ export interface Video {
   readonly publicUrl: Effect.Effect<string>
 }
 
+/**
+ * What a thread part answers, as Published.externalId values: the thread's first part, and the part right before this one.
+ * Null for a post and for the first part. Only the adapters of networks in THREADS read it.
+ */
+export interface ReplyTo {
+  readonly rootId: string
+  readonly parentId: string
+}
+
 export interface PublishInput {
   readonly text: string
+  readonly replyTo: ReplyTo | null
   readonly images: ReadonlyArray<Image>
   /** A post carries images or one video, never both. */
   readonly video: Video | null
@@ -74,6 +84,7 @@ export interface PublishInput {
 
 export interface ReconcileInput {
   readonly text: string
+  readonly replyTo: ReplyTo | null
   readonly credentials: Credentials
   readonly idempotencyKey: string
   readonly providerRef: string | null
@@ -120,6 +131,7 @@ export const wait = (w: Omit<Wait, "_tag">): Step => Step.Wait(w)
 
 export interface ResumeInput {
   readonly text: string
+  readonly replyTo: ReplyTo | null
   readonly video: Video | null
   readonly credentials: Credentials
   readonly idempotencyKey: string

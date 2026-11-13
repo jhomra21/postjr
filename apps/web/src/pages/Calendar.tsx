@@ -11,6 +11,7 @@ import { ViewSwitch } from "../components/ViewSwitch.tsx"
 import { PostActions } from "../components/PostActions.tsx"
 import { PostThumb } from "../components/PostThumb.tsx"
 import { useAccountOf } from "../components/PublicationItem.tsx"
+import { PartCount } from "../components/PartCount.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { inReview, PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
@@ -467,6 +468,7 @@ const CalendarPage = () => {
               <span class={["t-meta inline-flex items-center gap-1", narrow() && "min-h-9", failing() ? "" : "text-muted-foreground"]}>
                 {formatTime(props.block.dueAt)}
                 <RepeatMark series={props.block.copies[0]?.series} />
+                <PartCount parts={props.block.parts} />
               </span>
               {/* The first row stays one text line tall (-my-0.5 trims the chip). Outside the phone list nothing wraps, since the block height is time-proportional. */}
               <span class={["flex min-w-0 max-w-full items-center", narrow() ? "min-h-9 gap-x-1.5 pr-9" : "-my-0.5 justify-self-end gap-x-1 overflow-hidden"]}>
@@ -496,6 +498,7 @@ const CalendarPage = () => {
             <span class={["t-meta inline-flex shrink-0 items-center gap-1", failing() ? "" : "text-muted-foreground"]}>
               {formatTime(props.block.dueAt)}
               <RepeatMark series={props.block.copies[0]?.series} />
+              <PartCount parts={props.block.parts} />
             </span>
             <PostChip copies={props.block.visible} small />
           </span>
@@ -763,7 +766,7 @@ const CalendarPage = () => {
             <For each={listed()} keyed={byKey}>
               {(b) => (
                 <li class="border-t border-rule px-2 py-2 first:border-t-0" data-post={b().postId}>
-                  <span class="t-meta flex items-center gap-1.5 text-muted-foreground">{formatTime(b().dueAt)}<RepeatMark series={b().copies[0]?.series} /></span>
+                  <span class="t-meta flex items-center gap-1.5 text-muted-foreground">{formatTime(b().dueAt)}<RepeatMark series={b().copies[0]?.series} /><PartCount parts={b().parts} /></span>
                   <ExpandableText text={b().text} href={`/posts/${b().postId}`} />
                   <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                     <PostChip copies={b().visible} />

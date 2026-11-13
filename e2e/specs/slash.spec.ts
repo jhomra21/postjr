@@ -103,7 +103,7 @@ test("the menu closes when focus leaves the text box", async ({ page }) => {
   await page.getByLabel("Text", { exact: true }).fill("/")
   await expect(page.getByRole("listbox", { name: "Composer commands" })).toBeVisible()
   await page.keyboard.press("Tab")
-  await expect(page.getByRole("button", { name: "Attach media" })).toBeFocused()
+  await expect(page.getByRole("button", { name: "Add to thread" })).toBeFocused()
   await expect(page.getByRole("listbox", { name: "Composer commands" })).toHaveCount(0)
 })
 

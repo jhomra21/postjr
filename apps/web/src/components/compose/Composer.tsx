@@ -8,6 +8,7 @@ import { bodyClass, ChannelCopy, CopyHeading, CopyTabs } from "./CopyTabs.tsx"
 import { Counter } from "./Counter.tsx"
 import { MediaRow } from "./MediaRow.tsx"
 import { SlashMenu } from "./SlashMenu.tsx"
+import { ThreadParts } from "./ThreadParts.tsx"
 import { ActionError } from "../Billing.tsx"
 import { Icon } from "../Icons.tsx"
 import { MediaEditor } from "../MediaEditor.tsx"
@@ -38,7 +39,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
     pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
     slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting, active,
     targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setBodyInput, setFileInput,
-    openFilePicker, keyboard,
+    openFilePicker, keyboard, addPart, editPart, removePart,
   } = props.composer
 
   /** The editor's panel; a phone scrolls back up to it from a preview. */
@@ -190,6 +191,9 @@ export const Composer = (props: { composer: ComposerSession }) => {
         {/* The editor block (text and attached media) starts at 160px (200px from md up); the text grows with what is written and the media sits 12px under it, never pushed to the block's foot. */}
         <div class="min-h-[160px] md:min-h-[200px]">
         <div ref={(el) => (editor = el)} class="relative flex flex-col" role="tabpanel">
+          <Show when={draft.thread.length > 0}>
+            <span class="t-meta -mb-2 px-4 pt-3 font-medium text-muted-foreground">Part 1</span>
+          </Show>
           <Show when={slashPresence.mounted()}>
             <SlashMenu
               open={!!slashMenu.state()}
@@ -242,6 +246,13 @@ export const Composer = (props: { composer: ComposerSession }) => {
             )}
           </Show>
         </div>
+        <ThreadParts
+          parts={draft.thread}
+          onEdit={editPart}
+          onRemove={removePart}
+          onAdd={addPart}
+          onKeyDown={shortcut}
+        />
 
         <Show when={issues().length > 0}>
           <ul class="t-meta space-y-1 px-4 pb-3 wrap-anywhere text-rust-ink" data-testid="issues">

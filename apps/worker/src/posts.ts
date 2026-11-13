@@ -1,5 +1,5 @@
 import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@postjr/domain/api"
-import { type PostSettings, rulesFor, tiktokProblems, validateVariant } from "@postjr/domain/networks"
+import { type PostSettings, rulesFor, THREADS, tiktokProblems, validateVariant } from "@postjr/domain/networks"
 import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
 import { withNotes } from "@postjr/domain/text"
 import { InFlightStates } from "@postjr/domain/publication"
@@ -14,7 +14,7 @@ import { describeAsset } from "./describe.ts"
 import { announce, armBefore } from "./events.ts"
 import { factsOf, findAssets, snapshotMedia } from "./media.ts"
 import { claim } from "./publisher/cron.ts"
-import { IN_FLIGHT_SQL, PUBLICATION_SELECT, toPublication, type PublicationRow, type Snapshot } from "./publications.ts"
+import { HAS_SENT_PARTS, IN_FLIGHT_SQL, partsOf, PUBLICATION_SELECT, snapshotOf as readSnapshot, toPublication, type PublicationRow, type Snapshot, type SnapshotPart } from "./publications.ts"
 import { advanceSeries, endSeries } from "./series.ts"
 
 interface PostRow {
@@ -25,6 +25,7 @@ interface PostRow {
   readonly canvas_json: string
   readonly notes_json: string
   readonly attached_notes_json: string
+  readonly thread_json: string
   readonly channel_ids_json: string
   readonly planned_at: number | null
   readonly revision: number
@@ -41,9 +42,13 @@ interface PostRow {
 
 type PostContent = typeof PostInput.Type
 
-// SAFETY: the three JSON columns hold what the post's saves wrote with JSON.stringify of the schema-checked media, canvas and channelIds.
+/** A thread as saved: every follow-up part with its media list, whether or not the request sent one. */
+const threadOf = (content: PostContent) => (content.thread ?? []).map((part) => ({ body: part.body, media: part.media ?? [] }))
+
+// SAFETY: the JSON columns hold what the post's saves wrote with JSON.stringify of the schema-checked media, thread, canvas and channelIds.
 const storedJson = (r: PostRow) => ({
   media: JSON.parse(r.media_json) as Array<MediaRef>,
+  thread: JSON.parse(r.thread_json) as Array<{ body: string; media: Array<MediaRef> }>,
   canvas: JSON.parse(r.canvas_json) as Array<CanvasItem>,
   notes: JSON.parse(r.notes_json) as Array<typeof Note.Type>,
   attachedNotes: JSON.parse(r.attached_notes_json) as Array<string>,
@@ -134,11 +139,13 @@ export const listPosts = (workspaceId: string, q: { readonly limit?: number | un
  * published needs it, and a missing one is described by the model); a draft
  * keeps the alt text as sent, or the asset's own caption, and calls no model.
  * Canvas items only need to exist, and may repeat media: the canvas is the
- * draft's scratch space, the post is the selection.
+ * draft's scratch space, the post is the selection. The media of a thread's
+ * parts is checked the same way, and answered per part in `thread`.
  */
-const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas: ReadonlyArray<CanvasItem>, publishing: boolean) =>
+const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas: ReadonlyArray<CanvasItem>, publishing: boolean, parts: ReadonlyArray<ReadonlyArray<MediaRef>> = []) =>
   Effect.gen(function* () {
-    const assets = yield* findAssets(workspaceId, [...new Set([...media.map((m) => m.assetId), ...canvas.flatMap((item) => "assetId" in item ? [item.assetId] : [])])])
+    const every = [...media, ...parts.flat()]
+    const assets = yield* findAssets(workspaceId, [...new Set([...every.map((m) => m.assetId), ...canvas.flatMap((item) => "assetId" in item ? [item.assetId] : [])])])
     const problems: Record<string, Array<string>> = {}
 
     const problem = (field: "media" | "canvas", message: string) => {
@@ -149,7 +156,7 @@ const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas:
 
     const resolved: Array<MediaRef> = []
 
-    for (const m of media) {
+    for (const m of every) {
       const asset = assets.get(m.assetId)
 
       if (!asset) {
@@ -169,7 +176,14 @@ const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas:
 
     if (messages.length > 0) return yield* new Invalid({ message: [...new Set(messages)].join(" "), problems })
 
-    return { resolved, assets }
+    // Nothing was refused, so `resolved` holds every reference in order and splits back into the parts.
+    const starts = parts.map((_, i) => media.length + parts.slice(0, i).reduce((n, part) => n + part.length, 0))
+
+    return {
+      resolved: resolved.slice(0, media.length),
+      thread: parts.map((part, i) => resolved.slice(starts[i], starts[i]! + part.length)),
+      assets,
+    }
   })
 
 /** Refuses a canvas over its bound (422) before a save copies, hashes or looks up any of it. */
@@ -271,6 +285,8 @@ const mutationKey = (content: PostContent & { readonly needsApproval?: boolean |
     channelIds: channelIdsOf(content).sort(),
     // Only a planned time joins the key, so a save made before this field existed still replays.
     ...(content.plannedAt != null && { plannedAt: content.plannedAt }),
+    // Likewise a thread, in the order sent.
+    ...((content.thread?.length ?? 0) > 0 && { thread: threadOf(content).map((part) => ({ body: part.body, media: part.media.map(({ assetId, alt }) => ({ assetId, alt })) })) }),
     // Likewise only when on, so a replay of a save made before approval existed still matches.
     ...(content.needsApproval && { needsApproval: true }),
         schedule: content.schedule && { channelIds: [...new Set(content.schedule.channelIds)].sort(), dueAt: content.schedule.dueAt ?? null, repeat: content.schedule.repeat },
@@ -363,7 +379,7 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
       return yield* getPost(workspaceId, id)
     }
 
-    const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas ?? [], content.schedule !== undefined)
+    const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas ?? [], content.schedule !== undefined, threadOf(content).map((part) => part.media))
     yield* checkChannels(workspaceId, content)
     const now = Date.now()
     const token = ulid()
@@ -378,9 +394,9 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
 
     if (content.schedule) yield* armBefore(workspaceId, dueAt)
     yield* batch([
-      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, planned_at, needs_approval, series_id, series_index)
-            VALUES (?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11, ?12, ?13, ?14, ?15) ON CONFLICT (id) DO NOTHING`,
-        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, content.needsApproval ? 1 : 0, seriesId, seriesId === null ? null : 0),
+      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, planned_at, needs_approval, series_id, series_index, thread_json)
+            VALUES (?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11, ?12, ?13, ?14, ?15, ?16) ON CONFLICT (id) DO NOTHING`,
+        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, content.needsApproval ? 1 : 0, seriesId, seriesId === null ? null : 0, JSON.stringify(resolvedThread(content, media))),
       ...(repeat && seriesId ? [insertSeries({ id: seriesId, workspaceId, postId: id, rule: repeat, at: dueAt, now })] : []),
       ...variantStatements(id, content.variants, token),
       ...plan.statements,
@@ -414,6 +430,9 @@ const loadTargets = (workspaceId: string, channelIds: ReadonlyArray<string>) =>
 
 type CheckedMedia = Effect.Success<ReturnType<typeof checkMedia>>
 
+/** The thread to store: each part's text with its media's alt text resolved. */
+const resolvedThread = (content: PostContent, media: CheckedMedia) => threadOf(content).map((part, i) => ({ body: part.body, media: media.thread[i]! }))
+
 /** The one per-target validation used by both dry runs and publication planning. */
 const validateTarget = (
   target: Pick<ChannelRow, "id" | "network" | "handle" | "status" | "config_json">,
@@ -425,28 +444,53 @@ const validateTarget = (
   const variant = variants.get(target.id)
   const text = withNotes(variant?.body ?? content.body, content.notes ?? [], content.attachedNotes ?? [])
   const rules = rulesFor(target.network, limitsOf(target))
-  const facts = media.resolved.map((m) => factsOf(media.assets.get(m.assetId)!))
+  const factsOfRefs = (refs: ReadonlyArray<MediaRef>) => refs.map((m) => factsOf(media.assets.get(m.assetId)!))
+  const followUps = threadOf(content)
+  // A network that sends no threads posts part 1 alone.
+  const sent = THREADS.has(target.network) ? followUps : []
+
+  const parts = [{ text, facts: factsOfRefs(media.resolved) }, ...sent.map((part, i) => ({ text: part.body, facts: factsOfRefs(media.thread[i]!) }))].map((part, i) => ({
+    index: i + 1,
+    text: part.text,
+    length: rules.length(part.text),
+    limit: rules.maxChars,
+    problems: validateVariant(rules, part.text, part.facts),
+  }))
+
+  // Each part is judged on its own, and a thread names the part so the fix is easy to find.
+  const named = (part: (typeof parts)[number]) => (parts.length > 1 ? part.problems.map((p) => `Part ${part.index}: ${p}`) : part.problems)
 
   const problems = [
-    ...validateVariant(rules, text, facts),
+    ...parts.flatMap(named),
     ...(target.network === "tiktok" ? tiktokProblems(variant?.tiktok) : []),
   ]
 
   if (publishing && target.status !== "active") problems.push(`${target.handle} needs reconnecting before it can publish.`)
+  const left = followUps.length - sent.length
 
-  return { channelId: target.id, network: target.network, text, length: rules.length(text), limit: rules.maxChars, problems }
+  const notes = left > 0
+    ? [`${rules.label} does not send threads, so only part 1 is posted and the other ${left === 1 ? "part is" : `${left} parts are`} left out.`]
+    : []
+
+  return { channelId: target.id, network: target.network, text, length: parts[0]!.length, limit: rules.maxChars, problems, parts, notes }
 }
 
 /** What each channel's copy publishes: its text after variants, the media as stored, and its network's settings. */
 const snapshotter = (content: PostContent, media: CheckedMedia) => {
   const variants = new Map((content.variants ?? []).map((v) => [v.channelId, v]))
   const files = snapshotMedia(media.assets, media.resolved)
+  const thread = threadOf(content).map((part, i) => ({ text: part.body, ...snapshotMedia(media.assets, media.thread[i]!) }))
 
   return (target: Pick<ChannelRow, "id" | "network">): Snapshot => {
     const variant = variants.get(target.id)
 
     // The snapshot of a TikTok post is also the record of the owner's consent to TikTok's terms, given by scheduling it.
-    return { text: withNotes(variant?.body ?? content.body, content.notes ?? [], content.attachedNotes ?? []), ...files, settings: target.network === "tiktok" ? { tiktok: variant?.tiktok } : undefined }
+    return {
+      text: withNotes(variant?.body ?? content.body, content.notes ?? [], content.attachedNotes ?? []),
+      ...files,
+      settings: target.network === "tiktok" ? { tiktok: variant?.tiktok } : undefined,
+      ...(THREADS.has(target.network) && thread.length > 0 && { thread }),
+    }
   }
 }
 
@@ -473,7 +517,7 @@ export const checkPost = (workspaceId: string, input: PostContent) =>
     if (checkedSchedule?.problem) add("schedule", [checkedSchedule.problem])
 
     const publishing = input.schedule !== undefined
-    const mediaResult = yield* Effect.result(checkMedia(workspaceId, input.media ?? [], input.canvas ?? [], publishing))
+    const mediaResult = yield* Effect.result(checkMedia(workspaceId, input.media ?? [], input.canvas ?? [], publishing, threadOf(input).map((part) => part.media)))
     const media = Result.isSuccess(mediaResult) ? mediaResult.success : undefined
 
     if (Result.isFailure(mediaResult)) {
@@ -506,6 +550,35 @@ export const checkPost = (workspaceId: string, input: PostContent) =>
     for (const channel of channelResults) add(channel.channelId, channel.problems)
 
     return { channels: channelResults, problems }
+  })
+
+const sameContent = (a: SnapshotPart | undefined, b: SnapshotPart | undefined) =>
+  a !== undefined && b !== undefined && JSON.stringify([a.text, a.images, a.video]) === JSON.stringify([b.text, b.images, b.video])
+
+/**
+ * Where a retry of a thread that failed part way picks up: the latest failed copy of this post on this channel
+ * that has parts on the network, and how many of them (from the first) the new copy sends unchanged. An edited
+ * part and everything after it is sent again, so the parts before it are never.
+ */
+const sentBefore = (postId: string, channelId: string, snapshot: Snapshot) =>
+  Effect.gen(function* () {
+    if (!snapshot.thread) return null
+
+    const failed = yield* first<{ id: string; snapshot_json: string }>(
+      `SELECT id, snapshot_json FROM publication WHERE post_id = ?1 AND channel_id = ?2 AND state = 'failed' AND (deletion IS NULL OR deletion <> 'deleted')
+         AND ${HAS_SENT_PARTS} ORDER BY created_at DESC, id DESC LIMIT 1`,
+      postId, channelId,
+    )
+
+    if (!failed) return null
+    const earlier = partsOf(readSnapshot(failed))
+    const parts = partsOf(snapshot)
+    const sent = yield* all<{ idx: number }>("SELECT idx FROM publication_part WHERE publication_id = ?1 ORDER BY idx", failed.id)
+    // The last part always stays to send: a copy with nothing left to send would never finish.
+    const unchanged = sent.findIndex((row, i) => row.idx !== i || i >= parts.length - 1 || !sameContent(earlier[i], parts[i]))
+    const count = unchanged === -1 ? sent.length : unchanged
+
+    return count === 0 ? null : { from: failed.id, count }
   })
 
 /**
@@ -554,6 +627,12 @@ const planPublications = (o: {
           id, o.workspaceId, o.postId, target.id, o.revision, JSON.stringify(snapshot), o.dueAt, now, o.token ?? null,
         ),
       )
+      const resume = yield* sentBefore(o.postId, target.id, snapshot)
+
+      // The earlier copy's parts move to this one, but only once it exists, so a lost race moves nothing.
+      if (resume) {
+        statements.push(stmt("UPDATE publication_part SET publication_id = ?1 WHERE publication_id = ?2 AND idx < ?3 AND EXISTS (SELECT 1 FROM publication WHERE id = ?1)", id, resume.from, resume.count))
+      }
     }
 
     return { ids, statements }
@@ -576,7 +655,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     if (inFlight) return yield* new Invalid({ message: `${inFlight.handle} is already publishing this post.` })
     const targets = yield* loadTargets(workspaceId, unique)
     const due = yield* firstDue({ dueAt, repeat: schedule.repeat }, now)
-    const media = yield* checkMedia(workspaceId, post.media, [], true)
+    const media = yield* checkMedia(workspaceId, post.media, [], true, post.thread.map((part) => part.media))
     // Validation took time: a save, schedule or cancel may have committed since the read. The copies are
     // planned for the post as read, so they must be no-ops unless this batch's update still wins its token.
     const token = ulid()
@@ -586,8 +665,8 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     const [won] = yield* batch([
       // Scheduling again means the owner no longer wants a pending "delete everywhere". Alt text found on the way is kept with the post.
       stmt(
-        "UPDATE post SET media_json = ?4, mutation_key = NULL, mutation_token = ?5, delete_requested_at = NULL WHERE id = ?1 AND workspace_id = ?2 AND revision = ?3 AND mutation_token IS ?6",
-        postId, workspaceId, post.revision, JSON.stringify(media.resolved), token, row.mutation_token,
+        "UPDATE post SET media_json = ?4, thread_json = ?7, mutation_key = NULL, mutation_token = ?5, delete_requested_at = NULL WHERE id = ?1 AND workspace_id = ?2 AND revision = ?3 AND mutation_token IS ?6",
+        postId, workspaceId, post.revision, JSON.stringify(media.resolved), token, row.mutation_token, JSON.stringify(resolvedThread(post, media)),
       ),
       ...(schedule.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: schedule.repeat, at: due, now, token }) : []),
       ...statements,
@@ -626,7 +705,7 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     if (inFlight) return yield* new Invalid({ message: `Wait for ${inFlight.handle} to finish publishing, or resolve it, before editing.` })
     const scheduled = yield* all<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.post_id = ?1 AND p.state = 'scheduled'`, postId)
     // Scheduled copies are replanned from this save's media, so they need alt text like a schedule does.
-    const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas ?? [], content.schedule !== undefined || scheduled.length > 0)
+    const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas ?? [], content.schedule !== undefined || scheduled.length > 0, threadOf(content).map((part) => part.media))
     yield* checkChannels(workspaceId, content)
     const revision = post.revision + 1
     const now = Date.now()
@@ -653,11 +732,11 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
 
     if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))
     yield* batch([
-      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL, notes_json = ?13, attached_notes_json = ?14, planned_at = ?15,
+      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL, notes_json = ?13, attached_notes_json = ?14, planned_at = ?15, thread_json = ?16,
               review_state = CASE WHEN review_state IN ('approved', 'changes_requested') THEN 'waiting' ELSE review_state END
             WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9 AND mutation_token IS ?12
             AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND state IN (${IN_FLIGHT_SQL}))`,
-        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null),
+        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, JSON.stringify(resolvedThread(content, media))),
       ...variantStatements(postId, content.variants, token),
       ...(content.schedule?.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: content.schedule.repeat, at: scheduledDue!, now, token }) : []),
       // Replacing a schedule also cancels targets removed by the edit.
