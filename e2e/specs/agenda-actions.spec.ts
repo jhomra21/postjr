@@ -72,17 +72,19 @@ test("Retry plans a new copy now for that account only and keeps the failed one,
   await page.goto("/agenda")
   const row = page.getByRole("region", { name: /Needs attention/ }).locator(`[data-testid=publication][data-handle="${a}"]`)
   await expect(row).toHaveAttribute("data-state", "failed")
-  // A failure's Retry is always shown, not held back until hover; the keyboard reaches the same button.
+  // A failure's fix is always shown, not held back until hover; the keyboard reaches the same button. A refused post's Retry waits in the row's menu.
   const actions = row.locator("[data-slot=row-actions]")
   await expect(actions).toHaveCSS("opacity", "1")
   await page.mouse.move(0, 0)
   await expect(actions).toHaveCSS("opacity", "1")
-  await row.getByRole("button", { name: "Retry", exact: true }).focus()
+  await expect(row.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0)
+  await row.getByRole("link", { name: /^Fix |^Edit post/ }).focus()
   await expect(actions).toHaveCSS("opacity", "1")
   await designShot(page, "phase-5", "agenda-row-actions.png")
 
   const sent = scheduleRequest(page, post.id)
-  await page.keyboard.press("Enter")
+  await row.getByRole("button", { name: /^Actions for/ }).click()
+  await page.getByRole("menuitem", { name: "Retry" }).click()
   // Only the failed account, and no time: the API plans the new copy for now.
   expectRetry((await sent).postDataJSON(), [chA.id])
   await expect.poll(async () => (await copiesOf(request, post.id)).map((c) => `${c.channelId === chA.id ? "a" : "b"}:${c.state}`).sort(), { timeout: 20_000 }).toEqual(["a:failed", "a:published", "b:published"])

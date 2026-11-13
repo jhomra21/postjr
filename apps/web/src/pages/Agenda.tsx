@@ -16,7 +16,7 @@ import { RepeatMark } from "../components/RepeatMark.tsx"
 import { AccountsToggle, byId, failureKey, PostEntry, quietCopies, ResolveUnconfirmed, useAccountOf } from "../components/PublicationItem.tsx"
 import { PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, channelName, dayKey, dayLabel, excerpt, formatDateTime, formatDayMonth, formatTime, formatWeekday, startOfDay, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
+import { addDays, channelName, dayKey, dayLabel, excerpt, fixLabel, formatDateTime, formatDayMonth, formatTime, formatWeekday, NETWORK_LABELS, startOfDay, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
@@ -210,8 +210,8 @@ const Attention = (props: { publication: Publication; account: AccountChannel; c
 
   return (
     <div class="border-t border-rust-line py-2.5 first:border-t-0" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <PostEntry text={p().text} href={`/posts/${p().postId}`} meta={<AttentionMeta publication={p()} account={props.account} />}>
-        <Show when={props.reason !== false && p().errorMessage}>{(message) => <p class="t-meta text-rust-ink" data-essential>{message()}</p>}</Show>
+      <PostEntry text={p().text} href={`/posts/${p().postId}`} lines={2} meta={<AttentionMeta publication={p()} account={props.account} />}>
+        <Show when={props.reason !== false && p().errorMessage}>{(message) => <p class="t-meta wrap-anywhere text-muted-foreground" data-essential>{message()}</p>}</Show>
         <PostActions
           copies={[p()]}
           dueAt={p().dueAt}
@@ -226,6 +226,17 @@ const Attention = (props: { publication: Publication; account: AccountChannel; c
       <Show when={p().state === "unconfirmed"}><ResolveUnconfirmed publication={p()} /></Show>
     </div>
   )
+}
+
+/** What a group of copies needs, in words: "2 Instagram posts need an image fix". Copies the network refused name the fix; the rest are just counted. */
+const groupHeading = (items: ReadonlyArray<Publication>) => {
+  const networks = [...new Set(items.map((p) => NETWORK_LABELS[p.network]))]
+  const who = networks.length > 1 ? `${networks.slice(0, -1).join(", ")} and ${networks.at(-1)}` : networks[0]
+  const fixes = new Set(items.map((p) => (p.state === "failed" && p.contentRejected ? fixLabel(p) : null)))
+  const [fix] = fixes.size === 1 ? fixes : []
+  const need = fix === "Fix image" ? "an image fix" : fix === "Fix video" ? "a video fix" : fix === "Edit post" ? "an edit" : items.every((p) => p.state === "unconfirmed") ? "checking" : "attention"
+
+  return `${items.length} ${who} posts need ${need}`
 }
 
 /**
@@ -248,7 +259,10 @@ const AttentionGroup = (props: {
   return (
     <>
       <Show when={props.items.length > 1}>
-        <p class="t-meta mt-2.5 rounded-field bg-rust-bg px-2.5 py-1.5 font-medium text-rust-ink" data-testid="attention-reason" data-essential>{props.items.length} posts · {props.reason}</p>
+        <div class="mt-2.5 space-y-0.5" data-testid="attention-reason" data-essential>
+          <p class="t-body font-medium">{groupHeading(props.items)}</p>
+          <p class="t-meta wrap-anywhere text-muted-foreground">{props.reason}</p>
+        </div>
       </Show>
       <For each={shown()} keyed={byId}>
         {(p) => <Attention publication={p()} account={props.accountOf(p())} channel={props.channels.get(p().channelId)} superseded={props.superseded} reason={props.items.length === 1} quiet={props.quiet.has(p().id)} />}
