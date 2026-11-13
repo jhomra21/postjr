@@ -1,5 +1,5 @@
 import { derivePasswordKey } from "@j-post/domain/password"
-import { useNavigate, useSearchParams } from "@solidjs/router"
+import { revalidate, useNavigate, useSearchParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { getHealth, getMe } from "../api.ts"
 import { ApiKeys } from "../components/ApiKeys.tsx"
@@ -11,7 +11,6 @@ import { SignInAgain } from "../components/SignInAgain.tsx"
 import { formatDateTime } from "../format.ts"
 import { authClient, takeLinkError } from "../session.ts"
 import { field, friendlyError } from "../form.ts"
-import { Badge } from "../ui/badge.tsx"
 import type { JSX } from "@solidjs/web"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Icon } from "../components/Icons.tsx"
@@ -115,7 +114,7 @@ const VerifyEmail = (props: { email: string }) => {
 
   return (
     <div class="flex flex-wrap items-center gap-2">
-      <Badge variant="ochre">Not verified</Badge>
+      <span class="t-meta text-ochre-ink">Not verified</span>
       <Show when={state() === "sent"} fallback={
         <Button variant="secondary" size="sm" type="button" disabled={state() === "sending"} onClick={send}>Send a verification link</Button>
       }>
@@ -123,6 +122,48 @@ const VerifyEmail = (props: { email: string }) => {
       </Show>
       <Show when={error()}>{(m) => <span class="t-meta text-rust-ink" role="alert">{m()}</span>}</Show>
     </div>
+  )
+}
+
+/** The name row with an Edit action like the sign-in rows; Better Auth's update-user call saves it and the "me" query refetches. */
+const NameRow = (props: { name: string }) => {
+  const [editing, setEditing] = createSignal(false)
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal<string | null>(null)
+
+  const save = async (event: SubmitEvent) => {
+    event.preventDefault()
+
+    if (!(event.currentTarget instanceof HTMLFormElement)) return
+    const name = field(event.currentTarget, "name").trim()
+
+    if (name === props.name) return setEditing(false)
+    setBusy(true)
+    setError(null)
+    const result = await authClient.updateUser({ name }).catch((cause: unknown) => ({ error: { message: friendlyError(cause) } }))
+
+    setBusy(false)
+
+    if (result.error) return setError(result.error.message ?? "The name was not saved. Try again.")
+    revalidate("me")
+    setEditing(false)
+  }
+
+  return (
+    <SettingRow
+      compact
+      label={editing() ? <label for="profile-name">Name</label> : "Name"}
+      action={editing() ? undefined : <Button variant="secondary" size="sm" type="button" aria-label="Edit name" onClick={() => setEditing(true)}>Edit</Button>}
+    >
+      <Show when={editing()} fallback={<p class="t-body wrap-anywhere">{props.name}</p>}>
+        <form class="flex flex-wrap gap-2" onSubmit={save}>
+          <Input id="profile-name" class="min-w-0 flex-1 basis-48" name="name" value={props.name} required maxlength="100" autocomplete="name" disabled={busy()} />
+          <Button variant="secondary" type="submit" disabled={busy()}>{busy() ? "Saving…" : "Save"}</Button>
+          <Button variant="ghost" type="button" disabled={busy()} onClick={() => (setError(null), setEditing(false))}>Cancel</Button>
+        </form>
+        <Show when={error()}>{(message) => <p class="t-meta mt-2 text-rust-ink" role="alert">{message()}</p>}</Show>
+      </Show>
+    </SettingRow>
   )
 }
 
@@ -210,7 +251,7 @@ const SignInMethods = (props: { providers: ReadonlySet<string>; offered: { reado
 
   return (
     <SettingsCard id="sign-in" heading="sign-in-heading" title="Sign-in methods" help="What you can use to sign in.">
-      {row("Password", props.providers.has("credential") ? "On" : "Off", props.providers.has("credential") ? action("Change password", sectionHref("security")) : undefined)}
+      {row("Password", props.providers.has("credential") ? "Password set" : "No password", props.providers.has("credential") ? action("Change password", sectionHref("security")) : undefined)}
       {row("Passkeys", passkeys() > 0 ? `${passkeys()} added` : "None added", action("Add passkey", `${sectionHref("security")}#passkeys`))}
       {/* A provider this server does not offer and the account never linked is not a method, so it is not listed. */}
       <For each={PROVIDERS.filter(([id]) => props.providers.has(id) || props.offered[id])}>
@@ -252,7 +293,7 @@ export const Settings = () => {
 
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader title="Settings" narrow />
       <PageBody narrow>
         {/* The sections are tabs in one sticky row under the title (in the page, not a second sidebar); on a phone one full-width menu that lists them all. */}
         <nav class="sticky top-0 z-20 -mx-5 mb-4 bg-background px-5 py-2 md:mx-0 md:mb-6 md:border-b md:border-border md:px-0 md:py-0" aria-label="Settings sections" data-own-current>
@@ -277,12 +318,11 @@ export const Settings = () => {
             </For>
           </div>
         </nav>
-        <div class="min-w-0 space-y-4 md:max-w-[720px]">
+        <div class="min-w-0 space-y-4">
           <Switch>
             <Match when={current() === "account"}>
               <SettingsCard id="account" heading="account-heading" title="Profile">
-                {/* The API has no call that renames an account, so the name is shown, not edited. */}
-                <SettingRow compact label="Name"><p class="t-body wrap-anywhere">{me().name}</p></SettingRow>
+                <NameRow name={me().name} />
                 <SettingRow compact label="Email" help="You sign in with it and get review replies at it.">
                   <p class="t-body wrap-anywhere">{me().email}</p>
                   <Show when={!me().emailVerified && health().mail}>
