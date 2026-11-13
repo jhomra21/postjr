@@ -219,7 +219,7 @@ test("on a phone the composer takes the full width and the primary action stays 
   await expect(page.getByRole("button", { name: "Choose a time", exact: true })).toBeInViewport()
   await expect(page.getByRole("button", { name: "Save draft" })).toBeInViewport()
 
-  // The send bar is one row, Save draft and the primary action; the time is a field in the form, under "To".
+  // The send bar is one row, Save draft and the primary action; the time is a field after the words, above the previews.
   const bar = page.getByTestId("send-bar")
   const time = page.getByTestId("send-time")
   await expect(bar.getByTestId("send-time")).toHaveCount(0)
@@ -231,7 +231,8 @@ test("on a phone the composer takes the full width and the primary action stays 
   const save = (await bar.getByRole("button", { name: "Save draft" }).boundingBox())!
   const primary = (await bar.getByRole("button", { name: /^Schedule · / }).boundingBox())!
   expect(barBox.height).toBeLessThanOrEqual(72)
-  expect(pill.y + pill.height).toBeLessThanOrEqual((await page.locator('[data-drop="post"]').boundingBox())!.y)
+  const card = (await page.locator('[data-drop="post"]').boundingBox())!
+  expect(pill.y).toBeGreaterThanOrEqual(card.y + card.height)
   expect(save.y).toBe(primary.y)
 
   for (const control of [pill, save, primary]) expect(control.height).toBeGreaterThanOrEqual(44)

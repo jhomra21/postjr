@@ -65,7 +65,7 @@ const Thumbnail = (props: {
       <RemoveButton label={`Remove ${props.item.kind} ${props.index + 1}`} onRemove={props.onRemove} />
     </div>
     <div class="mt-1 flex items-center gap-1">
-    <button class="t-meta flex items-center font-medium [@media(pointer:coarse)]:min-h-11" title={props.item.describeFailed ? "The description could not be written" : undefined} type="button" aria-label={`Alt text for ${props.item.kind} ${props.index + 1}`} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
+    <button class="t-meta flex items-center gap-1.5 rounded px-1 font-medium text-primary hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11" title={props.item.describeFailed ? "The description could not be written" : undefined} type="button" aria-label={`Alt text for ${props.item.kind} ${props.index + 1}`} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
       if (!event.altKey || !["ArrowLeft", "ArrowRight"].includes(event.key)) {
         if (!event.altKey && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
           event.preventDefault()
@@ -79,7 +79,7 @@ const Thumbnail = (props: {
       event.preventDefault()
       const direction = event.key === "ArrowLeft" ? -1 : 1
       props.onMove(direction)
-    }}><span class={`rounded px-1 ${props.item.describeFailed ? "bg-rust-bg text-rust-ink" : props.item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`}>{props.item.describing ? "Alt text…" : props.item.describeFailed ? "Alt failed" : "Alt text"}</span></button>
+    }}><i class={`size-1.5 shrink-0 rounded-full ${props.item.describeFailed ? "bg-destructive" : props.item.alt.trim() ? "bg-primary" : "bg-ochre"}`} aria-hidden="true" />{props.item.describing ? "Alt text…" : props.item.describeFailed ? "Alt failed" : "Alt text"}</button>
     <button class="t-meta flex items-center rounded px-1 font-medium text-primary hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11" type="button" aria-label={`View ${props.item.kind} ${props.index + 1}`} onClick={props.onView}>View {props.item.kind}</button>
     </div>
   </li>

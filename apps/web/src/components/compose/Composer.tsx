@@ -118,7 +118,6 @@ export const Composer = (props: { composer: ComposerSession }) => {
     <div class="space-y-3 md:pointer-events-auto">
       <Show when={narrow()}>
         <div class="flex flex-wrap items-center justify-between gap-x-3">
-          {whenField({})}
           <Show when={selectedChannels().length > 0}>
             <a
               class="link t-meta inline-flex min-h-11 items-center"
@@ -324,6 +323,9 @@ export const Composer = (props: { composer: ComposerSession }) => {
               <span class="tabular-nums" data-testid="x-cost-summary" title={X_COST_NOTE}>Estimated X cost: {xCost()}¢ per post</span>
             </Show>
             <Show when={narrow()}><span class="ml-auto">{saveState()}</span></Show>
+            <Show when={!narrow() && session.revision() !== null}>
+              <Button variant="ghost" class="ml-auto h-9" type="button" data-testid="review-open" onClick={() => setReviewing(true)}>Ask a client to approve…</Button>
+            </Show>
           </div>
           {/* Rendered while closed too, so the per-account cost notes are in the page for tools that read them. */}
           <div id="delivery-details" class="space-y-1 px-4 pb-3" hidden={!detailsOpen()}>
@@ -343,9 +345,6 @@ export const Composer = (props: { composer: ComposerSession }) => {
         <Show when={!narrow()}>
           <div class="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-2 rounded-b-card border-t border-rule bg-card px-4 py-3" data-testid="schedule-footer">
             {saveDraft()}
-            <Show when={session.revision() !== null}>
-              <Button variant="ghost" class="h-9" type="button" data-testid="review-open" onClick={() => setReviewing(true)}>Ask a client to approve…</Button>
-            </Show>
             {saveState()}
             <div class="ml-auto flex min-w-0 items-center gap-2">
               {whenField({ bare: true })}
@@ -364,6 +363,8 @@ export const Composer = (props: { composer: ComposerSession }) => {
         </div>
       </Show>
       <DeletePostDialog postId={id} everywhere={everywhere()} open={deleting()} onOpenChange={setDeleting} onDeleted={() => navigate("/agenda")} />
+
+      <Show when={narrow()}>{whenField({})}</Show>
 
       {/* Last in the page's flow, so on a phone it sits right above the send bar. */}
       <Show when={narrow() && selectedChannels().length > 0}>
@@ -393,7 +394,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
         </div>
       </Show>
 
-      {/* A phone's send bar stays in reach and rides above the keyboard: one row, Save draft and the primary action; the time is the field under "To". The spacer takes the bar's measured height. */}
+      {/* A phone's send bar stays in reach and rides above the keyboard: one row, Save draft and the primary action; the time is the field above the previews. The spacer takes the bar's measured height. */}
       <Show when={narrow()}>
         <div style={{ height: `${barHeight()}px` }} aria-hidden="true" />
         <div

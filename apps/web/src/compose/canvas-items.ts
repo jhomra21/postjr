@@ -10,9 +10,9 @@ export interface Size {
   readonly height: number
 }
 
-/** Calculates a bounded canvas item centered on a drop point. */
-export const placedMedia = (assetId: string, size: Size, at: Point, side: number, index: number, z: number): DraftItem => {
-  const scale = Math.min(1, side / Math.max(size.width, size.height))
+/** Calculates a canvas item that fits the box, centered on a drop point. */
+export const placedMedia = (assetId: string, size: Size, at: Point, box: Size, index: number, z: number): DraftItem => {
+  const scale = Math.min(1, box.width / size.width, box.height / size.height)
   const w = Math.round(size.width * scale)
   const h = Math.round(size.height * scale)
 

@@ -8,8 +8,8 @@ import { toDraft } from "./draft.ts"
 import { moveCanvasItem, placedMedia, placedNote, withoutCanvasItem } from "./canvas-items.ts"
 import { classifyFile, prepareForUpload, refusalMessage } from "./intake.ts"
 
-/** The long side of a freshly dropped canvas item, in world pixels. */
-const DROP_SIDE = 320
+/** The room a freshly dropped canvas item fits, in world pixels: 160 tall is 96px on screen at the first view, the size of the post's attachment tile. */
+const DROP_BOX = { width: 320, height: 160 } as const
 
 /** Attachment and canvas intake share the session's stores and save boundary. */
 export const createComposerMedia = (deps: {
@@ -217,7 +217,7 @@ export const createComposerMedia = (deps: {
   const placeItem = (media: Media, at: { x: number; y: number }, i = 0) => {
     setFiles((f) => void (f[media.id] = media))
     setDraft((d) => {
-      d.canvas.push(placedMedia(media.id, media, at, DROP_SIDE, i, d.canvas.length))
+      d.canvas.push(placedMedia(media.id, media, at, DROP_BOX, i, d.canvas.length))
     })
     saveCanvas()
   }
@@ -297,7 +297,7 @@ export const createComposerMedia = (deps: {
   /** The strip's new files land to the right of everything already on the canvas. */
   const addToStrip = (dropped: ReadonlyArray<File>) => {
     const bounds = boundsOf(draft.canvas)
-    void addFiles(dropped, "canvas", { x: (bounds ? bounds.x + bounds.width + 24 : 0) + DROP_SIDE / 2, y: (bounds?.y ?? 0) + DROP_SIDE / 2 })
+    void addFiles(dropped, "canvas", { x: (bounds ? bounds.x + bounds.width + 24 : 0) + DROP_BOX.width / 2, y: (bounds?.y ?? 0) + DROP_BOX.height / 2 })
   }
 
   const inPost = (assetId: string) => draft.media.some((m) => m.assetId === assetId)

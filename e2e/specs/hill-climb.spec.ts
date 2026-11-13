@@ -489,10 +489,10 @@ const seed = async (api: APIRequestContext): Promise<Seed> => {
   const composer = await make(2, {
     ...composerInput,
     canvas: [
-      { assetId: desk!.id, x: 0, y: 0, w: 320, h: 240, z: 0 },
-      { assetId: hills!.id, x: 347, y: 0, w: 320, h: 240, z: 1 },
-      { assetId: skyline!.id, x: 694, y: 0, w: 320, h: 240, z: 2 },
-      { noteId: "launch-notes", x: 1041, y: 0, w: 340, h: 240, z: 3 },
+      { assetId: desk!.id, x: 0, y: 0, w: 240, h: 160, z: 0 },
+      { assetId: hills!.id, x: 267, y: 0, w: 240, h: 160, z: 1 },
+      { assetId: skyline!.id, x: 534, y: 0, w: 240, h: 160, z: 2 },
+      { noteId: "launch-notes", x: 801, y: 0, w: 340, h: 240, z: 3 },
     ],
   })
 
