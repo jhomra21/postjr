@@ -28,8 +28,8 @@ const copies = (n: number) => `${n} scheduled ${n === 1 ? "copy" : "copies"}`
 /** One row of the connected and the not-connected lists, so both have the same height and padding. */
 const ROW = "min-h-[72px] items-center gap-x-3 px-card py-3"
 
-/** A network to connect: one line of mark, name and button, or the name with its help text under it, the button staying level with the name. Same 72px as ROW when it is one line (34px button, 19px above and below). */
-const ADD_ROW = "flex min-h-[72px] items-start gap-x-3 px-card py-[19px]"
+/** A network to connect: mark, name and button on one line; help text, when there is any, runs under the name and the button at full width. Same 72px as ROW when it is one line (34px button, 19px above and below). */
+const ADD_ROW = "grid min-h-[72px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-card py-[19px]"
 
 /** Bluesky has no sign-in page: reconnecting takes a new app password for the same handle. */
 const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
@@ -486,13 +486,11 @@ export const Accounts = () => {
                 <For each={addable()}>
                   {(n) => (
                     <li class={ADD_ROW} data-testid="addable">
-                      <span class="mt-px" aria-hidden="true"><AccountMark network={n} size={32} off={!connected().has(n)} /></span>
-                      {/* A network that already has an account says how to reach a different one: it connects whoever is signed in there. The words wrap in their own column; the button keeps the right edge, level with the name. */}
-                      <span class="min-w-0 flex-1">
-                        <span class="t-task flex min-h-[34px] items-center [@media(pointer:coarse)]:min-h-11"><span class="truncate">{NETWORK_LABELS[n]}</span></span>
-                        <Show when={connected().has(n) && accountHint(n)}>{(hint) => <span class="t-meta block text-muted-foreground" data-testid="account-hint">{hint()}</span>}</Show>
-                      </span>
+                      <span aria-hidden="true"><AccountMark network={n} size={32} off={!connected().has(n)} /></span>
+                      <span class="t-task truncate">{NETWORK_LABELS[n]}</span>
                       <AddAccount variant="secondary" network={n} />
+                      {/* A network that already has an account says how to reach a different one: it connects whoever is signed in there. */}
+                      <Show when={connected().has(n) && accountHint(n)}>{(hint) => <span class="t-meta col-span-2 col-start-2 text-muted-foreground" data-testid="account-hint">{hint()}</span>}</Show>
                     </li>
                   )}
                 </For>
