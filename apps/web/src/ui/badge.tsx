@@ -24,7 +24,32 @@ const DOT_ONLY: ReadonlyArray<BadgeVariant> = ["sea", "moss"]
 
 export type BadgeVariant = keyof typeof VARIANTS
 
-const StateDot = (props: { readonly variant: BadgeVariant }) => <i class={`size-1.5 shrink-0 rounded-full ${VARIANTS[props.variant].dot}`} aria-hidden="true" />
+/**
+ * Where the word is given up (a small badge in a container under 170px), the dot alone must tell the two calm states apart without colour:
+ * Published is a 12px check, Scheduled an open 8px ring.
+ */
+const StateDot = (props: { readonly variant: BadgeVariant; readonly small?: boolean }) => {
+  const dotOnly = () => props.small && DOT_ONLY.includes(props.variant)
+
+  return (
+    <>
+      <i
+        class={[
+          "size-1.5 shrink-0 rounded-full",
+          VARIANTS[props.variant].dot,
+          dotOnly() && props.variant === "moss" && "@max-[170px]:hidden",
+          dotOnly() && props.variant === "sea" && "@max-[170px]:size-2 @max-[170px]:bg-transparent @max-[170px]:ring-[1.5px] @max-[170px]:ring-primary/70 @max-[170px]:ring-inset",
+        ]}
+        aria-hidden="true"
+      />
+      {dotOnly() && props.variant === "moss" ? (
+        <svg class="hidden size-3 shrink-0 text-moss @max-[170px]:block" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2.5 6.5 5 9l4.5-5.5" />
+        </svg>
+      ) : null}
+    </>
+  )
+}
 
 /** `small` is the mark for a card too tight for the full pill: the same dot and word, 20px tall. Inside a container under 170px wide Scheduled and Published keep the dot and give up the word (it stays for screen readers); Failed and the review states keep theirs. */
 export const Badge = (props: JSX.HTMLAttributes<HTMLSpanElement> & { readonly variant?: BadgeVariant; readonly small?: boolean }) => {
@@ -37,7 +62,7 @@ export const Badge = (props: JSX.HTMLAttributes<HTMLSpanElement> & { readonly va
       {...omit(props, "variant", "small", "class", "children")}
       class={["inline-flex w-fit shrink-0 items-center rounded-full t-control whitespace-nowrap", props.small ? "h-5 gap-1 px-1" : "h-6 gap-1.5 px-2", VARIANTS[variant()].tint, props.class]}
     >
-      <StateDot variant={variant()} />
+      <StateDot variant={variant()} small={props.small} />
       <span class={["min-w-0 truncate", props.small && DOT_ONLY.includes(variant()) && "@max-[170px]:sr-only"]}>{props.children}</span>
     </span>
   )

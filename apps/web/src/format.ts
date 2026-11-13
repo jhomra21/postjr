@@ -205,7 +205,8 @@ export const excerpt = (text: string, length = 80) => {
   const clean = /[\uD800-\uDBFF]$/.test(head) ? head.slice(0, -1) : head
   const space = flat[length] === " " ? length : clean.lastIndexOf(" ")
 
-  return `${(space > 0 ? clean.slice(0, space) : clean).trimEnd()}…`
+  // Trailing punctuation before the ellipsis reads as ".…" or "....".
+  return `${(space > 0 ? clean.slice(0, space) : clean).replace(/[\s.,;:!?-]+$/, "")}…`
 }
 
 /** The times a Schedule chip offers, in the browser's zone. */
