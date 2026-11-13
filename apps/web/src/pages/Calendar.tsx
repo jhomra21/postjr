@@ -39,21 +39,21 @@ const toBlocks = (publications: ReadonlyArray<Publication>) =>
     draggable: group.copies.every((c) => c.state === "scheduled"),
   }))
 
-const EDGE: Record<ShownState, string> = {
-  scheduled: "border-l-primary bg-white",
-  claimed: "border-l-primary bg-sea-soft",
-  publishing: "border-l-primary bg-sea-soft",
-  processing: "border-l-primary bg-sea-soft",
-  // Done reads as past: no fill, the moss edge and muted words, where Scheduled is a white card.
-  published: "border-l-moss bg-transparent",
-  failed: "border-l-destructive bg-rust-soft text-rust-ink",
-  unconfirmed: "border-l-destructive bg-rust-soft text-rust-ink",
-  cancelled: "border-l-control text-muted-foreground",
-  deleted: "border-l-control text-muted-foreground",
+const FILL: Record<ShownState, string> = {
+  scheduled: "bg-white",
+  claimed: "bg-sea-soft",
+  publishing: "bg-sea-soft",
+  processing: "bg-sea-soft",
+  // Done reads as past: no fill and muted words, where Scheduled is a white card.
+  published: "bg-transparent",
+  failed: "bg-rust-soft text-rust-ink",
+  unconfirmed: "bg-rust-soft text-rust-ink",
+  cancelled: "text-muted-foreground",
+  deleted: "text-muted-foreground",
 }
 
-/** A block waiting on a reviewer has a grey edge, not a hue: it will not go out until a reviewer approves, and rust is only for failures. */
-const edge = (block: Block) => (inReview(block.copies) ? "border-l-muted-foreground bg-white" : EDGE[block.state])
+/** A block waiting on a reviewer is a plain white card, not a hue: it will not go out until a reviewer approves, and rust is only for failures. */
+const fill = (block: Block) => (inReview(block.copies) ? "bg-white" : FILL[block.state])
 
 /** The hours a week with no posts draws, and the fewest a fitted week draws (so one post is not a sliver). */
 const DEFAULT_HOURS = { first: 6, last: 22 }
@@ -446,9 +446,9 @@ const CalendarPage = () => {
     <div class="relative" data-row>
       <div
         class={[
-          "transition-opacity duration-150 ease-(--ease-out) rounded-field border-l-[3px]",
+          "transition-opacity duration-150 ease-(--ease-out) rounded-field",
           props.kind === "week" ? "@container flex flex-col gap-0.5 px-1 py-1" : "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 px-1.5 py-1",
-          edge(props.block),
+          fill(props.block),
           { "cursor-grab active:cursor-grabbing": props.block.draggable, "opacity-60": pending()?.key === props.block.key || dragging() === props.block.key },
         ]}
         title={`${props.block.text}\n${props.block.visible.map((c) => c.handle).join(", ")}`}
