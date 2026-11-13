@@ -114,7 +114,10 @@ const VerifyEmail = (props: { email: string }) => {
 
   return (
     <div class="flex flex-wrap items-center gap-2">
-      <span class="t-meta text-ochre-ink">Not verified</span>
+      <span class="t-meta inline-flex items-center gap-1.5 text-ochre-ink">
+        <i class="size-1.5 shrink-0 rounded-full bg-ochre" aria-hidden="true" />
+        Not verified
+      </span>
       <Show when={state() === "sent"} fallback={
         <Button variant="secondary" size="sm" type="button" disabled={state() === "sending"} onClick={send}>Send a verification link</Button>
       }>
@@ -278,7 +281,8 @@ type SectionId = (typeof SECTIONS)[number][0]
 
 const sectionHref = (id: string) => (id === "account" ? "/settings" : `/settings?section=${id}`)
 
-const tab = "t-meta relative inline-flex h-11 shrink-0 items-center px-3 whitespace-nowrap text-muted-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:after:bg-primary md:h-10"
+/** A tab in a row from md; a rail item from lg, where the current section is the tinted one. */
+const tab = "t-meta relative inline-flex h-11 shrink-0 items-center px-3 whitespace-nowrap text-muted-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full hover:text-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:after:bg-primary md:h-10 lg:rounded-field lg:after:hidden lg:aria-[current=page]:bg-accent"
 
 export const Settings = () => {
   const me = createMemo(() => getMe())
@@ -293,10 +297,10 @@ export const Settings = () => {
 
   return (
     <>
-      <PageHeader title="Settings" narrow />
-      <PageBody narrow>
-        {/* The sections are tabs in one sticky row under the title (in the page, not a second sidebar); on a phone one full-width menu that lists them all. */}
-        <nav class="sticky top-0 z-20 -mx-5 mb-4 bg-background px-5 py-2 md:mx-0 md:mb-6 md:border-b md:border-border md:px-0 md:py-0" aria-label="Settings sections" data-own-current>
+      <PageHeader title="Settings" narrow="rail" />
+      <PageBody template="rail" class="lg:grid lg:grid-cols-[176px_minmax(0,1fr)] lg:items-start lg:gap-8">
+        {/* The sections are a left rail from lg, tabs in one sticky row under the title from md (in the page, not a second sidebar); on a phone one full-width menu that lists them all. */}
+        <nav class="sticky top-0 z-20 -mx-5 mb-4 bg-background px-5 py-2 md:mx-0 md:mb-6 md:border-b md:border-border md:px-0 md:py-0 lg:top-4 lg:mb-0 lg:border-b-0" aria-label="Settings sections" data-own-current>
           <div class="relative md:hidden">
             <span class="t-input pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" aria-hidden="true">Section:</span>
             <select
@@ -310,7 +314,7 @@ export const Settings = () => {
             </select>
             <Icon name="chevron" class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground" />
           </div>
-          <div class="flex gap-1 max-md:hidden">
+          <div class="flex gap-1 max-md:hidden lg:flex-col lg:gap-0.5">
             <For each={SECTIONS}>
               {([id, label]) => (
                 <a class={tab} href={sectionHref(id)} aria-current={current() === id ? "page" : undefined}>{label}</a>

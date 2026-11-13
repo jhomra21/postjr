@@ -68,6 +68,8 @@ Moving one copy to its own time (ScheduleInput takes one time for all channels).
 3. Groups live on the server, so the API, CLI and MCP see them. A publish target still schedules to channel ids; a group is a saved set of them.
 4. Weeks start on Monday.
 5. Open: whether Retry on a failed copy reuses `POST /v1/publications/:id/resolve`. Decide during the build, from the contract.
+6. Palette note (2026-11-13, round 20): Ferry's muted text moved from the blue-tinted `#556070` to a neutral slate, `#5b5f63`, so sea-blue links and actions stand out; `faint` is `#5f6367`. Both keep 4.5:1 on sand, cream and the active tint.
+
 ## Open questions (answered above, except 5)
 
 1. Canvas A, B or C? B alone covers the organising job; C costs about a week more.

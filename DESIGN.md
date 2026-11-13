@@ -10,9 +10,12 @@ Rules for anyone building or changing J-Post's UI, with the reason for each. The
 
 ## Layout
 
-- **Settings shows one section per tab (`/settings?section=`). Destructive actions sit in a Danger zone row at the bottom of the Account section and open a confirmation dialog; they are never a tab. Sign-in methods stay in the Account section, and each one has its own action on its row ("Link Google", "Add passkey").**
+- **Accounts is two columns from 1200px: connected accounts at the left (520px or more), Groups and "Add an account" in a 360px column at the right; below that, one column. A group card has its name on a full-width line and "Manage group" in its footer. Row links ("7 scheduled", "View 2 failed posts") are underlined with a 3px offset.**
+  Why: one long column buried Groups and the add list under every account; a link drawn as plain text is not found.
+  <!-- 2026-11-13: owner decision, round 20: "Accounts on desktop: two columns (connected accounts left; Groups and 'Add an account' right)." -->
+- **Settings shows one section per tab (`/settings?section=`); from 1024px the tabs are a left rail beside the section, on a phone one selector. Destructive actions sit in a Danger zone row at the bottom of the Account section and open a confirmation dialog; they are never a tab. Sign-in methods stay in the Account section, and each one has its own action on its row ("Link Google", "Add passkey").**
   Why: tabs keep each section short; a delete action does not belong beside routine settings.
-  <!-- 2026-11-12: "Keep tabs, add Danger zone"; round 12: owner kept sign-in methods in Account with per-row actions -->
+  <!-- 2026-11-12: "Keep tabs, add Danger zone"; round 12: owner kept sign-in methods in Account with per-row actions; 2026-11-13: "Settings: section tabs become a left rail on desktop." -->
 - **The composer is one page: on desktop the canvas with the editor docked over it; on a phone the editor in flow. There is no Write/Canvas switch.**
   Why: two views of one composer made people choose a layout before writing, and every feature had to be built twice.
   <!-- 2026-11-12: "For new post I don't want Write and Canvas, I just want Canvas. If there are any features exclusive to Write, put them in Canvas. We shouldn't have two options." / "If phones can't use canvas then they use just the composer, but desktop shouldn't see two options." -->
@@ -34,6 +37,10 @@ Rules for anyone building or changing J-Post's UI, with the reason for each. The
 - **Every state is a dot plus a word, drawn by `Badge`/`PostChip`, never by color alone. The one exception: a week-calendar card narrower than 170px shows Scheduled and Published as the dot alone, with the word kept for screen readers and the card's colored left edge as the second signal. Failed and the review states (Awaiting approval, Changes requested) always keep their word, and no state other than Failed uses rust or a hue near it. Publishing is solid (`bg-primary`, white text and dot); Scheduled is the quiet sea tint. Pills are for states only: counts, "+N", overflow and filters are text or links.**
   Why: in round 10, dropping Scheduled's word and making Publishing pale like Scheduled cut the reviewers' state-clarity score from 8.7 to 8.1; a count drawn as a pill reads as a state.
   <!-- 2026-11-12: round 10 and 11 reviews; round 12: owner chose to keep "Failed" on narrow cards -->
+
+- **Secondary text (times, handles, help) is a neutral slate (`--muted-foreground` #5b5f63, at least 4.5:1 on sand, cream and the active tint), not a blue-tinted grey. Links, active controls and the Scheduled tint stay sea blue, so they stand out from metadata.**
+  Why: with metadata also bluish, nothing marked what could be clicked.
+  <!-- 2026-11-13: owner decision, round 20: "Secondary text moves from the blue-tinted grey to a neutral slate, so links and actions stand out in blue." -->
 
 ## Typography
 

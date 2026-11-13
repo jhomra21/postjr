@@ -7,10 +7,10 @@ import { Skeleton } from "../ui/skeleton.tsx"
  * page's controls on the right, and the wave rule the Ferry style draws
  * under every title.
  */
-export const PageHeader = (props: { title: string; finding?: JSX.Element; before?: JSX.Element; after?: JSX.Element; inline?: boolean; narrow?: boolean; children?: JSX.Element }) => (
+export const PageHeader = (props: { title: string; finding?: JSX.Element; before?: JSX.Element; after?: JSX.Element; inline?: boolean; narrow?: boolean | "split" | "rail"; children?: JSX.Element }) => (
   <>
     {/* `inline`: on a phone the title and the page's controls share one row. `before` and `after` flank the title (the calendar's ‹ ›), the controls follow it. Without it the controls wrap under the title. `narrow` takes the width of a `narrow` PageBody, so the controls end at the cards' right edge. */}
-    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 px-5 pt-5 pb-3 md:gap-x-4 md:px-7 md:pt-[22px] ${props.narrow ? "page-narrow" : ""} ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-1 max-md:gap-y-0 max-md:pt-3" : ""}`}>
+    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 px-5 pt-5 pb-3 md:gap-x-4 md:px-7 md:pt-[22px] ${props.narrow === "split" ? "page-split" : props.narrow === "rail" ? "page-rail" : props.narrow ? "page-narrow" : ""} ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-1 max-md:gap-y-0 max-md:pt-3" : ""}`}>
       {/* An inline phone grid takes the title row, the wave and the facts line as its own cells (`contents`), so the controls sit beside the title and the facts run the full width under both. */}
       <div class={`min-w-0 ${props.inline ? "max-md:contents" : ""}`}>
         <div class="flex items-center gap-1 max-md:col-start-1 max-md:row-start-1 max-md:gap-0">
@@ -48,10 +48,10 @@ export const PageSkeleton = () => (
 /**
  * The page body under the header, with the mockups' 28px side padding, in one of three templates so a page never picks its own widths:
  * `list` is a main column with an optional `aside` of 280px from lg up (below that the aside is the page's to show or drop);
- * `narrow` is one reading column; `workspace` fills the screen's height for a page that scrolls inside itself (the calendar).
+ * `narrow` is one reading column; `split` (Accounts) and `rail` (Settings) are that column, growing on a wide screen to sit beside a side column or a section rail on a wide screen; `workspace` fills the screen's height for a page that scrolls inside itself (the calendar).
  * `narrow` as a flag is `template="narrow"`.
  */
-export const PageBody = (props: { class?: string; narrow?: boolean; template?: "list" | "narrow" | "workspace"; aside?: JSX.Element; children?: JSX.Element }) => {
+export const PageBody = (props: { class?: string; narrow?: boolean; template?: "list" | "narrow" | "split" | "rail" | "workspace"; aside?: JSX.Element; children?: JSX.Element }) => {
   const template = () => props.template ?? (props.narrow ? "narrow" : undefined)
 
   return (
@@ -59,6 +59,8 @@ export const PageBody = (props: { class?: string; narrow?: boolean; template?: "
       class={[
         "px-5 pb-7 md:px-7",
         template() === "narrow" && "page-narrow",
+        template() === "split" && "page-split",
+        template() === "rail" && "page-rail",
         template() === "list" && "max-w-[1264px] lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start lg:gap-6",
         template() === "workspace" && "flex min-h-0 flex-1 flex-col gap-3",
         props.class,
