@@ -102,10 +102,11 @@ export const Account = (props: { readonly channel: AccountChannel; readonly size
 
 /**
  * A row's recipients as one set: a 20px network logo per account (up to 3, 4px apart, never overlapping), then the first handle and "+N"
- * for the rest, so one count names one set, at every width. Inside a container under 170px wide (a narrow week card) it is the logos alone,
- * at most 2, then "+N"; `logosOnly` makes that so at any width (a month cell). Photos belong where an account is the subject (`Avatar`, `Account`).
+ * for the rest, so one count names one set, at every width. Inside a container under 130px of content (a week card under 140px wide) it is the
+ * logos alone, at most 2, then "+N"; `logosOnly` makes that so at any width (a month cell). `stacked` puts the handle on its own line under
+ * the logos (a week card). Photos belong where an account is the subject (`Avatar`, `Account`).
  */
-export const AccountSet = (props: { readonly channels: ReadonlyArray<AccountChannel>; readonly logosOnly?: boolean }) => {
+export const AccountSet = (props: { readonly channels: ReadonlyArray<AccountChannel>; readonly logosOnly?: boolean; readonly stacked?: boolean }) => {
   const shown = () => props.channels.slice(0, 3)
   const count = () => props.channels.length
 
@@ -113,11 +114,12 @@ export const AccountSet = (props: { readonly channels: ReadonlyArray<AccountChan
     <Show when={count() > 0}>
       <span class="t-meta inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground" role="group" aria-label={props.channels.map(channelName).join(", ")}>
         <span class="inline-flex shrink-0 items-center gap-1">
-          <For each={shown()}>{(c, i) => <span class={i() < 2 ? "flex" : props.logosOnly ? "hidden" : "flex @max-[170px]:hidden"}><Avatar channel={c} size="xs" decorative /></span>}</For>
-          <Show when={count() > 2}><span class={`tabular-nums ${props.logosOnly ? "" : "hidden @max-[170px]:inline"}`} aria-hidden="true">+{count() - 2}</span></Show>
+          <For each={shown()}>{(c, i) => <span class={i() < 2 ? "flex" : props.logosOnly ? "hidden" : "flex @max-[130px]:hidden"}><Avatar channel={c} size="xs" decorative /></span>}</For>
+          <Show when={count() > 2}><span class={`tabular-nums ${props.logosOnly ? "" : "hidden @max-[130px]:inline"}`} aria-hidden="true">+{count() - 2}</span></Show>
         </span>
-        <span class={`min-w-0 break-words ${props.logosOnly ? "hidden" : "@max-[170px]:hidden"}`} data-essential>
-          {props.channels[0]!.handle}
+        <span class={`min-w-0 ${props.stacked ? "basis-full" : "break-words"} ${props.logosOnly ? "hidden" : "@max-[130px]:hidden"}`} data-essential>
+          {/* A stacked handle that is too long for its line breaks after the "@", never inside the name or the domain. */}
+          <Show when={props.stacked ? /^([^@]+@)(.+)$/.exec(props.channels[0]!.handle) : null} fallback={props.channels[0]!.handle}>{(m) => <>{m()[1]}<wbr />{m()[2]}</>}</Show>
           <Show when={count() > 1}>{" "}<span class="whitespace-nowrap tabular-nums" aria-hidden="true">+{count() - 1}</span></Show>
         </span>
       </span>
