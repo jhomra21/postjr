@@ -24,8 +24,9 @@
  * real video services) and answers its id; the stored sha256 and length show
  * the file arrived intact. POST /posts then names it as `video.mediaId`.
  *
- * POST /emails takes mail shaped like Resend's API ({ from, to, subject, text })
- * and keeps it; GET /__emails?to= lists what one address received.
+ * An SMTP server listens on the provider's port plus 200 (e2e/fake/smtp.ts).
+ * GET /__emails?to= lists what one address received; GET /__smtp lists the
+ * sign-in attempts and POST /__smtp { refuseAuth } makes them fail.
  *
  * GET /__tiktok/refresh-token?handle= and /__x/refresh-token?handle= answer
  * the handle's newest TikTok or X refresh token, so a test can use it up as
@@ -39,7 +40,7 @@
  * `delayMs` like a publish. `publish` set to reject, rate-limit, unauthorized
  * or error makes deletes fail the same way.
  */
-import { Predicate, Schema } from "effect"
+import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { appendFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
@@ -49,6 +50,7 @@ import { feedsFake } from "./fake/feeds.ts"
 import { avatar, type Persona, SentPersona } from "./fake/persona.ts"
 import { mediaUrl } from "./fake/media-url.ts"
 import type { ReceiptEntry } from "./fake/meta.ts"
+import { smtpFake } from "./fake/smtp.ts"
 import { threadsFake } from "./fake/threads.ts"
 import { tiktokFake } from "./fake/tiktok.ts"
 import { xFake } from "./fake/x.ts"
@@ -129,9 +131,6 @@ type FakePost = Content & {
   readonly createdAt: number
 }
 
-/** Mail shaped like Resend's API, from J-Post's mail adapter. */
-const SentMail = Schema.Struct({ from: Schema.String, to: Schema.Union([Schema.String, Schema.Array(Schema.String)]), subject: Schema.String, text: Schema.String })
-
 /** What J-Post's alt text adapter asks to have described. */
 const DescribeInput = Schema.Struct({ image: Schema.String, language: Schema.String, assetId: Schema.String, width: Schema.Finite, height: Schema.Finite })
 
@@ -175,8 +174,6 @@ const releaseHeld = (id: string) => {
   return releases.length
 }
 
-const emails: Array<{ id: string; from: string; to: ReadonlyArray<string>; subject: string; text: string; receivedAt: number }> = []
-
 /** Ids never repeat, even after deletes. */
 let created = 0
 const containers = new Map<string, Container>()
@@ -205,6 +202,9 @@ const tiktok = tiktokFake({ behaviorOf, receipt, hang, port })
 const x = xFake({ behaviorOf, receipt, hang, port })
 const mastodon = mastodonFake({ receipt, port })
 const feeds = feedsFake()
+const smtp = smtpFake(receipt)
+
+smtp.listen(port + 200)
 
 const server = Bun.serve({
   hostname: "127.0.0.1",
@@ -257,7 +257,7 @@ const server = Bun.serve({
       descriptions.length = 0
       heldDescribes.forEach((_, id) => releaseHeld(id))
       heldDescribes.clear()
-      emails.length = 0
+      smtp.reset()
       containers.clear()
       media.clear()
 
@@ -295,17 +295,16 @@ const server = Bun.serve({
 
     if (route === "GET /__descriptions") return Response.json({ descriptions })
 
-    if (route === "POST /emails") {
-      if (!tokenOf(req)) return Response.json({ message: "Missing API key" }, { status: 401 })
-      const input = Schema.decodeUnknownSync(SentMail)(await req.json())
-      const mail = { id: `mail_${emails.length + 1}`, from: input.from, to: Predicate.isString(input.to) ? [input.to] : input.to, subject: input.subject, text: input.text, receivedAt: Date.now() }
-      emails.push(mail)
-      receipt({ method: req.method, path: url.pathname, to: mail.to, subject: mail.subject, status: 200 })
+    if (route === "GET /__emails") return Response.json({ emails: smtp.inbox(url.searchParams.get("to") ?? "") })
 
-      return Response.json({ id: mail.id })
+    if (route === "GET /__smtp") return Response.json({ attempts: smtp.attempts() })
+
+    if (route === "POST /__smtp") {
+      const { refuseAuth } = Schema.decodeUnknownSync(Schema.Struct({ refuseAuth: Schema.Boolean }))(await req.json())
+      smtp.refuseAuth(refuseAuth)
+
+      return Response.json({ refuseAuth })
     }
-
-    if (route === "GET /__emails") return Response.json({ emails: emails.filter((m) => m.to.includes(url.searchParams.get("to") ?? "")) })
 
     if (route === "GET /__describe/held") return Response.json({ count: heldDescribes.get(url.searchParams.get("id") ?? "")?.arrived ?? 0 })
 

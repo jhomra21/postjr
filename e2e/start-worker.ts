@@ -2,6 +2,7 @@ import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
+import { SMTP_ACCOUNT } from "./fake/smtp.ts"
 import { stopProcessTree } from "./process-tree.ts"
 
 const here = import.meta.dirname
@@ -74,8 +75,12 @@ const child = spawn("bun", [
     TIKTOK_CLIENT_SECRET: "fake-tiktok-secret",
     X_CLIENT_ID: "fake-x-client",
     X_CLIENT_SECRET: "fake-x-secret",
-    // Mail goes to the fake network's outbox.
-    MAIL_FROM: "J-Post <mail@j-post.test>",
+    // Mail goes to the fake network's SMTP server, 200 ports above its HTTP port.
+    MAIL_FROM: "PostJr <auth@postjr.test>",
+    SMTP_HOST: "127.0.0.1",
+    SMTP_PORT: String(Number(process.env.FAKE_PROVIDER_URL?.match(/:(\d+)$/)?.[1] ?? 4311) + 200),
+    SMTP_USER: SMTP_ACCOUNT.user,
+    SMTP_PASSWORD: SMTP_ACCOUNT.password,
   },
   windowsHide: true,
   stdio: ["ignore", "pipe", "pipe"],

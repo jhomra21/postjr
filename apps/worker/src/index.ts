@@ -1,7 +1,8 @@
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { auth, resolveCaller } from "./caller.ts"
 import { env } from "./env.ts"
 import { apiHandler } from "./http.ts"
+import { sendMail } from "./mail.ts"
 import { meterHandlers } from "./meter.ts"
 import { handleMcp } from "./mcp.ts"
 import { agentConsentDetails } from "./mcp-consent.ts"
@@ -31,6 +32,15 @@ const events = async (request: Request) => {
   return env.EVENTS.getByName(caller.workspaceId).fetch(request)
 }
 
+const TestMail = Schema.Struct({ to: Schema.String, subject: Schema.String, text: Schema.String })
+
+/** Sends the words it is given. Mail sent by a sign-in flow is fixed English, so this is the only way a run can send non-ASCII text or a line that starts with ".". */
+const testMail = async (request: Request) => {
+  await Effect.runPromise(sendMail(Schema.decodeUnknownSync(TestMail)(await request.json())))
+
+  return Response.json({ sent: true })
+}
+
 const handlers = {
   /** API, auth discovery, and MCP reach the Worker; static assets serve the SPA. */
   fetch(request: Request): Promise<Response> | Response {
@@ -46,6 +56,9 @@ const handlers = {
 
     // The sealed link is the authorization: networks fetch these without a session.
     if (pathname.startsWith(PUBLIC_MEDIA_PATH)) return Effect.runPromise(servePublicMedia(request))
+
+    // Local end-to-end runs only: alchemy refuses FAKE_PROVIDER_URL on a deploy (prod-guard.spec.ts).
+    if (env.FAKE_PROVIDER_URL && pathname === "/v1/__test/mail" && request.method === "POST") return testMail(request)
 
     if (pathname.startsWith("/v1/")) return apiHandler.handler(request)
 

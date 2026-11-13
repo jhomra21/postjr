@@ -18,7 +18,7 @@ import { expect, openAccountMenu, test, type APIRequestContext, type Playwright,
 import { CreatedKey, json, OWNER, passwordAccount, SIGNED_OUT, unique } from "../support.ts"
 
 
-/** A mail the fake network received (e2e/fake-provider.ts, POST /emails). */
+/** A mail the fake network received (e2e/fake/smtp.ts, over SMTP). */
 const Mail = Schema.Struct({ from: Schema.String, subject: Schema.String, text: Schema.String })
 
 const inbox = async (request: APIRequestContext, to: string) =>

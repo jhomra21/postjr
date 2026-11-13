@@ -40,10 +40,16 @@ export interface Env {
    */
   readonly X_CLIENT_ID?: string
   readonly X_CLIENT_SECRET?: string
-  /** Sender of password reset and verification mail, e.g. "J-Post <no-reply@example.com>". Mail is off without it. */
+  /** Sender of password reset and verification mail, ASCII only, e.g. "PostJr <auth@postjr.com>". Gmail keeps it only when it is a verified send-as alias of SMTP_USER. Mail is off without it. */
   readonly MAIL_FROM?: string
-  /** Resend API key that may send from MAIL_FROM's domain. */
-  readonly RESEND_API_KEY?: string
+  /** SMTP server with implicit TLS; smtp.gmail.com when empty. */
+  readonly SMTP_HOST?: string
+  /** 465 when empty. */
+  readonly SMTP_PORT?: string
+  /** The account that signs in to the SMTP server, e.g. the Gmail address. */
+  readonly SMTP_USER?: string
+  /** That account's app password. */
+  readonly SMTP_PASSWORD?: string
   /** Local end-to-end runs only. Enables the fake network. */
   readonly FAKE_PROVIDER_URL?: string
   readonly FAKE_PROVIDER_TIMEOUT_MS?: string

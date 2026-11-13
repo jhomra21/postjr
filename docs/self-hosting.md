@@ -90,12 +90,15 @@ A GitHub or Google sign-in whose verified email matches an existing account sign
 
 ## 6. Optional: mail
 
-Password reset and email verification send mail through [Resend](https://resend.com). Resend's free plan sends 3,000 mails a month (100 a day) from a domain you verify with it; `workers.dev` addresses cannot be verified, so this needs a domain of your own (about $11 a year at Cloudflare Registrar).
+Password reset and email verification send mail over SMTP, by default through a Gmail account. In that Gmail account, turn on 2-step verification, create an app password, and add your domain address under Settings > Accounts > "Send mail as" (server `smtp.gmail.com`, port 465, the app password). Gmail keeps the From address only when it is a verified alias of the account. A domain of your own is needed for the address (about $11 a year at Cloudflare Registrar); Cloudflare Email Routing can forward its inbound mail to the same Gmail account. Gmail limits how many mails an account sends a day.
 
 ```sh
 MAIL_FROM=J-Post <no-reply@your-domain.example>
-RESEND_API_KEY=re_...
+SMTP_USER=you@gmail.com
+SMTP_PASSWORD=<app password>
 ```
+
+`SMTP_HOST` and `SMTP_PORT` default to `smtp.gmail.com` and `465` (implicit TLS); set them for another server that offers implicit TLS.
 
 Deploy again. `GET <APP_URL>/v1/health` then reports `"mail": true`, and the sign-in page shows "Forgot your password?".
 

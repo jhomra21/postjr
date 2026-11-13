@@ -86,7 +86,10 @@ export default Alchemy.Stack(
         X_CLIENT_ID: optional("X_CLIENT_ID"),
         X_CLIENT_SECRET: optional("X_CLIENT_SECRET"),
         MAIL_FROM: optional("MAIL_FROM"),
-        RESEND_API_KEY: optional("RESEND_API_KEY"),
+        SMTP_HOST: optional("SMTP_HOST"),
+        SMTP_PORT: optional("SMTP_PORT"),
+        SMTP_USER: optional("SMTP_USER"),
+        SMTP_PASSWORD: optional("SMTP_PASSWORD"),
         ...fake,
       },
     })
