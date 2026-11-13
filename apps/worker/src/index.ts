@@ -9,6 +9,7 @@ import { handleMcp } from "./mcp.ts"
 import { agentConsentDetails } from "./mcp-consent.ts"
 import { PUBLIC_MEDIA_PATH, servePublicMedia } from "./public-media.ts"
 import { consumeBatch } from "./publisher/consume.ts"
+import { followShortLink, SHORT_LINK_PATH } from "./short-links.ts"
 import { MAINTENANCE_CRON } from "@postjr/domain/publication"
 import { tick } from "./publisher/cron.ts"
 import type { Message } from "./publisher/messages.ts"
@@ -57,6 +58,9 @@ const handlers = {
 
     // The sealed link is the authorization: networks fetch these without a session.
     if (pathname.startsWith(PUBLIC_MEDIA_PATH)) return Effect.runPromise(servePublicMedia(request))
+
+    // Short links are public: the code is the whole address, and following one needs no session.
+    if (pathname.startsWith(SHORT_LINK_PATH)) return Effect.runPromise(followShortLink(request))
 
     // Stripe's signature is the authorization; the raw body must reach it untouched, so this is not part of the API contract.
     if (pathname === "/v1/billing/webhook" && request.method === "POST") return Effect.runPromise(handleWebhook(request))

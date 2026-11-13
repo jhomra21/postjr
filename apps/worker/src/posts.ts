@@ -1,7 +1,7 @@
 import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@postjr/domain/api"
 import { type PostSettings, rulesFor, THREADS, tiktokProblems, validateVariant } from "@postjr/domain/networks"
 import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
-import { withNotes } from "@postjr/domain/text"
+import { withNotes, withShortLinks } from "@postjr/domain/text"
 import { InFlightStates } from "@postjr/domain/publication"
 import { Effect, Predicate, Result } from "effect"
 import { ulid } from "ulid"
@@ -11,12 +11,14 @@ import { sha256Hex } from "./crypto.ts"
 import { decodeCursor, pageOf } from "./cursor.ts"
 import { all, batch, first, stmt } from "./db.ts"
 import { describeAsset } from "./describe.ts"
+import { env } from "./env.ts"
 import { announce, armBefore } from "./events.ts"
 import { emitScheduled } from "./webhook-events.ts"
 import { factsOf, findAssets, snapshotMedia } from "./media.ts"
 import { claim } from "./publisher/cron.ts"
 import { HAS_SENT_PARTS, IN_FLIGHT_SQL, partsOf, PUBLICATION_SELECT, snapshotOf as readSnapshot, toPublication, type PublicationRow, type Snapshot, type SnapshotPart } from "./publications.ts"
 import { advanceSeries, endSeries } from "./series.ts"
+import { shortLinksOf, toShortLink } from "./short-links.ts"
 
 interface PostRow {
   readonly id: string
@@ -39,6 +41,7 @@ interface PostRow {
   readonly needs_approval: number
   readonly review_state: Post["review"]["state"]
   readonly series_id: string | null
+  readonly shorten_links: number
 }
 
 type PostContent = typeof PostInput.Type
@@ -76,6 +79,7 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
       ids,
     )
 
+    const links = yield* shortLinksOf(rows.map((r) => r.id))
     const v = Map.groupBy(variants, (v) => v.post_id)
     const p = Map.groupBy(pubs, (p) => p.post_id)
     const openComments = new Map(open.map((o) => [o.post_id, o.n]))
@@ -88,6 +92,8 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
         plannedAt: r.planned_at,
         revision: r.revision,
         seriesId: r.series_id,
+        shortenLinks: r.shorten_links === 1,
+        shortLinks: (links.get(r.id) ?? []).map(toShortLink),
         // SAFETY: settings_json holds what createPost and updatePost wrote with JSON.stringify of a variant's schema-checked PostSettings.
         variants: (v.get(r.id) ?? []).map((x) => ({ channelId: x.channel_id, body: x.body, ...(JSON.parse(x.settings_json) as PostSettings) })),
         publications: (p.get(r.id) ?? []).map(toPublication),
@@ -290,6 +296,8 @@ const mutationKey = (content: PostContent & { readonly needsApproval?: boolean |
     ...((content.thread?.length ?? 0) > 0 && { thread: threadOf(content).map((part) => ({ body: part.body, media: part.media.map(({ assetId, alt }) => ({ assetId, alt })) })) }),
     // Likewise only when on, so a replay of a save made before approval existed still matches.
     ...(content.needsApproval && { needsApproval: true }),
+    // And this one, for saves made before short links existed.
+    ...(content.shortenLinks && { shortenLinks: true }),
         schedule: content.schedule && { channelIds: [...new Set(content.schedule.channelIds)].sort(), dueAt: content.schedule.dueAt ?? null, repeat: content.schedule.repeat },
     expectedRevision,
   })))
@@ -361,7 +369,7 @@ const conflict = () => new Conflict({ message: "The post changed or this request
 
 export const createPost = (workspaceId: string, input: typeof CreatePostInput.Type) =>
   Effect.gen(function* () {
-    if (input.schedule) yield* requireEntitled(workspaceId)
+    if (input.schedule || input.shortenLinks) yield* requireEntitled(workspaceId)
     yield* checkCanvasSize(input)
     yield* checkNotes(input)
     const content = yield* withDueAt(input)
@@ -395,9 +403,9 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
 
     if (content.schedule) yield* armBefore(workspaceId, dueAt)
     yield* batch([
-      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, planned_at, needs_approval, series_id, series_index, thread_json)
-            VALUES (?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11, ?12, ?13, ?14, ?15, ?16) ON CONFLICT (id) DO NOTHING`,
-        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, content.needsApproval ? 1 : 0, seriesId, seriesId === null ? null : 0, JSON.stringify(resolvedThread(content, media))),
+      stmt(`INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, planned_at, needs_approval, series_id, series_index, thread_json, shorten_links)
+            VALUES (?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) ON CONFLICT (id) DO NOTHING`,
+        id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, content.needsApproval ? 1 : 0, seriesId, seriesId === null ? null : 0, JSON.stringify(resolvedThread(content, media)), content.shortenLinks ? 1 : 0),
       ...(repeat && seriesId ? [insertSeries({ id: seriesId, workspaceId, postId: id, rule: repeat, at: dueAt, now })] : []),
       ...variantStatements(id, content.variants, token),
       ...plan.statements,
@@ -452,12 +460,15 @@ const validateTarget = (
   // A network that sends no threads posts part 1 alone.
   const sent = THREADS.has(target.network) ? followUps : []
 
+  // The network counts the text it receives: the short links, whose length is the same whatever the codes are.
+  const received = (part: string) => (content.shortenLinks ? withShortLinks(part, env.APP_URL) : part)
+
   const parts = [{ text, facts: factsOfRefs(media.resolved) }, ...sent.map((part, i) => ({ text: part.body, facts: factsOfRefs(media.thread[i]!) }))].map((part, i) => ({
     index: i + 1,
     text: part.text,
-    length: rules.length(part.text),
+    length: rules.length(received(part.text)),
     limit: rules.maxChars,
-    problems: validateVariant(rules, part.text, part.facts),
+    problems: validateVariant(rules, received(part.text), part.facts),
   }))
 
   // Each part is judged on its own, and a thread names the part so the fix is easy to find.
@@ -493,6 +504,7 @@ const snapshotter = (content: PostContent, media: CheckedMedia) => {
       ...files,
       settings: target.network === "tiktok" ? { tiktok: variant?.tiktok } : undefined,
       ...(THREADS.has(target.network) && thread.length > 0 && { thread }),
+      ...(content.shortenLinks && { shorten: true as const }),
     }
   }
 }
@@ -685,7 +697,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
 
 export const updatePost = (workspaceId: string, postId: string, input: typeof UpdatePostInput.Type) =>
   Effect.gen(function* () {
-    if (input.schedule) yield* requireEntitled(workspaceId)
+    if (input.schedule || input.shortenLinks) yield* requireEntitled(workspaceId)
     yield* checkCanvasSize(input)
     yield* checkNotes(input)
     const content = yield* withDueAt(input)
@@ -736,11 +748,11 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
 
     if (byDue.size > 0) yield* armBefore(workspaceId, Math.min(...byDue.keys()))
     yield* batch([
-      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL, notes_json = ?13, attached_notes_json = ?14, planned_at = ?15, thread_json = ?16,
+      stmt(`UPDATE post SET body = ?1, media_json = ?2, canvas_json = ?10, channel_ids_json = ?11, revision = ?3, updated_at = ?4, mutation_key = ?7, mutation_token = ?8, delete_requested_at = NULL, notes_json = ?13, attached_notes_json = ?14, planned_at = ?15, thread_json = ?16, shorten_links = ?17,
               review_state = CASE WHEN review_state IN ('approved', 'changes_requested') THEN 'waiting' ELSE review_state END
             WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9 AND mutation_token IS ?12
             AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND state IN (${IN_FLIGHT_SQL}))`,
-        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, JSON.stringify(resolvedThread(content, media))),
+        content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, JSON.stringify(resolvedThread(content, media)), content.shortenLinks ? 1 : 0),
       ...variantStatements(postId, content.variants, token),
       ...(content.schedule?.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: content.schedule.repeat, at: scheduledDue!, now, token }) : []),
       // Replacing a schedule also cancels targets removed by the edit.

@@ -40,18 +40,19 @@ export const Counter = (props: { readonly channels: ReadonlyArray<Channel>; read
   const limits = () =>
     [...new Map(props.channels.map((c) => [c.network, rulesOf(c).maxChars])).entries()].map(([network, max]) => `${NETWORK_LABELS[network]}: ${max} characters`).join("\n")
 
-  const item = (count: Count, limit: boolean) => (
+  /** Takes the count as an accessor: the nearest limit's entry stays on screen while its room changes, so it must be read where it is drawn. */
+  const item = (count: () => Count, limit: boolean) => (
     <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
-      <AccountMark network={count.network} size={14} />
-      <span class="text-muted-foreground">{limit ? `${NETWORK_LABELS[count.network]} limit ·` : NETWORK_LABELS[count.network]}</span>
-      <span class={count.room < 0 ? "font-semibold text-rust-ink" : "tabular-nums"} data-testid="counter" data-network={count.network}>{roomText(count.room)}</span>
+      <AccountMark network={count().network} size={14} />
+      <span class="text-muted-foreground">{limit ? `${NETWORK_LABELS[count().network]} limit ·` : NETWORK_LABELS[count().network]}</span>
+      <span class={count().room < 0 ? "font-semibold text-rust-ink" : "tabular-nums"} data-testid="counter" data-network={count().network}>{roomText(count().room)}</span>
     </span>
   )
 
   return (
     <div class="t-meta flex flex-wrap items-center justify-end gap-x-3.5 gap-y-1" title={limits()}>
-      <Show when={near().length > 0} fallback={<Show when={nearest()}>{(count) => item(count(), true)}</Show>}>
-        <For each={near()}>{(count) => item(count, false)}</For>
+      <Show when={near().length > 0} fallback={<Show when={nearest()}>{(count) => item(count, true)}</Show>}>
+        <For each={near()}>{(count) => item(() => count, false)}</For>
       </Show>
     </div>
   )

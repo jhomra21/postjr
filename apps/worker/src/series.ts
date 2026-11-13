@@ -45,8 +45,8 @@ const occurrence = (row: SeriesRow, due: number, copies: ReadonlyArray<{ readonl
   return [
     stmt(
       // The approval gate and the decision carry over: an approved series stays approved until it is edited.
-      `INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, thread_json, needs_approval, review_state, series_id, series_index)
-       SELECT ?1, workspace_id, body, media_json, canvas_json, channel_ids_json, 1, ?2, ?2, NULL, ?3, notes_json, attached_notes_json, thread_json, needs_approval, review_state, ?4, ?5 FROM post
+      `INSERT INTO post (id, workspace_id, body, media_json, canvas_json, channel_ids_json, revision, created_at, updated_at, mutation_key, mutation_token, notes_json, attached_notes_json, thread_json, needs_approval, review_state, series_id, series_index, shorten_links)
+       SELECT ?1, workspace_id, body, media_json, canvas_json, channel_ids_json, 1, ?2, ?2, NULL, ?3, notes_json, attached_notes_json, thread_json, needs_approval, review_state, ?4, ?5, shorten_links FROM post
        WHERE id = ?6 AND EXISTS (SELECT 1 FROM series WHERE id = ?4 AND state = 'active' AND created_count = ?5) ON CONFLICT DO NOTHING`,
       postId, now, ulid(), row.id, row.created_count, row.last_post_id,
     ),

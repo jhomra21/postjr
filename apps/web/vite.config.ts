@@ -10,6 +10,7 @@ export default defineConfig({
       "/api": "http://localhost:1337",
       "/v1": "http://localhost:1337",
       "/mcp": "http://localhost:1337",
+      "^/l/": "http://localhost:1337",
     },
   },
   build: { target: "es2023" },

@@ -9,6 +9,7 @@ import { announce, armBefore } from "../events.ts"
 import { hasObject, imagesOf, videoOf } from "../media.ts"
 import { finishRequestedDelete } from "../post-deletion.ts"
 import { PUBLICATION_SELECT, partsOf, type PublicationRow, snapshotOf } from "../publications.ts"
+import { sentText } from "../short-links.ts"
 import { attempt as attemptWebhook } from "../webhook-delivery.ts"
 import { withChannelLease } from "./lease.ts"
 import { delaySeconds, type Message } from "./messages.ts"
@@ -282,6 +283,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
     const adapter = adapterFor(channel.network)
     const snapshot = snapshotOf(row)
     const part = partOf(row)
+    const text = yield* sentText(row, snapshot, part)
     const images = yield* imagesOf(part.images)
 
     if (images === null || (part.video && !(yield* hasObject(part.video.key)))) {
@@ -296,7 +298,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
     const attemptPublish = (credentials: Credentials) =>
       bounded(
         adapter.publish({
-          text: part.text,
+          text,
           replyTo,
           images,
           video: part.video ? videoOf(part.video) : null,
@@ -365,12 +367,13 @@ const check = (publicationId: string, checkCount: number, lease: string) =>
 
     if (!adapter.resume || !attempt.provider_ref) return yield* Effect.die(new Error(`${channel.network} parked a publication it cannot resume`))
     const part = partOf(row)
+    const text = yield* sentText(row, snapshotOf(row), part)
     const replyTo = yield* replyToOf(row)
 
     const result = yield* Effect.result(
       bounded(
         adapter.resume({
-          text: part.text,
+          text,
           replyTo,
           video: part.video ? videoOf(part.video) : null,
           credentials: credentials.success.credentials,
@@ -413,7 +416,7 @@ const reconcile = (publicationId: string, lease: string) =>
     const part = partOf(row)
 
     const outcome = yield* adapter.reconcile({
-      text: part.text,
+      text: yield* sentText(row, snapshotOf(row), part),
       replyTo: yield* replyToOf(row),
       credentials: credentials.success.credentials,
       idempotencyKey: attempt.idempotency_key,
