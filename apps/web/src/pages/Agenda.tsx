@@ -16,8 +16,9 @@ import { RepeatMark } from "../components/RepeatMark.tsx"
 import { AccountsToggle, byId, failureKey, PostEntry, quietCopies, ResolveUnconfirmed, useAccountOf } from "../components/PublicationItem.tsx"
 import { PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, channelName, dayKey, dayLabel, excerpt, fixLabel, formatDateTime, formatDayMonth, formatTime, formatWeekday, NETWORK_LABELS, startOfDay, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
+import { addDays, channelName, dayKey, dayLabel, excerpt, fixLabel, formatDateTime, formatDayMonth, formatTime, formatWeekday, NETWORK_LABELS, startOfDay, STATE_BADGES, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
+import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../ui/sheet.tsx"
@@ -200,7 +201,8 @@ const AttentionMeta = (props: { publication: Publication; account: AccountChanne
   // On a phone the handle wraps rather than truncates: it says which account failed.
   <div class="t-meta flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground">
     <Account channel={props.account} size="sm" label class="shrink [&>span:last-child]:whitespace-normal [&>span:last-child]:wrap-anywhere" />
-    <span class="shrink-0 whitespace-nowrap" data-essential>· {props.publication.state === "failed" ? "Failed" : "Unconfirmed"}<span class="max-sm:hidden"> {props.publication.state === "failed" ? "" : "since "}{formatDateTime(props.publication.updatedAt)}</span></span>
+    <Badge variant={STATE_BADGES[props.publication.state]} data-essential>{STATE_LABELS[props.publication.state]}</Badge>
+    <span class="t-meta shrink-0 whitespace-nowrap max-sm:hidden" data-essential>{props.publication.state === "failed" ? "" : "since "}{formatDateTime(props.publication.updatedAt)}</span>
   </div>
 )
 
