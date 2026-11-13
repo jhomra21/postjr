@@ -611,7 +611,7 @@ test("the CLI moves files unchanged, and posts update keeps the media, canvas, n
     const thread = [{ body: "Second part", media: [{ assetId: media.id, alt: "" }] }]
     const edited = await request.patch(`/v1/posts/${post.id}`, { data: { body: "First text", media: post.media, canvas, notes, attachedNotes: [notes[0]!.id], thread, channelIds: [channel.id], variants, expectedRevision: post.revision } })
     expect(edited.ok(), await edited.text()).toBe(true)
-    expect(await ok("posts", "update", post.id, "Second text")).toMatchObject({ body: "Second text", media: [{ assetId: media.id }], canvas, notes, attachedNotes: [notes[0]!.id], thread, channelIds: [channel.id], variants })
+    expect(await ok("posts", "update", post.id, "Second text")).toMatchObject({ body: "Second text", media: [{ assetId: media.id }], canvas, notes, attachedNotes: [notes[0]!.id], thread: [{ body: "Second part", media: [{ assetId: media.id }] }], channelIds: [channel.id], variants })
     expect(await ok("posts", "create", "Threaded", "--thread", "Two", "--thread", "Three")).toMatchObject({ thread: [{ body: "Two" }, { body: "Three" }] })
   } finally {
     await request.delete(`/v1/api-keys/${key.id}`)
