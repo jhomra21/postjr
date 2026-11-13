@@ -49,7 +49,7 @@ export const CanvasNote = (props: {
     props.onMoved(false)
   }
 
-  return <article tabindex="0" aria-label={`Note ${props.note.name} on the canvas${props.inPost ? ", in the post" : ""}`} class="absolute flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-lg outline-2 outline-offset-2 outline-transparent focus-visible:outline-ring" style={{ left: `${props.item.x}px`, top: `${props.item.y}px`, width: `${props.item.w}px`, height: `${props.item.h}px`, "z-index": props.item.z }} data-testid="canvas-note" onKeyDown={onKeyDown}>
+  return <article tabindex="0" aria-label={`Note ${props.note.name} on the canvas${props.inPost ? ", in the post" : ""}`} class="absolute flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-[0_1px_2px_rgba(31,42,55,.06)] outline-2 outline-offset-2 outline-transparent focus-visible:outline-ring" style={{ left: `${props.item.x}px`, top: `${props.item.y}px`, width: `${props.item.w}px`, height: `${props.item.h}px`, "z-index": props.item.z }} data-testid="canvas-note" onKeyDown={onKeyDown}>
     <header ref={(node) => (header = node)} class="flex cursor-grab items-center gap-2 border-b border-rule px-3 py-2 t-meta font-medium">
       <span class="min-w-0 flex-1 truncate" title={props.note.name}>{props.note.name}</span>
       {props.inPost ? <span aria-label="In the post">✓</span> : <button type="button" onClick={props.onAdd}>Add to post</button>}

@@ -70,7 +70,7 @@ export const CanvasMedia = (props: {
   return (
     <div
       ref={(node) => (el = node)}
-      class="group absolute rounded-lg bg-card shadow-[0_1px_2px_rgba(31,42,55,.08),0_6px_18px_rgba(31,42,55,.12)] outline-2 outline-offset-2 outline-transparent focus-visible:outline-ring"
+      class="group absolute rounded-lg bg-card shadow-[0_1px_2px_rgba(31,42,55,.06)] outline-2 outline-offset-2 outline-transparent focus-visible:outline-ring"
       style={{ left: `${props.item.x}px`, top: `${props.item.y}px`, width: `${props.item.w}px`, height: `${props.item.h}px`, "z-index": props.item.z }}
       tabindex="0"
       aria-label={`${props.file.kind === "video" ? "Video" : "Image"} ${props.index + 1} on the canvas${props.inPost ? ", in the post" : ""}`}

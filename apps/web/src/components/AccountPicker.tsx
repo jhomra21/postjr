@@ -1,7 +1,7 @@
 import type { Channel, Group } from "@j-post/domain/api"
 import { createEffect, For, Show } from "solid-js"
 import { NETWORK_LABELS } from "../format.ts"
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
+import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { useNarrow } from "../viewport.ts"
 import { Avatar } from "./Account.tsx"
 import { Icon } from "./Icons.tsx"
@@ -86,15 +86,33 @@ export const AccountPicker = (props: {
     </ul>
   </>
 
-  const menu = () => <PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] min-w-64" aria-label="Accounts and groups">{choices()}</PopoverContent>
+  /** The words of the control that opens the menu: it chooses from connected accounts, it does not connect one. */
+  const triggerWord = () => (props.selected.length === 0 ? "Choose accounts" : "Add recipient")
+
+  const menu = () => (
+    <Show
+      when={narrow()}
+      fallback={<PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] min-w-64" aria-label="Accounts and groups">{choices()}</PopoverContent>}
+    >
+      {/* A phone's menu has no visible way back to the writing but a tap outside: the foot stays outside the scrolling list. */}
+      <PopoverContent class="max-h-[min(22rem,calc(100dvh-6rem))] min-w-64 overflow-hidden! [&:popover-open]:flex [&:popover-open]:flex-col" aria-label="Accounts and groups">
+        <div class="min-h-0 flex-1 overflow-y-auto">{choices()}</div>
+        <div class="mt-1.5 border-t border-rule pt-1.5">
+          <button class="t-control h-11 w-full rounded-field bg-primary font-medium text-primary-foreground" type="button" onClick={(e) => closeMenu(e.currentTarget)}>
+            Done · {props.selected.length} selected
+          </button>
+        </div>
+      </PopoverContent>
+    </Show>
+  )
 
   /** A phone's whole row is one button that opens the menu: compact chips, then "+ Add account". Removal is the menu's checkbox. */
   const phoneRow = () => (
     <Popover>
-      <PopoverTrigger class="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-2 text-left">
+      <PopoverTrigger class="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-1.5 text-left">
         <For each={props.selected.slice(0, CHIPS_SHOWN)}>
           {(channel) => (
-            <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-2 rounded-field border border-control bg-card px-2">
+            <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-field border border-control bg-card px-1">
               <Avatar channel={channel} size="xs" decorative />
               <span class="min-w-0 font-medium wrap-anywhere" data-essential>{channel.handle}</span>
             </span>
@@ -105,7 +123,7 @@ export const AccountPicker = (props: {
         </Show>
         <span class="t-meta inline-flex h-8 items-center gap-1 rounded-field border border-dashed border-input px-3 text-muted-foreground">
           <Icon name="plus" class="size-3" />
-          Add account
+          {triggerWord()}
         </span>
       </PopoverTrigger>
       {menu()}
@@ -141,14 +159,13 @@ export const AccountPicker = (props: {
       </Show>
       <Show when={props.active.length > 0} fallback={none()}>
         <Popover>
-          {/* The chips wrap, so the button always has room for its word: "Add" once accounts are chosen, "Add account" before. */}
+          {/* The chips wrap, so the button always has room for its words. */}
           <PopoverTrigger
             class="t-meta inline-flex h-8 shrink-0 items-center gap-1 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 justify-center rounded-field border border-dashed border-input px-3 text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-            aria-label="Add account"
-            title="Add account or group"
+            title="Choose accounts or groups"
           >
             <Icon name="plus" class="size-3" />
-            {props.selected.length === 0 ? "Add account" : "Add"}
+            {triggerWord()}
           </PopoverTrigger>
           {menu()}
         </Popover>
@@ -158,8 +175,8 @@ export const AccountPicker = (props: {
 
   return (
     <div class="flex flex-wrap items-start gap-2" data-testid="to-row">
-      {/* Level with the first row of chips, however many rows they wrap to. */}
-      <span class="t-meta inline-flex h-8 items-center text-muted-foreground [@media(pointer:coarse)]:h-11">To</span>
+      {/* A window's "To" is level with the first row of chips, however many rows they wrap to. A phone's is its own line, so the chips take the editor's whole width. */}
+      <span class={`t-meta inline-flex items-center text-muted-foreground ${narrow() ? "w-full" : "h-8 [@media(pointer:coarse)]:h-11"}`}>To</span>
       <Show when={narrow() && props.active.length > 0} fallback={windowRow()}>{phoneRow()}</Show>
     </div>
   )
