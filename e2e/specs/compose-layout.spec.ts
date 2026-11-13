@@ -82,7 +82,7 @@ test("a new post and an edit share one composer under a page heading", async ({ 
   await expect(page.getByRole("heading", { level: 1, name: "Edit draft" })).toBeVisible()
   await expect(page.getByText(/Revision \d/)).toHaveCount(0)
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue(`Edit layout ${handle}`)
-  await expect(page.getByRole("button", { name: "Add account" })).toBeVisible()
+  await expect(page.getByRole("button", { name: /Choose accounts|Add recipient/ })).toBeVisible()
   await page.getByRole("button", { name: "Post actions" }).click()
   await expect(page.getByRole("menuitem", { name: "Delete post" })).toBeVisible()
   await page.keyboard.press("Escape")
@@ -154,7 +154,7 @@ for (const width of [360, 390]) {
 
     for (const handle of handles) await expect(chips.getByText(handle, { exact: true }).first()).toBeVisible()
     await expect(chips.getByRole("button", { name: /^Accounts: / })).toHaveCount(0)
-    const picker = chips.getByRole("button", { name: "Add account" })
+    const picker = chips.getByRole("button", { name: /Choose accounts|Add recipient/ })
 
     // Six tabs (Shared and five customized accounts) would wrap into several rows; they stay in one and scroll.
 

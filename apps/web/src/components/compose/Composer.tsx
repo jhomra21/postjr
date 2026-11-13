@@ -60,6 +60,8 @@ export const Composer = (props: { composer: ComposerSession }) => {
   const [detailsOpen, setDetailsOpen] = createSignal(false)
   const xAccounts = () => selectedChannels().filter((c) => c.network === "x")
   const altCount = () => draft.media.filter((m) => m.alt.trim()).length
+  /** The summary line shows the dearest X account's cost; the opened details list each account's own. */
+  const xCost = () => Math.max(...xAccounts().map((c) => xCostCents(copyOf(draft, c.id), altCount())))
 
   /** Starts an own copy of the shared text for one account and opens its tab. */
   const customize = (channelId: string) => {
@@ -301,9 +303,12 @@ export const Composer = (props: { composer: ComposerSession }) => {
               Delivery details
               <Icon name="chevron" class={`size-4 text-muted-foreground transition-transform ${detailsOpen() ? "rotate-180" : ""}`} />
             </button>
+            <Show when={xAccounts().length > 0}>
+              <span class="tabular-nums" data-testid="x-cost-summary" title={X_COST_NOTE}>Estimated X cost: {xCost()}¢ per post</span>
+            </Show>
             <Show when={narrow()}><span class="ml-auto">{saveState()}</span></Show>
           </div>
-          {/* Rendered while closed too, so the cost note is in the page for tools that read it. */}
+          {/* Rendered while closed too, so the per-account cost notes are in the page for tools that read them. */}
           <div id="delivery-details" class="space-y-1 px-4 pb-3" hidden={!detailsOpen()}>
             <For each={xAccounts()}>
               {(c) => (

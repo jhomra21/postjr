@@ -54,11 +54,14 @@ const Compose = (props: ComposerProps & {
   /** The column shows once an account is chosen; the dock and Fit leave its width clear. */
   const previewsShown = () => !narrow() && selectedChannels().length > 0
 
+  // The clock DraftsRail's labels use: read when the post arrives, never on a timer.
+  const now = createMemo(() => (props.post, new Date()))
+
   const heading = (
     <div class="min-w-0">
       <h1 class="title">{title()}</h1>
       <div class="wave mt-1 mb-1.5 w-[84px] opacity-45" aria-hidden="true" />
-      <p class="t-meta text-muted-foreground" data-testid="draft-state">{composer.everywhere() ? "Scheduled" : props.post ? `Saved ${savedLabel(props.post.updatedAt, new Date())}` : "Draft"}</p>
+      <p class="t-meta text-muted-foreground" data-testid="draft-state">{composer.everywhere() ? "Scheduled" : props.post ? `Saved ${savedLabel(props.post.updatedAt, now())}` : "Draft"}</p>
     </div>
   )
 
@@ -113,7 +116,7 @@ const Compose = (props: ComposerProps & {
         </Stage>
         {/* The boxes take the pointer; the rest of the corner leaves the canvas under it reachable. */}
         <div class="pointer-events-none absolute top-3 left-4 z-10 flex items-start gap-3">
-          <div class="rounded-card border border-border bg-card px-4 py-2.5 shadow-sm">{heading}</div>
+          {heading}
           <div class="pointer-events-auto">{props.drafts()}</div>
         </div>
       </Show>

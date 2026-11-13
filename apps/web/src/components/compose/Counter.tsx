@@ -30,7 +30,7 @@ const roomText = (room: number) => (room < 0 ? `${-room} over` : `${room} left`)
 
 /**
  * What the networks have room for. A network is named only when it is within 20% of its limit or over it; otherwise
- * one line gives the nearest limit ("Tightest limit: X · 150 left"). Every width uses this one counter.
+ * one line gives the nearest limit ("X limit · 150 left"). Every width uses this one counter.
  */
 export const Counter = (props: { readonly channels: ReadonlyArray<Channel>; readonly draft: Draft }) => {
   const counts = () => countsOf(props.channels, props.draft)
@@ -44,7 +44,7 @@ export const Counter = (props: { readonly channels: ReadonlyArray<Channel>; read
   const item = (count: Count, limit: boolean) => (
     <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
       <AccountMark network={count.network} size={14} />
-      <span class="text-muted-foreground">{limit ? `Tightest limit: ${NETWORK_LABELS[count.network]} ·` : NETWORK_LABELS[count.network]}</span>
+      <span class="text-muted-foreground">{limit ? `${NETWORK_LABELS[count.network]} limit ·` : NETWORK_LABELS[count.network]}</span>
       <span class={count.room < 0 ? "font-semibold text-rust-ink" : "tabular-nums"} data-testid="counter" data-network={count.network}>{roomText(count.room)}</span>
     </span>
   )
