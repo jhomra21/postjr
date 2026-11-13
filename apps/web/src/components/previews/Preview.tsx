@@ -1,6 +1,6 @@
 import type { Channel } from "@postjr/domain/api"
 import { For, Show } from "solid-js"
-import { type Draft, followUpsOf, issuesOf, rulesOf } from "../../compose/draft.ts"
+import { type Draft, followUpsOf, issuesOf, mediaOf, rulesOf } from "../../compose/draft.ts"
 import { fittingLength, overBy, statusOf } from "../../compose/preview-status.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { CustomMark } from "../compose/CopyTabs.tsx"
@@ -60,7 +60,7 @@ export const Preview = (props: {
   }
 
   /** What the network takes: a video-only network shows no images. */
-  const media = () => props.draft.media.filter((m) => m.kind === "video" || rules().maxImages > 0)
+  const media = () => mediaOf(props.draft, props.channel.id).filter((m) => m.kind === "video" || rules().maxImages > 0)
 
   /** Some networks store the handle with its @ already; Mastodon adds the server. */
   const handle = () => {

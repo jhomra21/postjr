@@ -33,6 +33,7 @@ const draftOf = (page: Page): Draft => ({
   attachedNotes: [],
   thread: [],
   overrides: Object.fromEntries(page.targets.map((t, i) => [`target-${i}`, t.text])),
+  mediaOverrides: {},
   tiktok: {},
   selected: [],
   when: "now",

@@ -60,8 +60,8 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
   Effect.gen(function* () {
     const ids = JSON.stringify(rows.map((r) => r.id))
 
-    const variants = yield* all<{ post_id: string; channel_id: string; body: string | null; settings_json: string }>(
-      "SELECT post_id, channel_id, body, settings_json FROM post_variant WHERE post_id IN (SELECT value FROM json_each(?1))",
+    const variants = yield* all<{ post_id: string; channel_id: string; body: string | null; media_json: string | null; settings_json: string }>(
+      "SELECT post_id, channel_id, body, media_json, settings_json FROM post_variant WHERE post_id IN (SELECT value FROM json_each(?1))",
       ids,
     )
 
@@ -89,7 +89,8 @@ const hydrate = (rows: ReadonlyArray<PostRow>) =>
         revision: r.revision,
         seriesId: r.series_id,
         // SAFETY: settings_json holds what createPost and updatePost wrote with JSON.stringify of a variant's schema-checked PostSettings.
-        variants: (v.get(r.id) ?? []).map((x) => ({ channelId: x.channel_id, body: x.body, ...(JSON.parse(x.settings_json) as PostSettings) })),
+        // media_json holds the account's own media as checked, and is NULL while the account uses the post's.
+        variants: (v.get(r.id) ?? []).map((x) => ({ channelId: x.channel_id, body: x.body, ...(x.media_json !== null && { media: JSON.parse(x.media_json) as Array<MediaRef> }), ...(JSON.parse(x.settings_json) as PostSettings) })),
         publications: (p.get(r.id) ?? []).map(toPublication),
         review: { state: r.review_state, needsApproval: r.needs_approval === 1, openComments: openComments.get(r.id) ?? 0 },
         createdAt: r.created_at,
@@ -143,9 +144,11 @@ export const listPosts = (workspaceId: string, q: { readonly limit?: number | un
  * draft's scratch space, the post is the selection. The media of a thread's
  * parts is checked the same way, and answered per part in `thread`.
  */
-const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas: ReadonlyArray<CanvasItem>, publishing: boolean, parts: ReadonlyArray<ReadonlyArray<MediaRef>> = []) =>
+const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas: ReadonlyArray<CanvasItem>, publishing: boolean, parts: ReadonlyArray<ReadonlyArray<MediaRef>> = [], variants: PostContent["variants"] = []) =>
   Effect.gen(function* () {
-    const every = [...media, ...parts.flat()]
+    // An account's own media list, checked like the post's; a variant without one uses the shared media.
+    const own = variants.flatMap((v) => (v.media ? [{ channelId: v.channelId, media: v.media }] : []))
+    const every = [...media, ...parts.flat(), ...own.flatMap((v) => v.media)]
     const assets = yield* findAssets(workspaceId, [...new Set([...every.map((m) => m.assetId), ...canvas.flatMap((item) => "assetId" in item ? [item.assetId] : [])])])
     const problems: Record<string, Array<string>> = {}
 
@@ -179,10 +182,20 @@ const checkMedia = (workspaceId: string, media: ReadonlyArray<MediaRef>, canvas:
 
     // Nothing was refused, so `resolved` holds every reference in order and splits back into the parts.
     const starts = parts.map((_, i) => media.length + parts.slice(0, i).reduce((n, part) => n + part.length, 0))
+    let next = media.length + parts.reduce((n, part) => n + part.length, 0)
+
+    const ownResolved = new Map(own.map((v) => {
+      const refs = resolved.slice(next, next + v.media.length)
+      next += v.media.length
+
+      return [v.channelId, refs] as const
+    }))
 
     return {
       resolved: resolved.slice(0, media.length),
       thread: parts.map((part, i) => resolved.slice(starts[i], starts[i]! + part.length)),
+      /** Each account's own media with alt text resolved; an account not here uses `resolved`. */
+      variants: ownResolved,
       assets,
     }
   })
@@ -224,14 +237,16 @@ const checkNotes = (content: PostContent) => {
 }
 
 /** Variants that change anything: their own text, or settings. */
-const kept = (variants: PostContent["variants"]) => (variants ?? []).filter((v) => v.body !== null || v.tiktok)
+const kept = (variants: PostContent["variants"]) => (variants ?? []).filter((v) => v.body !== null || v.tiktok || v.media)
 
-const variantStatements = (postId: string, variants: PostContent["variants"], token: string) => [
+/** `media` holds each account's own media as checked, so the alt text saved is the resolved one. */
+const variantStatements = (postId: string, variants: PostContent["variants"], media: CheckedMedia, token: string) => [
   stmt("DELETE FROM post_variant WHERE post_id = ?1 AND EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?2)", postId, token),
   ...kept(variants).map((v) =>
     stmt(
-      "INSERT INTO post_variant (post_id, channel_id, body, settings_json) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?5)",
+      "INSERT INTO post_variant (post_id, channel_id, body, media_json, settings_json) SELECT ?1, ?2, ?3, ?6, ?4 WHERE EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?5)",
       postId, v.channelId, v.body, JSON.stringify(v.tiktok ? { tiktok: v.tiktok } satisfies PostSettings : {}), token,
+      media.variants.has(v.channelId) ? JSON.stringify(media.variants.get(v.channelId)) : null,
     )),
 ]
 
@@ -281,7 +296,7 @@ const mutationKey = (content: PostContent & { readonly needsApproval?: boolean |
     attachedNotes: content.attachedNotes ?? [],
     // A moved item is an edit, so positions are part of the key; the order is not, so the same set replays however it was sent.
     canvas: canvasOf(content).sort((a, b) => (("assetId" in a ? a.assetId : a.noteId) ?? "").localeCompare(("assetId" in b ? b.assetId : b.noteId) ?? "") || a.z - b.z || a.x - b.x || a.y - b.y),
-    variants: kept(content.variants).map(({ channelId, body, tiktok }) => ({ channelId, body, tiktok }))
+    variants: kept(content.variants).map(({ channelId, body, tiktok, media }) => ({ channelId, body, tiktok, media: media?.map(({ assetId, alt }) => ({ assetId, alt })) }))
       .sort((a, b) => a.channelId.localeCompare(b.channelId)),
     channelIds: channelIdsOf(content).sort(),
     // Only a planned time joins the key, so a save made before this field existed still replays.
@@ -380,7 +395,7 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
       return yield* getPost(workspaceId, id)
     }
 
-    const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas ?? [], content.schedule !== undefined, threadOf(content).map((part) => part.media))
+    const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas ?? [], content.schedule !== undefined, threadOf(content).map((part) => part.media), content.variants)
     yield* checkChannels(workspaceId, content)
     const now = Date.now()
     const token = ulid()
@@ -399,7 +414,7 @@ export const createPost = (workspaceId: string, input: typeof CreatePostInput.Ty
             VALUES (?1, ?2, ?3, ?4, ?8, ?9, 1, ?5, ?5, ?6, ?7, ?10, ?11, ?12, ?13, ?14, ?15, ?16) ON CONFLICT (id) DO NOTHING`,
         id, workspaceId, content.body, JSON.stringify(media.resolved), now, key, token, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, content.needsApproval ? 1 : 0, seriesId, seriesId === null ? null : 0, JSON.stringify(resolvedThread(content, media))),
       ...(repeat && seriesId ? [insertSeries({ id: seriesId, workspaceId, postId: id, rule: repeat, at: dueAt, now })] : []),
-      ...variantStatements(id, content.variants, token),
+      ...variantStatements(id, content.variants, media, token),
       ...plan.statements,
     ])
     const saved = yield* first<PostRow>("SELECT * FROM post WHERE id = ?1", id)
@@ -452,7 +467,8 @@ const validateTarget = (
   // A network that sends no threads posts part 1 alone.
   const sent = THREADS.has(target.network) ? followUps : []
 
-  const parts = [{ text, facts: factsOfRefs(media.resolved) }, ...sent.map((part, i) => ({ text: part.body, facts: factsOfRefs(media.thread[i]!) }))].map((part, i) => ({
+  // Limits apply to the media this account will actually get.
+  const parts = [{ text, facts: factsOfRefs(media.variants.get(target.id) ?? media.resolved) }, ...sent.map((part, i) => ({ text: part.body, facts: factsOfRefs(media.thread[i]!) }))].map((part, i) => ({
     index: i + 1,
     text: part.text,
     length: rules.length(part.text),
@@ -481,11 +497,13 @@ const validateTarget = (
 /** What each channel's copy publishes: its text after variants, the media as stored, and its network's settings. */
 const snapshotter = (content: PostContent, media: CheckedMedia) => {
   const variants = new Map((content.variants ?? []).map((v) => [v.channelId, v]))
-  const files = snapshotMedia(media.assets, media.resolved)
+  const shared = snapshotMedia(media.assets, media.resolved)
   const thread = threadOf(content).map((part, i) => ({ text: part.body, ...snapshotMedia(media.assets, media.thread[i]!) }))
 
   return (target: Pick<ChannelRow, "id" | "network">): Snapshot => {
     const variant = variants.get(target.id)
+    const own = media.variants.get(target.id)
+    const files = own ? snapshotMedia(media.assets, own) : shared
 
     // The snapshot of a TikTok post is also the record of the owner's consent to TikTok's terms, given by scheduling it.
     return {
@@ -520,7 +538,7 @@ export const checkPost = (workspaceId: string, input: PostContent) =>
     if (checkedSchedule?.problem) add("schedule", [checkedSchedule.problem])
 
     const publishing = input.schedule !== undefined
-    const mediaResult = yield* Effect.result(checkMedia(workspaceId, input.media ?? [], input.canvas ?? [], publishing, threadOf(input).map((part) => part.media)))
+    const mediaResult = yield* Effect.result(checkMedia(workspaceId, input.media ?? [], input.canvas ?? [], publishing, threadOf(input).map((part) => part.media), input.variants))
     const media = Result.isSuccess(mediaResult) ? mediaResult.success : undefined
 
     if (Result.isFailure(mediaResult)) {
@@ -658,7 +676,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
     if (inFlight) return yield* new Invalid({ message: `${inFlight.handle} is already publishing this post.` })
     const targets = yield* loadTargets(workspaceId, unique)
     const due = yield* firstDue({ dueAt, repeat: schedule.repeat }, now)
-    const media = yield* checkMedia(workspaceId, post.media, [], true, post.thread.map((part) => part.media))
+    const media = yield* checkMedia(workspaceId, post.media, [], true, post.thread.map((part) => part.media), post.variants)
     // Validation took time: a save, schedule or cancel may have committed since the read. The copies are
     // planned for the post as read, so they must be no-ops unless this batch's update still wins its token.
     const token = ulid()
@@ -709,7 +727,7 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
     if (inFlight) return yield* new Invalid({ message: `Wait for ${inFlight.handle} to finish publishing, or resolve it, before editing.` })
     const scheduled = yield* all<PublicationRow>(`${PUBLICATION_SELECT} WHERE p.post_id = ?1 AND p.state = 'scheduled'`, postId)
     // Scheduled copies are replanned from this save's media, so they need alt text like a schedule does.
-    const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas ?? [], content.schedule !== undefined || scheduled.length > 0, threadOf(content).map((part) => part.media))
+    const media = yield* checkMedia(workspaceId, content.media ?? [], content.canvas ?? [], content.schedule !== undefined || scheduled.length > 0, threadOf(content).map((part) => part.media), content.variants)
     yield* checkChannels(workspaceId, content)
     const revision = post.revision + 1
     const now = Date.now()
@@ -741,7 +759,7 @@ export const updatePost = (workspaceId: string, postId: string, input: typeof Up
             WHERE id = ?5 AND workspace_id = ?6 AND revision = ?9 AND mutation_token IS ?12
             AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = ?5 AND state IN (${IN_FLIGHT_SQL}))`,
         content.body, JSON.stringify(media.resolved), revision, now, postId, workspaceId, key, token, row.revision, JSON.stringify(canvasOf(content)), JSON.stringify(channelIdsOf(content)), row.mutation_token, JSON.stringify(content.notes ?? []), JSON.stringify(content.attachedNotes ?? []), content.plannedAt ?? null, JSON.stringify(resolvedThread(content, media))),
-      ...variantStatements(postId, content.variants, token),
+      ...variantStatements(postId, content.variants, media, token),
       ...(content.schedule?.repeat ? restartSeries({ id: ulid(), workspaceId, post: row, rule: content.schedule.repeat, at: scheduledDue!, now, token }) : []),
       // Replacing a schedule also cancels targets removed by the edit.
       ...(content.schedule ? [stmt(`UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id = ?1 AND state = 'scheduled'

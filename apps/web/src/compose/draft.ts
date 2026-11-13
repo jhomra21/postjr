@@ -30,6 +30,8 @@ export interface Draft {
   thread: Array<{ body: string; media: Array<MediaRef> }>
   /** Channel id to its own text. Absent means the account posts the shared text. */
   overrides: Record<string, string>
+  /** Channel id to its own media; an empty list posts no media. Absent means the account posts the shared media. */
+  mediaOverrides: Record<string, Array<DraftMedia>>
   /** TikTok channel id to its settings. */
   tiktok: Record<string, TikTokDraft>
   selected: Array<string>
@@ -66,13 +68,17 @@ export const toContent = (draft: Draft): Content => ({
   attachedNotes: [...draft.attachedNotes],
   thread: draft.thread.map((part) => ({ body: part.body, media: part.media.map((ref) => ({ ...ref })) })),
   channelIds: [...draft.selected],
-  variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
+  variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.mediaOverrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
     const tiktok = tiktokSettings(draft.tiktok[channelId])
+    const own = draft.mediaOverrides[channelId]
 
-    // The client's JSON codec would send an explicit undefined as null, so a variant without settings has no tiktok key.
-    return { channelId, body: draft.overrides[channelId] ?? null, ...(tiktok && { tiktok }) }
+    // The client's JSON codec would send an explicit undefined as null, so a variant without settings or media of its own has no such key.
+    return { channelId, body: draft.overrides[channelId] ?? null, ...(own && { media: own.map(({ assetId, alt }) => ({ assetId, alt })) }), ...(tiktok && { tiktok }) }
   }),
 })
+
+/** The media one account posts: its own once chosen, the shared media until then. */
+export const mediaOf = (draft: Draft, channelId: string) => draft.mediaOverrides[channelId] ?? draft.media
 
 export const rulesOf = (channel: Channel) => rulesFor(channel.network, channel.limits)
 
@@ -100,7 +106,7 @@ export const roomOf = (draft: Draft, channel: Channel) => {
 export const issuesOf = (channel: Channel, draft: Draft) => {
   const rules = rulesOf(channel)
   const follow = followUpsOf(draft, channel)
-  const first = validateVariant(rules, copyOf(draft, channel.id), draft.media)
+  const first = validateVariant(rules, copyOf(draft, channel.id), mediaOf(draft, channel.id))
   const named = (index: number, issues: ReadonlyArray<string>) => (follow.length > 0 ? issues.map((issue) => `Part ${index + 1}: ${issue}`) : issues)
 
   return [

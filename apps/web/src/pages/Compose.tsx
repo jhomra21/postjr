@@ -1,6 +1,6 @@
 import { type ComposerHandle, type ComposerProps, createComposer } from "../compose/session.ts"
 import { Composer } from "../components/compose/Composer.tsx"
-import { isCanvasMedia } from "@postjr/domain/api"
+import { isCanvasMedia, type MediaRef } from "@postjr/domain/api"
 import { useNavigate, useParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js"
 import { api, ApiError, getMedia, getPost } from "../api.ts"
@@ -207,15 +207,18 @@ const EditPost = (props: { id: string; ref: (handle: ComposerHandle) => void; dr
           // The cached copy predates the save that was landing; read the newer one, or the next save is refused as edited elsewhere.
           const initial = pending ? await api.post(postId) : cached
 
-          const [media, assets] = await Promise.all([
-            Promise.all(initial.media.map(async (ref) => toDraft(await getMedia(ref.assetId), ref.alt ?? ""))),
+          const draftMedia = (refs: ReadonlyArray<MediaRef>) => Promise.all(refs.map(async (ref) => toDraft(await getMedia(ref.assetId), ref.alt ?? "")))
+
+          const [media, assets, variantMedia] = await Promise.all([
+            draftMedia(initial.media),
             Promise.all([...new Set(initial.canvas.filter(isCanvasMedia).map((c) => c.assetId))].map((assetId) => getMedia(assetId))),
+            Promise.all(initial.variants.flatMap((v) => (v.media ? [draftMedia(v.media).then((list) => [v.channelId, list] as const)] : []))).then(Object.fromEntries),
           ])
 
-          return { initial, media, assets }
+          return { initial, media, assets, variantMedia }
         })
 
-        return <Show when={loaded()}>{(ready) => <Compose post={untrack(ready).initial} media={untrack(ready).media} assets={untrack(ready).assets} ref={props.ref} drafts={props.drafts} rail={props.rail} />}</Show>
+        return <Show when={loaded()}>{(ready) => <Compose post={untrack(ready).initial} media={untrack(ready).media} variantMedia={untrack(ready).variantMedia} assets={untrack(ready).assets} ref={props.ref} drafts={props.drafts} rail={props.rail} />}</Show>
       }}
     </Show>
   )

@@ -182,6 +182,8 @@ export const Variant = Schema.Struct({
   channelId: Schema.String,
   /** null means the post's shared text. */
   body: Nullable(Text),
+  /** This account's own media, with the same limits as the post's. Omitted or null means the post's shared media; an empty list means no media for this account. */
+  media: Schema.optional(Nullable(Schema.Array(MediaRef).check(Schema.isMaxLength(LIMITS.media)))),
   tiktok: Schema.optional(TikTokSettings),
 })
 
@@ -580,7 +582,7 @@ export const CreatePostInput = Schema.Struct({
 }).annotate({
   description: "Save and optionally schedule in one atomic batch. Optional id must be a canonical uppercase ULID (otherwise 422). "
     + "An existing id returns the current post with 200 and no writes only in the same workspace with the same last save intent; otherwise 409. "
-    + "Body and ordered media compare exactly; omitted media/variants/channelIds are empty, variants with a null body and no tiktok settings are ignored, variants and channelIds sort by channel, "
+    + "Body and ordered media compare exactly; omitted media/variants/channelIds are empty, variants with a null body, no tiktok settings and no own media are ignored, variants and channelIds sort by channel, "
     + "and schedule compares unique sorted channelIds and the original optional dueAt, not the clamped time. A later save, schedule or cancel supersedes replay eligibility.",
 })
 
@@ -633,7 +635,7 @@ export const UpdatePostInput = Schema.Struct({
 }).annotate({
   description: "Save and optionally schedule in one atomic batch. schedule requires expectedRevision, the revision edited (otherwise 422). "
     + "A revision mismatch returns 409 unless the last save committed this same content and schedule from expectedRevision; then return the current post with 200 and no writes, even after publication. "
-    + "Body and ordered media compare exactly; omitted media/variants/channelIds are empty, variants with a null body and no tiktok settings are ignored, variants and channelIds sort by channel, "
+    + "Body and ordered media compare exactly; omitted media/variants/channelIds are empty, variants with a null body, no tiktok settings and no own media are ignored, variants and channelIds sort by channel, "
     + "and schedule compares unique sorted channelIds and the original optional dueAt. Explicit schedule replaces scheduled targets; omitting it preserves their times and channels. "
     + "A later save, schedule or cancel supersedes replay eligibility.",
 })
@@ -646,7 +648,16 @@ export const ApiKey = Schema.Struct({
   lastUsedAt: Nullable(Millis),
 })
 
-/** A named set of the workspace's channels. A publish still names channel ids; a group is a saved set of them. */
+const GroupVariant = Schema.Struct({ channelId: Schema.String, body: Text })
+
+const startingFields = {
+  /** Null clears it. */
+  startingText: Schema.optional(Nullable(Text)),
+  /** Replaces the list. Each channel must be a member of the group. */
+  startingVariants: Schema.optional(Schema.Array(GroupVariant).check(Schema.isMaxLength(LIMITS.channels))),
+}
+
+/** A named set of the workspace's channels. A publish still names channel ids; a group is a saved set of them. It can also hold starting text. */
 export const Group = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
@@ -656,6 +667,10 @@ export const Group = Schema.Struct({
   position: Schema.Finite,
   /** In the group's own order. Disconnected channels leave the group. */
   channelIds: Schema.Array(Schema.String),
+  /** Text a new draft starts with when the group is picked in the composer; null for none. */
+  startingText: Nullable(Text),
+  /** An own starting text for some members, which replaces `startingText` for that account. Only members have one. */
+  startingVariants: Schema.Array(GroupVariant),
   revision: Schema.Finite,
   createdAt: Millis,
   updatedAt: Millis,
@@ -670,6 +685,7 @@ export const CreateGroupInput = Schema.Struct({
   channelIds: Schema.optional(ChannelIds),
   /** Defaults to after the last group. */
   position: Schema.optional(Schema.Finite),
+  ...startingFields,
 })
 
 export const UpdateGroupInput = Schema.Struct({
@@ -678,6 +694,7 @@ export const UpdateGroupInput = Schema.Struct({
   /** Replaces the members, in this order. */
   channelIds: Schema.optional(ChannelIds),
   position: Schema.optional(Schema.Finite),
+  ...startingFields,
   /** The revision edited; a stale one answers 409. */
   expectedRevision: Schema.optional(Schema.Int),
 })

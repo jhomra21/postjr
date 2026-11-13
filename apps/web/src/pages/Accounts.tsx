@@ -19,6 +19,7 @@ import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, Dial
 import { Input } from "../ui/input.tsx"
 import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Switch } from "../ui/switch.tsx"
+import { Textarea } from "../ui/textarea.tsx"
 import { useNarrow } from "../viewport.ts"
 
 const menuItem = "t-body flex h-8 w-full items-center rounded-lg px-2.5 hover:bg-accent disabled:opacity-50"
@@ -264,15 +265,38 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
     return props.channels.filter((c) => ids.has(c.id))
   }
 
-  const save = async (patch: { name?: string; publishTarget?: boolean; channelIds?: ReadonlyArray<string> }) => {
-    const before = g()
-    setGroup({ ...before, ...patch })
-    const ok = await run(async () => setGroup(await api.updateGroup(before.id, { ...patch, expectedRevision: before.revision })))
+  type Patch = { name?: string; publishTarget?: boolean; channelIds?: ReadonlyArray<string>; startingText?: string | null; startingVariants?: Group["startingVariants"] }
 
-    if (!ok) setGroup(before)
+  // Saves go one after another, each built from the group the one before returned: fields that save when left send
+  // a second edit before the first answers, and it would carry the revision the first made stale.
+  let queue: Promise<unknown> = Promise.resolve()
+
+  const save = (edit: (current: Group) => Patch) => {
+    const next = queue.then(async () => {
+      const before = g()
+      const patch = edit(before)
+      setGroup({ ...before, ...patch })
+      const ok = await run(async () => setGroup(await api.updateGroup(before.id, { ...patch, expectedRevision: before.revision })))
+
+      if (!ok) setGroup(before)
+    })
+
+    queue = next
+
+    return next
   }
 
-  const toggle = (channelId: string) => save({ channelIds: g().channelIds.includes(channelId) ? g().channelIds.filter((id) => id !== channelId) : [...g().channelIds, channelId] })
+  // Memos, so a field's props are set again only when they changed: Textarea spreads its props, and one changing prop
+  // writes them all, so a save landing while someone types in another field would put that field's old value back.
+  const groupName = createMemo(() => g().name)
+  const startingText = createMemo(() => g().startingText ?? "")
+  const startingFor = (channelId: string) => g().startingVariants.find((v) => v.channelId === channelId)?.body ?? ""
+
+  /** An account's own starting text replaces its entry; an empty one removes it. */
+  const saveStartingFor = (channelId: string, body: string) =>
+    save((current) => ({ startingVariants: [...current.startingVariants.filter((v) => v.channelId !== channelId), ...(body === "" ? [] : [{ channelId, body }])] }))
+
+  const toggle = (channelId: string) => save((current) => ({ channelIds: current.channelIds.includes(channelId) ? current.channelIds.filter((id) => id !== channelId) : [...current.channelIds, channelId] }))
 
   return (
     <li class={[cardClass, "flex min-w-0 flex-col gap-2.5 p-card"]} data-testid="group">
@@ -281,6 +305,7 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
       <p class="t-meta dot-list text-muted-foreground">
         <span data-testid="group-count">{members().length} {members().length === 1 ? "account" : "accounts"}</span>
         <span>{g().publishTarget ? "Shown in composer" : "Not shown in composer"}</span>
+        <Show when={g().startingText || g().startingVariants.length > 0}><span data-testid="group-starting">Has starting text</span></Show>
       </p>
       <Show when={members().length > 0} fallback={<p class="t-meta text-muted-foreground" data-testid="group-members">No accounts yet</p>}>
         {/* Each member is its own line of picture, network mark and handle; a group past six says how many more. */}
@@ -296,7 +321,7 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
         <DialogContent class="w-[min(440px,calc(100vw-2rem))] overflow-x-hidden">
           <DialogHeader>
             <DialogTitle class="wrap-anywhere">Manage group {g().name}</DialogTitle>
-            <DialogDescription>Who is in it and whether composing offers it.</DialogDescription>
+            <DialogDescription>Who is in it, whether composing offers it, and the text a new post starts with.</DialogDescription>
           </DialogHeader>
           <DialogBody>
           <div class="space-y-4">
@@ -310,7 +335,7 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
                 onChange={(e) => {
                   const name = e.currentTarget.value.trim()
 
-                  if (name && name !== g().name) void save({ name })
+                  if (name && name !== g().name) void save(() => ({ name }))
                   // A blank name is not saved; the field goes back to the saved one so it does not look saved.
                   else e.currentTarget.value = g().name
                 }}
@@ -319,7 +344,7 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
             </label>
             <label class="t-body flex items-center justify-between gap-2.5 [@media(pointer:coarse)]:min-h-11">
               Show in composer
-              <Switch checked={g().publishTarget} disabled={busy()} onChange={(e) => void save({ publishTarget: e.currentTarget.checked })} />
+              <Switch checked={g().publishTarget} disabled={busy()} onChange={(e) => { const checked = e.currentTarget.checked; void save(() => ({ publishTarget: checked })) }} />
             </label>
             <fieldset>
               <legend class="label">Members</legend>
@@ -333,6 +358,45 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
                 )}
               </For>
             </fieldset>
+            <label class="block">
+              <span class="label">Starting text</span>
+              <Textarea
+                aria-label={`Starting text for ${groupName()}`}
+                value={startingText()}
+                onChange={(e) => {
+                  const text = e.currentTarget.value
+
+                  if (text !== startingText()) void save(() => ({ startingText: text === "" ? null : text }))
+                }}
+              />
+              <span class="t-meta mt-1 block text-muted-foreground">Choosing the group in the composer starts an empty post with this text.</span>
+            </label>
+            <Show when={members().length > 0}>
+              <fieldset class="space-y-2">
+                <legend class="label">Starting text for one account</legend>
+                <For each={members()} keyed={(c) => c.id}>
+                  {(c) => {
+                    const own = createMemo(() => startingFor(c().id))
+
+                    return (
+                      <label class="block">
+                        <span class="t-meta flex items-center gap-2"><Avatar channel={c()} size="sm" decorative /><span class="truncate">{c().handle}</span></span>
+                        <Textarea
+                          aria-label={`${groupName()} starting text for ${channelName(c())}`}
+                          placeholder="Uses the starting text above"
+                          value={own()}
+                          onChange={(e) => {
+                            const body = e.currentTarget.value
+
+                            if (body !== own()) void saveStartingFor(c().id, body)
+                          }}
+                        />
+                      </label>
+                    )
+                  }}
+                </For>
+              </fieldset>
+            </Show>
             <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
           </div>
           </DialogBody>

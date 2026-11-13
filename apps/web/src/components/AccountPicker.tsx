@@ -28,7 +28,7 @@ export const AccountPicker = (props: {
   selected: ReadonlyArray<Channel>
   groups: ReadonlyArray<{ group: Group; members: ReadonlyArray<string> }>
   onToggle: (id: string) => void
-  onToggleGroup: (members: ReadonlyArray<string>) => void
+  onToggleGroup: (group: Group, members: ReadonlyArray<string>) => void
 }) => {
   const narrow = useNarrow()
   const chosen = (id: string) => props.selected.some((c) => c.id === id)
@@ -51,7 +51,7 @@ export const AccountPicker = (props: {
                     ref={(el) => createEffect(() => picked() > 0 && picked() < members.length, (partial) => void (el.indeterminate = partial))}
                     checked={picked() === members.length}
                     aria-label={`Group: ${group.name}`}
-                    onChange={() => props.onToggleGroup(members)}
+                    onChange={() => props.onToggleGroup(group, members)}
                   />
                   <span class="min-w-0 flex-1">
                     <span class="flex min-w-0 items-baseline gap-2">

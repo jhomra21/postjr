@@ -147,11 +147,11 @@ const TOOLS: ReadonlyArray<Tool> = [
   tool({ name: "check_channel", group: "channels", endpoint: "check", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }), summary: "Check a channel's connection. Required: channelId." }),
   tool({ name: "get_tiktok_options", group: "channels", endpoint: "tiktok", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }), summary: "Get TikTok privacy options and limits before posting. Required: channelId; choose privacy from privacyOptions." }),
   tool({ name: "list_groups", group: "groups", endpoint: "list", request: () => ({}), summary: "List saved channel groups." }),
-  tool({ name: "create_group", group: "groups", endpoint: "create", schema: CreateGroupInput, request: (a) => ({ payload: a }), summary: "Create a group. Required: non-empty name (max 200 chars); channelIds must belong to this workspace." }),
+  tool({ name: "create_group", group: "groups", endpoint: "create", schema: CreateGroupInput, request: (a) => ({ payload: a }), summary: "Create a group. Required: non-empty name (max 200 chars); channelIds must belong to this workspace. Optional startingText and startingVariants (channelId and body, members only) are the text a new draft starts with when the group is picked in the composer." }),
   tool({
     name: "update_group", group: "groups", endpoint: "update", schema: Schema.Struct({ id: Schema.String, ...UpdateGroupInput.fields }),
     request: ({ id, ...payload }) => ({ params: { id }, payload }),
-    summary: "Update a group. Required: id; optional name, publishTarget, position and expectedRevision. channelIds replaces the full member list; stale expectedRevision returns 409.",
+    summary: "Update a group. Required: id; optional name, publishTarget, position and expectedRevision. channelIds replaces the full member list; startingText (null clears) and startingVariants (replaces the list) set the starting text; stale expectedRevision returns 409.",
   }),
   tool({
     name: "list_feeds", group: "feeds", endpoint: "list", schema: Schema.Struct({ view: View }), request: (a) => ({ query: a }),
