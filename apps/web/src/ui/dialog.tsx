@@ -154,7 +154,8 @@ export const DialogContent = (props: DialogPanelProps & { readonly showCloseButt
   )
 }
 
-export const DialogHeader = (props: JSX.HTMLAttributes<HTMLDivElement>) => <div data-slot="dialog-header" {...omit(props, "class")} class={["flex flex-col gap-1.5 pr-8", props.class]} />
+/** Leaves room for the close button, which grows to 44px on a touch screen. */
+export const DialogHeader = (props: JSX.HTMLAttributes<HTMLDivElement>) => <div data-slot="dialog-header" {...omit(props, "class")} class={["flex flex-col gap-1.5 pr-8 [@media(pointer:coarse)]:pr-12", props.class]} />
 
 export const DialogFooter = (props: JSX.HTMLAttributes<HTMLDivElement>) => (
   <div data-slot="dialog-footer" {...omit(props, "class")} class={["flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", props.class]} />

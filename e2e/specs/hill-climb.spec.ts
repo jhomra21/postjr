@@ -553,6 +553,14 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
   // Open states: the same page as its base screen, with one popover opened before the shot.
   const opens = [
     {
+      name: "composer-media-view",
+      base: "composer",
+      open: async (page: Page) => {
+        await page.locator("[data-composer]").getByRole("button", { name: "View image 1" }).click()
+        await expect(page.getByRole("dialog", { name: "Image 1" })).toBeVisible()
+      },
+    },
+    {
       name: "composer-accounts-open",
       base: "composer",
       open: async (page: Page) => {
