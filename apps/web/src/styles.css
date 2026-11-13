@@ -341,17 +341,17 @@ nav:not([data-own-current]) a[data-active] svg {
     grid-area: foot;
     display: flex;
     flex-wrap: wrap;
+    justify-content: space-between;
     align-items: center;
     gap: 4px 8px;
     margin-top: 6px;
   }
-  /* One footer order: the state first at the left, then the accounts or the toggle pushed right. */
+  /* The state at the left, the accounts or the toggle as one block at the right edge. `space-between` starts a block that does not fit beside the state at the left of its own line, so no account line ever sits right-aligned and alone under the state. The block's handle wraps onto its own line inside it (never cut). */
   [data-part="state"] {
     order: -1;
   }
   [data-part="accounts"],
   [data-part="toggle"] {
-    margin-left: auto;
     min-width: 0;
     max-width: 100%;
   }

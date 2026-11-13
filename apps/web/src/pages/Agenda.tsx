@@ -228,6 +228,40 @@ const Attention = (props: { publication: Publication; account: AccountChannel; c
   )
 }
 
+/**
+ * Copies that fail for one reason: the reason is said once above them. A phone expands the first and folds the rest behind one
+ * disclosure, so the card does not fill the screen with identical rows; the group's count stays in the reason line.
+ */
+const AttentionGroup = (props: {
+  items: ReadonlyArray<Publication>
+  reason: string
+  narrow: boolean
+  channels: ReadonlyMap<string, Channel>
+  accountOf: (p: Publication) => AccountChannel
+  superseded: (copy: Publication) => boolean
+  quiet: ReadonlySet<string>
+}) => {
+  const [open, setOpen] = createSignal(false)
+  const shown = () => (props.narrow && !open() ? props.items.slice(0, 1) : props.items)
+  const hidden = () => props.items.length - shown().length
+
+  return (
+    <>
+      <Show when={props.items.length > 1}>
+        <p class="t-meta mt-2.5 rounded-field bg-rust-bg px-2.5 py-1.5 font-medium text-rust-ink" data-testid="attention-reason" data-essential>{props.items.length} posts · {props.reason}</p>
+      </Show>
+      <For each={shown()} keyed={byId}>
+        {(p) => <Attention publication={p()} account={props.accountOf(p())} channel={props.channels.get(p().channelId)} superseded={props.superseded} reason={props.items.length === 1} quiet={props.quiet.has(p().id)} />}
+      </For>
+      <Show when={props.narrow && props.items.length > 1}>
+        <button type="button" class="link t-control flex min-h-11 w-full items-center border-t border-rust-line text-left" aria-expanded={open() ? "true" : "false"} onClick={() => setOpen(!open())}>
+          {open() ? "Show fewer" : `${hidden()} more failed ${hidden() === 1 ? "post" : "posts"}`}
+        </button>
+      </Show>
+    </>
+  )
+}
+
 /** What a draft's "…" menu offers: open it, or delete it after asking. */
 const DraftMenu = (props: { post: Post }) => {
   const [deleting, setDeleting] = createSignal(false)
@@ -389,16 +423,7 @@ const AgendaPage = () => {
                   <h2 class="mb-1 flex items-baseline gap-2 t-head text-rust-ink" id="attention-heading">Needs attention <span class="t-meta font-normal">{needing()}</span></h2>
                   <div id="attention-list">
                     <For each={attentionGroups()} keyed={(g) => g.key}>
-                      {(group) => (
-                        <>
-                          <Show when={group().items.length > 1}>
-                            <p class="t-meta mt-2.5 rounded-field bg-rust-bg px-2.5 py-1.5 font-medium text-rust-ink" data-testid="attention-reason" data-essential>{group().items.length} posts · {group().key}</p>
-                          </Show>
-                          <For each={group().items} keyed={byId}>
-                            {(p) => <Attention publication={p()} account={accountOf(p())} channel={channels().get(p().channelId)} superseded={superseded()} reason={group().items.length === 1} quiet={quiet().has(p().id)} />}
-                          </For>
-                        </>
-                      )}
+                      {(group) => <AttentionGroup items={group().items} reason={group().key} narrow={narrow()} channels={channels()} accountOf={accountOf} superseded={superseded()} quiet={quiet()} />}
                     </For>
                   </div>
                   <Show when={needing() > attention().length}>
