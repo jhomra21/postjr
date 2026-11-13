@@ -187,9 +187,13 @@ const Decision = (props: {
         <Input ref={(el) => (name = el)} class={FIELD} placeholder="Your name" autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), writeStored(nameKey, e.currentTarget.value), setUnnamed(false))} />
         <Show when={unnamed()}><span class="t-meta block text-rust-ink" role="alert">Add your name first.</span></Show>
       </label>
-      <label class="block">
-        <span class="label">Comment</span>
+      <div class="space-y-1">
+        <label for="review-comment" class="label">Comment</label>
+        <p id="comment-hint" class={`t-meta ${uncommented() ? "text-rust-ink" : "text-muted-foreground"}`} role={uncommented() ? "alert" : undefined}>
+          {uncommented() ? "Say what to change, then request changes." : "Required to request changes"} · <span class="tabular-nums">{body().length}/{REVIEW.commentChars}</span>
+        </p>
         <textarea
+          id="review-comment"
           ref={(el) => (field = el)}
           class={[inputClass, "min-h-24 t-input!"]}
           maxlength={REVIEW.commentChars}
@@ -198,11 +202,7 @@ const Decision = (props: {
           value={body()}
           onInput={(e) => { setBody(e.currentTarget.value); setCommentId(ulid()); setUncommented(false) }}
         />
-      </label>
-      <p id="comment-hint" class={`t-meta ${uncommented() ? "text-rust-ink" : "text-muted-foreground"}`} role={uncommented() ? "alert" : undefined}>
-        {uncommented() ? "Say what to change, then request changes." : "Required to request changes, optional to approve."}
-        <span class="tabular-nums"> {body().length}/{REVIEW.commentChars}</span>
-      </p>
+      </div>
       <Show when={comment.error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
       <Show
         when={confirming() && unviewed() > 0}
@@ -319,18 +319,19 @@ const Content = (props: { token: string }) => {
     document.querySelector(`[data-testid="preview-target-${versions()[next]![0]}"]`)?.scrollIntoView({ block: "start" })
   }
 
-  /** "Sent by Jordan Ellis · Goes out Thu Mar 13, 13:00 UTC" */
+  /** "Sent by Jordan Ellis · Scheduled for Thu Mar 13, 13:00 UTC, pending approval": a time nobody has approved yet is not promised. */
   const meta = () => {
     const planned = page().plannedAt
+    const when = planned !== null ? `${formatWeekday(new Date(planned))} ${formatDayMonth(new Date(planned))}, ${formatTime(planned)} ${zoneName()}` : null
 
     return [
       page().sender ? `Sent by ${page().sender}` : null,
-      planned !== null ? `Goes out ${formatWeekday(new Date(planned))} ${formatDayMonth(new Date(planned))}, ${formatTime(planned)} ${zoneName()}` : null,
+      when === null ? null : page().state === "waiting" ? `Scheduled for ${when}, pending approval` : `Goes out ${when}`,
     ].filter((part) => part !== null)
   }
 
   return (
-    <div class="space-y-6">
+    <div class={`space-y-6 ${total() <= 1 ? "lg:mx-auto lg:max-w-[980px]" : ""}`}>
       <div class="space-y-1.5" data-testid="review-page-state" data-state={page().state}>
         <div class="flex flex-wrap items-center gap-2">
           <h1 class="title">Review this post</h1>
@@ -338,13 +339,13 @@ const Content = (props: { token: string }) => {
         </div>
         <Show when={meta().length > 0}>
           <p class="t-meta dot-list text-muted-foreground" data-testid="review-context">
-            <For each={meta()}>{(part) => <span class="whitespace-nowrap">{part}</span>}</For>
+            <For each={meta()}>{(part) => <span>{part}</span>}</For>
           </p>
         </Show>
         {/* From 1024px the decision sits beside the post, so there is nothing to jump to. */}
         <button class="link t-meta inline-flex min-h-11 items-center lg:hidden" type="button" onClick={() => document.getElementById("decision")?.scrollIntoView({ block: "start" })}>Go to decision</button>
       </div>
-      <div class="space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-8 lg:space-y-0">
+      <div class={`space-y-6 lg:grid lg:items-start lg:space-y-0 ${total() <= 1 ? "lg:grid-cols-[minmax(0,560px)_380px] lg:gap-10" : "lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-8"}`}>
       <div class="min-w-0 space-y-6">
       <Show
         when={page().targets.length > 0}
@@ -379,29 +380,30 @@ const Content = (props: { token: string }) => {
               const at = () => v[Math.min(picked(), v.length - 1)]!
 
               return (
-                <div class="grid grid-rows-[1fr_auto]">
-                  <Preview channel={channelOf(page().targets[at()]!, at())} draft={draft()} custom={page().targets[at()]!.custom} collapsible={narrow()} inspect open={isOpen(i())} onToggle={() => toggle(i())} />
+                <div class="flex flex-col [&>article]:flex-1">
                   <Show when={v.length > 1 && (!narrow() || isOpen(i()))}>
-                    {/* One preview for the accounts that post the same words, under the card so the columns start level; the switcher shows it as each network draws it. */}
-                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2" role="group" aria-label="Preview appearance">
-                      <span class="t-meta font-medium text-foreground">Preview appearance · {v.length} networks · same text{page().media.length > 0 ? " and image" : ""}</span>
-                      <div class="inline-flex overflow-hidden rounded-md border border-input">
+                    {/* One preview for the accounts that post the same words: the tabs sit on the card's top edge and show it as each network draws it. */}
+                    <div role="group" aria-label="Preview appearance">
+                      <p class="t-meta pb-1.5 text-muted-foreground">Same post · preview by network</p>
+                      <div class="flex flex-wrap overflow-hidden rounded-t-card border border-b-0 border-border bg-muted">
                         <For each={v}>
                           {(t) => (
                             <button
                               type="button"
-                              class="t-control inline-flex h-8 items-center gap-1.5 px-2.5 hover:bg-muted aria-pressed:bg-sea-soft aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:shadow-[inset_0_-2px_0_var(--color-primary)] max-sm:min-w-11 max-sm:justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+                              class="t-control inline-flex h-9 items-center justify-center gap-1.5 px-3 hover:bg-accent aria-pressed:bg-card aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:shadow-[inset_0_-2px_0_var(--color-primary)] max-sm:min-w-11 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
                               aria-pressed={t === at() ? "true" : "false"}
                               onClick={() => { setPicked(v.indexOf(t)); select(i()) }}
                             >
-                              <span aria-hidden="true"><AccountMark network={page().targets[t]!.network} /></span>
-                              <span class="max-sm:sr-only">{nameOf(t)}</span>
+                              {/* A phone reads names alone; elsewhere X is its logo, with the name kept for screen readers so it never reads "X X". */}
+                              <span class="max-sm:hidden" aria-hidden="true"><AccountMark network={page().targets[t]!.network} /></span>
+                              <span class={nameOf(t) === NETWORK_LABELS.x ? "sm:sr-only" : ""}>{nameOf(t)}</span>
                             </button>
                           )}
                         </For>
                       </div>
                     </div>
                   </Show>
+                  <Preview channel={channelOf(page().targets[at()]!, at())} draft={draft()} custom={page().targets[at()]!.custom} collapsible={narrow()} inspect attached={v.length > 1 && (!narrow() || isOpen(i()))} open={isOpen(i())} onToggle={() => toggle(i())} />
                 </div>
               )
             }}

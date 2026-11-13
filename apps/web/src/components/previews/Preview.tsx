@@ -37,6 +37,8 @@ export const Preview = (props: {
   readonly onEdit?: () => void
   /** The review page's view: images at their network's shape up to 360px tall, with a link to the whole image. */
   readonly inspect?: boolean
+  /** Sits under a strip of tabs: the card's top edge is the strip's bottom, so its top corners are square. */
+  readonly attached?: boolean
 }) => {
   const rules = () => rulesOf(props.channel)
   /** The text without the attached notes, which show as their own sections under it. */
@@ -114,7 +116,7 @@ export const Preview = (props: {
 
   return (
     <article
-      class={`flex shrink-0 flex-col rounded-card border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring ${failing() ? "border-rust-line" : "border-border"} ${props.collapsible || props.fill || !props.onText ? "w-full" : "w-64 max-h-full overflow-y-auto"}`}
+      class={`flex shrink-0 flex-col ${props.attached ? "rounded-b-card" : "rounded-card"} border bg-card shadow-[0_1px_2px_rgba(31,42,55,.05),0_8px_24px_rgba(31,42,55,.06)] has-[textarea:focus-visible]:border-ring ${failing() ? "border-rust-line" : "border-border"} ${props.collapsible || props.fill || !props.onText ? "w-full" : "w-64 max-h-full overflow-y-auto"}`}
       aria-label={`Preview for ${channelName(props.channel)}`}
       data-testid={`preview-${props.channel.id}`}
       data-edited={edited() ? "true" : "false"}

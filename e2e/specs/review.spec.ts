@@ -657,7 +657,7 @@ test("F13 F16 F17 the owner shares from the composer, a reviewer with no account
   const card = phone.page.getByTestId("review-previews").getByRole("article")
   await expect(card.getByRole("textbox")).toHaveValue(new RegExp(`Come and see what we built with ${handle}`))
   // What the decision is about: how many versions, who sent it, and when it goes out. A reviewer sees no character counter.
-  await expect(phone.page.getByTestId("review-context")).toHaveText(/^Sent by .+Goes out \w{3} \w{3} \d+, \d\d:\d\d \S+$/)
+  await expect(phone.page.getByTestId("review-context")).toHaveText(/^Sent by .+Scheduled for \w{3} \w{3} \d+, \d\d:\d\d \S+, pending approval$/)
   await expect(card.getByTestId("preview-counter")).toHaveCount(0)
   await expect(phone.page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer")
   expect(requests.filter((p) => p.startsWith("/v1/") && !p.startsWith("/v1/review/") && !p.startsWith("/v1/public-media/"))).toEqual([])
@@ -766,9 +766,10 @@ test("F16 three accounts with two versions sit in two columns at 1440, and on a 
   const cards = wide.page.getByTestId("review-previews").getByRole("article")
   // Two accounts post the shared text: one preview with a switcher between their networks, so three accounts make two columns.
   await expect(cards).toHaveCount(2)
-  await expect(wide.page.getByRole("group", { name: "Preview appearance" })).toContainText("2 networks · same text")
+  await expect(wide.page.getByRole("group", { name: "Preview appearance" })).toContainText("Same post · preview by network")
   const boxes = await Promise.all([0, 1].map((i) => cards.nth(i).boundingBox()))
-  expect(new Set(boxes.map((b) => Math.round(b!.y))).size, "one row").toBe(1)
+  // The version with tabs starts its card under the tab strip, so the row is level at the cards' bottom edges.
+  expect(new Set(boxes.map((b) => Math.round(b!.y + b!.height))).size, "one row").toBe(1)
   expect(Math.max(...boxes.map((b) => b!.width)) - Math.min(...boxes.map((b) => b!.width)), "equal widths").toBeLessThan(2)
   // One decision form under the thread: name, comment, then the two buttons; a press without a name asks for it in place instead of doing nothing.
   const form = wide.page.getByTestId("decision-form")

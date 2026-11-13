@@ -8,16 +8,17 @@ const Tile = (props: { readonly media: DraftMedia; readonly class?: string }) =>
   </Show>
 )
 
-/** Tallest a single image is drawn, in rem, by where the card sits: the canvas stacks 256px cards over the stage and cannot spare much; the composer's column has room; the review page inspects (200px, so the media does not push the decision or the other versions off the screen). */
-const MAX_REM = { canvas: 7, column: 10, inspect: 12.5 } as const
+/** Tallest a single image is drawn, in rem, by where the card sits: the canvas stacks 256px cards over the stage and cannot spare much; the composer's column has room; the review page inspects (352px, scaling the whole image down to fit, so the media does not push the decision or the other versions off the screen). */
+const MAX_REM = { canvas: 7, column: 10, inspect: 22 } as const
 
 export type MediaPlace = keyof typeof MAX_REM
 
-/** A frame of one attachment: the review page's fills its card and is cut at the height cap; elsewhere a tall image narrows to stay inside the cap instead. */
-const frameStyle = (place: MediaPlace, aspect: number, capRem: number) =>
-  place === "inspect"
-    ? { "aspect-ratio": `${aspect}`, width: "100%", "max-height": `${capRem}rem` }
-    : { "aspect-ratio": `${aspect}`, width: `min(100%, ${aspect * capRem}rem)` }
+/** A frame of one attachment: a tall image narrows to stay inside the height cap, so the layout never crops it; the review page centres the narrowed frame. */
+const frameStyle = (place: MediaPlace, aspect: number, capRem: number) => ({
+  "aspect-ratio": `${aspect}`,
+  width: `min(100%, ${aspect * capRem}rem)`,
+  "margin-inline": place === "inspect" ? "auto" : undefined,
+})
 
 /** The shape of the attachment, width over height; 16:9 while a file's size is unknown. */
 const naturalAspect = (m: DraftMedia) => (m.width > 0 && m.height > 0 ? m.width / m.height : 16 / 9)
