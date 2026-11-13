@@ -1,6 +1,6 @@
 import { type CanvasItem, type Channel, type Media, Note } from "@postjr/domain/api"
 import { type MediaFacts, rulesFor, validateVariant } from "@postjr/domain/networks"
-import { withNotes } from "@postjr/domain/text"
+import { withNotes, withShortLinks } from "@postjr/domain/text"
 import { type TikTokDraft, tiktokIssues, tiktokSettings } from "../components/TikTokSettings.tsx"
 import type { Content } from "./autosave.ts"
 import type { RepeatDraft } from "./repeat.ts"
@@ -31,6 +31,8 @@ export interface Draft {
   /** TikTok channel id to its settings. */
   tiktok: Record<string, TikTokDraft>
   selected: Array<string>
+  /** Links in the text are sent as short links; the counters and previews read the shortened text. */
+  shortenLinks: boolean
   when: "now" | "later"
   at: string
   repeat: RepeatDraft
@@ -63,6 +65,7 @@ export const toContent = (draft: Draft): Content => ({
   notes: draft.notes.map((note) => ({ ...note })),
   attachedNotes: [...draft.attachedNotes],
   channelIds: [...draft.selected],
+  shortenLinks: draft.shortenLinks,
   variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
     const tiktok = tiktokSettings(draft.tiktok[channelId])
 
@@ -78,7 +81,11 @@ export const rulesOf = (channel: Channel) => rulesFor(channel.network, channel.l
  * then. The copy tabs, the previews and every counter resolve a copy here, so
  * they cannot drift.
  */
-export const copyOf = (draft: Draft, channelId: string) => withNotes(draft.overrides[channelId] ?? draft.body, draft.notes, draft.attachedNotes)
+export const copyOf = (draft: Draft, channelId: string) => {
+  const text = withNotes(draft.overrides[channelId] ?? draft.body, draft.notes, draft.attachedNotes)
+
+  return draft.shortenLinks ? withShortLinks(text, window.location.origin) : text
+}
 
 /** What keeps a channel's version from being sent. */
 export const issuesOf = (channel: Channel, draft: Draft) => [

@@ -466,6 +466,8 @@ Schema.encodeExit(Schema.toCodecJson(Post))({
   plannedAt: null,
   revision: 1,
   seriesId: "startup",
+  shortenLinks: true,
+  shortLinks: [{ url: "https://example.com", short: "https://example.com/l/startup", clicks: 0 }],
   variants: [{ channelId: "startup", body: null, tiktok: { privacy: "SELF_ONLY", allowComment: false } }],
   review: { state: "none", needsApproval: false, openComments: 0 },
   publications: [

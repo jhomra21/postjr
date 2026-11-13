@@ -248,6 +248,21 @@ export const bskyFacets = (text: string): ReadonlyArray<Facet> => {
   return facets.sort((a, b) => a.byteStart - b.byteStart)
 }
 
+/** Characters in a short link's code. Every code has this length, so a copy's shortened length is known before any code exists. */
+export const SHORT_CODE_LENGTH = 7
+
+/** The distinct http(s) links in the text, in order of appearance. */
+export const linksIn = (text: string): ReadonlyArray<string> => (text.includes("http") ? [...new Set(text.match(URL_RE))] : [])
+
+/** The short link for a code on an instance whose public address is `appUrl`. */
+export const shortUrl = (appUrl: string, code: string) => `${new URL(appUrl).origin}/l/${code}`
+
+/** The text with each http(s) link replaced by `to(link)`. */
+export const mapLinks = (text: string, to: (url: string) => string): string => (text.includes("http") ? text.replace(URL_RE, to) : text)
+
+/** The text as it will read once its links are shortened: a stand-in code of the real length, for counters and previews. */
+export const withShortLinks = (text: string, appUrl: string): string => mapLinks(text, () => shortUrl(appUrl, "0".repeat(SHORT_CODE_LENGTH)))
+
 /** The published copy: its own text followed by attached notes in tile order. */
 export const withNotes = (text: string, notes: ReadonlyArray<typeof Note.Type>, attachedNotes: ReadonlyArray<string>) => {
   const byId = new Map(notes.map((note) => [note.id, note]))

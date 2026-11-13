@@ -74,6 +74,7 @@ export const createComposer = (props: ComposerProps) => {
     tiktok: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.tiktok ? [[v.channelId, tiktokDraft(v.tiktok)]] : []))),
     // A scheduled copy's account is chosen whatever the saved selection says; a draft's accounts are the saved selection.
     selected: [...new Set([...scheduled.map((p) => p.channelId), ...(props.post?.channelIds ?? [])])],
+    shortenLinks: props.post?.shortenLinks ?? false,
     when: "later",
     at: scheduled[0] || planned ? toLocalInput(scheduled[0]?.dueAt ?? requested) : "",
     repeat: activeSeries ? fromRule(activeSeries.rule) : noRepeat(),
@@ -324,6 +325,7 @@ export const createComposer = (props: ComposerProps) => {
   /** A post with copies on networks is deleted from them too; a draft only from PostJr. */
   const everywhere = () => props.post !== undefined && !isDraft(props.post)
   const markable = () => props.post?.publications.filter(isMarkable) ?? []
+  const shortLinks = () => props.post?.shortLinks ?? []
   const [deleting, setDeleting] = createSignal(false)
 
   /** A canvas item moved by hand keeps part of itself on the visible stage, never behind the dock. */
@@ -394,7 +396,7 @@ export const createComposer = (props: ComposerProps) => {
     id, navigate, draft, setDraft, repeat, files, error, refused, busy, publishing, picked, setPicked, tab, setTab, altOpen, setAltOpen, noteOpen,
     setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, narrow, keyboard, selectedChannels, copyId,
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
-    addToStrip, inPost, togglePost, setOverride, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting,
+    addToStrip, inPost, togglePost, setOverride, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
     bodyInput: () => bodyInput, mediaFull, openFilePicker: () => fileInput.click(),
   }

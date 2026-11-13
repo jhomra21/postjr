@@ -54,6 +54,7 @@ export const deleteAccount = (userId: string) =>
       stmt(`DELETE FROM review_link WHERE workspace_id ${inWorkspaces}`, ids),
       stmt(`DELETE FROM post_variant WHERE post_id IN (SELECT id FROM post WHERE workspace_id ${inWorkspaces})`, ids),
       stmt(`DELETE FROM post WHERE workspace_id ${inWorkspaces}`, ids),
+      stmt(`DELETE FROM short_link WHERE workspace_id ${inWorkspaces}`, ids),
       stmt(`DELETE FROM media_asset WHERE workspace_id ${inWorkspaces}`, ids),
       stmt(`DELETE FROM series WHERE workspace_id ${inWorkspaces}`, ids),
       stmt(`DELETE FROM subscription WHERE workspace_id ${inWorkspaces}`, ids),

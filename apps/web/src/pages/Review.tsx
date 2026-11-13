@@ -34,6 +34,7 @@ const draftOf = (page: Page): Draft => ({
   overrides: Object.fromEntries(page.targets.map((t, i) => [`target-${i}`, t.text])),
   tiktok: {},
   selected: [],
+  shortenLinks: false,
   when: "now",
   at: "",
   repeat: noRepeat(),

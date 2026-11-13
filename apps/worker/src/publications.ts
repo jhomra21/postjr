@@ -53,6 +53,8 @@ export interface Snapshot {
   readonly video?: SnapshotVideo
   /** Absent in snapshots written before per-network settings. */
   readonly settings?: PostSettings
+  /** The post's links are sent as short links (short-links.ts); `text` stays the original. Absent when off, so older snapshots read the same. */
+  readonly shorten?: true
 }
 
 // SAFETY: snapshot_json is written only by the scheduler (posts.ts) with JSON.stringify of a Snapshot.

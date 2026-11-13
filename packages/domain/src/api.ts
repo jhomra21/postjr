@@ -442,6 +442,9 @@ export const ReviewDecisionInput = Schema.Struct({
   revision: Schema.Int,
 })
 
+/** A link of a post that was published as a short link: the URL in its text, the address networks received, and the visits so far. */
+export const ShortLink = Schema.Struct({ url: Schema.String, short: Schema.String, clicks: Schema.Finite })
+
 export const Post = Schema.Struct({
   id: Schema.String,
   body: Schema.String,
@@ -456,6 +459,10 @@ export const Post = Schema.Struct({
   revision: Schema.Finite,
   /** The series this post is an occurrence of; null for a post that does not repeat. */
   seriesId: Nullable(Schema.String),
+  /** Whether links in the text are sent as short links (see PostInput). */
+  shortenLinks: Schema.Boolean,
+  /** One entry per distinct link sent as a short link so far, each with its click count; empty until a copy has been sent. */
+  shortLinks: Schema.Array(ShortLink),
   variants: Schema.Array(Variant),
   publications: Schema.Array(Publication),
   review: ReviewStatus,
@@ -547,6 +554,12 @@ export const PostInput = Schema.Struct({
   /** The time the draft is planned for (UTC milliseconds); omitted or null means none. A schedule names its own time. */
   plannedAt: Schema.optional(Nullable(Millis)),
   variants: Schema.optional(Schema.Array(Variant).check(Schema.isMaxLength(LIMITS.channels))),
+  /**
+   * Off by default. On, each http(s) link in the text of every copy is sent as `<APP_URL>/l/<code>` (one code per distinct link
+   * per post; the post keeps the original text), and the post lists each link's clicks in `shortLinks`. Networks that count a link's
+   * words (Bluesky) count the short one. Like the rest of a save, an update that omits it turns it off.
+   */
+  shortenLinks: Schema.optional(Schema.Boolean),
   schedule: Schema.optional(ScheduleInput),
 })
 

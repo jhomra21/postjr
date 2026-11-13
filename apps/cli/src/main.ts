@@ -333,12 +333,12 @@ const posts = Command.make("posts").pipe(
     Command.make("get", { id, brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ id, brief }) => out((c) => c.posts.get({ params: { id }, query: { view: brief ? "brief" : undefined } }))),
     Command.make(
       "create",
-      { body: Argument.String("body"), id: Flag.String("id").pipe(Flag.optional, Flag.withDescription("A ULID, so a retry never posts twice")), channel: channels, at, ...repeatFlags, media: Flag.String("media").pipe(Flag.atLeast(0)), needsApproval: Flag.Boolean("needs-approval").pipe(Flag.optional, Flag.withDescription("Hold scheduling until a reviewer approves")), brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) },
-      ({ body, id, channel, at, media, needsApproval, brief, ...repeat }) =>
+      { body: Argument.String("body"), id: Flag.String("id").pipe(Flag.optional, Flag.withDescription("A ULID, so a retry never posts twice")), channel: channels, at, ...repeatFlags, media: Flag.String("media").pipe(Flag.atLeast(0)), needsApproval: Flag.Boolean("needs-approval").pipe(Flag.optional, Flag.withDescription("Hold scheduling until a reviewer approves")), shortenLinks: Flag.Boolean("shorten-links").pipe(Flag.optional, Flag.withDescription("Send each link in the text as a short link that counts clicks")), brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) },
+      ({ body, id, channel, at, media, needsApproval, shortenLinks, brief, ...repeat }) =>
         repeatOf(repeat).pipe(
           Effect.flatMap((rule) => scheduleOf(channel, at, rule)),
           Effect.flatMap((schedule) =>
-            out((c) => c.posts.create({ payload: { body, id: opt(id), media: media.length ? media.map((assetId) => ({ assetId })) : undefined, schedule, needsApproval: opt(needsApproval), view: brief ? "brief" : undefined } })),
+            out((c) => c.posts.create({ payload: { body, id: opt(id), media: media.length ? media.map((assetId) => ({ assetId })) : undefined, schedule, needsApproval: opt(needsApproval), shortenLinks: opt(shortenLinks), view: brief ? "brief" : undefined } })),
           ),
           Effect.catch(failed),
         ),
@@ -366,7 +366,7 @@ const posts = Command.make("posts").pipe(
               Effect.flatMap(c.posts.get({ params: { id }, query: {} }), (answer) => {
                 const post = Schema.decodeUnknownSync(Post)(answer)
 
-                return c.posts.update({ params: { id }, payload: { body, media: post.media, canvas: post.canvas, notes: post.notes, attachedNotes: post.attachedNotes, channelIds: post.channelIds, plannedAt: post.plannedAt, variants: post.variants, expectedRevision: opt(expectedRevision) ?? post.revision, schedule } })
+                return c.posts.update({ params: { id }, payload: { body, media: post.media, canvas: post.canvas, notes: post.notes, attachedNotes: post.attachedNotes, channelIds: post.channelIds, plannedAt: post.plannedAt, variants: post.variants, shortenLinks: post.shortenLinks, expectedRevision: opt(expectedRevision) ?? post.revision, schedule } })
               },
               ),
             ),

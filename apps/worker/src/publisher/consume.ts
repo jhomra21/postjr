@@ -9,6 +9,7 @@ import { announce, armBefore } from "../events.ts"
 import { hasObject, imagesOf, videoOf } from "../media.ts"
 import { finishRequestedDelete } from "../post-deletion.ts"
 import { PUBLICATION_SELECT, type PublicationRow, snapshotOf } from "../publications.ts"
+import { sentText } from "../short-links.ts"
 import { withChannelLease } from "./lease.ts"
 import { delaySeconds, type Message } from "./messages.ts"
 
@@ -215,6 +216,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
 
     const adapter = adapterFor(channel.network)
     const snapshot = snapshotOf(row)
+    const text = yield* sentText(row, snapshot)
     const images = yield* imagesOf(snapshot.images)
 
     if (images === null || (snapshot.video && !(yield* hasObject(snapshot.video.key)))) {
@@ -227,7 +229,7 @@ const publish = (publicationId: string, claimToken: string, lease: string) =>
     const attemptPublish = (credentials: Credentials) =>
       bounded(
         adapter.publish({
-          text: snapshot.text,
+          text,
           images,
           video: snapshot.video ? videoOf(snapshot.video) : null,
           settings: snapshot.settings ?? {},
@@ -295,11 +297,12 @@ const check = (publicationId: string, checkCount: number, lease: string) =>
 
     if (!adapter.resume || !attempt.provider_ref) return yield* Effect.die(new Error(`${channel.network} parked a publication it cannot resume`))
     const snapshot = snapshotOf(row)
+    const text = yield* sentText(row, snapshot)
 
     const result = yield* Effect.result(
       bounded(
         adapter.resume({
-          text: snapshot.text,
+          text,
           video: snapshot.video ? videoOf(snapshot.video) : null,
           credentials: credentials.success.credentials,
           idempotencyKey: attempt.idempotency_key,
@@ -338,10 +341,9 @@ const reconcile = (publicationId: string, lease: string) =>
     if (Result.isFailure(credentials)) return yield* waitForOwner(credentials.failure.message)
 
     if (!attempt) return
-    const snapshot = snapshotOf(row)
 
     const outcome = yield* adapter.reconcile({
-      text: snapshot.text,
+      text: yield* sentText(row, snapshotOf(row)),
       credentials: credentials.success.credentials,
       idempotencyKey: attempt.idempotency_key,
       providerRef: attempt.provider_ref,

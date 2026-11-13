@@ -20,6 +20,7 @@ import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
 import { copyOf, timeChosen } from "../../compose/draft.ts"
 import { overBy, statusOf } from "../../compose/preview-status.ts"
 import { Button, buttonVariants } from "../../ui/button.tsx"
+import { Switch } from "../../ui/switch.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip.tsx"
 import { createPresence } from "../../ui/presence.ts"
 import type { Composer as ComposerSession } from "../../compose/session.ts"
@@ -36,7 +37,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
     picked, setPicked, setTab, altOpen, setAltOpen, noteOpen, setNoteOpen, dragging, setDragging, dropping,
     narrow, selectedChannels, copyId, mediaFull, altIndex, blocked, toggle, toggleGroup,
     pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
-    slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting, active,
+    slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting, active,
     targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setBodyInput, setFileInput,
     openFilePicker, keyboard,
   } = props.composer
@@ -296,16 +297,37 @@ export const Composer = (props: { composer: ComposerSession }) => {
 
         {/* Only what belongs to the writing: attach on the left, what the networks have room for on the right. 7px left puts the icon button's glyph (9px in) on the text's 16px inset. */}
         <div class="border-t border-rule">
-          <div class="flex items-center gap-x-3 py-1.5 pr-4 pl-[7px] md:flex-wrap md:gap-y-1">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 pr-4 pl-[7px]">
             <Tooltip>
               <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon", class: "[@media(pointer:coarse)]:size-11" })} type="button" aria-label="Attach media" disabled={picked() !== null} onClick={openFilePicker}>
                 <Icon name="paperclip" />
               </TooltipTrigger>
               <TooltipContent>Attach media</TooltipContent>
             </Tooltip>
+            <label class="t-control flex min-h-8 cursor-pointer items-center gap-2 whitespace-nowrap [@media(hover:none)]:min-h-11">
+              <Switch aria-label="Shorten links" checked={draft.shortenLinks} onChange={(e) => setDraft((d) => void (d.shortenLinks = e.currentTarget.checked))} />
+              Shorten links
+            </label>
             <div class="ml-auto"><Counter channels={selectedChannels()} draft={draft} /></div>
           </div>
         </div>
+
+        {/* What each short link in the sent text has drawn, once a copy has gone out. */}
+        <Show when={shortLinks().length > 0}>
+          <div class="border-t border-rule px-4 py-3" data-testid="short-links">
+            <h2 class="t-head">Links</h2>
+            <ul class="t-meta mt-1 space-y-1">
+              <For each={shortLinks()}>
+                {(link) => (
+                  <li class="flex flex-wrap items-baseline gap-x-2" data-testid="short-link">
+                    <a class="link min-w-0 wrap-anywhere" href={link.url} target="_blank" rel="noreferrer">{link.url}</a>
+                    <span class="whitespace-nowrap text-muted-foreground tabular-nums" data-testid="short-link-clicks">{link.clicks} {link.clicks === 1 ? "click" : "clicks"}</span>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </div>
+        </Show>
 
         {/* Delivery notes, above the send controls. The row's height does not depend on either, so a save landing does not move the page. */}
         <div class="t-meta border-t border-rule text-muted-foreground">

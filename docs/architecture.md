@@ -74,6 +74,14 @@ The scanner handles standard EXIF GPS, image XMP, PNG text chunks, QuickTime `©
 
 Threads and Instagram fetch media themselves, from expiring `/v1/public-media/` links sealed with the master key (`apps/worker/src/public-media.ts`). Those links serve images with location stripped again, so they do not bypass the publication sanitizer.
 
+## Short links
+
+A post's "Shorten links" option (`shortenLinks` in the API, `--shorten-links` in the CLI; off by default) sends each http(s) link in its text as `<APP_URL>/l/<code>`. The post and each publication keep the original text. The scheduler only marks the snapshot (`shorten: true`); the rewrite happens when the publication is sent, in `apps/worker/src/short-links.ts`, for a first attempt, a resume and a reconcile alike, so every copy of a post gets the same code for the same URL. A `short_link` row holds one URL per post (unique on post and URL), a 7-character random base62 code (the primary key) and a click count. The post read lists them as `shortLinks: [{ url, short, clicks }]`, and the post page shows a "Links" line per URL.
+
+Every code has the same length, so a copy's shortened length is known before any code exists. The composer's counters and the server's length check (`validateTarget`) both count the text with a stand-in code (`withShortLinks`), so Bluesky and the others count the short link, and X and Mastodon, which count any URL as 23, are unchanged.
+
+`GET /l/<code>` (the Worker runs first for `/l/*`, see `runWorkerFirst` in `infra/alchemy/alchemy.run.ts`) answers 302 to the original URL with `no-store`, and counts the visit in the same statement (`UPDATE ... RETURNING url`): one indexed write and one round trip, no `waitUntil`. It stores no address, agent or cookie. An unknown code is a 404 page. Only a workspace that may schedule can turn the option on (the same plan check as scheduling); links already sent keep redirecting after the post is edited or deleted, and go only with the account.
+
 ## Secrets and trust boundaries
 
 Social tokens never reach the browser. They are encrypted with AES-256-GCM using a per-deployment master key, with the workspace, channel and field bound as additional authenticated data. Only the worker's crypto module decrypts them. OAuth uses state and PKCE where supported, with exact callback URLs. Request-scoped resource queries use the caller's workspace or an already-authorized parent resource. Alarm, cron and queue processing are global or per workspace, with per-channel leases and credentials. Live events route to a Durable Object per workspace.
