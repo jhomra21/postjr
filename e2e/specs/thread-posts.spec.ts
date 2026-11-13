@@ -187,7 +187,7 @@ test("a network without threads publishes part 1 only, and a retried create with
   expect((await fakePostsOf(request, plain, Schema.Struct({ handle: Schema.String, text: Schema.String }))).map((p) => p.text)).toEqual([`Only ${plain}`])
 })
 
-test("the composer adds parts to a thread, lists them numbered, previews the chain, and the lists show 1/3", async ({ browser, baseURL, request }) => {
+test("the composer adds parts to a thread, lists them numbered, previews the chain, and the lists show the part count", async ({ browser, baseURL, request }) => {
   const x = await connectX(request)
   const mastodon = await connectMastodon(request)
   const dir = fileURLToPath(new URL("../results/threads/", import.meta.url))
@@ -233,7 +233,7 @@ test("the composer adds parts to a thread, lists them numbered, previews the cha
       await page.goto("/agenda")
       const row = page.locator(`[data-testid="agenda-row"][data-post="${scheduled.id}"]`)
       await expect(row).toContainText(`Scheduled thread ${tag} ${name}`)
-      await expect(row.getByTestId("part-count")).toHaveText("1/3")
+      await expect(row.getByTestId("part-count")).toHaveText("Thread · 3 parts")
       await row.scrollIntoViewIfNeeded()
       await page.screenshot({ path: `${dir}/agenda-${name}.png` })
     } finally {
