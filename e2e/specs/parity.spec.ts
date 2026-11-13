@@ -17,18 +17,19 @@
  * - a file goes up or comes down changed, or a failed download leaves a file behind
  * - schedule time parsing differs between surfaces (`at`)
  * - list filters differ between surfaces
+ * - shortenLinks is dropped by a surface, a read differs in shortLinks or clicks, or a CLI edit turns the option off
  * - a retry with the same `id` duplicates a post on one surface only
  * - an endpoint is added to the contract with no decision about MCP, or a tool calls an endpoint it should not
  */
 import { makeClient, toProblem } from "@postjr/client"
-import { Api, type CanvasItem, Media, PostBrief } from "@postjr/domain/api"
+import { Api, type CanvasItem, Media, Post, PostBrief } from "@postjr/domain/api"
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Effect, Predicate, Schema } from "effect"
 import { HttpApi } from "effect/http-api"
 import { execFile } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { clientId, connectFake, createPost, CreatedKey, expect, FAKE, fakePosts, json, jsonLine, schedule, test, unique, type APIRequestContext } from "../support.ts"
+import { clientId, connectFake, createPost, CreatedKey, expect, FAKE, fakePosts, json, jsonLine, schedule, test, unique, untilState, type APIRequestContext } from "../support.ts"
 import { SQUARE_JPG as JPG } from "../fixtures.ts"
 
 type PostInput = {
@@ -463,6 +464,63 @@ const SURFACES = {
   "series.list": ["mcp", "cli"],
   "series.cancel": ["web", "mcp", "cli"],
 } satisfies Record<string, ReadonlyArray<"web" | "mcp" | "cli">>
+
+test("a post made with shortenLinks on any surface reads the same, short links and clicks included, on all three", async ({ request, baseURL }) => {
+  test.setTimeout(90_000)
+  const channel = await connectFake(request, unique("short-parity"))
+  const key = await json(await request.post("/v1/api-keys", { data: { name: "short link parity" } }), CreatedKey)
+  const restClient = await Effect.runPromise(makeClient({ baseUrl: baseURL, apiKey: key.key }))
+  const mcpClient = new McpClient({ name: "short-link-parity", version: "1" })
+  await mcpClient.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${key.key}` } } }))
+  const cliEnv = { JPOST_URL: baseURL, JPOST_API_KEY: key.key, JPOST_CONFIG: `${test.info().outputDir}/absent-short.json` }
+
+  const mcpCall = async (name: string, args: Schema.JsonObject) => {
+    const result = Schema.decodeUnknownSync(Schema.Struct({ content: Schema.Array(Schema.Struct({ text: Schema.String })) }))(await mcpClient.callTool({ name, arguments: args }))
+
+    return JSON.parse(result.content[0]!.text)
+  }
+
+  const cliCall = async (...args: Array<string>) => {
+    const { code, stdout, stderr } = await runCli(args, cliEnv)
+    expect(code, stderr).toBe(0)
+
+    return JSON.parse(stdout)
+  }
+
+  try {
+    const url = "https://example.com/parity?surface=1"
+    const body = `Short link parity ${url}`
+    const [restId, mcpId, cliId] = [clientId(), clientId(), clientId()]
+    const channelIds: [string, ...Array<string>] = [channel.id]
+
+    const created = [
+      await Effect.runPromise(restClient.posts.create({ payload: { id: restId, body, shortenLinks: true, schedule: { channelIds } } })),
+      await mcpCall("create_post", { id: mcpId, body, shortenLinks: true, schedule: { channelIds } }),
+      await cliCall("posts", "create", body, "--id", cliId, "--shorten-links", "--channel", channel.id),
+    ]
+
+    for (const post of created) await untilState(request, post.publications[0].id, ["published"])
+    const readPost = async (id: string) => Schema.decodeUnknownSync(Post)(await Effect.runPromise(restClient.posts.get({ params: { id }, query: {} })))
+
+    for (const [index, id] of [restId, mcpId, cliId].entries()) {
+      const read = await readPost(id)
+      expect(read.shortenLinks).toBe(true)
+      expect(read.shortLinks).toEqual([{ url, short: expect.stringMatching(/\/l\/[0-9A-Za-z]{7}$/), clicks: 0 }])
+      expect((await request.get(new URL(read.shortLinks[0]!.short).pathname, { maxRedirects: 0 })).status(), `visit ${index}`).toBe(302)
+      const reread = await readPost(id)
+      expect(reread.shortLinks[0]!.clicks).toBe(1)
+      expect(await mcpCall("get_post", { id })).toEqual(JSON.parse(JSON.stringify(reread)))
+      expect(await cliCall("posts", "get", id)).toEqual(JSON.parse(JSON.stringify(reread)))
+    }
+
+    // A CLI edit keeps the option: update sends back what it does not change.
+    const edit = await cliCall("posts", "update", cliId, `${body} edited`)
+    expect(edit.shortenLinks).toBe(true)
+    expect(edit.shortLinks).toHaveLength(1)
+  } finally {
+    await mcpClient.close()
+  }
+})
 
 test("every endpoint has a decision about each surface, and the MCP tools call exactly the endpoints marked for MCP", async ({ request, baseURL }) => {
   const endpoints: Array<string> = []

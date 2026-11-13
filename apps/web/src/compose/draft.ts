@@ -1,6 +1,6 @@
 import { type CanvasItem, type Channel, type Media, type MediaRef, Note } from "@postjr/domain/api"
 import { type MediaFacts, rulesFor, THREADS, validateVariant } from "@postjr/domain/networks"
-import { withNotes } from "@postjr/domain/text"
+import { withNotes, withShortLinks } from "@postjr/domain/text"
 import { type TikTokDraft, tiktokIssues, tiktokSettings } from "../components/TikTokSettings.tsx"
 import type { Content } from "./autosave.ts"
 import type { RepeatDraft } from "./repeat.ts"
@@ -33,6 +33,8 @@ export interface Draft {
   /** TikTok channel id to its settings. */
   tiktok: Record<string, TikTokDraft>
   selected: Array<string>
+  /** Links in the text are sent as short links; the counters and previews read the shortened text. */
+  shortenLinks: boolean
   when: "now" | "later"
   at: string
   repeat: RepeatDraft
@@ -66,6 +68,7 @@ export const toContent = (draft: Draft): Content => ({
   attachedNotes: [...draft.attachedNotes],
   thread: draft.thread.map((part) => ({ body: part.body, media: part.media.map((ref) => ({ ...ref })) })),
   channelIds: [...draft.selected],
+  shortenLinks: draft.shortenLinks,
   variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
     const tiktok = tiktokSettings(draft.tiktok[channelId])
 
@@ -81,13 +84,16 @@ export const rulesOf = (channel: Channel) => rulesFor(channel.network, channel.l
  * then. The copy tabs, the previews and every counter resolve a copy here, so
  * they cannot drift.
  */
-export const copyOf = (draft: Draft, channelId: string) => withNotes(draft.overrides[channelId] ?? draft.body, draft.notes, draft.attachedNotes)
+export const copyOf = (draft: Draft, channelId: string) => received(draft, withNotes(draft.overrides[channelId] ?? draft.body, draft.notes, draft.attachedNotes))
+
+/** The text as the network receives it, so every part of a thread is counted with its links shortened. */
+const received = (draft: Draft, text: string) => (draft.shortenLinks ? withShortLinks(text, window.location.origin) : text)
 
 /** The follow-up parts an account sends: a network without threads posts part 1 alone. */
 export const followUpsOf = (draft: Draft, channel: Channel) => (THREADS.has(channel.network) ? draft.thread : [])
 
 /** The texts an account posts, one per part. */
-export const partsOf = (draft: Draft, channel: Channel) => [copyOf(draft, channel.id), ...followUpsOf(draft, channel).map((part) => part.body)]
+export const partsOf = (draft: Draft, channel: Channel) => [copyOf(draft, channel.id), ...followUpsOf(draft, channel).map((part) => received(draft, part.body))]
 
 /** Characters the account's fullest part has left; negative when a part is over. */
 export const roomOf = (draft: Draft, channel: Channel) => {
@@ -106,7 +112,7 @@ export const issuesOf = (channel: Channel, draft: Draft) => {
   return [
     ...named(0, first),
     // Media on a follow-up is checked by the server, which has the files' sizes.
-    ...follow.flatMap((part, i) => named(i + 1, part.media.length > 0 && part.body.trim() === "" ? [] : validateVariant(rules, part.body, []))),
+    ...follow.flatMap((part, i) => named(i + 1, part.media.length > 0 && part.body.trim() === "" ? [] : validateVariant(rules, received(draft, part.body), []))),
     ...(channel.network === "tiktok" ? tiktokIssues(draft.tiktok[channel.id]) : []),
   ]
 }
