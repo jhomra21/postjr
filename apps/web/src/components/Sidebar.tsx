@@ -219,7 +219,8 @@ const User = () => {
         <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent t-meta font-semibold text-foreground">{me().name.slice(0, 1).toUpperCase()}</span>
         <span class={`min-w-0 flex-1 ${railOnly}`}>
           <span class="block truncate">{me().name}</span>
-          <span class="block break-all text-muted-foreground">{me().email}</span>
+          {/* An address wraps after its "@" ("jordan@" / "example.com"), never inside a word. */}
+          <span class="block text-muted-foreground [overflow-wrap:anywhere]">{me().email.split("@").flatMap((part, i) => (i === 0 ? [part] : ["@", <wbr />, part]))}</span>
         </span>
         <Icon name="chevron" class={`text-muted-foreground ${railOnly}`} />
       </PopoverTrigger>
