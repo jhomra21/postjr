@@ -99,9 +99,15 @@ export const authOptions = (env: Secrets & Partial<Pick<Env, "DB">>) =>
         }
 
         if (ctx.path === "/oauth2/authorize" || ctx.path === "/oauth2/token") {
-          const resource: unknown = ctx.path === "/oauth2/authorize" ? ctx.query?.resource : ctx.body?.resource
+          const canonical = `${env.APP_URL}/mcp`
+          const authorize = ctx.path === "/oauth2/authorize"
+          const resource: unknown = authorize ? ctx.query?.resource : ctx.body?.resource
 
-          if (resource !== `${env.APP_URL}/mcp`) throw new APIError("BAD_REQUEST", { error: "invalid_target", error_description: "The resource must be this server's /mcp URL." })
+          // Some clients (Codex CLI 0.114) send no resource indicator. /mcp is the only resource this server
+          // issues tokens for, so an absent one means it (RFC 8707 lets the server pick a default); any other is refused.
+          if (resource === undefined) return { context: authorize ? { query: { ...ctx.query, resource: canonical } } : { body: { ...ctx.body, resource: canonical } } }
+
+          if (resource !== canonical) throw new APIError("BAD_REQUEST", { error: "invalid_target", error_description: "The resource must be this server's /mcp URL." })
         }
 
         // Anyone can sign up with someone else's address. A verification link

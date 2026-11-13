@@ -287,7 +287,6 @@ test("OAuth rejects redirect substitution, weak PKCE, resource widening, and for
     { code_challenge: "", code_challenge_method: "" },
     { code_challenge_method: "plain" },
     { resource: "https://other.example/mcp" },
-    { resource: "" },
   ]) {
     const bad = new URL(flow.authorize)
 
@@ -312,6 +311,28 @@ test("OAuth rejects redirect substitution, weak PKCE, resource widening, and for
   expect(result.searchParams.get("error")).toBe("access_denied")
   expect(result.searchParams.has("code")).toBe(false)
   expect(result.searchParams.get("iss")).toBe(`${baseURL}/api/auth`)
+})
+
+test("a client that sends no resource indicator (Codex CLI) gets a token for /mcp", async ({ page, baseURL, playwright }) => {
+  const flow = await sdkFlow(baseURL!, unique("no-resource"))
+  const authorize = new URL(flow.authorize)
+  authorize.searchParams.delete("resource")
+  const returned = await consent(page, authorize)
+  const code = returned.searchParams.get("code")
+  expect(code, returned.href).toBeTruthy()
+  const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT })
+
+  try {
+    const issued = await anonymous.post("/api/auth/oauth2/token", { form: { grant_type: "authorization_code", client_id: flow.client().client_id, code: code!, code_verifier: flow.verifier(), redirect_uri: callback } })
+    expect(issued.ok(), await issued.text()).toBe(true)
+    const tokens = await json(issued, Token)
+    expect((await mcpRequest(anonymous, tokens.access_token)).status()).toBe(200)
+    const refreshed = await anonymous.post("/api/auth/oauth2/token", { form: { grant_type: "refresh_token", client_id: flow.client().client_id, refresh_token: tokens.refresh_token } })
+    expect(refreshed.ok(), await refreshed.text()).toBe(true)
+    expect((await mcpRequest(anonymous, (await json(refreshed, Token)).access_token)).status()).toBe(200)
+  } finally {
+    await anonymous.dispose()
+  }
 })
 
 test("OAuth exchanges bind code, redirect, verifier and resource; refresh tokens are single use", async ({ page, request, baseURL, playwright }) => {

@@ -38,7 +38,7 @@ Paths below are relative to `APP_URL`. The issuer is `<APP_URL>/api/auth`, and t
 | Connected apps | `GET /api/auth/oauth2/get-consents` |
 | Revoke connected app | `POST /api/auth/oauth2/delete-consent` |
 
-`/mcp` challenges include `resource_metadata` and `scope="mcp"`. The protected-resource metadata advertises `mcp`; authorization-server metadata advertises both `mcp` and `offline_access`, which clients can request for refresh tokens through normal discovery. Clients must send the canonical resource in authorization, code exchange, and refresh requests. Registration allows HTTPS callbacks, or HTTP callbacks on exactly `localhost` or `127.0.0.1` with any registered port. Every callback must exactly match a registered string, including its port and path. Fragments, URL credentials, other cleartext hosts, and custom schemes are refused.
+`/mcp` challenges include `resource_metadata` and `scope="mcp"`. The protected-resource metadata advertises `mcp`; authorization-server metadata advertises both `mcp` and `offline_access`, which clients can request for refresh tokens through normal discovery. Clients should send the canonical resource in authorization, code exchange, and refresh requests; a request with no resource (Codex CLI sends none) is treated as asking for `/mcp`, the only resource, and any other value is refused. Registration allows HTTPS callbacks, or HTTP callbacks on exactly `localhost` or `127.0.0.1` with any registered port. Every callback must exactly match a registered string, including its port and path. Fragments, URL credentials, other cleartext hosts, and custom schemes are refused.
 
 ## Tokens and persistence
 
