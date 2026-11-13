@@ -423,14 +423,14 @@ test("OAuth registration enforces the callback count and length boundaries", asy
   const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT, extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.242" } })
   const registration = (redirects: Array<string>, name = "Callback limits") => ({ client_name: name, redirect_uris: redirects, token_endpoint_auth_method: "none" })
   const register = (redirects: Array<string>) => anonymous.post("/api/auth/oauth2/register", { data: registration(redirects) })
-  const redirects = Array.from({ length: 10 }, (_, index) => `https://client.example/callback/${index}`)
+  const redirects = Array.from({ length: 128 }, (_, index) => `https://client.example/callback/${index}`)
   const prefix = "https://client.example/"
   const longest = prefix + "a".repeat(2048 - prefix.length)
 
   try {
-    const ten = await register(redirects)
-    expect(ten.status(), await ten.text()).toBe(201)
-    expect((await register([...redirects, "https://client.example/eleven"])).status()).toBe(400)
+    const most = await register(redirects)
+    expect(most.status(), await most.text()).toBe(201)
+    expect((await register([...redirects, "https://client.example/one-more"])).status()).toBe(400)
     const maxLength = await register([longest])
     expect(maxLength.status(), await maxLength.text()).toBe(201)
     expect((await register([`${longest}a`])).status()).toBe(400)

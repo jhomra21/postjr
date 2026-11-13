@@ -11,6 +11,12 @@ import { mailEnabled, resetMail, sendMail, verifyMail } from "./mail.ts"
 import { invalidPasswordKey, passwordHasher } from "./password.ts"
 import { mcpAuthPlugin, safeAgentRedirect } from "./mcp-auth-options.ts"
 
+/**
+ * Callback URLs one registration may list. Factory Droid registers 110 (a hundred loopback ports and its hosted pages);
+ * the 32 KiB metadata cap below still bounds the row.
+ */
+const MAX_CALLBACKS = 128
+
 type Secrets = Pick<Env, "APP_URL" | "BETTER_AUTH_SECRET" | "GITHUB_CLIENT_ID" | "GITHUB_CLIENT_SECRET" | "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET">
 
 /** Configured social providers allow sign-up as well as sign-in. */
@@ -81,7 +87,7 @@ export const authOptions = (env: Secrets & Partial<Pick<Env, "DB">>) =>
 
           const redirects: unknown = ctx.body?.redirect_uris
 
-          if (!Schema.is(Schema.Array(Schema.String))(redirects) || redirects.length === 0 || redirects.length > 10 ||
+          if (!Schema.is(Schema.Array(Schema.String))(redirects) || redirects.length === 0 || redirects.length > MAX_CALLBACKS ||
             redirects.some((uri) => uri.length > 2048 || !safeAgentRedirect(uri))) {
             throw new APIError("BAD_REQUEST", { error: "invalid_redirect_uri", error_description: "Register exact HTTPS or loopback HTTP callback URLs." })
           }

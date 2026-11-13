@@ -53,7 +53,7 @@ Migration `0020_mcp_oauth.sql` adds seven provider tables and their indexes. A c
 
 ## Registration limits
 
-Registration allows at most ten callback URLs, each at most 2,048 characters. The serialized registration metadata must fit in 32 KiB. With the 1,000-client ceiling, registration metadata takes about 32 MiB at most, rather than allowing 1,000 arbitrarily large rows. Better Auth's database rate limiter allows ten registration requests per hour per Cloudflare connecting IP, including invalid requests. That permits reconnects and retries without allowing one address to register continuously.
+Registration allows at most 128 callback URLs (Factory Droid registers 110), each at most 2,048 characters. The serialized registration metadata must fit in 32 KiB. With the 1,000-client ceiling, registration metadata takes about 32 MiB at most, rather than allowing 1,000 arbitrarily large rows. Better Auth's database rate limiter allows ten registration requests per hour per Cloudflare connecting IP, including invalid requests. That permits reconnects and retries without allowing one address to register continuously.
 
 An atomic D1 insertion trigger caps the whole instance at 1,000 client registrations, including concurrent requests from different IPs. This is a ceiling, not an estimate based on request rate. Registration reclaims clients older than 24 hours only if they have no consent or token records. Approved apps are never evicted to make room for strangers. A full instance responds with 429; the cap is intended for a personal publishing instance, not a public identity provider.
 
