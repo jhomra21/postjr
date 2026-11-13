@@ -229,7 +229,7 @@ test("a new draft leaves while its first save is in flight: the newer text lands
   await text.fill("First words")
   const { id } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))((await hold.started).postDataJSON())
   await text.fill("Second words")
-  await page.getByRole("link", { name: "Calendar" }).click()
+  await page.getByRole("link", { name: "Calendar", exact: true }).click()
   await expect(page).toHaveURL(/\/calendar/)
   hold.release()
   await page.unrouteAll({ behavior: "wait" })
