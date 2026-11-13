@@ -129,8 +129,8 @@ export const Preview = (props: {
           fallback={
             <>
               {identity}
-              {/* The same 14px mark as everywhere else: the network's name as a bare letter read as a close button. */}
-              <AccountMark network={network()} size={14} />
+              {/* Under a strip of network tabs the tab already shows the logo. */}
+              <Show when={!props.attached}><AccountMark network={network()} size={14} /></Show>
             </>
           }
         >

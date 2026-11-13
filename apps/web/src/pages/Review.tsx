@@ -184,7 +184,7 @@ const Decision = (props: {
       <h2 id="decision" class="t-head">Your decision</h2>
       <label class="block space-y-1">
         <span class="label">Your name, shown with your decision</span>
-        <Input ref={(el) => (name = el)} class={FIELD} placeholder="Your name" autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), writeStored(nameKey, e.currentTarget.value), setUnnamed(false))} />
+        <Input id="review-name" ref={(el) => (name = el)} class={FIELD} placeholder="Your name" autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), writeStored(nameKey, e.currentTarget.value), setUnnamed(false))} />
         <Show when={unnamed()}><span class="t-meta block text-rust-ink" role="alert">Add your name first.</span></Show>
       </label>
       <div class="space-y-1">
@@ -327,6 +327,11 @@ const Content = (props: { token: string }) => {
     document.querySelector(`[data-testid="preview-target-${versions()[next]![0]}"]`)?.scrollIntoView({ block: "start" })
   }
 
+  const toDecision = () => {
+    document.getElementById("decision")?.scrollIntoView({ block: "start" })
+    document.getElementById("review-name")?.focus({ preventScroll: true })
+  }
+
   /** "Sent by Jordan Ellis · Requested for Thu Mar 13, 13:00 UTC": a time nobody has approved yet is not promised, and the badge already says it is pending. */
   const meta = () => {
     const planned = page().plannedAt
@@ -339,7 +344,7 @@ const Content = (props: { token: string }) => {
   }
 
   return (
-    <div class={`space-y-6 ${total() <= 1 ? "lg:mx-auto lg:max-w-[980px]" : ""}`}>
+    <div class={`space-y-6 ${narrow() ? "pb-[calc(3.5rem+env(safe-area-inset-bottom))]" : ""} ${total() <= 1 ? "lg:mx-auto lg:max-w-[980px]" : ""}`}>
       <Brand />
       <div class="space-y-1.5" data-testid="review-page-state" data-state={page().state}>
         <div class="flex flex-wrap items-center gap-2">
@@ -391,19 +396,18 @@ const Content = (props: { token: string }) => {
                   <Show when={v.length > 1 && (!narrow() || isOpen(i()))}>
                     {/* One preview for the accounts that post the same words: the tabs sit on the card's top edge and show it as each network draws it. */}
                     <div role="group" aria-label="Preview appearance">
-                      <p class="t-meta pb-1.5 text-muted-foreground">Same post · preview by network</p>
+                      <p class="t-meta pb-1.5 text-muted-foreground">Preview on each network</p>
                       <div class="flex flex-wrap overflow-hidden rounded-t-card border border-b-0 border-border bg-muted">
                         <For each={v}>
                           {(t) => (
                             <button
                               type="button"
-                              class="t-control inline-flex h-9 items-center justify-center gap-1.5 px-3 hover:bg-accent aria-pressed:bg-card aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:shadow-[inset_0_-2px_0_var(--color-primary)] max-sm:min-w-11 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+                              class="t-control inline-flex h-9 items-center justify-center gap-1.5 px-3 hover:bg-accent aria-pressed:bg-card aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:shadow-[inset_0_-2px_0_var(--color-primary)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
                               aria-pressed={t === at() ? "true" : "false"}
                               onClick={() => { setPicked(v.indexOf(t)); select(i()) }}
                             >
-                              {/* A phone reads names alone; elsewhere X is its logo, with the name kept for screen readers so it never reads "X X". */}
-                              <span class="max-sm:hidden" aria-hidden="true"><AccountMark network={page().targets[t]!.network} /></span>
-                              <span class={nameOf(t) === NETWORK_LABELS.x ? "sm:sr-only" : ""}>{nameOf(t)}</span>
+                              <span aria-hidden="true"><AccountMark network={page().targets[t]!.network} /></span>
+                              <span>{nameOf(t)}</span>
                             </button>
                           )}
                         </For>
@@ -416,8 +420,6 @@ const Content = (props: { token: string }) => {
             }}
           </For>
         </div>
-        {/* From 1024px the thread and decision sit beside the post, so there is nothing to jump to. */}
-        <button class="link t-meta inline-flex min-h-11 items-center gap-1 lg:hidden" type="button" onClick={() => document.getElementById("conversation")?.scrollIntoView({ block: "start" })}>Comments and decision <span aria-hidden="true">↓</span></button>
       </Show>
       </div>
       {/* Comments, then the decision, in one panel that stays in view beside the post. */}
@@ -426,6 +428,13 @@ const Content = (props: { token: string }) => {
         <Decision token={props.token} page={page()} viewed={viewed()} total={total()} onReviewRemaining={reviewRemaining} />
       </aside>
       </div>
+      <Show when={narrow()}>
+        {/* The decision is below the post and its thread; the bar takes the reviewer there and asks for a name, and decides nothing itself. */}
+        <div class="fixed inset-x-0 bottom-0 z-30 flex h-14 items-center gap-2 border-t border-border bg-card px-4 pb-[env(safe-area-inset-bottom)] box-content" data-testid="review-bar">
+          <Button type="button" size="lg" class="h-11 grow" onClick={toDecision}>Approve post</Button>
+          <Button type="button" size="lg" variant="outline" class="h-11 grow border border-input!" onClick={toDecision}>Request changes</Button>
+        </div>
+      </Show>
     </div>
   )
 }

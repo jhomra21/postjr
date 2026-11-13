@@ -138,7 +138,7 @@ export const PostActions = (props: {
         // Sending a refused post unchanged fails the same way, so a content refusal leads with the edit and keeps Retry for after it.
         const retry: MenuAction = {
           label: many ? `Retry ${c.handle}` : "Retry",
-          quick: true,
+          quick: !c.contentRejected,
           primary: !c.contentRejected,
           onSelect: () => void api.schedule(c.postId, [c.channelId]).catch(failedToast("Could not retry")),
         }

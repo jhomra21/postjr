@@ -664,18 +664,18 @@ test("F13 F16 F17 the owner shares from the composer, a reviewer with no account
 
   // Changes need saying: with nothing written the field is asked for and no decision is sent.
   await phone.page.getByLabel("Your name").fill("Ana Reyes")
-  await phone.page.getByRole("button", { name: "Request changes" }).click()
+  await phone.page.getByTestId("decision-form").getByRole("button", { name: "Request changes" }).click()
   await expect(phone.page.getByRole("textbox", { name: "Comment", exact: true })).toBeFocused()
   await expect(phone.page.getByText("Say what to change, then request changes.")).toBeVisible()
   await expect(phone.page.getByTestId("review-page-state")).not.toHaveAttribute("data-state", "changes_requested")
   // A name comes first; the page says so rather than sending nothing.
   await phone.page.getByLabel("Your name").fill("")
   await phone.page.getByRole("textbox", { name: "Comment", exact: true }).fill("Could the second line be shorter?")
-  await phone.page.getByRole("button", { name: "Request changes" }).click()
+  await phone.page.getByTestId("decision-form").getByRole("button", { name: "Request changes" }).click()
   await expect(phone.page.getByText("Add your name first.")).toBeVisible()
   await phone.page.getByLabel("Your name").fill("Ana Reyes")
   // With a comment, the comment is sent and then the decision.
-  await phone.page.getByRole("button", { name: "Request changes" }).click()
+  await phone.page.getByTestId("decision-form").getByRole("button", { name: "Request changes" }).click()
   await expect(phone.page.getByTestId("review-thread-comment")).toContainText("Could the second line be shorter?")
   await expect(phone.page.getByTestId("review-page-state")).toHaveAttribute("data-state", "changes_requested")
   await designShot(phone.page, "review", "public-page-390.png", true)
@@ -689,7 +689,7 @@ test("F13 F16 F17 the owner shares from the composer, a reviewer with no account
   await expect(owner.locator('[data-slot="toast"]').filter({ hasText: "Ana Reyes asked for changes" })).toBeVisible()
   // Approving takes a comment too, but does not need one.
   await phone.page.getByRole("textbox", { name: "Comment", exact: true }).fill("Please cut the second paragraph.")
-  await phone.page.getByRole("button", { name: "Approve" }).click()
+  await phone.page.getByTestId("decision-form").getByRole("button", { name: "Approve" }).click()
   await expect(phone.page.getByTestId("review-thread-comment").filter({ hasText: "Please cut the second paragraph." })).toBeVisible()
   await expect(phone.page.getByTestId("review-page-state")).toHaveAttribute("data-state", "approved")
   await expect(panel.getByTestId("review-decisions")).toContainText("Ana Reyes approved")
@@ -708,7 +708,7 @@ test("F13 F16 F17 the owner shares from the composer, a reviewer with no account
   await expect(panel.getByTestId("review-link")).toHaveAttribute("data-status", "Revoked")
   await phone.page.getByRole("textbox", { name: "Comment", exact: true }).fill("Anyone there?")
   // The name from the first comment is remembered for this link, so the reload kept it.
-  await phone.page.getByRole("button", { name: "Request changes" }).click()
+  await phone.page.getByTestId("decision-form").getByRole("button", { name: "Request changes" }).click()
   await expect(phone.page.getByRole("alert").filter({ hasText: "not valid" })).toBeVisible()
   await phone.page.reload()
   await expect(phone.page.getByTestId("review-unavailable")).toContainText("This link is not available")
@@ -766,7 +766,7 @@ test("F16 three accounts with two versions sit in two columns at 1440, and on a 
   const cards = wide.page.getByTestId("review-previews").getByRole("article")
   // Two accounts post the shared text: one preview with a switcher between their networks, so three accounts make two columns.
   await expect(cards).toHaveCount(2)
-  await expect(wide.page.getByRole("group", { name: "Preview appearance" })).toContainText("Same post · preview by network")
+  await expect(wide.page.getByRole("group", { name: "Preview appearance" })).toContainText("Preview on each network")
   const boxes = await Promise.all([0, 1].map((i) => cards.nth(i).boundingBox()))
   // The version with tabs starts its card under the tab strip, so the row is level at the cards' bottom edges.
   expect(new Set(boxes.map((b) => Math.round(b!.y + b!.height))).size, "one row").toBe(1)
@@ -794,7 +794,10 @@ test("F16 three accounts with two versions sit in two columns at 1440, and on a 
   // The two accounts with the shared text are one version, so three accounts make two versions.
   await expect(phone.page.getByTestId("review-viewed")).toHaveText("Versions · 1 of 2 viewed")
   await expect(phone.page.getByRole("button", { name: "Previous" })).toHaveCount(0)
-  await expect(phone.page.getByRole("button", { name: "Comments and decision" })).toBeVisible()
+  // The sticky bar takes the reviewer to the one form and focuses the name; it decides nothing.
+  await phone.page.getByTestId("review-bar").getByRole("button", { name: "Request changes" }).click()
+  await expect(phoneForm.getByLabel("Your name")).toBeFocused()
+  await expect(phoneForm.getByText("Add your name first.")).toHaveCount(0)
   await expect(phone.page.getByRole("group", { name: "Preview appearance" })).toHaveCount(1)
   // Approving with versions unopened asks once, and a name is needed for any decision.
   await phoneForm.getByRole("button", { name: "Request changes" }).click()
