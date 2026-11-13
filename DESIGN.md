@@ -19,9 +19,9 @@ Rules for anyone building or changing J-Post's UI, with the reason for each. The
 - **Anything that shows a post (a row, a calendar card, a popover) also shows where it goes, at least as network marks, at every width. It is never screen-reader-only at common widths.**
   Why: "which network is this going to?" is the first question about a scheduled post. Hiding the accounts at 1440px to fit a state word made every reviewer rank the calendar last.
   <!-- 2026-11-12: round 11 reviews, all four -->
-- **An account stack smaller than 20px (calendar cards, row footers) draws network logos, not profile photos. Photos appear at 24px and up, with a network badge of at least 12px.**
-  Why: one person's accounts all share the same face, so a 7px badge was the only clue to the network and nobody could read it.
-  <!-- 2026-11-12: owner decision after round 12 reviews (both Opus runs) -->
+- **A compact account summary (calendar cards, list rows) draws separate 20px network logos with a 4px gap, never overlapping, then the first handle and one "+N" for the rest (`AccountSet`). Photos appear only where an account is the subject (account-management rows), at 24px and up with a network badge of at least 12px.**
+  Why: one person's accounts all share the same face, so a 7px badge was the only clue to the network and nobody could read it; overlapping marks plus a second count read as two sets.
+  <!-- 2026-11-12: owner decision after round 12 reviews (both Opus runs); owner chose logos in compact row summaries after round 16 -->
 - **A set (a post's recipients, a group's members) appears in one control. Recipients are chips that wrap to more lines, collapsing to "+N" only past 6; there is no extra text line listing the networks.**
   Why: each chip already carries its network badge; repeating the set as chips, a text line and a list makes the reader compare three copies.
   <!-- 2026-11-12: owner agreed with the recommendation (Opus r11: recipients shown three times) -->
