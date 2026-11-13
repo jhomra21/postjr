@@ -13,6 +13,7 @@ import { DraftsButton, DraftsRail, rememberDraft, savedLabel, useRailOpen } from
 import { PreviewColumn } from "../components/previews/PreviewColumn.tsx"
 import { pendingSave } from "../compose/autosave.ts"
 import { toDraft } from "../compose/draft.ts"
+import { partsStatus } from "../format.ts"
 import { useNarrow } from "../viewport.ts"
 
 /** The previews column beside the editor: a third of the stage, between 240 and 360px. */
@@ -68,11 +69,15 @@ const Compose = (props: ComposerProps & {
   // The clock DraftsRail's labels use: read when the post arrives, never on a timer.
   const now = createMemo(() => (props.post, new Date()))
 
+  /** A copy of a thread with some parts out and the next one waiting: the post is publishing, not scheduled. */
+  const partial = () => props.post?.publications.find((p) => p.betweenParts)
+
   const heading = (
     <div class="min-w-0">
       <h1 class="title">{title()}</h1>
       <div class="wave mt-1 mb-1.5 w-[84px] opacity-45" aria-hidden="true" />
-      <p class="t-meta text-muted-foreground" data-testid="draft-state">{composer.everywhere() ? "Scheduled" : props.post ? `Saved ${savedLabel(props.post.updatedAt, now())}` : "Draft"}</p>
+      <p class="t-meta text-muted-foreground" data-testid="draft-state">{partial() ? "Publishing" : composer.everywhere() ? "Scheduled" : props.post ? `Saved ${savedLabel(props.post.updatedAt, now())}` : "Draft"}<Show when={partial()}>{(copy) => <span data-testid="parts-status"> · {partsStatus(copy())}</span>}</Show></p>
+
     </div>
   )
 

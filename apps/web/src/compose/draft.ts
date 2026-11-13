@@ -27,7 +27,7 @@ export interface Draft {
   notes: Array<typeof Note.Type>
   attachedNotes: Array<string>
   /** The parts after the first, in order. Their media is kept as the post has it; the composer writes their text. */
-  thread: Array<{ body: string; media: Array<MediaRef> }>
+  thread: Array<{ body: string; media: Array<MediaRef>; delayMinutes: number }>
   /** Channel id to its own text. Absent means the account posts the shared text. */
   overrides: Record<string, string>
   /** TikTok channel id to its settings. */
@@ -64,7 +64,7 @@ export const toContent = (draft: Draft): Content => ({
   canvas: draft.canvas.map((item) => ({ ...item })),
   notes: draft.notes.map((note) => ({ ...note })),
   attachedNotes: [...draft.attachedNotes],
-  thread: draft.thread.map((part) => ({ body: part.body, media: part.media.map((ref) => ({ ...ref })) })),
+  thread: draft.thread.map((part) => ({ body: part.body, media: part.media.map((ref) => ({ ...ref })), delayMinutes: part.delayMinutes })),
   channelIds: [...draft.selected],
   variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
     const tiktok = tiktokSettings(draft.tiktok[channelId])

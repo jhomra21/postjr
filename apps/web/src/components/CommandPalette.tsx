@@ -1,9 +1,9 @@
-import type { Post } from "@postjr/domain/api"
+import type { Post, Publication } from "@postjr/domain/api"
 import type { Network } from "@postjr/domain/networks"
 import { useNavigate } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, createUniqueId, For, isPending, Loading, onSettled, Show } from "solid-js"
 import { findPosts, getChannels, useAttentionCount } from "../api.ts"
-import { excerpt, formatDeparture, NETWORK_LABELS, STATE_LABELS, worstState } from "../format.ts"
+import { excerpt, formatDeparture, isScheduled, NETWORK_LABELS, STATE_LABELS, worstState } from "../format.ts"
 import { signOut } from "../session.ts"
 import { MOD } from "../shell.ts"
 import { Dialog, DialogPanel, DialogTitle } from "../ui/dialog.tsx"
@@ -65,9 +65,9 @@ const inOrder = (text: string, word: string) => {
   return false
 }
 
-const postMeta = (post: { readonly publications: ReadonlyArray<{ readonly state: string; readonly dueAt: number }> }, draft: boolean) => {
+const postMeta = (post: { readonly publications: ReadonlyArray<Pick<Publication, "state" | "betweenParts" | "dueAt">> }, draft: boolean) => {
   if (draft) return "Draft"
-  const due = post.publications.filter((p) => p.state === "scheduled").map((p) => p.dueAt)
+  const due = post.publications.filter(isScheduled).map((p) => p.dueAt)
 
   return due.length > 0 ? formatDeparture(Math.min(...due), new Date()) : undefined
 }

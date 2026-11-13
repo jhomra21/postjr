@@ -4,7 +4,7 @@ import type { JSX } from "@solidjs/web"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, messageOf } from "../api.ts"
 import type { CopyGroup } from "../copies.ts"
-import { channelName, excerpt, fixLabel, formatDateTime, NETWORK_LABELS, type ShownState, shownState, STATE_BADGES, STATE_LABELS, worstState } from "../format.ts"
+import { channelName, excerpt, fixLabel, formatDateTime, NETWORK_LABELS, partsStatus, type ShownState, shownState, STATE_BADGES, STATE_LABELS, worstState } from "../format.ts"
 import { type AccountChannel, Account, AccountSet } from "./Account.tsx"
 import { ExpandableText } from "./ExpandableText.tsx"
 import { Icon } from "./Icons.tsx"
@@ -24,9 +24,9 @@ import { RepeatMark } from "./RepeatMark.tsx"
  */
 export const byId = (p: Publication) => p.id
 
-/** Live on a network whose API can delete it. */
+/** Live on a network whose API can delete it: published, or a thread with some parts out (deleting removes them and sends no more). */
 export const isLive = (p: Publication) =>
-  p.state === "published" && p.externalId !== null && (p.deletion === null || p.deletion === "failed") && !CANNOT_DELETE.has(p.network)
+  ((p.state === "published" && p.externalId !== null) || p.betweenParts) && (p.deletion === null || p.deletion === "failed") && !CANNOT_DELETE.has(p.network)
 
 /** Published on a network whose API cannot delete posts, and not marked deleted yet: the owner deletes it there and marks it here. */
 export const isMarkable = (p: Publication) => p.state === "published" && CANNOT_DELETE.has(p.network) && p.deletion !== "deleted"
@@ -240,6 +240,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
 
   const extras = (
     <>
+      <Show when={p().betweenParts}><p class="t-meta mt-1 text-muted-foreground" data-testid="parts-status" data-essential>{partsStatus(p())}</p></Show>
       <Show when={p().deletion === "pending"}><p class="t-meta mt-1 text-muted-foreground">Deleting from {network()}…</p></Show>
       <Show when={p().deletion === "deleted"}>
         <p class="t-meta mt-1 text-muted-foreground">{CANNOT_DELETE.has(p().network) ? "Marked deleted" : `Deleted from ${network()}`}</p>

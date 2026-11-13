@@ -2,7 +2,7 @@ import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_
 import { type PostSettings, rulesFor, THREADS, tiktokProblems, validateVariant } from "@postjr/domain/networks"
 import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
 import { withNotes } from "@postjr/domain/text"
-import { InFlightStates } from "@postjr/domain/publication"
+import { InFlightStates, partDelayMs } from "@postjr/domain/publication"
 import { Effect, Predicate, Result } from "effect"
 import { ulid } from "ulid"
 import { requireEntitled } from "./billing.ts"
@@ -44,12 +44,13 @@ interface PostRow {
 type PostContent = typeof PostInput.Type
 
 /** A thread as saved: every follow-up part with its media list, whether or not the request sent one. */
-const threadOf = (content: PostContent) => (content.thread ?? []).map((part) => ({ body: part.body, media: part.media ?? [] }))
+const threadOf = (content: PostContent) => (content.thread ?? []).map((part) => ({ body: part.body, media: part.media ?? [], delayMinutes: part.delayMinutes ?? 0 }))
 
 // SAFETY: the JSON columns hold what the post's saves wrote with JSON.stringify of the schema-checked media, thread, canvas and channelIds.
 const storedJson = (r: PostRow) => ({
   media: JSON.parse(r.media_json) as Array<MediaRef>,
-  thread: JSON.parse(r.thread_json) as Array<{ body: string; media: Array<MediaRef> }>,
+  // A part saved before delays existed has none.
+  thread: (JSON.parse(r.thread_json) as Array<{ body: string; media: Array<MediaRef>; delayMinutes?: number }>).map((part) => ({ ...part, delayMinutes: part.delayMinutes ?? 0 })),
   canvas: JSON.parse(r.canvas_json) as Array<CanvasItem>,
   notes: JSON.parse(r.notes_json) as Array<typeof Note.Type>,
   attachedNotes: JSON.parse(r.attached_notes_json) as Array<string>,
@@ -287,7 +288,7 @@ const mutationKey = (content: PostContent & { readonly needsApproval?: boolean |
     // Only a planned time joins the key, so a save made before this field existed still replays.
     ...(content.plannedAt != null && { plannedAt: content.plannedAt }),
     // Likewise a thread, in the order sent.
-    ...((content.thread?.length ?? 0) > 0 && { thread: threadOf(content).map((part) => ({ body: part.body, media: part.media.map(({ assetId, alt }) => ({ assetId, alt })) })) }),
+    ...((content.thread?.length ?? 0) > 0 && { thread: threadOf(content).map((part) => ({ body: part.body, media: part.media.map(({ assetId, alt }) => ({ assetId, alt })), ...(part.delayMinutes > 0 && { delayMinutes: part.delayMinutes }) })) }),
     // Likewise only when on, so a replay of a save made before approval existed still matches.
     ...(content.needsApproval && { needsApproval: true }),
         schedule: content.schedule && { channelIds: [...new Set(content.schedule.channelIds)].sort(), dueAt: content.schedule.dueAt ?? null, repeat: content.schedule.repeat },
@@ -434,7 +435,7 @@ const loadTargets = (workspaceId: string, channelIds: ReadonlyArray<string>) =>
 type CheckedMedia = Effect.Success<ReturnType<typeof checkMedia>>
 
 /** The thread to store: each part's text with its media's alt text resolved. */
-const resolvedThread = (content: PostContent, media: CheckedMedia) => threadOf(content).map((part, i) => ({ body: part.body, media: media.thread[i]! }))
+const resolvedThread = (content: PostContent, media: CheckedMedia) => threadOf(content).map((part, i) => ({ body: part.body, media: media.thread[i]!, delayMinutes: part.delayMinutes }))
 
 /** The one per-target validation used by both dry runs and publication planning. */
 const validateTarget = (
@@ -482,7 +483,7 @@ const validateTarget = (
 const snapshotter = (content: PostContent, media: CheckedMedia) => {
   const variants = new Map((content.variants ?? []).map((v) => [v.channelId, v]))
   const files = snapshotMedia(media.assets, media.resolved)
-  const thread = threadOf(content).map((part, i) => ({ text: part.body, ...snapshotMedia(media.assets, media.thread[i]!) }))
+  const thread = threadOf(content).map((part, i) => ({ text: part.body, ...snapshotMedia(media.assets, media.thread[i]!), ...(part.delayMinutes > 0 && { delayMinutes: part.delayMinutes }) }))
 
   return (target: Pick<ChannelRow, "id" | "network">): Snapshot => {
     const variant = variants.get(target.id)
@@ -559,16 +560,17 @@ const sameContent = (a: SnapshotPart | undefined, b: SnapshotPart | undefined) =
   a !== undefined && b !== undefined && JSON.stringify([a.text, a.images, a.video]) === JSON.stringify([b.text, b.images, b.video])
 
 /**
- * Where a retry of a thread that failed part way picks up: the latest failed copy of this post on this channel
- * that has parts on the network, and how many of them (from the first) the new copy sends unchanged. An edited
- * part and everything after it is sent again, so the parts before it are never.
+ * Where a retry of a thread that stopped part way picks up: the latest failed, cancelled or waiting (scheduled) copy of
+ * this post on this channel that has parts on the network, and how many of them (from the first) the new copy sends unchanged. An edited
+ * part and everything after it is sent again, so the parts before it are never. `readyAt` is the earliest the next part
+ * may go: the last kept part's sent time plus that part's delay.
  */
 const sentBefore = (postId: string, channelId: string, snapshot: Snapshot) =>
   Effect.gen(function* () {
     if (!snapshot.thread) return null
 
     const failed = yield* first<{ id: string; snapshot_json: string }>(
-      `SELECT id, snapshot_json FROM publication WHERE post_id = ?1 AND channel_id = ?2 AND state = 'failed' AND (deletion IS NULL OR deletion <> 'deleted')
+      `SELECT id, snapshot_json FROM publication WHERE post_id = ?1 AND channel_id = ?2 AND state IN ('failed', 'cancelled', 'scheduled') AND (deletion IS NULL OR deletion <> 'deleted')
          AND ${HAS_SENT_PARTS} ORDER BY created_at DESC, id DESC LIMIT 1`,
       postId, channelId,
     )
@@ -576,12 +578,12 @@ const sentBefore = (postId: string, channelId: string, snapshot: Snapshot) =>
     if (!failed) return null
     const earlier = partsOf(readSnapshot(failed))
     const parts = partsOf(snapshot)
-    const sent = yield* all<{ idx: number }>("SELECT idx FROM publication_part WHERE publication_id = ?1 ORDER BY idx", failed.id)
+    const sent = yield* all<{ idx: number; created_at: number }>("SELECT idx, created_at FROM publication_part WHERE publication_id = ?1 ORDER BY idx", failed.id)
     // The last part always stays to send: a copy with nothing left to send would never finish.
     const unchanged = sent.findIndex((row, i) => row.idx !== i || i >= parts.length - 1 || !sameContent(earlier[i], parts[i]))
     const count = unchanged === -1 ? sent.length : unchanged
 
-    return count === 0 ? null : { from: failed.id, count }
+    return count === 0 ? null : { from: failed.id, count, readyAt: sent[count - 1]!.created_at + partDelayMs(parts[count]?.delayMinutes) }
   })
 
 /**
@@ -617,6 +619,7 @@ const planPublications = (o: {
 
     for (const target of o.targets) {
       const snapshot = snapshotOf(target)
+      const resume = yield* sentBefore(o.postId, target.id, snapshot)
       const id = ulid()
       ids.push(id)
       statements.push(
@@ -627,10 +630,10 @@ const planPublications = (o: {
           `INSERT INTO publication (id, workspace_id, post_id, channel_id, revision, snapshot_json, due_at, state, created_at, updated_at)
            SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'scheduled', ?8, ?8
            WHERE ?9 IS NULL OR EXISTS (SELECT 1 FROM post WHERE id = ?3 AND mutation_token = ?9)`,
-          id, o.workspaceId, o.postId, target.id, o.revision, JSON.stringify(snapshot), o.dueAt, now, o.token ?? null,
+          // A retry waits out the delay of the part it resumes at, counted from when the part before it went out.
+          id, o.workspaceId, o.postId, target.id, o.revision, JSON.stringify(snapshot), Math.max(o.dueAt, resume?.readyAt ?? 0), now, o.token ?? null,
         ),
       )
-      const resume = yield* sentBefore(o.postId, target.id, snapshot)
 
       // The earlier copy's parts move to this one, but only once it exists, so a lost race moves nothing.
       if (resume) {

@@ -164,7 +164,19 @@ export const distinctName = (c: { readonly displayName: string | null; readonly 
 /** What a copy reads as: its state, except that a published copy removed from its network is "deleted", not still "published". */
 export type ShownState = Publication["state"] | "deleted"
 
-export const shownState = (p: Pick<Publication, "state" | "deletion">): ShownState => (p.state === "published" && p.deletion === "deleted" ? "deleted" : p.state)
+export const shownState = (p: Pick<Publication, "state" | "deletion" | "betweenParts">): ShownState =>
+  p.state === "published" && p.deletion === "deleted" ? "deleted" : p.betweenParts ? "publishing" : p.state
+
+/** Still to go out whole: scheduled, with no part on the network yet. A thread waiting to send its next part is publishing. */
+export const isScheduled = (p: Pick<Publication, "state" | "betweenParts">) => p.state === "scheduled" && !p.betweenParts
+
+/** What a thread copy has left to send, in words: "2 of 3 parts sent · Part 3 at 14:30". A clock time, so the words stay true however long the page stays open. */
+export const partsStatus = (p: Pick<Publication, "parts" | "partCount" | "dueAt">) =>
+  `${p.parts.length} of ${p.partCount} parts sent · Part ${p.parts.length + 1} ${p.dueAt > Date.now() ? `at ${formatDeparture(p.dueAt, new Date())}` : "next"}`
+
+/** A part's wait as the composer says it: "Post right after", "5 min later", "1 h later", "1 d later", else the minutes. */
+export const delayLabel = (minutes: number) =>
+  minutes === 0 ? "Post right after" : `${minutes % 1440 === 0 ? `${minutes / 1440} d` : minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`} later`
 
 export const STATE_LABELS: Record<ShownState, string> = {
   scheduled: "Scheduled",
@@ -207,7 +219,7 @@ export const HELD_LABEL = REVIEW_LABELS.waiting
 /** The state a post reads as from a distance: a failure first, then work in flight, then what is still to come. */
 const STATE_RANK: Record<ShownState, number> = { failed: 0, unconfirmed: 0, claimed: 1, publishing: 1, processing: 1, scheduled: 2, published: 3, deleted: 4, cancelled: 5 }
 
-export const worstState = (copies: ReadonlyArray<Pick<Publication, "state" | "deletion">>) =>
+export const worstState = (copies: ReadonlyArray<Pick<Publication, "state" | "deletion" | "betweenParts">>) =>
   copies.map(shownState).reduce<ShownState>((worst, state) => (STATE_RANK[state] < STATE_RANK[worst] ? state : worst), "cancelled")
 
 /** First words of a text, for a calendar cell or a chip: cut at the last word boundary within `length`, with "…". A single word longer than that is cut where it falls. */
