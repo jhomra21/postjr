@@ -5,6 +5,7 @@ import { withNotes } from "@j-post/domain/text"
 import { InFlightStates } from "@j-post/domain/publication"
 import { Effect, Predicate, Result } from "effect"
 import { ulid } from "ulid"
+import { requireEntitled } from "./billing.ts"
 import { channelsByIds, type ChannelRow, limitsOf } from "./channels.ts"
 import { sha256Hex } from "./crypto.ts"
 import { decodeCursor, pageOf } from "./cursor.ts"
@@ -343,6 +344,7 @@ const conflict = () => new Conflict({ message: "The post changed or this request
 
 export const createPost = (workspaceId: string, input: typeof CreatePostInput.Type) =>
   Effect.gen(function* () {
+    if (input.schedule) yield* requireEntitled(workspaceId)
     yield* checkCanvasSize(input)
     yield* checkNotes(input)
     const content = yield* withDueAt(input)
@@ -562,6 +564,7 @@ const busy = (pubs: ReadonlyArray<Publication>, channelIds?: ReadonlySet<string>
 
 export const schedulePost = (workspaceId: string, postId: string, schedule: typeof ScheduleInput.Type) =>
   Effect.gen(function* () {
+    yield* requireEntitled(workspaceId)
     const dueAt = yield* scheduleDueAt(schedule)
     const channelIds = schedule.channelIds
     const now = Date.now()
@@ -599,6 +602,7 @@ export const schedulePost = (workspaceId: string, postId: string, schedule: type
 
 export const updatePost = (workspaceId: string, postId: string, input: typeof UpdatePostInput.Type) =>
   Effect.gen(function* () {
+    if (input.schedule) yield* requireEntitled(workspaceId)
     yield* checkCanvasSize(input)
     yield* checkNotes(input)
     const content = yield* withDueAt(input)

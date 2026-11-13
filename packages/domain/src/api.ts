@@ -2,6 +2,7 @@ import { Context, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, OpenApi } from "effect/http-api"
 import { Networks, TikTokPrivacyLevels, VIDEO_TARGET } from "./networks.ts"
 import { DeletionStates, PublicationStates } from "./publication.ts"
+import { BillingStatuses, PLAN } from "./billing.ts"
 import { RepeatRule } from "./recurrence.ts"
 
 // ---------------------------------------------------------------- errors
@@ -34,6 +35,16 @@ export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok", "
 
 /** The network refused a request made for the owner: a connect attempt (bad password, unknown instance), or reading an account's options. */
 export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()("ConnectFailed", { message: Schema.String }, { httpApiStatus: 400 }) {}
+
+/** The plan does not allow this: `reason` says whether it is missing, lapsed (past_due after its grace, canceled) or full (account_limit). Nothing was changed. */
+export class PlanRequired extends Schema.TaggedError<PlanRequired>()(
+  "PlanRequired",
+  { message: Schema.String, reason: Schema.Literals(["no_plan", "past_due", "canceled", "account_limit"]) },
+  { httpApiStatus: 402 },
+) {}
+
+/** Stripe did not answer, or refused a call J-Post made for the owner. */
+export class BadGateway extends Schema.TaggedError<BadGateway>()("BadGateway", { message: Schema.String }, { httpApiStatus: 502 }) {}
 
 // ---------------------------------------------------------------- models
 
@@ -773,6 +784,9 @@ const Id = { id: Schema.String }
 /** Summary and description of an endpoint, for the OpenAPI document and the MCP tools that call it. */
 const doc = (summary: string, description?: string) => OpenApi.annotations({ summary, description })
 
+/** What a plan refuses, for every endpoint that adds an account or schedules a post. */
+const PLAN_GATE = `A workspace without a plan (no subscription, a payment failed more than ${PLAN.graceDays} days ago, or cancelled), or one at its ${PLAN.accounts} accounts, is refused with 402 PlanRequired and nothing changes. See GET /v1/billing.`
+
 /** Publications one list call answers: by default, and at most. */
 export const PUBLICATIONS_PAGE = { default: 100, max: 500 } as const
 
@@ -838,7 +852,7 @@ export class Channels extends HttpApiGroup.make("channels")
     HttpApiEndpoint.post("connectFake", "/channels/fake", {
       payload: Schema.Struct({ handle: Schema.NonEmptyString }),
       success: Channel,
-      error: [NotFound, ConnectFailed],
+      error: [NotFound, ConnectFailed, PlanRequired],
     }).annotateMerge(doc("Connect a test channel", "Local end-to-end runs only.")),
   )
   .add(
@@ -852,20 +866,20 @@ export class Channels extends HttpApiGroup.make("channels")
         channelId: Schema.optional(Schema.String),
       }),
       success: Channel,
-      error: [NotFound, ConnectFailed],
+      error: [NotFound, ConnectFailed, PlanRequired],
     }).annotateMerge(doc(
       "Connect Bluesky",
-      "Signs in with a handle and an app password, never the main password. With `channelId`, reconnects that channel on its own server and refuses a different account.",
+      `Signs in with a handle and an app password, never the main password. With \`channelId\`, reconnects that channel on its own server and refuses a different account. ${PLAN_GATE}`,
     )),
   )
   .add(
     HttpApiEndpoint.post("startMastodon", "/channels/mastodon/connect", {
       payload: Schema.Struct({ instance: Schema.NonEmptyString }),
       success: Schema.Struct({ url: Schema.String }),
-      error: ConnectFailed,
+      error: [ConnectFailed, PlanRequired],
     }).annotateMerge(doc(
       "Start connecting Mastodon",
-      "Registers J-Post with the server if needed and answers the consent page to send the browser to. The server signs in whoever the browser is signed in as there.",
+      `Registers J-Post with the server if needed and answers the consent page to send the browser to. The server signs in whoever the browser is signed in as there. ${PLAN_GATE}`,
     )),
   )
   .add(
@@ -878,10 +892,10 @@ export class Channels extends HttpApiGroup.make("channels")
     HttpApiEndpoint.post("startOAuth", "/channels/oauth/:network/connect", {
       params: { network: OAuthNetwork },
       success: Schema.Struct({ url: Schema.String }),
-      error: ConnectFailed,
+      error: [ConnectFailed, PlanRequired],
     }).annotateMerge(doc(
       "Start connecting Threads, Instagram, TikTok or X",
-      "Answers the network's consent page to send the browser to. Each network signs in whoever the browser is signed in as there.",
+      `Answers the network's consent page to send the browser to. Each network signs in whoever the browser is signed in as there. ${PLAN_GATE}`,
     )),
   )
   .add(
@@ -895,7 +909,7 @@ export class Channels extends HttpApiGroup.make("channels")
     HttpApiEndpoint.post("reconnect", "/channels/:id/reconnect", {
       params: Id,
       success: Schema.Struct({ url: Schema.String }),
-      error: [NotFound, ConnectFailed],
+      error: [NotFound, ConnectFailed, PlanRequired],
     }).annotateMerge(doc(
       "Reconnect a channel",
       "Answers the consent page to sign the channel's account in again, for Mastodon and the OAuth networks. The callback refuses a different account instead of adding it. Bluesky reconnects through POST /v1/channels/bluesky with channelId.",
@@ -1005,9 +1019,9 @@ export class Posts extends HttpApiGroup.make("posts")
     )),
   )
   .add(
-    HttpApiEndpoint.post("create", "/posts", { payload: Schema.Struct({ ...CreatePostInput.fields, view: View }), success: Schema.Union([Post, PostBrief]), error: [Invalid, Conflict] }).annotateMerge(doc(
+    HttpApiEndpoint.post("create", "/posts", { payload: Schema.Struct({ ...CreatePostInput.fields, view: View }), success: Schema.Union([Post, PostBrief]), error: [Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Create a post",
-      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. ${CHANNELS} Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. ${CHANNELS} Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
     )),
   )
   .add(
@@ -1027,15 +1041,15 @@ export class Posts extends HttpApiGroup.make("posts")
       .annotateMerge(doc("Get a post", "With its variants and publications.")),
   )
   .add(
-    HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict] }).annotateMerge(doc(
+    HttpApiEndpoint.patch("update", "/posts/:id", { params: Id, payload: UpdatePostInput, success: Post, error: [NotFound, Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Edit a post",
       `Replaces its body, media, canvas, notes, attachedNotes, variants and channelIds. Notes named by \`attachedNotes\` join each account's own text in tile order. ${ALT} ${CANVAS} ${CHANNELS} With \`schedule\` (\`channelIds\` and ${WHEN}) it saves and schedules atomically and needs \`expectedRevision\`; a stale revision answers 409, and so does a schedule, cancel or other save that lands while this one validates: reload the post and save again.`,
     )),
   )
   .add(
-    HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: Schema.Struct({ ...ScheduleInput.fields, view: View }), success: Schema.Union([Post, PostBrief]), error: [NotFound, Invalid, Conflict] }).annotateMerge(doc(
+    HttpApiEndpoint.post("schedule", "/posts/:id/schedule", { params: Id, payload: Schema.Struct({ ...ScheduleInput.fields, view: View }), success: Schema.Union([Post, PostBrief]), error: [NotFound, Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Schedule a post",
-      `Schedules the post to \`channelIds\` at ${WHEN} Missing alt text is filled from the asset's stored description or Workers AI first, and refused (422) when none can be had. A save, schedule or cancel that lands while it validates answers 409: reload the post and schedule again. The post's revision does not change when it is scheduled. \`view: "brief"\` returns only ids, states, due times, URLs and errors; full is the default.`,
+      `Schedules the post to \`channelIds\` at ${WHEN} ${PLAN_GATE} Missing alt text is filled from the asset's stored description or Workers AI first, and refused (422) when none can be had. A save, schedule or cancel that lands while it validates answers 409: reload the post and schedule again. The post's revision does not change when it is scheduled. \`view: "brief"\` returns only ids, states, due times, URLs and errors; full is the default.`,
     )),
   )
   .add(
@@ -1248,9 +1262,57 @@ export class ReviewPublic extends HttpApiGroup.make("reviewPublic")
     )),
   ) {}
 
+/** A workspace's plan, as every client reads it (docs/billing.md). */
+export const BillingStatus = Schema.Struct({
+  /** False when this instance has no Stripe key: every workspace may do everything. */
+  enabled: Schema.Boolean,
+  /** Named in BILLING_EXEMPT_WORKSPACES: always entitled, with no plan to manage. */
+  exempt: Schema.Boolean,
+  status: Schema.Literals(BillingStatuses),
+  /** While trialing: the day the card is charged (UTC ms). */
+  trialEnd: Nullable(Millis),
+  /** The day the current period ends and the next charge is due (UTC ms). */
+  currentPeriodEnd: Nullable(Millis),
+  /** Cancelled in the portal: the plan runs to the end of the period, then stops. */
+  cancelAtPeriodEnd: Schema.Boolean,
+  /** While a payment has failed: when scheduling and connecting stop (UTC ms). */
+  graceEndsAt: Nullable(Millis),
+  /** The first checkout starts a free trial; a workspace that had one is charged at once. */
+  trialAvailable: Schema.Boolean,
+  accountsUsed: Schema.Int,
+  /** Null when there is no limit. */
+  accountLimit: Nullable(Schema.Int),
+  canSchedule: Schema.Boolean,
+  canConnect: Schema.Boolean,
+})
+
+export const BillingUrl = Schema.Struct({ url: Schema.String })
+
+export class Billing extends HttpApiGroup.make("billing")
+  .add(
+    HttpApiEndpoint.get("status", "/billing", { success: BillingStatus }).annotateMerge(doc(
+      "Billing status",
+      `The workspace's plan: status (none, trialing, active, past_due, canceled, incomplete), the trial end or next charge, accounts used of ${PLAN.accounts}, and whether it can schedule and connect now. Posts already scheduled keep publishing while a payment is past due; after ${PLAN.graceDays} days, and when cancelled, new scheduling and new connections are refused with 402. Written only from Stripe's signed webhooks.`,
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("checkout", "/billing/checkout", { success: BillingUrl, error: [Conflict, BadGateway] }).annotateMerge(doc(
+      "Start the plan",
+      `Answers the Stripe Checkout page to send the browser to: $${PLAN.priceCents / 100} a month, ${PLAN.trialDays}-day free trial (once per workspace), card required. 409 when this instance has no billing, the workspace is exempt, or it already has a plan.`,
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("portal", "/billing/portal", { success: BillingUrl, error: [Conflict, BadGateway] }).annotateMerge(doc(
+      "Manage billing",
+      "Answers Stripe's customer portal, where the card changes and the plan cancels. 409 until the workspace has started a plan.",
+    )),
+  )
+  .middleware(Authenticated) {}
+
 export class Api extends HttpApi.make("j-post")
   .add(System)
   .add(Account)
+  .add(Billing)
   .add(Channels)
   .add(Groups)
   .add(Feeds)
@@ -1263,6 +1325,8 @@ export class Api extends HttpApi.make("j-post")
   .prefix("/v1") {}
 
 export type Me = typeof Me.Type
+
+export type BillingStatus = typeof BillingStatus.Type
 
 export type Media = typeof Media.Type
 

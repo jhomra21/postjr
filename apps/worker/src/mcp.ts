@@ -1,5 +1,5 @@
 import { CallerAuthorization, type Client, makeClient, toProblem } from "@j-post/client"
-import { Api, type Conflict, type ConnectFailed, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, ScheduleInput, SEARCH_CHARS, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput } from "@j-post/domain/api"
+import { Api, type BadGateway, type Conflict, type ConnectFailed, type PlanRequired, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, ScheduleInput, SEARCH_CHARS, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput } from "@j-post/domain/api"
 import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Context, Effect, Schema } from "effect"
@@ -77,7 +77,7 @@ HttpApi.reflect(Api, {
 const client = Effect.runSync(makeClient({ baseUrl: env.APP_URL, fetch: (input, init) => apiHandler.handler(new Request(input, init)) }))
 
 /** What a call can fail with: the contract's errors (typed, though response-only mode answers them as responses), a request that got no answer, or arguments the contract refuses. */
-type CallError = HttpClientError.HttpClientError | Schema.SchemaError | Unauthorized | Forbidden | NotFound | Conflict | Invalid | TooLarge | ConnectFailed
+type CallError = HttpClientError.HttpClientError | Schema.SchemaError | Unauthorized | Forbidden | NotFound | Conflict | Invalid | TooLarge | ConnectFailed | PlanRequired | BadGateway
 
 type Call = Effect.Effect<HttpClientResponse.HttpClientResponse, CallError>
 
@@ -139,6 +139,10 @@ const byId = (a: { readonly id: string }) => ({ params: { id: a.id } })
 
 /** The tools: names and argument names are what agents already use. */
 const TOOLS: ReadonlyArray<Tool> = [
+  tool({
+    name: "get_billing", group: "billing", endpoint: "status", request: () => ({}),
+    summary: "The workspace's plan: status, trial end or next charge, accounts used of the limit, and whether it can schedule and connect now. Read-only; a refused schedule or connect (402 PlanRequired) is explained here.",
+  }),
   tool({ name: "list_channels", group: "channels", endpoint: "list", request: () => ({}), summary: "List connected channels with network, handle, status and limits." }),
   tool({ name: "check_channel", group: "channels", endpoint: "check", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }), summary: "Check a channel's connection. Required: channelId." }),
   tool({ name: "get_tiktok_options", group: "channels", endpoint: "tiktok", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }), summary: "Get TikTok privacy options and limits before posting. Required: channelId; choose privacy from privacyOptions." }),

@@ -1,4 +1,5 @@
 import { Effect } from "effect"
+import { handleWebhook } from "./billing-webhook.ts"
 import { auth, resolveCaller } from "./caller.ts"
 import { env } from "./env.ts"
 import { apiHandler } from "./http.ts"
@@ -46,6 +47,9 @@ const handlers = {
 
     // The sealed link is the authorization: networks fetch these without a session.
     if (pathname.startsWith(PUBLIC_MEDIA_PATH)) return Effect.runPromise(servePublicMedia(request))
+
+    // Stripe's signature is the authorization; the raw body must reach it untouched, so this is not part of the API contract.
+    if (pathname === "/v1/billing/webhook" && request.method === "POST") return Effect.runPromise(handleWebhook(request))
 
     if (pathname.startsWith("/v1/")) return apiHandler.handler(request)
 

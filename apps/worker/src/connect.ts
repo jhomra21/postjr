@@ -3,6 +3,7 @@ import { accountHint, type Network, rulesFor } from "@j-post/domain/networks"
 import type { Profile } from "@j-post/providers/adapter"
 import { authorizeUrl, exchangeCode, fetchInstanceLimits, registerApp } from "@j-post/providers/mastodon"
 import { Effect, Result } from "effect"
+import { requireRoom } from "./billing.ts"
 import { randomToken, decrypt, encrypt } from "./crypto.ts"
 import { first, run } from "./db.ts"
 import { env } from "./env.ts"
@@ -24,6 +25,8 @@ export const connectFailed = (e: { readonly message: string }) => new ConnectFai
  */
 export const startMastodonAt = (workspaceId: string, domain: string, channelId?: string) =>
   Effect.gen(function* () {
+    // Refused before the person leaves for the server's consent page, not after they signed in there.
+    if (!channelId) yield* requireRoom(workspaceId)
     const limits = yield* fetchInstanceLimits(domain).pipe(Effect.mapError(connectFailed))
     const redirectUri = mastodonRedirect()
     const app = yield* first<{ client_id: string; redirect_uri: string }>("SELECT client_id, redirect_uri FROM mastodon_instance WHERE domain = ?1", domain)
@@ -61,6 +64,8 @@ export const startOAuthFor = (workspaceId: string, network: typeof OAuthNetwork.
     const oauth = registry.get(network)?.oauth
 
     if (!oauth) return yield* new ConnectFailed({ message: `This J-Post is not set up for ${rulesFor(network).label}.` })
+
+    if (!channelId) yield* requireRoom(workspaceId)
     const state = randomToken(24)
     // Every connect gets a PKCE pair; networks without PKCE leave the challenge out of their consent URL.
     const { verifier, challenge } = yield* pkce
@@ -121,9 +126,12 @@ const finishConnect = <R>(o: {
     const wrong = yield* wrongAccount(o.workspaceId, o.saved.channelId, o.network, result.success.profile)
 
     if (wrong) return { error: wrong }
-    const row = yield* upsertChannel({ workspaceId: o.workspaceId, network: o.network, ...result.success, instanceDomain: o.instanceDomain })
+    // The plan may have lapsed, or the last place been taken, while the person was on the network's page.
+    const row = yield* upsertChannel({ workspaceId: o.workspaceId, network: o.network, ...result.success, instanceDomain: o.instanceDomain }).pipe(Effect.result)
 
-    return o.saved.channelId ? { reconnected: row.id } : { connected: row.id }
+    if (Result.isFailure(row)) return { error: row.failure.message }
+
+    return o.saved.channelId ? { reconnected: row.success.id } : { connected: row.success.id }
   })
 
 export const finishMastodonConnect = (workspaceId: string, query: { state: string; code?: string; error?: string }): Effect.Effect<Outcome> =>

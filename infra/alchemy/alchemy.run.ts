@@ -1,11 +1,12 @@
 import * as Alchemy from "alchemy"
 import * as Cloudflare from "@alchemy.run/cloudflare"
-import { Config, Effect } from "effect"
+import { Config, Effect, Redacted } from "effect"
 import path from "node:path"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 
 const root = path.resolve(import.meta.dirname, "../..")
 const optional = (name: string) => Config.String(name).pipe(Config.withDefault(""))
+const optionalSecret = (name: string) => Config.Redacted(name).pipe(Config.withDefault(Redacted.make("")))
 
 /**
  * One Worker serves the SPA, auth, the API and MCP, and consumes the publish
@@ -87,6 +88,11 @@ export default Alchemy.Stack(
         X_CLIENT_SECRET: optional("X_CLIENT_SECRET"),
         MAIL_FROM: optional("MAIL_FROM"),
         RESEND_API_KEY: optional("RESEND_API_KEY"),
+        // Billing is off while STRIPE_SECRET_KEY is empty (apps/worker/src/billing.ts).
+        STRIPE_SECRET_KEY: optionalSecret("STRIPE_SECRET_KEY"),
+        STRIPE_WEBHOOK_SECRET: optionalSecret("STRIPE_WEBHOOK_SECRET"),
+        STRIPE_PRICE_ID: optional("STRIPE_PRICE_ID"),
+        BILLING_EXEMPT_WORKSPACES: optional("BILLING_EXEMPT_WORKSPACES"),
         ...fake,
       },
     })

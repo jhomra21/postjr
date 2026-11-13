@@ -24,6 +24,7 @@ import { Effect, Layer, Predicate, Schema } from "effect"
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { ulid } from "ulid"
+import { billingStatus, startCheckout, startPortal } from "./billing.ts"
 import { API_KEY_PREFIX, credentialLive, resolveCaller } from "./caller.ts"
 import { checkWithFreshCredentials, credentialsOf, disconnectChannel, getChannel, listChannels, registry, tiktokCreator, toChannel, upsertChannel } from "./channels.ts"
 import { connectFailed, finishMastodonConnect, finishOAuthConnect, type Outcome, startMastodonAt, startOAuthFor, wrongAccount } from "./connect.ts"
@@ -425,6 +426,13 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
     .handle("deleteMany", ({ payload }) => inWorkspace((workspaceId) => deleteFromNetworks(workspaceId, payload))),
 )
 
+const BillingLive = HttpApiBuilder.group(Api, "billing", (h) =>
+  h
+    .handle("status", () => inWorkspace(billingStatus))
+    .handle("checkout", () => Effect.flatMap(CurrentWorkspace, ({ workspaceId, userId }) => startCheckout(workspaceId, userId)))
+    .handle("portal", () => inWorkspace(startPortal)),
+)
+
 const SeriesLive = HttpApiBuilder.group(Api, "series", (h) =>
   h
     .handle("list", () => inWorkspace(listSeries))
@@ -432,7 +440,7 @@ const SeriesLive = HttpApiBuilder.group(Api, "series", (h) =>
 )
 
 const ApiLive = HttpApiBuilder.layer(Api, { openapiPath: "/v1/openapi.json" }).pipe(
-  Layer.provide([SystemLive, AccountLive, ChannelsLive, GroupsLive, FeedsLive, MediaLive, PostsLive, ReviewsLive, ReviewPublicLive, PublicationsLive, SeriesLive]),
+  Layer.provide([SystemLive, AccountLive, BillingLive, ChannelsLive, GroupsLive, FeedsLive, MediaLive, PostsLive, ReviewsLive, ReviewPublicLive, PublicationsLive, SeriesLive]),
   Layer.provide(AuthenticatedLive),
   Layer.provide(HttpServer.layerServices),
 )

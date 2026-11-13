@@ -143,6 +143,10 @@ const scheduleOf = (channel: ReadonlyArray<string>, at: Option.Option<string>, r
 const status = Command.make("status", {}, () => out((c) => c.system.health())).pipe(Command.withDescription("What the instance offers"))
 const whoami = Command.make("whoami", {}, () => out((c) => c.account.me())).pipe(Command.withDescription("The user and workspace of the API key"))
 
+const billing = Command.make("billing", {}, () => out((c) => c.billing.status())).pipe(
+  Command.withDescription("The workspace's plan: status, trial end or next charge, accounts used, and whether it can schedule and connect"),
+)
+
 const login = Command.make(
   "login",
   { url: Flag.String("url").pipe(Flag.withDescription("The instance, such as https://j-post.example.workers.dev")) },
@@ -474,7 +478,7 @@ const series = Command.make("series").pipe(
 
 const jpost = Command.make("j-post").pipe(
   Command.withDescription("The J-Post API from a terminal: JSON out, problems on stderr"),
-  Command.withSubcommands([status, whoami, login, channelsCommand, groups, feeds, media, posts, review, publications, series]),
+  Command.withSubcommands([status, whoami, billing, login, channelsCommand, groups, feeds, media, posts, review, publications, series]),
 )
 
 /** --help and --version print as usual on stdout; a mistyped command is reported below instead, as JSON. */

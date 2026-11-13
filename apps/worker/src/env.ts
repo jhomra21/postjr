@@ -44,6 +44,14 @@ export interface Env {
   readonly MAIL_FROM?: string
   /** Resend API key that may send from MAIL_FROM's domain. */
   readonly RESEND_API_KEY?: string
+  /** Stripe secret key. Billing is off without it: every workspace may connect and schedule, as before (docs/billing.md). */
+  readonly STRIPE_SECRET_KEY?: string
+  /** The signing secret (whsec_...) of the webhook endpoint at <APP_URL>/v1/billing/webhook. */
+  readonly STRIPE_WEBHOOK_SECRET?: string
+  /** The recurring $29/month Price (price_...) that Checkout sells. */
+  readonly STRIPE_PRICE_ID?: string
+  /** Workspace ids, comma-separated, that are always entitled and never see billing: the operator's own. */
+  readonly BILLING_EXEMPT_WORKSPACES?: string
   /** Local end-to-end runs only. Enables the fake network. */
   readonly FAKE_PROVIDER_URL?: string
   readonly FAKE_PROVIDER_TIMEOUT_MS?: string

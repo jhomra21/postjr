@@ -1,9 +1,11 @@
-import { type Channel, ConnectFailed, NotFound } from "@j-post/domain/api"
+import { type Channel, ConnectFailed, NotFound, PlanRequired } from "@j-post/domain/api"
+import { ACCOUNT_LIMIT_MESSAGE } from "@j-post/domain/billing"
 import { MASTODON_DEFAULTS, type MastodonInstanceLimits, type Network, rulesFor } from "@j-post/domain/networks"
 import { adapters } from "@j-post/providers"
 import { type Adapter, type Credentials, type Profile, type StoredCredentials, Unauthorized } from "@j-post/providers/adapter"
 import { Effect, Result } from "effect"
 import { ulid } from "ulid"
+import { accountLimit, COUNTED_ACCOUNTS_SQL } from "./billing.ts"
 import { decrypt, encrypt } from "./crypto.ts"
 import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
@@ -164,22 +166,28 @@ export const upsertChannel = (o: {
   Effect.gen(function* () {
     const now = Date.now()
 
-    const existing = yield* first<{ id: string }>(
-      "SELECT id FROM channel WHERE workspace_id = ?1 AND network = ?2 AND external_id = ?3",
+    const existing = yield* first<{ id: string; status: string }>(
+      "SELECT id, status FROM channel WHERE workspace_id = ?1 AND network = ?2 AND external_id = ?3",
       o.workspaceId, o.network, o.profile.externalId,
     )
 
+    // Signing in an account that already counts adds none. A new one, or one coming back from disconnected, needs a plan and a free place.
+    const limit = existing && existing.status !== "disconnected" ? Number.MAX_SAFE_INTEGER : yield* accountLimit(o.workspaceId)
     const id = existing?.id ?? ulid()
     const ct = yield* encrypt(JSON.stringify(o.stored.data), credentialsScope({ workspace_id: o.workspaceId, id }))
-    yield* run(
+
+    // The count is part of the statement, so two sign-ins at the last free place cannot both land.
+    const written = yield* run(
       `INSERT INTO channel (id, workspace_id, network, external_id, handle, display_name, avatar_url, instance_domain,
          credentials_ct, access_expires_at, status, last_checked_at, created_at, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'active', ?11, ?11, ?11)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'active', ?11, ?11, ?11 WHERE (${COUNTED_ACCOUNTS_SQL}) < ?12
        ON CONFLICT (id) DO UPDATE SET handle = ?5, display_name = ?6, avatar_url = ?7, credentials_ct = ?9,
          access_expires_at = ?10, status = 'active', last_error = NULL, last_checked_at = ?11, updated_at = ?11, credential_version = credential_version + 1`,
       id, o.workspaceId, o.network, o.profile.externalId, o.profile.handle, o.profile.displayName, o.profile.avatarUrl,
-      o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now,
+      o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now, limit,
     )
+
+    if (written === 0) return yield* new PlanRequired({ message: ACCOUNT_LIMIT_MESSAGE, reason: "account_limit" })
 
     return (yield* getChannel(o.workspaceId, id))!
   })

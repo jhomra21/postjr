@@ -11,6 +11,7 @@ import { catchUp, type ChangedRow, deadlineOf, type DeadlineRow, HELD_SQL, MIN_G
 export type WorkspaceEvent =
   | { readonly type: "publication"; readonly publicationId: string; readonly postId: string; readonly state: Publication["state"]; readonly at: number }
   | { readonly type: "post-removed"; readonly postId: string; readonly at: number }
+  | { readonly type: "billing"; readonly at: number }
   | { readonly type: "review"; readonly postId: string; readonly kind: "comment" | "approved" | "changes_requested"; readonly author: string; readonly at: number }
 
 /** How long a failed alarm waits before it tries again. */
@@ -235,6 +236,9 @@ export const armBefore = (workspaceId: string, at: number) =>
 /** Tells open tabs that a reviewer commented on a post or decided on it. */
 export const announceReview = (workspaceId: string, event: Omit<Extract<WorkspaceEvent, { type: "review" }>, "type" | "at">) =>
   notify(workspaceId, [{ type: "review", ...event, at: Date.now() }])
+
+/** Tells open tabs that the workspace's plan changed, so they read it again. */
+export const announceBilling = (workspaceId: string) => notify(workspaceId, [{ type: "billing", at: Date.now() }])
 
 /** Tells open tabs that these posts were deleted. Their rows are gone, so the caller names them. */
 export const announceRemoved = (workspaceId: string, postIds: ReadonlyArray<string>) =>
