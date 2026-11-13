@@ -210,7 +210,7 @@ const Decision = (props: {
           <div class="space-y-2">
             <Show when={scope()}>{(names) => <p class="t-meta text-muted-foreground">Applies to {names()}</p>}</Show>
             <div class="flex flex-wrap gap-2">
-              <Button type="button" size="lg" class="h-11 grow md:h-10" disabled={decision.busy() || comment.busy()} onClick={approve}>{approveLabel()}</Button>
+              <Button id="review-approve" type="button" size="lg" class="h-11 grow md:h-10" disabled={decision.busy() || comment.busy()} onClick={approve}>{approveLabel()}</Button>
               <Button type="button" size="lg" variant="outline" class="h-11 grow border border-input! md:h-10" disabled={decision.busy() || comment.busy()} onClick={() => void requestChanges()}>Request changes</Button>
             </div>
           </div>
@@ -327,9 +327,23 @@ const Content = (props: { token: string }) => {
     document.querySelector(`[data-testid="preview-target-${versions()[next]![0]}"]`)?.scrollIntoView({ block: "start" })
   }
 
-  const toDecision = () => {
+  /** The bar takes the reviewer to the form and focuses what that decision needs next: the name, then the button or the comment. It decides nothing. */
+  const toDecision = (intent: "approve" | "changes") => {
+    const name = document.querySelector<HTMLInputElement>("#review-name")
+    const next = !name?.value.trim() ? name : document.getElementById(intent === "approve" ? "review-approve" : "review-comment")
+
     document.getElementById("decision")?.scrollIntoView({ block: "start" })
-    document.getElementById("review-name")?.focus({ preventScroll: true })
+    next?.focus({ preventScroll: true })
+  }
+
+  /** The bar hides while the real decision buttons are on screen. */
+  const [formVisible, setFormVisible] = createSignal(false)
+
+  const watchForm = (el: HTMLElement) => {
+    const observer = new IntersectionObserver(([entry]) => setFormVisible(entry!.isIntersecting))
+
+    observer.observe(el)
+    onCleanup(() => observer.disconnect())
   }
 
   /** "Sent by Jordan Ellis · Requested for Thu Mar 13, 13:00 UTC": a time nobody has approved yet is not promised, and the badge already says it is pending. */
@@ -425,14 +439,16 @@ const Content = (props: { token: string }) => {
       {/* Comments, then the decision, in one panel that stays in view beside the post. */}
       <aside class="space-y-6 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:p-1" aria-label="Comments and decision">
         <Conversation page={page()} />
-        <Decision token={props.token} page={page()} viewed={viewed()} total={total()} onReviewRemaining={reviewRemaining} />
+        <div ref={watchForm}>
+          <Decision token={props.token} page={page()} viewed={viewed()} total={total()} onReviewRemaining={reviewRemaining} />
+        </div>
       </aside>
       </div>
-      <Show when={narrow()}>
-        {/* The decision is below the post and its thread; the bar takes the reviewer there and asks for a name, and decides nothing itself. */}
+      <Show when={narrow() && !formVisible()}>
+        {/* The decision is below the post and its thread; each button takes the reviewer there with its own next step focused, and decides nothing itself. */}
         <div class="fixed inset-x-0 bottom-0 z-30 flex h-14 items-center gap-2 border-t border-border bg-card px-4 pb-[env(safe-area-inset-bottom)] box-content" data-testid="review-bar">
-          <Button type="button" size="lg" class="h-11 grow" onClick={toDecision}>Approve post</Button>
-          <Button type="button" size="lg" variant="outline" class="h-11 grow border border-input!" onClick={toDecision}>Request changes</Button>
+          <Button type="button" size="lg" class="h-11 grow" onClick={() => toDecision("approve")}>Approve…</Button>
+          <Button type="button" size="lg" variant="outline" class="h-11 grow border border-input!" onClick={() => toDecision("changes")}>Request changes…</Button>
         </div>
       </Show>
     </div>
