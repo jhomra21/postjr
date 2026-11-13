@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web"
 import { createEffect, createSignal, onCleanup } from "solid-js"
-import { boundsOf, type Camera, fit, keepVisible, toWorld, ZOOM, zoomAt } from "../../canvas/camera.ts"
+import { boundsOf, type Camera, fit, keepVisible, type Rect, toWorld, ZOOM, zoomAt } from "../../canvas/camera.ts"
 import { attachCanvasGestures } from "../../canvas/gestures.ts"
 import { NOTE_SIZE } from "../../compose/canvas-items.ts"
 import { Button } from "../../ui/button.tsx"
@@ -29,10 +29,8 @@ export const Stage = (props: {
   readonly items: ReadonlyArray<{ readonly x: number; readonly y: number; readonly w: number; readonly h: number }>
   /** Files dropped or pasted onto the stage, with the world point to put them at. */
   readonly onFiles: (files: ReadonlyArray<File>, at: { x: number; y: number }) => void
-  /** The height the docked composer covers at the bottom, left out when fitting. */
-  readonly covered?: () => number
-  /** The width the previews column covers at the right, left out the same way. */
-  readonly coveredRight?: () => number
+  /** The part of the viewport (given its size) the docked editor and the previews leave free; Fit and placement use it. Defaults to the whole viewport. */
+  readonly free?: (size: { readonly width: number; readonly height: number }) => Rect
   /** Something dragged from the composer is over the stage, which highlights like a file drag. */
   readonly over?: boolean
   readonly ref?: (stage: StageHandle) => void
@@ -45,21 +43,30 @@ export const Stage = (props: {
   const [dragging, setDragging] = createSignal(false)
   const highlighted = () => dragging() || props.over === true
 
-  const visible = () => {
+  const freeRect = (): Rect => {
     const r = viewport.getBoundingClientRect()
 
-    return { width: Math.max(0, r.width - (props.coveredRight?.() ?? 0)), height: Math.max(0, r.height - (props.covered?.() ?? 0)) }
+    return props.free?.({ width: r.width, height: r.height }) ?? { x: 0, y: 0, width: r.width, height: r.height }
+  }
+
+  /** The free region's far edges as a size from the viewport's corner: an item may not be pushed past them. */
+  const visible = () => {
+    const free = freeRect()
+
+    return { width: Math.max(0, free.x + free.width), height: Math.max(0, free.y + free.height) }
   }
 
   const fitAll = () => {
-    const area = visible()
+    const free = freeRect()
 
-    if (area.width > 0 && area.height > 0) setCamera(fit(area, boundsOf(props.items)))
+    if (free.width <= 0 || free.height <= 0) return
+    const at = fit(free, boundsOf(props.items))
+    setCamera({ ...at, x: at.x + free.x, y: at.y + free.y })
   }
 
   const zoomBy = (factor: number) => {
-    const area = visible()
-    setCamera(zoomAt(camera(), area.width / 2, area.height / 2, factor))
+    const free = freeRect()
+    setCamera(zoomAt(camera(), free.x + free.width / 2, free.y + free.height / 2, factor))
   }
 
   const isBackground = (target: EventTarget | null) => target === viewport || target === world
@@ -97,11 +104,11 @@ export const Stage = (props: {
 
       if (target?.closest("input, textarea, [contenteditable], [data-composer]")) return
       const files = [...(e.clipboardData?.files ?? [])]
-      const area = visible()
+      const free = freeRect()
 
-      if (files.length === 0 || area.width === 0) return
+      if (files.length === 0 || free.width === 0) return
       e.preventDefault()
-      props.onFiles(files, toWorld(camera(), area.width / 2, Math.max(0, area.height - 220 * camera().z)))
+      props.onFiles(files, toWorld(camera(), free.x + free.width / 2, free.y + Math.max(0, free.height - 220 * camera().z)))
     }
 
     document.addEventListener("paste", onPaste)

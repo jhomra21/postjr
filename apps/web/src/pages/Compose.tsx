@@ -2,7 +2,7 @@ import { type ComposerHandle, type ComposerProps, createComposer } from "../comp
 import { Composer } from "../components/compose/Composer.tsx"
 import { isCanvasMedia } from "@j-post/domain/api"
 import { useNavigate, useParams } from "@solidjs/router"
-import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js"
 import { api, ApiError, getMedia, getPost } from "../api.ts"
 import { CanvasMedia } from "../components/canvas/CanvasMedia.tsx"
 import { CanvasNote } from "../components/canvas/CanvasNote.tsx"
@@ -14,8 +14,14 @@ import { pendingSave } from "../compose/autosave.ts"
 import { toDraft } from "../compose/draft.ts"
 import { useNarrow } from "../viewport.ts"
 
-/** The previews column over the stage's right edge: a third of the stage, between 240 and 360px, so a narrow stage keeps room for the dock. */
+/** The previews column beside the editor: a third of the stage, between 240 and 360px. */
 const PREVIEWS_WIDTH = "clamp(240px, 34cqw, 360px)"
+
+/** The gutter between the editor, the previews and the canvas items (24px). */
+const DOCK_GAP = 24
+
+/** The editor's width: up to 680px, shrinking on a narrow stage so the previews column still fits beside it. */
+const dockWidth = (previews: boolean) => previews ? `clamp(420px, calc(100cqw - ${PREVIEWS_WIDTH} - 4rem), 680px)` : "min(680px, calc(100cqw - 2rem))"
 
 const Compose = (props: ComposerProps & {
   /** The button that reopens a closed drafts rail; empty while the rail is open or on a phone. */
@@ -27,8 +33,8 @@ const Compose = (props: ComposerProps & {
 
   const {
     editNote, attachNote, draft, files, narrow, dropping, addFiles, setStage, inPost, moveItem, session,
-    onCanvasDragAt, onCanvasDrop, addToPost, removeItem, selectedChannels, dockHeight, setOverride,
-    ghost, keyboard, setDock, setTab, slashMenu,
+    onCanvasDragAt, onCanvasDrop, addToPost, removeItem, selectedChannels, setOverride,
+    ghost, keyboard, setTab, slashMenu,
   } = composer
 
   /** A preview's "Edit this version": the editor switches to that account's text. */
@@ -40,19 +46,20 @@ const Compose = (props: ComposerProps & {
   /** `props.post` is any post opened by address, drafts included; a draft is still the post being made, so only one with copies on the networks (scheduled or published) is an edit. */
   const title = () => composer.everywhere() ? "Edit post" : props.post ? "Edit draft" : "New post"
 
-  // The docked editor sits where toasts appear: lift them above its send bar while it is docked.
-  createEffect(
-    () => (narrow() ? 0 : dockHeight()),
-    (height) => {
-      if (height === 0) return
-      document.documentElement.style.setProperty("--toast-lift", `${height}px`)
-      onCleanup(() => document.documentElement.style.removeProperty("--toast-lift"))
-    },
-  )
-
-  let previews: HTMLElement | undefined
-  /** The column shows once an account is chosen; the dock and Fit leave its width clear. */
+  /** The editor and the previews column side by side; Fit leaves their box out. */
+  let row: HTMLElement | undefined
+  /** The column shows once an account is chosen. */
   const previewsShown = () => !narrow() && selectedChannels().length > 0
+
+  /** What the editor and the previews leave of the stage: the larger of the strip beside them and the band below them. */
+  const free = ({ width, height }: { width: number; height: number }) => {
+    const right = (row?.offsetLeft ?? 0) + (row?.offsetWidth ?? 0) + DOCK_GAP
+    const bottom = (row?.offsetTop ?? 0) + (row?.offsetHeight ?? 0) + DOCK_GAP
+    const beside = { x: right, y: 0, width: width - right, height }
+    const below = { x: 0, y: bottom, width, height: height - bottom }
+
+    return beside.width * beside.height > below.width * below.height ? beside : below
+  }
 
   // The clock DraftsRail's labels use: read when the post arrives, never on a timer.
   const now = createMemo(() => (props.post, new Date()))
@@ -66,7 +73,7 @@ const Compose = (props: ComposerProps & {
   )
 
   return (
-    // From md up the page is the stage with the editor docked over its bottom edge, the previews in a column over its right edge and the title over its top left corner. A phone has no stage: the title, then the editor in flow.
+    // From md up the page is the stage with the title over its top left corner and, under it, the editor and the previews column side by side, tops aligned. A phone has no stage: the title, then the editor in flow.
     <div class="relative md:@container min-w-0 md:h-dvh md:flex-1 md:overflow-hidden">
       <Show when={!narrow()}>
         <Stage
@@ -74,8 +81,7 @@ const Compose = (props: ComposerProps & {
           items={draft.canvas}
           over={dropping() === "canvas"}
           onFiles={(dropped, at) => void addFiles(dropped, "canvas", at)}
-          covered={() => composer.dock().offsetHeight}
-          coveredRight={() => (previewsShown() ? previews?.offsetWidth ?? 0 : 0)}
+          free={free}
         >
           {(camera) => <>
             <For each={draft.canvas.filter(isCanvasMedia)}>
@@ -120,12 +126,7 @@ const Compose = (props: ComposerProps & {
           <div class="pointer-events-auto">{props.drafts()}</div>
         </div>
       </Show>
-      <Show when={previewsShown()}>
-        {/* Below the stage's zoom control, down to the window's foot; it scrolls inside. */}
-        <aside ref={(el) => (previews = el)} class="absolute top-14 right-0 bottom-0 overflow-y-auto px-3" style={{ width: PREVIEWS_WIDTH }} aria-label="Previews">
-          <PreviewColumn layout="column" channels={selectedChannels()} draft={draft} copyId={composer.copyId} onText={setOverride} onEdit={editVersion} />
-        </aside>
-      </Show>      <Show when={ghost()}>
+      <Show when={ghost()}>
         {(g) => (
           <div class="pointer-events-none fixed z-50 size-16 -translate-1/2 overflow-hidden rounded-field border border-border bg-card opacity-90 shadow-lg" style={{ left: `${g().x}px`, top: `${g().y}px` }} data-testid="drag-ghost" aria-hidden="true">
             <Show when={g().media.kind === "video"} fallback={<img src={g().media.url} alt="" class="size-full object-cover" />}>
@@ -141,14 +142,20 @@ const Compose = (props: ComposerProps & {
         </div>
         {props.rail()}
       </Show>
-      {/* The dock spans the width for its scroll; beside the editor the stage still takes the pointer. It grows to its max height and scrolls inside, with the send bar sticky at its foot. */}
-      <div
-        ref={setDock}
-        class="px-5 pt-3 pb-7 [&>div]:mx-auto [&>div]:max-w-[680px] md:pointer-events-none md:absolute md:inset-x-0 md:bottom-0 md:max-h-[78dvh] md:overflow-y-auto md:px-7 md:pt-5 md:pb-5"
-        style={{ "padding-bottom": narrow() && keyboard() > 0 ? `calc(1.75rem + ${keyboard()}px)` : undefined, right: previewsShown() ? PREVIEWS_WIDTH : undefined }}
-        data-composer
-      >
-        <Composer composer={composer} />
+      {/* From md up the editor starts under the title row, left-aligned with the title, the previews column beside it with the same top. Each grows to the window's foot and scrolls inside; the send bar is sticky at the editor's foot. */}
+      <div ref={(el) => (row = el)} class="px-5 pt-3 md:pointer-events-none md:absolute md:top-24 md:left-4 md:flex md:items-start md:gap-6 md:p-0" style={{ "padding-bottom": narrow() ? `calc(1.75rem + ${keyboard()}px)` : undefined }}>
+        <div
+          class="md:pointer-events-auto md:max-h-[calc(100dvh-8rem)] md:overflow-y-auto md:rounded-card"
+          style={{ width: narrow() ? undefined : dockWidth(previewsShown()) }}
+          data-composer
+        >
+          <Composer composer={composer} />
+        </div>
+        <Show when={previewsShown()}>
+          <aside class="pointer-events-auto max-h-[calc(100dvh-8rem)] overflow-y-auto" style={{ width: PREVIEWS_WIDTH }} aria-label="Previews">
+            <PreviewColumn layout="column" channels={selectedChannels()} draft={draft} copyId={composer.copyId} onText={setOverride} onEdit={editVersion} />
+          </aside>
+        </Show>
       </div>
     </div>
   )
