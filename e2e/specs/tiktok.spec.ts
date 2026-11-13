@@ -407,6 +407,7 @@ test("a TikTok copy is deleted in TikTok and marked deleted here; until then its
   await page.screenshot({ path: test.info().outputPath("tiktok-mark-deleted.png"), fullPage: true })
   await item.getByRole("button", { name: "Mark as deleted" }).click()
   await expect(item.getByText("Marked deleted")).toBeVisible()
+  await expect(item.getByTestId("post-summary")).toHaveText("Deleted")
   expect((await publication(request, id)).deletion).toBe("deleted")
 
   expect((await request.post(`/v1/publications/${id}/mark-deleted`)).status()).toBe(409)

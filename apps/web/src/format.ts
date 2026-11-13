@@ -161,7 +161,12 @@ export const distinctName = (c: { readonly displayName: string | null; readonly 
   return short.length >= 3 && long.includes(short) ? null : name
 }
 
-export const STATE_LABELS: Record<Publication["state"], string> = {
+/** What a copy reads as: its state, except that a published copy removed from its network is "deleted", not still "published". */
+export type ShownState = Publication["state"] | "deleted"
+
+export const shownState = (p: Pick<Publication, "state" | "deletion">): ShownState => (p.state === "published" && p.deletion === "deleted" ? "deleted" : p.state)
+
+export const STATE_LABELS: Record<ShownState, string> = {
   scheduled: "Scheduled",
   claimed: "Publishing",
   publishing: "Publishing",
@@ -170,13 +175,14 @@ export const STATE_LABELS: Record<Publication["state"], string> = {
   failed: "Failed",
   unconfirmed: "Unconfirmed",
   cancelled: "Cancelled",
+  deleted: "Deleted",
 }
 
 /** What a copy the network refused for its content asks of its owner: the picture or video it carries, or else the words. */
 export const fixLabel = (p: Pick<Publication, "media">) => (p.media ? (p.media.kind === "video" ? "Fix video" : "Fix image") : "Edit post")
 
 /** The Badge tint for a copy's state: pale blue for what is still to come, solid blue for work in flight, moss for done, rust for a failure. Reviews have their own ring-dot variant and ochre is left to reconnecting; rust is only for failures. */
-export const STATE_BADGES: Record<Publication["state"], BadgeVariant> = {
+export const STATE_BADGES: Record<ShownState, BadgeVariant> = {
   scheduled: "sea",
   claimed: "default",
   publishing: "default",
@@ -185,6 +191,7 @@ export const STATE_BADGES: Record<Publication["state"], BadgeVariant> = {
   failed: "destructive",
   unconfirmed: "destructive",
   cancelled: "outline",
+  deleted: "outline",
 }
 
 type ReviewState = Post["review"]["state"]
@@ -198,10 +205,10 @@ export const REVIEW_BADGES: Record<ReviewState, BadgeVariant> = { none: "outline
 export const HELD_LABEL = REVIEW_LABELS.waiting
 
 /** The state a post reads as from a distance: a failure first, then work in flight, then what is still to come. */
-const STATE_RANK: Record<Publication["state"], number> = { failed: 0, unconfirmed: 0, claimed: 1, publishing: 1, processing: 1, scheduled: 2, published: 3, cancelled: 4 }
+const STATE_RANK: Record<ShownState, number> = { failed: 0, unconfirmed: 0, claimed: 1, publishing: 1, processing: 1, scheduled: 2, published: 3, deleted: 4, cancelled: 5 }
 
-export const worstState = (copies: ReadonlyArray<Pick<Publication, "state">>) =>
-  copies.reduce<Publication["state"]>((worst, p) => (STATE_RANK[p.state] < STATE_RANK[worst] ? p.state : worst), "cancelled")
+export const worstState = (copies: ReadonlyArray<Pick<Publication, "state" | "deletion">>) =>
+  copies.map(shownState).reduce<ShownState>((worst, state) => (STATE_RANK[state] < STATE_RANK[worst] ? state : worst), "cancelled")
 
 /** First words of a text, for a calendar cell or a chip: cut at the last word boundary within `length`, with "…". A single word longer than that is cut where it falls. */
 export const excerpt = (text: string, length = 80) => {

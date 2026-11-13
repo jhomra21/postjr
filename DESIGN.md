@@ -10,8 +10,8 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 
 ## Layout
 
-- **Accounts is two columns from 1200px: connected accounts at the left (520px or more), Groups and "Add an account" in a 360px column at the right; below that, one column. A group card has its name on a full-width line and "Manage group" in its footer. Row links ("7 scheduled", "View 2 failed posts") are underlined with a 3px offset.**
-  Why: one long column buried Groups and the add list under every account; a link drawn as plain text is not found.
+- **Accounts is two columns from 1200px: connected accounts at the left (520px or more), Groups and "Add an account" in a 360px column at the right; below that, one column. The header holds "New group" (secondary), then "Add account" (primary); there is no List/Board switch (the board is shelved until the owner returns to it). A group card has its name on a full-width line and "Manage group" in its footer. Row links ("7 scheduled", "View 2 failed posts") are underlined with a 3px offset. In "Add an account" the name and its help text wrap in the left column; Connect stays at the right edge, level with the name, on one line.**
+  Why: one long column buried Groups and the add list under every account; a link drawn as plain text is not found; a Connect button that wrapped under its help text sat at a different place in every row.
   <!-- 2026-11-13: owner decision, round 20: "Accounts on desktop: two columns (connected accounts left; Groups and 'Add an account' right)." -->
 - **Settings shows one section per tab (`/settings?section=`); from 1024px the tabs are a left rail beside the section, on a phone one selector. Destructive actions sit in a Danger zone row at the bottom of the Account section and open a confirmation dialog; they are never a tab. Sign-in methods stay in the Account section, and each one has its own action on its row ("Link Google", "Add passkey").**
   Why: tabs keep each section short; a delete action does not belong beside routine settings.
@@ -34,7 +34,7 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 
 ## Color and state
 
-- **Every state is a dot plus a word, drawn by `Badge`/`PostChip`, never by color alone. The one exception: a week-calendar card narrower than 170px shows Scheduled and Published as the dot alone, with the word kept for screen readers and the card's colored left edge as the second signal. Failed and the review states (Awaiting approval, Changes requested) always keep their word, and no state other than Failed uses rust or a hue near it. Publishing is solid (`bg-primary`, white text and dot); Scheduled is the quiet sea tint. Pills are for states only: counts, "+N", overflow and filters are text or links.**
+- **Every state is a dot plus a word, drawn by `Badge`/`PostChip`, never by color alone. The one exception: a week-calendar card narrower than 170px shows Scheduled and Published as the dot alone, with the word kept for screen readers and the card's colored left edge as the second signal. Failed and the review states (Awaiting approval, Changes requested) always keep their word, and no state other than Failed uses rust or a hue near it. A copy removed from its network (or marked deleted) is "Deleted", a neutral muted pill like Cancelled, never "Published"; a post with mixed results says "1 deleted · 1 published". Publishing is solid (`bg-primary`, white text and dot); Scheduled is the quiet sea tint. Pills are for states only: counts, "+N", overflow and filters are text or links.**
   Why: in round 10, dropping Scheduled's word and making Publishing pale like Scheduled cut the reviewers' state-clarity score from 8.7 to 8.1; a count drawn as a pill reads as a state.
   <!-- 2026-11-12: round 10 and 11 reviews; round 12: owner chose to keep "Failed" on narrow cards -->
 

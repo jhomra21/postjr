@@ -4,7 +4,7 @@ import type { JSX } from "@solidjs/web"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, messageOf } from "../api.ts"
 import type { CopyGroup } from "../copies.ts"
-import { channelName, excerpt, fixLabel, formatDateTime, NETWORK_LABELS, STATE_BADGES, STATE_LABELS, worstState } from "../format.ts"
+import { channelName, excerpt, fixLabel, formatDateTime, NETWORK_LABELS, type ShownState, shownState, STATE_BADGES, STATE_LABELS, worstState } from "../format.ts"
 import { type AccountChannel, Account, AccountSet } from "./Account.tsx"
 import { ExpandableText } from "./ExpandableText.tsx"
 import { Icon } from "./Icons.tsx"
@@ -182,12 +182,12 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
 
 /** What a block's copies came to when they differ, failures first: "1 failed · 2 published". The pill says only the worst state. */
 const partialResult = (copies: ReadonlyArray<Publication>) => {
-  const count = (state: Publication["state"]) => copies.filter((c) => c.state === state).length
-  const [published, failed, cancelled] = [count("published"), count("failed"), count("cancelled")]
-  const mixed = [published, failed, cancelled].filter((n) => n > 0).length > 1
+  const count = (state: ShownState) => copies.filter((c) => shownState(c) === state).length
+  const [published, failed, cancelled, deleted] = [count("published"), count("failed"), count("cancelled"), count("deleted")]
+  const mixed = [published, failed, cancelled, deleted].filter((n) => n > 0).length > 1
 
   return mixed
-    ? [failed > 0 && `${failed} failed`, published > 0 && `${published} published`, cancelled > 0 && `${cancelled} cancelled`].filter((part) => part !== false).join(" · ")
+    ? [failed > 0 && `${failed} failed`, deleted > 0 && `${deleted} deleted`, published > 0 && `${published} published`, cancelled > 0 && `${cancelled} cancelled`].filter((part) => part !== false).join(" · ")
     : ""
 }
 
@@ -270,11 +270,11 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
             </a>
             {/* A copy that went out is the expected result, so it gets a small check; only the other states earn a badge. */}
             <Show
-              when={p().state === "published"}
+              when={shownState(p()) === "published"}
               fallback={
                 // The parent summary already says "1 failed", and the reason under the line is the failure; a third "Failed" word only repeats them.
                 <Show when={!(p().state === "failed" && p().errorMessage)}>
-                  <Badge class="col-start-3 row-start-1 mx-2 shrink-0" variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>
+                  <Badge class="col-start-3 row-start-1 mx-2 shrink-0" variant={STATE_BADGES[shownState(p())]}>{STATE_LABELS[shownState(p())]}</Badge>
                 </Show>
               }
             >
@@ -304,7 +304,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
             </>
           }
           accounts={[props.accountOf(p())]}
-          badge={<Badge variant={STATE_BADGES[p().state]} data-testid="post-summary" data-essential>{STATE_LABELS[p().state]}</Badge>}
+          badge={<Badge variant={STATE_BADGES[shownState(p())]} data-testid="post-summary" data-essential>{STATE_LABELS[shownState(p())]}</Badge>}
           actions={p().state === "failed" ? undefined : actions()}
         >
           <Show when={p().errorMessage}>{(message) => <p class="t-meta text-rust-ink" data-essential>{message()}</p>}</Show>

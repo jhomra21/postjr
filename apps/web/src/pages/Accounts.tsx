@@ -4,7 +4,6 @@ import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getGroups, getHealth, getPublications, getUpcoming } from "../api.ts"
 import { Account, Avatar } from "../components/Account.tsx"
-import { AccountsBoard } from "../components/AccountsBoard.tsx"
 import { AddAccount } from "../components/AddAccount.tsx"
 import { NO_FILTER, saveFilter } from "../components/CalendarFilter.tsx"
 import { Icon } from "../components/Icons.tsx"
@@ -28,6 +27,9 @@ const copies = (n: number) => `${n} scheduled ${n === 1 ? "copy" : "copies"}`
 
 /** One row of the connected and the not-connected lists, so both have the same height and padding. */
 const ROW = "min-h-[72px] items-center gap-x-3 px-card py-3"
+
+/** A network to connect: one line of mark, name and button, or the name with its help text under it, the button staying level with the name. Same 72px as ROW when it is one line (34px button, 19px above and below). */
+const ADD_ROW = "flex min-h-[72px] items-start gap-x-3 px-card py-[19px]"
 
 /** Bluesky has no sign-in page: reconnecting takes a new app password for the same handle. */
 const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
@@ -358,39 +360,43 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
   )
 }
 
-const Groups = (props: { channels: ReadonlyArray<Channel> }) => {
-  const groups = createMemo(() => getGroups())
+const NewGroup = () => {
   const { busy, error, run } = useAction()
 
   return (
-    <section class="space-y-3" aria-labelledby="groups-heading">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <h2 class="t-head" id="groups-heading">Groups</h2>
-        <Popover>
-          <PopoverTrigger class={buttonVariants({ variant: "secondary" })}>
-            <Icon name="plus" />
-            New group
-          </PopoverTrigger>
-          <PopoverContent align="end" class="w-72 p-3" aria-label="New group">
-            <form
-              class="grid gap-2"
-              onSubmit={async (e) => {
-                e.preventDefault()
-                const form = e.currentTarget
+    <Popover>
+      <PopoverTrigger class={buttonVariants({ variant: "secondary" })}>
+        <Icon name="plus" />
+        New group
+      </PopoverTrigger>
+      <PopoverContent align="end" class="w-72 p-3" aria-label="New group">
+        <form
+          class="grid gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            const form = e.currentTarget
 
-                if (await run(() => api.createGroup({ name: field(form, "name").trim() }))) {
-                  form.reset()
-                  closeMenu(form)
-                }
-              }}
-            >
-              <Input name="name" placeholder="Group name, e.g. Personal" aria-label="New group name" required />
-              <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
-              <Button type="submit" disabled={busy()}>Create group</Button>
-            </form>
-          </PopoverContent>
-        </Popover>
-      </div>
+            if (await run(() => api.createGroup({ name: field(form, "name").trim() }))) {
+              form.reset()
+              closeMenu(form)
+            }
+          }}
+        >
+          <Input name="name" placeholder="Group name, e.g. Personal" aria-label="New group name" required />
+          <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
+          <Button type="submit" disabled={busy()}>Create group</Button>
+        </form>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+const Groups = (props: { channels: ReadonlyArray<Channel> }) => {
+  const groups = createMemo(() => getGroups())
+
+  return (
+    <section class="space-y-3" aria-labelledby="groups-heading">
+      <h2 class="t-head" id="groups-heading">Groups</h2>
       <Show when={groups().length === 0}>
         <p class="t-meta text-muted-foreground">Group accounts to pick them together when you write.</p>
       </Show>
@@ -405,8 +411,7 @@ const Groups = (props: { channels: ReadonlyArray<Channel> }) => {
 export const Accounts = () => {
   const channels = createMemo(() => getChannels())
   const health = createMemo(() => getHealth())
-  const [search] = useSearchParams<{ error?: string; connected?: string; reconnected?: string; view?: string }>()
-  const board = () => search.view === "board"
+  const [search] = useSearchParams<{ error?: string; connected?: string; reconnected?: string }>()
   const broken = () => channels().filter((c) => c.status === "needs_reconnect").length
   // Accounts that need reconnecting lead the list; the rest keep their order.
   const sorted = () => channels().toSorted((a, b) => Number(b.status === "needs_reconnect") - Number(a.status === "needs_reconnect"))
@@ -459,16 +464,12 @@ export const Accounts = () => {
           </>
         }
       >
-        <nav class="seg" aria-label="View">
-          <a class="seg-item" href="/accounts" aria-current={board() ? undefined : "page"}>List</a>
-          <a class="seg-item" href="/accounts?view=board" aria-current={board() ? "page" : undefined}>Board</a>
-        </nav>
+        <NewGroup />
         <AddAccount />
       </PageHeader>
       <PageBody template="split" class="space-y-8">
         <Show when={search.error}>{(m) => <p class="t-body rounded-field bg-rust-soft p-3 text-rust-ink" role="alert">{m()}</p>}</Show>
         <Show when={outcome()}>{(m) => <p class="t-body rounded-field bg-moss-soft p-3 text-moss-ink" role="status">{m()}</p>}</Show>
-        <Show when={!board()} fallback={<AccountsBoard />}>
           {/* From 1200px: the connected accounts at the left, Groups and Add an account in a side column; below that one column in the same order. */}
           <div class="space-y-8 min-[75rem]:grid min-[75rem]:grid-cols-[minmax(520px,1fr)_360px] min-[75rem]:items-start min-[75rem]:gap-x-6 min-[75rem]:space-y-0">
           <Show when={channels().length > 0} fallback={<p class="t-body text-muted-foreground">No accounts yet. Use Add account to connect one.</p>}>
@@ -484,12 +485,11 @@ export const Accounts = () => {
               <ul class="divide-y divide-rule overflow-hidden card-surface">
                 <For each={addable()}>
                   {(n) => (
-                    <li class={[ROW, "flex flex-wrap"]} data-testid="addable">
-                      <span aria-hidden="true"><AccountMark network={n} size={32} off={!connected().has(n)} /></span>
-                      {/* A network that already has an account says how to reach a different one: it connects whoever is signed in there. */}
-                      {/* A hint keeps at least 15rem: on a narrow screen the button moves under it instead of squeezing it to a column. */}
-                      <span class={["min-w-0 flex-1", { "min-w-[min(15rem,100%)]": connected().has(n) && accountHint(n) !== null }]}>
-                        <span class="t-task block truncate">{NETWORK_LABELS[n]}</span>
+                    <li class={ADD_ROW} data-testid="addable">
+                      <span class="mt-px" aria-hidden="true"><AccountMark network={n} size={32} off={!connected().has(n)} /></span>
+                      {/* A network that already has an account says how to reach a different one: it connects whoever is signed in there. The words wrap in their own column; the button keeps the right edge, level with the name. */}
+                      <span class="min-w-0 flex-1">
+                        <span class="t-task flex min-h-[34px] items-center [@media(pointer:coarse)]:min-h-11"><span class="truncate">{NETWORK_LABELS[n]}</span></span>
                         <Show when={connected().has(n) && accountHint(n)}>{(hint) => <span class="t-meta block text-muted-foreground" data-testid="account-hint">{hint()}</span>}</Show>
                       </span>
                       <AddAccount variant="secondary" network={n} />
@@ -510,7 +510,6 @@ export const Accounts = () => {
           </Show>
           </div>
           </div>
-        </Show>
       </PageBody>
     </>
   )

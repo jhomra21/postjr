@@ -14,7 +14,7 @@ import { useAccountOf } from "../components/PublicationItem.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { inReview, PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, dayLabel, formatDayHeading, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState, zoneLabel, zoneName } from "../format.ts"
+import { addDays, dayLabel, formatDayHeading, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, type ShownState, startOfWeek, worstState, zoneLabel, zoneName } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
@@ -26,7 +26,7 @@ import { toast } from "../ui/toast.tsx"
 interface Block extends CopyGroup {
   /** The copies the filter lets through: what the block draws. Its menu and drag still act on all `copies`. */
   readonly visible: ReadonlyArray<Publication>
-  readonly state: Publication["state"]
+  readonly state: ShownState
   /** Only copies still waiting can move; a published or failed copy stays where it happened. */
   readonly draggable: boolean
 }
@@ -39,7 +39,7 @@ const toBlocks = (publications: ReadonlyArray<Publication>) =>
     draggable: group.copies.every((c) => c.state === "scheduled"),
   }))
 
-const EDGE: Record<Publication["state"], string> = {
+const EDGE: Record<ShownState, string> = {
   scheduled: "border-l-primary bg-white",
   claimed: "border-l-primary bg-sea-soft",
   publishing: "border-l-primary bg-sea-soft",
@@ -49,6 +49,7 @@ const EDGE: Record<Publication["state"], string> = {
   failed: "border-l-destructive bg-rust-soft text-rust-ink",
   unconfirmed: "border-l-destructive bg-rust-soft text-rust-ink",
   cancelled: "border-l-control text-muted-foreground",
+  deleted: "border-l-control text-muted-foreground",
 }
 
 /** A block waiting on a reviewer has a grey edge, not a hue: it will not go out until a reviewer approves, and rust is only for failures. */
@@ -331,7 +332,7 @@ const CalendarPage = () => {
   // Posts by the state they read as, in the words the rows use. A month grid draws the neighbouring months' days too; they are not counted.
   const facts = () => {
     const shown = blocks().filter((b) => view() === "week" || new Date(b.dueAt).getMonth() === anchor().getMonth())
-    const count = (states: ReadonlyArray<Publication["state"]>) => shown.filter((b) => states.includes(b.state)).length
+    const count = (states: ReadonlyArray<ShownState>) => shown.filter((b) => states.includes(b.state)).length
     const failed = count(["failed", "unconfirmed"])
     const reviewing = shown.filter((b) => inReview(b.visible)).length
 

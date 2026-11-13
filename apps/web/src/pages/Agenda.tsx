@@ -16,7 +16,7 @@ import { RepeatMark } from "../components/RepeatMark.tsx"
 import { AccountsToggle, byId, failureKey, PostEntry, quietCopies, ResolveUnconfirmed, useAccountOf } from "../components/PublicationItem.tsx"
 import { PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, channelName, dayKey, dayLabel, excerpt, fixLabel, formatDateTime, formatDayMonth, formatTime, formatWeekday, NETWORK_LABELS, startOfDay, STATE_BADGES, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
+import { addDays, channelName, dayKey, dayLabel, excerpt, fixLabel, formatDateTime, formatDayMonth, formatTime, formatWeekday, NETWORK_LABELS, type ShownState, startOfDay, STATE_BADGES, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
@@ -110,7 +110,7 @@ const urgent = (p: Publication, channel?: Channel) => p.state === "failed" || p.
  * so a copy in that same state does not say it again (a failed copy keeps its reason). `list` draws the account as a row of its own (picture
  * and handle) where the copies are listed one by one; a post with one copy has its handle in the row's accounts track.
  */
-const Chip = (props: { publication: Publication; account: AccountChannel; channel?: Channel; status: Publication["state"]; list?: boolean }) => {
+const Chip = (props: { publication: Publication; account: AccountChannel; channel?: Channel; status: ShownState; list?: boolean }) => {
   const p = () => props.publication
   const said = () => STATE_LABELS[p().state] === STATE_LABELS[props.status]
 

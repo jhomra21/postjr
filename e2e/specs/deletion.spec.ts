@@ -73,9 +73,34 @@ test("a refused deletion shows the network's reason and can be tried again from 
   await item.getByRole("menuitem", { name: "Delete from Test network" }).click()
   await item.getByRole("button", { name: "Delete", exact: true }).click()
   await expect(item.getByText("Deleted from Test network")).toBeVisible()
+  // The state says what the line under it says: it is no longer "Published".
+  await expect(item.getByTestId("post-summary")).toHaveText("Deleted")
+  await expect(item.getByText("Published", { exact: true })).toHaveCount(0)
   await expect(item.getByRole("link", { name: "View post" })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath("deleted.png") })
   expect(await fakePosts(request, handle)).toHaveLength(0)
+})
+
+test("a post with one copy deleted and one live says '1 deleted · 1 published', and Deleted once every copy is gone", async ({ request, page }) => {
+  const [a, b] = [unique("delete-mixed-a"), unique("delete-mixed-b")]
+  const [first, second] = [await connectFake(request, a), await connectFake(request, b)]
+  const post = await createPost(request, `mixed deletion ${a}`)
+  const { publications } = await schedule(request, post.id, [first.id, second.id])
+  await Promise.all(publications.map((p) => untilState(request, p.id, ["published"])))
+  const [idA, idB] = [publications.find((p) => p.channelId === first.id)!.id, publications.find((p) => p.channelId === second.id)!.id]
+
+  expect((await request.post(`/v1/publications/${idA}/delete`)).ok()).toBe(true)
+  await untilDeletion(request, idA, "deleted")
+  await page.goto("/history")
+  const block = page.getByTestId("post-block").filter({ hasText: `mixed deletion ${a}` })
+  await expect(block.getByText("1 deleted · 1 published")).toBeVisible()
+  await expect(block.getByTestId("post-summary")).toHaveText("Published")
+  await page.screenshot({ path: test.info().outputPath("deleted-mixed.png"), fullPage: true })
+
+  expect((await request.post(`/v1/publications/${idB}/delete`)).ok()).toBe(true)
+  await untilDeletion(request, idB, "deleted")
+  await expect(block.getByTestId("post-summary")).toHaveText("Deleted")
+  await expect(block.getByText("1 deleted · 1 published")).toHaveCount(0)
 })
 
 test("a token the network refuses marks the channel for reconnecting, and deleted posts leave the queue", async ({ request, page }) => {

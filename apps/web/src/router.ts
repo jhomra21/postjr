@@ -26,7 +26,7 @@ export const Router = createRouter({
     { path: "/", component: redirect("/agenda") },
     { path: "/calendar/:view?", component: Calendar },
     { path: "/agenda", component: Agenda },
-    { path: "/canvas", component: redirect("/accounts?view=board") },
+    { path: "/canvas", component: redirect("/accounts") },
     // One route: a new draft's first save moves it to /posts/:id without remounting the composer.
     { path: ["/compose", "/posts/:id"], component: ComposePage },
     { path: "/history", component: History },

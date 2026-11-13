@@ -2,7 +2,7 @@ import type { Publication } from "@postjr/domain/api"
 import { HELD_LABEL, REVIEW_BADGES, REVIEW_LABELS, STATE_BADGES, STATE_LABELS, worstState } from "../format.ts"
 import { Badge, type BadgeVariant } from "../ui/badge.tsx"
 
-type Copies = ReadonlyArray<Pick<Publication, "held" | "review" | "state">>
+type Copies = ReadonlyArray<Pick<Publication, "held" | "review" | "state" | "deletion">>
 
 const isFailing = (c: Pick<Publication, "state">) => c.state === "failed" || c.state === "unconfirmed"
 

@@ -72,9 +72,9 @@ test("groups are made on the Accounts page, and a group is one choice in the com
   await expect(page.getByTestId("sidebar-connect")).toHaveAttribute("href", "/accounts")
 
   const groups = page.getByRole("region", { name: "Groups" })
-  await groups.getByRole("button", { name: "New group" }).click()
-  await groups.getByLabel("New group name").fill(name)
-  await groups.getByRole("button", { name: "Create group" }).click()
+  await page.getByRole("button", { name: "New group" }).click()
+  await page.getByLabel("New group name").fill(name)
+  await page.getByRole("button", { name: "Create group" }).click()
   const group = groups.getByTestId("group").filter({ has: page.getByRole("heading", { name }) })
   await expect(group).toBeVisible()
   await group.getByRole("button", { name: `Manage group ${name}` }).click()
