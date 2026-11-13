@@ -2,7 +2,7 @@ import { type Channel, type PublicReview, REVIEW } from "@j-post/domain/api"
 import { createEffect, createMemo, createSignal, Errored, For, Loading, onCleanup, Show } from "solid-js"
 import { ulid } from "ulid"
 import { ApiError, api, getPublicReview } from "../api.ts"
-import { FerryMark } from "../components/Marks.tsx"
+import { AccountMark, FerryMark } from "../components/Marks.tsx"
 import { Preview } from "../components/previews/Preview.tsx"
 import type { Draft } from "../compose/draft.ts"
 import { noRepeat } from "../compose/repeat.ts"
@@ -99,7 +99,15 @@ const Decision = (props: {
   const [confirming, setConfirming] = createSignal(false)
 
   /** The count the decision covers, in the button that makes it. */
-  const approveLabel = () => (total() > 1 ? `Approve all ${total()} versions` : total() === 1 ? "Approve this version" : "Approve")
+  const approveLabel = () => (total() > 1 ? `Approve all ${total()} versions` : "Approve post")
+
+  /** Who one shared version goes to: "X, Bluesky and Instagram". Empty when versions differ or there are no accounts. */
+  const scope = () => {
+    if (total() > 1) return ""
+    const names = [...new Set(props.page.targets.map((t) => NETWORK_LABELS[t.network]))]
+
+    return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "")
+  }
 
   /** True with a name. Without one the form says why and focuses the field. */
   const named = () => {
@@ -174,12 +182,12 @@ const Decision = (props: {
   return (
     <section class="space-y-3" aria-labelledby="decision" data-testid="decision-form">
       <h2 id="decision" class="t-head">Your decision</h2>
-      <label class="block space-y-1 md:w-72">
+      <label class="block space-y-1">
         <span class="label">Your name, shown with your decision</span>
         <Input ref={(el) => (name = el)} class={FIELD} placeholder="Your name" autocomplete="name" maxlength={REVIEW.nameChars} aria-invalid={unnamed() ? "true" : undefined} value={author()} onInput={(e) => (setAuthor(e.currentTarget.value), writeStored(nameKey, e.currentTarget.value), setUnnamed(false))} />
         <Show when={unnamed()}><span class="t-meta block text-rust-ink" role="alert">Add your name first.</span></Show>
       </label>
-      <label class="block max-w-[640px]">
+      <label class="block">
         <span class="label">Comment</span>
         <textarea
           ref={(el) => (field = el)}
@@ -199,9 +207,12 @@ const Decision = (props: {
       <Show
         when={confirming() && unviewed() > 0}
         fallback={
-          <div class="flex flex-col gap-2 md:flex-row">
-            <Button type="button" size="lg" class="h-11 md:h-10" disabled={decision.busy() || comment.busy()} onClick={approve}>{approveLabel()}</Button>
-            <Button type="button" size="lg" variant="outline" class="h-11 border border-input! md:h-10" disabled={decision.busy() || comment.busy()} onClick={() => void requestChanges()}>Request changes</Button>
+          <div class="space-y-2">
+            <Show when={scope()}>{(names) => <p class="t-meta text-muted-foreground">Applies to {names()}</p>}</Show>
+            <div class="flex flex-wrap gap-2">
+              <Button type="button" size="lg" class="h-11 grow md:h-10" disabled={decision.busy() || comment.busy()} onClick={approve}>{approveLabel()}</Button>
+              <Button type="button" size="lg" variant="outline" class="h-11 grow border border-input! md:h-10" disabled={decision.busy() || comment.busy()} onClick={() => void requestChanges()}>Request changes</Button>
+            </div>
           </div>
         }
       >
@@ -330,8 +341,11 @@ const Content = (props: { token: string }) => {
             <For each={meta()}>{(part) => <span class="whitespace-nowrap">{part}</span>}</For>
           </p>
         </Show>
-        <Button type="button" variant="outline" class="h-11 border border-input!" onClick={() => document.getElementById("decision")?.scrollIntoView({ block: "start" })}>Go to decision</Button>
+        {/* From 1024px the decision sits beside the post, so there is nothing to jump to. */}
+        <button class="link t-meta inline-flex min-h-11 items-center lg:hidden" type="button" onClick={() => document.getElementById("decision")?.scrollIntoView({ block: "start" })}>Go to decision</button>
       </div>
+      <div class="space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-8 lg:space-y-0">
+      <div class="min-w-0 space-y-6">
       <Show
         when={page().targets.length > 0}
         fallback={
@@ -369,15 +383,23 @@ const Content = (props: { token: string }) => {
                   <Preview channel={channelOf(page().targets[at()]!, at())} draft={draft()} custom={page().targets[at()]!.custom} collapsible={narrow()} inspect open={isOpen(i())} onToggle={() => toggle(i())} />
                   <Show when={v.length > 1 && (!narrow() || isOpen(i()))}>
                     {/* One preview for the accounts that post the same words, under the card so the columns start level; the switcher shows it as each network draws it. */}
-                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-2" role="group" aria-label="Preview as">
-                      <span class="t-meta font-medium text-foreground">{v.length} networks · same text{page().media.length > 0 ? " and image" : ""}</span>
-                      <For each={v}>
-                        {(t) => (
-                          <Button type="button" variant="outline" class="h-8 border border-input! px-2.5 aria-pressed:bg-sea-soft aria-pressed:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11" aria-pressed={t === at() ? "true" : "false"} onClick={() => { setPicked(v.indexOf(t)); select(i()) }}>
-                            {nameOf(t)}
-                          </Button>
-                        )}
-                      </For>
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2" role="group" aria-label="Preview appearance">
+                      <span class="t-meta font-medium text-foreground">Preview appearance · {v.length} networks · same text{page().media.length > 0 ? " and image" : ""}</span>
+                      <div class="inline-flex overflow-hidden rounded-md border border-input">
+                        <For each={v}>
+                          {(t) => (
+                            <button
+                              type="button"
+                              class="t-control inline-flex h-8 items-center gap-1.5 px-2.5 hover:bg-muted aria-pressed:bg-sea-soft aria-pressed:font-semibold aria-pressed:text-primary aria-pressed:shadow-[inset_0_-2px_0_var(--color-primary)] max-sm:min-w-11 max-sm:justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+                              aria-pressed={t === at() ? "true" : "false"}
+                              onClick={() => { setPicked(v.indexOf(t)); select(i()) }}
+                            >
+                              <span aria-hidden="true"><AccountMark network={page().targets[t]!.network} /></span>
+                              <span class="max-sm:sr-only">{nameOf(t)}</span>
+                            </button>
+                          )}
+                        </For>
+                      </div>
                     </div>
                   </Show>
                 </div>
@@ -386,8 +408,13 @@ const Content = (props: { token: string }) => {
           </For>
         </div>
       </Show>
-      <Conversation page={page()} />
-      <Decision token={props.token} page={page()} viewed={viewed()} total={total()} onReviewRemaining={reviewRemaining} />
+      </div>
+      {/* Comments, then the decision, in one panel that stays in view beside the post. */}
+      <aside class="space-y-6 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto lg:p-1" aria-label="Comments and decision">
+        <Conversation page={page()} />
+        <Decision token={props.token} page={page()} viewed={viewed()} total={total()} onReviewRemaining={reviewRemaining} />
+      </aside>
+      </div>
     </div>
   )
 }
@@ -408,7 +435,7 @@ export const ReviewPage = (props: { token: string }) => {
   guardAddress()
 
   return (
-    <main class="mx-auto max-w-5xl space-y-6 px-4 py-6 md:py-10">
+    <main class="mx-auto max-w-6xl space-y-6 px-4 py-6 md:py-10">
       <header class="flex items-center gap-2">
         <FerryMark />
         <span class="t-head font-display">J-Post</span>

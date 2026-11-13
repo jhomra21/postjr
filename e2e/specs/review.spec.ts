@@ -766,7 +766,7 @@ test("F16 three accounts with two versions sit in two columns at 1440, and on a 
   const cards = wide.page.getByTestId("review-previews").getByRole("article")
   // Two accounts post the shared text: one preview with a switcher between their networks, so three accounts make two columns.
   await expect(cards).toHaveCount(2)
-  await expect(wide.page.getByRole("group", { name: "Preview as" })).toContainText("2 networks · same text")
+  await expect(wide.page.getByRole("group", { name: "Preview appearance" })).toContainText("2 networks · same text")
   const boxes = await Promise.all([0, 1].map((i) => cards.nth(i).boundingBox()))
   expect(new Set(boxes.map((b) => Math.round(b!.y))).size, "one row").toBe(1)
   expect(Math.max(...boxes.map((b) => b!.width)) - Math.min(...boxes.map((b) => b!.width)), "equal widths").toBeLessThan(2)
@@ -794,7 +794,7 @@ test("F16 three accounts with two versions sit in two columns at 1440, and on a 
   await expect(phone.page.getByTestId("review-viewed")).toHaveText("Versions · 1 of 2 viewed")
   await expect(phone.page.getByRole("button", { name: "Previous" })).toHaveCount(0)
   await expect(phone.page.getByRole("button", { name: "Go to decision" })).toBeVisible()
-  await expect(phone.page.getByRole("group", { name: "Preview as" })).toHaveCount(1)
+  await expect(phone.page.getByRole("group", { name: "Preview appearance" })).toHaveCount(1)
   // Approving with versions unopened asks once, and a name is needed for any decision.
   await phoneForm.getByRole("button", { name: "Request changes" }).click()
   await expect(phoneForm.getByLabel("Your name")).toBeFocused()

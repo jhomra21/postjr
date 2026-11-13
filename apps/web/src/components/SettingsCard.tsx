@@ -25,7 +25,7 @@ export const SettingsCard = (props: {
 )
 
 /**
- * One setting: what it is and what it does on the left (about 240px), its control on the right, filling the card.
+ * One setting: what it is and what it does on the left (240px; 160px for a `compact` row), its control on the right, filling the card.
  * On a phone the control sits under its label, unless the row only shows a value (`compact`): then label and value
  * share a line where they fit. `for` ties the label to the field. `action` is the row's one button: beside the value
  * in a window; on a phone at its natural width (44px tall) on the label's line, wrapping below only when it does not fit.
@@ -38,7 +38,7 @@ export const SettingRow = (props: {
   readonly action?: JSX.Element
   readonly children: JSX.Element
 }) => (
-  <div class={["grid gap-2 py-3 md:grid-cols-[240px_minmax(0,1fr)] md:items-start md:gap-6", { "max-md:flex max-md:flex-wrap max-md:items-baseline max-md:gap-x-4 max-md:gap-y-1": props.compact }]}>
+  <div class={["grid gap-2 py-3 md:items-start md:gap-6", props.compact ? "md:grid-cols-[160px_minmax(0,1fr)]" : "md:grid-cols-[240px_minmax(0,1fr)]", { "max-md:flex max-md:flex-wrap max-md:items-baseline max-md:gap-x-4 max-md:gap-y-1": props.compact }]}>
     {/* Compact on a phone: the label and the value are the row's two items and the help drops under them, full width. */}
     <div class={["min-w-0", { "max-md:contents": props.compact }]}>
       <Show when={props.for} fallback={<p class={["t-task wrap-anywhere", { "max-md:w-20 max-md:shrink-0": props.compact }]}>{props.label}</p>}>
