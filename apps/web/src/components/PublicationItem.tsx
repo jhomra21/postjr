@@ -59,8 +59,8 @@ export const quietCopies = (copies: ReadonlyArray<Publication>): ReadonlySet<str
 
 /**
  * The one shape of a post in a list: History's, the Agenda's, a failure's. Its parts (styles.css, "A post row's anatomy") are `lead` (a
- * checkbox or the time), the picture, the words, `meta` (time, handle, repeat), the accounts, the state, the `toggle` that opens per-account
- * lines, `actions`, and `detail` (`children`: a failure's reason and its fix). The row's own width picks the layout. What a person must act
+ * checkbox or the time), the picture, the words, one footer cluster (the state, the accounts or the `toggle` that opens per-account
+ * lines, then `meta`: time, repeat), `actions`, and `detail` (`children`: a failure's reason and its fix). The row's own width picks the layout. What a person must act
  * on (the state, the send time, a failure reason) is `data-essential` where the caller draws it and is never cut.
  */
 export const PostEntry = (props: {
@@ -87,13 +87,15 @@ export const PostEntry = (props: {
       <div data-part="thumb"><PostThumb media={props.media} /></div>
       {/* The link is inline text in the clamped paragraph; on touch its ::after is the row's tap target (styles.css). */}
       <div data-part="title"><ExpandableText text={props.text} href={props.href} lines={props.lines ?? 3} expandable={props.expandable} /></div>
-      <div data-part="meta">{props.meta}</div>
       <div data-part="foot">
-        <div data-part="accounts">
-          <AccountSet channels={props.accounts ?? []} />
+        <div data-part="cluster">
+          <div data-part="state">{props.badge}</div>
+          <div data-part="accounts">
+            <AccountSet channels={props.accounts ?? []} />
+          </div>
+          <div data-part="toggle">{props.toggle}</div>
         </div>
-        <div data-part="state">{props.badge}</div>
-        <div data-part="toggle">{props.toggle}</div>
+        <div data-part="meta">{props.meta}</div>
       </div>
       <div data-part="actions" class="relative z-10 items-center gap-2">{props.actions}</div>
       <div data-part="detail">{props.children}</div>
@@ -178,14 +180,14 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
   )
 }
 
-/** What a block's copies came to when they differ, failures first: "1 failed · 2 of 3 published". The pill says only the worst state. */
+/** What a block's copies came to when they differ, failures first: "1 failed · 2 published". The pill says only the worst state. */
 const partialResult = (copies: ReadonlyArray<Publication>) => {
   const count = (state: Publication["state"]) => copies.filter((c) => c.state === state).length
   const [published, failed, cancelled] = [count("published"), count("failed"), count("cancelled")]
   const mixed = [published, failed, cancelled].filter((n) => n > 0).length > 1
 
   return mixed
-    ? [failed > 0 && `${failed} failed`, published > 0 && `${published} of ${copies.length} published`, cancelled > 0 && `${cancelled} cancelled`].filter((part) => part !== false).join(" · ")
+    ? [failed > 0 && `${failed} failed`, published > 0 && `${published} published`, cancelled > 0 && `${cancelled} cancelled`].filter((part) => part !== false).join(" · ")
     : ""
 }
 
@@ -369,7 +371,8 @@ const FailureGroup = (props: { copies: ReadonlyArray<Publication>; accountOf: (p
  * A post whose every copy went out and left nothing to do: two or more copies, all published, none deleted or awaiting a manual delete.
  * Its account lines fold into the summary. Anything else (a failure, a copy still to resolve) stays expanded.
  */
-const isSettled = (copies: ReadonlyArray<Publication>) => copies.length > 1 && copies.every((c) => c.state === "published" && c.deletion === null && !isMarkable(c))
+const isClean = (c: Publication) => c.state === "published" && c.deletion === null && !isMarkable(c)
+const isSettled = (copies: ReadonlyArray<Publication>) => copies.length > 1 && copies.every(isClean)
 
 /**
  * A post's copies that went out together. One copy is one row. Several are a row for the post (its words and time once, its accounts, what
@@ -387,6 +390,15 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
 
   const failureGroups = createMemo(() => sharedFailures(copies(), props.superseded))
   const grouped = createMemo(() => new Set(failureGroups().flat().map(byId)))
+
+  // A mixed result opens on what needs a look; two or more copies that went out cleanly wait behind one control.
+  const quiet = createMemo(() => {
+    const clean = props.selection === undefined && !settled() ? copies().filter(isClean) : []
+
+    return clean.length > 1 ? clean : []
+  })
+
+  const quietIds = createMemo(() => new Set(quiet().map(byId)))
 
   const item = (p: () => Publication) => (
     <CopyItem publication={p()} group={props.group} accountOf={accountOf} superseded={props.superseded} quiet={props.quiet} selection={props.selection && { selected: props.selection.has(p().id), toggle: () => props.selection!.toggle(p().id) }} />
@@ -421,7 +433,16 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
           <ul class="-mx-1.5 mt-1.5">
             {/* The failed account comes first: it is the one with something to do. */}
             <For each={failureGroups()} keyed={(group) => failureKey(group[0]!)}>{(group) => <FailureGroup copies={group()} accountOf={accountOf} />}</For>
-            <For each={copies().filter((c) => !grouped().has(c.id)).toSorted((a, b) => Number(b.state === "failed") - Number(a.state === "failed"))} keyed={byId}>{item}</For>
+            <For each={copies().filter((c) => !grouped().has(c.id) && !quietIds().has(c.id)).toSorted((a, b) => Number(b.state === "failed") - Number(a.state === "failed"))} keyed={byId}>{item}</For>
+            <Show when={quiet().length > 0}>
+              <li class="px-1.5">
+                <button type="button" class="link t-control flex min-h-8 items-center gap-1 [@media(pointer:coarse)]:min-h-11" aria-expanded={open() ? "true" : "false"} onClick={() => setOpen(!open())}>
+                  {quiet().length} published copies
+                  <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${open() ? "rotate-180" : ""}`} />
+                </button>
+              </li>
+              <Show when={open()}><For each={quiet()} keyed={byId}>{item}</For></Show>
+            </Show>
           </ul>
         </Show>
       </Show>
