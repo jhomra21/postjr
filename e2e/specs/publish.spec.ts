@@ -21,7 +21,8 @@ test("a post scheduled in the browser publishes after the tab is closed", async 
   await page.screenshot({ path: test.info().outputPath("compose.png"), fullPage: true })
   await page.getByRole("button", { name: "Schedule" }).click()
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
-  const item = page.getByTestId("publication").filter({ hasText: handle })
+  // The Agenda row names the account in its accounts track; its state chip is the row's `publication`.
+  const item = page.getByTestId("agenda-row").filter({ hasText: handle }).getByTestId("publication")
   await expect(item).toHaveAttribute("data-state", "scheduled")
   await page.screenshot({ path: test.info().outputPath("queue.png"), fullPage: true })
   await context.close()
