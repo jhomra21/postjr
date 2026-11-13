@@ -99,7 +99,8 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       const problems: Array<string> = []
       page.on("console", (message) => message.type() === "error" && problems.push(message.text()))
       page.on("pageerror", (error) => problems.push(error.message))
-      page.on("requestfailed", (request) => problems.push(`${request.url()} ${request.failure()?.errorText}`))
+      // Leaving for /agents cancels an image still loading; a cancel is not a broken page.
+      page.on("requestfailed", (request) => request.failure()?.errorText !== "net::ERR_ABORTED" && problems.push(`${request.url()} ${request.failure()?.errorText}`))
       page.on("response", (response) => response.status() >= 400 && problems.push(`${response.status()} ${response.url()}`))
 
       await page.goto(origin)
@@ -139,7 +140,7 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       // Google's brand review reads the page for what the app is for and what a Google sign-in is used for.
       const about = page.locator("main")
       await expect(about).toContainText("PostJr schedules and publishes your own posts to your social accounts")
-      await expect(about).toContainText("Fill it from your agent, API or CLI")
+      await expect(about).toContainText("Fill it from your agent or the API")
       await expect(about).toContainText("Signing in with Google or GitHub is only used to create and sign in to your PostJr account")
       await expect(about).toContainText("no access to your Gmail, Drive or contacts")
 
