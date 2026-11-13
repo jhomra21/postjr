@@ -8,7 +8,7 @@ import { Button } from "../../ui/button.tsx"
 /** Dots every this many world pixels. */
 const GRID = 24
 
-/** The zoom of the first view: a 240px-tall photo is then 144px, readable; Fit still shows everything. */
+/** The zoom of the first view: a 160px-tall photo is then 96px, the size of the post's attachment tile; Fit still shows everything. */
 const READABLE_ZOOM = 0.6
 
 /** What the page can ask of a mounted stage. */

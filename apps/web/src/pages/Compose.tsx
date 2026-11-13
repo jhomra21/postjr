@@ -91,7 +91,7 @@ const Compose = (props: ComposerProps & {
           {(camera) => <>
             {/* Names the group above its top-left corner, drawn at reading size whatever the zoom. */}
             <Show when={boundsOf(draft.canvas.filter(isCanvasMedia))}>
-              {(bounds) => <p class="pointer-events-none absolute w-max origin-top-left t-meta text-muted-foreground" style={{ left: `${bounds().x}px`, top: `${bounds().y - 4 / camera().z}px`, transform: `scale(${1 / camera().z}) translateY(-100%)` }}>Media library · drag onto the post</p>}
+              {(bounds) => <p class="pointer-events-none absolute w-max origin-top-left t-meta text-muted-foreground" style={{ left: `${bounds().x}px`, top: `${bounds().y - 4 / camera().z}px`, transform: `scale(${1 / camera().z}) translateY(-100%)` }}><span class="t-head text-foreground">Media library</span> · drag onto the post</p>}
             </Show>
             <For each={draft.canvas.filter(isCanvasMedia)}>
               {(item, index) => {

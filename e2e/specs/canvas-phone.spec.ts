@@ -213,7 +213,8 @@ test("with the keyboard open a popover is placed inside the visible area, not be
     viewport.dispatchEvent(new Event("resize"))
   }, 520)
 
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  // The time field follows the words, so it is brought into the part the keyboard leaves visible.
+  await page.getByRole("button", { name: "Choose when to post" }).evaluate((node) => node.scrollIntoView({ block: "start" }))
   await page.getByRole("button", { name: "Choose when to post" }).click()
   const menu = page.getByRole("dialog", { name: "When to post" })
   await expect(menu).toBeVisible()
