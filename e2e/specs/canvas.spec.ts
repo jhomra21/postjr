@@ -22,13 +22,10 @@
  * - the zoom readout announces every tick of a wheel zoom
  */
 import { Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, canvasMode, connectFake, expect, json, test, unique, type APIRequestContext, type Locator, type Page } from "../support.ts"
+import { addAccounts, connectFake, expect, json, test, unique, type APIRequestContext, type Locator, type Page } from "../support.ts"
 import { SQUARE_JPG, uploadImage } from "../fixtures.ts"
 
 const upload = (request: APIRequestContext) => uploadImage(request, SQUARE_JPG, "image/jpeg")
-
-// The stage is the Canvas view, not the default one.
-test.beforeEach(({ page }) => canvasMode(page))
 
 const box = async (locator: Locator) => (await locator.boundingBox())!
 

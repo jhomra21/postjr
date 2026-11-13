@@ -2,8 +2,7 @@
  * The composer's layout: a page heading ("New post" or "Edit post"), then the editor and its previews, the same for a new post and an edit.
  *
  * Failure modes guarded against:
- * - a window opens on the canvas instead of the editor, the editor is narrower than 560 px or not on top, or the previews sit under the editor, off the right edge, or without their own column
- * - Canvas (the stage) is not reachable from Write, or the choice is lost on reload
+ * - a window shows a Write/Canvas switch or a stage-less editor, the title is not top left over the stage, the previews cover the title or sit under the editor, or a long post pushes the editor or its send bar off the window
  * - the heading is missing or says the wrong thing, a revision line comes back above the "To" row, the "To" row wraps, or the sidebar offers Compose twice
  * - removing a chip, or adding an account from the menu, leaves the selection and the chips out of step
  * - a customized copy shows no marker on its tab, or "Use shared text" leaves the marker behind
@@ -90,8 +89,8 @@ test("a new post and an edit share one composer under a page heading", async ({ 
   await page.screenshot({ path: test.info().outputPath("compose-edit-desktop.png"), fullPage: true })
 })
 
-test("a window opens in Write view: the editor at 560 px or more, previews in a 400 px column to its right, and Canvas is a choice that survives a reload", async ({ page, request }) => {
-  const [a, b] = [unique("write-a"), unique("write-b")]
+test("a window opens on the canvas with the title over it, the editor docked at the bottom and the previews above it; there is no Write or Canvas switch", async ({ page, request }) => {
+  const [a, b] = [unique("dock-a"), unique("dock-b")]
   await connectFake(request, a)
   await connectFake(request, b)
   // The drafts rail folded, as a 1440px window starts it.
@@ -100,40 +99,41 @@ test("a window opens in Write view: the editor at 560 px or more, previews in a 
   await page.goto("/compose")
   await addAccounts(page, a, b)
   await page.getByLabel("Text", { exact: true }).fill("Editor first")
-  await expect(page.getByTestId("stage")).toHaveCount(0)
+  await expect(page.getByTestId("stage")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Canvas", exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Write", exact: true })).toHaveCount(0)
+
+  const stage = (await page.getByTestId("stage").boundingBox())!
+  const title = (await page.getByRole("heading", { level: 1, name: "New post" }).boundingBox())!
+  expect(title.x - stage.x).toBeLessThan(80)
+  expect(title.y - stage.y).toBeLessThan(40)
+  await expect(page.getByTestId("draft-state")).toHaveText("Draft")
 
   const editor = (await page.locator("[data-composer]").boundingBox())!
-  const column = (await page.getByRole("complementary", { name: "Previews" }).boundingBox())!
-  expect(editor.width).toBeGreaterThanOrEqual(560)
-  expect(editor.width).toBeLessThanOrEqual(700)
-  expect(editor.y).toBeLessThan(220)
-  expect(column.x).toBeGreaterThanOrEqual(editor.x + editor.width)
-  expect(column.width).toBeGreaterThanOrEqual(380)
-  expect(column.width).toBeLessThanOrEqual(420)
-  expect(column.x + column.width).toBeLessThanOrEqual(1440)
-  // The editor starts at 200px and grows with its text, not with the window; the card's footer holds Save draft, the time and the primary action.
+  expect(editor.y + editor.height).toBeLessThanOrEqual(900)
+  expect(editor.y).toBeGreaterThan(title.y + title.height)
   const card = page.locator('[data-drop="post"]')
-  expect((await card.boundingBox())!.height).toBeLessThan(560)
-  const editorHeight = (await page.getByRole("tabpanel").locator("..").boundingBox())!.height
-  expect(editorHeight).toBeGreaterThanOrEqual(200)
-  expect(editorHeight).toBeLessThanOrEqual(260)
   expect((await page.getByTestId("to-row").boundingBox())!.height).toBeLessThan(48)
   const footer = card.getByTestId("schedule-footer")
-  await expect(footer.getByRole("button", { name: "Save draft" })).toBeVisible()
-  await expect(footer.getByTestId("send-time")).toBeVisible()
-  await expect(footer.getByRole("button", { name: "Choose a time", exact: true })).toBeVisible()
+  await expect(footer.getByRole("button", { name: "Save draft" })).toBeInViewport()
+  await expect(footer.getByTestId("send-time")).toBeInViewport()
+  await expect(footer.getByRole("button", { name: "Choose a time", exact: true })).toBeInViewport()
 
-  // One whole preview, the other account as a row.
-  await expect(page.getByTestId("previews").getByRole("article", { name: /^Preview for / })).toHaveCount(1)
-  await expect(page.getByTestId("previews").getByRole("button", { name: new RegExp(b) })).toBeVisible()
-  await page.screenshot({ path: test.info().outputPath("compose-write.png") })
+  // One whole preview, the other account as a row, both above the editor and under the title.
+  const previews = page.getByTestId("previews")
+  await expect(previews.getByRole("article", { name: /^Preview for / })).toHaveCount(1)
+  await expect(previews.getByRole("button", { name: new RegExp(b) })).toBeVisible()
+  const row = (await previews.boundingBox())!
+  expect(row.y + row.height).toBeLessThanOrEqual(editor.y + 1)
+  expect(row.y).toBeGreaterThanOrEqual(title.y + title.height)
+  await page.screenshot({ path: test.info().outputPath("compose-canvas.png") })
 
-  await page.getByRole("button", { name: "Canvas", exact: true }).click()
-  await expect(page.getByTestId("stage")).toBeVisible()
-  await page.reload()
-  await expect(page.getByTestId("stage")).toBeVisible()
-  await page.getByRole("button", { name: "Write", exact: true }).click()
-  await expect(page.getByTestId("stage")).toHaveCount(0)
+  // A long post: the editor stops growing and scrolls inside; the send bar stays reachable.
+  await page.getByLabel("Text", { exact: true }).fill(Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of a long post.`).join("\n"))
+  const grown = (await page.locator("[data-composer]").boundingBox())!
+  expect(grown.y + grown.height).toBeLessThanOrEqual(900)
+  expect(grown.y).toBeGreaterThanOrEqual(title.y + title.height)
+  await expect(footer.getByRole("button", { name: "Save draft" })).toBeInViewport()
 })
 
 for (const width of [360, 390]) {

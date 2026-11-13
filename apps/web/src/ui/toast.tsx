@@ -133,7 +133,7 @@ const Toast = (props: { readonly item: ToastItem }) => {
 
 /** Bottom right, newest last. Mount once, inside the signed-in shell. */
 export const Toaster = () => (
-  <ol data-slot="toaster" aria-label="Notifications" class="pointer-events-none fixed right-6 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-50 flex w-[400px] max-w-[calc(100vw-2rem)] flex-col gap-2">
+  <ol data-slot="toaster" aria-label="Notifications" class="pointer-events-none fixed right-6 bottom-[calc(max(1.5rem,env(safe-area-inset-bottom))+var(--toast-lift,0px))] z-50 flex w-[400px] max-w-[calc(100vw-2rem)] flex-col gap-2">
     <For each={toasts()} keyed={(t) => t.id}>{(t) => <Toast item={t()} />}</For>
   </ol>
 )

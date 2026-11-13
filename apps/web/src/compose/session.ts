@@ -1,4 +1,4 @@
-import { type Channel, MAX_NOTES, type Media, type Note, type Post } from "@j-post/domain/api"
+import { MAX_NOTES, type Media, type Note, type Post } from "@j-post/domain/api"
 import { type Network } from "@j-post/domain/networks"
 import { useNavigate, useSearchParams } from "@solidjs/router"
 import { Array as Arr } from "effect"
@@ -111,7 +111,6 @@ export const createComposer = (props: ComposerProps) => {
   })
 
   const selectedChannels = () => active().filter((c) => draft.selected.includes(c.id))
-  const byChannel = (c: Channel) => c.id
   /** The tab's account; a tab whose account was removed falls back to All accounts. */
   const copyId = createMemo(() => selectedChannels().find((c) => c.id === tab())?.id)
   /** No more images or video fit; notes still do. */
@@ -399,7 +398,7 @@ export const createComposer = (props: ComposerProps) => {
   return {
     editNote, attachNote, toggleNote, removeNote, moveNote,
     id, navigate, draft, setDraft, repeat, files, error, busy, publishing, picked, setPicked, tab, setTab, altOpen, setAltOpen, noteOpen,
-    setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, dockHeight, narrow, keyboard, selectedChannels, byChannel, copyId,
+    setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, dockHeight, narrow, keyboard, selectedChannels, copyId,
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setDock, setBodyInput, setFileInput,

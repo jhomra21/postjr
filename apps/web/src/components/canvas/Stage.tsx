@@ -29,13 +29,11 @@ export const Stage = (props: {
   readonly items: ReadonlyArray<{ readonly x: number; readonly y: number; readonly w: number; readonly h: number }>
   /** Files dropped or pasted onto the stage, with the world point to put them at. */
   readonly onFiles: (files: ReadonlyArray<File>, at: { x: number; y: number }) => void
-  /** The height the docked composer covers at the bottom, left out when fitting. */
+  /** The height the docked composer and the previews cover at the bottom, left out when fitting. */
   readonly covered?: () => number
   /** Something dragged from the composer is over the stage, which highlights like a file drag. */
   readonly over?: boolean
   readonly ref?: (stage: StageHandle) => void
-  /** Controls drawn beside the zoom control. */
-  readonly toolbar?: JSX.Element
   /** The items, drawn in world space with the camera they can read the scale from. */
   readonly children: (camera: () => Camera) => JSX.Element
 }) => {
@@ -144,7 +142,6 @@ export const Stage = (props: {
         {props.children(camera)}
       </div>
       <div class="absolute top-3 right-3 flex items-center gap-2">
-        {props.toolbar}
         <div class="flex items-center gap-1 rounded-field border border-border bg-card p-1 shadow-sm">
           <Button variant="ghost" size="icon-sm" type="button" aria-label="Zoom out" disabled={camera().z <= ZOOM.min} onClick={() => zoomBy(1 / 1.25)}>−</Button>
           <span class="min-w-11 text-center t-meta tabular-nums text-muted-foreground">{Math.round(camera().z * 100)}%</span>

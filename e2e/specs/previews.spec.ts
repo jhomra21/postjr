@@ -1,5 +1,5 @@
 /**
- * Previews beside the editor: one whole preview (the tab's account, or the
+ * Previews above the docked editor: one whole preview (the tab's account, or the
  * tightest), the other accounts as rows that open in place, each rendered
  * the way its network shows a post and judged by the same rules as the
  * composer.
@@ -28,7 +28,7 @@ const previewFor = (page: Page, channelId: string) => page.getByTestId(`preview-
 const previews = (page: Page) => page.getByRole("article", { name: /^Preview for / })
 const composerCounter = (page: Page, network: string) => page.locator(`[data-testid="counter"][data-network="${network}"]`)
 
-const column = (page: Page) => page.getByRole("complementary", { name: "Previews" })
+const column = (page: Page) => page.getByRole("region", { name: "Previews" })
 const compare = (page: Page) => column(page).getByRole("button", { name: "Compare all" })
 
 test("one whole preview and a row per other account, a preview marks text over the limit by status, and the numbers stay in the editor", async ({ page, request }) => {
@@ -39,7 +39,7 @@ test("one whole preview and a row per other account, a preview marks text over t
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/compose")
   await expect(previews(page)).toHaveCount(0)
-  await expect(column(page).getByText("Choose an account to see its preview.")).toBeVisible()
+  await expect(column(page)).toHaveCount(0)
   await addAccounts(page, a, b)
   // Two accounts on All accounts: the tightest (a tie goes to the first chosen) in full, the other as a row.
   await expect(previews(page)).toHaveCount(1)
@@ -47,7 +47,8 @@ test("one whole preview and a row per other account, a preview marks text over t
   await expect(previewFor(page, first.id).getByText(/ limit · /)).toHaveCount(0)
   const row = column(page).getByRole("button", { name: new RegExp(b) })
   await expect(row).toHaveAttribute("aria-expanded", "false")
-  expect((await row.boundingBox())!.height).toBe(36)
+  // A row is one line of a 256px card, two when the handle is long.
+  expect((await row.boundingBox())!.height).toBeLessThanOrEqual(48)
   await page.getByLabel("Text", { exact: true }).fill("Three shots from the harbour walk.\n\nMore tomorrow.")
   const text = previewFor(page, first.id).getByLabel(`Text for ${a} on Test network`)
   await expect(text).toHaveValue("Three shots from the harbour walk.\n\nMore tomorrow.")

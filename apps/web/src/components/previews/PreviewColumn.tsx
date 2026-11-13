@@ -23,8 +23,8 @@ const failing = (channel: Channel, draft: Draft) => statusOf(channel, draft)?.le
 const statusClass = (level: "error" | "warning") => (level === "error" ? "font-semibold text-rust-ink" : "text-ochre-ink")
 
 /**
- * The previews beside the editor: one whole preview (the tab's account, or the
- * tightest one on All accounts), every version that cannot be sent under it,
+ * The previews of a post: one whole preview (the tab's account, or the
+ * tightest one on All accounts), every version that cannot be sent next to it,
  * and the rest as one-line rows that open in place. Numbers live in the
  * editor's footer; here a version only says what is wrong with it.
  */
@@ -36,8 +36,8 @@ export const PreviewColumn = (props: {
   readonly onText: (channelId: string, text: string | null) => void
   /** Switches the editor to that account's text. */
   readonly onEdit: (channelId: string) => void
-  /** In the page's flow under a disclosure, instead of a sticky column. */
-  readonly phone?: boolean
+  /** "phone": in the page's flow under a disclosure. "row": the cards alone, laid out by the parent's flex row above the docked editor. */
+  readonly layout: "phone" | "row"
 }) => {
   const [compare, setCompare] = createSignal(readStored(COMPARE_KEY) === "1")
   const [opened, setOpened] = createSignal<ReadonlyArray<string>>([])
@@ -74,9 +74,6 @@ export const PreviewColumn = (props: {
     ]
   })
 
-  /** The column scrolls only when it holds more than one whole preview's worth of problems or every preview. */
-  const scrolls = () => compare() || entries().filter((e) => e.mode === "full" && failing(e.channel, props.draft)).length > 1
-
   // Announced when the set of failing versions changes, never as a count moves with each keystroke.
   let announced = ""
 
@@ -101,7 +98,7 @@ export const PreviewColumn = (props: {
 
     return (
       <button
-        class="t-meta flex min-h-9 w-full items-center gap-2 rounded-field border border-border bg-card px-3 py-1 text-left hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
+        class="t-meta flex min-h-9 w-full shrink-0 items-center gap-2 rounded-field border border-border bg-card px-3 py-1 text-left hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
         type="button"
         aria-expanded={entry().mode === "open" ? "true" : "false"}
         onClick={() => toggleRow(entry().channel.id)}
@@ -114,57 +111,57 @@ export const PreviewColumn = (props: {
     )
   }
 
-  const body = (
-    <>
-      <div class="mb-2 flex items-center justify-between gap-2 px-1">
-        {/* A phone's disclosure button above already says what this is. */}
-        <h3 class={props.phone ? "sr-only" : "t-head"}>Previews</h3>
-        <Show when={props.channels.length > 1}>
-          <button
-            class="t-meta inline-flex h-7 items-center rounded-field border border-control bg-card px-2.5 font-medium hover:bg-accent aria-pressed:bg-sea-soft aria-pressed:text-primary [@media(pointer:coarse)]:h-11"
-            type="button"
-            aria-pressed={compare() ? "true" : "false"}
-            onClick={toggleCompare}
-          >
-            Compare all
-          </button>
-        </Show>
-      </div>
-      <p class="sr-only" role="status">{announcement()}</p>
-      <Show when={entries().length > 0} fallback={<p class="t-meta px-1 text-muted-foreground">Choose an account to see its preview.</p>}>
-        <div class="flex flex-col gap-2 pb-8" data-testid="previews">
-          <For each={entries()} keyed={(entry) => entry.channel.id}>
-            {(entry) => (
-              <Show when={entry().mode !== "row"} fallback={row(entry)}>
-                <div class="flex flex-col gap-1.5">
-                  <Show when={entry().mode === "open"}>{row(entry)}</Show>
-                  <Preview
-                    fill
-                    channel={entry().channel}
-                    draft={props.draft}
-                    eyebrow={entry().eyebrow}
-                    onText={(text) => props.onText(entry().channel.id, text)}
-                    onEdit={() => props.onEdit(entry().channel.id)}
-                  />
-                </div>
-              </Show>
-            )}
-          </For>
+  const phone = () => props.layout === "phone"
+
+  const compareButton = (
+    <Show when={props.channels.length > 1}>
+      <button
+        class="t-meta inline-flex h-7 shrink-0 items-center rounded-field border border-control bg-card px-2.5 font-medium hover:bg-accent aria-pressed:bg-sea-soft aria-pressed:text-primary [@media(pointer:coarse)]:h-11"
+        type="button"
+        aria-pressed={compare() ? "true" : "false"}
+        onClick={toggleCompare}
+      >
+        Compare all
+      </button>
+    </Show>
+  )
+
+  const cards = (
+    <For each={entries()} keyed={(entry) => entry.channel.id}>
+      {(entry) => (
+        <div class={phone() ? "flex flex-col gap-1.5" : "flex w-64 shrink-0 flex-col gap-1.5"}>
+          <Show when={entry().mode !== "full"}>{row(entry)}</Show>
+          <Show when={entry().mode !== "row"}>
+            <Preview
+              fill={phone()}
+              channel={entry().channel}
+              draft={props.draft}
+              eyebrow={entry().eyebrow}
+              onText={(text) => props.onText(entry().channel.id, text)}
+              onEdit={() => props.onEdit(entry().channel.id)}
+            />
+          </Show>
         </div>
-      </Show>
-    </>
+      )}
+    </For>
   )
 
   return (
-    <Show when={props.phone} fallback={
-      <aside
-        class={`mt-3 w-full md:w-[400px] md:shrink-0 md:grow-0 md:basis-[400px] lg:sticky lg:top-4 lg:mt-0 ${scrolls() ? "lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:[mask-image:linear-gradient(to_bottom,#000_calc(100%-28px),transparent)]" : ""}`}
-        aria-label="Previews"
-      >
-        {body}
-      </aside>
-    }>
-      <div id="phone-previews" class="mt-2">{body}</div>
+    <Show
+      when={phone()}
+      fallback={<>{compareButton}<p class="sr-only" role="status">{announcement()}</p>{cards}</>}
+    >
+      <div id="phone-previews" class="mt-2">
+        <div class="mb-2 flex items-center justify-between gap-2 px-1">
+          {/* The disclosure button above already says what this is. */}
+          <h3 class="sr-only">Previews</h3>
+          {compareButton}
+        </div>
+        <p class="sr-only" role="status">{announcement()}</p>
+        <Show when={entries().length > 0} fallback={<p class="t-meta px-1 text-muted-foreground">Choose an account to see its preview.</p>}>
+          <div class="flex flex-col gap-2 pb-8" data-testid="previews">{cards}</div>
+        </Show>
+      </div>
     </Show>
   )
 }

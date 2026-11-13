@@ -6,7 +6,7 @@
  * - a canvas note is not editable, persisted, or marked as attached when added to the post
  * - an unsupported document is uploaded as an image instead of refused clearly
  */
-import { addAccounts, canvasMode, connectFake, designShot, expect, fakePosts, json, test, unique, untilState } from "../support.ts"
+import { addAccounts, connectFake, designShot, expect, fakePosts, json, test, unique, untilState } from "../support.ts"
 import { LANDSCAPE_PNG, SQUARE_JPG } from "../fixtures.ts"
 import { Post } from "@j-post/domain/api"
 
@@ -80,7 +80,6 @@ test("publication appends notes after both shared and overridden account text", 
 test("text dropped on the canvas is editable and can be attached by dragging", async ({ page, request }) => {
   const handle = unique("canvasnote")
   await connectFake(request, handle)
-  await canvasMode(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/compose")
   await addAccounts(page, handle)

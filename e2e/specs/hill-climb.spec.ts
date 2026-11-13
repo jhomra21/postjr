@@ -388,6 +388,8 @@ const loaded = (page: Page) =>
 
 interface Seed {
   readonly composerId: string
+  /** What the composer post saves, without its canvas. */
+  readonly composerInput: Partial<typeof CreatePostInput.Encoded>
   readonly reviewUrl: string
 }
 
@@ -464,13 +466,24 @@ const seed = async (api: APIRequestContext): Promise<Seed> => {
   // Drafts, newest first by id.
   await make(1, { body: "Idea: a short thread on what we got wrong in the first version of the calendar.", channelIds: ch("bluesky", "threads") })
 
-  const composer = await make(2, {
+  const composerInput = {
     body: "Big news from the studio: we are opening the doors on Friday. Come and say hello, try the new set, and tell us what to build next.",
     media: photo,
     notes: [{ id: "launch-notes", name: "launch-notes.md", text: NOTE }],
     channelIds: ch("x", "bluesky", "threads", "instagram"),
     // A new post starts with no time; a person about to send has chosen one.
     plannedAt: at(1, "09:00"),
+  }
+
+  // The desktop page is the stage: the post's photo, two spares and the note sit on it.
+  const composer = await make(2, {
+    ...composerInput,
+    canvas: [
+      { assetId: desk!.id, x: 60, y: 160, w: 320, h: 240, z: 0 },
+      { assetId: hills!.id, x: 420, y: 120, w: 320, h: 240, z: 1 },
+      { assetId: skyline!.id, x: 780, y: 200, w: 320, h: 240, z: 2 },
+      { noteId: "launch-notes", x: 1140, y: 140, w: 300, h: 220, z: 3 },
+    ],
   })
 
   await make(3, { body: "Untitled thought about scheduling." })
@@ -497,7 +510,7 @@ const seed = async (api: APIRequestContext): Promise<Seed> => {
     env: { ...process.env, E2E_STATE_DIR: stateDir() },
   })
 
-  return { composerId: composer.id, reviewUrl: url }
+  return { composerId: composer.id, composerInput, reviewUrl: url }
 }
 
 test("capture the hill-climb screenshot set and its measured checks", async ({ browser, baseURL }) => {
@@ -509,7 +522,7 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
   const account = { email: "jordan@example.com", password: OWNER.password, name: "Jordan Ellis" }
   const signUp = await setup.request.post("/api/auth/sign-up/email", { data: await passwordAccount(account, origin), headers: { origin } })
   expect(signUp.ok(), await signUp.text()).toBe(true)
-  const { composerId, reviewUrl } = await seed(setup.request)
+  const { composerId, composerInput, reviewUrl } = await seed(setup.request)
   const session = await setup.storageState()
 
   // Every state the set should show exists before anything is shot.
@@ -585,6 +598,12 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
     // The drag hint shows once per browser; a returning user's screens do not carry its toast.
     await signedIn.addInitScript(() => localStorage.setItem("j-post.drag-hint-seen", "1"))
     const guest = await browser.newContext({ ...common, storageState: SIGNED_OUT })
+
+    // A phone has no stage and shows the canvas as a strip of thumbnails with a remove button over each; the capture keeps the phone's composer to its editor.
+    if (phone) {
+      const cleared = await signedIn.request.patch(`/v1/posts/${composerId}`, { data: { ...composerInput, canvas: [] } })
+      expect(cleared.ok(), await cleared.text()).toBe(true)
+    }
 
     const shoot = (page: Page, file: string, fullPage: boolean) => page.screenshot({ path: fileURLToPath(new URL(file, OUT)), animations: "disabled", caret: "hide", fullPage })
 

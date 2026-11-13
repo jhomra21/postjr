@@ -29,11 +29,7 @@ const TEXT_ACCEPT = "text/plain,text/markdown,.txt,.md"
 /** Same figures as the X entry in AddAccount's notes. */
 const X_COST_NOTE = "Each post spends this J-Post's X API credits: about 1.5¢, or 20¢ with a link."
 
-export const Composer = (props: {
-  composer: ComposerSession
-  /** Shows the canvas media strip in the card: where the stage is not on screen to hold those items. */
-  strip: boolean
-}) => {
+export const Composer = (props: { composer: ComposerSession }) => {
   const {
     editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, busy, publishing,
     picked, setPicked, setTab, altOpen, setAltOpen, noteOpen, setNoteOpen, dragging, setDragging, dropping,
@@ -272,8 +268,8 @@ export const Composer = (props: {
           onNoteDrop={onNoteDrop}
         />
         </div>
-        {/* A phone's canvas strip is the library of what was placed on the stage; with nothing on the canvas the paperclip below is the one way to attach. */}
-        <Show when={props.strip && (!narrow() || draft.canvas.length > 0)}>
+        {/* A phone has no stage, so its canvas strip is the library of what was placed there; with nothing on the canvas the paperclip below is the one way to attach. */}
+        <Show when={narrow() && draft.canvas.length > 0}>
           <div class="border-t border-rule px-3 py-2.5">
             <MediaStrip items={draft.canvas} files={files} notes={draft.notes} attachedNotes={draft.attachedNotes} onToggleNote={toggleNote} inPost={inPost} onToggle={togglePost} onRemove={removeItem} onFiles={addToStrip} />
           </div>
@@ -361,7 +357,7 @@ export const Composer = (props: {
           </button>
           <Show when={previewsOpen()}>
             <PreviewColumn
-              phone
+              layout="phone"
               channels={selectedChannels()}
               draft={draft}
               copyId={copyId}

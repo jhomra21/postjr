@@ -2,22 +2,20 @@ import { type ComposerHandle, type ComposerProps, createComposer } from "../comp
 import { Composer } from "../components/compose/Composer.tsx"
 import { isCanvasMedia } from "@j-post/domain/api"
 import { useNavigate, useParams } from "@solidjs/router"
-import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js"
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js"
 import { api, ApiError, getMedia, getPost } from "../api.ts"
 import { CanvasMedia } from "../components/canvas/CanvasMedia.tsx"
 import { CanvasNote } from "../components/canvas/CanvasNote.tsx"
 import { Stage } from "../components/canvas/Stage.tsx"
 import type { JSX } from "@solidjs/web"
 import { DraftsButton, DraftsRail, rememberDraft, savedLabel, useRailOpen } from "../components/DraftsRail.tsx"
-import { type ComposeMode, ModeSwitch } from "../components/compose/ModeSwitch.tsx"
-import { Preview } from "../components/previews/Preview.tsx"
 import { PreviewColumn } from "../components/previews/PreviewColumn.tsx"
-import { readStored, writeStored } from "../storage.ts"
 import { pendingSave } from "../compose/autosave.ts"
 import { toDraft } from "../compose/draft.ts"
 import { useNarrow } from "../viewport.ts"
 
-const MODE_KEY = "j-post.compose-mode"
+/** The strip across the top of the stage that the previews leave clear for the title block, in px. */
+const TITLE_BAND = 96
 
 const Compose = (props: ComposerProps & {
   /** The button that reopens a closed drafts rail; empty while the rail is open or on a phone. */
@@ -29,7 +27,7 @@ const Compose = (props: ComposerProps & {
 
   const {
     editNote, attachNote, draft, files, narrow, dropping, addFiles, setStage, inPost, moveItem, session,
-    onCanvasDragAt, onCanvasDrop, addToPost, removeItem, selectedChannels, dockHeight, byChannel, setOverride,
+    onCanvasDragAt, onCanvasDrop, addToPost, removeItem, selectedChannels, dockHeight, setOverride,
     ghost, keyboard, setDock, setTab, slashMenu,
   } = composer
 
@@ -39,24 +37,35 @@ const Compose = (props: ComposerProps & {
     setTab(id)
   }
 
+  /** `props.post` is any post opened by address, drafts included; a draft is still the post being made, so only one with copies on the networks (scheduled or published) is an edit. */
+  const title = () => composer.everywhere() ? "Edit post" : props.post ? "Edit draft" : "New post"
+
   let previewsRow: HTMLDivElement | undefined
 
-  const [mode, setMode] = createSignal<ComposeMode>(readStored(MODE_KEY) === "canvas" ? "canvas" : "write")
+  // The docked editor sits where toasts appear: lift them above its send bar while it is docked.
+  createEffect(
+    () => (narrow() ? 0 : dockHeight()),
+    (height) => {
+      if (height === 0) return
+      document.documentElement.style.setProperty("--toast-lift", `${height}px`)
+      onCleanup(() => document.documentElement.style.removeProperty("--toast-lift"))
+    },
+  )
 
-  const chooseMode = (next: ComposeMode) => {
-    setMode(next)
-    writeStored(MODE_KEY, next)
-  }
-
-  const canvas = () => !narrow() && mode() === "canvas"
+  const heading = (
+    <div class="min-w-0">
+      <h1 class="title">{title()}</h1>
+      <div class="wave mt-1 mb-1.5 w-[84px] opacity-45" aria-hidden="true" />
+      <p class="t-meta text-muted-foreground" data-testid="draft-state">{composer.everywhere() ? "Scheduled" : props.post ? `Saved ${savedLabel(props.post.updatedAt, new Date())}` : "Draft"}</p>
+    </div>
+  )
 
   return (
-    // From md up the page is the editor with its previews beside it; in Canvas mode it is the stage with the editor docked over its bottom edge and the previews above it. A phone gets the editor alone, in flow.
-    <div class={`relative min-w-0 md:h-dvh md:flex-1 ${canvas() ? "md:overflow-hidden" : "md:overflow-y-auto"}`}>
-      <Show when={canvas()}>
+    // From md up the page is the stage with the editor docked over its bottom edge, the previews above the dock and the title over the stage's corner. A phone has no stage: the title, then the editor in flow.
+    <div class="relative min-w-0 md:h-dvh md:flex-1 md:overflow-hidden">
+      <Show when={!narrow()}>
         <Stage
           ref={setStage}
-          toolbar={<>{props.drafts()}<ModeSwitch mode={mode()} onMode={chooseMode} /></>}
           items={draft.canvas}
           over={dropping() === "canvas"}
           onFiles={(dropped, at) => void addFiles(dropped, "canvas", at)}
@@ -99,13 +108,18 @@ const Compose = (props: ComposerProps & {
             </For>
           </>}
         </Stage>
+        {/* The boxes take the pointer; the rest of the corner leaves the canvas under it reachable. */}
+        <div class="pointer-events-none absolute top-3 left-4 z-10 flex items-start gap-3">
+          <div class="rounded-card border border-border bg-card px-4 py-2.5 shadow-sm">{heading}</div>
+          <div class="pointer-events-auto">{props.drafts()}</div>
+        </div>
       </Show>
-      <Show when={selectedChannels().length > 0 && canvas()}>
-        <div class="pointer-events-none absolute inset-x-0 top-0 flex min-h-0 flex-col items-center justify-end overflow-hidden" style={{ bottom: `${dockHeight()}px` }}>
+      <Show when={selectedChannels().length > 0 && !narrow()}>
+        {/* Starts under the title block, which the cards never cover. */}
+        <div class="pointer-events-none absolute inset-x-0 flex min-h-0 flex-col items-center justify-end overflow-hidden" style={{ top: `${TITLE_BAND}px`, bottom: `${dockHeight()}px` }}>
           {/* Only the cards take the pointer; the row's empty space leaves the canvas under it reachable. */}
-          <div ref={(el) => (previewsRow = el)} class="*:pointer-events-auto flex min-h-0 max-h-[min(40dvh,100%)] max-w-full items-end gap-3 overflow-x-auto overflow-y-auto px-7 pt-3 pb-2" data-testid="previews">
-            {/* Keyed by id: a channels refetch returns new objects, and remounting a card would drop its focus and open state. */}
-              <For each={selectedChannels()} keyed={byChannel}>{(c) => <Preview channel={c()} draft={draft} onText={(text) => setOverride(c().id, text)} onEdit={() => editVersion(c().id)} />}</For>
+          <div ref={(el) => (previewsRow = el)} class="*:pointer-events-auto flex min-h-0 max-h-[min(40dvh,100%)] max-w-full [align-items:safe_flex-end] gap-3 overflow-x-auto overflow-y-auto px-7 pt-3 pb-2" role="region" aria-label="Previews" data-testid="previews">
+            <PreviewColumn layout="row" channels={selectedChannels()} draft={draft} copyId={composer.copyId} onText={setOverride} onEdit={editVersion} />
           </div>
         </div>
       </Show>
@@ -118,34 +132,21 @@ const Compose = (props: ComposerProps & {
           </div>
         )}
       </Show>
-      {/* In Write mode this column is the heading over the editor (at least 560px, taking what the previews leave) with the previews in a 400px column to its right, which fold under it in a narrower window; in Canvas mode it does not lay anything out, and the dock below sits over the stage. */}
-      <div class={canvas() ? "contents" : "md:mx-auto md:flex md:max-w-[1120px] md:flex-wrap md:items-start md:gap-x-8 md:px-8 md:pt-6"}>
-        <Show when={!canvas()}>
-          <div class="flex w-full items-start justify-between gap-4 px-5 pt-4 pb-1 md:px-0 md:pt-0 md:pb-4">
-            <div class="min-w-0">
-              {/* `props.post` is any post opened by address, drafts included; a draft is still the post being made, so only one with copies on the networks (scheduled or published) is an edit. */}
-              <h1 class="title">{composer.everywhere() ? "Edit post" : props.post ? "Edit draft" : "New post"}</h1>
-              <div class="wave mt-1 mb-1.5 w-[84px] opacity-45" aria-hidden="true" />
-              <p class="t-meta text-muted-foreground" data-testid="draft-state">{composer.everywhere() ? "Scheduled" : props.post ? `Saved ${savedLabel(props.post.updatedAt, new Date())}` : "Draft"}</p>
-            </div>
-            <div class="flex items-center gap-2">{props.drafts()}<Show when={!narrow()}><ModeSwitch mode={mode()} onMode={chooseMode} /></Show></div>
-          </div>
-          <Show when={narrow()}>{props.rail()}</Show>
-        </Show>
-        {/* The dock spans the width for its scroll; beside the column the stage still takes the pointer. */}
-        <div
-          ref={setDock}
-          class={canvas()
-            ? "px-5 pt-5 pb-7 [&>div]:mx-auto [&>div]:max-w-[680px] md:pointer-events-none md:absolute md:inset-x-0 md:bottom-0 md:max-h-[78dvh] md:overflow-y-auto md:px-7 md:pb-5"
-            : "min-w-0 px-5 pt-3 pb-7 max-md:[&>div]:mx-auto max-md:[&>div]:max-w-[680px] md:flex-1 md:basis-[560px] md:px-0 md:pt-0 md:pb-10"}
-          style={{ "padding-bottom": narrow() && keyboard() > 0 ? `calc(1.75rem + ${keyboard()}px)` : undefined }}
-          data-composer
-        >
-          <Composer composer={composer} strip={narrow() || (!canvas() && draft.canvas.length > 0)} />
+      <Show when={narrow()}>
+        <div class="flex w-full items-start justify-between gap-4 px-5 pt-4 pb-1">
+          {heading}
+          <div class="flex items-center gap-2">{props.drafts()}</div>
         </div>
-        <Show when={!narrow() && !canvas()}>
-          <PreviewColumn channels={selectedChannels()} draft={draft} copyId={composer.copyId} onText={setOverride} onEdit={editVersion} />
-        </Show>
+        {props.rail()}
+      </Show>
+      {/* The dock spans the width for its scroll; beside the editor the stage still takes the pointer. It grows to its max height and scrolls inside, with the send bar sticky at its foot. */}
+      <div
+        ref={setDock}
+        class="px-5 pt-3 pb-7 [&>div]:mx-auto [&>div]:max-w-[680px] md:pointer-events-none md:absolute md:inset-x-0 md:bottom-0 md:max-h-[78dvh] md:overflow-y-auto md:px-7 md:pt-5 md:pb-5"
+        style={{ "padding-bottom": narrow() && keyboard() > 0 ? `calc(1.75rem + ${keyboard()}px)` : undefined }}
+        data-composer
+      >
+        <Composer composer={composer} />
       </div>
     </div>
   )

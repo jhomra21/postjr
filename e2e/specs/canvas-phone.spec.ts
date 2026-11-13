@@ -20,7 +20,7 @@
  * - changing the window width across 768px loses what was typed
  */
 import { Post } from "../../packages/domain/src/api.ts"
-import { addAccounts, canvasMode, connectFake, expect, json, ownerState, settled, test, unique, type APIRequestContext, type Browser } from "../support.ts"
+import { addAccounts, connectFake, expect, json, ownerState, settled, test, unique, type APIRequestContext, type Browser } from "../support.ts"
 import { LANDSCAPE_PNG as PNG, SQUARE_JPG as JPG, TALL_JPG as TALL, uploadImage } from "../fixtures.ts"
 
 const upload = async (request: APIRequestContext, data: Buffer, mime: string) => (await uploadImage(request, data, mime)).id
@@ -337,7 +337,6 @@ test("phone controls have a 44 px touch target", async ({ browser, baseURL, requ
 test("a desktop window in Canvas view has the stage and unfolded previews; crossing 768px swaps the layout and keeps what was typed", async ({ page, request }) => {
   const handle = unique("swap")
   await connectFake(request, handle)
-  await canvasMode(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/compose")
   await addAccounts(page, handle)

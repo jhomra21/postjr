@@ -13,6 +13,9 @@ Rules for anyone building or changing J-Post's UI, with the reason for each. The
 - **Settings shows one section per tab (`/settings?section=`). Destructive actions sit in a Danger zone row at the bottom of the Account section and open a confirmation dialog; they are never a tab. Sign-in methods stay in the Account section, and each one has its own action on its row ("Link Google", "Add passkey").**
   Why: tabs keep each section short; a delete action does not belong beside routine settings.
   <!-- 2026-11-12: "Keep tabs, add Danger zone"; round 12: owner kept sign-in methods in Account with per-row actions -->
+- **The composer is one page: on desktop the canvas with the editor docked over it; on a phone the editor in flow. There is no Write/Canvas switch.**
+  Why: two views of one composer made people choose a layout before writing, and every feature had to be built twice.
+  <!-- 2026-11-12: "For new post I don't want Write and Canvas, I just want Canvas. If there are any features exclusive to Write, put them in Canvas. We shouldn't have two options." / "If phones can't use canvas then they use just the composer, but desktop shouldn't see two options." -->
 - **Anything that shows a post (a row, a calendar card, a popover) also shows where it goes, at least as network marks, at every width. It is never screen-reader-only at common widths.**
   Why: "which network is this going to?" is the first question about a scheduled post. Hiding the accounts at 1440px to fit a state word made every reviewer rank the calendar last.
   <!-- 2026-11-12: round 11 reviews, all four -->
