@@ -60,21 +60,28 @@ const MIN_HOURS = 8
 
 /**
  * Pixels per hour in the week view: the grid stretches or squeezes between these to fill the room, so a fitted week needs no scrolling.
- * At 56 a working day (07:00 to a 17:00 card's end) fits a 1440×900 window; posts closer than a card's height share a stack instead.
+ * At 52 a working day (07:00 to a 17:00 card's end) fits a 1440×900 window; posts closer than a card's smallest height share a stack instead.
  */
 const ROW = 64
-const ROW_MIN = 56
+const ROW_MIN = 52
 const ROW_MAX = 80
 const SNAP_MS = 15 * 60_000
 
 /**
- * What a week card takes, anchored at its start time: CARD_HEADER plus two lines of title. A post closer than this to the card before it
- * joins that card's stack: side by side when it starts within SIDE_MS, else in its overflow lane.
+ * What a week card takes, anchored at its start time, by the room before the next stack: `compact` is the time and state, the logos and one
+ * line of title; `short` adds a second title line; `full` also puts the handle under the logos (112px with a one-line handle; the room asked
+ * for is 130 so a handle that wraps in a 158px column, which is never cut, still fits). A post closer than the smallest to the card
+ * before it joins that card's stack: side by side when it starts within SIDE_MS, else in its overflow lane.
  */
-const BLOCK_HEIGHT = 112
+const CARD_HEIGHT = { compact: 72, short: 92, full: 130 } as const
 
-/** A stack with a second card beside the first, or a lane under it, takes the wrapped state line or the lane's line too. */
-const STACK_HEIGHT = 138
+type CardSize = keyof typeof CARD_HEIGHT
+
+/** The literal classes let Tailwind see them. */
+const TITLE_CLAMP: Record<CardSize, string> = { compact: "line-clamp-1", short: "line-clamp-2", full: "line-clamp-2" }
+
+/** The gap kept between a card and the stack below it. */
+const CARD_GAP = 4
 
 /** Posts starting within this of the stack's first post sit beside it, at most SIDE_MAX cards across a column, each at least SIDE_MIN_WIDTH (px) wide. */
 const SIDE_MS = 30 * 60_000
@@ -106,12 +113,27 @@ interface Scale {
 
 const clock = (ms: number) => new Date(ms).getHours() + new Date(ms).getMinutes() / 60
 
-/** From the hour before the earliest post to the latest one plus a card's height, at least MIN_HOURS long; a week with no posts keeps the default. */
-const hourRange = (clocks: ReadonlyArray<number>) => {
+const LANE = 24
+
+/** A card beside another is about 70px wide, and a review state's full words do not fit beside the time: the state wraps under it. */
+const WRAPPED_STATE = 24
+
+const isFailing = (b: Block) => b.state === "failed" || b.state === "unconfirmed"
+const isGoingOut = (b: Block) => b.state === "claimed" || b.state === "publishing" || b.state === "processing"
+const isAwaiting = (b: Block) => !isFailing(b) && !isGoingOut(b) && inReview(b.visible)
+
+/** The posts a fold must not hide first: failed, then going out, then waiting on a reviewer, then the rest. */
+const urgency = (b: Block) => (isFailing(b) ? 0 : isGoingOut(b) ? 1 : isAwaiting(b) ? 2 : 3)
+
+/** The smallest a card of this block is drawn: its review state wraps. */
+const minHeight = (b: Block) => CARD_HEIGHT.compact + (inReview(b.visible) ? WRAPPED_STATE : 0)
+
+/** From the hour before the earliest post to the latest one plus its smallest card, at least MIN_HOURS long; a week with no posts keeps the default. `clocks` are hours, `heights` the pixels each takes after it. */
+const hourRange = (clocks: ReadonlyArray<number>, heights: ReadonlyArray<number>) => {
   if (clocks.length === 0) return DEFAULT_HOURS
   const first = Math.max(0, Math.floor(Math.min(...clocks)) - 1)
-  // The tightest row height and the tallest stack, so the last card is whole at the end of the grid however the grid is fitted.
-  const last = Math.min(24, Math.ceil(Math.max(...clocks) + STACK_HEIGHT / ROW_MIN))
+  // The tightest row height, so the last card is whole at the end of the grid however the grid is fitted.
+  const last = Math.min(24, Math.ceil(Math.max(...clocks.map((c, i) => c + heights[i]! / ROW_MIN))))
   const span = Math.max(MIN_HOURS, last - first)
   const end = Math.min(24, first + span)
 
@@ -121,46 +143,47 @@ const hourRange = (clocks: ReadonlyArray<number>) => {
 const gridY = (date: Date, s: Scale) => (date.getHours() - s.first + date.getMinutes() / 60) * s.row
 
 /** A post outside the drawn hours sits at the nearest edge; its own time says when it is. */
-const blockY = (date: Date, s: Scale) => Math.min(Math.max(gridY(date, s), 0), s.hours * s.row - BLOCK_HEIGHT)
+const blockY = (b: Block, s: Scale) => Math.min(Math.max(gridY(new Date(b.dueAt), s), 0), s.hours * s.row - minHeight(b))
 
-/** What a card's two header lines (time and state, then the accounts) and its padding take, and what its overflow lane takes, of the room its stack has. */
-const CARD_HEADER = 50
-const LANE = 24
+/** How many cards a stack draws: the lead and the posts within SIDE_MS of it, at most `across`. The lead is the stack's first post. */
+const cardsShown = (blocks: ReadonlyArray<Block>, across: number) => Math.min(across, blocks.filter((b) => Math.abs(b.dueAt - blocks[0]!.dueAt) <= SIDE_MS).length)
 
-/** A card beside another is about 70px wide: its state word wraps under the time. */
-const WRAPPED_STATE = 24
+/** What the first `shown` cards add for a wrapped state. */
+const wrapOf = (blocks: ReadonlyArray<Block>, shown: number) => (shown > 1 || blocks.slice(0, shown).some((b) => inReview(b.visible)) ? WRAPPED_STATE : 0)
 
-/** A line of a card's title (`t-post`), and the most lines a card shows. The literal classes let Tailwind see them. */
-const TITLE_LINE = 20
-const CLAMP = { 2: "line-clamp-2", 3: "line-clamp-3", 4: "line-clamp-4" } as const
+/** A stack that folds draws its most urgent post as the card, with the posts beside it by time; a stack that does not fold keeps time order. */
+const stackOrder = (blocks: ReadonlyArray<Block>, across: number) => {
+  if (blocks.length <= cardsShown(blocks, across)) return blocks
 
-type TitleLines = keyof typeof CLAMP
+  const lead = blocks.reduce((a, b) => (urgency(b) < urgency(a) ? b : a))
+  const beside = blocks.filter((b) => b !== lead && Math.abs(b.dueAt - lead.dueAt) <= SIDE_MS)
 
-const titleLines = (room: number): TitleLines => {
-  const fits = Math.floor(room / TITLE_LINE)
-
-  return fits >= 4 ? 4 : fits === 3 ? 3 : 2
+  return [lead, ...beside, ...blocks.filter((b) => b !== lead && !beside.includes(b))]
 }
 
-/** One stack per stretch of the day: the first post and any that start within SIDE_MS of it (up to SIDE_MAX) are cards side by side, and the posts that start under them wait in the overflow lane. `room` is what a card's title has before the next stack or the grid's end. */
+/** One stack per stretch of the day: the lead post and any that start within SIDE_MS of it (up to SIDE_MAX) are cards side by side, and the posts under them wait in the overflow lane. `size` is what the room before the next stack allows. */
 const stackBlocks = (day: ReadonlyArray<Block>, s: Scale, across: number) => {
-  const out: Array<{ top: number; blocks: Array<Block>; room: number }> = []
+  const out: Array<{ top: number; blocks: Array<Block> }> = []
 
   for (const b of day.toSorted((a, c) => a.dueAt - c.dueAt)) {
-    const top = blockY(new Date(b.dueAt), s)
+    const top = blockY(b, s)
     const last = out.at(-1)
+    const shown = last ? cardsShown(last.blocks, across) : 0
+    // What the stack already takes: its smallest card, the wrapped state, and the lane once it holds more than it shows.
+    const taken = last ? CARD_HEIGHT.compact + wrapOf(last.blocks, shown) + (last.blocks.length > shown ? LANE : 0) : 0
 
-    if (last && top < last.top + (last.blocks.length > 1 ? STACK_HEIGHT : BLOCK_HEIGHT)) last.blocks.push(b)
-    else out.push({ top, blocks: [b], room: 0 })
+    if (last && top < last.top + taken + CARD_GAP) last.blocks.push(b)
+    else out.push({ top, blocks: [b] })
   }
 
-  return out.map((stack, i) => {
-    const shown = Math.min(across, stack.blocks.filter((b) => b.dueAt - stack.blocks[0]!.dueAt <= SIDE_MS).length)
-    // A review state's full words do not fit beside the time in a card, so its state takes a line of its own.
-    const wraps = shown > 1 || stack.blocks.slice(0, shown).some((b) => inReview(b.visible))
-    const chrome = CARD_HEADER + (wraps ? WRAPPED_STATE : 0) + (stack.blocks.length > shown ? LANE : 0)
+  return out.map((raw, i) => {
+    const blocks = stackOrder(raw.blocks, across)
+    const shown = cardsShown(blocks, across)
+    const wrap = wrapOf(blocks, shown)
+    const room = (out[i + 1]?.top ?? s.hours * s.row) - raw.top - CARD_GAP - wrap - (blocks.length > shown ? LANE : 0)
+    const size: CardSize = room >= CARD_HEIGHT.full ? "full" : room >= CARD_HEIGHT.short ? "short" : "compact"
 
-    return { ...stack, shown, room: (out[i + 1]?.top ?? s.hours * s.row) - stack.top - chrome }
+    return { top: raw.top, blocks, shown, size, min: CARD_HEIGHT.compact + wrap, height: CARD_HEIGHT[size] + wrap }
   })
 }
 
@@ -323,7 +346,7 @@ const CalendarPage = () => {
     // A phone gets two intentional lines: the count, then the states.
     return narrow() ? (
       <div class="flex flex-col gap-0.5">
-        <Facts facts={[posts]} />
+        <Facts facts={[posts]} zone />
         <Show when={states.length > 0}><Facts facts={states} /></Show>
       </div>
     ) : (
@@ -414,7 +437,7 @@ const CalendarPage = () => {
   // The wrapper is not draggable: the menu and its dialog sit beside the block, so a text field in the dialog is not inside a drag source.
   // On a phone the menu sits inside the card's top-right corner: its first row (time, status, accounts) is 32px tall and stops short of it, so it covers nothing.
   // `kind` is where it is drawn: a month cell, a week column, or (neither) the phone's list.
-  const Event = (props: { block: Block; compact?: boolean; kind?: "month" | "week"; lines?: TitleLines }) => {
+  const Event = (props: { block: Block; compact?: boolean; kind?: "month" | "week"; size?: CardSize }) => {
     const accounts = () => props.block.visible.map(accountOf)
     const failing = () => props.block.state === "failed" || props.block.state === "unconfirmed"
 
@@ -455,7 +478,7 @@ const CalendarPage = () => {
               {/* The title shares its row with the post's picture on a phone's card (48px). */}
               <div class={narrow() ? "col-span-2 flex items-start gap-1.5" : "contents"}>
                 <a
-                  class={["col-span-2 font-medium", narrow() ? "t-task line-clamp-2 min-w-0 flex-1 break-words [@media(pointer:coarse)]:min-h-11" : "t-meta truncate [@media(hover:none)]:pr-12"]}
+                  class={["col-span-2 font-medium", narrow() ? "t-task line-clamp-2 min-w-0 flex-1 break-words after:absolute after:inset-0" : "t-meta truncate [@media(hover:none)]:pr-12"]}
                   href={`/posts/${props.block.postId}`}
                   draggable={false}
                 >
@@ -468,7 +491,7 @@ const CalendarPage = () => {
             </>
           }
         >
-          {/* A week card: the time and the state on one line, where the post goes on the next (CARD_HEADER), then the title across the full width. A card under 170px wide keeps the state's dot and gives its word to screen readers (Badge `small`), so the accounts are drawn at every width. */}
+          {/* A week card: the time and the state on one line, where the post goes on the next, then the title across the full width. A card under 170px wide keeps the state's dot and gives its word to screen readers (Badge `small`), so the accounts are drawn at every width. Only a full card has the room for the handle line. */}
           <span class="flex min-w-0 flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5">
             <span class={["t-meta inline-flex shrink-0 items-center gap-1", failing() ? "" : "text-muted-foreground"]}>
               {formatTime(props.block.dueAt)}
@@ -476,9 +499,9 @@ const CalendarPage = () => {
             </span>
             <PostChip copies={props.block.visible} small />
           </span>
-          <AccountSet channels={accounts()} stacked />
+          <AccountSet channels={accounts()} stacked={props.size === "full"} logosOnly={props.size !== "full"} />
           <div class="flex items-start gap-1.5">
-            <a class={["t-post min-w-0 flex-1 break-words", CLAMP[props.lines ?? 2]]} href={`/posts/${props.block.postId}`} draggable={false}>{props.block.text}</a>
+            <a class={["t-post min-w-0 flex-1 break-words", TITLE_CLAMP[props.size ?? "full"]]} href={`/posts/${props.block.postId}`} draggable={false}>{props.block.text}</a>
             <PostThumb size="xs" media={props.block.copies[0]?.media} />
           </div>
         </Show>
@@ -580,9 +603,9 @@ const CalendarPage = () => {
 
   /** The week's drawn hours, fitted to its posts (and the time line, in the current week), and the row height that fills the room the grid has. */
   const scale = createMemo((): Scale => {
-    const week = blocks().filter((b) => b.dueAt >= from() && b.dueAt < to()).map((b) => clock(b.dueAt))
+    const week = blocks().filter((b) => b.dueAt >= from() && b.dueAt < to())
     const current = week.length > 0 && cells().some((d) => sameDay(d, now())) ? [clock(now().getTime())] : []
-    const { first, last } = hourRange([...week, ...current])
+    const { first, last } = hourRange([...week.map((b) => clock(b.dueAt)), ...current], [...week.map(minHeight), ...current.map(() => 0)])
     const fit = Math.floor((viewHeight() - GRID_TOP) / (last - first))
 
     return { first, hours: last - first, row: viewHeight() > 0 ? Math.min(ROW_MAX, Math.max(ROW_MIN, fit)) : ROW }
@@ -617,7 +640,6 @@ const CalendarPage = () => {
 
     const stacksByDay = createMemo(() => new Map(cells().map((d) => [isoDay(d), stackBlocks(on(d), scale(), across())])))
     const stacksOf = (day: Date) => stacksByDay().get(isoDay(day)) ?? []
-    const heightOf = (s: { blocks: ReadonlyArray<Block> }) => (s.blocks.length > 1 ? STACK_HEIGHT : BLOCK_HEIGHT)
 
     /**
      * A day's stacks split where the frame cuts them: a stack whose card is not wholly in view is never drawn, and neither is the last whole
@@ -625,11 +647,11 @@ const CalendarPage = () => {
      */
     const foldBelow = (stacks: ReturnType<typeof stacksOf>) => {
       // A pixel of slack: a card at the grid's very end, scrolled all the way down, measures a fraction past the edge.
-      const cut = stacks.findIndex((s) => s.top + BLOCK_HEIGHT > viewBottom() + 1)
+      const cut = stacks.findIndex((s) => s.top + s.min > viewBottom() + 1)
 
       if (cut < 0) return { shown: stacks, hidden: [] }
       const last = stacks[cut - 1]
-      const linkFits = !last || last.top < viewTop() || last.blocks.length > last.shown || last.top + heightOf(last) + LANE <= viewBottom()
+      const linkFits = !last || last.top < viewTop() || last.blocks.length > last.shown || last.top + last.height + LANE <= viewBottom()
       const at = linkFits ? cut : cut - 1
 
       return { shown: stacks.slice(0, at), hidden: stacks.slice(at) }
@@ -664,7 +686,7 @@ const CalendarPage = () => {
                     <For each={s().blocks.slice(0, s().shown)} keyed={byKey}>
                       {(b) => (
                         <div class="min-w-0 flex-1 rounded-field shadow-[0_0_0_1px_var(--color-border)]">
-                          <Event block={b()} kind="week" lines={titleLines(s().room)} />
+                          <Event block={b()} kind="week" size={s().size} />
                         </div>
                       )}
                     </For>
@@ -687,12 +709,16 @@ const CalendarPage = () => {
     /** The one link for posts a column does not draw, in text: "+1 · 17:00 Mastodon" for one post, "+2 at 11:30" or "+2 from 11:30" for more, "+2 · 1 failed" when some failed. It opens a list of the posts it hides, failures first, with each full title, accounts and state in words. */
     const MoreOnDay = (props: { day: Date; blocks: ReadonlyArray<Block> }) => {
       const hidden = () => props.blocks
-      const isFailed = (b: Block) => b.state === "failed" || b.state === "unconfirmed"
+      const isFailed = isFailing
       const failed = () => hidden().filter(isFailed).length
-      const listed = () => hidden().toSorted((a, c) => Number(isFailed(c)) - Number(isFailed(a)))
+      const going = () => hidden().filter(isGoingOut).length
+      const awaiting = () => hidden().filter(isAwaiting).length
+      const urgent = () => failed() + going() + awaiting() > 0
+      const urgentWords = () => [[failed(), "failed"], [going(), "publishing"], [awaiting(), "awaiting approval"]].flatMap(([n, w]) => (n ? [`${n} ${w}`] : [])).join(", ")
+      const listed = () => hidden().toSorted((a, c) => urgency(a) - urgency(c))
       const when = () => (hidden().every((b) => b.dueAt === hidden()[0]!.dueAt) ? "at" : "from")
       const what = () => (hidden().length === 1 ? `· ${formatTime(hidden()[0]!.dueAt)}` : `${when()} ${formatTime(hidden()[0]!.dueAt)}`)
-      const logo = () => (failed() === 0 && hidden().length === 1 ? accountOf(hidden()[0]!.visible[0]!) : undefined)
+      const logo = () => (!urgent() && hidden().length === 1 ? accountOf(hidden()[0]!.visible[0]!) : undefined)
 
       // The list is 360px wide, wider than a column: it opens toward the side with fewer failed cards below the pill, and never off the grid.
       // Chosen when the link is clicked, not tracked: reading the posts while the week renders stalls the move from the month.
@@ -720,11 +746,13 @@ const CalendarPage = () => {
           data-testid="calendar-lane-more"
           onClick={() => setSide(pickSide())}
           data-posts={props.blocks.map((b) => b.postId).join(" ")}
-          aria-label={`${hidden().length} more posts${failed() > 0 ? `, ${failed()} failed,` : ""} ${when()} ${formatTime(hidden()[0]!.dueAt)} on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`}
+          aria-label={`${hidden().length} more posts${urgent() ? `, ${urgentWords()},` : ""} ${when()} ${formatTime(hidden()[0]!.dueAt)} on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`}
         >
           <span class="inline-flex min-w-0 flex-wrap items-center gap-x-1">
-            <span>+{hidden().length} more {failed() === 0 && what()}</span>
+            <span>+{hidden().length} more {!urgent() && what()}</span>
             <Show when={failed() > 0}><span class="text-rust-ink">· {failed()} failed</span></Show>
+            <Show when={going() > 0}><span class="font-medium text-foreground">· {going()} publishing</span></Show>
+            <Show when={awaiting() > 0}><span class="font-medium text-foreground">· {awaiting()} awaiting approval</span></Show>
             <Show when={logo()}>{(c) => <Avatar channel={c()} size="xs" decorative />}</Show>
           </span>
         </PopoverTrigger>
@@ -866,8 +894,6 @@ const CalendarPage = () => {
 
     return (
       <div class="space-y-3" data-testid="calendar-list">
-        {/* The stats line keeps to one row on a phone, so the zone opens the body, directly under it. */}
-        <p class="t-meta text-faint" data-testid="zone">Times in {zoneLabel()}</p>
         <Show when={view() === "week"}>
           <nav class="grid grid-cols-7 gap-1" aria-label="Days of this week" data-testid="calendar-days">
             <For each={cells()}>
