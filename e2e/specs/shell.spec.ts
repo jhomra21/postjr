@@ -227,7 +227,7 @@ test("on a phone the sidebar is a sheet without a collapse button, and the palet
   await expect(sheet.getByRole("button", { name: "Toggle sidebar" })).toHaveCount(0)
   await expect(sheet.getByRole("button", { name: "Search" })).toHaveCount(0)
   // Past three accounts the list folds behind a labelled disclosure.
-  const fold = sheet.getByRole("button", { name: /^Connected accounts/ })
+  const fold = sheet.getByRole("button", { name: /^Accounts/ })
   await expect(sheet.getByTestId("sidebar-account").first()).toBeAttached()
 
   if (await fold.count()) await fold.click()

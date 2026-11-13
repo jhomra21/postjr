@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "so
 import { api, getChannels, getGroups, getPublicationsBetween, messageWithProblems } from "../api.ts"
 import { type CalendarFilter, CalendarFilterMenu, loadFilter, matches, saveFilter, withinAccounts } from "../components/CalendarFilter.tsx"
 import { Icon } from "../components/Icons.tsx"
-import { AccountStack } from "../components/Account.tsx"
+import { AccountSet, Avatar } from "../components/Account.tsx"
 import { Facts } from "../components/Facts.tsx"
 import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { ViewSwitch } from "../components/ViewSwitch.tsx"
@@ -14,7 +14,7 @@ import { useAccountOf } from "../components/PublicationItem.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { inReview, PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, dayLabel, formatDayHeading, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, NETWORK_LABELS, sameDay, startOfDay, startOfWeek, worstState, zoneLabel } from "../format.ts"
+import { addDays, dayLabel, formatDayHeading, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState, zoneLabel } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
@@ -45,7 +45,7 @@ const EDGE: Record<Publication["state"], string> = {
   publishing: "border-l-primary bg-sea-soft",
   processing: "border-l-primary bg-sea-soft",
   // Done reads as past: no fill, the moss edge and muted words, where Scheduled is a white card.
-  published: "border-l-moss bg-transparent text-muted-foreground",
+  published: "border-l-moss bg-transparent",
   failed: "border-l-destructive bg-rust-soft text-rust-ink",
   unconfirmed: "border-l-destructive bg-rust-soft text-rust-ink",
   cancelled: "border-l-control text-muted-foreground",
@@ -400,7 +400,7 @@ const CalendarPage = () => {
   // The wrapper is not draggable: the menu and its dialog sit beside the block, so a text field in the dialog is not inside a drag source.
   // On a phone the menu sits inside the card's top-right corner: its first row (time, status, accounts) is 32px tall and stops short of it, so it covers nothing.
   // `kind` is where it is drawn: a month cell, a week column, or (neither) the phone's list.
-  const Event = (props: { block: Block; compact?: boolean; kind?: "month" | "week"; lines?: TitleLines; side?: boolean }) => {
+  const Event = (props: { block: Block; compact?: boolean; kind?: "month" | "week"; lines?: TitleLines }) => {
     const accounts = () => props.block.visible.map(accountOf)
     const failing = () => props.block.state === "failed" || props.block.state === "unconfirmed"
 
@@ -434,13 +434,9 @@ const CalendarPage = () => {
               {/* The first row stays one text line tall (-my-0.5 trims the chip). Outside the phone list nothing wraps, since the block height is time-proportional. */}
               <span class={["flex min-w-0 max-w-full items-center", narrow() ? "min-h-9 gap-x-1.5 pr-9" : "-my-0.5 justify-self-end gap-x-1 overflow-hidden"]}>
                 <Show when={props.kind === "month"}>
-                  <span class="flex min-w-0 shrink-[3] items-center overflow-hidden"><AccountStack channels={accounts()} max={2} size="sm" /></span>
+                  <span class="flex min-w-0 shrink-[3] items-center overflow-hidden"><AccountSet channels={accounts()} logosOnly /></span>
                 </Show>
                 <PostChip copies={props.block.visible} truncate={!narrow()} />
-                {/* The phone's destination: the accounts as one stack, then how many more. */}
-                <Show when={narrow()}>
-                  <span class="flex min-w-0 items-center overflow-hidden"><AccountStack channels={accounts()} size="sm" /></span>
-                </Show>
               </span>
               {/* The title shares its row with the post's picture on a phone's card (48px). */}
               <div class={narrow() ? "col-span-2 flex items-start gap-1.5" : "contents"}>
@@ -453,6 +449,8 @@ const CalendarPage = () => {
                 </a>
                 <Show when={narrow()}><PostThumb media={props.block.copies[0]?.media} /></Show>
               </div>
+              {/* The phone's destination, last: the footer line, with the first handle. */}
+              <Show when={narrow()}><div class="col-span-2 mt-1"><AccountSet channels={accounts()} /></div></Show>
             </>
           }
         >
@@ -464,7 +462,7 @@ const CalendarPage = () => {
             </span>
             <PostChip copies={props.block.visible} small />
           </span>
-          <AccountStack channels={accounts()} max={props.side ? 2 : 4} size="xs" />
+          <AccountSet channels={accounts()} />
           <div class="flex items-start gap-1.5">
             <a class={["t-post min-w-0 flex-1 break-words", CLAMP[props.lines ?? 2]]} href={`/posts/${props.block.postId}`} draggable={false}>{props.block.text}</a>
             <PostThumb size="xs" media={props.block.copies[0]?.media} />
@@ -650,7 +648,7 @@ const CalendarPage = () => {
                     <For each={s().blocks.slice(0, s().shown)} keyed={byKey}>
                       {(b) => (
                         <div class="min-w-0 flex-1 rounded-field shadow-[0_0_0_1px_var(--color-border)]">
-                          <Event block={b()} kind="week" lines={titleLines(s().room)} side={s().shown > 1} />
+                          <Event block={b()} kind="week" lines={titleLines(s().room)} />
                         </div>
                       )}
                     </For>
@@ -677,21 +675,42 @@ const CalendarPage = () => {
       const failed = () => hidden().filter(isFailed).length
       const listed = () => hidden().toSorted((a, c) => Number(isFailed(c)) - Number(isFailed(a)))
       const when = () => (hidden().every((b) => b.dueAt === hidden()[0]!.dueAt) ? "at" : "from")
-      const what = () => (hidden().length === 1 ? `· ${formatTime(hidden()[0]!.dueAt)} ${NETWORK_LABELS[hidden()[0]!.visible[0]!.network]}` : `${when()} ${formatTime(hidden()[0]!.dueAt)}`)
+      const what = () => (hidden().length === 1 ? `· ${formatTime(hidden()[0]!.dueAt)}` : `${when()} ${formatTime(hidden()[0]!.dueAt)}`)
+      const logo = () => (failed() === 0 && hidden().length === 1 ? accountOf(hidden()[0]!.visible[0]!) : undefined)
+
+      // The list is 360px wide, wider than a column: it opens toward the side with fewer failed cards below the pill, and never off the grid.
+      // Chosen when the link is clicked, not tracked: reading the posts while the week renders stalls the move from the month.
+
+      const [side, setSide] = createSignal<"start" | "end">("end")
+
+      const pickSide = () => {
+        const i = (props.day.getDay() + 6) % 7
+        const from = clock(hidden()[0]!.dueAt) - 1
+        const risk = (offsets: ReadonlyArray<number>) => offsets.flatMap((o) => on(addDays(props.day, o))).filter((b) => isFailed(b) && clock(b.dueAt) >= from).length
+        const left = risk([-2, -1])
+        const right = risk([1, 2])
+
+        if (i > 4) return "end"
+
+        if (i < 2) return "start"
+
+        return left === right ? (i >= 3 ? "end" : "start") : left < right ? "end" : "start"
+      }
 
       return (
       <Popover>
         <PopoverTrigger
           class={["t-meta mt-0.5 flex min-h-6 w-full items-center justify-between gap-0.5 rounded-field bg-card px-1.5 text-left font-medium whitespace-nowrap shadow-[0_0_0_1px_var(--color-border)] hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11", failed() > 0 ? "text-rust-ink" : "text-primary-hover"]}
           data-testid="calendar-lane-more"
+          onClick={() => setSide(pickSide())}
           data-posts={props.blocks.map((b) => b.postId).join(" ")}
           aria-label={`${hidden().length} more posts${failed() > 0 ? `, ${failed()} failed,` : ""} ${when()} ${formatTime(hidden()[0]!.dueAt)} on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`}
         >
-          <span class="min-w-0 truncate">+{hidden().length} {failed() > 0 ? `· ${failed()} failed` : what()}</span>
+          <span class="inline-flex shrink-0 items-center gap-1">+{hidden().length} {failed() > 0 ? `· ${failed()} failed` : what()}<Show when={logo()}>{(c) => <Avatar channel={c()} size="xs" decorative />}</Show></span>
           <Icon name="chevron" class="size-3.5 shrink-0" />
         </PopoverTrigger>
         {/* Below the pill, 360px wide and no taller than the screen: its rows are clamped like the Agenda's, so it never climbs over the title and toolbar. */}
-        <PopoverContent align="end" class="w-[360px]! max-h-[min(480px,calc(100vh-2rem))]!" aria-label={`Posts on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`} data-testid="calendar-lane-list">
+        <PopoverContent align={side()} class="w-[360px]! max-h-[min(480px,calc(100vh-2rem))]!" aria-label={`Posts on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`} data-testid="calendar-lane-list">
           <h3 class="t-head px-2 pt-1.5 pb-1">{formatDayHeading(props.day)} · {props.blocks.length} more {props.blocks.length === 1 ? "post" : "posts"}</h3>
           <ul>
             <For each={listed()} keyed={byKey}>
@@ -701,8 +720,7 @@ const CalendarPage = () => {
                   <ExpandableText text={b().text} href={`/posts/${b().postId}`} />
                   <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                     <PostChip copies={b().visible} />
-                    <AccountStack channels={b().visible.map(accountOf)} size="sm" />
-                    <span class="t-meta min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{b().visible.map((c) => c.handle).join(", ")}</span>
+                    <AccountSet channels={b().visible.map(accountOf)} />
                   </div>
                 </li>
               )}
