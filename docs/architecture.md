@@ -84,7 +84,7 @@ Self-hosted owners register their own developer apps with each network. In pract
 
 - A Postgres and Docker Compose profile for self-hosting outside Cloudflare, behind the same domain package and provider adapters. The publisher logic is written against a small database service so a second implementation is possible.
 - A Durable Object per channel if lease contention in D1 ever shows up.
-- Managed multi-tenant hosting with billing.
+- Managed multi-tenant hosting. Billing is built (`docs/billing.md`, 2026-11-13) and stays off until `STRIPE_SECRET_KEY` is set.
 
 ## Reference implementation
 

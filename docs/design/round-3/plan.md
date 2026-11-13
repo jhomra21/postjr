@@ -53,6 +53,8 @@ From the audits, run through `improve-animations` and the `remove-animations` ga
 
 ## Server features to beat Postiz (from the Postiz report, owner picks)
 
+Status on 2026-11-13: items 1 to 3 are built (`review-links.md`, `recurring-posts.md` and `rss-to-drafts.md` in this folder); items 4 to 6 are still open.
+
 1. Client review links with comments and approval state.
 2. Recurring posts (store an IANA time zone; Postiz's DST bug #1145 is the trap).
 3. RSS to drafts.

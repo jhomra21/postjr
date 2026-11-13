@@ -84,7 +84,7 @@ Postiz and Post Bridge grew mostly through their founders posting near-daily. We
 
 ## Pricing to test
 
-From docs/product-and-business.md, unchanged: Solo $29/month for five accounts with the API, Team $49 for 25. Competitors (re-check before publishing): Postiz $29–$99, Post Bridge $39 for 15 accounts with API and MCP, Buffer free plan then about $5 per channel, Publer's MCP only on Business. Agent access on every plan is table stakes, so it is not a pricing lever.
+From docs/product-and-business.md and docs/product/launch-decisions.md (2026-11-13): one plan, $29/month for six accounts with the API, and a 7-day trial. Team at $49 is not offered at launch. Competitors (re-check before publishing): Postiz $29–$99, Post Bridge $39 for 15 accounts with API and MCP, Buffer free plan then about $5 per channel, Publer's MCP only on Business. Agent access on every plan is table stakes, so it is not a pricing lever.
 
 ## What we measure
 
@@ -93,7 +93,7 @@ Each two-week review records:
 - Sign-up to first published post, and the share that connects an agent (first MCP or API call).
 - Directory listings live, and their rank for "social media" searches inside each directory.
 - Reddit posts: kept or removed by moderators, votes, comments, sign-ups.
-- Paying workspaces once billing exists.
+- Paying workspaces. Billing is built (`docs/billing.md`) and turns on when the Stripe keys are set.
 
 ## Next steps
 

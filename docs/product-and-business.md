@@ -47,8 +47,8 @@ That makes the approved integrations the managed tier's centerpiece, ahead of ho
 Do not undercut. A $10 gap does not move anyone off Buffer's free plan or Postiz's free self-host, and it signals a weaker product. Price at parity with Postiz per account and win on deployment model.
 
 - Self-host: free application source, with users covering cloud costs and developer-app access; licensing decision remains open.
-- Managed Solo: $29/month for up to five social accounts, API included.
-- Managed Team: $49/month for up to twenty-five accounts, shared workspaces, and per-member API keys.
+- Managed, launch plan (owner decision, 2026-11-13): $29/month for up to six connected accounts per workspace, API included, 7-day free trial. One plan only; see `docs/billing.md`.
+- Managed Team: $49/month for up to twenty-five accounts, shared workspaces, and per-member API keys. Not offered at launch: shared workspaces are not built.
 
 Start with a manual beta before offering yearly contracts. Avoid claims of unlimited media processing or guaranteed availability. Set fair-use and API quota policies after real measurements. Check Stripe fees, OAuth platform charges, media storage/egress, backups, observability, payment disputes, and support per paying workspace.
 
@@ -75,7 +75,7 @@ Sources:
 
 Do not maintain a private fork of the publishing engine. Build one product and one release process. Managed cloud adds onboarding, hosted OAuth application credentials, Stripe subscriptions, limits, backup/restore, audits, email notifications, and incident handling.
 
-Use Stripe Checkout, customer portal, and signed webhook processing. Persist subscription entitlement state and reconcile it rather than trusting a client-side redirect. Billing failure must not silently discard already scheduled posts; establish a clear grace period and downgrade policy before charging customers.
+Use Stripe Checkout, customer portal, and signed webhook processing. Persist subscription entitlement state and reconcile it rather than trusting a client-side redirect. Billing failure must not silently discard already scheduled posts; establish a clear grace period and downgrade policy before charging customers. Built on 2026-11-13: a 7-day grace after the first failed payment, and copies already scheduled keep publishing even after it ends (`docs/billing.md`).
 
 ## Open-source decision
 

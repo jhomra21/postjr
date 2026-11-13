@@ -4,7 +4,7 @@ This plan turns the agreed expectations into tasks that a Claude Code session ca
 
 ## Status
 
-Updated 6 November 2026. Open work and who owns it: docs/handoff.md.
+Updated 6 November 2026, with the launch network, billing and mail rows updated 13 November 2026. Open work and who owns it: docs/handoff.md.
 
 | Milestone | State |
 |---|---|
@@ -14,8 +14,8 @@ Updated 6 November 2026. Open work and who owns it: docs/handoff.md.
 | 3. Bluesky and Mastodon | Done. Verified in production, including deletion from the networks. |
 | 4. Images | Done, with video (4.5) and automatic alt text (4.2.1). Verified in production and on iPhone Safari. |
 | 5. Deploy to Cloudflare | 5.1 and 5.2 done; deploys run only from the owner's machine. 5.3: `e2e/live/check.ts` publishes and deletes live posts by hand, no Playwright project yet. 5.4: `bun run backup` and the Time Travel restore steps (README) built on 6 November; the first real export runs with the next deploy. |
-| 6. Threads, Instagram and TikTok | All three built against the fake network (`threads.spec.ts`, `instagram.spec.ts`, `tiktok.spec.ts`) and deployed on 7 November, off until their keys are set; Threads and Instagram also stay "Coming soon" until `META_APPS_LIVE=true` (after Meta's app review). TikTok (6.6) is video only and private until TikTok audits the app. |
-| 7. X | Built against the fake network (`x.spec.ts`) and deployed on 7 November, off until its keys are set: OAuth 2.0 with PKCE, text, up to 4 images with alt text, video in segments, reconcile from the timeline, deletion, weighted counting and the cost label. The live check waits on the owner's X app and credits. |
+| 6. Threads, Instagram and TikTok | All three built against the fake network (`threads.spec.ts`, `instagram.spec.ts`, `tiktok.spec.ts`) and deployed on 7 November, off until their keys are set; Threads and Instagram also stay "Coming soon" until `META_APPS_LIVE=true` (after Meta's app review). TikTok (6.6) is video only and private until TikTok audits the app, and it is a launch network from 2026-11-13. |
+| 7. X | Built against the fake network (`x.spec.ts`) and deployed on 7 November, off until its keys are set: OAuth 2.0 with PKCE, text, up to 4 images with alt text, video in segments, reconcile from the timeline, deletion, weighted counting and the cost label. X went live in production on 2026-11-12 and is a launch network from 2026-11-13. |
 | 8. API keys and MCP | Done. MCP uses Cloudflare's official stateless handler. |
 | 9. Polish | Partly done: several accounts per network with Reconnect that refuses another account (`multi-account.spec.ts`) built on 7 November; master key rotation (`J_POST_MASTER_KEY_PREVIOUS`, re-sealed by the daily run, `key-rotation.spec.ts`) built on 7 November; reconnect banner, empty and error states, live queue updates. README setup is written. Account deletion, post and draft deletion, and batch posting and deleting (web, REST, MCP) built on 6 November, deployed on 7 November (`7b03557`). Password reset and email verification built on 6 November behind `MAIL_FROM`, `SMTP_USER` and `SMTP_PASSWORD` (Gmail SMTP over a TCP socket, `apps/worker/src/mail.ts`). |
 | Async publishing | Done. Channels publish concurrently, each publication settles on its own, networks that finish later are parked and resumed, and open tabs update as each result lands. |
@@ -782,7 +782,7 @@ Exit: all five done criteria hold.
 | Bluesky OAuth | App passwords work and need no public client metadata. |
 | Threads replies, X threads | Not needed for the first version; X restricts replies on self-serve access. |
 | Calendar view, queue slots | The queue list covers one user's volume. |
-| Multiple users, invites, billing | Owner only. |
+| Multiple users, invites | Owner only. Billing was out of scope for v1; it has been built since 2026-11-13 (`docs/billing.md`). |
 | Postgres and Docker profile | After v1, behind the same domain code. |
 | Analytics | Not part of the publishing promise. |
 

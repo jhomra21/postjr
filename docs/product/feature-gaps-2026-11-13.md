@@ -6,7 +6,7 @@ Correction to the report below: X is live-verified in production as of 2026-11-1
 
 ## Summary
 
-PostJr already covers more of a creator's scheduling needs than its own gap docs say. Its recurring-post, RSS-to-draft, client-review and customer-group code is in the repo, and the docs that call those missing are out of date. The real launch gaps are billing, network proof (only Bluesky and Mastodon are live-verified), password-reset email, deploy and ops, and team roles. Buffer and Postiz both have analytics, a mobile or team story, and webhooks or CSV import, which PostJr lacks. PostJr's sharper edge is its API safety: idempotent creates, a server-side check, a wait call, and real deletion from networks. I did not run the PostJr app. Its status comes from code, specs and docs.
+PostJr already covers more of a creator's scheduling needs than its own gap docs say. Its recurring-post, RSS-to-draft, client-review and customer-group code is in the repo, and the docs that call those missing are out of date. The real launch gaps were billing, network proof (only Bluesky and Mastodon were live-verified), password-reset email, deploy and ops, and team roles. Billing, network proof and password-reset email closed on 2026-11-13 (see the note under the gap table). Deploy and ops and team roles remain. Buffer and Postiz both have analytics, a mobile or team story, and webhooks or CSV import, which PostJr lacks. PostJr's sharper edge is its API safety: idempotent creates, a server-side check, a wait call, and real deletion from networks. I did not run the PostJr app. Its status comes from code, specs and docs.
 
 ## 1. Feature matrix
 
@@ -19,8 +19,8 @@ Source numbers are in the key below the table. Sources for PostJr are file or sp
 | Post now | Yes. Claim on the due path (`docs/implementation-plan.md`) | Unconfirmed | Yes | [11] [14] |
 | Drafts | Yes. `components/DraftsRail.tsx`, drafts listed in Queue | Yes, all plans. Approval is Team only | Yes (`draft` status) | [1] [8] [13] |
 | Queue or posting time slots | No. Slots were out of scope in the plan | Yes, all plans | Yes (posting time slots) | [1] [14] |
-| Recurring posts | Partial. `series` API and `repeat` on schedule (`apps/worker/src/series.ts`). Shipped status unconfirmed | Not on pricing page: unconfirmed | Yes, all plans | [11] [14] |
-| RSS or feed to drafts | Partial. `feeds` API, creates drafts only (`apps/worker/src/feeds.ts`). Shipped status unconfirmed | Not listed: unconfirmed | Yes, all plans (AI rewrite optional) | [11] [14] |
+| Recurring posts | Yes, since 2026-11-13. `GET /v1/series` and `repeat` on schedule: daily, weekly or monthly in an IANA zone, ending on a date or after a count (`apps/worker/src/series.ts`, `e2e/specs/recurring.spec.ts`). Not listed as deployed in `docs/handoff.md` | Not on pricing page: unconfirmed | Yes, all plans | [11] [14] |
+| RSS or feed to drafts | Yes, since 2026-11-13. `feeds` API for RSS and Atom. New items become drafts only, never published (`apps/worker/src/feeds.ts`, `feed-check.ts`, `e2e/specs/feeds.spec.ts`). Not listed as deployed in `docs/handoff.md` | Not listed: unconfirmed | Yes, all plans (AI rewrite optional) | [11] [14] |
 | Threaded posts | No (no thread field in `packages/domain/src/api.ts`) | Yes. Free 1, paid unlimited (X, Bluesky, Threads, Mastodon) | Yes (X, Threads) | [1] [11] |
 | First or follow-up comment | No | Yes, Essentials and Team (Instagram, Facebook, LinkedIn) | Yes, all plans (follow-up comments) | [1] [11] |
 | Bulk scheduling | Partial. API `POST /v1/posts/bulk`, up to 20 posts per call. UI selection in Queue. No CSV | CSV upload, all plans (Free 10 per channel, paid 100). Text and single-image only | Unconfirmed (no CSV found) | [1] [4] [13] |
@@ -29,10 +29,10 @@ Source numbers are in the key below the table. Sources for PostJr are file or sp
 | **Networks and post types** | | | | |
 | Bluesky | Yes, live-verified in production (text, images, video). `packages/domain/src/networks.ts` | Yes, free plan | Yes | [1] [12] |
 | Mastodon | Yes, live-verified in production | Yes | Yes | [1] [12] |
-| Threads | Built against fake network. Live check waits on Meta app | Yes | Yes | [1] [12] |
-| Instagram | Built against fake network (feed, carousel, Reels). Live check waits on Meta app | Yes. Personal profiles limited | Yes | [1] [11] |
-| X | Built against fake network. Live check waits on X credits | Yes, free and premium profiles | Yes | [1] [11] |
-| TikTok | Built against fake network. Video only, private until TikTok audit | Yes | Yes | [1] [11] |
+| Threads | Built against fake network. Coming soon until Meta approves the app (launch decision, 2026-11-13) | Yes | Yes | [1] [12] |
+| Instagram | Built against fake network (feed, carousel, Reels). Coming soon until Meta approves the app (launch decision, 2026-11-13) | Yes. Personal profiles limited | Yes | [1] [11] |
+| X | Live at launch (2026-11-13). Live-verified in production on 2026-11-12 | Yes, free and premium profiles | Yes | [1] [11] |
+| TikTok | Live at launch (2026-11-13). Video only, private until TikTok audits the app | Yes | Yes | [1] [11] |
 | Facebook, LinkedIn, YouTube, Pinterest, Reddit, others | No (`networks.ts` lists 7 entries, one is test-only) | Yes (about 12 brands, 17 profile types) | Yes (32 to 34 platforms, count differs by page) | [1] [13] [14] |
 | Images | Yes. Up to 4 on Bluesky, Mastodon and X. Browser crop and compress | Yes | Yes | [2] [12] |
 | Mixed image and video in one post | Unconfirmed | Yes (changelog) | Unconfirmed | [2] |
@@ -91,8 +91,8 @@ Source numbers are in the key below the table. Sources for PostJr are file or sp
 | Push notifications | No | Yes, with settings on web (changelog) | Unconfirmed | [2] |
 | Installable web app (manifest) | No (no manifest in `apps/web`) | Unconfirmed | Unconfirmed | n/a |
 | **Billing and plans** | | | | |
-| Paid plans and checkout | No. Managed billing not built (`docs/product-and-business.md`) | Free (3 channels, 10 scheduled per channel). Essentials $5 per channel per month. Team $10 per channel per month. Annual 20% off. 14-day trial. Nonprofits 50% off | Standard $29 (5 channels), Team $39 (10), Pro $49 (30), Ultimate $99 (100). Annual $23, $31, $39, $79. 7-day trial. One-month refund within 120 days | [1] [11] |
-| Usage limits in code | Partial. Feeds 20 per workspace, bulk 20 per call, bulk delete 100 | Scheduled posts per channel, API rate limits | Channels, AI quotas, clipping minutes per plan | [1] [11] |
+| Paid plans and checkout | Yes, since 2026-11-13: one plan, $29 a month for up to 6 accounts per workspace, 7-day trial, Stripe Checkout and customer portal. Off until `STRIPE_SECRET_KEY` is set (`docs/billing.md`) | Free (3 channels, 10 scheduled per channel). Essentials $5 per channel per month. Team $10 per channel per month. Annual 20% off. 14-day trial. Nonprofits 50% off | Standard $29 (5 channels), Team $39 (10), Pro $49 (30), Ultimate $99 (100). Annual $23, $31, $39, $79. 7-day trial. One-month refund within 120 days | [1] [11] |
+| Usage limits in code | Partial. Feeds 20 per workspace, bulk 20 per call, bulk delete 100, 6 connected accounts per workspace on the plan (`docs/billing.md`) | Scheduled posts per channel, API rate limits | Channels, AI quotas, clipping minutes per plan | [1] [11] |
 | **Onboarding** | | | | |
 | Open sign-up | Yes. Email and password, passkeys, GitHub, Google (README) | Yes, free plan | Yes, 7-day trial | [1] [11] |
 | First-run guidance | Yes (`apps/web/src/components/FirstRun.tsx`) | Unconfirmed | Yes (quickstart in docs) | [14] |
@@ -101,7 +101,7 @@ Source numbers are in the key below the table. Sources for PostJr are file or sp
 | Export user data | No user export. Operator backup script only (`bun run backup`) | Reports export on Essentials and Team | Unconfirmed | [1] |
 | Account deletion | Yes, with network-deletion warning (`e2e/specs/account-deletion.spec.ts`) | Unconfirmed | Unconfirmed | n/a |
 | **Notifications** | | | | |
-| Email | Auth mail only: password reset and verification (`apps/worker/src/mail.ts`). No failure or digest emails | Unconfirmed | Yes (email notifications self-host doc, notifications API) | [14] |
+| Email | Auth mail only: password reset and verification, sent through Gmail SMTP since 2026-11-13 (`apps/worker/src/mail.ts`). Off until `MAIL_FROM`, `SMTP_USER` and `SMTP_PASSWORD` are set. No failure or digest emails | Unconfirmed | Yes (email notifications self-host doc, notifications API) | [14] |
 | In-app live updates | Yes. Live queue over WebSocket (`apps/worker/src/events.ts`) | Yes | Yes (notifications list API) | [14] |
 | Reconnect banner | Yes (`docs/implementation-plan.md` 9.2) | Unconfirmed | Unconfirmed | n/a |
 | **Security and compliance** | | | | |
@@ -137,16 +137,22 @@ Pages I could not read: `buffer.com/features` (404), `developers.buffer.com/guid
 
 | # | Gap | Why it matters | Smallest version that closes it | Size | Depends on |
 |---|---|---|---|---|---|
-| 1 | No billing or plan limits | Nothing to charge with. Open sign-up with no caps means X credits, Workers AI and storage costs have no ceiling | One Solo plan through Stripe Checkout. A per-workspace entitlement row checked on channel connect and on schedule. A grace period so scheduled posts are never dropped (`docs/product-and-business.md`) | M to L | Stripe account, tax setup, price decision, downgrade policy |
-| 2 | Only Bluesky and Mastodon are proven live | The public promise names Instagram, Threads, X and TikTok. Creators will try those first | Launch with Bluesky and Mastodon marked live. Show the others as "coming" or owner-only until each live check passes | S to launch. M to L per network | Meta app review, TikTok audit (private only until then), X credits, owner-run live checks |
-| 3 | No password-reset or verification mail | A public account that loses its password has no way back. Support load and lockouts follow | Buy a domain, add its address as a Gmail send-as alias, set `MAIL_FROM`, `SMTP_USER` and `SMTP_PASSWORD`. The code already exists | S | Domain purchase, Gmail app password, owner decision on sender |
+| 1 | **Closed 2026-11-13.** No billing or plan limits | Nothing to charge with. Open sign-up with no caps means X credits, Workers AI and storage costs have no ceiling | One Solo plan through Stripe Checkout. A per-workspace entitlement row checked on channel connect and on schedule. A grace period so scheduled posts are never dropped (`docs/product-and-business.md`) | M to L | Stripe account, tax setup, price decision, downgrade policy |
+| 2 | **Closed 2026-11-13.** Only Bluesky and Mastodon are proven live | The public promise names Instagram, Threads, X and TikTok. Creators will try those first | Launch with Bluesky and Mastodon marked live. Show the others as "coming" or owner-only until each live check passes | S to launch. M to L per network | Meta app review, TikTok audit (private only until then), X credits, owner-run live checks |
+| 3 | **Closed 2026-11-13.** No password-reset or verification mail | A public account that loses its password has no way back. Support load and lockouts follow | Buy a domain, add its address as a Gmail send-as alias, set `MAIL_FROM`, `SMTP_USER` and `SMTP_PASSWORD`. The code already exists | S | Domain purchase, Gmail app password, owner decision on sender |
 | 4 | Deploys only from the owner's machine | A public launch needs a second operator and a backup that runs without one person. Alchemy state is on one Windows machine | Follow the `ALCHEMY_STATE=cloudflare` steps in `docs/handoff.md` | S to M | Cloudflare API token scoped to the account, owner runs the first deploy |
 | 5 | No team invites or roles | The target is "creators and small teams." Buffer and Postiz sell team tiers on this | Invite a member as editor into an existing workspace. Enforce the role on every write path. No seat billing yet | L | Role policy, billing tiers (gap 1) |
 | 6 | No post performance | Creators judge a scheduler on "did it work." Both competitors have analytics | Show likes and replies per publication for Bluesky and Mastodon on History, using their public counts. Add others later | M for two networks | None beyond existing provider access (no app review for these two) |
 | 7 | No installable or native app | Buffer ships iOS and Android apps and phone reminders. Phone users expect a home-screen icon | Add a web app manifest and icons (S). Push and native later (L) | S (PWA), L (native or push) | None for PWA |
 | 8 | No data export or CSV import | The privacy page promises deletion but no export. Creators bring calendars from Buffer or Postiz as CSV | JSON export of a workspace's posts and publications (S). CSV import into `POST /v1/posts/bulk` with a preview step (M) | S and M | Legal review of any portability promise |
 | 9 | No outbound webhooks | Automation tools (Zapier, Make, n8n) and agents expect push events. Postiz sells webhooks on every plan | One signed POST per publication state change, sent from the queue consumer with retries. Block private destinations | M | Signing key, destination safety rules |
-| 10 | Docs disagree with the code on what exists | Wrong "missing" claims lead to wrong comparisons and listings | Audit and confirm whether recurring, RSS feeds and client review are deployed. Update `docs/research/postiz-gaps-and-bugs.md` and the strategy claims | S | Owner check of production |
+| 10 | **Closed 2026-11-13.** Docs disagree with the code on what exists | Wrong "missing" claims lead to wrong comparisons and listings | Audit and confirm whether recurring, RSS feeds and client review are deployed. Update `docs/research/postiz-gaps-and-bugs.md` and the strategy claims | S | Owner check of production |
+
+**Closed on 2026-11-13: rows 1, 2, 3 and 10.**
+- Row 1 (billing): one plan, $29 a month for up to 6 accounts per workspace, with a 7-day trial, an entitlement check on connect and on schedule, and Stripe Checkout and the customer portal (`docs/billing.md`, `apps/worker/src/billing.ts`, `e2e/specs/billing.spec.ts`). It is off until `STRIPE_SECRET_KEY` is set on the deployment.
+- Row 2 (networks): the owner made Bluesky, Mastodon, X and TikTok the live launch networks, and Threads, Instagram and Facebook "Coming soon" (`docs/product/launch-decisions.md`). X was live-verified in production on 2026-11-12 (see the note at the top of this file).
+- Row 3 (mail): password reset and verification mail go through Gmail SMTP (`apps/worker/src/mail.ts`, `e2e/specs/smtp.spec.ts`). They are off until the domain address, `MAIL_FROM`, `SMTP_USER` and `SMTP_PASSWORD` are set on the deployment.
+- Row 10 (docs): the claims about recurring posts, RSS feeds and client review were corrected in `docs/research/postiz-gaps-and-bugs.md`, `docs/product-and-business.md` and `docs/handoff.md` on 2026-11-13.
 
 Lower priority, not for launch: comment inbox (L), first comment (M), link-in-bio (Buffer is retiring its own, so this is not a race to join), stock and cloud media sources (M each), TOTP two-factor (M, passkeys already cover much of this).
 
@@ -166,10 +172,10 @@ Each of these is supported by PostJr code or specs. "Neither" is based on public
 
 ## 4. Open questions for the owner
 
-1. **Price.** The strategy says price at parity with Postiz ($29 for 5 accounts). Buffer's free tier (3 channels) and Postiz's 7-day trial set the bar. Do you want a free tier, a trial, or neither at launch?
+1. **Price.** The strategy says price at parity with Postiz ($29 for 5 accounts). Buffer's free tier (3 channels) and Postiz's 7-day trial set the bar. Do you want a free tier, a trial, or neither at launch? Answered 2026-11-13: paid only, one plan at $29, with a 7-day trial (`docs/product/launch-decisions.md`).
 2. **License.** AGPL-3.0 (the current default) protects the managed tier. Apache-2.0 or MIT gives more adoption. This decides whether the repo goes public, which changes the directory and self-host channels in `docs/marketing/strategy.md`.
-3. **Networks at launch.** Only Bluesky and Mastodon are proven live. Do you launch with those two, or wait for Meta, TikTok and X approvals?
-4. **Mail domain.** Password reset and sign-up verification need a domain and a Gmail account that sends as it (decided: postjr.com, Gmail SMTP). Which domain, and do you accept the roughly $11 per year cost?
+3. **Networks at launch.** Only Bluesky and Mastodon are proven live. Do you launch with those two, or wait for Meta, TikTok and X approvals? Answered 2026-11-13: Bluesky, Mastodon, X and TikTok are live at launch, and Threads, Instagram and Facebook show as "Coming soon" (`docs/product/launch-decisions.md`).
+4. **Mail domain.** Password reset and sign-up verification need a domain and a Gmail account that sends as it (decided: postjr.com, Gmail SMTP). Which domain, and do you accept the roughly $11 per year cost? Answered 2026-11-13: postjr.com, with mail sent through Gmail SMTP (`docs/product/launch-decisions.md`).
 5. **Team features at launch.** Creators only at launch, or invites and roles first?
 6. **Shipped status.** Are recurring posts, RSS feeds and client review live in production? The code and specs exist, but `docs/handoff.md` does not list them.
 7. **MCP tool count.** `README.md` names 18 tools. `docs/marketing/strategy.md` says 32. Which is right, and which number goes in public copy?
@@ -179,7 +185,7 @@ Each of these is supported by PostJr code or specs. "Neither" is based on public
 
 ## Stale or conflicting docs I found
 
-- `docs/research/postiz-gaps-and-bugs.md` (2026-11-10) says PostJr has no client review, recurring posts or RSS. The code has all three. Its own correction section also says recurring posts do not exist.
+- `docs/research/postiz-gaps-and-bugs.md` (2026-11-10) says PostJr has no client review, recurring posts or RSS. The code has all three. Its own correction section also says recurring posts do not exist. Corrected on 2026-11-13: the rows and the build-next list in that file now say all three exist.
 - `docs/implementation-plan.md` lists calendar view and queue slots as out of scope. `apps/web/src/pages/Calendar.tsx` exists.
 - `docs/marketing/evidence-2026-11-12.md` says Postiz has 23 MCP tools in source. I did not re-check the source count.
 - Postiz's network count varies: 32 in its API docs, 34 in its docs index, "30+" on its homepage.
