@@ -62,6 +62,8 @@
 
   --color-rule: #ece3d1;
   --color-control: #d2c4a8;
+  /* The canvas's grid dots: a background texture, a third of `control`'s strength. */
+  --color-canvas-dot: color-mix(in srgb, var(--color-control) 30%, transparent);
   --color-weekend: #faf5ea;
   /* Text only; 4.6:1 on cream. */
   --color-faint: #616b7e;

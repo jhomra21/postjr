@@ -2,6 +2,7 @@ import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
 import { MAX_NOTE_CHARS, type Note } from "@j-post/domain/api"
 import { attachItemDrag } from "../../canvas/gestures.ts"
 import type { DraftMedia } from "../../compose/draft.ts"
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../ui/dialog.tsx"
 import { Textarea } from "../../ui/textarea.tsx"
 
 const insertionIndex = (row: HTMLUListElement, x: number, y: number) => {
@@ -33,6 +34,7 @@ const Thumbnail = (props: {
   onDragAt: (e: PointerEvent | null) => void
   onDrop: (e: PointerEvent) => void
   onRemove: () => void
+  onView: () => void
   onMove: (by: number) => void
   onInsertChange: (index: number | null) => void
 }) => {
@@ -74,9 +76,33 @@ const Thumbnail = (props: {
       const direction = event.key === "ArrowLeft" ? -1 : 1
       props.onMove(direction)
     }}><span class={`rounded px-1 ${props.item.describeFailed ? "bg-rust-bg text-rust-ink" : props.item.alt.trim() ? "bg-sea-soft text-primary" : "bg-ochre-soft text-ochre-ink"}`}>{props.item.describing ? "…" : props.item.describeFailed ? "Failed" : "ALT"}</span></button>
+    <button class="absolute right-0 bottom-0 flex items-end justify-end p-1 [@media(pointer:coarse)]:size-11" type="button" aria-label={`View ${props.item.kind} ${props.index + 1}`} onClick={props.onView}>
+      <span class="t-micro rounded bg-card px-1 font-semibold" aria-hidden="true">View</span>
+    </button>
     <RemoveButton label={`Remove ${props.item.kind} ${props.index + 1}`} onRemove={props.onRemove} />
   </li>
 }
+
+const sizeLabel = (bytes: number) => (bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`)
+
+const altStatus = (item: DraftMedia) => (item.describing ? "being written" : item.alt.trim() ? "written" : "missing")
+
+/** The attachment at the size it will be seen, with the facts the tile has no room for. */
+const MediaView = (props: { item: DraftMedia; index: number; open: boolean; onOpenChange: (open: boolean) => void }) => (
+  <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+    <DialogBody>
+      <DialogContent class="w-[min(880px,calc(100vw-2rem))]">
+        <DialogHeader>
+          <DialogTitle>{props.item.kind === "video" ? "Video" : "Image"} {props.index + 1}</DialogTitle>
+          <DialogDescription>{sizeLabel(props.item.bytes)} · {props.item.width}×{props.item.height} · Alt text {altStatus(props.item)}</DialogDescription>
+        </DialogHeader>
+        <Show when={props.item.kind === "video"} fallback={<img src={props.item.url} alt={props.item.alt} class="max-h-[70dvh] w-full rounded-field object-contain" />}>
+          <video src={props.item.url} controls class="max-h-[70dvh] w-full rounded-field" />
+        </Show>
+      </DialogContent>
+    </DialogBody>
+  </Dialog>
+)
 
 export const MediaRow = (props: {
   media: ReadonlyArray<DraftMedia>
@@ -102,6 +128,10 @@ export const MediaRow = (props: {
   const [mediaInsert, setMediaInsert] = createSignal<number | null>(null)
   const [noteInsert, setNoteInsert] = createSignal<number | null>(null)
   const [announcement, setAnnouncement] = createSignal("")
+  // The asset stays set while the dialog exits, so its content does not empty mid-animation.
+  const [viewed, setViewed] = createSignal<string | null>(null)
+  const [viewOpen, setViewOpen] = createSignal(false)
+  const viewedIndex = () => props.media.findIndex((item) => item.assetId === viewed())
   const notes = () => (props.attachedNotes ?? []).flatMap((id) => props.notes?.filter((note) => note.id === id) ?? [])
   const altItem = () => props.media[props.altIndex()]
 
@@ -138,6 +168,7 @@ export const MediaRow = (props: {
             setAnnouncement(`${item.kind === "image" ? "Image" : "Video"} ${Math.max(1, Math.min(props.media.length, index() + by + 1))} of ${props.media.length}`)
             queueMicrotask(() => document.querySelector<HTMLButtonElement>(`[data-asset-id="${item.assetId}"] button[aria-label^="Alt text for"]`)?.focus())
           }} onRemove={() => props.onRemove(index())}
+          onView={() => { setViewed(item.assetId); setViewOpen(true) }}
           onInsertChange={setMediaInsert} onDragAt={(event) => props.onDragAt(item, event)} onDrop={(event) => props.onDrop(item, event)} />}</For>
       </ul>
     </Show>
@@ -175,6 +206,7 @@ export const MediaRow = (props: {
         <Textarea ref={(element) => element.focus()} id={`note-${id}`} aria-label={`Text of ${item().name}`} class="min-h-16" maxlength={MAX_NOTE_CHARS} value={item().text} onInput={(event) => props.onNoteEdit?.(id, event.currentTarget.value)} onKeyDown={(event) => closeNoteOnEscape(event, item())} />
       </div>}</Show>
     }}</Show>
+    <Show when={props.media[viewedIndex()]}>{(item) => <MediaView item={item()} index={viewedIndex()} open={viewOpen()} onOpenChange={setViewOpen} />}</Show>
     <span class="sr-only" aria-live="polite">{announcement()}</span>
   </>
 }

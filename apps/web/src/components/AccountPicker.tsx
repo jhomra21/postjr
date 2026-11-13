@@ -109,22 +109,29 @@ export const AccountPicker = (props: {
   /** A phone's whole row is one button that opens the menu: compact chips, then "+ Add account". Removal is the menu's checkbox. */
   const phoneRow = () => (
     <Popover>
-      <PopoverTrigger class="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-1.5 text-left">
-        <For each={props.selected.slice(0, CHIPS_SHOWN)}>
-          {(channel) => (
-            <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-field border border-control bg-card px-1">
-              <Avatar channel={channel} size="xs" decorative />
-              <span class="min-w-0 font-medium wrap-anywhere" data-essential>{channel.handle}</span>
-            </span>
-          )}
-        </For>
-        <Show when={props.selected.length > CHIPS_SHOWN}>
-          <span class="t-meta inline-flex h-8 items-center rounded-field border border-control bg-card px-2.5 font-medium tabular-nums">+{props.selected.length - CHIPS_SHOWN}</span>
-        </Show>
-        <span class="t-meta inline-flex h-8 items-center gap-1 rounded-field border border-dashed border-input px-3 text-muted-foreground">
-          <Icon name="plus" class="size-3" />
-          {triggerWord()}
+      <PopoverTrigger class="flex min-h-11 min-w-0 flex-1 flex-col gap-1.5 text-left">
+        <span class="flex w-full items-center justify-between gap-2">
+          <span class="t-meta text-muted-foreground">To</span>
+          <span class="t-meta inline-flex h-8 items-center gap-1 rounded-field border border-dashed border-input px-3 text-muted-foreground">
+            <Icon name="plus" class="size-3" />
+            {triggerWord()}
+          </span>
         </span>
+        <Show when={props.selected.length > 0}>
+          <span class="flex w-full flex-wrap items-center gap-1.5">
+            <For each={props.selected.slice(0, CHIPS_SHOWN)}>
+              {(channel) => (
+                <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-field border border-control bg-card px-1">
+                  <Avatar channel={channel} size="xs" decorative />
+                  <span class="min-w-0 font-medium wrap-anywhere" data-essential>{channel.handle}</span>
+                </span>
+              )}
+            </For>
+            <Show when={props.selected.length > CHIPS_SHOWN}>
+              <span class="t-meta inline-flex h-8 items-center rounded-field border border-control bg-card px-2.5 font-medium tabular-nums">+{props.selected.length - CHIPS_SHOWN}</span>
+            </Show>
+          </span>
+        </Show>
       </PopoverTrigger>
       {menu()}
     </Popover>
@@ -175,9 +182,11 @@ export const AccountPicker = (props: {
 
   return (
     <div class="flex flex-wrap items-start gap-2" data-testid="to-row">
-      {/* A window's "To" is level with the first row of chips, however many rows they wrap to. A phone's is its own line, so the chips take the editor's whole width. */}
-      <span class={`t-meta inline-flex items-center text-muted-foreground ${narrow() ? "w-full" : "h-8 [@media(pointer:coarse)]:h-11"}`}>To</span>
-      <Show when={narrow() && props.active.length > 0} fallback={windowRow()}>{phoneRow()}</Show>
+      {/* A window's "To" is level with the first row of chips, however many rows they wrap to. A phone's shares a line with the add control and the chips wrap below it at full width. */}
+      <Show when={narrow() && props.active.length > 0} fallback={<>
+        <span class="t-meta inline-flex h-8 items-center text-muted-foreground [@media(pointer:coarse)]:h-11">To</span>
+        {windowRow()}
+      </>}>{phoneRow()}</Show>
     </div>
   )
 }

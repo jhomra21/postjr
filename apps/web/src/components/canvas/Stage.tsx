@@ -119,7 +119,7 @@ export const Stage = (props: {
     <div
       ref={(el) => (viewport = el)}
       class={[
-        "absolute inset-0 touch-none overflow-hidden select-none [background-image:radial-gradient(circle,var(--color-control)_1px,transparent_1.2px)]",
+        "absolute inset-0 touch-none overflow-hidden select-none [background-image:radial-gradient(circle,var(--color-canvas-dot)_1px,transparent_1.2px)]",
         highlighted() ? "ring-2 ring-ring/40 ring-inset" : "",
       ]}
       style={{
@@ -150,13 +150,11 @@ export const Stage = (props: {
       <div ref={(el) => (world = el)} class="absolute top-0 left-0 origin-top-left" style={{ transform: `translate(${camera().x}px, ${camera().y}px) scale(${camera().z})` }} data-testid="world">
         {props.children(camera)}
       </div>
-      <div class="absolute top-3 right-3 flex items-center gap-2">
-        <div class="flex items-center gap-1 rounded-field border border-border bg-card p-1 shadow-sm">
-          <Button variant="ghost" size="icon-sm" type="button" aria-label="Zoom out" disabled={camera().z <= ZOOM.min} onClick={() => zoomBy(1 / 1.25)}>−</Button>
-          <span class="min-w-11 text-center t-meta tabular-nums text-muted-foreground">{Math.round(camera().z * 100)}%</span>
-          <Button variant="ghost" size="icon-sm" type="button" aria-label="Zoom in" disabled={camera().z >= ZOOM.max} onClick={() => zoomBy(1.25)}>+</Button>
-          <Button variant="ghost" size="sm" type="button" onClick={fitAll}>Fit</Button>
-        </div>
+      <div class="absolute top-3 right-3 flex items-center text-muted-foreground">
+        <Button variant="ghost" size="icon-sm" class="t-micro" type="button" aria-label="Zoom out" disabled={camera().z <= ZOOM.min} onClick={() => zoomBy(1 / 1.25)}>−</Button>
+        <span class="min-w-10 text-center t-micro tabular-nums">{Math.round(camera().z * 100)}%</span>
+        <Button variant="ghost" size="icon-sm" class="t-micro" type="button" aria-label="Zoom in" disabled={camera().z >= ZOOM.max} onClick={() => zoomBy(1.25)}>+</Button>
+        <Button variant="ghost" size="sm" class="t-micro" type="button" onClick={fitAll}>Fit</Button>
       </div>
     </div>
   )
