@@ -58,9 +58,12 @@ const edge = (block: Block) => (inReview(block.copies) ? "border-l-muted-foregro
 const DEFAULT_HOURS = { first: 6, last: 22 }
 const MIN_HOURS = 8
 
-/** Pixels per hour in the week view: the grid stretches or squeezes between these to fill the room, so a fitted week needs no scrolling. An hour never gets less than a card's header and two lines of its words. */
+/**
+ * Pixels per hour in the week view: the grid stretches or squeezes between these to fill the room, so a fitted week needs no scrolling.
+ * At 56 a working day (07:00 to a 17:00 card's end) fits a 1440×900 window; posts closer than a card's height share a stack instead.
+ */
 const ROW = 64
-const ROW_MIN = 64
+const ROW_MIN = 56
 const ROW_MAX = 80
 const SNAP_MS = 15 * 60_000
 
@@ -656,9 +659,9 @@ const CalendarPage = () => {
               )
             }}
           </For>
-          {/* No card in view to hang the link on: it sits at the top of what is in view. */}
+          {/* No card in view to hang the link on: it sits at the bottom of what is in view, nearest the posts it names. */}
           <Show when={anchor() === undefined && below().length > 0}>
-            <div class="absolute right-1 left-1 z-[2] flex min-w-0 flex-col" style={{ top: `${Math.max(0, viewTop()) + 4}px` }}>
+            <div class="absolute right-1 left-1 z-[2] flex min-w-0 flex-col" style={{ top: `${Math.min(viewBottom(), scale().hours * scale().row) - LANE - 4}px` }}>
               <MoreOnDay day={props.day} blocks={below()} />
             </div>
           </Show>

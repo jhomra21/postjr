@@ -90,7 +90,7 @@ test("Add account opens on the networks, connects the test network and closes; t
   await expect(sheet).toBeHidden()
 
   // A network that signs in on its own page goes there from its button, with no step between.
-  await page.getByTestId("unconnected").filter({ hasText: "X" }).getByRole("button", { name: "Connect X" }).click()
+  await page.getByTestId("addable").filter({ hasText: "X" }).getByRole("button", { name: "Connect X" }).click()
   await expect(page.getByLabel("X handle")).toBeVisible()
   await page.goto("/accounts")
 
