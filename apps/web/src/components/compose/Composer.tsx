@@ -116,7 +116,24 @@ export const Composer = (props: { composer: ComposerSession }) => {
 
   return (
     <div class="space-y-3 md:pointer-events-auto">
-      <Show when={narrow()}>{whenField({})}</Show>
+      <Show when={narrow()}>
+        <div class="flex flex-wrap items-center justify-between gap-x-3">
+          {whenField({})}
+          <Show when={selectedChannels().length > 0}>
+            <a
+              class="link t-meta inline-flex min-h-11 items-center"
+              href="#phone-previews"
+              onClick={(e) => {
+                e.preventDefault()
+                setPreviewsOpen(true)
+                queueMicrotask(() => document.getElementById("phone-previews")?.scrollIntoView({ block: "start" }))
+              }}
+            >
+              Preview {selectedChannels().length} {selectedChannels().length === 1 ? "version" : "versions"}
+            </a>
+          </Show>
+        </div>
+      </Show>
 
       <div
         class={[
@@ -155,7 +172,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
         >
           {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
           <Show when={session.revision() !== null}>
-            <ReviewPanel postId={id} open={reviewing()} onOpenChange={setReviewing} trigger={!narrow()} />
+            <ReviewPanel postId={id} open={reviewing()} onOpenChange={setReviewing} />
             <ActionMenu
               class="[@media(hover:none)]:size-11"
               label="Post actions"
@@ -324,8 +341,11 @@ export const Composer = (props: { composer: ComposerSession }) => {
 
         {/* A window's send controls belong to the card: Save draft on the left, the time beside the primary action. They stay at the foot of the screen while the card is taller than it. A phone has its own bar. */}
         <Show when={!narrow()}>
-          <div class="sticky bottom-0 z-10 flex items-center gap-2 rounded-b-card border-t border-rule bg-card px-4 py-3" data-testid="schedule-footer">
+          <div class="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-2 rounded-b-card border-t border-rule bg-card px-4 py-3" data-testid="schedule-footer">
             {saveDraft()}
+            <Show when={session.revision() !== null}>
+              <Button variant="ghost" class="h-9" type="button" data-testid="review-open" onClick={() => setReviewing(true)}>Ask a client to approve…</Button>
+            </Show>
             {saveState()}
             <div class="ml-auto flex min-w-0 items-center gap-2">
               {whenField({ bare: true })}

@@ -115,7 +115,7 @@ export const PreviewColumn = (props: {
 
   const body = (
     <>
-      <div class="mb-2 flex items-center justify-between gap-2 px-1">
+      <div class={phone() ? "mb-2 flex items-center justify-between gap-2 px-1" : "absolute inset-x-0 bottom-full mb-2 flex items-center justify-between gap-2 px-1"}>
         {/* A phone's disclosure button above already says what this is. */}
         <h3 class={phone() ? "sr-only" : "t-head"}>Previews</h3>
         <Show when={props.channels.length > 1}>
