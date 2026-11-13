@@ -408,7 +408,9 @@ export const Accounts = () => {
   // Accounts that need reconnecting lead the list; the rest keep their order.
   const sorted = () => channels().toSorted((a, b) => Number(b.status === "needs_reconnect") - Number(a.status === "needs_reconnect"))
   // The test network is a fixture for checks; it is offered in Add account but is not a network to invite someone to connect.
-  const unconnected = () => offeredNetworks(health()).filter((n) => n !== "fake" && !channels().some((c) => c.network === n))
+  // An account is one of several a network can have, so every offered network stays; those with no account yet come first.
+  const connected = createMemo(() => new Set(channels().map((c) => c.network)))
+  const addable = () => offeredNetworks(health()).filter((n) => n !== "fake").toSorted((a, b) => Number(connected().has(a)) - Number(connected().has(b)))
   // Newest published copy per account among the latest page of published copies (the API has no per-account "last post"); an account with none there says when it was last checked instead.
   const published = createMemo(() => getPublications("published"))
 
@@ -469,14 +471,14 @@ export const Accounts = () => {
             </ul>
           </Show>
           <Groups channels={channels()} />
-          <Show when={channels().length > 0 && unconnected().length > 0}>
-            <section class="space-y-3" aria-labelledby="unconnected-heading">
-              <h2 class="t-head" id="unconnected-heading">Not connected</h2>
+          <Show when={channels().length > 0 && addable().length > 0}>
+            <section class="space-y-3" aria-labelledby="addable-heading">
+              <h2 class="t-head" id="addable-heading">Add an account</h2>
               <ul class="divide-y divide-rule overflow-hidden card-surface">
-                <For each={unconnected()}>
+                <For each={addable()}>
                   {(n) => (
-                    <li class={[ROW, "flex"]} data-testid="unconnected">
-                      <span aria-hidden="true"><AccountMark network={n} size={32} off /></span>
+                    <li class={[ROW, "flex"]} data-testid="addable">
+                      <span aria-hidden="true"><AccountMark network={n} size={32} off={!connected().has(n)} /></span>
                       <span class="t-task min-w-0 flex-1 truncate">{NETWORK_LABELS[n]}</span>
                       <AddAccount variant="secondary" network={n} />
                     </li>

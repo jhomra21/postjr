@@ -13,17 +13,21 @@ export const FerryMark = (props: { size?: number }) => (
   </svg>
 )
 
-/** Smallest logo drawn: below this a network reads as a blob. */
-const MIN_GLYPH = 16
+/**
+ * Smallest logo drawn: below this a network reads as a blob. Its paths fill 3/4 of the box, so 14px gives a ~10px
+ * logo, the cap height of the 13px text it sits beside; at 16px the logo ran 2px under the baseline and looked low.
+ */
+const MIN_GLYPH = 14
+const MIN_DISC_GLYPH = 16
 
 /**
- * The network's one-colour logo: identity, not status. Under 24px it is the bare logo (never under 16px);
+ * The network's one-colour logo: identity, not status. Under 24px it is the bare logo (never under 14px);
  * from 24px up it sits in a pale disc of the network colour. `off` is a network with no account connected.
  */
 export const AccountMark = (props: { network: Network; size?: number; off?: boolean }) => {
   const size = () => props.size ?? 20
   const disc = () => size() >= 24
-  const glyph = () => (disc() ? Math.max(MIN_GLYPH, Math.round(size() * 0.6)) : Math.max(MIN_GLYPH, size()))
+  const glyph = () => (disc() ? Math.max(MIN_DISC_GLYPH, Math.round(size() * 0.6)) : Math.max(MIN_GLYPH, size()))
   const colour = () => (props.off ? "var(--color-muted-foreground)" : NETWORK_COLORS[props.network])
 
   return (
