@@ -131,7 +131,8 @@ const Body = (props: { postId: string }) => {
     <div class="space-y-4">
       <div class="flex flex-wrap items-center gap-2" data-testid="review-state" data-state={review().state}>
         <Badge variant={REVIEW_BADGES[review().state]}>{review().state === "none" ? "Not shared" : REVIEW_LABELS[review().state]}</Badge>
-        <Show when={held()}><Badge variant="ochre">{HELD_LABEL}</Badge></Show>
+        {/* Waiting and held share one name, so the second badge would only repeat the first. */}
+        <Show when={held() && review().state !== "waiting"}><Badge variant="ochre">{HELD_LABEL}</Badge></Show>
         <span class="t-meta text-muted-foreground">Version {review().revision}</span>
       </div>
       <label class="flex items-start gap-3 t-meta">

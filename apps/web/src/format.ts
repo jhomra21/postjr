@@ -182,12 +182,12 @@ export const STATE_BADGES: Record<Publication["state"], BadgeVariant> = {
 type ReviewState = Post["review"]["state"]
 
 /** What the badge says about a post's review. "none" shows no badge. */
-export const REVIEW_LABELS: Record<ReviewState, string> = { none: "", waiting: "Awaiting review", approved: "Approved", changes_requested: "Changes requested" }
+export const REVIEW_LABELS: Record<ReviewState, string> = { none: "", waiting: "Awaiting approval", approved: "Approved", changes_requested: "Changes requested" }
 
 export const REVIEW_BADGES: Record<ReviewState, BadgeVariant> = { none: "outline", waiting: "review", approved: "moss", changes_requested: "review" }
 
-/** A scheduled copy held for approval is not "Scheduled": it will not go out until a reviewer approves. */
-export const HELD_LABEL = "Needs approval"
+/** A scheduled copy held for approval is not "Scheduled": it will not go out until a reviewer approves. It reads the same as a post waiting on its reviewer: one state, one name, never shortened. */
+export const HELD_LABEL = REVIEW_LABELS.waiting
 
 /** The state a post reads as from a distance: a failure first, then work in flight, then what is still to come. */
 const STATE_RANK: Record<Publication["state"], number> = { failed: 0, unconfirmed: 0, claimed: 1, publishing: 1, processing: 1, scheduled: 2, published: 3, cancelled: 4 }

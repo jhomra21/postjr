@@ -250,12 +250,12 @@ const Content = (props: { token: string }) => {
   const [openAt, setOpenAt] = createSignal(0)
   const [seen, setSeen] = createSignal<ReadonlySet<number>>(new Set([0]))
 
-  /** Target indexes by version: a window shows each account's version; a phone merges identical texts, which share the post's media, into one. */
+  /** Target indexes by version: accounts whose text is identical share the post's media, so they are one version with a switcher between their networks. */
   const versions = createMemo(() => {
     const list: number[][] = []
 
     page().targets.forEach((t, i) => {
-      const same = narrow() ? list.find((v) => page().targets[v[0]!]!.text === t.text) : undefined
+      const same = list.find((v) => page().targets[v[0]!]!.text === t.text)
 
       if (same) same.push(i)
       else list.push([i])
@@ -272,10 +272,6 @@ const Content = (props: { token: string }) => {
 
     return page().targets.filter((o) => o.network === t.network).length > 1 ? t.handle : NETWORK_LABELS[t.network]
   }
-
-  /** "X and Bluesky · same text and image", for a version several accounts share. */
-  const mergedNote = (version: number[]) =>
-    version.length > 1 ? `${new Intl.ListFormat("en").format(version.map(nameOf))} · same text${page().media.length > 0 ? " and image" : ""}` : undefined
 
   /** A window shows every version at once; a phone has seen the ones it opened. */
   const viewed = () => (narrow() ? seen().size : total())
@@ -327,16 +323,14 @@ const Content = (props: { token: string }) => {
       <div class="space-y-1.5" data-testid="review-page-state" data-state={page().state}>
         <div class="flex flex-wrap items-center gap-2">
           <h1 class="title">Review this post</h1>
-          <Badge variant={REVIEW_BADGES[page().state]} class="h-7 px-3">{REVIEW_LABELS[page().state] || "Waiting for review"}</Badge>
+          <Badge variant={REVIEW_BADGES[page().state]} class="h-7 px-3">{REVIEW_LABELS[page().state] || REVIEW_LABELS.waiting}</Badge>
         </div>
         <Show when={meta().length > 0}>
           <p class="t-meta dot-list text-muted-foreground" data-testid="review-context">
             <For each={meta()}>{(part) => <span class="whitespace-nowrap">{part}</span>}</For>
           </p>
         </Show>
-        <Show when={narrow()}>
-          <button class="link t-meta inline-flex min-h-11 items-center" type="button" onClick={() => document.getElementById("decision")?.scrollIntoView({ block: "start" })}>Go to decision</button>
-        </Show>
+        <Button type="button" variant="outline" class="h-11 border border-input!" onClick={() => document.getElementById("decision")?.scrollIntoView({ block: "start" })}>Go to decision</Button>
       </div>
       <Show
         when={page().targets.length > 0}
@@ -366,7 +360,29 @@ const Content = (props: { token: string }) => {
         {/* One column per version up to three, so no card is wider than the others; a lone version stays a readable width. */}
         <div class={narrow() ? "space-y-2" : `grid items-stretch gap-4 ${COLUMNS[Math.min(total(), 3)]}`} data-testid="review-previews">
           <For each={versions()}>
-            {(v, i) => <Preview channel={channelOf(page().targets[v[0]!]!, v[0]!)} draft={draft()} custom={page().targets[v[0]!]!.custom} collapsible={narrow()} inspect eyebrow={mergedNote(v)} open={isOpen(i())} onToggle={() => toggle(i())} />}
+            {(v, i) => {
+              const [picked, setPicked] = createSignal(0)
+              const at = () => v[Math.min(picked(), v.length - 1)]!
+
+              return (
+                <div class="grid grid-rows-[1fr_auto]">
+                  <Preview channel={channelOf(page().targets[at()]!, at())} draft={draft()} custom={page().targets[at()]!.custom} collapsible={narrow()} inspect open={isOpen(i())} onToggle={() => toggle(i())} />
+                  <Show when={v.length > 1 && (!narrow() || isOpen(i()))}>
+                    {/* One preview for the accounts that post the same words, under the card so the columns start level; the switcher shows it as each network draws it. */}
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-2" role="group" aria-label="Preview as">
+                      <span class="t-meta font-medium text-foreground">{v.length} networks · same text{page().media.length > 0 ? " and image" : ""}</span>
+                      <For each={v}>
+                        {(t) => (
+                          <Button type="button" variant="outline" class="h-8 border border-input! px-2.5 aria-pressed:bg-sea-soft aria-pressed:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11" aria-pressed={t === at() ? "true" : "false"} onClick={() => { setPicked(v.indexOf(t)); select(i()) }}>
+                            {nameOf(t)}
+                          </Button>
+                        )}
+                      </For>
+                    </div>
+                  </Show>
+                </div>
+              )
+            }}
           </For>
         </div>
       </Show>

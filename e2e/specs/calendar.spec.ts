@@ -372,6 +372,14 @@ test("a post at midnight or 23:59 stays inside the grid, which stretches to the 
   await page.goto(weekOf(day))
   await onlyAccount(page, handle)
   const column = page.locator(`[data-testid=calendar-column][data-date="${dateKey(day)}"]`)
+  // The 23:59 card is below the frame, so the column names it in its one link until the grid is scrolled down to it.
+  await expect(column.getByTestId("calendar-post")).toHaveCount(1)
+  await expect(column.getByTestId("calendar-lane-more")).toHaveCount(1)
+  const scroller = page.locator("[data-testid=calendar-week] > div.min-h-0")
+  await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  // The row of earlier posts appears above the scroller and shortens it, so the end of the grid needs one more scroll.
+  await expect(page.getByTestId("calendar-earlier")).toBeVisible()
+  await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight))
   await expect(column.getByTestId("calendar-post")).toHaveCount(2)
   const grid = (await column.boundingBox())!
   // The hours follow the posts, so these two draw the whole day: 24 rows.

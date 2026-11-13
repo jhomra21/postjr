@@ -640,7 +640,7 @@ test("F13 F16 F17 the owner shares from the composer, a reviewer with no account
   const url = await panel.getByLabel("Review link").inputValue()
   expect(url).toMatch(new RegExp(`^${baseURL}/review/jpr_[A-Za-z0-9_-]{43}$`))
   await expect(panel.getByTestId("review-state")).toHaveAttribute("data-state", "waiting")
-  await expect(panel.getByText("Needs approval", { exact: true })).toBeVisible()
+  await expect(panel.getByText("Awaiting approval", { exact: true })).toBeVisible()
   await designShot(owner, "review", "composer-panel-1440.png")
 
   // The reviewer has no account: a clean browser, on a phone.
@@ -749,7 +749,7 @@ test("F16 the page at 1440 shows each network's preview, handles a changed post 
   await wide.context.close()
 })
 
-test("F16 three versions sit in three columns at 1440, and on a phone one can open them all or step to the next unread", async ({ request, browser, baseURL }) => {
+test("F16 three accounts with two versions sit in two columns at 1440, and on a phone one can open them all or step to the next unread", async ({ request, browser, baseURL }) => {
   const handles = [unique("c1"), unique("c2"), unique("c3")]
   const channels = await Promise.all(handles.map((h) => connectFake(request, h)))
   const created = await request.post("/v1/posts", { data: { body: `Three ways ${handles[0]}`, channelIds: channels.map((c) => c.id), variants: [{ channelId: channels[1]!.id, body: `Own words ${handles[1]}` }] } })
@@ -759,8 +759,10 @@ test("F16 three versions sit in three columns at 1440, and on a phone one can op
   const wide = await reviewer(browser, baseURL!, { width: 1440, height: 900 })
   await wide.page.goto(url)
   const cards = wide.page.getByTestId("review-previews").getByRole("article")
-  await expect(cards).toHaveCount(3)
-  const boxes = await Promise.all([0, 1, 2].map((i) => cards.nth(i).boundingBox()))
+  // Two accounts post the shared text: one preview with a switcher between their networks, so three accounts make two columns.
+  await expect(cards).toHaveCount(2)
+  await expect(wide.page.getByRole("group", { name: "Preview as" })).toContainText("2 networks · same text")
+  const boxes = await Promise.all([0, 1].map((i) => cards.nth(i).boundingBox()))
   expect(new Set(boxes.map((b) => Math.round(b!.y))).size, "one row").toBe(1)
   expect(Math.max(...boxes.map((b) => b!.width)) - Math.min(...boxes.map((b) => b!.width)), "equal widths").toBeLessThan(2)
   // One decision form under the thread: name, comment, then the two buttons; a press without a name asks for it in place instead of doing nothing.
@@ -768,9 +770,9 @@ test("F16 three versions sit in three columns at 1440, and on a phone one can op
   await expect(wide.page.getByLabel("Your name")).toHaveCount(1)
   await expect(form.getByLabel("Your name")).toBeVisible()
   await expect(wide.page.getByRole("button", { name: "Send comment" })).toHaveCount(0)
-  await expect(form.getByRole("button", { name: "Approve all 3 versions" })).toBeEnabled()
+  await expect(form.getByRole("button", { name: "Approve all 2 versions" })).toBeEnabled()
   await expect(form.getByRole("button", { name: "Request changes" })).toBeEnabled()
-  await form.getByRole("button", { name: "Approve all 3 versions" }).click()
+  await form.getByRole("button", { name: "Approve all 2 versions" }).click()
   await expect(form.getByText("Add your name first.")).toBeVisible()
   await expect(form.getByLabel("Your name")).toBeFocused()
   await form.getByLabel("Your name").fill("Ben")
@@ -787,7 +789,7 @@ test("F16 three versions sit in three columns at 1440, and on a phone one can op
   await expect(phone.page.getByTestId("review-viewed")).toHaveText("Versions · 1 of 2 viewed")
   await expect(phone.page.getByRole("button", { name: "Previous" })).toHaveCount(0)
   await expect(phone.page.getByRole("button", { name: "Go to decision" })).toBeVisible()
-  await expect(phone.page.getByTestId("review-previews").getByText(/ and .* · same text$/)).toHaveCount(1)
+  await expect(phone.page.getByRole("group", { name: "Preview as" })).toHaveCount(1)
   // Approving with versions unopened asks once, and a name is needed for any decision.
   await phoneForm.getByRole("button", { name: "Request changes" }).click()
   await expect(phoneForm.getByLabel("Your name")).toBeFocused()
@@ -823,7 +825,7 @@ test("F17 the review state shows on Agenda rows and Calendar blocks, and a held 
   await owner.goto("/agenda")
   const gatedRow = owner.locator(`[data-testid=agenda-row][data-post="${gated.post.id}"]`)
   const openRow = owner.locator(`[data-testid=agenda-row][data-post="${open.post.id}"]`)
-  await expect(gatedRow.getByTestId("review-badge")).toHaveText("Needs approval")
+  await expect(gatedRow.getByTestId("review-badge")).toHaveText("Awaiting approval")
   await expect(gatedRow.getByTestId("review-badge")).toHaveAttribute("data-held", "true")
   await expect(openRow.getByTestId("review-badge")).toHaveText("Changes requested")
   await expect(openRow.getByTestId("review-badge")).toHaveAttribute("data-held", "false")
@@ -837,7 +839,7 @@ test("F17 the review state shows on Agenda rows and Calendar blocks, and a held 
   await owner.goto(`/calendar/week?at=${day.toLocaleDateString("en-CA")}`)
   const block = owner.locator(`[data-testid=calendar-post][data-post="${gated.post.id}"]`)
   await expect(block.getByTestId("review-badge")).toHaveAttribute("data-held", "true")
-  await expect(block.getByTestId("review-badge")).toHaveAttribute("title", "Needs approval")
+  await expect(block.getByTestId("review-badge")).toHaveAttribute("title", "Awaiting approval")
   await designShot(owner, "review", "calendar-badge-1440.png")
   await guest.dispose()
 })

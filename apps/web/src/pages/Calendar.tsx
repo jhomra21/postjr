@@ -44,7 +44,8 @@ const EDGE: Record<Publication["state"], string> = {
   claimed: "border-l-primary bg-sea-soft",
   publishing: "border-l-primary bg-sea-soft",
   processing: "border-l-primary bg-sea-soft",
-  published: "border-l-moss text-muted-foreground",
+  // Done reads as past: no fill, the moss edge and muted words, where Scheduled is a white card.
+  published: "border-l-moss bg-transparent text-muted-foreground",
   failed: "border-l-destructive bg-rust-soft text-rust-ink",
   unconfirmed: "border-l-destructive bg-rust-soft text-rust-ink",
   cancelled: "border-l-control text-muted-foreground",
@@ -140,7 +141,9 @@ const stackBlocks = (day: ReadonlyArray<Block>, s: Scale) => {
 
   return out.map((stack, i) => {
     const shown = Math.min(SIDE_MAX, stack.blocks.filter((b) => b.dueAt - stack.blocks[0]!.dueAt <= SIDE_MS).length)
-    const chrome = CARD_HEADER + (shown > 1 ? WRAPPED_STATE : 0) + (stack.blocks.length > shown ? LANE : 0)
+    // A review state's full words do not fit beside the time in a card, so its state takes a line of its own.
+    const wraps = shown > 1 || stack.blocks.slice(0, shown).some((b) => inReview(b.visible))
+    const chrome = CARD_HEADER + (wraps ? WRAPPED_STATE : 0) + (stack.blocks.length > shown ? LANE : 0)
 
     return { ...stack, shown, room: (out[i + 1]?.top ?? s.hours * s.row) - stack.top - chrome }
   })
@@ -303,7 +306,7 @@ const CalendarPage = () => {
           ...(published > 0 ? [{ value: published, label: "published" }] : []),
           ...(failed > 0 ? [{ value: failed, label: "failed", href: "/agenda#attention", tone: "bad" as const }] : []),
           ...(publishing > 0 ? [{ value: publishing, label: "publishing" }] : []),
-          ...(reviewing > 0 ? [{ value: reviewing, label: "in review" }] : []),
+          ...(reviewing > 0 ? [{ value: reviewing, label: "awaiting approval" }] : []),
         ]}
         zone={!narrow()}
       />
@@ -450,7 +453,7 @@ const CalendarPage = () => {
           }
         >
           {/* A week card: the time and the state on one line, where the post goes on the next (CARD_HEADER), then the title across the full width. A card under 170px wide keeps the state's dot and gives its word to screen readers (Badge `small`), so the accounts are drawn at every width. */}
-          <span class={["flex min-w-0 items-center justify-between gap-1.5", props.side && "flex-wrap"]}>
+          <span class="flex min-w-0 flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5">
             <span class={["t-meta inline-flex shrink-0 items-center gap-1", failing() ? "" : "text-muted-foreground"]}>
               {formatTime(props.block.dueAt)}
               <RepeatMark series={props.block.copies[0]?.series} />
@@ -596,8 +599,24 @@ const CalendarPage = () => {
 
     const stacksByDay = createMemo(() => new Map(cells().map((d) => [isoDay(d), stackBlocks(on(d), scale())])))
     const stacksOf = (day: Date) => stacksByDay().get(isoDay(day)) ?? []
-    // A stack whose card is not wholly in view: its bottom is past the bottom edge, so no card is shown cut by the frame without its column saying so.
-    const later = (day: Date) => stacksOf(day).filter((s) => s.top + BLOCK_HEIGHT > viewBottom())
+    const heightOf = (s: { blocks: ReadonlyArray<Block> }) => (s.blocks.length > 1 ? STACK_HEIGHT : BLOCK_HEIGHT)
+
+    /**
+     * A day's stacks split where the frame cuts them: a stack whose card is not wholly in view is never drawn, and neither is the last whole
+     * one when the link that announces the rest would not fit under it. Every hidden post is named by that one link.
+     */
+    const foldBelow = (stacks: ReturnType<typeof stacksOf>) => {
+      // A pixel of slack: a card at the grid's very end, scrolled all the way down, measures a fraction past the edge.
+      const cut = stacks.findIndex((s) => s.top + BLOCK_HEIGHT > viewBottom() + 1)
+
+      if (cut < 0) return { shown: stacks, hidden: [] }
+      const last = stacks[cut - 1]
+      const linkFits = !last || last.top < viewTop() || last.blocks.length > last.shown || last.top + heightOf(last) + LANE <= viewBottom()
+      const at = linkFits ? cut : cut - 1
+
+      return { shown: stacks.slice(0, at), hidden: stacks.slice(at) }
+    }
+
     // The mirror: a stack whose top is already scrolled off.
     const earlier = (day: Date) => stacksOf(day).filter((s) => s.top < viewTop())
 
@@ -609,49 +628,69 @@ const CalendarPage = () => {
     }
 
     const Column = (props: { day: Date }) => {
+      const split = createMemo(() => foldBelow(stacksOf(props.day)))
+      const below = () => split().hidden.flatMap((s) => s.blocks)
+      // The last card drawn that is still in view: the link goes under it, or at the top of the view when every card is scrolled above it.
+      const anchor = () => split().shown.findLast((s) => s.top >= viewTop())?.blocks[0]?.key
+
       return (
-        <For each={stacksOf(props.day)} keyed={(s) => s.blocks[0]!.key}>
-          {(s) => (
-            <div class="absolute right-1 left-1 z-[2] flex min-w-0 flex-col" style={{ top: `${s().top}px` }}>
-              <div class="flex items-start gap-1">
-                <For each={s().blocks.slice(0, s().shown)} keyed={byKey}>
-                  {(b) => (
-                    <div class="min-w-0 flex-1 rounded-field shadow-[0_0_0_1px_var(--color-border)]">
-                      <Event block={b()} kind="week" lines={titleLines(s().room)} side={s().shown > 1} />
-                    </div>
-                  )}
-                </For>
-              </div>
-              <Show when={s().blocks.length > s().shown}><MoreOnDay day={props.day} blocks={s().blocks.slice(s().shown)} /></Show>
+        <>
+          <For each={split().shown} keyed={(s) => s.blocks[0]!.key}>
+            {(s) => {
+              // The overflow lane and the posts below the frame are one link, directly under the last card drawn.
+              const more = () => (s().blocks[0]!.key === anchor() ? [...s().blocks.slice(s().shown), ...below()] : s().blocks.slice(s().shown))
+
+              return (
+                <div class="absolute right-1 left-1 z-[2] flex min-w-0 flex-col" style={{ top: `${s().top}px` }}>
+                  <div class="flex items-start gap-1">
+                    <For each={s().blocks.slice(0, s().shown)} keyed={byKey}>
+                      {(b) => (
+                        <div class="min-w-0 flex-1 rounded-field shadow-[0_0_0_1px_var(--color-border)]">
+                          <Event block={b()} kind="week" lines={titleLines(s().room)} side={s().shown > 1} />
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                  <Show when={more().length > 0}><MoreOnDay day={props.day} blocks={more()} /></Show>
+                </div>
+              )
+            }}
+          </For>
+          {/* No card in view to hang the link on: it sits at the top of what is in view. */}
+          <Show when={anchor() === undefined && below().length > 0}>
+            <div class="absolute right-1 left-1 z-[2] flex min-w-0 flex-col" style={{ top: `${Math.max(0, viewTop()) + 4}px` }}>
+              <MoreOnDay day={props.day} blocks={below()} />
             </div>
-          )}
-        </For>
+          </Show>
+        </>
       )
     }
 
-    /** The overflow lane under a stack's cards, in text: "+1 · 17:00 Mastodon" for one post, "+2 at 11:30" or "+2 from 11:30" for more, with "· 1 failed" when some failed. It opens a list of the posts it hides, with each full title, accounts and state in words. */
+    /** The one link for posts a column does not draw, in text: "+1 · 17:00 Mastodon" for one post, "+2 at 11:30" or "+2 from 11:30" for more, "+2 · 1 failed" when some failed. It opens a list of the posts it hides, failures first, with each full title, accounts and state in words. */
     const MoreOnDay = (props: { day: Date; blocks: ReadonlyArray<Block> }) => {
       const hidden = () => props.blocks
-      const failed = () => hidden().filter((b) => b.state === "failed" || b.state === "unconfirmed").length
+      const isFailed = (b: Block) => b.state === "failed" || b.state === "unconfirmed"
+      const failed = () => hidden().filter(isFailed).length
+      const listed = () => hidden().toSorted((a, c) => Number(isFailed(c)) - Number(isFailed(a)))
       const when = () => (hidden().every((b) => b.dueAt === hidden()[0]!.dueAt) ? "at" : "from")
       const what = () => (hidden().length === 1 ? `· ${formatTime(hidden()[0]!.dueAt)} ${NETWORK_LABELS[hidden()[0]!.visible[0]!.network]}` : `${when()} ${formatTime(hidden()[0]!.dueAt)}`)
 
       return (
       <Popover>
         <PopoverTrigger
-          class={["t-meta mt-0.5 inline-flex min-h-6 items-center gap-0.5 rounded-field px-1 font-medium whitespace-nowrap underline decoration-current/40 underline-offset-2 hover:decoration-current [@media(pointer:coarse)]:min-h-11", failed() > 0 ? "text-rust-ink" : "text-primary-hover"]}
+          class={["t-meta mt-0.5 inline-flex min-h-6 max-w-full items-center gap-0.5 rounded-field px-1 text-left font-medium underline decoration-current/40 underline-offset-2 hover:decoration-current [@media(pointer:coarse)]:min-h-11", failed() > 0 ? "text-rust-ink" : "text-primary-hover"]}
           data-testid="calendar-lane-more"
           data-posts={props.blocks.map((b) => b.postId).join(" ")}
           aria-label={`${hidden().length} more posts${failed() > 0 ? `, ${failed()} failed,` : ""} ${when()} ${formatTime(hidden()[0]!.dueAt)} on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`}
         >
-          +{hidden().length} {what()}{failed() > 0 ? ` · ${failed()} failed` : ""}
+          +{hidden().length} {failed() > 0 ? `· ${failed()} failed` : what()}
           <Icon name="chevron" class="size-3.5" />
         </PopoverTrigger>
         {/* Below the pill, 360px wide and no taller than the screen: its rows are clamped like the Agenda's, so it never climbs over the title and toolbar. */}
         <PopoverContent align="end" class="w-[360px]! max-h-[min(480px,calc(100vh-2rem))]!" aria-label={`Posts on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`} data-testid="calendar-lane-list">
           <h3 class="t-head px-2 pt-1.5 pb-1">{formatDayHeading(props.day)} · {props.blocks.length} more {props.blocks.length === 1 ? "post" : "posts"}</h3>
           <ul>
-            <For each={props.blocks} keyed={byKey}>
+            <For each={listed()} keyed={byKey}>
               {(b) => (
                 <li class="border-t border-rule px-2 py-2 first:border-t-0" data-post={b().postId}>
                   <span class="t-meta flex items-center gap-1.5 text-muted-foreground">{formatTime(b().dueAt)}<RepeatMark series={b().copies[0]?.series} /></span>
@@ -743,37 +782,6 @@ const CalendarPage = () => {
             </For>
           </div>
         </div>
-        {/* A column's foot: the posts below the visible hours, one click from view. The row exists only while some column has them. */}
-        <Show when={cells().some((d) => later(d).length > 0)}>
-          <div class={["grid overflow-y-hidden border-t border-border", WEEK_TRACKS, GUTTER]} data-testid="calendar-later">
-            <div />
-            <For each={cells()}>
-              {(d) => {
-                const hidden = () => later(d)
-                const posts = () => hidden().flatMap((s) => s.blocks)
-                const count = () => posts().length
-                const failed = () => posts().filter((b) => b.state === "failed" || b.state === "unconfirmed").length
-                // "at 18:00" when every hidden post starts together, else "later".
-                const when = () => (posts().every((b) => b.dueAt === posts()[0]!.dueAt) ? `at ${formatTime(posts()[0]!.dueAt)}` : "later")
-
-                return (
-                  <div class="flex min-h-8 min-w-0 items-center justify-end border-l border-rule px-2 py-0.5">
-                    <Show when={count() > 0}>
-                      <button
-                        class={["t-meta inline-flex min-h-6 items-center rounded-field px-1 font-medium whitespace-nowrap underline decoration-current/40 underline-offset-2 hover:decoration-current [@media(pointer:coarse)]:min-h-11", failed() > 0 ? "text-rust-ink" : "text-primary-hover"]}
-                        type="button"
-                        aria-label={`${count()} later ${count() === 1 ? "post" : "posts"} on ${formatWeekday(d)} ${formatDayMonth(d)}`}
-                        onClick={() => scrollToY(Math.max(0, hidden()[0]!.top - scale().row / 2), true)}
-                      >
-                        +{count()} {when()}{failed() > 0 ? ` · ${failed()} failed` : ""}
-                      </button>
-                    </Show>
-                  </div>
-                )
-              }}
-            </For>
-          </div>
-        </Show>
       </div>
     )
   }
@@ -846,13 +854,13 @@ const CalendarPage = () => {
         </Show>
         <For each={shown()} fallback={<p class="t-body text-muted-foreground">{past().length > 0 ? "Nothing more this week." : "Nothing on these days."}</p>}>
           {(day) => (
-            <section class="card scroll-mt-3" id={dayId(day)}>
-              <h2 class="mb-2 t-head">
+            <section class="scroll-mt-3" id={dayId(day)}>
+              <h2 class="mb-1 t-head">
                 {dayLabel(day, now())}
                 <span class="t-meta font-normal text-muted-foreground"> · {on(day).length} {on(day).length === 1 ? "post" : "posts"}</span>
                 <Show when={failedOn(day) > 0}><span class="t-meta font-normal text-rust-ink"> · {failedOn(day)} failed</span></Show>
               </h2>
-              <div class="space-y-1">
+              <div class="divide-y divide-rule border-y border-rule">
                 <For each={on(day)} keyed={byKey}>{(b) => <Event block={b()} />}</For>
               </div>
             </section>
