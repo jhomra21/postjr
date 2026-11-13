@@ -81,7 +81,7 @@ test("the board shows each group as a column, and accounts in no group under Ung
 
   // A group offered when composing is still one choice there.
   await page.goto("/compose")
-  await page.getByRole("button", { name: "Add account" }).click()
+  await page.getByRole("button", { name: "Choose accounts" }).click()
   await expect(page.getByRole("checkbox", { name: `Group: ${personal}` })).toBeVisible()
 })
 

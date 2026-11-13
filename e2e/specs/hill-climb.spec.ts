@@ -393,6 +393,16 @@ interface Seed {
   readonly reviewUrl: string
 }
 
+/** Moves every time the Worker has stamped to a fixed value, so labels such as "Saved 06:26" match the frozen browser clock. */
+const freeze = () => {
+  const handleNetworks = Object.fromEntries(Object.entries(HANDLES).map(([network, handle]) => [handle, network]))
+  execFileSync("bun", ["--no-env-file", "local-state.ts", "hill-climb-freeze", String(NOW), JSON.stringify({ networks: handleNetworks, publishing: [id(30)] })], {
+    cwd: `${import.meta.dirname}/..`,
+    encoding: "utf8",
+    env: { ...process.env, E2E_STATE_DIR: stateDir() },
+  })
+}
+
 /** Seeds one workspace; every time the Worker stamps is then moved to a fixed value. */
 const seed = async (api: APIRequestContext): Promise<Seed> => {
   // The profile is read when the account connects, so each persona is set first.
@@ -503,12 +513,7 @@ const seed = async (api: APIRequestContext): Promise<Seed> => {
   const comment = await api.post(`/v1/review/${token}/comments`, { data: { author: "Ana Reyes", body: "Could the second sentence be shorter? Otherwise this is good to go." }, headers: { "cf-connecting-ip": "198.51.100.7" } })
   expect(comment.ok(), await comment.text()).toBe(true)
 
-  const handleNetworks = Object.fromEntries(Object.entries(HANDLES).map(([network, handle]) => [handle, network]))
-  execFileSync("bun", ["--no-env-file", "local-state.ts", "hill-climb-freeze", String(NOW), JSON.stringify({ networks: handleNetworks, publishing: [id(30)] })], {
-    cwd: `${import.meta.dirname}/..`,
-    encoding: "utf8",
-    env: { ...process.env, E2E_STATE_DIR: stateDir() },
-  })
+  freeze()
 
   return { composerId: composer.id, composerInput, reviewUrl: url }
 }
@@ -603,6 +608,7 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
     if (phone) {
       const cleared = await signedIn.request.patch(`/v1/posts/${composerId}`, { data: { ...composerInput, canvas: [] } })
       expect(cleared.ok(), await cleared.text()).toBe(true)
+      freeze()
     }
 
     const shoot = (page: Page, file: string, fullPage: boolean) => page.screenshot({ path: fileURLToPath(new URL(file, OUT)), animations: "disabled", caret: "hide", fullPage })
