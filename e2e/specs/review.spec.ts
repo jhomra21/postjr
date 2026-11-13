@@ -787,16 +787,23 @@ test("F16 three accounts with two versions sit in two columns at 1440, and on a 
   await expect(wide.page.getByLabel("Your name")).toHaveValue("Ben")
   await wide.context.close()
 
-  const phone = await reviewer(browser, baseURL!, { width: 390, height: 844 })
+  // Short enough that the form starts below the first screen, where the bar is shown.
+  const phone = await reviewer(browser, baseURL!, { width: 390, height: 600 })
   await phone.page.goto(url)
   const fold = (i: number) => phone.page.getByTestId("review-previews").getByRole("button", { name: /^Preview for / }).nth(i)
   const phoneForm = phone.page.getByTestId("decision-form")
   // The two accounts with the shared text are one version, so three accounts make two versions.
   await expect(phone.page.getByTestId("review-viewed")).toHaveText("Versions · 1 of 2 viewed")
   await expect(phone.page.getByRole("button", { name: "Previous" })).toHaveCount(0)
+  const sent: string[] = []
+  phone.page.on("request", (r) => { if (r.method() === "POST" && /\/(decision|comment)$/.test(r.url())) sent.push(r.url()) })
   // The sticky bar takes the reviewer to the one form and focuses the name; it decides nothing.
-  await phone.page.getByTestId("review-bar").getByRole("button", { name: "Request changes" }).click()
+  const bar = phone.page.getByTestId("review-bar")
+  await expect(bar.getByRole("button", { name: "Approve…" })).toBeVisible()
+  await bar.getByRole("button", { name: "Request changes…" }).click()
   await expect(phoneForm.getByLabel("Your name")).toBeFocused()
+  // While the form is on screen the bar steps aside.
+  await expect(bar).toHaveCount(0)
   await expect(phoneForm.getByText("Add your name first.")).toHaveCount(0)
   await expect(phone.page.getByRole("group", { name: "Preview appearance" })).toHaveCount(1)
   // Approving with versions unopened asks once, and a name is needed for any decision.
@@ -814,6 +821,17 @@ test("F16 three accounts with two versions sit in two columns at 1440, and on a 
   await expect(phoneForm.getByRole("button", { name: "Approve all 2 versions" })).toBeEnabled()
 
   for (const i of [0, 1]) await expect(fold(i)).toHaveAttribute("aria-expanded", "true")
+
+  // With a name written, each bar button keeps its intent: Approve… the approve button, Request changes… the comment field.
+  await phone.page.evaluate(() => window.scrollTo(0, 0))
+  await expect(bar).toBeVisible()
+  await bar.getByRole("button", { name: "Approve…" }).click()
+  await expect(phoneForm.getByRole("button", { name: "Approve all 2 versions" })).toBeFocused()
+  await phone.page.evaluate(() => window.scrollTo(0, 0))
+  await expect(bar).toBeVisible()
+  await bar.getByRole("button", { name: "Request changes…" }).click()
+  await expect(phoneForm.getByLabel("Comment")).toBeFocused()
+  expect(sent, "neither bar button sends anything").toEqual([])
   await phone.context.close()
 })
 

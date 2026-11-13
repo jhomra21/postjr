@@ -580,6 +580,16 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
       },
     },
     {
+      name: "review-decision",
+      base: "review",
+      // Only a phone has the bar; it takes the reviewer to the form and steps aside.
+      phoneOnly: true,
+      open: async (page: Page) => {
+        await page.getByTestId("review-bar").getByRole("button", { name: "Request changes…" }).click()
+        await expect(page.getByTestId("review-bar")).toHaveCount(0)
+      },
+    },
+    {
       name: "agenda-menu-open",
       base: "agenda",
       open: async (page: Page) => {
@@ -640,7 +650,7 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
 
     for (const screen of screens) await visit(screen, screen.name)
 
-    for (const { name, base, open } of opens.filter((o) => !phone || !o.desktopOnly)) await visit(screens.find((s) => s.name === base)!, name, open)
+    for (const { name, base, open } of opens.filter((o) => (phone ? !o.desktopOnly : !o.phoneOnly))) await visit(screens.find((s) => s.name === base)!, name, open)
 
     await signedIn.close()
     await guest.close()
