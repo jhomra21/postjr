@@ -253,6 +253,14 @@ const Conversation = (props: { page: Page }) => (
   </section>
 )
 
+/** Sits inside the content's own column, so the logo shares its left edge. */
+const Brand = () => (
+  <header class="flex items-center gap-2">
+    <FerryMark />
+    <span class="t-head font-display">J-Post</span>
+  </header>
+)
+
 const Content = (props: { token: string }) => {
   const page = createMemo(() => getPublicReview(props.token))
   const narrow = useNarrow()
@@ -319,19 +327,20 @@ const Content = (props: { token: string }) => {
     document.querySelector(`[data-testid="preview-target-${versions()[next]![0]}"]`)?.scrollIntoView({ block: "start" })
   }
 
-  /** "Sent by Jordan Ellis · Scheduled for Thu Mar 13, 13:00 UTC, pending approval": a time nobody has approved yet is not promised. */
+  /** "Sent by Jordan Ellis · Requested for Thu Mar 13, 13:00 UTC": a time nobody has approved yet is not promised, and the badge already says it is pending. */
   const meta = () => {
     const planned = page().plannedAt
     const when = planned !== null ? `${formatWeekday(new Date(planned))} ${formatDayMonth(new Date(planned))}, ${formatTime(planned)} ${zoneName()}` : null
 
     return [
       page().sender ? `Sent by ${page().sender}` : null,
-      when === null ? null : page().state === "waiting" ? `Scheduled for ${when}, pending approval` : `Goes out ${when}`,
+      when === null ? null : page().state === "waiting" ? `Requested for ${when}` : `Goes out ${when}`,
     ].filter((part) => part !== null)
   }
 
   return (
     <div class={`space-y-6 ${total() <= 1 ? "lg:mx-auto lg:max-w-[980px]" : ""}`}>
+      <Brand />
       <div class="space-y-1.5" data-testid="review-page-state" data-state={page().state}>
         <div class="flex flex-wrap items-center gap-2">
           <h1 class="title">Review this post</h1>
@@ -342,11 +351,9 @@ const Content = (props: { token: string }) => {
             <For each={meta()}>{(part) => <span>{part}</span>}</For>
           </p>
         </Show>
-        {/* From 1024px the decision sits beside the post, so there is nothing to jump to. */}
-        <button class="link t-meta inline-flex min-h-11 items-center lg:hidden" type="button" onClick={() => document.getElementById("decision")?.scrollIntoView({ block: "start" })}>Go to decision</button>
       </div>
       <div class={`space-y-6 lg:grid lg:items-start lg:space-y-0 ${total() <= 1 ? "lg:grid-cols-[minmax(0,560px)_380px] lg:gap-10" : "lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-8"}`}>
-      <div class="min-w-0 space-y-6">
+      <div class={`min-w-0 space-y-6 ${total() <= 1 ? "max-w-[560px]" : ""}`}>
       <Show
         when={page().targets.length > 0}
         fallback={
@@ -409,6 +416,8 @@ const Content = (props: { token: string }) => {
             }}
           </For>
         </div>
+        {/* From 1024px the thread and decision sit beside the post, so there is nothing to jump to. */}
+        <button class="link t-meta inline-flex min-h-11 items-center gap-1 lg:hidden" type="button" onClick={() => document.getElementById("conversation")?.scrollIntoView({ block: "start" })}>Comments and decision <span aria-hidden="true">↓</span></button>
       </Show>
       </div>
       {/* Comments, then the decision, in one panel that stays in view beside the post. */}
@@ -438,12 +447,8 @@ export const ReviewPage = (props: { token: string }) => {
 
   return (
     <main class="mx-auto max-w-6xl space-y-6 px-4 py-6 md:py-10">
-      <header class="flex items-center gap-2">
-        <FerryMark />
-        <span class="t-head font-display">J-Post</span>
-      </header>
-      <Errored fallback={(error) => <Unavailable error={error()} />}>
-        <Loading fallback={<Skeleton class="h-96 w-full" />}><Content token={props.token} /></Loading>
+      <Errored fallback={(error) => <><Brand /><Unavailable error={error()} /></>}>
+        <Loading fallback={<><Brand /><Skeleton class="h-96 w-full" /></>}><Content token={props.token} /></Loading>
       </Errored>
     </main>
   )

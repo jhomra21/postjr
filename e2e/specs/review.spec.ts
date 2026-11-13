@@ -657,7 +657,7 @@ test("F13 F16 F17 the owner shares from the composer, a reviewer with no account
   const card = phone.page.getByTestId("review-previews").getByRole("article")
   await expect(card.getByRole("textbox")).toHaveValue(new RegExp(`Come and see what we built with ${handle}`))
   // What the decision is about: how many versions, who sent it, and when it goes out. A reviewer sees no character counter.
-  await expect(phone.page.getByTestId("review-context")).toHaveText(/^Sent by .+Scheduled for \w{3} \w{3} \d+, \d\d:\d\d \S+, pending approval$/)
+  await expect(phone.page.getByTestId("review-context")).toHaveText(/^Sent by .+Requested for \w{3} \w{3} \d+, \d\d:\d\d \S+$/)
   await expect(card.getByTestId("preview-counter")).toHaveCount(0)
   await expect(phone.page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer")
   expect(requests.filter((p) => p.startsWith("/v1/") && !p.startsWith("/v1/review/") && !p.startsWith("/v1/public-media/"))).toEqual([])
@@ -794,7 +794,7 @@ test("F16 three accounts with two versions sit in two columns at 1440, and on a 
   // The two accounts with the shared text are one version, so three accounts make two versions.
   await expect(phone.page.getByTestId("review-viewed")).toHaveText("Versions · 1 of 2 viewed")
   await expect(phone.page.getByRole("button", { name: "Previous" })).toHaveCount(0)
-  await expect(phone.page.getByRole("button", { name: "Go to decision" })).toBeVisible()
+  await expect(phone.page.getByRole("button", { name: "Comments and decision" })).toBeVisible()
   await expect(phone.page.getByRole("group", { name: "Preview appearance" })).toHaveCount(1)
   // Approving with versions unopened asks once, and a name is needed for any decision.
   await phoneForm.getByRole("button", { name: "Request changes" }).click()
