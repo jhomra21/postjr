@@ -1,5 +1,5 @@
 import { type CanvasItem, type Channel, type Media, type MediaRef, Note } from "@postjr/domain/api"
-import { type MediaFacts, rulesFor, THREADS, validateVariant } from "@postjr/domain/networks"
+import { type MediaFacts, rulesFor, THREADS, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
 import { withNotes } from "@postjr/domain/text"
 import { type TikTokDraft, tiktokIssues, tiktokSettings } from "../components/TikTokSettings.tsx"
 import type { Content } from "./autosave.ts"
@@ -34,6 +34,8 @@ export interface Draft {
   mediaOverrides: Record<string, Array<DraftMedia>>
   /** TikTok channel id to its settings. */
   tiktok: Record<string, TikTokDraft>
+  /** X channel id to its X Community, as typed: the link or the number. Absent means no community. */
+  xCommunity: Record<string, string>
   selected: Array<string>
   when: "now" | "later"
   at: string
@@ -68,12 +70,13 @@ export const toContent = (draft: Draft): Content => ({
   attachedNotes: [...draft.attachedNotes],
   thread: draft.thread.map((part) => ({ body: part.body, media: part.media.map((ref) => ({ ...ref })) })),
   channelIds: [...draft.selected],
-  variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.mediaOverrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
+  variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.mediaOverrides), ...Object.keys(draft.tiktok), ...Object.keys(draft.xCommunity)])].map((channelId) => {
     const tiktok = tiktokSettings(draft.tiktok[channelId])
     const own = draft.mediaOverrides[channelId]
+    const community = draft.xCommunity[channelId]
 
     // The client's JSON codec would send an explicit undefined as null, so a variant without settings or media of its own has no such key.
-    return { channelId, body: draft.overrides[channelId] ?? null, ...(own && { media: own.map(({ assetId, alt }) => ({ assetId, alt })) }), ...(tiktok && { tiktok }) }
+    return { channelId, body: draft.overrides[channelId] ?? null, ...(own && { media: own.map(({ assetId, alt }) => ({ assetId, alt })) }), ...(tiktok && { tiktok }), ...(community && { xCommunityId: community }) }
   }),
 })
 
@@ -114,5 +117,6 @@ export const issuesOf = (channel: Channel, draft: Draft) => {
     // Media on a follow-up is checked by the server, which has the files' sizes.
     ...follow.flatMap((part, i) => named(i + 1, part.media.length > 0 && part.body.trim() === "" ? [] : validateVariant(rules, part.body, []))),
     ...(channel.network === "tiktok" ? tiktokIssues(draft.tiktok[channel.id]) : []),
+    ...(channel.network === "x" && draft.xCommunity[channel.id] && xCommunityIdOf(draft.xCommunity[channel.id]!) === null ? [X_COMMUNITY_PROBLEM] : []),
   ]
 }

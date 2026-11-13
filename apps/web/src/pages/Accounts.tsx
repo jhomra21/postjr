@@ -291,10 +291,17 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
   const groupName = createMemo(() => g().name)
   const startingText = createMemo(() => g().startingText ?? "")
   const startingFor = (channelId: string) => g().startingVariants.find((v) => v.channelId === channelId)?.body ?? ""
+  const communityFor = (channelId: string) => g().startingVariants.find((v) => v.channelId === channelId)?.xCommunityId ?? ""
 
-  /** An account's own starting text replaces its entry; an empty one removes it. */
-  const saveStartingFor = (channelId: string, body: string) =>
-    save((current) => ({ startingVariants: [...current.startingVariants.filter((v) => v.channelId !== channelId), ...(body === "" ? [] : [{ channelId, body }])] }))
+  /** An account's own starting content replaces its entry; an entry with no text and no community is removed. */
+  const saveStartingFor = (channelId: string, change: { body?: string; xCommunityId?: string }) =>
+    save((current) => {
+      const before = current.startingVariants.find((v) => v.channelId === channelId)
+      const body = (change.body ?? before?.body ?? "") || null
+      const xCommunityId = (change.xCommunityId ?? before?.xCommunityId ?? "") || null
+
+      return { startingVariants: [...current.startingVariants.filter((v) => v.channelId !== channelId), ...(body === null && xCommunityId === null ? [] : [{ channelId, body, xCommunityId }])] }
+    })
 
   const toggle = (channelId: string) => save((current) => ({ channelIds: current.channelIds.includes(channelId) ? current.channelIds.filter((id) => id !== channelId) : [...current.channelIds, channelId] }))
 
@@ -373,10 +380,11 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
             </label>
             <Show when={members().length > 0}>
               <fieldset class="space-y-2">
-                <legend class="label">Starting text for one account</legend>
+                <legend class="label">Starting content for one account</legend>
                 <For each={members()} keyed={(c) => c.id}>
                   {(c) => {
                     const own = createMemo(() => startingFor(c().id))
+                    const community = createMemo(() => communityFor(c().id))
 
                     return (
                       <label class="block">
@@ -388,9 +396,22 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
                           onChange={(e) => {
                             const body = e.currentTarget.value
 
-                            if (body !== own()) void saveStartingFor(c().id, body)
+                            if (body !== own()) void saveStartingFor(c().id, { body })
                           }}
                         />
+                        <Show when={c().network === "x"}>
+                          <span class="t-meta mt-2 block text-muted-foreground">X Community</span>
+                          <Input
+                            aria-label={`${groupName()} X Community for ${channelName(c())}`}
+                            placeholder="X Community link or number"
+                            value={community()}
+                            onChange={(e) => {
+                              const text = e.currentTarget.value.trim()
+
+                              if (text !== community()) void saveStartingFor(c().id, { xCommunityId: text })
+                            }}
+                          />
+                        </Show>
                       </label>
                     )
                   }}

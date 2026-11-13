@@ -93,10 +93,23 @@ export interface TikTokCreator {
   readonly maxDurationSec: number
 }
 
-/** Per-network settings of one post. Only TikTok has any. */
+/** Per-network settings of one post: TikTok's required choices, and the X Community an X post goes to. */
 export interface PostSettings {
   readonly tiktok?: TikTokSettings | undefined
+  /** An X Community's id (the digits); see `xCommunityIdOf`. */
+  readonly xCommunityId?: string | undefined
 }
+
+const COMMUNITY_URL = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/i\/communities\/(\d{1,25})\/?(?:[?#].*)?$/i
+
+/** The id of an X Community from its link (https://x.com/i/communities/<id>) or the bare digits; null when it is neither. */
+export const xCommunityIdOf = (input: string): string | null => {
+  const text = input.trim()
+
+  return /^\d{1,25}$/.test(text) ? text : (COMMUNITY_URL.exec(text)?.[1] ?? null)
+}
+
+export const X_COMMUNITY_PROBLEM = "Use the community's link (https://x.com/i/communities/…) or its number."
 
 /** What the API refuses in a post's TikTok settings, as messages. */
 export const tiktokProblems = (settings: TikTokSettings | undefined): ReadonlyArray<string> =>

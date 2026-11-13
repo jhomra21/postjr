@@ -51,6 +51,9 @@ export const Composer = (props: { composer: ComposerSession }) => {
     setTab(id)
   }
 
+  /** Settings of its own keep an account's tab open after its text and media go back to the shared ones. */
+  const keepsTab = (channelId: string) => selectedChannels().find((c) => c.id === channelId)?.network === "tiktok" || draft.xCommunity[channelId] !== undefined
+
   const slashPresence = createPresence(() => !!slashMenu.state())
   /** The phone's previews sit behind one disclosure, so the editor and the publish button stay in the first screens; a tall screen has room to open it, with the first preview whole. */
   const [previewsOpen, setPreviewsOpen] = createSignal(window.innerHeight >= 800)
@@ -196,7 +199,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
           </Show>
         </CopyHeading>
         <Show when={selectedChannels().length > 0}>
-          <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} mediaOverrides={draft.mediaOverrides} tiktok={draft.tiktok} />
+          <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} mediaOverrides={draft.mediaOverrides} tiktok={draft.tiktok} xCommunity={draft.xCommunity} />
         </Show>
 
         {/* The editor block (text and attached media) starts at 160px (200px from md up); the text grows with what is written and the media sits 12px under it, never pushed to the block's foot. */}
@@ -248,15 +251,16 @@ export const Composer = (props: { composer: ComposerSession }) => {
                 onOverride={(text) => {
                   setOverride(channelId, text)
 
-                  // Back on the shared text, the account's tab goes; TikTok keeps its own for the settings.
-                  if (text === null && selectedChannels().find((c) => c.id === channelId)?.network !== "tiktok") editVersion("all")
+                  // Back on the shared text, the account's tab goes; TikTok and an X Community keep theirs for the settings.
+                  if (text === null && !keepsTab(channelId)) editVersion("all")
                 }}
+                onXCommunity={(text) => setDraft((d) => void (text === "" ? delete d.xCommunity[channelId] : (d.xCommunity[channelId] = text)))}
                 onTikTok={(patch) => setDraft((d) => void (d.tiktok[channelId] = { ...(d.tiktok[channelId] ?? tiktokDraft()), ...patch }))}
                 onOwnMedia={(own) => {
                   useOwnMedia(channelId, own)
 
-                  // Back on the shared media with no text of its own, the account's tab goes; TikTok keeps its own for the settings.
-                  if (!own && draft.overrides[channelId] === undefined && selectedChannels().find((c) => c.id === channelId)?.network !== "tiktok") editVersion("all")
+                  // Back on the shared media with no text of its own, the account's tab goes; TikTok and an X Community keep theirs for the settings.
+                  if (!own && draft.overrides[channelId] === undefined && !keepsTab(channelId)) editVersion("all")
                 }}
                 onKeyDown={shortcut}
               />

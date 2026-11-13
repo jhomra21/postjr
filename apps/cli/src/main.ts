@@ -202,18 +202,27 @@ const startingFlags = {
   text: Flag.String("text").pipe(Flag.optional, Flag.withDescription("Text a new draft starts with when the group is picked")),
   clearText: Flag.Boolean("clear-text").pipe(Flag.withDefault(false), Flag.withDescription("Remove the group's starting text")),
   variant: Flag.String("variant").pipe(Flag.atLeast(0), Flag.withDescription("A member's own starting text as channelId=text; repeat for several")),
+  community: Flag.String("community").pipe(Flag.atLeast(0), Flag.withDescription("An X account's X Community as channelId=link-or-number; repeat for several")),
   setVariants: Flag.Boolean("set-variants").pipe(Flag.withDefault(false), Flag.withDescription("Replace the starting texts with the --variant flags given, none included")),
 }
 
 /** The starting content a group call sends, or a usage failure when a --variant is not channelId=text. */
-const withStarting = (f: { text: Option.Option<string>; clearText: boolean; variant: ReadonlyArray<string>; setVariants: boolean }, send: (starting: { startingText?: string | null; startingVariants?: Array<{ channelId: string; body: string }> }) => Effect.Effect<void>) => {
-  if (f.variant.some((v) => v.indexOf("=") < 1)) return failed(new BadUsage({ message: "--variant takes channelId=text." }))
+const withStarting = (f: { text: Option.Option<string>; clearText: boolean; variant: ReadonlyArray<string>; community: ReadonlyArray<string>; setVariants: boolean }, send: (starting: { startingText?: string | null; startingVariants?: Array<{ channelId: string; body: string | null; xCommunityId?: string }> }) => Effect.Effect<void>) => {
+  if (f.variant.some((v) => v.indexOf("=") < 1) || f.community.some((v) => v.indexOf("=") < 1)) return failed(new BadUsage({ message: "--variant and --community take channelId=value." }))
   const starting: Parameters<typeof send>[0] = {}
 
   if (Option.isSome(f.text)) starting.startingText = f.text.value
   else if (f.clearText) starting.startingText = null
 
-  if (f.setVariants || f.variant.length > 0) starting.startingVariants = f.variant.map((v) => ({ channelId: v.slice(0, v.indexOf("=")), body: v.slice(v.indexOf("=") + 1) }))
+  if (f.setVariants || f.variant.length > 0 || f.community.length > 0) {
+    const split = (v: string) => [v.slice(0, v.indexOf("=")), v.slice(v.indexOf("=") + 1)] as const
+    const members = new Map<string, { channelId: string; body: string | null; xCommunityId?: string }>()
+
+    for (const [channelId, body] of f.variant.map(split)) members.set(channelId, { channelId, body })
+
+    for (const [channelId, xCommunityId] of f.community.map(split)) members.set(channelId, { channelId, body: null, ...members.get(channelId), xCommunityId })
+    starting.startingVariants = [...members.values()]
+  }
 
   return send(starting)
 }

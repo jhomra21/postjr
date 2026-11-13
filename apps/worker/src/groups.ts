@@ -1,4 +1,5 @@
 import { Conflict, type CreateGroupInput, type Group, Invalid, NotFound, type UpdateGroupInput } from "@postjr/domain/api"
+import { X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { all, batch, first, stmt } from "./db.ts"
@@ -96,7 +97,18 @@ const checkStarting = (members: ReadonlyArray<string>, variants: StartingVariant
       })
     }
 
-    return [...new Map(variants.map((v) => [v.channelId, v])).values()]
+    const badCommunity = variants.filter((v) => v.xCommunityId && xCommunityIdOf(v.xCommunityId) === null)
+
+    if (badCommunity.length > 0) {
+      return yield* new Invalid({
+        message: "Not an X Community.",
+        problems: Object.fromEntries(badCommunity.map((v) => [v.channelId, [X_COMMUNITY_PROBLEM]])),
+      })
+    }
+
+    // Saved as the number, and an entry with nothing in it is dropped.
+    return [...new Map(variants.map((v) => [v.channelId, { channelId: v.channelId, body: v.body, ...(v.xCommunityId && { xCommunityId: xCommunityIdOf(v.xCommunityId)! }) }])).values()]
+      .filter((v) => v.body !== null || v.xCommunityId !== undefined)
   })
 
 /** Replaces the members, fenced on the write token that only the winning write stored, so an edit that lost the race changes nothing. */

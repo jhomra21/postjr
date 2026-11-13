@@ -1,5 +1,5 @@
 import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@postjr/domain/api"
-import { type PostSettings, rulesFor, THREADS, tiktokProblems, validateVariant } from "@postjr/domain/networks"
+import { type PostSettings, rulesFor, THREADS, tiktokProblems, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
 import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
 import { withNotes } from "@postjr/domain/text"
 import { InFlightStates } from "@postjr/domain/publication"
@@ -237,7 +237,13 @@ const checkNotes = (content: PostContent) => {
 }
 
 /** Variants that change anything: their own text, or settings. */
-const kept = (variants: PostContent["variants"]) => (variants ?? []).filter((v) => v.body !== null || v.tiktok || v.media)
+const kept = (variants: PostContent["variants"]) => (variants ?? []).filter((v) => v.body !== null || v.tiktok || v.media || v.xCommunityId)
+
+/** The settings a variant stores. A community link is saved as its number; text that is neither stays as typed, so validation can name it. */
+const settingsOf = (v: NonNullable<PostContent["variants"]>[number]): PostSettings => ({
+  ...(v.tiktok && { tiktok: v.tiktok }),
+  ...(v.xCommunityId && { xCommunityId: xCommunityIdOf(v.xCommunityId) ?? v.xCommunityId.trim() }),
+})
 
 /** `media` holds each account's own media as checked, so the alt text saved is the resolved one. */
 const variantStatements = (postId: string, variants: PostContent["variants"], media: CheckedMedia, token: string) => [
@@ -245,7 +251,7 @@ const variantStatements = (postId: string, variants: PostContent["variants"], me
   ...kept(variants).map((v) =>
     stmt(
       "INSERT INTO post_variant (post_id, channel_id, body, media_json, settings_json) SELECT ?1, ?2, ?3, ?6, ?4 WHERE EXISTS (SELECT 1 FROM post WHERE id = ?1 AND mutation_token = ?5)",
-      postId, v.channelId, v.body, JSON.stringify(v.tiktok ? { tiktok: v.tiktok } satisfies PostSettings : {}), token,
+      postId, v.channelId, v.body, JSON.stringify(settingsOf(v)), token,
       media.variants.has(v.channelId) ? JSON.stringify(media.variants.get(v.channelId)) : null,
     )),
 ]
@@ -296,7 +302,7 @@ const mutationKey = (content: PostContent & { readonly needsApproval?: boolean |
     attachedNotes: content.attachedNotes ?? [],
     // A moved item is an edit, so positions are part of the key; the order is not, so the same set replays however it was sent.
     canvas: canvasOf(content).sort((a, b) => (("assetId" in a ? a.assetId : a.noteId) ?? "").localeCompare(("assetId" in b ? b.assetId : b.noteId) ?? "") || a.z - b.z || a.x - b.x || a.y - b.y),
-    variants: kept(content.variants).map(({ channelId, body, tiktok, media }) => ({ channelId, body, tiktok, media: media?.map(({ assetId, alt }) => ({ assetId, alt })) }))
+    variants: kept(content.variants).map(({ channelId, body, tiktok, media, xCommunityId }) => ({ channelId, body, tiktok, media: media?.map(({ assetId, alt }) => ({ assetId, alt })), ...(xCommunityId && { xCommunityId }) }))
       .sort((a, b) => a.channelId.localeCompare(b.channelId)),
     channelIds: channelIdsOf(content).sort(),
     // Only a planned time joins the key, so a save made before this field existed still replays.
@@ -482,6 +488,9 @@ const validateTarget = (
   const problems = [
     ...parts.flatMap(named),
     ...(target.network === "tiktok" ? tiktokProblems(variant?.tiktok) : []),
+    ...(variant?.xCommunityId
+      ? target.network !== "x" ? ["X Communities are only for X accounts."] : xCommunityIdOf(variant.xCommunityId) === null ? [X_COMMUNITY_PROBLEM] : []
+      : []),
   ]
 
   if (publishing && target.status !== "active") problems.push(`${target.handle} needs reconnecting before it can publish.`)
@@ -509,7 +518,9 @@ const snapshotter = (content: PostContent, media: CheckedMedia) => {
     return {
       text: withNotes(variant?.body ?? content.body, content.notes ?? [], content.attachedNotes ?? []),
       ...files,
-      settings: target.network === "tiktok" ? { tiktok: variant?.tiktok } : undefined,
+      settings: target.network === "tiktok"
+        ? { tiktok: variant?.tiktok }
+        : target.network === "x" && variant?.xCommunityId ? { xCommunityId: xCommunityIdOf(variant.xCommunityId) ?? undefined } : undefined,
       ...(THREADS.has(target.network) && thread.length > 0 && { thread }),
     }
   }

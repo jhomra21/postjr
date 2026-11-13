@@ -185,6 +185,8 @@ export const Variant = Schema.Struct({
   /** This account's own media, with the same limits as the post's. Omitted or null means the post's shared media; an empty list means no media for this account. */
   media: Schema.optional(Nullable(Schema.Array(MediaRef).check(Schema.isMaxLength(LIMITS.media)))),
   tiktok: Schema.optional(TikTokSettings),
+  /** An X channel only: the X Community every post of this account goes to. The community's link (https://x.com/i/communities/<id>) or its number; saved as the number. Omitted or null: no community. */
+  xCommunityId: Schema.optional(Nullable(Schema.String.check(Schema.isMaxLength(200)))),
 })
 
 export const Attempt = Schema.Struct({
@@ -648,7 +650,12 @@ export const ApiKey = Schema.Struct({
   lastUsedAt: Nullable(Millis),
 })
 
-const GroupVariant = Schema.Struct({ channelId: Schema.String, body: Text })
+/** What one member starts with: its own text (null keeps the group's), and for an X account the X Community its posts go to (the link or the number; saved as the number). */
+const GroupVariant = Schema.Struct({
+  channelId: Schema.String,
+  body: Nullable(Text),
+  xCommunityId: Schema.optional(Nullable(Schema.String.check(Schema.isMaxLength(200)))),
+})
 
 const startingFields = {
   /** Null clears it. */

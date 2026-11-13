@@ -106,6 +106,8 @@ interface Ref {
   readonly duplicate?: string
   /** The post this one replies to, when it is part of a thread. */
   readonly replyTo?: string
+  /** The X Community the post goes to. Only the first post of a thread carries it; replies follow their parent. */
+  readonly communityId?: string
 }
 
 /** What X answers, as far as this adapter reads it. */
@@ -268,6 +270,7 @@ export const xAdapter = (config: XConfig): Adapter => {
         text: text || undefined,
         media: ref.mediaIds.length > 0 ? { media_ids: ref.mediaIds } : undefined,
         reply: ref.replyTo ? { in_reply_to_tweet_id: ref.replyTo } : undefined,
+        community_id: ref.communityId,
       }
 
       const sent = yield* Effect.result(call(MediaId, api("/2/tweets"), postJson(c, body), UPLOAD_TIMEOUT_MS))
@@ -401,6 +404,7 @@ export const xAdapter = (config: XConfig): Adapter => {
     publish: (input) =>
       Effect.gen(function* () {
         const c = credentialsOf(input.credentials)
+        const communityId = input.replyTo ? undefined : input.settings.xCommunityId
 
         if (input.video) {
           const init = yield* call(
@@ -409,7 +413,7 @@ export const xAdapter = (config: XConfig): Adapter => {
             postJson(c, { media_type: input.video.mime, total_bytes: input.video.bytes, media_category: "tweet_video" }),
           )
 
-          const ref: Ref = { stage: "upload", mediaIds: [init.data.id], segment: 0, giveUpAt: Date.now() + VIDEO_GIVE_UP_MS, replyTo: input.replyTo?.parentId }
+          const ref: Ref = { stage: "upload", mediaIds: [init.data.id], segment: 0, giveUpAt: Date.now() + VIDEO_GIVE_UP_MS, replyTo: input.replyTo?.parentId, communityId }
           yield* input.saveProviderRef(JSON.stringify(ref))
 
           // Every segment goes in a queue message of its own, with the whole budget for one upload.
@@ -418,7 +422,7 @@ export const xAdapter = (config: XConfig): Adapter => {
 
         // One after another, so X gets them in the post's order.
         const mediaIds = yield* Effect.forEach(input.images, (image) => uploadImage(c, image))
-        const ref: Ref = { stage: "post", mediaIds, giveUpAt: Date.now() + SENT_GIVE_UP_MS, replyTo: input.replyTo?.parentId }
+        const ref: Ref = { stage: "post", mediaIds, giveUpAt: Date.now() + SENT_GIVE_UP_MS, replyTo: input.replyTo?.parentId, communityId }
         // Saved for text alone too: reconcile then knows the post call may have happened.
         yield* input.saveProviderRef(JSON.stringify(ref))
 

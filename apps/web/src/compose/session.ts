@@ -76,6 +76,7 @@ export const createComposer = (props: ComposerProps) => {
     overrides: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.body === null ? [] : [[v.channelId, v.body]]))),
     mediaOverrides: Object.fromEntries(Object.entries(props.variantMedia ?? {}).map(([channelId, media]) => [channelId, [...media]])),
     tiktok: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.tiktok ? [[v.channelId, tiktokDraft(v.tiktok)]] : []))),
+    xCommunity: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.xCommunityId ? [[v.channelId, v.xCommunityId]] : []))),
     // A scheduled copy's account is chosen whatever the saved selection says; a draft's accounts are the saved selection.
     selected: [...new Set([...scheduled.map((p) => p.channelId), ...(props.post?.channelIds ?? [])])],
     when: "later",
@@ -150,7 +151,14 @@ export const createComposer = (props: ComposerProps) => {
   /** The group whose starting text was not used because the draft already had text; the composer offers it as an explicit action. */
   const [offered, setOffered] = createSignal<Group | null>(null)
 
-  const hasStarting = (group: Group) => (group.startingText ?? "") !== "" || group.startingVariants.length > 0
+  const hasStarting = (group: Group) => (group.startingText ?? "") !== "" || group.startingVariants.some((v) => v.body !== null)
+
+  /** An X Community is a setting, not words: choosing the group sets it for its members even over a draft with text. */
+  const applyCommunities = (group: Group, members: ReadonlyArray<string>) =>
+    setDraft((d) => {
+      for (const v of group.startingVariants) if (v.xCommunityId && members.includes(v.channelId)) d.xCommunity[v.channelId] = v.xCommunityId
+    })
+
   /** Nothing the person wrote yet: no shared text, no account's own text, no thread. */
   const untouched = () => draft.body.trim() === "" && Object.keys(draft.overrides).length === 0 && draft.thread.every((part) => part.body.trim() === "")
 
@@ -159,7 +167,7 @@ export const createComposer = (props: ComposerProps) => {
     setDraft((d) => {
       if (group.startingText) d.body = group.startingText
 
-      for (const v of group.startingVariants) if (members.includes(v.channelId)) d.overrides[v.channelId] = v.body
+      for (const v of group.startingVariants) if (v.body !== null && members.includes(v.channelId)) d.overrides[v.channelId] = v.body
     })
 
   /**
@@ -175,6 +183,7 @@ export const createComposer = (props: ComposerProps) => {
     })
 
     if (all) return void (offered()?.id === group.id && setOffered(null))
+    applyCommunities(group, members)
 
     if (!hasStarting(group)) return
 
