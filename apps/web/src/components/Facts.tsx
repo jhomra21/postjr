@@ -20,6 +20,7 @@ export const Facts = (props: { readonly facts: ReadonlyArray<Fact>; readonly zon
       {(fact) => {
         const body = (
           <>
+            <Show when={fact.tone === "bad"}><i class="mr-1 inline-block size-1.5 rounded-full bg-destructive align-middle" aria-hidden="true" /></Show>
             <span class={`font-semibold tabular-nums ${fact.tone === "bad" ? "text-rust-ink" : "text-foreground"}`}>{fact.value}</span> {fact.label}
           </>
         )

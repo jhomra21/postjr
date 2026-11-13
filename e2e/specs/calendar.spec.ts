@@ -276,7 +276,7 @@ test("posts at the same time sit two across in Week, and the rest are listed in 
   const column = page.locator(`[data-testid=calendar-column][data-date="${dateKey(due)}"]`)
   const shown = column.getByTestId("calendar-post")
   await expect(shown).toHaveCount(2)
-  await expect(column.getByTestId("calendar-lane-more")).toHaveText(/^\+3 at \d\d:\d\d$/)
+  await expect(column.getByTestId("calendar-lane-more")).toHaveText(/^\+3 more at \d\d:\d\d$/)
 
   // Two cards share the column's width, side by side at the same top.
   const [first, second] = [(await shown.nth(0).boundingBox())!, (await shown.nth(1).boundingBox())!]

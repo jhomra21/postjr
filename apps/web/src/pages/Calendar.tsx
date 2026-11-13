@@ -95,10 +95,10 @@ interface Scale {
 
 const clock = (ms: number) => new Date(ms).getHours() + new Date(ms).getMinutes() / 60
 
-/** From the hour of the earliest post to the latest one plus a card's height, at least MIN_HOURS long; a week with no posts keeps the default. */
+/** From the hour before the earliest post to the latest one plus a card's height, at least MIN_HOURS long; a week with no posts keeps the default. */
 const hourRange = (clocks: ReadonlyArray<number>) => {
   if (clocks.length === 0) return DEFAULT_HOURS
-  const first = Math.floor(Math.min(...clocks))
+  const first = Math.max(0, Math.floor(Math.min(...clocks)) - 1)
   // The tightest row height, so a card is whole at the end of the grid however the grid is fitted.
   const last = Math.min(24, Math.ceil(Math.max(...clocks) + BLOCK_HEIGHT / ROW_MIN))
   const span = Math.max(MIN_HOURS, last - first)
@@ -306,9 +306,9 @@ const CalendarPage = () => {
     return (
       <Facts
         facts={[
+          ...(failed > 0 ? [{ value: failed, label: "failed", href: "/agenda#attention", tone: "bad" as const }] : []),
           { value: shown.length, label: `${shown.length === 1 ? "post" : "posts"}${narrow() ? "" : ` this ${view()}`}` },
           ...(published > 0 ? [{ value: published, label: "published" }] : []),
-          ...(failed > 0 ? [{ value: failed, label: "failed", href: "/agenda#attention", tone: "bad" as const }] : []),
           ...(publishing > 0 ? [{ value: publishing, label: "publishing" }] : []),
           ...(reviewing > 0 ? [{ value: reviewing, label: "awaiting approval" }] : []),
         ]}
@@ -700,14 +700,17 @@ const CalendarPage = () => {
       return (
       <Popover>
         <PopoverTrigger
-          class={["t-meta mt-0.5 flex min-h-6 w-full items-center justify-between gap-0.5 rounded-field bg-card px-1.5 text-left font-medium whitespace-nowrap shadow-[0_0_0_1px_var(--color-border)] hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11", failed() > 0 ? "text-rust-ink" : "text-primary-hover"]}
+          class="t-meta mt-0.5 flex min-h-6 w-full items-center rounded-field px-1 text-left font-medium text-primary-hover hover:underline [@media(pointer:coarse)]:min-h-11"
           data-testid="calendar-lane-more"
           onClick={() => setSide(pickSide())}
           data-posts={props.blocks.map((b) => b.postId).join(" ")}
           aria-label={`${hidden().length} more posts${failed() > 0 ? `, ${failed()} failed,` : ""} ${when()} ${formatTime(hidden()[0]!.dueAt)} on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`}
         >
-          <span class="inline-flex shrink-0 items-center gap-1">+{hidden().length} {failed() > 0 ? `· ${failed()} failed` : what()}<Show when={logo()}>{(c) => <Avatar channel={c()} size="xs" decorative />}</Show></span>
-          <Icon name="chevron" class="size-3.5 shrink-0" />
+          <span class="inline-flex min-w-0 flex-wrap items-center gap-x-1">
+            <span>+{hidden().length} more {failed() === 0 && what()}</span>
+            <Show when={failed() > 0}><span class="text-rust-ink">· {failed()} failed</span></Show>
+            <Show when={logo()}>{(c) => <Avatar channel={c()} size="xs" decorative />}</Show>
+          </span>
         </PopoverTrigger>
         {/* Below the pill, 360px wide and no taller than the screen: its rows are clamped like the Agenda's, so it never climbs over the title and toolbar. */}
         <PopoverContent align={side()} class="w-[360px]! max-h-[min(480px,calc(100vh-2rem))]!" aria-label={`Posts on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`} data-testid="calendar-lane-list">
@@ -841,6 +844,8 @@ const CalendarPage = () => {
 
     return (
       <div class="space-y-3" data-testid="calendar-list">
+        {/* The stats line keeps to one row on a phone, so the zone opens the body, directly under it. */}
+        <p class="t-meta text-faint" data-testid="zone">Times in {zoneLabel()}</p>
         <Show when={view() === "week"}>
           <nav class="grid grid-cols-7 gap-1" aria-label="Days of this week" data-testid="calendar-days">
             <For each={cells()}>
@@ -888,8 +893,6 @@ const CalendarPage = () => {
             </section>
           )}
         </For>
-        {/* The stats line keeps to one row on a phone, so the zone sits under the days. */}
-        <p class="t-meta text-faint" data-testid="zone">Times in {zoneLabel()}</p>
       </div>
     )
   }
