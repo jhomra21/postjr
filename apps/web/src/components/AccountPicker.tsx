@@ -95,7 +95,7 @@ export const AccountPicker = (props: {
         <For each={props.selected.slice(0, CHIPS_SHOWN)}>
           {(channel) => (
             <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-2 rounded-field border border-control bg-card px-2">
-              <Avatar channel={channel} size="sm" decorative />
+              <Avatar channel={channel} size="xs" decorative />
               <span class="min-w-0 font-medium wrap-anywhere" data-essential>{channel.handle}</span>
             </span>
           )}
@@ -141,14 +141,14 @@ export const AccountPicker = (props: {
       </Show>
       <Show when={props.active.length > 0} fallback={none()}>
         <Popover>
-          {/* Once accounts are chosen the button is a plus alone, so the chips keep the room. */}
+          {/* The chips wrap, so the button always has room for its word: "Add" once accounts are chosen, "Add account" before. */}
           <PopoverTrigger
             class="t-meta inline-flex h-8 shrink-0 items-center gap-1 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 justify-center rounded-field border border-dashed border-input px-3 text-muted-foreground hover:bg-accent/60 hover:text-foreground"
             aria-label="Add account"
             title="Add account or group"
           >
             <Icon name="plus" class="size-3" />
-            <Show when={props.selected.length === 0}>Add account</Show>
+            {props.selected.length === 0 ? "Add account" : "Add"}
           </PopoverTrigger>
           {menu()}
         </Popover>

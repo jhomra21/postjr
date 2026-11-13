@@ -153,12 +153,18 @@ const Body = (props: { postId: string }) => {
  * approve it first, the links that were shared, and the comments and
  * decisions that came back. Lazy: nothing is read until it opens.
  */
-export const ReviewPanel = (props: { postId: string }) => {
-  const [open, setOpen] = createSignal(false)
-
+export const ReviewPanel = (props: {
+  postId: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Draws the "Ask a client to approve…" link; without it the caller opens the panel from its own menu. */
+  trigger?: boolean
+}) => {
   return (
-    <Dialog open={open()} onOpenChange={setOpen}>
-      <DialogTrigger class="link t-meta inline-flex h-7 items-center whitespace-nowrap [@media(hover:none)]:h-11" data-testid="review-open">Ask a client to approve…</DialogTrigger>
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <Show when={props.trigger}>
+        <DialogTrigger class="link t-meta inline-flex h-7 items-center whitespace-nowrap [@media(hover:none)]:h-11" data-testid="review-open">Ask a client to approve…</DialogTrigger>
+      </Show>
       <DialogContent class="w-[min(520px,calc(100vw-2rem))]">
         <DialogHeader>
           <DialogTitle>Client review</DialogTitle>

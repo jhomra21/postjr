@@ -301,7 +301,7 @@ test("phone controls have a 44 px touch target", async ({ browser, baseURL, requ
     page.getByRole("button", { name: "Alt text for image 1" }),
     page.getByRole("button", { name: "Remove image 1", exact: true }),
     strip.getByRole("button", { name: "Remove image 1 from the canvas" }),
-    page.getByRole("button", { name: "Customize for…" }),
+    page.getByRole("button", { name: "Customize per account" }),
     page.getByRole("button", { name: "Show drafts" }),
     page.getByRole("button", { name: "Post actions" }),
     page.getByRole("button", { name: "Save draft" }),

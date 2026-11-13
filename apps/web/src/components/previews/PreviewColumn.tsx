@@ -69,7 +69,8 @@ export const PreviewColumn = (props: {
     return [
       { channel: lead, mode: "full", eyebrow },
       ...rest.filter((c) => failing(c, props.draft)).map((channel): Entry => ({ channel, mode: "full" })),
-      ...rest.filter((c) => !failing(c, props.draft)).map((channel): Entry => ({ channel, mode: opened().includes(channel.id) ? "open" : "row" })),
+      // A version the media only bends (cropped) starts open with its reason on the row; the reader can still close it.
+      ...rest.filter((c) => !failing(c, props.draft)).map((channel): Entry => ({ channel, mode: (statusOf(channel, props.draft) !== null) !== opened().includes(channel.id) ? "open" : "row" })),
     ]
   })
 
@@ -116,8 +117,8 @@ export const PreviewColumn = (props: {
   const body = (
     <>
       <div class="mb-2 flex items-center justify-between gap-2 px-1">
-        {/* The aside is already labelled "Previews"; a heading here would add a page heading the composer does not have. */}
-        <span class={props.phone ? "sr-only" : "t-meta font-semibold text-muted-foreground"} aria-hidden="true">Previews</span>
+        {/* A phone's disclosure button above already says what this is. */}
+        <h3 class={props.phone ? "sr-only" : "t-head"}>Previews</h3>
         <Show when={props.channels.length > 1}>
           <button
             class="t-meta inline-flex h-7 items-center rounded-field border border-control bg-card px-2.5 font-medium hover:bg-accent aria-pressed:bg-sea-soft aria-pressed:text-primary [@media(pointer:coarse)]:h-11"

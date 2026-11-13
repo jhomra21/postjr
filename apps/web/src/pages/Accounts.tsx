@@ -10,7 +10,7 @@ import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId } from "../components/PublicationItem.tsx"
-import { channelName, distinctName, excerpt, formatAgo, formatDateTime, NETWORK_LABELS, offeredNetworks } from "../format.ts"
+import { channelName, excerpt, formatAgo, formatDateTime, NETWORK_LABELS, offeredNetworks } from "../format.ts"
 import { field, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
@@ -75,7 +75,8 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
     </Show>
   )
 
-  const name = () => distinctName(c())
+  /** Every account's line reads "Network", then its display name when it has one, so no two rows are shaped differently. */
+  const name = () => c().displayName?.trim() || null
   const narrow = useNarrow()
 
   // How the connection is doing: when the account last posted, else when J-Post last checked it. A broken account says so in its own words.
@@ -103,7 +104,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
   const scheduledLink = () => (
     <Show when={scheduled().length > 0}>
       <a
-        class="t-meta inline-flex items-center rounded-field px-1.5 font-medium whitespace-nowrap text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
+        class="link t-meta inline-flex items-center rounded-field px-1.5 whitespace-nowrap [@media(pointer:coarse)]:min-h-11"
         href="/calendar"
         data-testid="account-scheduled"
         aria-label={`Show the ${copies(scheduled().length)} for ${c().handle} on the calendar`}
