@@ -5,7 +5,7 @@ import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, messageOf } from "../api.ts"
 import type { CopyGroup } from "../copies.ts"
 import { channelName, excerpt, fixLabel, formatDateTime, NETWORK_LABELS, STATE_BADGES, STATE_LABELS, worstState } from "../format.ts"
-import { type AccountChannel, Account, AccountStack, Avatar } from "./Account.tsx"
+import { type AccountChannel, Account, AccountSet } from "./Account.tsx"
 import { ExpandableText } from "./ExpandableText.tsx"
 import { Icon } from "./Icons.tsx"
 import { Badge } from "../ui/badge.tsx"
@@ -67,6 +67,7 @@ export const PostEntry = (props: {
   /** The post's full words; the clamp cuts them, so a wider row shows more. */
   readonly text: string
   readonly href: string
+  /** Clamp in lines; three unless a caller needs less. */
   readonly lines?: 2 | 3
   /** A record people read back (History) offers "Show full post" when the clamp cuts the words; a queue opens the post instead. */
   readonly expandable?: boolean
@@ -85,17 +86,11 @@ export const PostEntry = (props: {
       <div data-part="lead">{props.lead}</div>
       <div data-part="thumb"><PostThumb media={props.media} /></div>
       {/* The link is inline text in the clamped paragraph; on touch its ::after is the row's tap target (styles.css). */}
-      <div data-part="title"><ExpandableText text={props.text} href={props.href} lines={props.lines} expandable={props.expandable} /></div>
+      <div data-part="title"><ExpandableText text={props.text} href={props.href} lines={props.lines ?? 3} expandable={props.expandable} /></div>
       <div data-part="meta">{props.meta}</div>
       <div data-part="foot">
         <div data-part="accounts">
-          {/* One account is named by its mark and handle, never cut; several are a stack. Either way the row says where the post goes. */}
-          <Show when={props.accounts?.length === 1} fallback={<AccountStack channels={props.accounts ?? []} size="sm" max={2} />}>
-            <span class="t-meta inline-flex max-w-full min-w-0 items-center gap-2 text-muted-foreground">
-              <Avatar channel={props.accounts![0]!} size="sm" decorative />
-              <span class="min-w-0 break-words" data-essential>{props.accounts![0]!.handle}</span>
-            </span>
-          </Show>
+          <AccountSet channels={props.accounts ?? []} />
         </div>
         <div data-part="state">{props.badge}</div>
         <div data-part="toggle">{props.toggle}</div>
@@ -106,7 +101,7 @@ export const PostEntry = (props: {
   </div>
 )
 
-/** The post's accounts, "Account states" and a chevron as one button: opens each account's state. It is the row's only account stack, so the row names its recipients once; `failed` copies are said on the button, since a failure may sit behind it. */
+/** The post's accounts (`AccountSet`) and a chevron as one button: opens each account's state. It is the row's only account set, so the row names its recipients once; `failed` copies are said on the button, since a failure may sit behind it. */
 export const AccountsToggle = (props: { readonly open: boolean; readonly accounts: ReadonlyArray<AccountChannel>; readonly failed?: number; readonly onToggle: () => void }) => (
   <button
     class="t-meta inline-flex min-h-7 max-w-full flex-wrap items-center gap-x-1.5 rounded-field px-2 py-0.5 text-left text-muted-foreground hover:bg-accent hover:text-accent-foreground [@media(pointer:coarse)]:min-h-11"
@@ -115,11 +110,9 @@ export const AccountsToggle = (props: { readonly open: boolean; readonly account
     aria-label={`${props.accounts.length} accounts, ${props.open ? "hide" : "show"} each account's state${props.failed ? `, ${props.failed} failed` : ""}`}
     onClick={props.onToggle}
   >
-    <AccountStack channels={props.accounts} size="sm" max={2} />
-    <Show when={props.failed}><span class="font-medium whitespace-nowrap text-rust-ink">· {props.failed} failed</span></Show>
+    <AccountSet channels={props.accounts} />
+    <Show when={props.failed}><span class="font-medium whitespace-nowrap text-rust-ink">{props.failed} failed</span></Show>
     <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${props.open ? "rotate-180" : ""}`} />
-    {/* The lead handle and how many more, on a line of their own under the stack so the handle is never broken (DESIGN: handles); a phone's footer has room for the state and the stack only, and the button's name still says them. */}
-    <span class="min-w-0 basis-full max-md:hidden">{props.accounts[0]?.handle} <span class="whitespace-nowrap">+{props.accounts.length - 1}</span></span>
   </button>
 )
 
@@ -274,7 +267,12 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
             {/* A copy that went out is the expected result, so it gets a small check; only the other states earn a badge. */}
             <Show
               when={p().state === "published"}
-              fallback={<Badge class="col-start-3 row-start-1 mx-2 shrink-0" variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>}
+              fallback={
+                // The parent summary already says "1 failed", and the reason under the line is the failure; a third "Failed" word only repeats them.
+                <Show when={!(p().state === "failed" && p().errorMessage)}>
+                  <Badge class="col-start-3 row-start-1 mx-2 shrink-0" variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>
+                </Show>
+              }
             >
               <span class="col-start-3 row-start-1 mx-2 inline-flex shrink-0 text-moss" title={STATE_LABELS.published}>
                 <Icon name="check" class="size-4" />
@@ -349,7 +347,6 @@ const FailureGroup = (props: { copies: ReadonlyArray<Publication>; accountOf: (p
           {(p) => (
             <li class="t-task flex min-h-8 items-center gap-2 font-medium" data-testid="publication" data-state={p().state} data-handle={p().handle}>
               <Account channel={props.accountOf(p())} size="sm" label />
-              <Badge variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>
             </li>
           )}
         </For>
@@ -420,8 +417,9 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
         {/* The lines reach into the block's padding, so a line's hover background is wider than its text. */}
         <Show when={expanded()}>
           <ul class="-mx-1.5 mt-1.5">
-            <For each={copies().filter((c) => !grouped().has(c.id))} keyed={byId}>{item}</For>
+            {/* The failed account comes first: it is the one with something to do. */}
             <For each={failureGroups()} keyed={(group) => failureKey(group[0]!)}>{(group) => <FailureGroup copies={group()} accountOf={accountOf} />}</For>
+            <For each={copies().filter((c) => !grouped().has(c.id)).toSorted((a, b) => Number(b.state === "failed") - Number(a.state === "failed"))} keyed={byId}>{item}</For>
           </ul>
         </Show>
       </Show>

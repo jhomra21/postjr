@@ -282,7 +282,7 @@ nav:not([data-own-current]) a[data-active] svg {
  * `actions`, `toggle` and `detail`; `foot` groups accounts, state and toggle. The toggle is the account stack as a button, so a row has
  * either accounts or a toggle, never both. The row picks one of two layouts by its own width, not the screen's. Narrow: a header line
  * (lead and meta left, actions right), the words, one footer line (state at the left, accounts or the toggle pushed right), then the detail. Wide: the
- * words with meta under them, then accounts (or the toggle), the state (a 104px track, pill at its right) and a reserved 32px actions
+ * words with meta under them, then accounts (or the toggle), the state (a 148px track, pill at its right) and a reserved 32px actions
  * track at the right edge, so every row's state and menu sit in the same columns.
  */
 @layer components {
@@ -375,7 +375,7 @@ nav:not([data-own-current]) a[data-active] svg {
       z-index: 1;
     }
     /* The 44px menu button overhangs the header line upward (into the row's padding) and ends with it, so it never covers the words under the line; the line is 32px tall and its text stays at the top, level with the button's centre. */
-    @container (width < 44rem) {
+    @container (width < 52rem) {
       [data-part="actions"] {
         margin-block: -12px 0;
       }
@@ -385,9 +385,10 @@ nav:not([data-own-current]) a[data-active] svg {
       }
     }
   }
-  @container (min-width: 44rem) {
+  /* Wide only while the words keep about 360px: the lead, picture, accounts (144 to 176px), state (148px, "Changes requested") and menu take about 470px of the row. */
+  @container (min-width: 52rem) {
     [data-slot="entry-grid"] {
-      grid-template-columns: auto minmax(0, 1fr) var(--entry-thumb, 56px) 208px 112px 32px;
+      grid-template-columns: auto minmax(0, 1fr) var(--entry-thumb, 56px) minmax(144px, 176px) 148px 32px;
       grid-template-areas:
         "lead title thumb accounts state actions"
         "lead meta thumb accounts state actions"

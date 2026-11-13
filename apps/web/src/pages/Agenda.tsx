@@ -164,7 +164,7 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channe
   return (
     <div class="border-t border-rule py-2.5" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
       <PostEntry
-        lead={<span class="t-task text-muted-foreground @min-[44rem]:inline-block @min-[44rem]:w-[52px]" data-essential>{formatTime(props.row.dueAt)}</span>}
+        lead={<span class="t-task text-muted-foreground @min-[52rem]:inline-block @min-[52rem]:w-[52px]" data-essential>{formatTime(props.row.dueAt)}</span>}
         text={props.row.text}
         href={`/posts/${props.row.postId}`}
         media={copies()[0]?.media}

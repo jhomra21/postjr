@@ -121,13 +121,14 @@ const HistoryPage = () => {
                   </button>
                   {/* An account's failures are one click from its Failed list. */}
                   <Show when={a().failed > 0}>
+                    {/* Under the handle: 8px padding + 24px mark + 10px gap. */}
                     <button
-                      class="t-meta ml-auto h-9 shrink-0 rounded-field pr-2 pl-1 font-medium whitespace-nowrap text-rust-ink underline underline-offset-2"
+                      class="t-meta mb-1 flex min-h-7 w-full items-center rounded-field pr-2 pl-[2.625rem] text-left font-medium whitespace-nowrap text-rust-ink underline underline-offset-2"
                       type="button"
                       title={`Show ${a().channel.handle}'s failed deliveries`}
                       onClick={() => (setSearch(a().channel.handle), setTab("failed"))}
                     >
-                      · {a().failed} failed
+                      {a().failed} failed
                     </button>
                   </Show>
                 </li>
