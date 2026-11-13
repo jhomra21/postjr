@@ -13,6 +13,7 @@ import { Button, buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import type { MenuAction } from "./ActionMenu.tsx"
 import { PostActions } from "./PostActions.tsx"
+import { PartCount } from "./PartCount.tsx"
 import { PostThumb } from "./PostThumb.tsx"
 import { RepeatMark } from "./RepeatMark.tsx"
 
@@ -72,6 +73,8 @@ export const PostEntry = (props: {
   /** A record people read back (History) offers "Show full post" when the clamp cuts the words; a queue opens the post instead. */
   readonly expandable?: boolean
   readonly media?: Publication["media"]
+  /** Parts of the post's thread; more than one adds a quiet "1/3" to the footer. */
+  readonly parts?: number
   readonly meta?: JSX.Element
   readonly accounts?: ReadonlyArray<AccountChannel>
   /** The post's state in words. */
@@ -95,7 +98,7 @@ export const PostEntry = (props: {
           </div>
           <div data-part="toggle">{props.toggle}</div>
         </div>
-        <div data-part="meta">{props.meta}</div>
+        <div data-part="meta">{props.meta}<PartCount parts={props.parts ?? 1} /></div>
       </div>
       <div data-part="actions" class="relative z-10 items-center gap-2">{props.actions}</div>
       <div data-part="detail">{props.children}</div>
@@ -292,6 +295,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
       <div class="rounded-field" data-row tabindex="-1" data-testid="publication" data-state={p().state} data-handle={p().handle}>
         <PostEntry
           text={props.group.text}
+          parts={props.group.parts}
           href={`/posts/${p().postId}`}
           expandable
           lines={3}
@@ -409,6 +413,7 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
       <Show when={copies().length > 1} fallback={<For each={copies()} keyed={byId}>{item}</For>}>
         <PostEntry
           text={props.group.text}
+          parts={props.group.parts}
           href={`/posts/${props.group.postId}`}
           expandable
           lines={3}

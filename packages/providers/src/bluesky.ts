@@ -11,6 +11,7 @@ import {
   type Image,
   type Profile,
   Rejected,
+  type ReplyTo,
   type StoredCredentials,
   unhealthy,
   Unauthorized,
@@ -205,8 +206,31 @@ const uploadImage = (c: BskyCredentials, image: Image) =>
 
 const postUrl = (c: BskyCredentials, rkey: string) => `https://bsky.app/profile/${c.handle}/post/${rkey}`
 
+const Strong = Schema.Struct({ uri: Schema.String, cid: Schema.String })
+
+/** A reply names its thread's first post (root) and the post it answers (parent), each by uri and cid. The cid is read from the record. */
+const replyRefs = (c: BskyCredentials, replyTo: ReplyTo) =>
+  Effect.gen(function* () {
+    const strong = (uri: string) =>
+      Effect.gen(function* () {
+        const [repo, collection, rkey] = uri.replace(/^at:\/\//, "").split("/")
+
+        const response = yield* xrpc(c.pds, `com.atproto.repo.getRecord?repo=${encodeURIComponent(repo!)}&collection=${collection}&rkey=${rkey}`, {
+          headers: { authorization: `Bearer ${c.accessJwt}` },
+        })
+
+        if (!response.ok) return yield* failure(response, retryAt)
+
+        return yield* json(response, Strong)
+      })
+
+    const root = yield* strong(replyTo.rootId)
+
+    return { root, parent: replyTo.parentId === replyTo.rootId ? root : yield* strong(replyTo.parentId) }
+  })
+
 /** Creates the post under a record key saved beforehand, so a repeat cannot duplicate it. */
-const createPost = (c: BskyCredentials, text: string, rkey: string, embed: ImageEmbed | VideoEmbed | undefined) =>
+const createPost = (c: BskyCredentials, text: string, rkey: string, embed: ImageEmbed | VideoEmbed | undefined, replyTo: ReplyTo | null) =>
   Effect.gen(function* () {
     const record = {
       $type: COLLECTION,
@@ -215,6 +239,7 @@ const createPost = (c: BskyCredentials, text: string, rkey: string, embed: Image
       createdAt: new Date().toISOString(),
       facets: yield* facets(text),
       embed,
+      reply: replyTo ? yield* replyRefs(c, replyTo) : undefined,
     }
 
     const response = yield* xrpc(c.pds, "com.atproto.repo.createRecord", {
@@ -265,8 +290,8 @@ const videoEmbed = (video: Video, blob: BlobRef): VideoEmbed => ({
  * anything else is still processing. An upload of a video the service has seen
  * before comes back finished at once.
  */
-const afterJob = (c: BskyCredentials, text: string, video: Video, rkey: string, status: JobStatus) => {
-  if (status.blob) return createPost(c, text, rkey, videoEmbed(video, status.blob))
+const afterJob = (c: BskyCredentials, text: string, video: Video, rkey: string, status: JobStatus, replyTo: ReplyTo | null) => {
+  if (status.blob) return createPost(c, text, rkey, videoEmbed(video, status.blob), replyTo)
 
   if (status.state === "JOB_STATE_FAILED") {
     return Effect.fail(new Rejected({ code: status.failureCode ?? "video_failed", message: status.error ?? "Bluesky could not process the video." }))
@@ -347,13 +372,13 @@ export const blueskyAdapter: Adapter = {
         if (input.video) {
           yield* input.saveProviderRef(JSON.stringify({ rkey } satisfies VideoRef))
 
-          return yield* afterJob(c, input.text, input.video, rkey, yield* uploadVideo(c, input.video, rkey))
+          return yield* afterJob(c, input.text, input.video, rkey, yield* uploadVideo(c, input.video, rkey), input.replyTo)
         }
 
         const images = yield* Effect.forEach(input.images, (image) => uploadImage(c, image))
         yield* input.saveProviderRef(rkey)
 
-        return yield* createPost(c, input.text, rkey, images.length > 0 ? { $type: "app.bsky.embed.images", images } : undefined)
+        return yield* createPost(c, input.text, rkey, images.length > 0 ? { $type: "app.bsky.embed.images", images } : undefined, input.replyTo)
       }),
     ),
 
@@ -379,7 +404,7 @@ export const blueskyAdapter: Adapter = {
 
         if (!status) return wait({ ref: input.ref, phase: "media", checkAfterMs: VIDEO_CHECK_MS, giveUpAt: Date.now() + VIDEO_GIVE_UP_MS })
 
-        return yield* afterJob(c, input.text, input.video, rkey, status)
+        return yield* afterJob(c, input.text, input.video, rkey, status, input.replyTo)
       }),
     ),
 

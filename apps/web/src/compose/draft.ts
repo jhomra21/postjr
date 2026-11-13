@@ -1,5 +1,5 @@
-import { type CanvasItem, type Channel, type Media, Note } from "@postjr/domain/api"
-import { type MediaFacts, rulesFor, validateVariant } from "@postjr/domain/networks"
+import { type CanvasItem, type Channel, type Media, type MediaRef, Note } from "@postjr/domain/api"
+import { type MediaFacts, rulesFor, THREADS, validateVariant } from "@postjr/domain/networks"
 import { withNotes } from "@postjr/domain/text"
 import { type TikTokDraft, tiktokIssues, tiktokSettings } from "../components/TikTokSettings.tsx"
 import type { Content } from "./autosave.ts"
@@ -26,6 +26,8 @@ export interface Draft {
   canvas: Array<DraftItem>
   notes: Array<typeof Note.Type>
   attachedNotes: Array<string>
+  /** The parts after the first, in order. Their media is kept as the post has it; the composer writes their text. */
+  thread: Array<{ body: string; media: Array<MediaRef> }>
   /** Channel id to its own text. Absent means the account posts the shared text. */
   overrides: Record<string, string>
   /** TikTok channel id to its settings. */
@@ -62,6 +64,7 @@ export const toContent = (draft: Draft): Content => ({
   canvas: draft.canvas.map((item) => ({ ...item })),
   notes: draft.notes.map((note) => ({ ...note })),
   attachedNotes: [...draft.attachedNotes],
+  thread: draft.thread.map((part) => ({ body: part.body, media: part.media.map((ref) => ({ ...ref })) })),
   channelIds: [...draft.selected],
   variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.tiktok)])].map((channelId) => {
     const tiktok = tiktokSettings(draft.tiktok[channelId])
@@ -80,8 +83,30 @@ export const rulesOf = (channel: Channel) => rulesFor(channel.network, channel.l
  */
 export const copyOf = (draft: Draft, channelId: string) => withNotes(draft.overrides[channelId] ?? draft.body, draft.notes, draft.attachedNotes)
 
-/** What keeps a channel's version from being sent. */
-export const issuesOf = (channel: Channel, draft: Draft) => [
-  ...validateVariant(rulesOf(channel), copyOf(draft, channel.id), draft.media),
-  ...(channel.network === "tiktok" ? tiktokIssues(draft.tiktok[channel.id]) : []),
-]
+/** The follow-up parts an account sends: a network without threads posts part 1 alone. */
+export const followUpsOf = (draft: Draft, channel: Channel) => (THREADS.has(channel.network) ? draft.thread : [])
+
+/** The texts an account posts, one per part. */
+export const partsOf = (draft: Draft, channel: Channel) => [copyOf(draft, channel.id), ...followUpsOf(draft, channel).map((part) => part.body)]
+
+/** Characters the account's fullest part has left; negative when a part is over. */
+export const roomOf = (draft: Draft, channel: Channel) => {
+  const rules = rulesOf(channel)
+
+  return Math.min(...partsOf(draft, channel).map((text) => rules.maxChars - rules.length(text)))
+}
+
+/** What keeps a channel's version from being sent; a thread names the part. */
+export const issuesOf = (channel: Channel, draft: Draft) => {
+  const rules = rulesOf(channel)
+  const follow = followUpsOf(draft, channel)
+  const first = validateVariant(rules, copyOf(draft, channel.id), draft.media)
+  const named = (index: number, issues: ReadonlyArray<string>) => (follow.length > 0 ? issues.map((issue) => `Part ${index + 1}: ${issue}`) : issues)
+
+  return [
+    ...named(0, first),
+    // Media on a follow-up is checked by the server, which has the files' sizes.
+    ...follow.flatMap((part, i) => named(i + 1, part.media.length > 0 && part.body.trim() === "" ? [] : validateVariant(rules, part.body, []))),
+    ...(channel.network === "tiktok" ? tiktokIssues(draft.tiktok[channel.id]) : []),
+  ]
+}

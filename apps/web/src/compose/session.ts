@@ -15,7 +15,7 @@ import { tiktokDraft } from "../components/TikTokSettings.tsx"
 import { NOTE_SIZE } from "./canvas-items.ts"
 import { createComposerMedia } from "./composer-media.ts"
 import { openSession } from "./autosave.ts"
-import { copyOf, reorderIndex, type Draft, type DraftMedia, issuesOf, rulesOf, timeChosen, toContent, toMedia } from "./draft.ts"
+import { reorderIndex, type Draft, type DraftMedia, issuesOf, roomOf, rulesOf, timeChosen, toContent, toMedia } from "./draft.ts"
 import { sendPost } from "./publish.ts"
 import { fromRule, noRepeat, ruleOf } from "./repeat.ts"
 import { createSlashMenu } from "./slash-menu.ts"
@@ -70,6 +70,7 @@ export const createComposer = (props: ComposerProps) => {
     canvas: [...(props.post?.canvas ?? [])],
     notes: [...(props.post?.notes ?? [])],
     attachedNotes: [...(props.post?.attachedNotes ?? [])],
+    thread: (props.post?.thread ?? []).map((part) => ({ body: part.body, media: [...part.media] })),
     overrides: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.body === null ? [] : [[v.channelId, v.body]]))),
     tiktok: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.tiktok ? [[v.channelId, tiktokDraft(v.tiktok)]] : []))),
     // A scheduled copy's account is chosen whatever the saved selection says; a draft's accounts are the saved selection.
@@ -123,11 +124,7 @@ export const createComposer = (props: ComposerProps) => {
   /** What is left of a network's limit: the tightest account's when several share the network. */
   const room = (network: Network) =>
     Math.min(
-      ...selectedChannels().filter((c) => c.network === network).map((c) => {
-        const rules = rulesOf(c)
-
-        return rules.maxChars - rules.length(copyOf(draft, c.id))
-      }),
+      ...selectedChannels().filter((c) => c.network === network).map((c) => roomOf(draft, c)),
     )
 
   // Every network takes one video, so one attachment is always possible, even where images are not (TikTok).
@@ -260,8 +257,14 @@ export const createComposer = (props: ComposerProps) => {
   }
 
   /** Whether the draft has anything worth a post row: an empty composer never creates one. */
-  const hasContent = () => draft.body.trim() !== "" || draft.media.length > 0 || draft.canvas.length > 0 || draft.attachedNotes.length > 0
+  const hasContent = () => draft.body.trim() !== "" || draft.thread.length > 0 || draft.media.length > 0 || draft.canvas.length > 0 || draft.attachedNotes.length > 0
   props.ref?.({ settle: session.settle })
+
+  const addPart = () => setDraft((d) => void d.thread.push({ body: "", media: [] }))
+
+  const editPart = (index: number, body: string) => setDraft((d) => void (d.thread[index]!.body = body))
+
+  const removePart = (index: number) => setDraft((d) => void d.thread.splice(index, 1))
 
   const setOverride = (channelId: string, text: string | null) =>
     setDraft((d) => {
@@ -394,7 +397,7 @@ export const createComposer = (props: ComposerProps) => {
     id, navigate, draft, setDraft, repeat, files, error, refused, busy, publishing, picked, setPicked, tab, setTab, altOpen, setAltOpen, noteOpen,
     setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, narrow, keyboard, selectedChannels, copyId,
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
-    addToStrip, inPost, togglePost, setOverride, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting,
+    addToStrip, inPost, togglePost, setOverride, addPart, editPart, removePart, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
     bodyInput: () => bodyInput, mediaFull, openFilePicker: () => fileInput.click(),
   }

@@ -1,6 +1,6 @@
 import { MASTODON_DEFAULTS, type MastodonInstanceLimits } from "@postjr/domain/networks"
 import { Effect, Schema } from "effect"
-import { ABSENT, type Adapter, Ambiguous, type Credentials, done, found, healthy, type Image, type Profile, RateLimited, Rejected, unhealthy, unknown, type Video, wait } from "./adapter.ts"
+import { ABSENT, type Adapter, Ambiguous, type Credentials, done, found, healthy, type Image, type Profile, RateLimited, Rejected, type ReplyTo, unhealthy, unknown, type Video, wait } from "./adapter.ts"
 import { failure, json, maybe, multipartFile, send, UPLOAD_TIMEOUT_MS } from "./http.ts"
 
 const MASTODON_SCOPES = "read:accounts read:statuses write:statuses write:media"
@@ -229,12 +229,12 @@ const mediaReady = (c: MastoCredentials, id: string) =>
 const waitForMedia = (ref: string, kind: "image" | "video") =>
   wait({ ref, phase: "media", checkAfterMs: MEDIA_CHECK_MS[kind], giveUpAt: Date.now() + MEDIA_GIVE_UP_MS[kind] })
 
-const postStatus = (c: MastoCredentials, text: string, mediaIds: ReadonlyArray<string>, idempotencyKey: string) =>
+const postStatus = (c: MastoCredentials, text: string, mediaIds: ReadonlyArray<string>, idempotencyKey: string, replyTo: ReplyTo | null) =>
   Effect.gen(function* () {
     const response = yield* send(`${origin(c.domain)}/api/v1/statuses`, {
       method: "POST",
       headers: { ...auth(c), "content-type": "application/json", "idempotency-key": idempotencyKey },
-      body: JSON.stringify({ status: text, media_ids: mediaIds, visibility: "public" }),
+      body: JSON.stringify({ status: text, media_ids: mediaIds, visibility: "public", in_reply_to_id: replyTo?.parentId }),
     })
 
     if (!response.ok) return yield* failure(response, retryAt)
@@ -243,7 +243,7 @@ const postStatus = (c: MastoCredentials, text: string, mediaIds: ReadonlyArray<s
     return { externalId: status.id, url: status.url }
   })
 
-const postWhenReady = (c: MastoCredentials, text: string, ref: string, idempotencyKey: string) =>
+const postWhenReady = (c: MastoCredentials, text: string, ref: string, idempotencyKey: string, replyTo: ReplyTo | null) =>
   Effect.gen(function* () {
     // SAFETY: the ref is what this adapter wrote for the attempt with JSON.stringify of a MediaRef.
     const { mediaIds, kind = "image" } = JSON.parse(ref) as MediaRef
@@ -251,7 +251,7 @@ const postWhenReady = (c: MastoCredentials, text: string, ref: string, idempoten
 
     if (!ready.every(Boolean)) return waitForMedia(ref, kind)
 
-    return done(yield* postStatus(c, text, mediaIds, idempotencyKey))
+    return done(yield* postStatus(c, text, mediaIds, idempotencyKey, replyTo))
   })
 
 const plain = (html: string) =>
@@ -281,10 +281,10 @@ export const mastodonAdapter: Adapter = {
       // A video is never ready this soon, and its upload may have used most of the 60 s budget for this call.
       if (input.video) return waitForMedia(ref, "video")
 
-      return mediaIds.length === 0 ? done(yield* postStatus(c, input.text, mediaIds, input.idempotencyKey)) : yield* postWhenReady(c, input.text, ref, input.idempotencyKey)
+      return mediaIds.length === 0 ? done(yield* postStatus(c, input.text, mediaIds, input.idempotencyKey, input.replyTo)) : yield* postWhenReady(c, input.text, ref, input.idempotencyKey, input.replyTo)
     }),
 
-  resume: (input) => postWhenReady(creds(input.credentials), input.text, input.ref, input.idempotencyKey),
+  resume: (input) => postWhenReady(creds(input.credentials), input.text, input.ref, input.idempotencyKey, input.replyTo),
 
   /**
    * Inside the replay window, re-sending with the same Idempotency-Key returns
@@ -300,7 +300,7 @@ export const mastodonAdapter: Adapter = {
       const { mediaIds } = JSON.parse(input.providerRef) as MediaRef
 
       if (input.now - input.startedAt < REPLAY_WINDOW_MS) {
-        return yield* postStatus(c, input.text, mediaIds, input.idempotencyKey).pipe(
+        return yield* postStatus(c, input.text, mediaIds, input.idempotencyKey, input.replyTo).pipe(
           Effect.map(found),
           Effect.catch((e) => Effect.succeed(unknown(`Replay failed: ${e.message}`))),
         )

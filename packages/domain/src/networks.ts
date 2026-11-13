@@ -11,6 +11,9 @@ export type Network = (typeof Networks)[number]
  */
 export const CANNOT_DELETE: ReadonlySet<Network> = new Set(["tiktok"])
 
+/** Networks that send a thread: each part after the first is a reply to the part before it. The others send part 1 only. */
+export const THREADS: ReadonlySet<Network> = new Set(["x", "bluesky", "mastodon"])
+
 export const cannotDeleteMessage = (network: Network) => {
   const label = rulesFor(network).label
 

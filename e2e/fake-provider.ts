@@ -44,6 +44,7 @@ import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { appendFileSync, mkdirSync } from "node:fs"
 import { dirname } from "node:path"
+import { blueskyFake } from "./fake/bluesky.ts"
 import { instagramFake } from "./fake/instagram.ts"
 import { mastodonFake } from "./fake/mastodon.ts"
 import { feedsFake } from "./fake/feeds.ts"
@@ -101,6 +102,8 @@ interface Behavior {
   readonly backdateMs: number
   readonly xUpload: "ok" | "lose-append-answer" | "lose-finalize-answer"
   readonly credits: "ok" | "depleted"
+  /** X, Bluesky and Mastodon: refuse the Nth post a handle sends, so a thread fails at one part; 0 refuses none. */
+  readonly rejectNth: number
 }
 
 /** What POST /posts names of a video, plus (`received`) what POST /media measured of the bytes. */
@@ -155,7 +158,7 @@ const DEFAULT: Behavior = {
   tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250, igAccounts: 1, canDelete: true,
   scopes: null, account: "private", audited: false, maxDurationSec: 600, creatorError: null, dailyCap: 15,
   upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60,
-  lagMs: 0, backdateMs: 0, xUpload: "ok", credits: "ok",
+  lagMs: 0, backdateMs: 0, xUpload: "ok", credits: "ok", rejectNth: 0,
 }
 
 let fallback: Behavior = DEFAULT
@@ -202,7 +205,8 @@ const threads = threadsFake({ behaviorOf, receipt, hang, port })
 const instagram = instagramFake({ behaviorOf, receipt, hang, port })
 const tiktok = tiktokFake({ behaviorOf, receipt, hang, port })
 const x = xFake({ behaviorOf, receipt, hang, port })
-const mastodon = mastodonFake({ receipt, port })
+const mastodon = mastodonFake({ behaviorOf, receipt, port })
+const bluesky = blueskyFake({ behaviorOf, receipt })
 const feeds = feedsFake()
 const webhooks = webhooksFake()
 const stripe = stripeFake({ receipt, port })
@@ -261,6 +265,7 @@ const server = Bun.serve({
       tiktok.reset()
       x.reset()
       mastodon.reset()
+      bluesky.reset()
       feeds.reset()
       webhooks.reset()
       stripe.reset()
@@ -274,7 +279,7 @@ const server = Bun.serve({
       return Response.json({ ok: true })
     }
 
-    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts()] })
+    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts(), ...mastodon.posts(), ...bluesky.posts()] })
 
     if (route === "POST /__mastodon/down") {
       mastodon.down(url.searchParams.get("domain") ?? "")
@@ -296,12 +301,7 @@ const server = Bun.serve({
 
     if (url.pathname.startsWith("/mastodon/")) return mastodon.handle(req, url)
 
-    // A Bluesky server that answers 200 with a body that is no session: `null`, or one with no tokens.
-    if (route === "POST /xrpc/com.atproto.server.createSession") {
-      const { identifier } = Schema.decodeUnknownSync(Schema.Struct({ identifier: Schema.String }))(await req.json())
-
-      return Response.json(identifier === "null-session" ? null : { did: "did:plc:partial" })
-    }
+    if (url.pathname.startsWith("/xrpc/")) return bluesky.handle(req, url)
 
     if (route === "GET /__descriptions") return Response.json({ descriptions })
 

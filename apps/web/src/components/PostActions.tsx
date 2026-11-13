@@ -119,8 +119,8 @@ export const PostActions = (props: {
 
   const duplicate = async () => {
     try {
-      const { body, media, canvas, notes, attachedNotes, variants, channelIds } = await api.post(first().postId)
-      navigate(`/posts/${(await api.createPost({ body, media, canvas, notes, attachedNotes, variants, channelIds })).id}`)
+      const { body, media, thread, canvas, notes, attachedNotes, variants, channelIds } = await api.post(first().postId)
+      navigate(`/posts/${(await api.createPost({ body, media, thread, canvas, notes, attachedNotes, variants, channelIds })).id}`)
     } catch (e) {
       failedToast("Could not duplicate")(e)
     }

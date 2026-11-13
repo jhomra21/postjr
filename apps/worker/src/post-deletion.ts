@@ -6,7 +6,7 @@ import { ulid } from "ulid"
 import { all, first, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce, announceRemoved } from "./events.ts"
-import { IN_FLIGHT_SQL, MAX_BATCH, requestDeletions } from "./publications.ts"
+import { IN_FLIGHT_SQL, LIVE_ON_NETWORK, MAX_BATCH, requestDeletions } from "./publications.ts"
 
 /**
  * A publication keeps its post while the post is live on a network (deleting
@@ -15,7 +15,7 @@ import { IN_FLIGHT_SQL, MAX_BATCH, requestDeletions } from "./publications.ts"
  * on its way to one. A copy marked published by its link alone has no network
  * id PostJr could delete, so it does not hold the post.
  */
-const KEEPS_POST = `(state IN (${IN_FLIGHT_SQL}) OR (state = 'published' AND external_id IS NOT NULL AND (deletion IS NULL OR deletion <> 'deleted')))`
+const KEEPS_POST = `(state IN (${IN_FLIGHT_SQL}) OR (${LIVE_ON_NETWORK} AND (deletion IS NULL OR deletion <> 'deleted')))`
 
 const publishing = () => new Conflict({ message: "This post is publishing. Delete it once it has finished." })
 
@@ -63,6 +63,7 @@ const removePosts = (workspaceId: string, postIds: ReadonlyArray<string>, onlyRe
         // A series cannot go on from a post that is gone.
         stmt(`UPDATE series SET state = 'stopped', stop_reason = 'The post was deleted.', updated_at = ?3 WHERE state = 'active' AND last_post_id IN (${posts})`, workspaceId, list, Date.now()),
         stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST})`, workspaceId, list),
+        stmt(`DELETE FROM publication_part WHERE publication_id IN (SELECT id FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST})`, workspaceId, list),
         stmt(`DELETE FROM publication WHERE post_id IN (${posts}) AND NOT ${KEEPS_POST}`, workspaceId, list),
         stmt(`DELETE FROM post_variant WHERE post_id IN (${posts})`, workspaceId, list),
         stmt(`DELETE FROM review_comment WHERE post_id IN (${posts})`, workspaceId, list),
