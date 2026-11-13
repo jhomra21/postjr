@@ -89,7 +89,7 @@ test("a new post and an edit share one composer under a page heading", async ({ 
   await page.screenshot({ path: test.info().outputPath("compose-edit-desktop.png"), fullPage: true })
 })
 
-test("a window opens on the canvas with the title over it, the editor docked at the bottom and the previews in a column at the right; there is no Write or Canvas switch", async ({ page, request }) => {
+test("a window opens on the canvas with the title over it, the editor under the title and the previews in a column beside it with the same top; there is no Write or Canvas switch", async ({ page, request }) => {
   const [a, b] = [unique("dock-a"), unique("dock-b")]
   await connectFake(request, a)
   await connectFake(request, b)
@@ -127,8 +127,12 @@ test("a window opens on the canvas with the title over it, the editor docked at 
   expect(side.x).toBeGreaterThanOrEqual(editor.x + editor.width)
   expect(side.x + side.width).toBeLessThanOrEqual(stage.x + stage.width + 1)
   expect(side.width).toBeGreaterThanOrEqual(340)
-  expect(side.y).toBeGreaterThan(stage.y + 40)
-  expect(side.y + side.height).toBeGreaterThanOrEqual(900 - 1)
+  expect(side.y).toBeCloseTo(editor.y, 0)
+  expect(side.x - (editor.x + editor.width)).toBeCloseTo(24, 0)
+  expect(editor.y).toBeLessThanOrEqual(stage.y + 100)
+  expect(editor.x - title.x).toBeLessThanOrEqual(2)
+  expect(editor.width).toBeGreaterThanOrEqual(600)
+  expect(editor.width).toBeLessThanOrEqual(680)
   await page.screenshot({ path: test.info().outputPath("compose-canvas.png") })
 
   // A long post: the editor stops growing and scrolls inside; the send bar stays reachable.

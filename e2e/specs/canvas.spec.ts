@@ -230,13 +230,16 @@ test("Fit shows all 24 items, the note too, clear of the previews column and the
 
   const stage = await box(page.getByTestId("stage"))
   const column = await box(page.getByRole("complementary", { name: "Previews" }))
-  const dock = await box(page.locator("[data-composer] > div"))
+  const dock = await box(page.locator("[data-composer]"))
+
+  const clear = (b: { left: number; right: number; top: number; bottom: number }, over: { x: number; y: number; width: number; height: number }) =>
+    b.right <= over.x + 1 || b.left >= over.x + over.width - 1 || b.bottom <= over.y + 1 || b.top >= over.y + over.height - 1
 
   await expect.poll(() => page.locator('[data-testid="canvas-item"], [data-testid="canvas-note"]').evaluateAll((els) => els.map((el) => {
     const r = el.getBoundingClientRect()
 
     return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
-  })).then((boxes) => boxes.length === 24 && boxes.every((b) => b.left >= stage.x - 1 && b.right <= column.x + 1 && b.top >= stage.y - 1 && b.bottom <= dock.y + 1))).toBe(true)
+  })).then((boxes) => boxes.length === 24 && boxes.every((b) => b.left >= stage.x - 1 && b.right <= stage.x + stage.width + 1 && b.top >= stage.y - 1 && b.bottom <= stage.y + stage.height + 1 && clear(b, dock) && clear(b, column)))).toBe(true)
   await page.screenshot({ path: `${SHOTS}/fit-1024.png` })
   await expect(page.getByTestId("stage").locator("[aria-live]")).toHaveCount(0)
 })
@@ -293,7 +296,7 @@ test("a canvas note takes focus and moves with the arrow keys, saving once the k
   expect((await json(await request.get(`/v1/posts/${id}`), Post)).canvas[0]).toMatchObject({ x: 2208, y: 64 })
 })
 
-test("an item dragged past the composer stays in reach above it", async ({ page, request }) => {
+test("an item dragged past the stage's foot stays in reach", async ({ page, request }) => {
   const media = await upload(request)
   const created = await request.post("/v1/posts", { data: { body: "Drag down", canvas: [{ assetId: media.id, x: 100, y: 100, w: 320, h: 320, z: 0 }] } })
   const { id } = await json(created, Post)
@@ -301,7 +304,7 @@ test("an item dragged past the composer stays in reach above it", async ({ page,
   await page.goto(`/posts/${id}`)
   const item = page.getByTestId("canvas-item")
   const start = await box(item)
-  const dock = await box(page.locator("[data-composer]"))
+  const stage = await box(page.getByTestId("stage"))
   await page.mouse.move(start.x + 40, start.y + 40)
   await page.mouse.down()
   await page.mouse.move(start.x + 40, start.y + 400, { steps: 6 })
@@ -309,6 +312,6 @@ test("an item dragged past the composer stays in reach above it", async ({ page,
   await page.mouse.up()
   await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   const dragged = await box(item)
-  expect(dragged.y).toBeLessThanOrEqual(dock.y - 90)
+  expect(dragged.y).toBeLessThanOrEqual(stage.y + stage.height - 90)
   await page.screenshot({ path: `${SHOTS}/drag-clamped-1440.png` })
 })

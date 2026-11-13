@@ -98,8 +98,6 @@ export const createComposer = (props: ComposerProps) => {
   const [dropping, setDropping] = createSignal<"post" | "canvas" | null>(null)
   /** The thumbnail being dragged towards the stage, drawn under the pointer. */
   const [ghost, setGhost] = createSignal<{ media: Media; x: number; y: number } | null>(null)
-  /** The docked composer's height, so the previews sit right above it. */
-  const [dockHeight, setDockHeight] = createSignal(0)
   let fileInput!: HTMLInputElement
   let bodyInput!: HTMLTextAreaElement
   let stage: StageHandle | undefined
@@ -323,14 +321,6 @@ export const createComposer = (props: ComposerProps) => {
   const markable = () => props.post?.publications.filter(isMarkable) ?? []
   const [deleting, setDeleting] = createSignal(false)
 
-  let dock!: HTMLDivElement
-  createEffect(() => undefined, () => {
-    const observer = new ResizeObserver(() => setDockHeight(dock.offsetHeight))
-    observer.observe(dock)
-
-    return () => observer.disconnect()
-  })
-
   /** A canvas item moved by hand keeps part of itself on the visible stage, never behind the dock. */
   const moveItemInView = (index: number, x: number, y: number) => {
     const item = draft.canvas[index]
@@ -391,18 +381,17 @@ export const createComposer = (props: ComposerProps) => {
   }
 
   const setStage = (handle: StageHandle) => { stage = handle }
-  const setDock = (element: HTMLDivElement) => { dock = element }
   const setBodyInput = (element: HTMLTextAreaElement) => { bodyInput = element }
   const setFileInput = (element: HTMLInputElement) => { fileInput = element }
 
   return {
     editNote, attachNote, toggleNote, removeNote, moveNote,
     id, navigate, draft, setDraft, repeat, files, error, busy, publishing, picked, setPicked, tab, setTab, altOpen, setAltOpen, noteOpen,
-    setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, dockHeight, narrow, keyboard, selectedChannels, copyId,
+    setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, narrow, keyboard, selectedChannels, copyId,
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, deleting, setDeleting,
-    active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setDock, setBodyInput, setFileInput,
-    dock: () => dock, bodyInput: () => bodyInput, mediaFull, openFilePicker: () => fileInput.click(),
+    active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
+    bodyInput: () => bodyInput, mediaFull, openFilePicker: () => fileInput.click(),
   }
 }
 

@@ -91,7 +91,7 @@ test("text dropped on the canvas is editable and can be attached by dragging", a
     return transfer
   })
 
-  await page.getByTestId("stage").dispatchEvent("drop", { dataTransfer: transfer, clientX: 640, clientY: 320 })
+  await page.getByTestId("stage").dispatchEvent("drop", { dataTransfer: transfer, clientX: 640, clientY: 800 })
   const card = page.getByTestId("canvas-note")
   await expect(card).toBeVisible()
   await expect(page.getByLabel("Text in canvas.txt")).toHaveValue("Original canvas note")

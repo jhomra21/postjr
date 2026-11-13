@@ -195,7 +195,7 @@ test("with the keyboard open the focused text box and the Publish button stay ab
     Object.assign(viewport, { height: innerHeight })
     viewport.dispatchEvent(new Event("resize"))
   })
-  await expect(page.locator("[data-composer]")).toHaveCSS("padding-bottom", "28px")
+  await expect(page.locator("[data-composer]").locator("..")).toHaveCSS("padding-bottom", "28px")
   await context.close()
 })
 
