@@ -7,7 +7,7 @@
  * - another workspace can delete a post
  * - drafts never show in the web app, so they cannot be found or deleted there
  * - a post deleted elsewhere stays on an open queue
- * - a copy marked published by its link alone, which J-Post cannot delete from its network, keeps the post forever
+ * - a copy marked published by its link alone, which PostJr cannot delete from its network, keeps the post forever
  * - any storage failure while deleting is reported as 409 "publishing", so the owner waits for a publish that is not happening
  */
 import { execFileSync } from "node:child_process"

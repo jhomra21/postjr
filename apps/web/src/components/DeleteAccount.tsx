@@ -1,4 +1,4 @@
-import { derivePasswordKey } from "@j-post/domain/password"
+import { derivePasswordKey } from "@postjr/domain/password"
 import { createMemo, createSignal, Show } from "solid-js"
 import { api, getAllPublications, messageOf } from "../api.ts"
 import { NETWORK_LABELS } from "../format.ts"
@@ -12,7 +12,7 @@ import { Input } from "../ui/input.tsx"
 
 /**
  * Deletes the account and everything in it. Posts already on the networks stay
- * there, and J-Post loses the credentials to remove them, so it offers deleting
+ * there, and PostJr loses the credentials to remove them, so it offers deleting
  * them first. The server accepts the password, or a sign-in from the last ten
  * minutes (a passkey, GitHub or Google).
  */
@@ -94,7 +94,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
               <div class="t-meta space-y-2 rounded-field bg-notice p-3">
                 <p>
                   {live().length === 1 ? "1 post you published is" : `${live().length} posts you published are`} still on the networks. Deleting your
-                  account does not remove them, and afterwards J-Post cannot.
+                  account does not remove them, and afterwards PostJr cannot.
                 </p>
                 <Button variant="secondary" type="button" disabled={busy() !== null} onClick={removeLive}>Delete them from the networks first</Button>
               </div>

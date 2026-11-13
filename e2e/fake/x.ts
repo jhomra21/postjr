@@ -1,6 +1,6 @@
 /**
  * The fake network's copy of the X API v2 with OAuth 2.0 user tokens, under
- * /x. J-Post's real X adapter talks to it in e2e runs.
+ * /x. PostJr's real X adapter talks to it in e2e runs.
  *
  * - The consent page needs S256 PKCE and the five scopes, separated by
  *   spaces, and grants the handle's `scopes` (all asked for by default).
@@ -19,7 +19,7 @@
  *   (`processResult`) over `processMs`. The sha256 of what arrived is kept.
  * - Alt text over 1000 characters is refused.
  * - POST /2/tweets judges the text with twitter-text itself (280 weighted
- *   characters, one cashtag), so it checks J-Post's own counter; it refuses
+ *   characters, one cashtag), so it checks PostJr's own counter; it refuses
  *   more than 4 images, mixed media, unprocessed media and a text the
  *   account already posted (403 duplicate content). `publish` modes apply
  *   here, and `credits: "depleted"` answers 402. A post's text comes back as
@@ -32,7 +32,7 @@
  * - DELETE /2/tweets/:id deletes the account's post, then answers 404.
  */
 import { createHash, type Hash } from "node:crypto"
-import { hasLocation } from "@j-post/image/metadata"
+import { hasLocation } from "@postjr/image/metadata"
 import { Schema } from "effect"
 import twitterText from "twitter-text"
 import { consent, type ReceiptEntry } from "./meta.ts"
@@ -91,7 +91,7 @@ export interface XFakePost {
   readonly url: string
   readonly key: null
   readonly handle: string
-  /** As J-Post sent it. */
+  /** As PostJr sent it. */
   readonly text: string
   /** As X stores it and the timeline answers it. */
   readonly xText: string
@@ -117,7 +117,7 @@ const sniff = (bytes: Uint8Array) =>
 
 const base64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url")
 
-/** What J-Post's X adapter sends, as far as the fake reads it. */
+/** What PostJr's X adapter sends, as far as the fake reads it. */
 const InitializeBody = Schema.Struct({ media_type: Schema.optional(Schema.String), total_bytes: Schema.optional(Schema.Finite), media_category: Schema.optional(Schema.String) })
 const MetadataBody = Schema.Struct({ id: Schema.optional(Schema.String), metadata: Schema.optional(Schema.Struct({ alt_text: Schema.optional(Schema.Struct({ text: Schema.optional(Schema.String) })) })) })
 const TweetBody = Schema.Record(Schema.String, Schema.Unknown)

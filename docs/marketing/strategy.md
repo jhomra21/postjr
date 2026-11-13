@@ -1,6 +1,6 @@
 # Marketing strategy
 
-A working plan for getting J-Post its first users. Revisit it every two weeks: update the numbers, strike what failed, and keep the claims ledger honest. Evidence behind every competitor fact is in [evidence-2026-11-12.md](evidence-2026-11-12.md).
+A working plan for getting PostJr its first users. Revisit it every two weeks: update the numbers, strike what failed, and keep the claims ledger honest. Evidence behind every competitor fact is in [evidence-2026-11-12.md](evidence-2026-11-12.md).
 
 Last updated: 2026-11-12.
 
@@ -22,12 +22,12 @@ Checked against Postiz source and docs, Buffer's developer docs and Post Bridge'
 
 | Claim | Status | Evidence |
 | --- | --- | --- |
-| An agent can retry a create safely: the same request with the same client id never posts twice | Proven for J-Post. None found for the others: Postiz marks its create tool `idempotentHint: false`, Buffer's MCP guide says `create_post` has no idempotency key, Post Bridge's reference shows none | `e2e/specs/parity.spec.ts` replays a create on REST, MCP and the CLI; evidence file |
-| A dry run: `check_post` returns each network's final text, length and problems without saving | Proven for J-Post. Postiz validates only while scheduling; Buffer and Post Bridge offer drafts, not a check | `e2e/specs/check-post.spec.ts` |
-| One call waits until posts finish and returns their links or errors | Proven for J-Post (`wait_for_publications`, up to 25 s). Postiz and Buffer need polling; Post Bridge has a results endpoint but no wait | `e2e/specs/wait.spec.ts` |
-| The API, MCP server and CLI give the same answers | Proven for J-Post by a test that runs one flow through all three | `e2e/specs/parity.spec.ts` |
-| A publish whose result is lost is marked unconfirmed and can be resolved, never silently retried | Proven for J-Post | `e2e/specs/failures.spec.ts`, `restart.spec.ts` |
-| Cheap for agents: 32 tools described in about 7,900 tokens; five common jobs in 10 calls and about 3,100 tokens | Measured for J-Post only (commit 22f49cf). **Not yet measured for anyone else, so no "cheaper than X" claim** | `e2e/results/agent-bench.json`, `agent-bench.spec.ts` |
+| An agent can retry a create safely: the same request with the same client id never posts twice | Proven for PostJr. None found for the others: Postiz marks its create tool `idempotentHint: false`, Buffer's MCP guide says `create_post` has no idempotency key, Post Bridge's reference shows none | `e2e/specs/parity.spec.ts` replays a create on REST, MCP and the CLI; evidence file |
+| A dry run: `check_post` returns each network's final text, length and problems without saving | Proven for PostJr. Postiz validates only while scheduling; Buffer and Post Bridge offer drafts, not a check | `e2e/specs/check-post.spec.ts` |
+| One call waits until posts finish and returns their links or errors | Proven for PostJr (`wait_for_publications`, up to 25 s). Postiz and Buffer need polling; Post Bridge has a results endpoint but no wait | `e2e/specs/wait.spec.ts` |
+| The API, MCP server and CLI give the same answers | Proven for PostJr by a test that runs one flow through all three | `e2e/specs/parity.spec.ts` |
+| A publish whose result is lost is marked unconfirmed and can be resolved, never silently retried | Proven for PostJr | `e2e/specs/failures.spec.ts`, `restart.spec.ts` |
+| Cheap for agents: 32 tools described in about 7,900 tokens; five common jobs in 10 calls and about 3,100 tokens | Measured for PostJr only (commit 22f49cf). **Not yet measured for anyone else, so no "cheaper than X" claim** | `e2e/results/agent-bench.json`, `agent-bench.spec.ts` |
 
 What we must not claim:
 - More tools than Postiz (Postiz has 23 in source, Buffer 17, Post Bridge 16; we have 32, but count is not quality).
@@ -63,7 +63,7 @@ Each listing uses the same three-line description drawn from the claims ledger.
 
 ### 3. Open source on GitHub
 
-Postiz got about 10% of its referrals from GitHub. A public repository, if the licence decision (docs/product-and-business.md) lands on AGPL-3.0, makes J-Post listable on openalternative.co and self-hosting lists, and lets people check our claims in the code. Decide before launch; it changes every channel above.
+Postiz got about 10% of its referrals from GitHub. A public repository, if the licence decision (docs/product-and-business.md) lands on AGPL-3.0, makes PostJr listable on openalternative.co and self-hosting lists, and lets people check our claims in the code. Decide before launch; it changes every channel above.
 
 ### 4. Reddit (owner's existing account, or a disclosed product account)
 
@@ -80,7 +80,7 @@ Product Hunt (Postiz: 1,212 upvotes) and Show HN, together, once channels 1–3 
 
 ### 6. The owner's X account (optional)
 
-Postiz and Post Bridge grew mostly through their founders posting near-daily. We are betting we can grow without that. If growth stalls after the listings and pages are live, the cheapest extra step is a product account on X that posts its own scheduled updates through J-Post, with the owner's account only quoting the launch.
+Postiz and Post Bridge grew mostly through their founders posting near-daily. We are betting we can grow without that. If growth stalls after the listings and pages are live, the cheapest extra step is a product account on X that posts its own scheduled updates through PostJr, with the owner's account only quoting the launch.
 
 ## Pricing to test
 

@@ -1,4 +1,4 @@
-import { FEED_INTERVAL_MS, FEED_MAX_BACKOFF_MS, type FeedItem, Invalid, MAX_NOTE_NAME } from "@j-post/domain/api"
+import { FEED_INTERVAL_MS, FEED_MAX_BACKOFF_MS, type FeedItem, Invalid, MAX_NOTE_NAME } from "@postjr/domain/api"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { all, batch, first, stmt } from "./db.ts"

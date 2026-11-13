@@ -1,10 +1,10 @@
-# J-Post and Postiz for AI agents
+# PostJr and Postiz for AI agents
 
 ## Comparison
 
 Postiz facts are verified against its source at `e0991b2` and its docs on 2026-11-10; evidence and the reasons behind its limits are in [research/postiz-verified.md](research/postiz-verified.md). Postiz is AGPL-3.0: read for behaviour only.
 
-| | J-Post | Postiz |
+| | PostJr | Postiz |
 | --- | --- | --- |
 | MCP tools | 24, each a thin adapter over one `HttpApi` endpoint | 22 in the source registry (docs list 13), filtered by what is enabled; includes delete and upload from a URL; no analytics tool |
 | Retrying a create | A client ULID `id` makes it safe: the same body replays with no writes, a different body gets 409 | No idempotency key or client id; a retry can post twice |
@@ -18,7 +18,7 @@ Postiz facts are verified against its source at `e0991b2` and its docs on 2026-1
 | Networks | 6 | 27 listed in the API docs |
 | Analytics, AI media | Not built | Per-channel and per-post analytics in the CLI; image and video generation, clipping |
 
-What J-Post can say it does better: safe retries, one contract with a parity test, and one call that waits for the outcome. What it should not say: that Postiz has no delete, no URL upload, no recovery, or a global hourly cap.
+What PostJr can say it does better: safe retries, one contract with a parity test, and one call that waits for the outcome. What it should not say: that Postiz has no delete, no URL upload, no recovery, or a global hourly cap.
 
 ## Work items and contracts
 

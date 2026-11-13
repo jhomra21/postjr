@@ -1,5 +1,5 @@
-import type { Channel, Group } from "@j-post/domain/api"
-import { accountHint } from "@j-post/domain/networks"
+import type { Channel, Group } from "@postjr/domain/api"
+import { accountHint } from "@postjr/domain/networks"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getGroups, getHealth, getPublications, getUpcoming } from "../api.ts"
@@ -80,7 +80,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
   const name = () => c().displayName?.trim() || null
   const narrow = useNarrow()
 
-  // How the connection is doing: when the account last posted, else when J-Post last checked it. A broken account says so in its own words.
+  // How the connection is doing: when the account last posted, else when PostJr last checked it. A broken account says so in its own words.
   const health = () => (props.lastPost !== undefined ? `Last post ${formatAgo(props.lastPost)}` : c().lastCheckedAt ? `Checked ${formatAgo(c().lastCheckedAt!)}` : null)
 
   // Recent failures lead the meta line, before the network: they are what the person came to find, and the link opens them in History. A failed state is a dot and a word.
@@ -184,7 +184,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
                 <DialogHeader>
                   <DialogTitle class="wrap-anywhere">Disconnect {channelName(c())}?</DialogTitle>
                   <DialogDescription class="wrap-anywhere">
-                    {scheduled().length > 0 ? `${copies(scheduled().length)} will be cancelled.` : "Nothing is scheduled for it."} J-Post forgets its sign-in.
+                    {scheduled().length > 0 ? `${copies(scheduled().length)} will be cancelled.` : "Nothing is scheduled for it."} PostJr forgets its sign-in.
                   </DialogDescription>
                 </DialogHeader>
                 <Show when={scheduled().length > 0}>

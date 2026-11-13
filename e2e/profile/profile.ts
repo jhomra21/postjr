@@ -1,5 +1,5 @@
 /**
- * CPU profiles of the J-Post Worker in workerd, cold and warm.
+ * CPU profiles of the PostJr Worker in workerd, cold and warm.
  *
  *   bun e2e/profile/profile.ts prep [n]                     one-time state: account, channel, n claimed posts per kind
  *   bun e2e/profile/profile.ts run <label> <A-H> [cold] [warm]   A text and C image queue messages, B list posts, D create a post over REST, E over MCP, F over MCP after an unprofiled initialize, G MCP tools/list, H MCP list_publications
@@ -139,7 +139,7 @@ const inspectorTarget = async () => {
         .then(json(Schema.Array(Schema.Struct({ id: Schema.String, webSocketDebuggerUrl: Schema.String }))))
         .catch(() => [])
 
-      const main = targets.find((t) => t.id === "core:user:j-post-profile")
+      const main = targets.find((t) => t.id === "core:user:postjr-profile")
 
       if (main) return main.webSocketDebuggerUrl
     }

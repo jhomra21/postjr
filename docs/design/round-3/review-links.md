@@ -28,7 +28,7 @@ Public side (no middleware, the token is the authority): `GET /v1/review/:token`
 
 `Post.review` (`state`, `needsApproval`, `openComments`) is on every post. Every `Publication` carries `held` and `review`, so the Agenda and Calendar draw their badge from the lists they already read.
 
-MCP: `create_review_link`, `list_review` (brief view), `resolve_comment`. The other endpoints are web and CLI only (`parity.spec.ts` keeps that decision explicit). CLI: `j-post review link|show|require|revoke|resolve`, and `posts create --needs-approval`.
+MCP: `create_review_link`, `list_review` (brief view), `resolve_comment`. The other endpoints are web and CLI only (`parity.spec.ts` keeps that decision explicit). CLI: `postjr review link|show|require|revoke|resolve`, and `posts create --needs-approval`.
 
 ## Approval gate and the scheduler
 

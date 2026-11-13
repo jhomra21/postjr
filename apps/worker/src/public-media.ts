@@ -1,4 +1,4 @@
-import { stripImageLocation } from "@j-post/image/metadata"
+import { stripImageLocation } from "@postjr/image/metadata"
 import { Effect, Exit, Option, Schema } from "effect"
 import { base64url, decrypt, encrypt, fromBase64url } from "./crypto.ts"
 import { env } from "./env.ts"

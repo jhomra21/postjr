@@ -1,8 +1,8 @@
-import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@j-post/domain/api"
-import { type PostSettings, rulesFor, tiktokProblems, validateVariant } from "@j-post/domain/networks"
-import { nextOccurrence, type RepeatRule } from "@j-post/domain/recurrence"
-import { withNotes } from "@j-post/domain/text"
-import { InFlightStates } from "@j-post/domain/publication"
+import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@postjr/domain/api"
+import { type PostSettings, rulesFor, tiktokProblems, validateVariant } from "@postjr/domain/networks"
+import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
+import { withNotes } from "@postjr/domain/text"
+import { InFlightStates } from "@postjr/domain/publication"
 import { Effect, Predicate, Result } from "effect"
 import { ulid } from "ulid"
 import { requireEntitled } from "./billing.ts"
@@ -511,7 +511,7 @@ export const checkPost = (workspaceId: string, input: PostContent) =>
 /**
  * Validates the content for each target and returns the statements that
  * replace the targets' scheduled publications with new ones. Media is checked
- * against each network's limits as stored: J-Post never resizes it.
+ * against each network's limits as stored: PostJr never resizes it.
  */
 const planPublications = (o: {
   workspaceId: string

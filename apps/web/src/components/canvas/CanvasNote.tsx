@@ -1,4 +1,4 @@
-import { type CanvasNoteItem, type Note } from "@j-post/domain/api"
+import { type CanvasNoteItem, type Note } from "@postjr/domain/api"
 import { createEffect, onCleanup } from "solid-js"
 import { arrowStep, attachItemDrag, dropTargetAt } from "../../canvas/gestures.ts"
 

@@ -44,7 +44,7 @@ for (const [i, line] of lines.entries()) {
   if (!match?.groups) continue
   // SAFETY: the row pattern has exactly these three named groups, all required, so each is a string whenever it matched.
   const { file, url, note } = match.groups as Record<"file" | "url" | "note", string>
-  const response = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (J-Post design references)" } })
+  const response = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (PostJr design references)" } })
 
   if (!response.ok) {
     console.error(`${response.status} ${url}`)

@@ -1,12 +1,12 @@
 /**
- * The Mastodon connect flow, through J-Post's real Mastodon adapter talking to
+ * The Mastodon connect flow, through PostJr's real Mastodon adapter talking to
  * the fake network's Mastodon servers (e2e/fake/mastodon.ts), one fake server
  * per domain. It pins the callback's answers (/accounts redirect and its
  * `connected`, `reconnected` and `error` keys), so a change to their branch
  * order or wording fails here.
  *
  * Failure modes guarded against:
- * - J-Post registers with a server on every connect, or not once per server, or reuses one server's app for another
+ * - PostJr registers with a server on every connect, or not once per server, or reuses one server's app for another
  * - the consent URL loses its redirect URI, scope, state or PKCE challenge, or asks a first account to sign in again
  * - a second account on a server is not asked to sign in again, so the browser's account is connected a second time
  * - a denied consent, a code-less callback or a refused exchange connects an account
@@ -81,7 +81,7 @@ const reconnectUrl = async (request: APIRequestContext, channelId: string) => {
 
 const registrations = (domain: string) => receiptsFor([domain]).filter((r) => r.path.endsWith("/api/v1/apps"))
 
-test("J-Post registers once per server, sends the consent URL it needs, and reuses the app on the next connect", async ({ request, baseURL }) => {
+test("PostJr registers once per server, sends the consent URL it needs, and reuses the app on the next connect", async ({ request, baseURL }) => {
   const domain = newDomain()
   const consent = await startAt(request, domain)
   expect(`${consent.origin}${consent.pathname}`).toBe(`${FAKE()}/mastodon/${domain}/oauth/authorize`)

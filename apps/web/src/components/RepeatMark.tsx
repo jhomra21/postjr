@@ -1,5 +1,5 @@
-import type { Publication } from "@j-post/domain/api"
-import { describeRule } from "@j-post/domain/recurrence"
+import type { Publication } from "@postjr/domain/api"
+import { describeRule } from "@postjr/domain/recurrence"
 import { Show } from "solid-js"
 import { Icon } from "./Icons.tsx"
 

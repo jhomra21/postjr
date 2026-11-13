@@ -1,5 +1,5 @@
-import { IMAGE_MIME_TYPES } from "@j-post/domain/networks"
-import { readImageCaption } from "@j-post/image/metadata"
+import { IMAGE_MIME_TYPES } from "@postjr/domain/networks"
+import { readImageCaption } from "@postjr/image/metadata"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { messageOf, type VideoFacts } from "../api.ts"
 import { CROP_PRESETS, cropFor, type CropPreset } from "../media/crop.ts"
@@ -129,8 +129,8 @@ export const MediaEditor = (props: { picked: Picked; onUse: (prepared: Prepared)
           if (controller.signal.aborted || !wasHidden || stalled >= 3) throw e
           setStatus(
             checkpoint.saved > 0
-              ? `J-Post was in the background, so processing resumed at ${Math.round(checkpoint.saved * 100)}%.`
-              : "J-Post was in the background, so processing started again.",
+              ? `PostJr was in the background, so processing resumed at ${Math.round(checkpoint.saved * 100)}%.`
+              : "PostJr was in the background, so processing started again.",
           )
 
           if (document.visibilityState === "hidden") {

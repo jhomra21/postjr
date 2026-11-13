@@ -29,7 +29,7 @@ test("Disconnect asks in a dialog that traps focus, closes on Escape and gives f
   await trigger.click()
   const dialog = page.getByRole("alertdialog", { name: `Disconnect ${handle} on Test network?` })
   await expect(dialog).toBeVisible()
-  await expect(dialog).toHaveAccessibleDescription("1 scheduled copy will be cancelled. J-Post forgets its sign-in.")
+  await expect(dialog).toHaveAccessibleDescription("1 scheduled copy will be cancelled. PostJr forgets its sign-in.")
 
   // Focus starts on Keep and cycles through the two buttons: the page behind is inert.
   const focused = () => dialog.evaluate((el) => (el.contains(document.activeElement) ? document.activeElement?.textContent : `outside: ${document.activeElement?.tagName}`))

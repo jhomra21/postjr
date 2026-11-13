@@ -1,7 +1,7 @@
 /**
  * Failure modes guarded against:
  * - a deletion never reaches the network, or reaches it twice
- * - J-Post reports a post deleted that the network still shows
+ * - PostJr reports a post deleted that the network still shows
  * - a refused deletion hides the reason, or leaves the post stuck in "Deleting"
  * - a post that is not published, or already deleted, can be deleted again
  * - another workspace can delete a publication

@@ -1,4 +1,4 @@
-import { cannotDeleteMessage, TIKTOK_PRIVACY_LABELS, type TikTokCreator, type TikTokPrivacy, TikTokPrivacyLevels } from "@j-post/domain/networks"
+import { cannotDeleteMessage, TIKTOK_PRIVACY_LABELS, type TikTokCreator, type TikTokPrivacy, TikTokPrivacyLevels } from "@postjr/domain/networks"
 import { Effect, Predicate, Result, Schema } from "effect"
 import {
   ABSENT,
@@ -28,7 +28,7 @@ import { form, withQuery } from "./meta.ts"
 /**
  * TikTok, through the Content Posting API's Direct Post
  * (developers.tiktok.com/doc/content-posting-api-reference-direct-post).
- * Video only, sent as FILE_UPLOAD: J-Post pipes R2 ranges to TikTok's upload
+ * Video only, sent as FILE_UPLOAD: PostJr pipes R2 ranges to TikTok's upload
  * link, one chunk per queue message, and never reads the bytes. Nothing is
  * posted before the last byte arrives, so a lost answer before then is safe to
  * retry. Until TikTok audits the app, every post is private ("Only me") and the
@@ -129,12 +129,12 @@ type Status = typeof StatusAnswer.Type & { readonly postId: string | undefined }
 
 /** Codes whose own message is less helpful than this one. */
 const MESSAGES = new Map([
-  ["unaudited_client_can_only_post_to_private_accounts", "Until TikTok approves J-Post, your TikTok account must be private. Make it private in TikTok, then publish again."],
+  ["unaudited_client_can_only_post_to_private_accounts", "Until TikTok approves PostJr, your TikTok account must be private. Make it private in TikTok, then publish again."],
   ["privacy_level_option_mismatch", "TikTok does not offer this privacy setting for the account now. Edit the post and choose again."],
   ["spam_risk_user_banned_from_posting", "TikTok has blocked this account from posting."],
   ["spam_risk_too_many_posts", "This TikTok account has posted as much as TikTok allows for today; trying again tomorrow."],
-  ["reached_active_user_cap", "Until TikTok approves J-Post, it may post for only 5 accounts a day; trying again tomorrow."],
-  ["scope_not_authorized", "J-Post may not post to this TikTok account (video.publish was not granted). Reconnect TikTok and allow posting."],
+  ["reached_active_user_cap", "Until TikTok approves PostJr, it may post for only 5 accounts a day; trying again tomorrow."],
+  ["scope_not_authorized", "PostJr may not post to this TikTok account (video.publish was not granted). Reconnect TikTok and allow posting."],
   ["file_format_check_failed", "TikTok could not read the video. Use MP4 with H.264."],
   ["duration_check_failed", "TikTok refused the video's length for this account."],
   ["frame_rate_check_failed", "TikTok takes videos of 23 to 60 frames per second."],
@@ -178,7 +178,7 @@ const failed = (reason = "unknown"): PublishError => {
     case "internal":
       return new Ambiguous({ message: "TikTok failed to process the video on its side; trying again." })
     case "auth_removed":
-      return new Unauthorized({ message: "J-Post's access to this TikTok account was removed. Reconnect TikTok." })
+      return new Unauthorized({ message: "PostJr's access to this TikTok account was removed. Reconnect TikTok." })
     case "spam_risk_too_many_posts":
       return new RateLimited({ retryAt: Date.now() + DAY, message: MESSAGES.get(reason)! })
     default:
@@ -213,7 +213,7 @@ const profileUrl = (username: string) => `https://www.tiktok.com/@${username}`
 /**
  * A post's id exists only for public posts, after moderation, so an
  * unaudited app's posts never get one; the publish id names the post in
- * J-Post either way.
+ * PostJr either way.
  */
 const publishedOf = (ref: Ref, postId: string | undefined): Published => ({
   externalId: ref.publishId,
@@ -358,7 +358,7 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
           const token = yield* tokens({ grant_type: "authorization_code", code, redirect_uri: redirectUri })
 
           if (!token.scope.split(",").includes("video.publish")) {
-            return yield* new Rejected({ code: "scope_missing", message: "J-Post needs permission to post videos. Connect again and allow it." })
+            return yield* new Rejected({ code: "scope_missing", message: "PostJr needs permission to post videos. Connect again and allow it." })
           }
 
           const account = yield* creator(token.access_token)

@@ -1,7 +1,7 @@
 // Toast from shadcn/ui (MIT, https://ui.shadcn.com/docs/components/sonner), ported to Solid 2 as a signal of toasts and one <Toaster>.
 // A departure toast carries the ferry on its wave; when a copy publishes the ferry sails once (styles.css, "toast"), a fade under reduced motion.
-import type { Publication } from "@j-post/domain/api"
-import type { Network } from "@j-post/domain/networks"
+import type { Publication } from "@postjr/domain/api"
+import type { Network } from "@postjr/domain/networks"
 import { createSignal, For, Show } from "solid-js"
 import { Icon } from "../components/Icons.tsx"
 import { AccountMark, FerryMark } from "../components/Marks.tsx"

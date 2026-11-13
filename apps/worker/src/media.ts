@@ -1,7 +1,7 @@
-import { Invalid, type MediaRef, TooLarge } from "@j-post/domain/api"
-import { IMAGE_MIME_TYPES, type MediaFacts } from "@j-post/domain/networks"
-import type { Image, Video } from "@j-post/providers/adapter"
-import { readImageCaption, stripImageLocation } from "@j-post/image/metadata"
+import { Invalid, type MediaRef, TooLarge } from "@postjr/domain/api"
+import { IMAGE_MIME_TYPES, type MediaFacts } from "@postjr/domain/networks"
+import type { Image, Video } from "@postjr/providers/adapter"
+import { readImageCaption, stripImageLocation } from "@postjr/image/metadata"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { sha256Hex } from "./crypto.ts"
@@ -98,7 +98,7 @@ export const storeImage = (workspaceId: string, bytes: Uint8Array<ArrayBuffer>) 
 
     const info = yield* Effect.tryPromise({
       try: () => env.IMAGES.info(streamOf(bytes)),
-      catch: () => new Invalid({ message: "The file is not an image J-Post can read." }),
+      catch: () => new Invalid({ message: "The file is not an image PostJr can read." }),
     })
 
     if (!("width" in info) || !IMAGE_MIME_TYPES.has(info.format)) return yield* problem("Invalid", "Use a JPEG, PNG, WebP or GIF image.")

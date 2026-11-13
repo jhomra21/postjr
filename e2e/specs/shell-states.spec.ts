@@ -13,7 +13,7 @@
 import { connectVia } from "../oauth.ts"
 import { expect, fakeFor, freshUser, test, unique } from "../support.ts"
 
-const OFFLINE = "Can't reach J-Post. Check your connection."
+const OFFLINE = "Can't reach PostJr. Check your connection."
 
 test("a failed load says so with a Retry, stops the skeletons, and clears when the user goes elsewhere", async ({ browser, baseURL }) => {
   const { context, page } = await freshUser(browser, baseURL!)
@@ -46,7 +46,7 @@ test("a failed load says so with a Retry, stops the skeletons, and clears when t
   await context.close()
 })
 
-test("the consent screen offline says it cannot reach J-Post and Retry asks again", async ({ browser, baseURL }) => {
+test("the consent screen offline says it cannot reach PostJr and Retry asks again", async ({ browser, baseURL }) => {
   const { context, page } = await freshUser(browser, baseURL!)
   await page.route("**/api/agent-consent**", (route) => route.abort())
   await page.goto("/agent-consent?client_id=none")

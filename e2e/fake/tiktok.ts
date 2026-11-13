@@ -1,9 +1,9 @@
 /**
  * The fake network's copy of TikTok's Login Kit and Content Posting API
- * (Direct Post, FILE_UPLOAD), under /tiktok. J-Post's real TikTok adapter
+ * (Direct Post, FILE_UPLOAD), under /tiktok. PostJr's real TikTok adapter
  * talks to it in e2e runs.
  *
- * - The consent page grants the handle's `scopes` (by default both J-Post
+ * - The consent page grants the handle's `scopes` (by default both PostJr
  *   asks for); codes work once, and the token exchange needs the exact
  *   callback path.
  * - OAuth errors are flat ({error, error_description}) and come with HTTP
@@ -69,7 +69,7 @@ const MAX_FINAL_CHUNK = 128 * MB
 const PRIVATE_OPTIONS = ["FOLLOWER_OF_CREATOR", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"]
 const PUBLIC_OPTIONS = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"]
 
-/** What J-Post's TikTok adapter sends to init, as far as the fake reads it. */
+/** What PostJr's TikTok adapter sends to init, as far as the fake reads it. */
 const PostInfo = Schema.Struct({
   title: Schema.optional(Schema.String),
   privacy_level: Schema.optional(Schema.String),

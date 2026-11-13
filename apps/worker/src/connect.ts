@@ -1,7 +1,7 @@
-import { ConnectFailed, type OAuthNetwork } from "@j-post/domain/api"
-import { accountHint, comingSoonMessage, isMetaNetwork, type Network, rulesFor } from "@j-post/domain/networks"
-import type { Profile } from "@j-post/providers/adapter"
-import { authorizeUrl, exchangeCode, fetchInstanceLimits, registerApp } from "@j-post/providers/mastodon"
+import { ConnectFailed, type OAuthNetwork } from "@postjr/domain/api"
+import { accountHint, comingSoonMessage, isMetaNetwork, type Network, rulesFor } from "@postjr/domain/networks"
+import type { Profile } from "@postjr/providers/adapter"
+import { authorizeUrl, exchangeCode, fetchInstanceLimits, registerApp } from "@postjr/providers/mastodon"
 import { Effect, Result } from "effect"
 import { requireRoom } from "./billing.ts"
 import { randomToken, decrypt, encrypt } from "./crypto.ts"
@@ -66,7 +66,7 @@ export const startOAuthFor = (workspaceId: string, network: typeof OAuthNetwork.
 
     if (!metaLive && isMetaNetwork(network)) return yield* new ConnectFailed({ message: comingSoonMessage(label) })
 
-    if (!oauth) return yield* new ConnectFailed({ message: `This J-Post is not set up for ${label}.` })
+    if (!oauth) return yield* new ConnectFailed({ message: `This PostJr is not set up for ${label}.` })
 
     if (!channelId) yield* requireRoom(workspaceId)
     const state = randomToken(24)
@@ -93,7 +93,7 @@ export const wrongAccount = (workspaceId: string, channelId: string | null | und
     const label = rulesFor(network).label
 
     // Same name, different account id: TikTok, for one, gives each app its own id for an account.
-    if (profile.handle === row.handle) return `${label} answered for ${profile.handle} with a different account id, so this J-Post sees a new account. Nothing changed. Connect it as a new account and disconnect the old channel.`
+    if (profile.handle === row.handle) return `${label} answered for ${profile.handle} with a different account id, so this PostJr sees a new account. Nothing changed. Connect it as a new account and disconnect the old channel.`
     const hint = accountHint(network)
 
     return `You signed in to ${label} as ${profile.handle}, not ${row.handle}. Nothing changed.${hint ? ` ${hint}` : ""}`
@@ -107,7 +107,7 @@ type Exchanged = Pick<Parameters<typeof upsertChannel>[0], "profile" | "stored">
 /**
  * What the callbacks share once the state is taken: refuse denial, check the
  * network can connect, exchange, refuse a wrong account, upsert. An
- * `exchange` of undefined means this J-Post is not set up for the network.
+ * `exchange` of undefined means this PostJr is not set up for the network.
  */
 const finishConnect = <R>(o: {
   readonly workspaceId: string
@@ -122,7 +122,7 @@ const finishConnect = <R>(o: {
 
     if (o.query.error || !o.query.code) return { error: `${label} did not grant access.` }
 
-    if (!o.exchange) return { error: `This J-Post is not set up for ${label}.` }
+    if (!o.exchange) return { error: `This PostJr is not set up for ${label}.` }
     const result = yield* Effect.result(o.exchange(o.query.code))
 
     if (Result.isFailure(result)) return { error: `${label} refused the connection: ${result.failure.message}` }

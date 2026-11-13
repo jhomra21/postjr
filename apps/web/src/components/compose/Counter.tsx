@@ -1,5 +1,5 @@
-import type { Channel } from "@j-post/domain/api"
-import type { Network } from "@j-post/domain/networks"
+import type { Channel } from "@postjr/domain/api"
+import type { Network } from "@postjr/domain/networks"
 import { For, Show } from "solid-js"
 import { copyOf, type Draft, rulesOf } from "../../compose/draft.ts"
 import { NETWORK_LABELS } from "../../format.ts"

@@ -1,4 +1,4 @@
-import { Invalid } from "@j-post/domain/api"
+import { Invalid } from "@postjr/domain/api"
 import { env } from "./env.ts"
 
 /** `what` names the thing fetched in messages: "media", "feed". */

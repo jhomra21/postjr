@@ -54,7 +54,7 @@ Two things make code maintainable:
 
 Use Bun for package management and scripts. Prefer one straightforward module over a new framework or service. Use Solid 2 for web UI, Effect for service lifecycle and errors, Cloudflare D1 as the database, Better Auth for sign-in, and Alchemy 2 for cloud deployment definitions. Pin prerelease dependency versions exactly and review upgrades. docs/implementation-plan.md lists the pinned versions.
 
-One API serves browser, CLI, and agent clients. Publishing must run without any UI open. Do not put provider tokens into browser storage or copy Postiz AGPL source into J-Post.
+One API serves browser, CLI, and agent clients. Publishing must run without any UI open. Do not put provider tokens into browser storage or copy Postiz AGPL source into PostJr.
 
 ## Testing
 

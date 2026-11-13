@@ -1,4 +1,4 @@
-import { BadGateway } from "@j-post/domain/api"
+import { BadGateway } from "@postjr/domain/api"
 import { Effect, Schema } from "effect"
 import { env } from "./env.ts"
 import { outboundSignal } from "./outbound.ts"

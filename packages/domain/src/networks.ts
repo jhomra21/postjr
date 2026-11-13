@@ -6,8 +6,8 @@ export type Network = (typeof Networks)[number]
 
 /**
  * Networks whose APIs cannot delete a post. The owner deletes such a copy in
- * the network's own app and then marks it deleted in J-Post; until then it
- * keeps its J-Post post.
+ * the network's own app and then marks it deleted in PostJr; until then it
+ * keeps its PostJr post.
  */
 export const CANNOT_DELETE: ReadonlySet<Network> = new Set(["tiktok"])
 
@@ -21,7 +21,7 @@ export const cannotDeleteMessage = (network: Network) => {
  * How to make a network's consent page sign in the account the owner wants.
  * None of these networks documents an account picker: each signs in whoever
  * the browser is signed in as. When the workspace already has a channel on a
- * Mastodon server, J-Post asks that server to sign in again (5.0 and later
+ * Mastodon server, PostJr asks that server to sign in again (5.0 and later
  * offer it). Bluesky takes a handle instead.
  */
 const ACCOUNT_HINTS: Partial<Record<Network, string>> = {
@@ -157,7 +157,7 @@ export interface NetworkRules {
   readonly gifPixels: number | null
   /** Width over height the network takes, when it limits the shape. */
   readonly imageAspect?: { readonly min: number; readonly max: number; readonly label: string }
-  /** Null when J-Post cannot post video to the network. Every supported network takes one video, alone. */
+  /** Null when PostJr cannot post video to the network. Every supported network takes one video, alone. */
   readonly video: VideoRules | null
 }
 
@@ -241,7 +241,7 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         maxChars: 500,
         length: graphemes,
         extra: (text) => (linkCount(text) > 5 ? "Threads allows at most 5 links in a post." : undefined),
-        // Threads takes 20 in a carousel; J-Post's composer attaches up to 4.
+        // Threads takes 20 in a carousel; PostJr's composer attaches up to 4.
         maxImages: 4,
         requiresMedia: false,
         imageMimes: new Set(["image/jpeg", "image/png"]),
@@ -259,7 +259,7 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         length: (text) => text.length,
         extra: (text) =>
           hashtagCount(text) > 30 ? "Instagram allows at most 30 hashtags." : instagramMentionCount(text) > 20 ? "Instagram allows at most 20 @mentions." : undefined,
-        // Instagram takes 20 in a carousel; J-Post's composer attaches up to 4.
+        // Instagram takes 20 in a carousel; PostJr's composer attaches up to 4.
         maxImages: 4,
         requiresMedia: true,
         imageMimes: new Set(["image/jpeg"]),
@@ -272,7 +272,7 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 15 * 60_000, minDurationMs: 3000, maxPixels: null },
       }
     case "tiktok":
-      // Content Posting API, Direct Post and media transfer guide (developers.tiktok.com, 2026-11). J-Post posts video only for now.
+      // Content Posting API, Direct Post and media transfer guide (developers.tiktok.com, 2026-11). PostJr posts video only for now.
       return {
         label: "TikTok",
         // TikTok counts the title in UTF-16 runes.
@@ -290,13 +290,13 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
       // X API v2: create post, media upload, counting characters and the self-serve limits (docs.x.com, 2026-11).
       return {
         label: "X",
-        // X Premium allows 25,000; J-Post keeps every account's limit.
+        // X Premium allows 25,000; PostJr keeps every account's limit.
         maxChars: 280,
         length: xLength,
         extra: (text) => (cashtagCount(text) > 1 ? "X allows one $cashtag in a post made through its API." : undefined),
         maxImages: 4,
         requiresMedia: false,
-        // An animated GIF has to go alone, as tweet_gif; J-Post sends every image as tweet_image.
+        // An animated GIF has to go alone, as tweet_gif; PostJr sends every image as tweet_image.
         imageMimes: new Set(["image/jpeg", "image/png", "image/webp"]),
         imageBytes: 5_000_000,
         imagePixels: null,
@@ -349,7 +349,7 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
   if (videos.length > 0) {
     const v = rules.video
 
-    if (!v) problems.push(`J-Post cannot post video to ${rules.label} yet.`)
+    if (!v) problems.push(`PostJr cannot post video to ${rules.label} yet.`)
     else {
       if (videos.length > 1 || images.length > 0) problems.push(`${rules.label} takes one video on its own, without other media.`)
 

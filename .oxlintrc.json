@@ -1,13 +1,13 @@
 {
   "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
   // Effect rules (@effect/tsgo) plus Oxlint's type-aware TypeScript rules. Unstable Effect
-  // modules that J-Post uses on purpose are allowed in tsconfig.json (allowedUnstableApis).
+  // modules that PostJr uses on purpose are allowed in tsconfig.json (allowedUnstableApis).
   "extends": ["./node_modules/@effect/tsgo/oxlint-presets/recommended.json"],
   // Vendored anti-slop rules live in tools/oxlint/anti-slop (provenance in its UPSTREAM.md).
   "jsPlugins": [
     { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" },
     { "name": "anti-slop-effect", "specifier": "./tools/oxlint/anti-slop/effect/index.ts" },
-    { "name": "j-post", "specifier": "./tools/oxlint/j-post.ts" }
+    { "name": "postjr", "specifier": "./tools/oxlint/postjr.ts" }
   ],
   "rules": {
     // Our Schema classes are tagged errors: their `_tag` literal already keeps them apart.
@@ -42,10 +42,10 @@
       // DESIGN.md › Typography. The ui/* primitives may define sizes; CSS files are not linted.
       "files": ["apps/web/src/**/*.{ts,tsx}"],
       "excludeFiles": ["apps/web/src/ui/**"],
-      "rules": { "j-post/no-raw-text-size": "error" }
+      "rules": { "postjr/no-raw-text-size": "error" }
     },
     {
-      // docs/one-api-many-clients.md, step 5: MCP tools present the API through @j-post/client and never
+      // docs/one-api-many-clients.md, step 5: MCP tools present the API through @postjr/client and never
       // reach a service or the database, so they cannot drift from what REST, the web app and the CLI do.
       "files": ["apps/worker/src/mcp.ts"],
       "rules": {
@@ -55,7 +55,7 @@
             "patterns": [
               {
                 "group": ["./posts.ts", "./publications.ts", "./channels.ts", "./groups.ts", "./media.ts", "./db.ts", "./accounts.ts", "./publisher/*"],
-                "message": "An MCP tool calls the API through @j-post/client (see docs/one-api-many-clients.md), not a service or the database."
+                "message": "An MCP tool calls the API through @postjr/client (see docs/one-api-many-clients.md), not a service or the database."
               }
             ]
           }

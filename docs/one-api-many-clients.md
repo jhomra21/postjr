@@ -1,8 +1,8 @@
 # One API, many clients
 
-Goal: every J-Post client is a presentation of one server API. Web, CLI, MCP and later mobile or desktop apps call the same endpoints. A change to the API reaches all of them at once. No client re-implements server logic.
+Goal: every PostJr client is a presentation of one server API. Web, CLI, MCP and later mobile or desktop apps call the same endpoints. A change to the API reaches all of them at once. No client re-implements server logic.
 
-This document studies two projects that do this, states where J-Post stands, and plans the change.
+This document studies two projects that do this, states where PostJr stands, and plans the change.
 
 Status: all nine steps done on 2026-11-07. Step 4 went over both local CPU limits; the owner chose to ship it and read production CPU after the deploy (section 10). Those readings are recorded there, with the startup work that takes about a third off a cold `tools/call`. The plan was written by a research agent, reviewed (9 findings applied), then reviewed against `a9cebe1` (multi-account) with the fixes marked "Review" below. The client factory, the `HttpApi.reflect` description lookup, the endpoint annotation and the CLI flag definitions were compiled against this checkout (Effect 4.1.2) in a scratch file, then removed. The rest of each snippet is a sketch. The size numbers come from real builds.
 
@@ -26,7 +26,7 @@ One `HttpApi` defines the server. A generator turns it into the clients. Every U
 - Caveat: the TUI and CLI also depend on `@opencode/core` or `@opencode/server` to run an embedded server. Even then, the embedded host uses the same generated Effect client over an in-memory `HttpClient` (`packages/httpapi-codegen/README.md:34`).
 - Rule they state: "Codegen generates every endpoint in the `HttpApi` it receives. OpenCode owns the product decision by composing the exact remote API before invoking the generator" (`README.md:36`). Hiding an endpoint is done by composing the API, not by editing clients. Endpoints that cannot be plain HTTP (PTY WebSocket) are omitted by name: `packages/protocol/src/client.ts:69-70`.
 
-What to copy: one contract package, committed generated artifacts with a CI drift check, and a client that adds no business logic. What not to copy: a code generator. J-Post has about 35 endpoints. Effect already derives a typed client from the `HttpApi` at run time.
+What to copy: one contract package, committed generated artifacts with a CI drift check, and a client that adds no business logic. What not to copy: a code generator. PostJr has about 35 endpoints. Effect already derives a typed client from the `HttpApi` at run time.
 
 ### T3 Code (`C:\src\t3code`, branch `droid`)
 
@@ -37,13 +37,13 @@ T3 does the same with Effect RPC over one WebSocket instead of REST.
 - The client runtime derives its client from the same group: `makeWsRpcProtocolClient = RpcClient.make(WsRpcGroup)` at `packages/client-runtime/src/rpc/protocol.ts:5`. Its method names and types come from the contract (`WsRpcProtocolClient`, same file, lines 7-8). `rpc/session.ts:284` instantiates it.
 - Web, desktop and mobile import `@t3tools/client-runtime` and `@t3tools/contracts`. Tag types such as `EnvironmentUnaryRpcTag` are computed from the client type: `packages/client-runtime/src/rpc/client.ts:48-86`.
 - Authorization is part of the contract. `clientRpcRequiredScopes` (`packages/contracts/src/clientRpcPermissions.ts:79`) maps each call to the scopes it needs.
-- T3's own MCP server is not a presentation of the RPC. `apps/server/src/mcp/McpHttpServer.ts:14-80` builds its own toolkits that call server services (`ThreadManagementService`, `WorktreeMcpService`, and others). So T3 has the same MCP gap J-Post has. Do not copy that part.
+- T3's own MCP server is not a presentation of the RPC. `apps/server/src/mcp/McpHttpServer.ts:14-80` builds its own toolkits that call server services (`ThreadManagementService`, `WorktreeMcpService`, and others). So T3 has the same MCP gap PostJr has. Do not copy that part.
 
 What to copy: the contract is the only place a call is described, and the client type is computed from it.
 
 ### Common shape
 
-| | OpenCode v2 | T3 Code | J-Post target |
+| | OpenCode v2 | T3 Code | PostJr target |
 | --- | --- | --- | --- |
 | Contract | `HttpApi` in `packages/protocol` | `RpcGroup` in `packages/contracts` | `HttpApi` in `packages/domain/src/api.ts` (exists) |
 | Server | `HttpApiBuilder` handlers | `RpcServer` handlers | `HttpApiBuilder` handlers in `apps/worker/src/http.ts` (exists) |
@@ -51,7 +51,7 @@ What to copy: the contract is the only place a call is described, and the client
 | Drift check | `check:generated` in CI | one source, no copy | one source, no copy |
 | MCP | n/a | separate toolkits (the gap) | thin adapter over the client (new) |
 
-## 2. J-Post today (verified at `a9cebe1`)
+## 2. PostJr today (verified at `a9cebe1`)
 
 - Contract: `packages/domain/src/api.ts`. Groups `System`, `Account`, `Channels`, `MediaGroup`, `Posts`, `Publications` (lines 254-449), prefix `/v1` (line 450). One `Authenticated` middleware (line 237).
 - Server: `apps/worker/src/http.ts`. `HttpApiBuilder.layer(Api, { openapiPath: "/v1/openapi.json" })` and `HttpRouter.toWebHandler` at lines 453-459. `AuthenticatedLive` (lines 49-56) calls `resolveCaller`, which accepts a bearer API key or the Better Auth cookie (`apps/worker/src/caller.ts:66-70`).
@@ -85,7 +85,7 @@ Yes. Read from `node_modules/.bun/effect@4.1.2/node_modules/effect/src/http-api/
 - A call can ask for the raw response with `responseMode: "response-only"` (lines 586-588). The client then returns the response before any status check or error decoding, so a 4xx looks like a success. `responseMode: "decoded-and-response"` (line 595) returns `[value, response]` on success only: an error fails before it, so it cannot supply an error's status (Review).
 - Request parts are encoded from the endpoint schemas' decoded types (`encodeUnknownEffect`, lines 475-552). A caller passes the decoded type: `limit: Schema.FiniteFromString` takes a number. A schema that transforms a field away at decode time therefore cannot be sent by a typed client (Review: see `at` in step 2).
 - Server errors decode into the declared error classes (`NotFound`, `Invalid` with `problems`, and so on), which carry their status as `httpApiStatus` (`api.ts:8-16`). Transport failures arrive as `HttpClientError`.
-- Middleware only requires a client layer when it sets `requiredForClient`. The default is `false` (`HttpApiMiddleware.ts:396`). J-Post's `Authenticated` does not set it, so no client-side middleware layer is needed.
+- Middleware only requires a client layer when it sets `requiredForClient`. The default is `false` (`HttpApiMiddleware.ts:396`). PostJr's `Authenticated` does not set it, so no client-side middleware layer is needed.
 - The transport is whatever `HttpClient` you give it. `FetchHttpClient.layer` uses `globalThis.fetch`. The `FetchHttpClient.Fetch` reference (`http/FetchHttpClient.ts:35`) swaps in any function with fetch's signature. That is how the MCP adapter calls the handler in process.
 - Runtimes: the module uses only `fetch`, `Request`, `Response` and Effect core. It runs in browsers, Bun and Workers. The package exports it as `effect/http-api` (and the transport as `effect/http`). Both are already in `allowedUnstableApis` in both tsconfigs.
 
@@ -95,9 +95,9 @@ Typechecked scratch code (Effect 4.1.2, root `tsc` passed). Step 3 found it wron
 import { Context, Effect } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
-import { Api } from "@j-post/domain/api"
+import { Api } from "@postjr/domain/api"
 
-export const Authorization = Context.Reference<string | undefined>("j-post/Authorization", { defaultValue: () => undefined })
+export const Authorization = Context.Reference<string | undefined>("postjr/Authorization", { defaultValue: () => undefined })
 
 export const make = (baseUrl: string, fetch?: typeof globalThis.fetch) =>
   HttpApiClient.make(Api, {
@@ -118,7 +118,7 @@ Measured with `bun build --minify --target browser` on a scratch entry inside `a
 
 | Entry | Raw | Gzip |
 | --- | --- | --- |
-| `import { Api } from "@j-post/domain/api"` only | 112.7 kB | 37.0 kB |
+| `import { Api } from "@postjr/domain/api"` only | 112.7 kB | 37.0 kB |
 | `Api` + `HttpApiClient.make` + `FetchHttpClient` | 198.3 kB | 65.1 kB |
 
 The web main chunk is 88.6 kB gzip today with no Effect in it. The full Effect client adds about 65 kB gzip, about 74% more initial JavaScript. The owner accepted this. Web, CLI, MCP and tests all use it. Vite's tree-shaking may differ, so step 6 records the real `vite build` size.
@@ -184,14 +184,14 @@ apps/worker/src/mcp.ts            thin: tool table over an in-process client
 apps/cli/                         new: Bun CLI over the client
 ```
 
-`packages/client` depends on `effect` and `@j-post/domain`. It never imports from `apps/*`. It exports:
+`packages/client` depends on `effect` and `@postjr/domain`. It never imports from `apps/*`. It exports:
 
 - `makeClient({ baseUrl, apiKey?, fetch? })`: each derived call is built with `HttpApiClient.endpoint` on first access and kept (section 10). `media.upload`, `media.describe` and `media.download` (the contract's `media.file`) are hand-built, not derived (Review): they take or answer raw bodies, and a derived `media.upload()` would only invite a call with no body.
 - `CallerAuthorization`, a `Context.Reference` for per-call credentials (MCP).
 - `client.media.upload(body, facts)`: builds the contract's own `media.upload` call over an `HttpClient` that attaches the raw body (`HttpBody.raw`) and sends the media headers, so its success and errors still decode as the contract declares (`Media`, `Invalid`, `TooLarge`). Nothing about it is decoded by hand.
 - `toProblem(error)`, one mapping from a failed call to a `Problem`: `api` (status, tag, message, Invalid's problems), `network` (only a `TransportError`: the request got no answer), or `unexpected`. A declared error's status is read from its own class's `httpApiStatus` annotation (`SchemaAST.resolveAt`), since the client decodes declared errors into those classes; `HttpApi.reflect` hands back wrapped schemas, not the classes, so no table is built. A status no endpoint declares arrives as a `DecodeError` with the response, and keeps that status and the body's message.
 
-Nothing in the client knows about posts, channels or schedules. If a client needs a rule (time parsing, validation of TikTok settings), the rule lives in `@j-post/domain` or on the server.
+Nothing in the client knows about posts, channels or schedules. If a client needs a rule (time parsing, validation of TikTok settings), the rule lives in `@postjr/domain` or on the server.
 
 ### Make the contract carry the docs
 
@@ -293,7 +293,7 @@ Rules:
 - Output is JSON on stdout. Errors go to stderr with a non-zero exit code. A `--pretty` flag may format for people. Scripts and agents get the default.
 - Each command builds its client from the config below when it runs (`client` in `apps/cli/src/main.ts`); `login` builds one from its `--url` flag and the key it reads.
 - Config location: `$JPOST_CONFIG`, else `$XDG_CONFIG_HOME/j-post/config.json`, else `~/.config/j-post/config.json` (`%APPDATA%\j-post\config.json` on Windows). It holds `{ "url": "...", "apiKey": "jp_..." }`. Create it with mode `0600`. Environment variables `JPOST_URL` and `JPOST_API_KEY` override the file. Never accept the key as a command-line flag, because process lists expose it.
-- `j-post login --url <instance>` reads the key (from a prompt or stdin), calls `GET /v1/me` to check them, then writes the file. Keys are made, listed and revoked only in the web Settings page: the key endpoints need a signed-in session, so the CLI has no `keys` commands. A device-style login is a later API addition, not part of this plan.
+- `postjr login --url <instance>` reads the key (from a prompt or stdin), calls `GET /v1/me` to check them, then writes the file. Keys are made, listed and revoked only in the web Settings page: the key endpoints need a signed-in session, so the CLI has no `keys` commands. A device-style login is a later API addition, not part of this plan.
 - `--wait` on a publication must not poll in a loop, because AGENTS.md bans polling when an event source exists. Use `/v1/events` as a hint and refetch with `GET /v1/publications/:id`, as the web does. Leave `--wait` out of the first cut if that WebSocket client is not ready. Callers can run `publications get` themselves meanwhile.
 
 ### Web
@@ -316,13 +316,13 @@ Each step lands alone and keeps `bun run typecheck`, `bun run lint` and `bun run
 2. **Fix the contract first.** Done on 2026-11-07 (`e2e/specs/contract.spec.ts`): every endpoint has an OpenAPI summary and description (the endpoint JSDoc moved into them, merged with the MCP tool texts); `GET /publications` keeps REST's default 100 and max 500 as `PUBLICATIONS_PAGE` in the contract, with its query in `listPublications`; `ScheduleInput.at` and `dueAtOf`; `MAX_BULK` in the contract; the three media headers declared as optional text. Files: `packages/domain/src/api.ts`, `packages/domain/src/publication.ts` (or a new domain module), `apps/worker/src/http.ts`, `apps/worker/src/posts.ts`, `apps/worker/src/publications.ts`.
    - Add `OpenApi` summary and description annotations; move the JSDoc text into them.
    - Make `GET /publications` the one list. Keep its comma `state` list, the `channelId`, `from`, `to`, `offset` filters. Pick one default and one max limit.
-   - Review: add `at` (ISO 8601 text) to `ScheduleInput` as an optional field of the decoded type, beside the optional `dueAt`, with no schema transform, so typed clients can send either. One shared `dueAtOf(schedule)` in `@j-post/domain` turns it into milliseconds; the server calls it, and the save intent that replay compares is computed from its result. Both are optional, since omitting both means publish now: the handler checks that at most one is present and that `at` parses, and refuses otherwise with `Invalid` (422), as today's checks do (owner's call). This removes the parsing in `mcp.ts:76-83`.
-   - Move `MAX_BULK` (`posts.ts:469`) to `@j-post/domain`. The count check stays in the handler and keeps returning `Invalid` (422) with today's message (owner's call: a schema `maxItems` would answer HttpApi's 400 decode error instead). `posts.ts` imports the constant, so the step 5 ban on `./posts.ts` holds.
+   - Review: add `at` (ISO 8601 text) to `ScheduleInput` as an optional field of the decoded type, beside the optional `dueAt`, with no schema transform, so typed clients can send either. One shared `dueAtOf(schedule)` in `@postjr/domain` turns it into milliseconds; the server calls it, and the save intent that replay compares is computed from its result. Both are optional, since omitting both means publish now: the handler checks that at most one is present and that `at` parses, and refuses otherwise with `Invalid` (422), as today's checks do (owner's call). This removes the parsing in `mcp.ts:76-83`.
+   - Move `MAX_BULK` (`posts.ts:469`) to `@postjr/domain`. The count check stays in the handler and keeps returning `Invalid` (422) with today's message (owner's call: a schema `maxItems` would answer HttpApi's 400 decode error instead). `posts.ts` imports the constant, so the step 5 ban on `./posts.ts` holds.
    - Declare the `x-media-width`, `x-media-height` and `x-media-duration-ms` headers on `upload` so they are part of the contract. The body stays raw (see risks).
-3. **Create `packages/client`.** Done on 2026-11-07 (`e2e/specs/client.spec.ts`; `e2e/package.json` gains `effect` and `@j-post/client`). With it, the owner's API-key rule: `Forbidden` (403) in the contract on the three key endpoints, enforced in the handlers (`e2e/specs/api-keys.spec.ts`; `tenants.spec.ts` now expects 403 there for a key). A `network` problem means no answer came back, not that nothing happened: resend only idempotent calls or calls with their own `id`. Files: `packages/client/package.json`, `src/index.ts`, `src/errors.ts`, `src/media.ts`; add to the root workspace (already `packages/*`). Typecheck is covered by the root `tsconfig.json` `include` (`packages/*/src`).
-4. **Move MCP to the client.** Done on 2026-11-07; the owner chose to ship it over the local CPU limits (section 10). Each tool's call is derived from its `group`/`endpoint` label, so the label `parity.spec.ts` checks is the endpoint it calls. `mcp.ts` is one table of tools over the shared client: each row names the tool, its endpoint (listed to clients as `_meta["j-post/endpoint"]`), the tool's own input schema and the call; descriptions come from the contract. New tools: `check_channel`, `get_media`, `list_posts`, `get_post`, `update_post`, `resolve_publication`. `upload_media` waits for its own design (a URL to fetch or capped base64; see risks). `e2e/specs/parity.spec.ts` runs the same flow through REST and MCP and compares the transcripts, and fails when an endpoint has no surface decision or the tools call other endpoints than those marked for MCP. Files: `apps/worker/src/mcp.ts`, `apps/worker/package.json` (add `@j-post/client`), `e2e/specs/agents.spec.ts`. Delete the service imports and the SQL. Add the new tools from the gap table. Update `agents.spec.ts` for the new tool list and the API error bodies. Measure warm and cold CPU against the step 1 baseline and apply the decision rules. Land the REST-vs-MCP parity spec (section 8) in this step. It proves the move changed no behavior.
+3. **Create `packages/client`.** Done on 2026-11-07 (`e2e/specs/client.spec.ts`; `e2e/package.json` gains `effect` and `@postjr/client`). With it, the owner's API-key rule: `Forbidden` (403) in the contract on the three key endpoints, enforced in the handlers (`e2e/specs/api-keys.spec.ts`; `tenants.spec.ts` now expects 403 there for a key). A `network` problem means no answer came back, not that nothing happened: resend only idempotent calls or calls with their own `id`. Files: `packages/client/package.json`, `src/index.ts`, `src/errors.ts`, `src/media.ts`; add to the root workspace (already `packages/*`). Typecheck is covered by the root `tsconfig.json` `include` (`packages/*/src`).
+4. **Move MCP to the client.** Done on 2026-11-07; the owner chose to ship it over the local CPU limits (section 10). Each tool's call is derived from its `group`/`endpoint` label, so the label `parity.spec.ts` checks is the endpoint it calls. `mcp.ts` is one table of tools over the shared client: each row names the tool, its endpoint (listed to clients as `_meta["postjr/endpoint"]`), the tool's own input schema and the call; descriptions come from the contract. New tools: `check_channel`, `get_media`, `list_posts`, `get_post`, `update_post`, `resolve_publication`. `upload_media` waits for its own design (a URL to fetch or capped base64; see risks). `e2e/specs/parity.spec.ts` runs the same flow through REST and MCP and compares the transcripts, and fails when an endpoint has no surface decision or the tools call other endpoints than those marked for MCP. Files: `apps/worker/src/mcp.ts`, `apps/worker/package.json` (add `@postjr/client`), `e2e/specs/agents.spec.ts`. Delete the service imports and the SQL. Add the new tools from the gap table. Update `agents.spec.ts` for the new tool list and the API error bodies. Measure warm and cold CPU against the step 1 baseline and apply the decision rules. Land the REST-vs-MCP parity spec (section 8) in this step. It proves the move changed no behavior.
 5. **Lock it in.** Done on 2026-11-07: `bun run lint` fails when `apps/worker/src/mcp.ts` imports `./posts.ts`, `./publications.ts`, `./channels.ts`, `./media.ts`, `./db.ts`, `./accounts.ts` or anything under `./publisher/` (checked by adding such an import). Files: `.oxlintrc.json`. Add a `no-restricted-imports` override for `apps/worker/src/mcp.ts` that bans `./posts.ts`, `./publications.ts`, `./channels.ts`, `./media.ts` and `./db.ts`, with a reason in the comment. A tool can no longer reach a service.
-6. **Move web to the client.** Done on 2026-11-07. `apps/web/src/api.ts` keeps its public names and Solid queries; every call runs through the shared client (describe included: `client.media.describe` is built like upload), and one adapter maps a `Problem` to `ApiError` or `NetworkError` (transport failures only). Saves under 60 kB go with `keepalive` through `FetchHttpClient.RequestInit`. Main chunk: 252.09 kB, 88.64 kB gzip before; 455.16 kB, 155.64 kB gzip after (+67 kB gzip, the plan's estimate +65). Specs that watch the page's `fetch` now match the URL's path (the client sends whole URLs) and install their wrapper before the page loads (Effect keeps the `fetch` it finds first). Files: `apps/web/src/api.ts`, `apps/web/package.json` (adds `@j-post/client`; `effect` was already listed). Run `bun run --cwd apps/web build` and record the real size next to the step 1 baseline. Map errors to `ApiError` as described in section 5.
+6. **Move web to the client.** Done on 2026-11-07. `apps/web/src/api.ts` keeps its public names and Solid queries; every call runs through the shared client (describe included: `client.media.describe` is built like upload), and one adapter maps a `Problem` to `ApiError` or `NetworkError` (transport failures only). Saves under 60 kB go with `keepalive` through `FetchHttpClient.RequestInit`. Main chunk: 252.09 kB, 88.64 kB gzip before; 455.16 kB, 155.64 kB gzip after (+67 kB gzip, the plan's estimate +65). Specs that watch the page's `fetch` now match the URL's path (the client sends whole URLs) and install their wrapper before the page loads (Effect keeps the `fetch` it finds first). Files: `apps/web/src/api.ts`, `apps/web/package.json` (adds `@postjr/client`; `effect` was already listed). Run `bun run --cwd apps/web build` and record the real size next to the step 1 baseline. Map errors to `ApiError` as described in section 5.
 7. **Add the CLI.** Done on 2026-11-07. `apps/cli` (`bun run cli`), on `effect/cli` and `@effect/platform-bun` (both added to `allowedUnstableApis`). Commands follow the gap table's CLI column: `status`, `whoami`, `login`; `channels list|check|tiktok|add-bluesky|connect|reconnect|remove`; `media upload|get|download` (download is the client's `media.download`, a GET to the contract's URL); `posts list|get|create|create-many|update|schedule|cancel|delete` (`delete` uses `POST /posts/delete`, so `DELETE /posts/:id` is web only); `publications list|get|resolve|delete|mark-deleted|delete-from-networks`. Secrets (the API key at `login`, a Bluesky app password) come from a prompt on stderr that echoes nothing, or from stdin, never a flag. Output is one JSON line written straight to stdout or stderr: Bun colors `console.log` and `console.error` when `FORCE_COLOR` is set, as in CI. Every failure, a mistyped command included, is a JSON problem on stderr with exit 1; only `--help` and `--version` print text. `posts update` reads the post first and sends its media and variants back unchanged, since the API replaces them, with the read revision as `expectedRevision` unless one is given. The config is written to a temporary 0600 file renamed into place; a saved key goes only to its saved URL, so `JPOST_URL` needs `JPOST_API_KEY`. Files: `apps/cli/package.json`, `src/main.ts`, `src/config.ts`, `packages/client/src/media.ts` (`download`), root `package.json` (script `cli`), root `tsconfig.json` `include` (`apps/cli/src`).
 8. **Extend parity e2e with the CLI.** Done on 2026-11-07: the parity flow runs the CLI as a child process with its config from the environment and compares its transcript with REST's and MCP's; a second test checks that `login` refuses a bad key without writing a file and saves a good one with mode 0600. Files: `e2e/specs/parity.spec.ts` (helpers inside the spec, not in `support.ts`). See section 8.
 9. **Remove dead code.** Done with steps 4 and 6: `request()` and its helpers are gone from `apps/web/src/api.ts`, and the `result` helper and `schedule_post` time parsing from `mcp.ts`. A sweep after the deploys of section 10 removed what was left: exports no other file uses (`scheduleDueAt`, `Caller`, the `PublicationDetail` type, the client's `UploadFacts` re-export, web's `PostInput` and `Health`, the CLI's `configPath`), web's never-used `describe` language default and a redundant `"upload"` in `mcp.ts`; this doc, `docs/implementation-plan.md` and `docs/handoff.md` were brought in line with the code.
@@ -342,7 +342,7 @@ Each step lands alone and keeps `bun run typecheck`, `bun run lint` and `bun run
 
 ### Decided: API keys are managed by a signed-in session only
 
-Owner's decision on 2026-11-07. `GET` and `POST /v1/api-keys` and `DELETE /v1/api-keys/:id` need a signed-in session; an API key caller gets `403 Forbidden` (a new error class in the contract, declared on the three endpoints and stated in their descriptions). A leaked key therefore cannot mint further keys or keep itself alive. Consequences: the CLI has no `keys` commands (the first key is made in the web Settings page, and `j-post login` checks it with `GET /v1/me`), and MCP never lists the key endpoints. `e2e/specs/api-keys.spec.ts` checks all three refusals.
+Owner's decision on 2026-11-07. `GET` and `POST /v1/api-keys` and `DELETE /v1/api-keys/:id` need a signed-in session; an API key caller gets `403 Forbidden` (a new error class in the contract, declared on the three endpoints and stated in their descriptions). A leaked key therefore cannot mint further keys or keep itself alive. Consequences: the CLI has no `keys` commands (the first key is made in the web Settings page, and `postjr login` checks it with `GET /v1/me`), and MCP never lists the key endpoints. `e2e/specs/api-keys.spec.ts` checks all three refusals.
 
 ## 8. E2E parity plan
 
@@ -388,8 +388,8 @@ Workers CPU, local: `e2e/profile/profile.ts` gained scenario D (`POST /v1/posts`
 
 | Scenario | Cold median (range) | Warm median (range) | Largest sources, cold |
 | --- | ---: | ---: | --- |
-| D: `POST /v1/posts`, session | 28.69 ms (25.58-38.54) | 11.15 ms (9.34-14.04) | Better Auth 8.7, Web APIs and native 8.4, Effect 5.8, J-Post 2.2, schema 1.9 |
-| E: MCP `create_post`, API key | 29.49 ms (21.44-38.32) | 9.93 ms (7.12-11.69) | other 13.7 (zod, the `agents` stateless MCP handler and `@modelcontextprotocol/server`, by top self time), Web APIs and native 8.0, J-Post 3.2, Effect 2.5 |
+| D: `POST /v1/posts`, session | 28.69 ms (25.58-38.54) | 11.15 ms (9.34-14.04) | Better Auth 8.7, Web APIs and native 8.4, Effect 5.8, PostJr 2.2, schema 1.9 |
+| E: MCP `create_post`, API key | 29.49 ms (21.44-38.32) | 9.93 ms (7.12-11.69) | other 13.7 (zod, the `agents` stateless MCP handler and `@modelcontextprotocol/server`, by top self time), Web APIs and native 8.0, PostJr 3.2, Effect 2.5 |
 
 The MCP request skips Better Auth's session lookup (an API key is one D1 read), but spends about as much on the MCP SDK's first use. Step 4 adds the client's request encoding and a second pass through the API router to E; compare its new medians with these.
 

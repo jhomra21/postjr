@@ -1,4 +1,4 @@
-# J-Post v1 implementation plan
+# PostJr v1 implementation plan
 
 This plan turns the agreed expectations into tasks that a Claude Code session can build and check on its own. Each task names the files it creates, the behavior it adds, and the check that proves it works. Research for this plan was done on 27 October 2026 and checked again on 30 October 2026; the version table at the end lists what was current then.
 
@@ -22,11 +22,11 @@ Updated 6 November 2026. Open work and who owns it: docs/handoff.md.
 
 ## What v1 is
 
-J-Post v1 is a scheduler that one person, the owner, uses for their own social accounts. The owner writes a post once, adjusts it per network, attaches images, picks a time, and J-Post publishes it from Cloudflare without any browser open. The owner can do the same from a script or an AI agent through a REST API and an MCP server.
+PostJr v1 is a scheduler that one person, the owner, uses for their own social accounts. The owner writes a post once, adjusts it per network, attaches images, picks a time, and PostJr publishes it from Cloudflare without any browser open. The owner can do the same from a script or an AI agent through a REST API and an MCP server.
 
 v1 is done when all of these hold:
 
-1. The owner signs in, connects real Bluesky and Mastodon accounts, schedules a text post with images, closes the tab, and later sees the published post URLs in J-Post.
+1. The owner signs in, connects real Bluesky and Mastodon accounts, schedules a text post with images, closes the tab, and later sees the published post URLs in PostJr.
 2. The same flow works for Threads, Instagram and X.
 3. The same flow works from `curl` with an API key and from an MCP client.
 4. The deployed instance runs on a `workers.dev` hostname, and the local instance runs on Cloudflare's local runtime with the same code.
@@ -61,25 +61,25 @@ The docs in this PR first described PostgreSQL, a long-lived container publisher
 
 - D1 has no interactive transactions. Every multi-statement write uses `db.batch()`, which D1 runs atomically. A publication is claimed with one conditional `UPDATE ... RETURNING`. D1 serializes writes per database, so two concurrent claims cannot both win.
 - The publisher is three Worker handlers in one Worker (cron, queue consumer, HTTP) instead of a container. Text and image posts fit inside the queue consumer's 15-minute wall-clock limit. Video would need a Cloudflare Container later.
-- Self-hosting means running J-Post in your own Cloudflare account. A Postgres and Docker profile is deferred until after v1 and would sit behind the same domain code.
+- Self-hosting means running PostJr in your own Cloudflare account. A Postgres and Docker profile is deferred until after v1 and would sit behind the same domain code.
 - Effect 4 is stable now (4.0.0 shipped on 1 October 2026), so the earlier rule about keeping Alchemy on a separate Effect major is gone. The whole workspace uses one pinned `effect` version.
 - There is no Alchemy 1.x. The pre-2.0 line is 0.94.0, which stopped receiving releases in August 2026. Pinning the 2.0 beta exactly is the hedge, not a fallback to an older line.
 - The Worker is a plain module (`fetch`, `scheduled`, `queue`) with bindings declared in the Alchemy stack. Alchemy's Effect-native Worker form would tie application code to Alchemy's beta runtime, so only `infra/alchemy` imports Alchemy.
 - The MCP server uses Cloudflare's official stateless handler (`createMcpHandler` from `agents/mcp/server`) over the MCP SDK v2. Under workerd the SDK validates with a JSON Schema validator that generates no code, so it runs on Workers without a Durable Object.
-- Web, CLI and MCP call the API through `@j-post/client`, which derives each call from the HttpApi contract. That puts the Effect runtime in the browser bundle; the owner accepted the cost (about +67 kB gzip on the main chunk, `docs/one-api-many-clients.md`, step 6).
+- Web, CLI and MCP call the API through `@postjr/client`, which derives each call from the HttpApi contract. That puts the Effect runtime in the browser bundle; the owner accepted the cost (about +67 kB gzip on the main chunk, `docs/one-api-many-clients.md`, step 6).
 - Channels publish concurrently. A lease row in D1 per channel keeps one channel's provider calls and single-use token refreshes from overlapping across invocations. A Durable Object per channel is the upgrade if lease contention ever shows up.
 
 ## Repository layout
 
 ```
 apps/
-  cli/                 Bun CLI over @j-post/client
+  cli/                 Bun CLI over @postjr/client
   web/                 Solid 2 SPA, built by Vite into apps/web/dist
   worker/              The one Cloudflare Worker: HTTP, cron, queue consumer
     src/
       index.ts         Worker entry: fetch, scheduled, queue
       http.ts          Effect HttpApi handlers for /v1
-      mcp.ts           MCP tools, each calling one /v1 endpoint through @j-post/client
+      mcp.ts           MCP tools, each calling one /v1 endpoint through @postjr/client
       publisher/       claim, consume, sweep, reconcile, refresh
       db/              D1 service and query functions
       media/           R2 storage, upload checks, presigned URLs
@@ -130,7 +130,7 @@ Install every package by exact version with `bunfig.toml` set to `[install] exac
 | @playwright/test | 1.64.1 | Runs on Node 22.12 or newer |
 | mediabunny, @mediabunny/aac-encoder | 1.65.2 | Keep equal; released in lockstep. Browser only, loaded lazily. MPL-2.0: unmodified use is fine |
 | @effect/tsgo, oxlint, oxlint-tsgolint | 0.67.4, 1.91.0, 7.0.2006 | Effect language service and its Oxlint rules (`bun run lint`). Upgrade together: each @effect/tsgo release supports specific oxlint, oxlint-tsgolint and TypeScript versions, and checks them |
-| twitter-text, @types/twitter-text | 3.1.0, 3.1.10 | e2e only: the fake X API judges post text with it, independently of J-Post's own counter (`xLength`), which is not bundled because the package is from 2020, pulls core-js and twemoji-parser, and its regexes cost milliseconds to compile |
+| twitter-text, @types/twitter-text | 3.1.0, 3.1.10 | e2e only: the fake X API judges post text with it, independently of PostJr's own counter (`xLength`), which is not bundled because the package is from 2020, pulls core-js and twemoji-parser, and its regexes cost milliseconds to compile |
 
 Better Auth's Solid client (`better-auth/solid`) requires Solid 1 and imports a subpath Solid 2 removed. Use `better-auth/client` with a small bridge (task 1.4).
 
@@ -168,7 +168,7 @@ v1 targets the Workers Free plan. Its limit is 10 ms of CPU per invocation; time
 
 All ids are ULIDs stored as text. All times are integer milliseconds since the Unix epoch in UTC. Booleans are integers. JSON columns hold JSON text. Every application table carries `workspace_id`.
 
-Better Auth owns `user`, `session`, `account`, `verification`, `rateLimit` and `passkey`. Migration `0004_passkey.sql` adds the passkey plugin's table and indexes without changing applied migrations. Because Better Auth already uses the name `account`, J-Post calls a connected social account a channel.
+Better Auth owns `user`, `session`, `account`, `verification`, `rateLimit` and `passkey`. Migration `0004_passkey.sql` adds the passkey plugin's table and indexes without changing applied migrations. Because Better Auth already uses the name `account`, PostJr calls a connected social account a channel.
 
 ```sql
 -- 0002_core.sql (0001 is the generated Better Auth schema)
@@ -361,9 +361,9 @@ For a `publish` message:
    - Rate limited: back to `scheduled` at the provider's reset time or by backoff, until `attempt_count` reaches 5, then `failed`.
    - Unauthorized: `failed` for this publication, and the channel moves to `needs_reconnect`.
    - Ambiguous (timeout, dropped connection, 5xx): `unconfirmed`, then reconcile at once.
-6. Reconcile. Found means `published`. Proven absent means back to `scheduled` for a new attempt. Unknown means it stays `unconfirmed` and the UI shows it under "Needs review", where the owner can paste the live URL, retry anyway, or cancel. J-Post never retries automatically out of `unconfirmed`.
+6. Reconcile. Found means `published`. Proven absent means back to `scheduled` for a new attempt. Unknown means it stays `unconfirmed` and the UI shows it under "Needs review", where the owner can paste the live URL, retry anyway, or cancel. PostJr never retries automatically out of `unconfirmed`.
 
-A `check` message is fenced on `check_count`, so a duplicate does nothing. It moves the row from `processing` to `publishing` under a lease before calling the adapter's `resume`, because resume may make the final, non-idempotent publish call; a crash then goes through the usual lease sweep and reconciliation. Past `give_up_at` the publication fails (media phase) or becomes unconfirmed (post phase). The workspace alarm's sweep re-sends checks that are more than a minute overdue, which covers lost messages and waits longer than the 15-minute queue delay J-Post uses.
+A `check` message is fenced on `check_count`, so a duplicate does nothing. It moves the row from `processing` to `publishing` under a lease before calling the adapter's `resume`, because resume may make the final, non-idempotent publish call; a crash then goes through the usual lease sweep and reconciliation. Past `give_up_at` the publication fails (media phase) or becomes unconfirmed (post phase). The workspace alarm's sweep re-sends checks that are more than a minute overdue, which covers lost messages and waits longer than the 15-minute queue delay PostJr uses.
 
 Backoff for retryable errors is `min(30 s × 2^(attempt − 1), 30 min)`, with ±20% jitter, or the provider's reset time when it sends one. The wait is stored in `due_at` or `next_check_at`, never slept inside an invocation.
 
@@ -418,7 +418,7 @@ Better Auth runs with `database: env.DB`. It detects the D1 binding and uses its
 - The Worker accepts only 43-character base64url password keys. It stores `jp1$` plus unpadded base64url HMAC-SHA256 of the UTF-8 key. The HMAC key comes from HKDF-SHA256 of UTF-8 `BETTER_AUTH_SECRET`, with an empty salt and info `j-post password pepper v1`. It is imported lazily once per auth instance and reused for the isolate. Workerd's `crypto.subtle.timingSafeEqual` compares hashes. Other hash versions fail verification. There are no legacy production password accounts to migrate.
 - A derived key is a replayable password equivalent. Keep HTTPS, session protections and rate limits; never log or store it in the browser. A database-only leak cannot check guesses without the pepper. A leak of both the database and pepper still requires PBKDF2 per password guess. A compromised browser or server can capture a usable key, and this design does not prevent phishing. The server cannot enforce raw-password strength, so the form keeps its eight-character minimum. Changing `APP_URL` or `BETTER_AUTH_SECRET` invalidates password sign-in; preserve both or plan account recovery first.
 - Malformed sign-up keys return 400 `PASSWORD_KEY_REQUIRED`. A before hook makes malformed sign-ins return the normal 401 `INVALID_EMAIL_OR_PASSWORD`, including missing accounts. The hash callback also throws a readable `APIError` on malformed input. Verification returns false for malformed keys or old hashes. Better Auth 1.7.17 calls `password.hash` before user creation in `src/api/routes/sign-up.ts`; `src/api/routes/sign-in.ts` calls `hash` for missing accounts and maps a false `verify` result to 401. These are the installed package's `dist/api/routes/sign-up.mjs` and `sign-in.mjs`.
-- The official `@better-auth/passkey` 1.7.17 plugin uses `rpID: new URL(APP_URL).hostname`, `rpName: "J-Post"` and `origin: APP_URL`. Signed-in users add, list and delete passkeys in Settings. Sign-in has a separate passkey button. Registration requires a fresh session by the plugin's default. Passkeys are tied to the hostname; use `localhost`, not `127.0.0.1`, for local testing.
+- The official `@better-auth/passkey` 1.7.17 plugin uses `rpID: new URL(APP_URL).hostname`, `rpName: "PostJr"` and `origin: APP_URL`. Signed-in users add, list and delete passkeys in Settings. Sign-in has a separate passkey button. Registration requires a fresh session by the plugin's default. Passkeys are tied to the hostname; use `localhost`, not `127.0.0.1`, for local testing.
 - Email and password, GitHub and Google all allow sign-up. Account linking trusts GitHub and Google and keeps Better Auth's default requirement that the existing local email be verified. This prevents account pre-hijacking through password sign-up. Verification mail (when `MAIL_FROM`, `SMTP_USER` and `SMTP_PASSWORD` are set) only verifies when its link is opened while signed in to that account, and a password reset on an unverified account removes its passkeys and API keys before verifying it. Social sign-in to an unverified password account is refused with `account_not_linked`, shown on the sign-in page.
 - `rateLimit: { enabled: true, storage: "database" }`, with the client IP read from `cf-connecting-ip`.
 - `advanced.database.validateSchema: false`, to avoid a known hang in Workers isolates (Better Auth issues 11651 and 10315). Upgrade and drop the setting once fixes ship.
@@ -430,9 +430,9 @@ GitHub allows one callback URL per OAuth app, so the owner creates two GitHub ap
 
 ### Media
 
-Resizing and transcoding happen in the owner's browser. Location stripping runs in the browser first, then in the Worker on upload and publication. The server pass covers API-key uploads and old originals. `@j-post/image/metadata` scans container headers without decoding pixels or samples. It preserves EXIF Orientation and all video sizes and offsets. Malformed metadata passes unchanged; video metadata above 16 MB also passes unchanged with one warning per stream. These availability fallbacks are exceptions to the privacy guarantee.
+Resizing and transcoding happen in the owner's browser. Location stripping runs in the browser first, then in the Worker on upload and publication. The server pass covers API-key uploads and old originals. `@postjr/image/metadata` scans container headers without decoding pixels or samples. It preserves EXIF Orientation and all video sizes and offsets. Malformed metadata passes unchanged; video metadata above 16 MB also passes unchanged with one warning per stream. These availability fallbacks are exceptions to the privacy guarantee.
 
-1. **Images.** `packages/image` (`@j-post/image`) exposes `encodeJpeg(bitmap, { crop, maxSide, quality })`, which returns the encoded Blob and dimensions. The caller owns the decoded bitmap and closes it after its quality attempts. Decoding with EXIF orientation, cropping and resizing use native `createImageBitmap` calls, followed by one canvas draw and one encode. The composer re-encodes every still image as JPEG, caps the long side at 2048 px and steps quality down until the file is at most 976 KB. A fitting GIF keeps its animation and has its XMP blanked in place.
+1. **Images.** `packages/image` (`@postjr/image`) exposes `encodeJpeg(bitmap, { crop, maxSide, quality })`, which returns the encoded Blob and dimensions. The caller owns the decoded bitmap and closes it after its quality attempts. Decoding with EXIF orientation, cropping and resizing use native `createImageBitmap` calls, followed by one canvas draw and one encode. The composer re-encodes every still image as JPEG, caps the long side at 2048 px and steps quality down until the file is at most 976 KB. A fitting GIF keeps its animation and has its XMP blanked in place.
 2. **Video.** The composer uses Mediabunny (1.65.2, MPL-2.0, lazily loaded) to trim, crop and compress to H.264 and AAC in MP4, long side at most 1920 px and short side at most 1080 px (`VIDEO_TARGET`), without upscaling and with even dimensions. The editor keeps the original frame rate up to 60 fps by default, or can encode at 30 fps. An unedited MP4 or QuickTime file with a long side up to 1920 px and within the size limit is remuxed without tags, then passed through the byte-level sanitizer. This also covers HEVC phone video that a browser cannot decode; the networks transcode it. Edits transcode both tracks rather than copying, because a copy-trim leaves a lead-in hidden behind an MP4 edit list that network pipelines may not honor. While processing and uploading, the composer requests a screen wake lock. If work fails after the page was hidden, it waits until visible and retries up to twice. Chromium has no AAC encoder, so `@mediabunny/aac-encoder` is registered when `canEncodeAudio("aac")` is false.
 3. **Upload.** `POST /v1/media` takes the raw file. Images (JPEG, PNG, WebP, GIF, at most 20 MB and 12,000 px a side) are read with `env.IMAGES.info()`, stripped of location, and deduplicated by the stored bytes' SHA-256. Videos (MP4 or QuickTime, at most 95,000,000 bytes) stream from the request into R2 by a native pipe. The Worker then reads the top-level box headers and metadata boxes with range requests; only a video that carries location is copied through the sanitizer into a new key (about 25 ms of CPU per MB in production, so it is meant for raw phone video from API clients). The client states display width, height and duration in `x-media-*` headers. The networks validate again on upload.
 4. **Rules.** One post carries up to 4 images or one video on its own (Bluesky, Mastodon and X all forbid mixing). `validateVariant` checks every target's limits against the stored files when the post is scheduled, and the composer runs the same check as you type.
@@ -442,7 +442,7 @@ Resizing and transcoding happen in the owner's browser. Location stripping runs 
 6. Alt text is required at publication. The composer fills it from a photo caption or background model call; API and MCP clients can omit it and the server resolves it before saving.
 7. Threads and Instagram download media from a public URL: an expiring `/v1/public-media/` link the Worker seals with the master key and serves itself (`apps/worker/src/public-media.ts`), with images stripped of location again. Real checks work only on the deployed instance, because Meta's servers cannot reach a local Worker. Instagram needs an aspect ratio between 4:5 and 1.91:1; the composer's crop presets cover it.
 
-Network limits J-Post applies (from the lexicons, Mastodon source and `/api/v2/instance`, November 2026):
+Network limits PostJr applies (from the lexicons, Mastodon source and `/api/v2/instance`, November 2026):
 
 | Network | Images | Video |
 |---|---|---|
@@ -514,7 +514,7 @@ clamped time, so retrying a publish-now request does not change its due time.
 
 ### MCP server
 
-`/mcp` serves the Model Context Protocol through Cloudflare's stateless `createMcpHandler` (agents 0.33.0, `@modelcontextprotocol/server` 2.4.0, zod 4.6.7; upgrade them together). It speaks both the 2026-07-28 per-request protocol and older `initialize` clients, needs no Durable Object, and accepts only a bearer API key; a session cookie is refused, and requests from another origin get 403. Tool inputs are Effect Schemas exposed as Standard Schema with JSON Schema. Each tool calls one `/v1` endpoint through `@j-post/client` in process, with the caller's own API key, and answers the API's body (`docs/one-api-many-clients.md`); changes are announced to open tabs.
+`/mcp` serves the Model Context Protocol through Cloudflare's stateless `createMcpHandler` (agents 0.33.0, `@modelcontextprotocol/server` 2.4.0, zod 4.6.7; upgrade them together). It speaks both the 2026-07-28 per-request protocol and older `initialize` clients, needs no Durable Object, and accepts only a bearer API key; a session cookie is refused, and requests from another origin get 403. Tool inputs are Effect Schemas exposed as Standard Schema with JSON Schema. Each tool calls one `/v1` endpoint through `@postjr/client` in process, with the caller's own API key, and answers the API's body (`docs/one-api-many-clients.md`); changes are announced to open tabs.
 
 | Tool | Does |
 |---|---|
@@ -532,7 +532,7 @@ clamped time, so retrying a publish-now request does not change its due time.
 | `delete_publication` | Delete a published post from its network; follow `deletion` with `get_publication` |
 | `create_posts` | Up to 20 posts in one call, each like `create_post`, with per-item results |
 | `delete_posts` | Up to 100 posts; with `fromNetworks`, also from every network first. Without it, never touches the networks |
-| `delete_from_networks` | Delete copies from the networks, keeping the posts in J-Post |
+| `delete_from_networks` | Delete copies from the networks, keeping the posts in PostJr |
 | `get_tiktok_options` | A TikTok channel's posting options, to show before scheduling a TikTok post |
 | `mark_publication_deleted` | Record that a TikTok copy was deleted in TikTok |
 
@@ -724,7 +724,7 @@ Before starting, the owner confirms in the Meta app dashboard: the Threads use c
 
 **6.3 Threads adapter.** Create the container (`TEXT`, `IMAGE`, or `CAROUSEL` with 2 to 20 children), store its id with `saveProviderRef`, and return `Wait` with a 30-second first check and a give-up time about 10 minutes out. `resume` reads the container status once: `IN_PROGRESS` waits another 60 seconds, `FINISHED` calls `threads_publish`, `ERROR` is a rejection. Text posts with `auto_publish_text` are done at once. Check `threads_publishing_limit` before creating containers. `reconcile` checks whether the container reached `PUBLISHED`, then lists recent posts. Check (live script): text, single image and carousel posts.
 
-**6.4 Instagram connect.** The Instagram API with Facebook Login, the only path whose posts J-Post can delete. Facebook Login for Business's dialog with `config_id` (the login configuration sets the permissions: `instagram_basic`, `instagram_content_publish`, `instagram_manage_contents`, `pages_show_list`, `pages_read_engagement`) and `response_type=code`; the code is traded for a short-lived user token, then `fb_exchange_token` for a 60-day one. `/me/accounts` finds the Pages with an Instagram professional account: exactly one connects, none or several is refused with a message. Meta documents no refresh for Facebook user tokens; `refresh` sends the current long-lived token to `fb_exchange_token` and a refusal leaves the channel as it is. Check (live script): connect, and whether the refresh moves the expiry.
+**6.4 Instagram connect.** The Instagram API with Facebook Login, the only path whose posts PostJr can delete. Facebook Login for Business's dialog with `config_id` (the login configuration sets the permissions: `instagram_basic`, `instagram_content_publish`, `instagram_manage_contents`, `pages_show_list`, `pages_read_engagement`) and `response_type=code`; the code is traded for a short-lived user token, then `fb_exchange_token` for a 60-day one. `/me/accounts` finds the Pages with an Instagram professional account: exactly one connects, none or several is refused with a message. Meta documents no refresh for Facebook user tokens; `refresh` sends the current long-lived token to `fb_exchange_token` and a refusal leaves the channel as it is. Check (live script): connect, and whether the refresh moves the expiry.
 
 **6.5 Instagram adapter.** Image container with `image_url`, caption and alt text, or child containers (no caption) plus a `CAROUSEL` container; one video is a `REELS` container with `share_to_feed=true` and no alt text. An image container is checked at once and a Reel waits (30 seconds, then every 60). `resume` reads `status_code` once and calls `media_publish` only on `FINISHED`; anything else waits, `ERROR` and `EXPIRED` are rejections, `PUBLISHED` reconciles. Deleting a carousel deletes the album. Instagram's error codes are classified in `meta.ts`. Read `content_publishing_limit` and stop at its quota. The composer blocks an Instagram variant without an image and shows the crop. `reconcile` checks the container, then lists recent media by timestamp and caption. Check (live script): a single image, a carousel and a Reel, each deleted afterwards.
 
@@ -768,7 +768,7 @@ Exit: all five done criteria hold.
 - OAuth `state` values expire after 10 minutes, are single-use, and are deleted on callback. PKCE verifiers are stored encrypted.
 - Callback handlers check that the state's workspace matches the signed-in workspace.
 - Disconnecting a Mastodon channel does not call `/oauth/revoke` if another channel uses the same token. Mastodon reuses tokens for the same app and account.
-- J-Post never fetches user-supplied URLs in v1. Link cards for Bluesky are out of scope, which removes the SSRF surface for now.
+- PostJr never fetches user-supplied URLs in v1. Link cards for Bluesky are out of scope, which removes the SSRF surface for now.
 - API keys and Better Auth secrets never appear in logs. Error messages from providers are stored truncated to 1 KB.
 
 ## Out of scope for v1
@@ -778,7 +778,7 @@ Exit: all five done criteria hold.
 | LinkedIn | The self-serve API terms prohibit automated posting; the Community Management API is for registered organizations. |
 | TikTok photos, public TikTok posts | Photos need a verified media host and another endpoint. Public posts need TikTok's audit, which TikTok refuses to tools that post only to their owner's accounts. |
 | YouTube | Video only. |
-| Bluesky link cards | J-Post would have to fetch arbitrary URLs for Open Graph data. |
+| Bluesky link cards | PostJr would have to fetch arbitrary URLs for Open Graph data. |
 | Bluesky OAuth | App passwords work and need no public client metadata. |
 | Threads replies, X threads | Not needed for the first version; X restricts replies on self-serve access. |
 | Calendar view, queue slots | The queue list covers one user's volume. |

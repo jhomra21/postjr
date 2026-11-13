@@ -1,6 +1,6 @@
 # Design round 2: components, progressive disclosure, post tabs
 
-Research and a plan for the next round of the J-Post web app; nothing is built. Companions: `components.md` (library research), `audit.md` (disclosure audit), `tabs.md` (tab concepts), `mockups/` (`bun docs/design/round-2/mockups/render.ts` rebuilds the PNGs; `record.ts` the clip).
+Research and a plan for the next round of the PostJr web app; nothing is built. Companions: `components.md` (library research), `audit.md` (disclosure audit), `tabs.md` (tab concepts), `mockups/` (`bun docs/design/round-2/mockups/render.ts` rebuilds the PNGs; `record.ts` the clip).
 
 ## References studied
 

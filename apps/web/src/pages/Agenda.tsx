@@ -1,4 +1,4 @@
-import type { Channel, Post, Publication } from "@j-post/domain/api"
+import type { Channel, Post, Publication } from "@postjr/domain/api"
 import { useNavigate } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getPublications, getUpcoming, messageWithProblems, type Pages, useAttentionCount, usePostPages } from "../api.ts"

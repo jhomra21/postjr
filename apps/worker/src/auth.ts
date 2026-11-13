@@ -1,7 +1,7 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api"
 import { passkey } from "@better-auth/passkey"
-import { isPasswordKey } from "@j-post/domain/password"
+import { isPasswordKey } from "@postjr/domain/password"
 import { waitUntil } from "cloudflare:workers"
 import { Effect, Predicate, Result, Schema } from "effect"
 import { ulid } from "ulid"
@@ -63,7 +63,7 @@ export const authOptions = (env: Secrets & Partial<Pick<Env, "DB">>) =>
     baseURL: env.APP_URL,
     secret: env.BETTER_AUTH_SECRET,
     emailAndPassword: { enabled: true, minPasswordLength: 43, maxPasswordLength: 43, password: passwordHasher(env.BETTER_AUTH_SECRET) },
-    plugins: [passkey({ rpID: new URL(env.APP_URL).hostname, rpName: "J-Post", origin: env.APP_URL }), mcpAuthPlugin(env.APP_URL, env.DB)],
+    plugins: [passkey({ rpID: new URL(env.APP_URL).hostname, rpName: "PostJr", origin: env.APP_URL }), mcpAuthPlugin(env.APP_URL, env.DB)],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path === "/revoke-sessions") {

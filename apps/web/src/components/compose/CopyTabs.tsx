@@ -1,4 +1,4 @@
-import type { Channel } from "@j-post/domain/api"
+import type { Channel } from "@postjr/domain/api"
 import type { JSX } from "@solidjs/web"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import type { Draft } from "../../compose/draft.ts"

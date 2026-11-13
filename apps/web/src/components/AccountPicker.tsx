@@ -1,4 +1,4 @@
-import type { Channel, Group } from "@j-post/domain/api"
+import type { Channel, Group } from "@postjr/domain/api"
 import { createEffect, For, Show } from "solid-js"
 import { NETWORK_LABELS } from "../format.ts"
 import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"

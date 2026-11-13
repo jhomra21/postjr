@@ -1,5 +1,5 @@
-import type { Post } from "@j-post/domain/api"
-import type { Network } from "@j-post/domain/networks"
+import type { Post } from "@postjr/domain/api"
+import type { Network } from "@postjr/domain/networks"
 import { useNavigate } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, createUniqueId, For, isPending, Loading, onSettled, Show } from "solid-js"
 import { findPosts, getChannels, useAttentionCount } from "../api.ts"

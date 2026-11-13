@@ -1,4 +1,4 @@
-import type { Publication } from "@j-post/domain/api"
+import type { Publication } from "@postjr/domain/api"
 import { Show } from "solid-js"
 
 const SIZES = {

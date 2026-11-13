@@ -108,11 +108,11 @@ const Steps = (props: { onDismiss: () => void }) => {
               current={current() === 2}
               action={<a class={buttonVariants()} href={`/posts/${latest().id}`}><Icon name="clock" />Open your draft</a>}
             >
-              Pick a time. J-Post publishes while you sleep and tells you what went out.
+              Pick a time. PostJr publishes while you sleep and tells you what went out.
             </Step>
           </ol>
           <p class="t-meta text-muted-foreground">
-            Prefer the terminal? <code class="rounded bg-accent px-1 py-px">j-post channels connect</code> does step 1. Agents can use the MCP server from Settings.
+            Prefer the terminal? <code class="rounded bg-accent px-1 py-px">postjr channels connect</code> does step 1. Agents can use the MCP server from Settings.
           </p>
         </div>
         <div class="order-first h-40 bg-sea-soft md:order-last md:h-auto md:min-h-80" data-testid="first-run-picture">

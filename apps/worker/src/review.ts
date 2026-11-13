@@ -1,5 +1,5 @@
-import { Conflict, type CreateReviewLinkInput, Invalid, NotFound, type PublicReview, type Review, REVIEW, type ReviewComment, type ReviewDecision, type ReviewStatus, TooManyRequests } from "@j-post/domain/api"
-import { withNotes } from "@j-post/domain/text"
+import { Conflict, type CreateReviewLinkInput, Invalid, NotFound, type PublicReview, type Review, REVIEW, type ReviewComment, type ReviewDecision, type ReviewStatus, TooManyRequests } from "@postjr/domain/api"
+import { withNotes } from "@postjr/domain/text"
 import { Effect, Predicate } from "effect"
 import { ulid } from "ulid"
 import { channelsByIds, limitsOf } from "./channels.ts"

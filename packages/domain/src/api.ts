@@ -43,7 +43,7 @@ export class PlanRequired extends Schema.TaggedError<PlanRequired>()(
   { httpApiStatus: 402 },
 ) {}
 
-/** Stripe did not answer, or refused a call J-Post made for the owner. */
+/** Stripe did not answer, or refused a call PostJr made for the owner. */
 export class BadGateway extends Schema.TaggedError<BadGateway>()("BadGateway", { message: Schema.String }, { httpApiStatus: 502 }) {}
 
 // ---------------------------------------------------------------- models
@@ -881,7 +881,7 @@ export class Channels extends HttpApiGroup.make("channels")
       error: [ConnectFailed, PlanRequired],
     }).annotateMerge(doc(
       "Start connecting Mastodon",
-      `Registers J-Post with the server if needed and answers the consent page to send the browser to. The server signs in whoever the browser is signed in as there. ${PLAN_GATE}`,
+      `Registers PostJr with the server if needed and answers the consent page to send the browser to. The server signs in whoever the browser is signed in as there. ${PLAN_GATE}`,
     )),
   )
   .add(
@@ -952,7 +952,7 @@ export class MediaGroup extends HttpApiGroup.make("media")
       error: [Invalid, TooLarge],
     }).annotateMerge(doc(
       "Upload an image or video",
-      `The raw file is the body, typed by Content-Type. Images: JPEG, PNG, WebP or GIF up to 20 MB. Video: MP4 or QuickTime up to ${VIDEO_TARGET.maxBytes / 1_000_000} MB, with Content-Length and the headers x-media-width, x-media-height and x-media-duration-ms. J-Post does not process media: send files already sized for the networks you post to (the web composer does this).`,
+      `The raw file is the body, typed by Content-Type. Images: JPEG, PNG, WebP or GIF up to 20 MB. Video: MP4 or QuickTime up to ${VIDEO_TARGET.maxBytes / 1_000_000} MB, with Content-Length and the headers x-media-width, x-media-height and x-media-duration-ms. PostJr does not process media: send files already sized for the networks you post to (the web composer does this).`,
     )),
   )
   .add(
@@ -1023,7 +1023,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.post("create", "/posts", { payload: Schema.Struct({ ...CreatePostInput.fields, view: View }), success: Schema.Union([Post, PostBrief]), error: [Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Create a post",
-      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. ${CHANNELS} Upload with POST /v1/media; J-Post does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. ${CHANNELS} Upload with POST /v1/media; PostJr does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
     )),
   )
   .add(
@@ -1035,7 +1035,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.post("deleteMany", "/posts/delete", { payload: DeletePostsInput, success: DeletePostsResult, error: Invalid }).annotateMerge(doc(
       "Delete posts",
-      "Deletes up to 100 J-Post posts and their scheduled publications. Without `fromNetworks`, a post still live on a network is refused and the networks are never touched; with it, its scheduled copies are cancelled, its live copies are deleted from the networks, and the post goes when the last is gone (\"deleting\"). A post still publishing is always refused, and so is one with a copy on a network that cannot delete posts (TikTok) until that copy is marked deleted. A copy marked published by its link alone has no network id, so it stays on its network and does not hold the post.",
+      "Deletes up to 100 PostJr posts and their scheduled publications. Without `fromNetworks`, a post still live on a network is refused and the networks are never touched; with it, its scheduled copies are cancelled, its live copies are deleted from the networks, and the post goes when the last is gone (\"deleting\"). A post still publishing is always refused, and so is one with a copy on a network that cannot delete posts (TikTok) until that copy is marked deleted. A copy marked published by its link alone has no network id, so it stays on its network and does not hold the post.",
     )),
   )
   .add(
@@ -1110,7 +1110,7 @@ export class Publications extends HttpApiGroup.make("publications")
       error: [NotFound, Conflict],
     }).annotateMerge(doc(
       "Resolve an unconfirmed publication",
-      "For a publication J-Post could not confirm: send the live `url` if it went out, `retry` to publish it again, or `cancel`.",
+      "For a publication PostJr could not confirm: send the live `url` if it went out, `retry` to publish it again, or `cancel`.",
     )),
   )
   .add(
@@ -1122,13 +1122,13 @@ export class Publications extends HttpApiGroup.make("publications")
   .add(
     HttpApiEndpoint.post("markDeleted", "/publications/:id/mark-deleted", { params: Id, success: PublicationDetail, error: [NotFound, Conflict] }).annotateMerge(doc(
       "Mark a copy deleted",
-      "Records that you deleted a published copy yourself, on a network whose API cannot delete posts (TikTok). Its J-Post post can then be deleted. 409 for any other copy.",
+      "Records that you deleted a published copy yourself, on a network whose API cannot delete posts (TikTok). Its PostJr post can then be deleted. 409 for any other copy.",
     )),
   )
   .add(
     HttpApiEndpoint.post("deleteMany", "/publications/delete", { payload: DeleteFromNetworksInput, success: DeleteFromNetworksResult, error: Invalid }).annotateMerge(doc(
       "Delete from the networks",
-      "Keeps the J-Post posts: deletes publications by id, and every live copy of the posts named (up to 100 in all). Runs in the background; follow each with GET /v1/publications/:id until `deletion` is deleted or failed. TikTok copies are skipped: TikTok cannot delete through its API.",
+      "Keeps the PostJr posts: deletes publications by id, and every live copy of the posts named (up to 100 in all). Runs in the background; follow each with GET /v1/publications/:id until `deletion` is deleted or failed. TikTok copies are skipped: TikTok cannot delete through its API.",
     )),
   )
   .middleware(Authenticated) {}
@@ -1311,7 +1311,7 @@ export class Billing extends HttpApiGroup.make("billing")
   )
   .middleware(Authenticated) {}
 
-export class Api extends HttpApi.make("j-post")
+export class Api extends HttpApi.make("postjr")
   .add(System)
   .add(Account)
   .add(Billing)

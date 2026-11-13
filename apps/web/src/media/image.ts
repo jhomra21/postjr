@@ -1,6 +1,6 @@
-import { DESCRIBE_MAX_SIDE, IMAGE_TARGET } from "@j-post/domain/networks"
-import { encodeJpeg } from "@j-post/image"
-import { stripImageLocation } from "@j-post/image/metadata"
+import { DESCRIBE_MAX_SIDE, IMAGE_TARGET } from "@postjr/domain/networks"
+import { encodeJpeg } from "@postjr/image"
+import { stripImageLocation } from "@postjr/image/metadata"
 import type { CropRect } from "./crop.ts"
 
 export interface PreparedImage {
@@ -63,7 +63,7 @@ export const prepareImage = async (file: Blob, crop: CropRect | null): Promise<P
 
     if (file.type === "image/gif") {
       throw new Error(
-        `J-Post cannot crop or resize GIFs without losing the animation. Use a GIF up to ${IMAGE_TARGET.maxSide} px and ${IMAGE_TARGET.maxBytes / 1024} KB, uncropped.`,
+        `PostJr cannot crop or resize GIFs without losing the animation. Use a GIF up to ${IMAGE_TARGET.maxSide} px and ${IMAGE_TARGET.maxBytes / 1024} KB, uncropped.`,
       )
     }
 

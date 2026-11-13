@@ -1,4 +1,4 @@
-import { MASTODON_DEFAULTS, type MastodonInstanceLimits } from "@j-post/domain/networks"
+import { MASTODON_DEFAULTS, type MastodonInstanceLimits } from "@postjr/domain/networks"
 import { Effect, Schema } from "effect"
 import { ABSENT, type Adapter, Ambiguous, type Credentials, done, found, healthy, type Image, type Profile, RateLimited, Rejected, unhealthy, unknown, type Video, wait } from "./adapter.ts"
 import { failure, json, maybe, multipartFile, send, UPLOAD_TIMEOUT_MS } from "./http.ts"
@@ -98,7 +98,7 @@ export const registerApp = (domain: string, redirectUri: string, website: string
     const response = yield* send(`${origin(domain)}/api/v1/apps`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ client_name: "J-Post", redirect_uris: redirectUri, scopes: MASTODON_SCOPES, website }),
+      body: JSON.stringify({ client_name: "PostJr", redirect_uris: redirectUri, scopes: MASTODON_SCOPES, website }),
     })
 
     if (!response.ok) return yield* failure(response, retryAt)

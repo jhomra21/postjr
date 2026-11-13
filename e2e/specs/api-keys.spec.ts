@@ -23,7 +23,7 @@ test("an API key gets 403 on listing, creating and revoking keys; a session mana
       await keyed.delete(`/v1/api-keys/${created.id}`),
     ]) {
       expect(response.status()).toBe(403)
-      expect((await json(response, Forbidden)).message).toBe("Manage API keys while signed in to J-Post, not with an API key.")
+      expect((await json(response, Forbidden)).message).toBe("Manage API keys while signed in to PostJr, not with an API key.")
     }
 
     // The key still works for everything else, and nothing was minted or revoked.

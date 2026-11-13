@@ -1,7 +1,7 @@
 /**
- * X, through J-Post's real X adapter talking to the fake network's copy of
+ * X, through PostJr's real X adapter talking to the fake network's copy of
  * the X API v2 (e2e/fake/x.ts). The fake judges post text with the
- * twitter-text package, so it checks J-Post's own counter, and scales X's MB
+ * twitter-text package, so it checks PostJr's own counter, and scales X's MB
  * so fixtures/clip.mp4 (338,802 bytes) goes in four segments.
  *
  * Failure modes guarded against:
@@ -30,7 +30,7 @@ import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
 const SCOPES = "tweet.read tweet.write users.read offline.access media.write"
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 
-/** Approves on the consent page's quick path and answers the callback J-Post's browser would follow. */
+/** Approves on the consent page's quick path and answers the callback PostJr's browser would follow. */
 const approvedCallback = async (request: APIRequestContext, handle: string) => {
   const consent = await startUrl(request, "x")
   consent.searchParams.set("__handle", handle)
@@ -138,7 +138,7 @@ test("an X account connects with PKCE; a denied, replayed or permission-less con
   const state = JSON.stringify(await page.context().storageState())
   expect(state).not.toContain("xat-")
   expect(state).not.toContain("xrt-")
-  // J-Post's code exchange carried Basic auth, the exact redirect URI and the verifier of its challenge, or the fake would have refused it.
+  // PostJr's code exchange carried Basic auth, the exact redirect URI and the verifier of its challenge, or the fake would have refused it.
   expect(receipts(handle).filter((r) => r.grant === "authorization_code").map((r) => r.status)).toEqual([200])
 
   await chooseNetwork(page, "X")
@@ -146,7 +146,7 @@ test("an X account connects with PKCE; a denied, replayed or permission-less con
   await page.getByRole("button", { name: "Deny" }).click()
   await expect(page.getByRole("alert")).toHaveText("X did not grant access.")
 
-  // Without media.write and offline.access, J-Post could neither upload nor stay connected.
+  // Without media.write and offline.access, PostJr could neither upload nor stay connected.
   const narrow = unique("x-scope")
   await fakeFor(request, narrow, { scopes: "tweet.read tweet.write users.read" })
   expect((await consentAs(request, "x", narrow)).get("error")).toContain("needs permission to post, upload media and stay connected")
@@ -200,7 +200,7 @@ test("the composer counts as X does and shows each post's cost; the rules refuse
   await expect(page.getByTestId("x-cost")).toHaveText("Estimated X cost: 2¢ per post")
   await page.screenshot({ path: test.info().outputPath("x-cost.png"), fullPage: true })
 
-  // X's own count (twitter-text in the fake) accepts the 280-character text J-Post let through.
+  // X's own count (twitter-text in the fake) accepts the 280-character text PostJr let through.
   await untilState(request, await publishNow(request, channelId, exact), ["published"])
   expect((await xPosts(request, handle)).map((p) => p.text)).toEqual([exact])
 
@@ -255,7 +255,7 @@ test("a video goes up in segments, intact, and posts once processed; lost append
   expect(segments()).toEqual([[0, 100_000], [1, 100_000], [2, 100_000], [3, 38_802]])
   expect(receipts(handle).some((r) => r.path === "/x/media/status")).toBe(true)
 
-  // The second segment's answer is lost after X stored it: J-Post sends that segment again, and X's copy replaces it.
+  // The second segment's answer is lost after X stored it: PostJr sends that segment again, and X's copy replaces it.
   await fakeFor(request, handle, { xUpload: "lose-append-answer" })
   const before = segments().length
   await untilState(request, await publishNow(request, channelId, `Lost append ${handle}`, [{ assetId: video, alt: "A test pattern" }]), ["published"], 60_000)
@@ -294,7 +294,7 @@ test("lost post answers settle without posting twice", async ({ request }) => {
   expect(lost.attempts.map((a) => a.outcome)).toEqual(["reconciled"])
   expect(lost.externalUrl).toMatch(/\/status\/\d{19}$/)
 
-  // The post shows in the timeline only after J-Post's request gave up (6 s): the wait before looking finds it anyway.
+  // The post shows in the timeline only after PostJr's request gave up (6 s): the wait before looking finds it anyway.
   await fakeFor(request, handle, { publish: "timeout-after", lagMs: 6500 })
   const lagged = await untilState(request, await publishNow(request, channelId, `Lagging timeline ${handle}`), ["published"], 60_000)
   expect(lagged.attemptCount).toBe(1)
@@ -306,7 +306,7 @@ test("lost post answers settle without posting twice", async ({ request }) => {
   await tick(request, never.dueAt + 1000)
   await untilState(request, never.id, ["published"])
 
-  // X posted, but its timeline had not caught up when J-Post looked, so J-Post tried again. X refuses the
+  // X posted, but its timeline had not caught up when PostJr looked, so PostJr tried again. X refuses the
   // repeat as duplicate content, and the earlier post is found by its text instead of being posted twice.
   await fakeFor(request, handle, { publish: "timeout-after", lagMs: 120_000 })
   const hidden = await untilRetried(request, await publishNow(request, channelId, `Duplicate & <check> ${handle} https://example.com/dup`))
@@ -346,7 +346,7 @@ test("X's refusals: a rate limit waits for its reset, spent credits fail with th
   const rejected = await untilState(request, await publishNow(request, channelId, `Rejected ${handle}`), ["failed"])
   expect(rejected.errorMessage).toBe("The fake X rejected this post.")
 
-  // X answers 401: J-Post refreshes once, tries again, and then asks to reconnect.
+  // X answers 401: PostJr refreshes once, tries again, and then asks to reconnect.
   await fakeFor(request, handle, { publish: "unauthorized" })
   const refreshes = () => receipts(handle).filter((r) => r.grant === "refresh_token").length
   const before = refreshes()
@@ -359,7 +359,7 @@ test("X's refusals: a rate limit waits for its reset, spent credits fail with th
 
 test("a 2-hour token is refreshed before use and each rotated refresh token is saved; a used one asks to reconnect", async ({ request }) => {
   const handle = unique("x-tokens")
-  // Tokens that expire within J-Post's refresh margin are refreshed before each use.
+  // Tokens that expire within PostJr's refresh margin are refreshed before each use.
   await fakeFor(request, handle, { tokenTtlS: 60 })
   const channelId = await connectVia(request, "x", handle)
   const refreshes = () => receipts(handle).filter((r) => r.grant === "refresh_token")
@@ -387,7 +387,7 @@ test("deleting from X removes the post, and a post already gone counts as delete
   await expect.poll(async () => (await publication(request, first)).deletion).toBe("deleted")
   expect(await xPosts(request, handle)).toHaveLength(0)
 
-  // Someone deletes the second post on X first; J-Post's delete then gets X's 404.
+  // Someone deletes the second post on X first; PostJr's delete then gets X's 404.
   const second = await publishNow(request, channelId, `Gone already ${handle}`)
   await untilState(request, second, ["published"])
   const [post] = await xPosts(request, handle)

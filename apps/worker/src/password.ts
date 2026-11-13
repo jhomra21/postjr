@@ -1,9 +1,9 @@
-import { isPasswordKey } from "@j-post/domain/password"
+import { isPasswordKey } from "@postjr/domain/password"
 import { APIError } from "better-auth/api"
 
 export const invalidPasswordKey = () => new APIError("BAD_REQUEST", {
   code: "PASSWORD_KEY_REQUIRED",
-  message: "Derive the password key with J-Post's browser or shared derivePasswordKey helper before sending it.",
+  message: "Derive the password key with PostJr's browser or shared derivePasswordKey helper before sending it.",
 })
 
 export const passwordHasher = (secret: string) => {
@@ -12,6 +12,7 @@ export const passwordHasher = (secret: string) => {
   // then reuse this non-extractable pepper key for every request in that isolate.
   let pepper: Promise<CryptoKey> | undefined
 
+  // The HKDF info "j-post password pepper v1" is a frozen identifier from before the PostJr rename: changing it invalidates every stored password hash.
   const pepperKey = () => pepper ??= crypto.subtle.importKey("raw", utf8.encode(secret), "HKDF", false, ["deriveKey"])
     .then((key) => crypto.subtle.deriveKey({
       name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: utf8.encode("j-post password pepper v1"),

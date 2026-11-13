@@ -25,6 +25,7 @@ const optionalSecret = (name: string) => Config.Redacted(name).pipe(Config.withD
  */
 const state = process.env.ALCHEMY_STATE === "cloudflare" ? Cloudflare.state() : Alchemy.localState()
 
+// The stack name "JPost" and every resource id and name below are frozen from before the PostJr rename: new ids would create new resources and leave the database behind.
 export default Alchemy.Stack(
   "JPost",
   { providers: Cloudflare.providers(), state },
@@ -50,8 +51,15 @@ export default Alchemy.Stack(
     const media = yield* Cloudflare.R2.Bucket("Media")
     const queue = yield* Cloudflare.Queues.Queue("PublishQueue")
 
+    // Optional custom domain (a zone in this Cloudflare account). With one set, the workers.dev URL is switched off
+    // and each APP_REDIRECT_DOMAINS host answers a 301 to it. Without one the Worker stays on workers.dev.
+    const appDomain = yield* optional("APP_DOMAIN")
+    const redirects = (yield* optional("APP_REDIRECT_DOMAINS")).split(",").map((host) => host.trim()).filter(Boolean)
+
     const worker = yield* Cloudflare.Worker("Worker", {
       main: path.join(root, "apps/worker/src/index.ts"),
+      domain: appDomain ? { name: appDomain, redirects } : undefined,
+      workersDev: !appDomain,
       // The local cost meter keeps each request's number in an AsyncLocalStorage (apps/worker/src/meter.ts); no other run has the flag.
       compatibility: { date: "2026-10-01", flags: fake.FAKE_METER === "1" ? ["nodejs_als"] : undefined },
       assets: {

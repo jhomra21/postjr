@@ -8,7 +8,7 @@
  */
 import { addAccounts, connectFake, designShot, expect, fakePosts, json, test, unique, untilState } from "../support.ts"
 import { LANDSCAPE_PNG, SQUARE_JPG } from "../fixtures.ts"
-import { Post } from "@j-post/domain/api"
+import { Post } from "@postjr/domain/api"
 
 test("markdown attachments persist and appear beneath the account copy", async ({ page, request }) => {
   const handle = unique("notes")

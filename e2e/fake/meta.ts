@@ -1,10 +1,10 @@
 /**
  * What the fake network's copies of Meta's Graph APIs (Threads, Instagram)
  * share: Graph's error envelope, long-lived tokens, the consent page, and
- * fetching media from J-Post's public links.
+ * fetching media from PostJr's public links.
  */
 import { createHash } from "node:crypto"
-import { hasLocation } from "@j-post/image/metadata"
+import { hasLocation } from "@postjr/image/metadata"
 
 /** A receipt line's fields: JSON the suite reads back through its Receipt schema (e2e/support.ts). */
 export type ReceiptValue = string | number | boolean | null | undefined | ReadonlyArray<ReceiptValue> | { readonly [key: string]: ReceiptValue }

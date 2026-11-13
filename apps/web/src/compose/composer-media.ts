@@ -1,4 +1,4 @@
-import { MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type Media, type Note } from "@j-post/domain/api"
+import { MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type Media, type Note } from "@postjr/domain/api"
 import { ulid } from "ulid"
 import { api, messageOf } from "../api.ts"
 import { boundsOf } from "../canvas/camera.ts"

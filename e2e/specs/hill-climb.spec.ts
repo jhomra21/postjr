@@ -19,7 +19,7 @@
  * - The Worker stamps updatedAt and similar with the real clock; `local-state.ts hill-climb-freeze` moves them to fixed offsets from NOW.
  *   It also gives the fake channels their network (X, Bluesky, Threads, Instagram, Mastodon), after publishing, which the fake network handles.
  * - Reduced motion, animations and caret off, a device scale factor of 1, and fonts and images awaited before each shot.
- * Not seeded: an RSS feed draft (it needs a feed server) and LinkedIn (J-Post has no LinkedIn adapter).
+ * Not seeded: an RSS feed draft (it needs a feed server) and LinkedIn (PostJr has no LinkedIn adapter).
  * The app has one theme and ignores prefers-color-scheme, so only the light set is shot. When a dark theme exists, loop THEMES over
  * the contexts' colorScheme and put the theme back in the file names.
  *

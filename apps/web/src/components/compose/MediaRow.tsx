@@ -1,5 +1,5 @@
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
-import { MAX_NOTE_CHARS, type Note } from "@j-post/domain/api"
+import { MAX_NOTE_CHARS, type Note } from "@postjr/domain/api"
 import { attachItemDrag } from "../../canvas/gestures.ts"
 import type { DraftMedia } from "../../compose/draft.ts"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../ui/dialog.tsx"

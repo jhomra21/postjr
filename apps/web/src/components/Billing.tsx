@@ -1,5 +1,5 @@
-import type { BillingStatus } from "@j-post/domain/api"
-import { DAY_MS, PLAN } from "@j-post/domain/billing"
+import type { BillingStatus } from "@postjr/domain/api"
+import { DAY_MS, PLAN } from "@postjr/domain/billing"
 import type { JSX } from "@solidjs/web"
 import { useLocation } from "@solidjs/router"
 import { createMemo, Errored, Show } from "solid-js"

@@ -1,7 +1,7 @@
 {
   // The Worker as `alchemy dev` runs it, minus Cloudflare's remote-only AI binding.
   // Run through e2e/profile/profile.ts; see docs/effect-on-workers.md.
-  "name": "j-post-profile",
+  "name": "postjr-profile",
   "main": "../../apps/worker/src/index.ts",
   "compatibility_date": "2026-10-01",
   "vars": {

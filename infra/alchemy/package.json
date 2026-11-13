@@ -1,5 +1,5 @@
 {
-  "name": "@j-post/infra",
+  "name": "@postjr/infra",
   "private": true,
   "type": "module",
   "dependencies": {

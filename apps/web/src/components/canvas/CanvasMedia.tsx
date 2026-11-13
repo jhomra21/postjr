@@ -1,4 +1,4 @@
-import type { CanvasMediaItem } from "@j-post/domain/api"
+import type { CanvasMediaItem } from "@postjr/domain/api"
 import { createEffect, onCleanup, Show } from "solid-js"
 import { arrowStep, attachItemDrag } from "../../canvas/gestures.ts"
 

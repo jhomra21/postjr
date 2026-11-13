@@ -1,6 +1,6 @@
 import { type ComposerHandle, type ComposerProps, createComposer } from "../compose/session.ts"
 import { Composer } from "../components/compose/Composer.tsx"
-import { isCanvasMedia } from "@j-post/domain/api"
+import { isCanvasMedia } from "@postjr/domain/api"
 import { useNavigate, useParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js"
 import { api, ApiError, getMedia, getPost } from "../api.ts"

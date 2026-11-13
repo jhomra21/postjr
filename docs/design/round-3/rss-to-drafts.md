@@ -1,6 +1,6 @@
 # RSS and Atom feeds to drafts
 
-Postiz turns feed items into drafts for review (public behaviour, [#2283](https://github.com/gitroomhq/postiz-app/pull/2283); no code read or copied). J-Post does the same, server side, so it runs with no browser open. Nothing here publishes: a feed only creates drafts.
+Postiz turns feed items into drafts for review (public behaviour, [#2283](https://github.com/gitroomhq/postiz-app/pull/2283); no code read or copied). PostJr does the same, server side, so it runs with no browser open. Nothing here publishes: a feed only creates drafts.
 
 ## Data (`apps/worker/migrations/0024_feeds.sql`)
 
@@ -19,7 +19,7 @@ Postiz turns feed items into drafts for review (public behaviour, [#2283](https:
 | `POST /v1/feeds/:id/check` | read now; once a minute per feed (409 sooner) |
 | `DELETE /v1/feeds/:id` | remove the feed and its seen-record; drafts stay |
 
-MCP: `add_feed`, `list_feeds` (brief view), `remove_feed`. CLI: `j-post feeds list|add|preview|update|check|remove`. Web: Settings, "Feeds" section.
+MCP: `add_feed`, `list_feeds` (brief view), `remove_feed`. CLI: `postjr feeds list|add|preview|update|check|remove`. Web: Settings, "Feeds" section.
 
 ## Scheduler
 

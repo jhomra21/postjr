@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 import { BunRuntime, BunServices } from "@effect/platform-bun"
-import { type Client, makeClient, toProblem } from "@j-post/client"
-import { OAuthNetwork, Post, type ScheduleInput } from "@j-post/domain/api"
-import { RepeatRule } from "@j-post/domain/recurrence"
+import { type Client, makeClient, toProblem } from "@postjr/client"
+import { OAuthNetwork, Post, type ScheduleInput } from "@postjr/domain/api"
+import { RepeatRule } from "@postjr/domain/recurrence"
 import { Array as Arr, Data, Effect, Option, Predicate, Schema } from "effect"
 import { Argument, CliError, CliOutput, Command, Flag } from "effect/cli"
 import { readFileSync, writeFileSync } from "node:fs"
@@ -10,10 +10,10 @@ import { extname } from "node:path"
 import { readConfig, writeConfig } from "./config.ts"
 
 /**
- * j-post: the J-Post API from a terminal. Every command is one call through
- * @j-post/client, so it sends what the web app and the MCP tools send.
+ * postjr: the PostJr API from a terminal. Every command is one call through
+ * @postjr/client, so it sends what the web app and the MCP tools send.
  * Output is JSON on stdout; a failure, a mistyped command included, prints its
- * problem as JSON on stderr and exits 1. Only --help and --version print text. Configure it with `j-post login`, or JPOST_URL and JPOST_API_KEY.
+ * problem as JSON on stderr and exits 1. Only --help and --version print text. Configure it with `postjr login`, or JPOST_URL and JPOST_API_KEY.
  * API keys are made in the web app's Settings (the API refuses a key that
  * manages keys).
  */
@@ -149,7 +149,7 @@ const billing = Command.make("billing", {}, () => out((c) => c.billing.status())
 
 const login = Command.make(
   "login",
-  { url: Flag.String("url").pipe(Flag.withDescription("The instance, such as https://j-post.example.workers.dev")) },
+  { url: Flag.String("url").pipe(Flag.withDescription("The instance, such as https://postjr.example.workers.dev")) },
   ({ url }) =>
     Effect.gen(function* () {
       const apiKey = yield* secret("API key (made in Settings)")
@@ -476,8 +476,8 @@ const series = Command.make("series").pipe(
   ]),
 )
 
-const jpost = Command.make("j-post").pipe(
-  Command.withDescription("The J-Post API from a terminal: JSON out, problems on stderr"),
+const postjr = Command.make("postjr").pipe(
+  Command.withDescription("The PostJr API from a terminal: JSON out, problems on stderr"),
   Command.withSubcommands([status, whoami, billing, login, channelsCommand, groups, feeds, media, posts, review, publications, series]),
 )
 
@@ -496,7 +496,7 @@ const usage = (error: CliError.ShowHelp) =>
     }),
   )
 
-jpost.pipe(
+postjr.pipe(
   Command.run({ version: "0.1.0", renderErrors: false }),
   Effect.catch((cause) => (cause instanceof CliError.ShowHelp ? usage(cause) : failed(cause))),
   Effect.provide([BunServices.layer, CliOutput.layerPresenter(presenter)]),

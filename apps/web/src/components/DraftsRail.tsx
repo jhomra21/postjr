@@ -1,4 +1,4 @@
-import type { Channel, Post } from "@j-post/domain/api"
+import type { Channel, Post } from "@postjr/domain/api"
 import { createMemo, createSignal, For, Loading, Show } from "solid-js"
 import { getChannels, type Pages, usePostPages } from "../api.ts"
 import { dayLabel, excerpt, formatTime, sameDay, startOfDay } from "../format.ts"

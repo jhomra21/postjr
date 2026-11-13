@@ -32,7 +32,7 @@ test("a password change needs the current password, signs out other devices, and
   expect((await signup.post("/api/auth/sign-up/email", { data: await passwordAccount({ email, password: OLD, name: "Changer" }, baseURL!) })).status()).toBe(200)
 
   // A raw new password is refused even with the right current key. Padding to
-  // the key's length gets past Better Auth's length check to J-Post's own.
+  // the key's length gets past Better Auth's length check to PostJr's own.
   const raw = await signup.post("/api/auth/change-password", {
     data: { currentPassword: (await passwordAccount({ email, password: OLD, name: "" }, baseURL!)).password, newPassword: NEW.padEnd(43, "!") },
   })

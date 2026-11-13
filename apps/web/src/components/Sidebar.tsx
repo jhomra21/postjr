@@ -1,4 +1,4 @@
-import type { Channel, Publication } from "@j-post/domain/api"
+import type { Channel, Publication } from "@postjr/domain/api"
 import type { JSX } from "@solidjs/web"
 import { type Accessor, createContext, createMemo, createSignal, Errored, For, Loading, omit, Show, useContext } from "solid-js"
 import { getChannels, getHealth, getMe, getUpcoming, useAttentionCount } from "../api.ts"
@@ -256,7 +256,7 @@ export const Sidebar = (props: SidebarProps) => {
         <div class="flex items-center gap-2.5 px-2 pb-2.5 group-data-[state=collapsed]/sidebar:flex-col group-data-[state=collapsed]/sidebar:px-0">
           <FerryMark />
           <div class={`min-w-0 ${railOnly}`}>
-            <div class="font-display t-head">J-Post</div>
+            <div class="font-display t-head">PostJr</div>
             <div class="t-meta mt-0.5 text-muted-foreground">Personal</div>
           </div>
           <Show when={props.onToggle}>

@@ -1,5 +1,5 @@
 {
-  "name": "@j-post/image",
+  "name": "@postjr/image",
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts", "./metadata": "./src/metadata.ts" }

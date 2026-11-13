@@ -273,7 +273,7 @@ test("a failed transcode hidden in the background restarts after the page is vis
   const editor = page.getByTestId("media-editor")
   await editor.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
   await editor.getByRole("button", { name: "Use video" }).click()
-  await expect(editor.getByRole("status")).toContainText("J-Post was in the background")
+  await expect(editor.getByRole("status")).toContainText("PostJr was in the background")
 
   await page.evaluate(() => {
     const instrumented: Instrumented = window
@@ -575,7 +575,7 @@ test("a failure in the middle of segment 2, 3 and 4 resumes at the last finished
   const resumes = run.status.filter((text) => text.includes("resumed at"))
   const saved = resumes.map(percentOf)
   expect(resumes).toHaveLength(3)
-  expect(resumes.every((text) => text.startsWith("J-Post was in the background, so processing resumed at "))).toBe(true)
+  expect(resumes.every((text) => text.startsWith("PostJr was in the background, so processing resumed at "))).toBe(true)
   // 90% of the bar is video; a finished 5 s segment of 21 s is 21%.
   expect(saved[0]).toBeGreaterThanOrEqual(20)
   expect(saved).toEqual([...saved].sort((a, b) => a - b))

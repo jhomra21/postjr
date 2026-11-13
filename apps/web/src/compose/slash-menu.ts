@@ -1,4 +1,4 @@
-import type { Channel, Note } from "@j-post/domain/api"
+import type { Channel, Note } from "@postjr/domain/api"
 import { ulid } from "ulid"
 import { createMemo, createSignal } from "solid-js"
 import type { SlashOption } from "../components/compose/SlashMenu.tsx"

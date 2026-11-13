@@ -1,4 +1,4 @@
-import { Conflict, type CreateGroupInput, type Group, Invalid, NotFound, type UpdateGroupInput } from "@j-post/domain/api"
+import { Conflict, type CreateGroupInput, type Group, Invalid, NotFound, type UpdateGroupInput } from "@postjr/domain/api"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { all, batch, first, stmt } from "./db.ts"

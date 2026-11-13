@@ -23,7 +23,7 @@ import { form, graph, isGone, PublishingLimit, quotaUsedUp, withQuery } from "./
 /**
  * Threads, through Meta's Threads API (developers.facebook.com/docs/threads).
  * Posting is two calls: create a media container, then publish it. Media is
- * fetched by Threads from J-Post's expiring public links. Containers with
+ * fetched by Threads from PostJr's expiring public links. Containers with
  * images or video process for a while, so the publisher waits and checks
  * (Meta advises about once a minute); text publishes at once.
  */

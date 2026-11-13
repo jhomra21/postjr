@@ -1,4 +1,4 @@
-import { BadRequest, NEXT_CURSOR } from "@j-post/domain/api"
+import { BadRequest, NEXT_CURSOR } from "@postjr/domain/api"
 import { Effect } from "effect"
 import { HttpEffect, HttpServerResponse } from "effect/http"
 import { base64url, fromBase64url } from "./crypto.ts"

@@ -12,7 +12,7 @@
  * - an API key may manage API keys (the owner's rule: only a signed-in session can)
  */
 import { Effect } from "effect"
-import { CallerAuthorization, type Fetch, makeClient, type Problem, toProblem } from "@j-post/client"
+import { CallerAuthorization, type Fetch, makeClient, type Problem, toProblem } from "@postjr/client"
 import { connectFake, CreatedKey, expect, json, test, unique, type APIRequestContext } from "../support.ts"
 import { LANDSCAPE_PNG } from "../fixtures.ts"
 

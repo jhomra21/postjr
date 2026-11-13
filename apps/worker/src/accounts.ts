@@ -1,4 +1,4 @@
-import { Conflict } from "@j-post/domain/api"
+import { Conflict } from "@postjr/domain/api"
 import { Effect } from "effect"
 import { all, batch, first, stmt } from "./db.ts"
 import { env } from "./env.ts"

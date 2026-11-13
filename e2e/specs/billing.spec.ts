@@ -1,7 +1,7 @@
 /**
  * Billing and plan limits, against a second instance that has Stripe on (its own D1, started with a key) and the fake
  * network's Stripe (e2e/fake/stripe.ts). The main stack has no key, so the rest of the suite runs with billing off.
- * Every subscription change reaches J-Post as a signed webhook; nothing here writes the table directly.
+ * Every subscription change reaches PostJr as a signed webhook; nothing here writes the table directly.
  *
  * Failure modes guarded against:
  * - billing on a server with no key: a workspace is refused, or the webhook route answers (it must be 404)

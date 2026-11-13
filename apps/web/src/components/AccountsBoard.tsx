@@ -1,4 +1,4 @@
-import type { Channel } from "@j-post/domain/api"
+import type { Channel } from "@postjr/domain/api"
 import { createMemo, For, Show } from "solid-js"
 import { getChannels, getGroups } from "../api.ts"
 import { distinctName, NETWORK_LABELS } from "../format.ts"

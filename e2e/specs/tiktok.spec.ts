@@ -1,5 +1,5 @@
 /**
- * TikTok, through J-Post's real TikTok adapter talking to the fake network's
+ * TikTok, through PostJr's real TikTok adapter talking to the fake network's
  * copy of TikTok's Login Kit and Content Posting API (e2e/fake/tiktok.ts).
  * The fake scales TikTok's MB to 6,250 bytes, so fixtures/clip.mp4 (338,802
  * bytes) goes as one chunk, and the clip with a 300,000-byte `free` box
@@ -19,7 +19,7 @@
  * - FAILED is retried when it should not be (format, duration), or not when TikTok says it may be (internal)
  * - bytes reach TikTok other than as stored, or a chunk plan breaks TikTok's rules
  * - a 19-digit post id is rounded, or a private post waits for an id it never gets
- * - J-Post claims to delete a TikTok post, deletes its J-Post post while the copy is live, or offers "Delete from TikTok"
+ * - PostJr claims to delete a TikTok post, deletes its PostJr post while the copy is live, or offers "Delete from TikTok"
  * - posts TikTok refuses (text only, images, no settings, branded and private, over 2200 characters, under 360 px) are accepted
  */
 import { postNow, addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
@@ -325,7 +325,7 @@ test("TikTok's refusals: a privacy no longer offered, a video too long, a public
 
 test("refresh tokens rotate and are saved, a used one asks to reconnect, and so does the 180-day sign-in limit", async ({ request }) => {
   const handle = unique("tt-tokens")
-  // Access tokens that expire within J-Post's refresh margin are refreshed before each use.
+  // Access tokens that expire within PostJr's refresh margin are refreshed before each use.
   await fakeFor(request, handle, { tokenTtlS: 60 })
   const channelId = await connectVia(request, "tiktok", handle)
   const refreshes = () => receipts(handle).filter((r) => r.grant === "refresh_token")
@@ -339,7 +339,7 @@ test("refresh tokens rotate and are saved, a used one asks to reconnect, and so 
   expect(used.every(([, status]) => status === 200)).toBe(true)
   expect(new Set(used.map(([token]) => token)).size).toBe(used.length)
 
-  // Someone else uses the current refresh token, as a refresh whose answer was lost would: TikTok refuses J-Post's copy.
+  // Someone else uses the current refresh token, as a refresh whose answer was lost would: TikTok refuses PostJr's copy.
   const { refreshToken } = await json(await request.get(`${FAKE()}/__tiktok/refresh-token?handle=${handle}`), Schema.Struct({ refreshToken: Schema.String }))
 
   const stolen = await request.post(`${FAKE()}/tiktok/v2/oauth/token/`, {
@@ -364,7 +364,7 @@ test("a refresh that fails while TikTok processes a finished upload waits for re
   const channelId = await connectVia(request, "tiktok", handle)
   const id = await publishNow(request, channelId, "Refresh fails mid-processing", await uploadVideo(request))
   await expect.poll(() => receipts(handle).some((r) => r.path === "/tiktok/upload" && r.status === 201), { timeout: 30_000 }).toBe(true)
-  // The upload is complete, so TikTok will post it. Using the refresh token elsewhere makes J-Post's next refresh fail.
+  // The upload is complete, so TikTok will post it. Using the refresh token elsewhere makes PostJr's next refresh fail.
   const { refreshToken } = await json(await request.get(`${FAKE()}/__tiktok/refresh-token?handle=${handle}`), Schema.Struct({ refreshToken: Schema.String }))
   await request.post(`${FAKE()}/tiktok/v2/oauth/token/`, {
     form: { client_key: "fake-tiktok-key", client_secret: "fake-tiktok-secret", grant_type: "refresh_token", refresh_token: refreshToken },

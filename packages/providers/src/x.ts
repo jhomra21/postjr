@@ -1,4 +1,4 @@
-import { xWithoutLinks } from "@j-post/domain/text"
+import { xWithoutLinks } from "@postjr/domain/text"
 import { Effect, Predicate, Result, Schema } from "effect"
 import {
   ABSENT,
@@ -52,7 +52,7 @@ export interface XConfig {
 
 const SCOPES = "tweet.read tweet.write users.read offline.access media.write"
 
-/** Without these, J-Post cannot post, upload media or refresh the 2-hour token. */
+/** Without these, PostJr cannot post, upload media or refresh the 2-hour token. */
 const REQUIRED_SCOPES = ["tweet.write", "media.write", "offline.access"]
 const CHECK_MS = 30_000
 
@@ -382,7 +382,7 @@ export const xAdapter = (config: XConfig): Adapter => {
           const granted = new Set(token.scope.split(" "))
 
           if (!token.refresh_token || REQUIRED_SCOPES.some((s) => !granted.has(s))) {
-            return yield* new Rejected({ code: "scope_missing", message: "J-Post needs permission to post, upload media and stay connected. Connect again and allow all of them." })
+            return yield* new Rejected({ code: "scope_missing", message: "PostJr needs permission to post, upload media and stay connected. Connect again and allow all of them." })
           }
 
           const user = yield* me(token.access_token)

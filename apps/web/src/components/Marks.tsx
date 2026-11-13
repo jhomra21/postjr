@@ -1,5 +1,5 @@
-import type { Publication } from "@j-post/domain/api"
-import type { Network } from "@j-post/domain/networks"
+import type { Publication } from "@postjr/domain/api"
+import type { Network } from "@postjr/domain/networks"
 import { NETWORK_COLORS, NETWORK_LABELS, STATE_LABELS } from "../format.ts"
 import { FACEBOOK_LOGO, NETWORK_LOGOS } from "./network-logos.ts"
 

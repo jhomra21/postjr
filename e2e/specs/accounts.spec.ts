@@ -145,7 +145,7 @@ test("Disconnect names the copies it will cancel, and only this account's schedu
   await page.goto("/accounts")
   await (await menuOf(page, mine)).getByRole("button", { name: "Disconnect" }).click()
   const dialog = page.getByRole("alertdialog", { name: `Disconnect ${mine} on Test network?` })
-  await expect(dialog).toHaveAccessibleDescription("2 scheduled copies will be cancelled. J-Post forgets its sign-in.")
+  await expect(dialog).toHaveAccessibleDescription("2 scheduled copies will be cancelled. PostJr forgets its sign-in.")
   const listed = dialog.getByTestId("cancelled-copy")
   await expect(listed).toHaveCount(2)
   await expect(listed.filter({ hasText: `Goes at noon ${mine}` })).toHaveCount(1)
@@ -164,7 +164,7 @@ test("Disconnect names the copies it will cancel, and only this account's schedu
   // Nothing scheduled: the dialog says so and lists nothing.
   await (await menuOf(page, idle)).getByRole("button", { name: "Disconnect" }).click()
   const quiet = page.getByRole("alertdialog", { name: `Disconnect ${idle} on Test network?` })
-  await expect(quiet).toHaveAccessibleDescription("Nothing is scheduled for it. J-Post forgets its sign-in.")
+  await expect(quiet).toHaveAccessibleDescription("Nothing is scheduled for it. PostJr forgets its sign-in.")
   await expect(quiet.getByTestId("cancelled-copy")).toHaveCount(0)
   await quiet.getByRole("button", { name: "Keep" }).click()
   await expect(row(page, idle)).toBeVisible()
@@ -282,7 +282,7 @@ test("at 360 a long handle wraps inside its card and Disconnect keeps its text a
 
   await page.screenshot({ path: test.info().outputPath("disconnect-360.png") })
   await dialog.getByRole("button", { name: "Disconnect", exact: true }).click()
-  await expect(card).toContainText("Can't reach J-Post. Check your connection.")
+  await expect(card).toContainText("Can't reach PostJr. Check your connection.")
   await expect(card).not.toContainText("Failed to fetch")
   await expect(page.getByRole("dialog", { name: `Actions for ${handle}` })).toBeHidden()
   await context.close()

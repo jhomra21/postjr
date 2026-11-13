@@ -1,7 +1,7 @@
 /** The one plan, and what a subscription lets a workspace do. Pure: the Worker, the web app and the tests read the same rules. */
 
 export const PLAN = {
-  name: "J-Post",
+  name: "PostJr",
   priceCents: 2900,
   /** Connected accounts per workspace. */
   accounts: 6,
@@ -12,7 +12,7 @@ export const PLAN = {
 
 export const DAY_MS = 24 * 60 * 60 * 1000
 
-/** Stripe's subscription states, as far as J-Post tells them apart. */
+/** Stripe's subscription states, as far as PostJr tells them apart. */
 export const SubscriptionStatuses = ["trialing", "active", "past_due", "canceled", "incomplete"] as const
 
 export type SubscriptionStatus = (typeof SubscriptionStatuses)[number]

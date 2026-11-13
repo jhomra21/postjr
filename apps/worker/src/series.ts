@@ -1,5 +1,5 @@
-import type { Series } from "@j-post/domain/api"
-import { nextOccurrence, type RepeatRule } from "@j-post/domain/recurrence"
+import type { Series } from "@postjr/domain/api"
+import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { lapsedWorkspaces } from "./billing.ts"

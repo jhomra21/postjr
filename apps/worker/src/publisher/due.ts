@@ -1,5 +1,5 @@
-import type { Publication } from "@j-post/domain/api"
-import { LEASE_MS } from "@j-post/domain/publication"
+import type { Publication } from "@postjr/domain/api"
+import { LEASE_MS } from "@postjr/domain/publication"
 import { Array as Arr, Effect } from "effect"
 import { ulid } from "ulid"
 import { stmt } from "../db.ts"

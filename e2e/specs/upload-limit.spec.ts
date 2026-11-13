@@ -8,7 +8,7 @@
  * - a streamed upload over the limit is accepted, or answered with a defect (500) instead of 413
  * - a streamed upload under the limit is refused, or stored differently from one sent with a length
  */
-import { Media } from "@j-post/domain/api"
+import { Media } from "@postjr/domain/api"
 import { CreatedKey, expect, json, test, unique } from "../support.ts"
 import { LANDSCAPE_PNG, uploadRaw } from "../fixtures.ts"
 

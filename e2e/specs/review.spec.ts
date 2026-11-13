@@ -22,7 +22,7 @@
  *  F16 The page needs a session, breaks on a phone, shows a refused link without saying why, or lets a stale decision through silently.
  *  F17 The review state is not on Agenda and Calendar rows, or the held copy reads "Scheduled".
  */
-import { makeClient } from "@j-post/client"
+import { makeClient } from "@postjr/client"
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Effect, Predicate, Schema } from "effect"
 import { execFile, execFileSync } from "node:child_process"

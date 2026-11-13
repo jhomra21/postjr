@@ -1,4 +1,4 @@
-import { REVIEW } from "@j-post/domain/api"
+import { REVIEW } from "@postjr/domain/api"
 import { createMemo, createSignal, For, Loading, Show } from "solid-js"
 import { api, getReview } from "../api.ts"
 import { formatDateTime, HELD_LABEL, REVIEW_BADGES, REVIEW_LABELS } from "../format.ts"

@@ -1,6 +1,6 @@
 {
   // The bindings of ../wrangler.jsonc, with a harness as the entry. See harness.ts.
-  "name": "j-post-profile-startup",
+  "name": "postjr-profile-startup",
   "main": "harness.ts",
   "compatibility_date": "2026-10-01",
   "vars": {

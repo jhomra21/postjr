@@ -1,5 +1,5 @@
-import type { Post } from "@j-post/domain/api"
-import type { RepeatRule } from "@j-post/domain/recurrence"
+import type { Post } from "@postjr/domain/api"
+import type { RepeatRule } from "@postjr/domain/recurrence"
 import type { NonEmptyReadonlyArray } from "effect/Array"
 import { api, NetworkError } from "../api.ts"
 import type { Content, Session } from "./autosave.ts"

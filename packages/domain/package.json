@@ -1,5 +1,5 @@
 {
-  "name": "@j-post/domain",
+  "name": "@postjr/domain",
   "private": true,
   "type": "module",
   "exports": {

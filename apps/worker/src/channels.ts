@@ -1,8 +1,8 @@
-import { type Channel, ConnectFailed, NotFound, PlanRequired } from "@j-post/domain/api"
-import { ACCOUNT_LIMIT_MESSAGE } from "@j-post/domain/billing"
-import { MASTODON_DEFAULTS, type MastodonInstanceLimits, type Network, rulesFor } from "@j-post/domain/networks"
-import { adapters } from "@j-post/providers"
-import { type Adapter, type Credentials, type Profile, type StoredCredentials, Unauthorized } from "@j-post/providers/adapter"
+import { type Channel, ConnectFailed, NotFound, PlanRequired } from "@postjr/domain/api"
+import { ACCOUNT_LIMIT_MESSAGE } from "@postjr/domain/billing"
+import { MASTODON_DEFAULTS, type MastodonInstanceLimits, type Network, rulesFor } from "@postjr/domain/networks"
+import { adapters } from "@postjr/providers"
+import { type Adapter, type Credentials, type Profile, type StoredCredentials, Unauthorized } from "@postjr/providers/adapter"
 import { Effect, Result } from "effect"
 import { ulid } from "ulid"
 import { accountLimit, COUNTED_ACCOUNTS_SQL } from "./billing.ts"
@@ -100,7 +100,7 @@ export const channelById = (id: string) => first<ChannelRow>(`${SELECT} WHERE c.
 /** What a channel's credentials are sealed to: its workspace, its row and the field. */
 export const credentialsScope = (row: Pick<ChannelRow, "workspace_id" | "id">) => [row.workspace_id, row.id, "credentials"]
 
-/** What the client secret J-Post registered with a Mastodon server is sealed to. */
+/** What the client secret PostJr registered with a Mastodon server is sealed to. */
 export const mastodonSecretScope = (domain: string) => ["mastodon", domain]
 
 // SAFETY: credentials_ct seals what the adapter's connect or refresh wrote with JSON.stringify of its Credentials.

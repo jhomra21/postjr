@@ -1,12 +1,12 @@
 {
-  "name": "@j-post/cli",
+  "name": "@postjr/cli",
   "private": true,
   "type": "module",
-  "bin": { "j-post": "./src/main.ts" },
+  "bin": { "postjr": "./src/main.ts" },
   "dependencies": {
     "@effect/platform-bun": "catalog:",
-    "@j-post/client": "workspace:*",
-    "@j-post/domain": "workspace:*",
+    "@postjr/client": "workspace:*",
+    "@postjr/domain": "workspace:*",
     "effect": "catalog:"
   }
 }

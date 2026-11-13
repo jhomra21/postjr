@@ -1,6 +1,6 @@
 # Postiz claim verification
 
-Source snapshot: `gitroomhq/postiz-app` default branch at `e0991b2f74eb22a6b0e1c686abd948896fac8717`. J-Post source citations refer to HEAD `bf09e5c673fac909f162d0aa40ec16cb6d9260e0`, not the dirty working tree. Access date: 2026-11-10.
+Source snapshot: `gitroomhq/postiz-app` default branch at `e0991b2f74eb22a6b0e1c686abd948896fac8717`. PostJr source citations refer to HEAD `bf09e5c673fac909f162d0aa40ec16cb6d9260e0`, not the dirty working tree. Access date: 2026-11-10.
 
 ## Summary
 
@@ -9,7 +9,7 @@ Source snapshot: `gitroomhq/postiz-app` default branch at `e0991b2f74eb22a6b0e1c
 - `integrationSchema` is agent guidance, not a required server call. MCP and public API use separate request paths, but both call the shared `PostsService`; both perform server-side validation before creating posts.
 - Postiz's default 90/hour throttling is route-limited, not a global create-post quota. `API_LIMIT` changes the default; source and deployment defaults vary. The claimed cloud value of 100 is not verified from the public source.
 - Postiz has post-published webhooks and recovery endpoints for missing post IDs. These weaken claims that agents must poll and that lost publish results cannot be recovered.
-- J-Post has a 20-post bulk limit, not a per-hour create limit. Its client ULID replay, atomic save/schedule, per-channel validation, event wait and delete-from-network tools are implemented at the cited HEAD.
+- PostJr has a 20-post bulk limit, not a per-hour create limit. Its client ULID replay, atomic save/schedule, per-channel validation, event wait and delete-from-network tools are implemented at the cited HEAD.
 - Do not compare product limits without naming the exact surface, plan and route. Postiz's pricing page currently lists unlimited monthly posts, with channel and AI-generation quotas.
 
 ## Claims about Postiz
@@ -39,7 +39,7 @@ Source snapshot: `gitroomhq/postiz-app` default branch at `e0991b2f74eb22a6b0e1c
 | JSON body | Docs claim 50 MB for public create, internal `/posts`, and `/copilot/*`. Source custom parser explicitly mounts on `/posts` and `/copilot/*` only. | Avoid inlining media in post payloads; docs direct clients to upload and reference media. Reliability/resource protection is also plausible. | Media guidance stated; reason inferred. Public route limit is a docs/source mismatch. | [Upload troubleshooting](https://docs.postiz.com/general/troubleshooting/uploads); [body parser](https://github.com/gitroomhq/postiz-app/blob/e0991b2f74eb22a6b0e1c686abd948896fac8717/apps/backend/src/main.ts#L70-L72). |
 | Upload | 10 MB images, 1 GB videos in source. URL fetch also requires permitted public URL and MIME type. | Infrastructure cost/stability and abuse protection are plausible; no source states the reason for these exact caps. | Values stated in code; rationale inferred. | [Upload validation](https://github.com/gitroomhq/postiz-app/blob/e0991b2f74eb22a6b0e1c686abd948896fac8717/libraries/nestjs-libraries/src/upload/custom.upload.validation.ts#L20-L28); [URL upload docs](https://docs.postiz.com/public-api/uploads/upload-from-url). |
 
-## Claims about J-Post
+## Claims about PostJr
 
 | # | Claim | Verdict | Evidence at HEAD |
 |---|---|---|---|
@@ -61,12 +61,12 @@ Source snapshot: `gitroomhq/postiz-app` default branch at `e0991b2f74eb22a6b0e1c
 - Do not say every Postiz agent must poll or that Postiz cannot reconcile a missing publish result.
 - Do not present `integrationSchema` as a server-enforced prerequisite.
 - Do not claim exact support for “30+ platforms” based on the cited Postiz API docs; they enumerate 27.
-- Do not imply J-Post has no limits: bulk creates cap at 20, image uploads at 20 MiB, and platform/provider limits still apply.
-- Do not describe J-Post's event wait as push notification to an arbitrary agent. The API/MCP wait call blocks on internal events; clients must call it.
+- Do not imply PostJr has no limits: bulk creates cap at 20, image uploads at 20 MiB, and platform/provider limits still apply.
+- Do not describe PostJr's event wait as push notification to an arbitrary agent. The API/MCP wait call blocks on internal events; clients must call it.
 
 ## Sources
 
 - Postiz source at `e0991b2f74eb22a6b0e1c686abd948896fac8717`, checked out from the repository default branch. All code permalinks above pin this SHA.
-- J-Post source HEAD: `bf09e5c673fac909f162d0aa40ec16cb6d9260e0`.
+- PostJr source HEAD: `bf09e5c673fac909f162d0aa40ec16cb6d9260e0`.
 - Postiz docs: [MCP introduction](https://docs.postiz.com/mcp/introduction), [public API create](https://docs.postiz.com/public-api/posts/create), [upload from URL](https://docs.postiz.com/public-api/uploads/upload-from-url), [upload limits](https://docs.postiz.com/general/troubleshooting/uploads), [CLI](https://docs.postiz.com/cli/introduction), accessed 2026-11-10.
 - Postiz pricing: [postiz.com/pricing](https://postiz.com/pricing), accessed 2026-11-10.

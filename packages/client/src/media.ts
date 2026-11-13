@@ -1,4 +1,4 @@
-import { Api } from "@j-post/domain/api"
+import { Api } from "@postjr/domain/api"
 import { Effect } from "effect"
 import { HttpBody, HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"

@@ -3,10 +3,10 @@
 Add your instance's URL to an MCP client:
 
 ```sh
-claude mcp add --transport http jpost https://your-instance.example/mcp
+claude mcp add --transport http postjr https://your-instance.example/mcp
 ```
 
-The client discovers authorization from a 401, registers itself, and opens J-Post in a browser. Sign in and approve the named app's access to your workspace. The consent page also shows the callback host, since an app chooses its own display name. Deny returns `access_denied`. Settings lists connected agent apps beside API keys. Revoke stops both access and refresh tokens on the next call.
+The client discovers authorization from a 401, registers itself, and opens PostJr in a browser. Sign in and approve the named app's access to your workspace. The consent page also shows the callback host, since an app chooses its own display name. Deny returns `access_denied`. Settings lists connected agent apps beside API keys. Revoke stops both access and refresh tokens on the next call.
 
 API keys keep their existing behavior. Cookies never authorize `/mcp`. OAuth tokens resolve through `caller.ts`, and tools still call the same in-process API as other clients. An agent cannot manage API keys or its own consent using a bearer token.
 
@@ -14,9 +14,9 @@ API keys keep their existing behavior. Cookies never authorize `/mcp`. OAuth tok
 
 Checked against MCP's latest dated revision, [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization), on 2026-11-10. Authorization uses OAuth 2.1 authorization code with S256 PKCE, RFC 8707 resource indicators, RFC 9207 issuer responses, RFC 9728 resource discovery, RFC 8414 server discovery, and RFC 7591 registration.
 
-Better Auth 1.7.17 has no core `better-auth/plugins` MCP or OIDC provider export. The separate, exactly pinned `@better-auth/mcp@1.7.17` composes `@better-auth/oauth-provider@1.7.17`. Its installed source confirms code consumption, PKCE, signed consent requests, resource binding, hashed token storage, strict refresh rotation, and the schema. J-Post uses that implementation rather than building an authorization server.
+Better Auth 1.7.17 has no core `better-auth/plugins` MCP or OIDC provider export. The separate, exactly pinned `@better-auth/mcp@1.7.17` composes `@better-auth/oauth-provider@1.7.17`. Its installed source confirms code consumption, PKCE, signed consent requests, resource binding, hashed token storage, strict refresh rotation, and the schema. PostJr uses that implementation rather than building an authorization server.
 
-The provider's supported `disableJwtPlugin` option issues opaque resource-bound tokens. J-Post checks their hashed database records directly, so revocation takes effect immediately without a JWKS request or a JWT revocation cache. No JWT plugin, signing-key migration, or external authorization service is needed.
+The provider's supported `disableJwtPlugin` option issues opaque resource-bound tokens. PostJr checks their hashed database records directly, so revocation takes effect immediately without a JWKS request or a JWT revocation cache. No JWT plugin, signing-key migration, or external authorization service is needed.
 
 The current MCP spec recommends Client ID Metadata Documents and retains DCR as a deprecated compatibility option. This instance supports DCR only and does not advertise CIMD support. Better Auth's CIMD plugin requires a DNS-pinned, special-use-address-filtered transport for metadata and JWKS fetches. Workers `fetch` cannot pin a resolved address to the connection. A plain HTTPS fetch would not satisfy that security contract.
 

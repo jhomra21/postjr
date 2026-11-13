@@ -1,5 +1,5 @@
-import { Invalid, NO_ALT_TEXT } from "@j-post/domain/api"
-import { DESCRIBE_MAX_SIDE } from "@j-post/domain/networks"
+import { Invalid, NO_ALT_TEXT } from "@postjr/domain/api"
+import { DESCRIBE_MAX_SIDE } from "@postjr/domain/networks"
 import { Effect, Schema } from "effect"
 import { run } from "./db.ts"
 import { env } from "./env.ts"

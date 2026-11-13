@@ -1,4 +1,4 @@
-import type { Publication } from "@j-post/domain/api"
+import type { Publication } from "@postjr/domain/api"
 import { HELD_LABEL, REVIEW_BADGES, REVIEW_LABELS, STATE_BADGES, STATE_LABELS, worstState } from "../format.ts"
 import { Badge, type BadgeVariant } from "../ui/badge.tsx"
 

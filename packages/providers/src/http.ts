@@ -113,7 +113,7 @@ export const multipartFile = (
   fields: Readonly<Record<string, string>>,
   file: { readonly field: string; readonly name: string; readonly mime: string; readonly bytes: number; readonly stream: ReadableStream<Uint8Array> },
 ) => {
-  const boundary = `jpost-${crypto.randomUUID()}`
+  const boundary = `postjr-${crypto.randomUUID()}`
   const utf8 = new TextEncoder()
   const part = (headers: string) => `--${boundary}\r\n${headers}\r\n\r\n`
 

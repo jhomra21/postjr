@@ -16,7 +16,7 @@ export class SmtpTransport extends Data.TaggedError("SmtpTransport")<{ readonly 
 
 const encoder = new TextEncoder()
 
-/** J-Post sends mail only with a sender, an account to authenticate as and its password; without them it offers no reset or verification. */
+/** PostJr sends mail only with a sender, an account to authenticate as and its password; without them it offers no reset or verification. */
 export const mailEnabled = () => Boolean(env.MAIL_FROM && env.SMTP_USER && env.SMTP_PASSWORD)
 
 const base64 = (text: string) => btoa(String.fromCharCode(...encoder.encode(text)))
@@ -182,9 +182,9 @@ export const sendMail = (mail: Mail) =>
 /** The link carries the address: it is part of the password key's salt, so the browser derives the new key for it. */
 export const resetMail = (to: string, token: string): Mail => ({
   to,
-  subject: "Choose a new J-Post password",
+  subject: "Choose a new PostJr password",
   text: [
-    "Someone asked to reset the password of your J-Post account. Choose a new one here; the link works once, for an hour:",
+    "Someone asked to reset the password of your PostJr account. Choose a new one here; the link works once, for an hour:",
     `${env.APP_URL}/reset-password?token=${encodeURIComponent(token)}&email=${encodeURIComponent(to)}`,
     "If it was not you, ignore this email. Your password stays as it is.",
   ].join("\n\n"),
@@ -197,9 +197,9 @@ export const verifyMail = (to: string, url: string): Mail => {
 
   return {
     to,
-    subject: "Verify your email for J-Post",
+    subject: "Verify your email for PostJr",
     text: [
-      "Open this link, in a browser where you are signed in to J-Post, to verify the address of your account. It works for an hour:",
+      "Open this link, in a browser where you are signed in to PostJr, to verify the address of your account. It works for an hour:",
       link.href,
       "A verified address lets you sign in with GitHub or Google under the same email. If you did not create the account, ignore this email.",
     ].join("\n\n"),

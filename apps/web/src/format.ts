@@ -1,5 +1,5 @@
-import type { Health, Post, Publication } from "@j-post/domain/api"
-import { META_NETWORKS, type Network } from "@j-post/domain/networks"
+import type { Health, Post, Publication } from "@postjr/domain/api"
+import { META_NETWORKS, type Network } from "@postjr/domain/networks"
 import type { BadgeVariant } from "./ui/badge.tsx"
 
 // Every clock time on screen is 24-hour, "09:55" or "13:38": `time` and `dateTime` share the hour cycle so a row never mixes the two styles.

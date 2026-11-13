@@ -1,5 +1,5 @@
 /**
- * Threads, through J-Post's real Threads adapter talking to the fake
+ * Threads, through PostJr's real Threads adapter talking to the fake
  * network's copy of the Threads API (e2e/fake/threads.ts).
  *
  * Failure modes guarded against:

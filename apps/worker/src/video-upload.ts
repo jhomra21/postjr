@@ -1,6 +1,6 @@
-import { VIDEO_MIME_TYPES, VIDEO_TARGET } from "@j-post/domain/networks"
-import { Invalid } from "@j-post/domain/api"
-import { MAX_VIDEO_METADATA_BYTES, VIDEO_METADATA_BOXES, hasLocation, readVideoFacts, stripVideoLocation } from "@j-post/image/metadata"
+import { VIDEO_MIME_TYPES, VIDEO_TARGET } from "@postjr/domain/networks"
+import { Invalid } from "@postjr/domain/api"
+import { MAX_VIDEO_METADATA_BYTES, VIDEO_METADATA_BOXES, hasLocation, readVideoFacts, stripVideoLocation } from "@postjr/image/metadata"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { env } from "./env.ts"
@@ -148,7 +148,7 @@ export const storeVideo = (workspaceId: string, request: UploadBody, signal?: Ab
       })
 
       const facts = signal
-        ? yield* Effect.tryPromise({ try: () => probeStoredVideo(uploaded, bytes, signal), catch: () => new Invalid({ message: "The file is not an MP4 or QuickTime video J-Post can read." }) })
+        ? yield* Effect.tryPromise({ try: () => probeStoredVideo(uploaded, bytes, signal), catch: () => new Invalid({ message: "The file is not an MP4 or QuickTime video PostJr can read." }) })
         : supplied
 
       const width = wholeNumber(String(facts.width), MAX_SIDE)

@@ -1,7 +1,7 @@
 /**
  * The connect walk the OAuth network specs share (X, TikTok, Instagram,
- * Threads): start the flow as J-Post does, approve the fake consent page on
- * its quick path as a handle, and follow J-Post's callback as the browser
+ * Threads): start the flow as PostJr does, approve the fake consent page on
+ * its quick path as a handle, and follow PostJr's callback as the browser
  * would. Only `connectVia` asserts a connection. Refusal tests call
  * `consentAs` or `approveAs` and assert the error they expect.
  */
@@ -18,7 +18,7 @@ export const startUrl = async (request: APIRequestContext, network: Network) => 
   return new URL((await json(start, ConsentUrl)).url)
 }
 
-/** Approves a consent page on its quick path as `handle`, follows J-Post's callback and answers where J-Post sent the browser back to. */
+/** Approves a consent page on its quick path as `handle`, follows PostJr's callback and answers where PostJr sent the browser back to. */
 export const approveAs = async (request: APIRequestContext, consent: string | URL, handle: string) => {
   const page = new URL(consent)
   page.searchParams.set("__handle", handle)

@@ -1,4 +1,4 @@
-import { NotFound, type Series } from "@j-post/domain/api"
+import { NotFound, type Series } from "@postjr/domain/api"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { all, first, stmt } from "./db.ts"

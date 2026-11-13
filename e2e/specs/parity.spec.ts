@@ -9,9 +9,9 @@
  * - a surface masks an error (an MCP text versus a typed API error, or a 4xx answered as success)
  * - a surface skips auth: a revoked key still works on one of them
  * - the CLI reports a failure on stdout or exits 0, so a script cannot tell
- * - `j-post login` keeps a key the server refused, or leaves its config readable by others, even one that was before
+ * - `postjr login` keeps a key the server refused, or leaves its config readable by others, even one that was before
  * - JPOST_URL sends the saved key to another instance
- * - `j-post posts update` drops the post's media, canvas, notes, attached notes, variants or chosen channels, which the API replaces with what it is sent
+ * - `postjr posts update` drops the post's media, canvas, notes, attached notes, variants or chosen channels, which the API replaces with what it is sent
  * - a surface drops or reshapes the canvas, notes, attached note order, or the chosen channels a post is created with
  * - a file goes up or comes down changed, or a failed download leaves a file behind
  * - schedule time parsing differs between surfaces (`at`)
@@ -19,8 +19,8 @@
  * - a retry with the same `id` duplicates a post on one surface only
  * - an endpoint is added to the contract with no decision about MCP, or a tool calls an endpoint it should not
  */
-import { makeClient, toProblem } from "@j-post/client"
-import { Api, type CanvasItem, Media, PostBrief } from "@j-post/domain/api"
+import { makeClient, toProblem } from "@postjr/client"
+import { Api, type CanvasItem, Media, PostBrief } from "@postjr/domain/api"
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Effect, Predicate, Schema } from "effect"
 import { HttpApi } from "effect/http-api"
@@ -120,7 +120,7 @@ const mcp = async (baseURL: string, key: string): Promise<Surface> => {
 
 const CLI = fileURLToPath(new URL("../../apps/cli/src/main.ts", import.meta.url))
 
-/** Runs `j-post` as a script would; failures come back as `{ error: tag }` from the JSON on stderr, with a non-zero exit. */
+/** Runs `postjr` as a script would; failures come back as `{ error: tag }` from the JSON on stderr, with a non-zero exit. */
 const runCli = (args: ReadonlyArray<string>, env: Record<string, string>, input?: string) =>
   new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
     const child = execFile("bun", [CLI, ...args], { env: { ...process.env, ...env } }, (error, stdout, stderr) =>
@@ -468,7 +468,7 @@ test("every endpoint has a decision about each surface, and the MCP tools call e
 
   try {
     const { tools } = await client.listTools()
-    const called = tools.map((t) => Schema.decodeUnknownSync(Schema.Struct({ "j-post/endpoint": Schema.String }))(t._meta)["j-post/endpoint"])
+    const called = tools.map((t) => Schema.decodeUnknownSync(Schema.Struct({ "postjr/endpoint": Schema.String }))(t._meta)["postjr/endpoint"])
     expect([...new Set(called)].sort(byName)).toEqual(Object.entries<ReadonlyArray<string>>(SURFACES).filter(([, s]) => s.includes("mcp")).map(([e]) => e).sort(byName))
 
     // Each tool's description is its endpoint's, from the contract.
@@ -479,7 +479,7 @@ test("every endpoint has a decision about each surface, and the MCP tools call e
   }
 })
 
-test("j-post login keeps only a key the server accepts, in a file only its owner can read", async ({ request, baseURL }) => {
+test("postjr login keeps only a key the server accepts, in a file only its owner can read", async ({ request, baseURL }) => {
   const config = `${test.info().outputDir}/config.json`
   const env = { JPOST_CONFIG: config, JPOST_URL: "", JPOST_API_KEY: "" }
   const refused = await runCli(["login", "--url", baseURL], env, "jp_not-a-key\n")

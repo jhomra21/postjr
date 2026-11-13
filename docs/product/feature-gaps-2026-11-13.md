@@ -1,4 +1,4 @@
-# Feature gaps: J-Post vs Buffer and Postiz (2026-11-13)
+# Feature gaps: PostJr vs Buffer and Postiz (2026-11-13)
 
 Research by a read-only assistant from public pages and this repo; spot-checked by the parent agent against the code (no thread field in api.ts, no web manifest, no webhooks, no analytics, single-owner workspaces, mail code present but needs MAIL_FROM and the sending credentials: all confirmed).
 
@@ -6,13 +6,13 @@ Correction to the report below: X is live-verified in production as of 2026-11-1
 
 ## Summary
 
-J-Post already covers more of a creator's scheduling needs than its own gap docs say. Its recurring-post, RSS-to-draft, client-review and customer-group code is in the repo, and the docs that call those missing are out of date. The real launch gaps are billing, network proof (only Bluesky and Mastodon are live-verified), password-reset email, deploy and ops, and team roles. Buffer and Postiz both have analytics, a mobile or team story, and webhooks or CSV import, which J-Post lacks. J-Post's sharper edge is its API safety: idempotent creates, a server-side check, a wait call, and real deletion from networks. I did not run the J-Post app. Its status comes from code, specs and docs.
+PostJr already covers more of a creator's scheduling needs than its own gap docs say. Its recurring-post, RSS-to-draft, client-review and customer-group code is in the repo, and the docs that call those missing are out of date. The real launch gaps are billing, network proof (only Bluesky and Mastodon are live-verified), password-reset email, deploy and ops, and team roles. Buffer and Postiz both have analytics, a mobile or team story, and webhooks or CSV import, which PostJr lacks. PostJr's sharper edge is its API safety: idempotent creates, a server-side check, a wait call, and real deletion from networks. I did not run the PostJr app. Its status comes from code, specs and docs.
 
 ## 1. Feature matrix
 
-Source numbers are in the key below the table. Sources for J-Post are file or spec paths in this repo. "Unconfirmed" means I could not verify it from a public page. Buffer's `buffer.com/features` and `developers.buffer.com/guides/mcp.html` returned 404 today, so I used the pricing feature table and the prior evidence file instead.
+Source numbers are in the key below the table. Sources for PostJr are file or spec paths in this repo. "Unconfirmed" means I could not verify it from a public page. Buffer's `buffer.com/features` and `developers.buffer.com/guides/mcp.html` returned 404 today, so I used the pricing feature table and the prior evidence file instead.
 
-| Feature | J-Post | Buffer (plan) | Postiz | Sources |
+| Feature | PostJr | Buffer (plan) | Postiz | Sources |
 |---|---|---|---|---|
 | **Publishing and scheduling** | | | | |
 | Schedule for a set time, browser time zone, DST | Yes. `apps/web/src/compose/when.ts`, `e2e/specs/publish.spec.ts` | Yes, all plans | Yes | [1] [11] |
@@ -150,19 +150,19 @@ Pages I could not read: `buffer.com/features` (404), `developers.buffer.com/guid
 
 Lower priority, not for launch: comment inbox (L), first comment (M), link-in-bio (Buffer is retiring its own, so this is not a race to join), stock and cloud media sources (M each), TOTP two-factor (M, passkeys already cover much of this).
 
-## 3. Things J-Post has that neither competitor has
+## 3. Things PostJr has that neither competitor has
 
-Each of these is supported by J-Post code or specs. "Neither" is based on public pages I could read, so each competitor claim below is a claim to re-check, not a settled fact.
+Each of these is supported by PostJr code or specs. "Neither" is based on public pages I could read, so each competitor claim below is a claim to re-check, not a settled fact.
 
 1. **Idempotent creates across REST, MCP and CLI.** A replayed create with the same client id cannot post twice (`e2e/specs/parity.spec.ts`, migration 0008). Buffer's MCP `create_post` has no idempotency key. Postiz's create is marked non-idempotent. Buffer's CLI docs mention idempotency in its agent skill, so I could not rule out a GraphQL key (unconfirmed).
 2. **Server-side check before saving.** `check_post` returns each network's final text, length and problems without saving. Buffer's CLI dry run is local only. Postiz validates only when scheduling.
 3. **One call that waits for results.** `POST /v1/publications/wait` returns links or errors within 25 s. Neither Buffer nor Postiz has a wait tool. Post Bridge has a results endpoint.
 4. **Unconfirmed posts are never retried blindly.** A publish whose result is lost is marked unconfirmed, reconciled, then resolved by the owner (`docs/implementation-plan.md`, plan 2.7). Competitor retry behavior was not verified here.
-5. **Real deletion from the networks, in batches, with a result per network.** `POST /v1/publications/delete` and `/v1/posts/delete` with `fromNetworks`. Whether Buffer or Postiz removes the network copy was not confirmed (J-Post's own notes say Postiz only hides posts; I did not verify that).
+5. **Real deletion from the networks, in batches, with a result per network.** `POST /v1/publications/delete` and `/v1/posts/delete` with `fromNetworks`. Whether Buffer or Postiz removes the network copy was not confirmed (PostJr's own notes say Postiz only hides posts; I did not verify that).
 6. **One Cloudflare deployment.** One Worker, D1, R2 and Queues, declared in one Alchemy file. Postiz self-hosts with Postgres and Temporal per its README. Buffer is closed SaaS.
 7. **Browser-side media preparation with location removed.** Images and video are cropped and compressed in the browser, and the server strips location again. Neither competitor's behavior is confirmed here.
 8. **Password derived in the browser.** The raw password never reaches the server (`packages/domain/src/password.ts`). Competitor practice unconfirmed.
-9. **A measured agent cost.** Five common agent jobs take 10 calls and about 3,100 tokens. The benchmark is J-Post only (`docs/marketing/evidence-2026-11-12.md`), so it cannot yet be used as a comparison.
+9. **A measured agent cost.** Five common agent jobs take 10 calls and about 3,100 tokens. The benchmark is PostJr only (`docs/marketing/evidence-2026-11-12.md`), so it cannot yet be used as a comparison.
 
 ## 4. Open questions for the owner
 
@@ -179,7 +179,7 @@ Each of these is supported by J-Post code or specs. "Neither" is based on public
 
 ## Stale or conflicting docs I found
 
-- `docs/research/postiz-gaps-and-bugs.md` (2026-11-10) says J-Post has no client review, recurring posts or RSS. The code has all three. Its own correction section also says recurring posts do not exist.
+- `docs/research/postiz-gaps-and-bugs.md` (2026-11-10) says PostJr has no client review, recurring posts or RSS. The code has all three. Its own correction section also says recurring posts do not exist.
 - `docs/implementation-plan.md` lists calendar view and queue slots as out of scope. `apps/web/src/pages/Calendar.tsx` exists.
 - `docs/marketing/evidence-2026-11-12.md` says Postiz has 23 MCP tools in source. I did not re-check the source count.
 - Postiz's network count varies: 32 in its API docs, 34 in its docs index, "30+" on its homepage.

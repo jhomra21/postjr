@@ -9,7 +9,7 @@ import { handleMcp } from "./mcp.ts"
 import { agentConsentDetails } from "./mcp-consent.ts"
 import { PUBLIC_MEDIA_PATH, servePublicMedia } from "./public-media.ts"
 import { consumeBatch } from "./publisher/consume.ts"
-import { MAINTENANCE_CRON } from "@j-post/domain/publication"
+import { MAINTENANCE_CRON } from "@postjr/domain/publication"
 import { tick } from "./publisher/cron.ts"
 import type { Message } from "./publisher/messages.ts"
 

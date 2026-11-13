@@ -1,4 +1,4 @@
-import { Invalid, TooLarge } from "@j-post/domain/api"
+import { Invalid, TooLarge } from "@postjr/domain/api"
 import { Effect } from "effect"
 import { MAX_IMAGE_BYTES, readImageBody, storeImage } from "./media.ts"
 import { storeVideo } from "./video-upload.ts"
@@ -91,7 +91,7 @@ export const storeUpload = (workspaceId: string, source: UploadBody, remote?: { 
     if (remote && !input.mime) {
       yield* Effect.promise(async () => { await input.body?.cancel() })
 
-      return yield* new Invalid({ message: `J-Post can attach images, GIFs and videos. ${remote.url} is none of these.` })
+      return yield* new Invalid({ message: `PostJr can attach images, GIFs and videos. ${remote.url} is none of these.` })
     }
 
     if (input.mime?.startsWith("video/") || (!remote && headers.get("content-type")?.startsWith("video/"))) {

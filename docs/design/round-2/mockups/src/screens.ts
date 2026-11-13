@@ -18,7 +18,7 @@ const posts: Array<Post> = [
   { at: d(6, 16), short: "Shipped this week, no. 3", copies: [["bsky", "published"], ["masto", "published"]] },
   { at: d(7, 11), short: "Weekend reel", copies: [["tt1", "published"], ["tt2", "failed"]] },
   { at: d(8, 17), short: "Timelapse: the 7:10 ferry", copies: [["bsky", "scheduled"], ["masto", "scheduled"], ["tt1", "scheduled"]] },
-  { at: d(9, 9, 30), short: "J-Post 0.4 is out", copies: [["bsky", "scheduled"], ["masto", "scheduled"]] },
+  { at: d(9, 9, 30), short: "PostJr 0.4 is out", copies: [["bsky", "scheduled"], ["masto", "scheduled"]] },
   { at: d(11, 12), short: "Walkthrough: per-account copies", copies: [["bsky", "scheduled"], ["masto", "scheduled"]] },
   { at: d(13, 16), short: "Shipped this week, no. 4", copies: [["bsky", "scheduled"], ["masto", "scheduled"]] },
   { at: d(17, 9), short: "Office hours Thursday", copies: [["bsky", "scheduled"], ["masto", "scheduled"]] },
@@ -142,7 +142,7 @@ const command = () => {
     <div data-slot="command-group-heading">Go to</div>
     ${item("calendar", "Calendar", kbd("G", "C"), true)}${item("agenda", "Agenda", "1 needs attention " + kbd("G", "A"))}${item("compose", "New post", kbd("N"))}${item("settings", "Settings", kbd("G", "S"))}
     <div data-slot="command-group-heading">Posts</div>
-    ${item("clock", "Timelapse: the 7:10 ferry", "17:00 today")}${item("clock", "J-Post 0.4 is out", "Tomorrow 09:30")}${item("compose", "Why I schedule from the terminal", "Draft")}
+    ${item("clock", "Timelapse: the 7:10 ferry", "17:00 today")}${item("clock", "PostJr 0.4 is out", "Tomorrow 09:30")}${item("compose", "Why I schedule from the terminal", "Draft")}
     <div data-slot="command-group-heading">Accounts</div>
     ${item("", "Reconnect @jess.icaa18", "needs reconnecting", false, "tiktok")}${item("", "jhomra21.bsky.social", "", false, "bluesky")}
     <div data-slot="command-group-heading">Actions</div>
@@ -169,7 +169,7 @@ const needCard = () => `<section data-slot="card" class="need">
     <label><span data-slot="label" style="font-size:13px">Who can see this video</span><div data-slot="select">Choose… ${icon("chevron", "chev")}</div></label>
     <label><span data-slot="label" style="font-size:13px">Promotional content</span><div class="toggle" style="height:34px"><span data-slot="switch" data-state="unchecked"><i></i></span>This video promotes a brand or me</div></label>
   </div>
-  <div class="row" style="justify-content:space-between"><span class="hint">Until TikTok approves J-Post, every post is Only me.</span>${button("More TikTok options", "link")}</div>
+  <div class="row" style="justify-content:space-between"><span class="hint">Until TikTok approves PostJr, every post is Only me.</span>${button("More TikTok options", "link")}</div>
 </section>`
 
 const mediaRow = () => `<div class="media"><div class="thumb"><i></i></div><div class="alt"><span style="font-weight:500">timelapse-0710.mp4</span> · 0:20 · 1080×1920<small>Alt text, written for you: a blue and white ferry leaving a sand-coloured harbour at dawn, clouds moving fast. <a href="#" style="text-decoration:underline">Edit</a></small></div>${button(icon("close"), "ghost", 'aria-label="Remove video"', "icon-sm")}</div>`
@@ -262,7 +262,7 @@ export const tabsBScreen = () => {
       ${row("Why I schedule from the terminal", "saved yesterday", [])}
       ${row("Dock lights, 06:40", "saved Thu · video", ["tiktok"])}
       <div style="font-size:12px;color:var(--muted-foreground);padding:12px 8px 6px;border-top:1px solid var(--rule);margin-top:6px">Scheduled next</div>
-      ${row("J-Post 0.4 is out", "Tomorrow 09:30", ["bluesky", "mastodon"])}
+      ${row("PostJr 0.4 is out", "Tomorrow 09:30", ["bluesky", "mastodon"])}
       ${row("Walkthrough: per-account copies", "Wed 12:00", ["bluesky", "mastodon"])}
       <p class="hint" style="padding:10px 8px 4px">${kbd("J")}${kbd("K")} move · ${kbd("↵")} open · ${kbd("N")} new</p>
     </nav>
@@ -295,8 +295,8 @@ const steps = () => `<section data-slot="card" class="steps">
     <div><h2>Welcome aboard.</h2><p class="muted" style="margin-top:6px">Three steps to your first post. The agenda fills in as you go.</p></div>
     <div class="step on"><span class="n">1</span><div><div class="ttl">Connect an account</div><div class="d">Bluesky takes an app password. Mastodon signs you in on your server and brings you back.</div>${button(icon("plus") + "Add account", "default")}</div></div>
     <div class="step dim"><span class="n">2</span><div><div class="ttl">Write a post</div><div class="d">One text goes to every account you pick. Customize a copy only where a network needs it.</div></div></div>
-    <div class="step dim"><span class="n">3</span><div><div class="ttl">Schedule it</div><div class="d">Pick a time. J-Post publishes while you sleep and tells you what went out.</div></div></div>
-    <p class="hint">Prefer the terminal? <code>j-post accounts connect</code> does step 1. Agents can use the MCP server from Settings.</p>
+    <div class="step dim"><span class="n">3</span><div><div class="ttl">Schedule it</div><div class="d">Pick a time. PostJr publishes while you sleep and tells you what went out.</div></div></div>
+    <p class="hint">Prefer the terminal? <code>postjr accounts connect</code> does step 1. Agents can use the MCP server from Settings.</p>
   </div>
   <div class="dock">${dock()}</div>
 </section>`
@@ -350,7 +350,7 @@ const toast = (o: { title: string; desc: string; marks: Array<Network>; anim?: b
 </ol>`
 
 export const toastScreen = () =>
-  page({ active: "Agenda", next: "09:30 tomorrow · J-Post 0.4 is out" }, {
+  page({ active: "Agenda", next: "09:30 tomorrow · PostJr 0.4 is out" }, {
     title: "Agenda",
     finding: agendaFacts,
     controls: agendaControls,
@@ -360,7 +360,7 @@ export const toastScreen = () =>
 
 /** The clip: the toast slides up, the ferry sails its wave once, the ticks fade in. Reduced motion keeps only the fade. */
 export const departureAnim = () =>
-  page({ active: "Agenda", next: "09:30 tomorrow · J-Post 0.4 is out" }, {
+  page({ active: "Agenda", next: "09:30 tomorrow · PostJr 0.4 is out" }, {
     title: "Agenda",
     finding: agendaFacts,
     controls: agendaControls,

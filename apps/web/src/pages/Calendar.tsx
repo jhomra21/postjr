@@ -1,4 +1,4 @@
-import type { Publication } from "@j-post/domain/api"
+import type { Publication } from "@postjr/domain/api"
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, getChannels, getGroups, getPublicationsBetween, messageWithProblems } from "../api.ts"
@@ -208,7 +208,7 @@ const parseDay = (text: string | undefined) => {
 const DRAG_HINT_KEY = "j-post.drag-hint-seen"
 
 /** The event's data when the block being dragged is one of ours. */
-const DRAG_TYPE = "application/x-jpost-block"
+const DRAG_TYPE = "application/x-postjr-block"
 
 /**
  * List keys. A refetch answers new objects; keyed on them, every block would be

@@ -1,5 +1,5 @@
-import type { Publication } from "@j-post/domain/api"
-import { CANNOT_DELETE, cannotDeleteMessage } from "@j-post/domain/networks"
+import type { Publication } from "@postjr/domain/api"
+import { CANNOT_DELETE, cannotDeleteMessage } from "@postjr/domain/networks"
 import type { JSX } from "@solidjs/web"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, messageOf } from "../api.ts"
@@ -120,7 +120,7 @@ export const AccountsToggle = (props: { readonly open: boolean; readonly account
   </button>
 )
 
-/** The note and the action for a copy J-Post cannot delete itself. */
+/** The note and the action for a copy PostJr cannot delete itself. */
 export const MarkDeleted = (props: { publication: Publication }) => {
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
@@ -142,7 +142,7 @@ export const MarkDeleted = (props: { publication: Publication }) => {
   )
 }
 
-/** The choices for a copy J-Post could not confirm: its live link, publish again, or cancel. */
+/** The choices for a copy PostJr could not confirm: its live link, publish again, or cancel. */
 export const ResolveUnconfirmed = (props: { publication: Publication }) => {
   const p = () => props.publication
   const [url, setUrl] = createSignal("")
@@ -160,7 +160,7 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
 
   return (
     <div class="t-meta mt-3 space-y-2 rounded-field bg-notice p-3 text-notice-ink [overflow-wrap:anywhere]">
-      <p>J-Post could not confirm whether this was published. Check {channelName(p())}, then choose:</p>
+      <p>PostJr could not confirm whether this was published. Check {channelName(p())}, then choose:</p>
       <form
         class="flex flex-wrap gap-2"
         onSubmit={(e) => {

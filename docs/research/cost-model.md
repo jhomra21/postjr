@@ -1,4 +1,4 @@
-# What J-Post costs to run on Cloudflare
+# What PostJr costs to run on Cloudflare
 
 This is a measured model, not a guess. A local instance plays a scripted day for 100 users, counts every unit Cloudflare bills for, prices the units, and projects a month at 100, 1,000, 10,000 and 100,000 users. Run it again after any change that touches request counts, D1 queries or Durable Object use.
 

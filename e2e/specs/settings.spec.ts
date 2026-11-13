@@ -12,7 +12,7 @@ import { Schema } from "effect"
 import { ApiKey } from "../../packages/domain/src/api.ts"
 import { expect, freshUser, json, OWNER, passwordAccount, SIGNED_OUT, test, unique } from "../support.ts"
 
-const OFFLINE = "Can't reach J-Post. Check your connection."
+const OFFLINE = "Can't reach PostJr. Check your connection."
 const fits = (page: import("@playwright/test").Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
 
 test("Create key cannot double submit, shows the key once in a dialog with Copy, and forgets it on close", async ({ browser, baseURL }) => {

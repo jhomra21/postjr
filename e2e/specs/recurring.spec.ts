@@ -24,9 +24,9 @@
  * - REST, MCP and the CLI disagree about what a series is, or one of them cannot create or cancel one
  * - the Repeat control sends a different zone than the browser's, writes a summary the rule does not match, or Agenda, Calendar and History do not mark a repeating occurrence, or the cancel dialog offers one scope only
  */
-import { makeClient } from "@j-post/client"
-import { Post, Series } from "@j-post/domain/api"
-import type { RepeatRule } from "@j-post/domain/recurrence"
+import { makeClient } from "@postjr/client"
+import { Post, Series } from "@postjr/domain/api"
+import type { RepeatRule } from "@postjr/domain/recurrence"
 import { Client as McpClient, StreamableHTTPClientTransport } from "@modelcontextprotocol/client"
 import { Effect, Schema } from "effect"
 import { execFile } from "node:child_process"

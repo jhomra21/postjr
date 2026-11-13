@@ -1,8 +1,8 @@
-# J-Post
+# PostJr
 
-J-Post is a social publishing app for people who manage multiple accounts.
+PostJr is a social publishing app for people who manage multiple accounts.
 
-Write once, customize per network, attach images or a video (cropped, trimmed and compressed in your browser), and schedule delivery. J-Post publishes from Cloudflare without a browser open, each network on its own, and the queue page shows every result the moment it lands. You can drive it from the web app, the REST API, or an MCP client.
+Write once, customize per network, attach images or a video (cropped, trimmed and compressed in your browser), and schedule delivery. PostJr publishes from Cloudflare without a browser open, each network on its own, and the queue page shows every result the moment it lands. You can drive it from the web app, the REST API, or an MCP client.
 
 Status: first version in progress, with a private workspace per account. At launch Bluesky, Mastodon, X (on the instance owner's prepaid X API credits) and TikTok (video, private until TikTok audits the app) are live. Threads, Instagram and Facebook show as "Coming soon" until Meta approves the app; Threads and Instagram are built against a fake network, and `META_APPS_LIVE=true` turns them on. See [the implementation plan](docs/implementation-plan.md) for the milestone table.
 
@@ -28,7 +28,7 @@ bun run dev:web        # optional: Vite with hot reload on :5173, proxying to :1
 
 Anyone can sign up. Each account gets a private workspace. For GitHub or Google sign-in, set their client id and secret in `.env` with callback `http://localhost:1337/api/auth/callback/github` (or `/google`). Matching verified social accounts can link. A password account links to a GitHub or Google sign-in with its email only after its address is verified, which needs mail (below) and opening the link while signed in to that account; without mail it never links.
 
-Password sign-in derives a key in the browser with PBKDF2 before sending it over HTTPS. The Worker stores only a peppered HMAC to avoid a slow server hash on the Workers Free plan. API password clients must use `derivePasswordKey` from `packages/domain/src/password.ts` with the instance origin. Treat that key as a password, never log it, and keep `APP_URL` and `BETTER_AUTH_SECRET` stable. Changing either invalidates password sign-in. Settings changes the password (both keys derived in the browser) and signs out other devices. With `MAIL_FROM`, `SMTP_USER` and `SMTP_PASSWORD` set (see `.env.example`), "Forgot your password?" emails a reset link and sign-up emails a verification link; the reset page derives the new key in the browser and signs out every other session. Without them J-Post sends no mail and offers neither.
+Password sign-in derives a key in the browser with PBKDF2 before sending it over HTTPS. The Worker stores only a peppered HMAC to avoid a slow server hash on the Workers Free plan. API password clients must use `derivePasswordKey` from `packages/domain/src/password.ts` with the instance origin. Treat that key as a password, never log it, and keep `APP_URL` and `BETTER_AUTH_SECRET` stable. Changing either invalidates password sign-in. Settings changes the password (both keys derived in the browser) and signs out other devices. With `MAIL_FROM`, `SMTP_USER` and `SMTP_PASSWORD` set (see `.env.example`), "Forgot your password?" emails a reset link and sign-up emails a verification link; the reset page derives the new key in the browser and signs out every other session. Without them PostJr sends no mail and offers neither.
 
 Add a passkey in Settings, then use "Sign in with a passkey" on the sign-in screen. Passkeys require HTTPS or localhost and belong to the instance hostname. Use `localhost`, not `127.0.0.1`, for local passkey checks.
 
@@ -82,7 +82,7 @@ Web, MCP and the CLI are presentations of one API (`docs/one-api-many-clients.md
 Connect an MCP client with your instance's URL, then sign in in the browser and approve its workspace access:
 
 ```sh
-claude mcp add --transport http jpost https://your-instance.example/mcp
+claude mcp add --transport http postjr https://your-instance.example/mcp
 ```
 
 For Claude.ai, ChatGPT custom connectors, or Cursor, add the same `/mcp` URL and follow the client's sign-in prompt. No API key is needed. Settings lists connected agent apps beside API keys; Revoke stops their access immediately. The client controls whether local HTTP development URLs are allowed.
@@ -90,8 +90,8 @@ For Claude.ai, ChatGPT custom connectors, or Cursor, add the same `/mcp` URL and
 API keys still work unchanged for MCP, REST, and the CLI. Make one in Settings and send it as `Authorization: Bearer <key>`. Only a signed-in session can manage keys or connected apps. [MCP authorization details](docs/mcp-oauth.md) cover discovery, token storage, and registration limits.
 
 - **REST:** `/v1`, described at `/v1/openapi.json`.
-- **MCP:** `/mcp`. Each tool calls one endpoint and lists it in `_meta["j-post/endpoint"]`: `list_channels`, `check_channel`, `get_tiktok_options`, `get_media`, `list_posts`, `get_post`, `create_post`, `create_posts` (up to 20), `update_post`, `schedule_post`, `cancel_post`, `delete_posts`, `list_publications`, `get_publication`, `resolve_publication`, `delete_publication`, `mark_publication_deleted` and `delete_from_networks`. Deleting from the networks really removes the posts there, in the background, with a result per network.
-- **CLI:** `bun run cli -- <command>` (or `bun apps/cli/src/main.ts`). `j-post login --url <instance>` reads the key from a prompt or stdin, checks it and saves both in `~/.config/j-post/config.json` (mode 0600; `JPOST_CONFIG` moves it; `JPOST_URL` with `JPOST_API_KEY`, or `JPOST_API_KEY` alone, override it, but a saved key is never sent to another `JPOST_URL`). Commands: `status`, `whoami`, `channels`, `media`, `posts`, `publications`; `--help` on any of them. Output is JSON on stdout; a failure is JSON on stderr with exit code 1.
+- **MCP:** `/mcp`. Each tool calls one endpoint and lists it in `_meta["postjr/endpoint"]`: `list_channels`, `check_channel`, `get_tiktok_options`, `get_media`, `list_posts`, `get_post`, `create_post`, `create_posts` (up to 20), `update_post`, `schedule_post`, `cancel_post`, `delete_posts`, `list_publications`, `get_publication`, `resolve_publication`, `delete_publication`, `mark_publication_deleted` and `delete_from_networks`. Deleting from the networks really removes the posts there, in the background, with a result per network.
+- **CLI:** `bun run cli -- <command>` (or `bun apps/cli/src/main.ts`). `postjr login --url <instance>` reads the key from a prompt or stdin, checks it and saves both in `~/.config/j-post/config.json` (mode 0600; `JPOST_CONFIG` moves it; `JPOST_URL` with `JPOST_API_KEY`, or `JPOST_API_KEY` alone, override it, but a saved key is never sent to another `JPOST_URL`). Commands: `status`, `whoami`, `channels`, `media`, `posts`, `publications`; `--help` on any of them. Output is JSON on stdout; a failure is JSON on stderr with exit code 1.
 
 ## Plans
 
@@ -102,4 +102,4 @@ API keys still work unchanged for MCP, REST, and the CLI. Make one in Settings a
 - [Product and business](docs/product-and-business.md)
 - [Engineering instructions](AGENTS.md)
 
-No license has been selected yet. Postiz is AGPL-3.0; J-Post is an independent implementation. Do not copy Postiz source code or UI assets into this repository.
+No license has been selected yet. Postiz is AGPL-3.0; PostJr is an independent implementation. Do not copy Postiz source code or UI assets into this repository.

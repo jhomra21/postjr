@@ -1,4 +1,4 @@
-import type { ApiKey } from "@j-post/domain/api"
+import type { ApiKey } from "@postjr/domain/api"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { api, getApiKeys } from "../api.ts"
 import { formatDateTime } from "../format.ts"

@@ -1,4 +1,4 @@
-import type { PostInput } from "@j-post/domain/api"
+import type { PostInput } from "@postjr/domain/api"
 import { revalidate } from "@solidjs/router"
 import { createSignal } from "solid-js"
 import { api, ApiError, messageOf, NetworkError, POST_LIST } from "../api.ts"

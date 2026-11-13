@@ -1,4 +1,4 @@
-import { bskyFacets } from "@j-post/domain/text"
+import { bskyFacets } from "@postjr/domain/text"
 import { Effect, Predicate, Schema } from "effect"
 import {
   ABSENT,

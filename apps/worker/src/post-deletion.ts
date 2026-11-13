@@ -1,6 +1,6 @@
-import { Conflict, Invalid, NotFound } from "@j-post/domain/api"
-import { CANNOT_DELETE, cannotDeleteMessage, type Network } from "@j-post/domain/networks"
-import { InFlightStates, type PublicationState } from "@j-post/domain/publication"
+import { Conflict, Invalid, NotFound } from "@postjr/domain/api"
+import { CANNOT_DELETE, cannotDeleteMessage, type Network } from "@postjr/domain/networks"
+import { InFlightStates, type PublicationState } from "@postjr/domain/publication"
 import { Effect, Predicate, Result } from "effect"
 import { ulid } from "ulid"
 import { all, first, stmt } from "./db.ts"
@@ -13,7 +13,7 @@ import { IN_FLIGHT_SQL, MAX_BATCH, requestDeletions } from "./publications.ts"
  * it there is POST /v1/publications/:id/delete, or by hand and then
  * POST /v1/publications/:id/mark-deleted where the network cannot delete) or
  * on its way to one. A copy marked published by its link alone has no network
- * id J-Post could delete, so it does not hold the post.
+ * id PostJr could delete, so it does not hold the post.
  */
 const KEEPS_POST = `(state IN (${IN_FLIGHT_SQL}) OR (state = 'published' AND external_id IS NOT NULL AND (deletion IS NULL OR deletion <> 'deleted')))`
 

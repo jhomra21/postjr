@@ -79,7 +79,7 @@ interface Behavior {
   /** Instagram: how many Instagram accounts the handle's Facebook Pages carry, and whether deleting is allowed. */
   readonly igAccounts: number
   readonly canDelete: boolean
-  /** TikTok and X: the scopes a consent grants; null grants what J-Post asks for. */
+  /** TikTok and X: the scopes a consent grants; null grants what PostJr asks for. */
   readonly scopes: string | null
   /**
    * TikTok: the account's type, whether TikTok audited the app, the creator's
@@ -119,7 +119,7 @@ type FakeVideo = typeof SentVideo.Type & { readonly received: Received }
 
 const SentImage = Schema.Struct({ alt: Schema.String, mime: Schema.String, width: Schema.Finite, height: Schema.Finite, bytes: Schema.Finite })
 
-/** What J-Post's test-network adapter posts. */
+/** What PostJr's test-network adapter posts. */
 const SentPost = Schema.Struct({ text: Schema.String, images: Schema.Array(SentImage), video: Schema.optional(SentVideo) })
 
 type Content = { readonly text: string; readonly images: ReadonlyArray<typeof SentImage.Type>; readonly video?: FakeVideo }
@@ -132,7 +132,7 @@ type FakePost = Content & {
   readonly createdAt: number
 }
 
-/** What J-Post's alt text adapter asks to have described. */
+/** What PostJr's alt text adapter asks to have described. */
 const DescribeInput = Schema.Struct({ image: Schema.String, language: Schema.String, assetId: Schema.String, width: Schema.Finite, height: Schema.Finite })
 
 interface Container {

@@ -1,10 +1,10 @@
 /**
  * The fake network's Mastodon servers, under /mastodon/<domain>. Every domain
- * is a server of its own (J-Post's real Mastodon adapter reaches it through
+ * is a server of its own (PostJr's real Mastodon adapter reaches it through
  * `useFakeMastodon`), so a spec picks a fresh domain and keeps its apps, codes
  * and tokens apart from the others.
  *
- * - POST /api/v1/apps registers J-Post once per call and answers a new client
+ * - POST /api/v1/apps registers PostJr once per call and answers a new client
  *   id and secret; each call is a receipt whose `handle` is the domain.
  * - GET /oauth/authorize shows a consent page (a handle field, Approve and
  *   Deny). With `__handle=` it approves at once, for API tests.

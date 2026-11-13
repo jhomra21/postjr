@@ -1,4 +1,4 @@
-import { CHANNEL_LEASE_MS } from "@j-post/domain/publication"
+import { CHANNEL_LEASE_MS } from "@postjr/domain/publication"
 import { Data, Effect } from "effect"
 import { ulid } from "ulid"
 import { run } from "../db.ts"

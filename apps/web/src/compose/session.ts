@@ -1,5 +1,5 @@
-import { MAX_NOTES, type Media, type Note, type Post } from "@j-post/domain/api"
-import { type Network } from "@j-post/domain/networks"
+import { MAX_NOTES, type Media, type Note, type Post } from "@postjr/domain/api"
+import { type Network } from "@postjr/domain/networks"
 import { useNavigate, useSearchParams } from "@solidjs/router"
 import { Array as Arr } from "effect"
 import { createEffect, createMemo, createSignal, flush, onCleanup, untrack } from "solid-js"
@@ -321,7 +321,7 @@ export const createComposer = (props: ComposerProps) => {
 
   const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true
 
-  /** A post with copies on networks is deleted from them too; a draft only from J-Post. */
+  /** A post with copies on networks is deleted from them too; a draft only from PostJr. */
   const everywhere = () => props.post !== undefined && !isDraft(props.post)
   const markable = () => props.post?.publications.filter(isMarkable) ?? []
   const [deleting, setDeleting] = createSignal(false)

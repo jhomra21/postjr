@@ -1,5 +1,5 @@
 /**
- * Publishes real posts through a running J-Post instance and records the live
+ * Publishes real posts through a running PostJr instance and records the live
  * URLs. Run against disposable accounts:
  *
  *   JPOST_API_KEY=jp_... bun run live bluesky     # also needs BLUESKY_HANDLE and BLUESKY_APP_PASSWORD
@@ -8,7 +8,7 @@
  *   JPOST_API_KEY=jp_... bun run live x           # connect X in the web app first; spends about $0.30 of credits
  *
  * It publishes a text post, an image post and a video post (fixtures/clip.mp4,
- * 3 s of H.264 and AAC), then deletes all three through J-Post, so the run
+ * 3 s of H.264 and AAC), then deletes all three through PostJr, so the run
  * also checks deletion on the network. Set KEEP_POSTS=1 to keep them and
  * look at them first. JPOST_URL defaults to http://localhost:1337. Receipts go
  * to e2e/results/live/.
@@ -16,7 +16,7 @@
  * TikTok takes video only and its API cannot delete, so the TikTok run posts
  * the video alone, as "Only me" (TIKTOK_PRIVACY=FOLLOWER_OF_CREATOR tries
  * another privacy, to see what an unaudited app gets), and leaves it: delete it
- * in TikTok, then choose "Mark as deleted" in J-Post.
+ * in TikTok, then choose "Mark as deleted" in PostJr.
  */
 import { Schema } from "effect"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
@@ -104,13 +104,13 @@ const video = await call(Media, "POST", "/v1/media", {
   headers: { "x-media-width": "640", "x-media-height": "360", "x-media-duration-ms": "3000" },
 })
 
-const videoPost = () => publish(target, `J-Post live check with a video ${stamp}`, [{ assetId: video.id, alt: "A test pattern with a tone, used by the J-Post live check" }])
+const videoPost = () => publish(target, `PostJr live check with a video ${stamp}`, [{ assetId: video.id, alt: "A test pattern with a tone, used by the PostJr live check" }])
 
 const published = network === "tiktok"
   ? { video: await videoPost() }
   : {
-      text: await publish(target, `J-Post live check ${stamp} https://example.com #jpost`, []),
-      image: await publish(target, `J-Post live check with an image ${stamp}`, [{ assetId: image.id, alt: "A colour gradient used by the J-Post live check" }]),
+      text: await publish(target, `PostJr live check ${stamp} https://example.com #postjr`, []),
+      image: await publish(target, `PostJr live check with an image ${stamp}`, [{ assetId: image.id, alt: "A colour gradient used by the PostJr live check" }]),
       video: await videoPost(),
     }
 

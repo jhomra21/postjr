@@ -1,10 +1,10 @@
 # Architecture
 
-This document describes the shape of J-Post and the rules that keep it simple as it grows. docs/implementation-plan.md has the v1 schema, publishing flow, API and task list.
+This document describes the shape of PostJr and the rules that keep it simple as it grows. docs/implementation-plan.md has the v1 schema, publishing flow, API and task list.
 
 ## One product, two ways to run it
 
-Self-hosted and future managed instances run the same Worker, schema and web client. Anyone can register, with one private workspace per account. Billing, support and provisioning belong to the managed deployment, not to publishing domain logic. Self-hosting in v1 means deploying J-Post into your own Cloudflare account.
+Self-hosted and future managed instances run the same Worker, schema and web client. Anyone can register, with one private workspace per account. Billing, support and provisioning belong to the managed deployment, not to publishing domain logic. Self-hosting in v1 means deploying PostJr into your own Cloudflare account.
 
 ## v1 shape
 
@@ -62,9 +62,9 @@ The rules below hold for every network and every deployment target.
 
 ## Media
 
-Each network has its own size, format and aspect rules. The composer crops and compresses images with `@j-post/image` and edits video with Mediabunny. Transcoded video keeps its aspect ratio, does not upscale, and fits within 1920 px on the long side and 1080 px on the short side. The editor keeps up to 60 fps by default and offers 30 fps as a faster option. Processing and upload request a screen wake lock; if either fails after the page was hidden, the composer waits until visible and retries up to twice. It removes location before upload, including XMP in GIFs and metadata in unedited videos.
+Each network has its own size, format and aspect rules. The composer crops and compresses images with `@postjr/image` and edits video with Mediabunny. Transcoded video keeps its aspect ratio, does not upscale, and fits within 1920 px on the long side and 1080 px on the short side. The editor keeps up to 60 fps by default and offers 30 fps as a faster option. Processing and upload request a screen wake lock; if either fails after the page was hidden, the composer waits until visible and retries up to twice. It removes location before upload, including XMP in GIFs and metadata in unedited videos.
 
-The Worker removes location again on upload, for API-key clients, and from images again before publication, because round 1 images were stored with their metadata. The shared `@j-post/image/metadata` module edits EXIF GPS without removing Orientation, blanks XMP, and neutralizes video location boxes without moving samples or changing offsets. A video upload goes to R2 by a native pipe; the Worker then reads only its top-level box headers and metadata boxes (up to 16 MB each) with range requests. Only a video that carries location is copied through the sanitizer, which costs about 25 ms of CPU per MB, so the composer strips first. Malformed metadata or boxes above the cap pass unchanged. Those fallback cases cannot carry a strict privacy guarantee. The Worker never resizes or transcodes published media.
+The Worker removes location again on upload, for API-key clients, and from images again before publication, because round 1 images were stored with their metadata. The shared `@postjr/image/metadata` module edits EXIF GPS without removing Orientation, blanks XMP, and neutralizes video location boxes without moving samples or changing offsets. A video upload goes to R2 by a native pipe; the Worker then reads only its top-level box headers and metadata boxes (up to 16 MB each) with range requests. Only a video that carries location is copied through the sanitizer, which costs about 25 ms of CPU per MB, so the composer strips first. Malformed metadata or boxes above the cap pass unchanged. Those fallback cases cannot carry a strict privacy guarantee. The Worker never resizes or transcodes published media.
 
 Before location stripping, image uploads also read EXIF ImageDescription, XMP `dc:description` and simple IPTC Caption-Abstract fields. The caption becomes the editable alt text in the composer and is saved on the media asset. Without one, the composer requests a short description from `@cf/google/gemma-4-26b-a4b-it` in the browser language. REST and MCP can omit alt text; the Worker resolves it before saving, and a model error returns the usual 422 "Every image and video needs alt text." Video descriptions need a browser-extracted JPEG frame unless an alt description is already stored. Publishing does not wait for the composer.
 
@@ -78,7 +78,7 @@ Threads and Instagram fetch media themselves, from expiring `/v1/public-media/` 
 
 Social tokens never reach the browser. They are encrypted with AES-256-GCM using a per-deployment master key, with the workspace, channel and field bound as additional authenticated data. Only the worker's crypto module decrypts them. OAuth uses state and PKCE where supported, with exact callback URLs. Request-scoped resource queries use the caller's workspace or an already-authorized parent resource. Alarm, cron and queue processing are global or per workspace, with per-channel leases and credentials. Live events route to a Durable Object per workspace.
 
-Self-hosted owners register their own developer apps with each network. In practice a self-hosted J-Post works with Bluesky, Mastodon, and whichever networks the owner gets approved. Meta allows publishing to accounts that hold tester roles on your own app without review, and X needs only prepaid credits, so a single owner can cover five networks.
+Self-hosted owners register their own developer apps with each network. In practice a self-hosted PostJr works with Bluesky, Mastodon, and whichever networks the owner gets approved. Meta allows publishing to accounts that hold tester roles on your own app without review, and X needs only prepaid credits, so a single owner can cover five networks.
 
 ## Later
 
@@ -88,7 +88,7 @@ Self-hosted owners register their own developer apps with each network. In pract
 
 ## Reference implementation
 
-Postiz separates frontend, backend and a Temporal orchestrator, with PostgreSQL, Redis and storage. Its publishing workflow treats uncertain network outcomes as potentially duplicate-producing and records them as errors with a warning. J-Post keeps that caution and adds reconciliation against the provider.
+Postiz separates frontend, backend and a Temporal orchestrator, with PostgreSQL, Redis and storage. Its publishing workflow treats uncertain network outcomes as potentially duplicate-producing and records them as errors with a warning. PostJr keeps that caution and adds reconciliation against the provider.
 
 - https://github.com/gitroomhq/postiz-app
 - https://docs.postiz.com/howitworks

@@ -1,5 +1,5 @@
-import type { OAuthNetwork } from "@j-post/domain/api"
-import { accountHint, type Network } from "@j-post/domain/networks"
+import type { OAuthNetwork } from "@postjr/domain/api"
+import { accountHint, type Network } from "@postjr/domain/networks"
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { api, getHealth } from "../api.ts"
 import { comingSoonNetworks, NETWORK_LABELS, offeredNetworks } from "../format.ts"
@@ -15,7 +15,7 @@ import { AccountMark } from "./Marks.tsx"
 /** What a network that asks for something first needs from the person. */
 const NOTES: Partial<Record<Network, string>> = {
   fake: "Local end-to-end runs only.",
-  bluesky: "Create an app password in Bluesky under Settings, Privacy and security, App passwords. J-Post never sees your main password.",
+  bluesky: "Create an app password in Bluesky under Settings, Privacy and security, App passwords. PostJr never sees your main password.",
   mastodon: "You will sign in on your server and come back here.",
 }
 

@@ -11,11 +11,11 @@ Frequency tiers for motion follow the `animate` and `find-animation-opportunitie
 
 ## Sign in
 
-Today: mark, "Sign in to J-Post.", a card with Email, Password, primary "Sign in", "Forgot your password?", a full-width "Sign in with a passkey", then GitHub and Google side by side, then a switch to sign up and three legal links. Seven controls for one job.
+Today: mark, "Sign in to PostJr.", a card with Email, Password, primary "Sign in", "Forgot your password?", a full-width "Sign in with a passkey", then GitHub and Google side by side, then a switch to sign up and three legal links. Seven controls for one job.
 
 - Always: email, password, Sign in, "Forgot?" as a text link in the password row, "Create an account".
 - On need: the passkey button only when `PublicKeyCredential` exists (it does on every modern browser, but hide it where it cannot work); social buttons only when `health().signIn.*` says so (already).
-- Empty state that teaches: the sign-up variant says what J-Post does in one line under the title: "One post, every account, on time."
+- Empty state that teaches: the sign-up variant says what PostJr does in one line under the title: "One post, every account, on time."
 - Power: `autofocus` on email; Enter submits; passkey autofill (`autocomplete="webauthn"`) so the passkey offers itself in the email field and the separate button becomes a fallback.
 - Motion: none. An error message fades in 150 ms; nothing else moves.
 

@@ -1,4 +1,4 @@
-import { MAX_REPEAT_COUNT, type RepeatRule, repeatProblem, WEEKDAYS } from "@j-post/domain/recurrence"
+import { MAX_REPEAT_COUNT, type RepeatRule, repeatProblem, WEEKDAYS } from "@postjr/domain/recurrence"
 
 type Weekday = (typeof WEEKDAYS)[number]
 

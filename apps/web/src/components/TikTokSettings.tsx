@@ -1,5 +1,5 @@
-import type { Channel } from "@j-post/domain/api"
-import { TIKTOK_PRIVACY_LABELS, type TikTokPrivacy, TikTokPrivacyLevels, tiktokProblems, type TikTokSettings } from "@j-post/domain/networks"
+import type { Channel } from "@postjr/domain/api"
+import { TIKTOK_PRIVACY_LABELS, type TikTokPrivacy, TikTokPrivacyLevels, tiktokProblems, type TikTokSettings } from "@postjr/domain/networks"
 import { createMemo, For, Loading, Show } from "solid-js"
 import { getTikTokCreator, messageOf } from "../api.ts"
 import { inputClass } from "../ui/input.tsx"
@@ -108,7 +108,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                       </For>
                     </select>
                   </label>
-                  <p class="text-muted-foreground">Until TikTok approves J-Post, every post is Only me, and your TikTok account must be private.</p>
+                  <p class="text-muted-foreground">Until TikTok approves PostJr, every post is Only me, and your TikTok account must be private.</p>
                   <fieldset class="flex flex-wrap gap-4">
                     <legend class="sr-only">Let viewers</legend>
                     <Toggle label="Allow comments" checked={d().allowComment} disabled={c.commentDisabled} note="off in TikTok" onChange={(v) => props.onChange({ allowComment: v })} />
@@ -125,7 +125,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                         <p>Your video will be labeled "{d().brandedContent ? "Paid partnership" : "Promotional content"}".</p>
                       </Show>
                       <Show when={d().brandedContent}>
-                        <p class="text-muted-foreground">Branded content cannot be private, so it can be posted only once TikTok approves J-Post.</p>
+                        <p class="text-muted-foreground">Branded content cannot be private, so it can be posted only once TikTok approves PostJr.</p>
                       </Show>
                     </div>
                   </Show>

@@ -1,4 +1,4 @@
-import { type Channel, type PublicReview, REVIEW } from "@j-post/domain/api"
+import { type Channel, type PublicReview, REVIEW } from "@postjr/domain/api"
 import { createEffect, createMemo, createSignal, Errored, For, Loading, onCleanup, Show } from "solid-js"
 import { ulid } from "ulid"
 import { ApiError, api, getPublicReview } from "../api.ts"
@@ -257,7 +257,7 @@ const Conversation = (props: { page: Page }) => (
 const Brand = () => (
   <header class="flex items-center gap-2">
     <FerryMark />
-    <span class="t-head font-display">J-Post</span>
+    <span class="t-head font-display">PostJr</span>
   </header>
 )
 

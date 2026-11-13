@@ -1,7 +1,7 @@
 # Vendored anti-slop Oxlint plugins
 
-This directory is J-Post's copy of the anti-slop plugins: the generic rules
-(`index.ts`) and the Effect rules (`effect/index.ts`). J-Post owns these
+This directory is PostJr's copy of the anti-slop plugins: the generic rules
+(`index.ts`) and the Effect rules (`effect/index.ts`). PostJr owns these
 files; an update is a reviewed merge, not a replacement.
 
 ## Source

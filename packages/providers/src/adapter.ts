@@ -1,4 +1,4 @@
-import type { Network, PostSettings, TikTokCreator } from "@j-post/domain/networks"
+import type { Network, PostSettings, TikTokCreator } from "@postjr/domain/networks"
 import { Data, Effect } from "effect"
 
 /** A JSON value as JSON.stringify writes it: `undefined` fields are dropped. */
@@ -21,7 +21,7 @@ export interface Profile {
 }
 
 /**
- * An image, read on demand. Networks J-Post uploads to (Bluesky, Mastodon)
+ * An image, read on demand. Networks PostJr uploads to (Bluesky, Mastodon)
  * read the bytes, with location stripped; networks that fetch media
  * themselves (Threads, Instagram, TikTok) take `publicUrl`, an expiring link
  * that must never be stored or logged.

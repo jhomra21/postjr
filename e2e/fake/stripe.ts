@@ -1,7 +1,7 @@
 /**
- * The fake network's Stripe, under /stripe (what J-Post calls) and /__stripe (what a spec drives). No real Stripe.
+ * The fake network's Stripe, under /stripe (what PostJr calls) and /__stripe (what a spec drives). No real Stripe.
  *
- * - POST /stripe/v1/checkout/sessions checks the form J-Post sends (subscription mode, the Price, a card always
+ * - POST /stripe/v1/checkout/sessions checks the form PostJr sends (subscription mode, the Price, a card always
  *   collected, the workspace on the session, a 7-day trial only when asked) and answers a session whose url is the
  *   fake Checkout page. Each call is a receipt, with the form, whose `handle` is the workspace id.
  * - GET /stripe/pay/:session is that page; its form completes the checkout: the subscription is made (trialing with a
@@ -109,7 +109,7 @@ export const stripeFake = (deps: Deps) => {
     return { status: response.status, text: await response.text() }
   }
 
-  /** The newest API version puts the period on the subscription's item, older ones on the subscription; created events use the first, updates the second, so J-Post reads both. */
+  /** The newest API version puts the period on the subscription's item, older ones on the subscription; created events use the first, updates the second, so PostJr reads both. */
   const subscriptionObject = (sub: Sub, periodOn: "items" | "top") => ({
     id: sub.id,
     object: "subscription",
@@ -257,12 +257,12 @@ export const stripeFake = (deps: Deps) => {
       if (pay && session) {
         if (req.method === "POST" && pay[2]) return complete(session)
 
-        return html(`<h1>Fake Checkout</h1><p>$29.00 per month for J-Post.</p><p>${session.trialDays ? `${session.trialDays}-day free trial, then $29.00 per month.` : "Charged today."}</p><form method="post" action="/stripe/pay/${session.id}/complete"><button type="submit">Start trial</button></form>`)
+        return html(`<h1>Fake Checkout</h1><p>$29.00 per month for PostJr.</p><p>${session.trialDays ? `${session.trialDays}-day free trial, then $29.00 per month.` : "Charged today."}</p><form method="post" action="/stripe/pay/${session.id}/complete"><button type="submit">Start trial</button></form>`)
       }
 
       const portal = /^\/stripe\/portal\/([^/]+)$/.exec(url.pathname)
 
-      if (portal && customers.has(portal[1]!)) return html(`<h1>Fake billing portal</h1><p>Customer ${portal[1]}</p><a href="${url.searchParams.get("return") ?? "/"}">Return to J-Post</a>`)
+      if (portal && customers.has(portal[1]!)) return html(`<h1>Fake billing portal</h1><p>Customer ${portal[1]}</p><a href="${url.searchParams.get("return") ?? "/"}">Return to PostJr</a>`)
 
       return new Response("not found", { status: 404 })
     },

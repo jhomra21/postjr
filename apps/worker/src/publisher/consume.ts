@@ -1,5 +1,5 @@
-import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS } from "@j-post/domain/publication"
-import { type Adapter, Ambiguous, type Credentials, type PublishError, Reconciled, Rejected, Step, Unauthorized, type Wait } from "@j-post/providers/adapter"
+import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS } from "@postjr/domain/publication"
+import { type Adapter, Ambiguous, type Credentials, type PublishError, Reconciled, Rejected, Step, Unauthorized, type Wait } from "@postjr/providers/adapter"
 import { Effect, Match, Result } from "effect"
 import { ulid } from "ulid"
 import { adapterFor, channelById, type ChannelRow, checkWithFreshCredentials, type Fresh, freshCredentials, markChannel } from "../channels.ts"
@@ -331,7 +331,7 @@ const reconcile = (publicationId: string, lease: string) =>
     const waitForOwner = (reason: string) =>
       run("UPDATE publication SET error_message = ?2, updated_at = ?3 WHERE id = ?1 AND state = 'unconfirmed'", row.id, truncate(`Needs review: ${reason}`), Date.now())
 
-    if (channel.status !== "active") return yield* waitForOwner(`reconnect ${channel.handle} so J-Post can check whether this was published.`)
+    if (channel.status !== "active") return yield* waitForOwner(`reconnect ${channel.handle} so PostJr can check whether this was published.`)
     const adapter = adapterFor(channel.network)
     const credentials = yield* freshCredentials(adapter, channel, lease)
 
@@ -400,7 +400,7 @@ const deleteFromNetwork = (publicationId: string, lease: string) =>
     if (Result.isSuccess(result)) {
       yield* finish(null, null)
 
-      // "Delete everywhere" removes the J-Post post once its last network copy is gone.
+      // "Delete everywhere" removes the PostJr post once its last network copy is gone.
       return yield* finishRequestedDelete(row.post_id)
     }
 

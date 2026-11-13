@@ -1,7 +1,7 @@
 {
   // Hosts WorkspaceEvents for wrangler.split.jsonc (PROFILE_SPLIT=1), with the
   // bindings its alarm uses. It consumes no queue.
-  "name": "j-post-profile-events",
+  "name": "postjr-profile-events",
   "main": "../../../apps/worker/src/index.ts",
   "compatibility_date": "2026-10-01",
   "vars": {

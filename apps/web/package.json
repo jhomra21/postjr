@@ -1,5 +1,5 @@
 {
-  "name": "@j-post/web",
+  "name": "@postjr/web",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,9 +9,9 @@
   "dependencies": {
     "@better-auth/oauth-provider": "1.7.17",
     "@better-auth/passkey": "catalog:",
-    "@j-post/client": "workspace:*",
-    "@j-post/domain": "workspace:*",
-    "@j-post/image": "workspace:*",
+    "@postjr/client": "workspace:*",
+    "@postjr/domain": "workspace:*",
+    "@postjr/image": "workspace:*",
     "@mediabunny/aac-encoder": "catalog:",
     "@solidjs/router": "catalog:",
     "@solidjs/web": "catalog:",

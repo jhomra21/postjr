@@ -1,4 +1,4 @@
-import { derivePasswordKey } from "@j-post/domain/password"
+import { derivePasswordKey } from "@postjr/domain/password"
 import { createSignal, For, Show } from "solid-js"
 import { messageOf } from "../api.ts"
 import { field } from "../form.ts"

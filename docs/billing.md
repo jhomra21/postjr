@@ -1,6 +1,6 @@
 # Billing and plan limits
 
-One plan: $29 a month, up to 6 connected accounts per workspace, a 7-day free trial with the card taken at the start and charged on day 7. A workspace gets the trial once. Payment runs through Stripe Checkout and the Stripe customer portal. J-Post calls Stripe's REST API with `fetch` (form-encoded) and keeps no card data.
+One plan: $29 a month, up to 6 connected accounts per workspace, a 7-day free trial with the card taken at the start and charged on day 7. A workspace gets the trial once. Payment runs through Stripe Checkout and the Stripe customer portal. PostJr calls Stripe's REST API with `fetch` (form-encoded) and keeps no card data.
 
 ## Switching it on
 
@@ -40,7 +40,7 @@ Only verified webhooks write the `subscription` row (`apps/worker/src/billing-we
 
 ## API
 
-- `GET /v1/billing`: plan state and what it allows (web, CLI `j-post billing`, MCP `get_billing`; read-only there).
+- `GET /v1/billing`: plan state and what it allows (web, CLI `postjr billing`, MCP `get_billing`; read-only there).
 - `POST /v1/billing/checkout`: `{ url }` of a Checkout session (subscription mode, `trial_period_days=7` only when the workspace has not had a trial, card always collected). 409 when billing is off, the workspace is exempt, or its plan is running.
 - `POST /v1/billing/portal`: `{ url }` of the customer portal.
 - `POST /v1/billing/webhook`: Stripe only, no session.

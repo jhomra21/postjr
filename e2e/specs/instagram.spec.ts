@@ -1,5 +1,5 @@
 /**
- * Instagram, through J-Post's real Instagram adapter talking to the fake
+ * Instagram, through PostJr's real Instagram adapter talking to the fake
  * network's copy of the Instagram API with Facebook Login
  * (e2e/fake/instagram.ts).
  *

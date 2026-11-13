@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "j-post",
+      "name": "postjr",
       "devDependencies": {
         "@cloudflare/workers-types": "catalog:",
         "@effect/tsgo": "catalog:",
@@ -15,26 +15,26 @@
       },
     },
     "apps/cli": {
-      "name": "@j-post/cli",
+      "name": "@postjr/cli",
       "bin": {
-        "j-post": "./src/main.ts",
+        "postjr": "./src/main.ts",
       },
       "dependencies": {
         "@effect/platform-bun": "catalog:",
-        "@j-post/client": "workspace:*",
-        "@j-post/domain": "workspace:*",
+        "@postjr/client": "workspace:*",
+        "@postjr/domain": "workspace:*",
         "effect": "catalog:",
       },
     },
     "apps/web": {
-      "name": "@j-post/web",
+      "name": "@postjr/web",
       "dependencies": {
         "@better-auth/oauth-provider": "1.7.17",
         "@better-auth/passkey": "catalog:",
-        "@j-post/client": "workspace:*",
-        "@j-post/domain": "workspace:*",
-        "@j-post/image": "workspace:*",
         "@mediabunny/aac-encoder": "catalog:",
+        "@postjr/client": "workspace:*",
+        "@postjr/domain": "workspace:*",
+        "@postjr/image": "workspace:*",
         "@solidjs/router": "catalog:",
         "@solidjs/web": "catalog:",
         "better-auth": "catalog:",
@@ -51,17 +51,17 @@
       },
     },
     "apps/worker": {
-      "name": "@j-post/worker",
+      "name": "@postjr/worker",
       "dependencies": {
         "@better-auth/mcp": "1.7.17",
         "@better-auth/oauth-provider": "1.7.17",
         "@better-auth/passkey": "catalog:",
-        "@j-post/client": "workspace:*",
-        "@j-post/domain": "workspace:*",
-        "@j-post/image": "workspace:*",
-        "@j-post/providers": "workspace:*",
         "@modelcontextprotocol/client": "catalog:",
         "@modelcontextprotocol/server": "catalog:",
+        "@postjr/client": "workspace:*",
+        "@postjr/domain": "workspace:*",
+        "@postjr/image": "workspace:*",
+        "@postjr/providers": "workspace:*",
         "agents": "catalog:",
         "better-auth": "catalog:",
         "effect": "catalog:",
@@ -74,13 +74,13 @@
       },
     },
     "e2e": {
-      "name": "@j-post/e2e",
+      "name": "@postjr/e2e",
       "devDependencies": {
-        "@j-post/client": "workspace:*",
-        "@j-post/domain": "workspace:*",
-        "@j-post/image": "workspace:*",
         "@modelcontextprotocol/client": "catalog:",
         "@playwright/test": "catalog:",
+        "@postjr/client": "workspace:*",
+        "@postjr/domain": "workspace:*",
+        "@postjr/image": "workspace:*",
         "@types/twitter-text": "catalog:",
         "effect": "catalog:",
         "mediabunny": "catalog:",
@@ -88,7 +88,7 @@
       },
     },
     "infra/alchemy": {
-      "name": "@j-post/infra",
+      "name": "@postjr/infra",
       "dependencies": {
         "@alchemy.run/cloudflare": "catalog:",
         "@effect/platform-bun": "catalog:",
@@ -98,25 +98,25 @@
       },
     },
     "packages/client": {
-      "name": "@j-post/client",
+      "name": "@postjr/client",
       "dependencies": {
-        "@j-post/domain": "workspace:*",
+        "@postjr/domain": "workspace:*",
         "effect": "catalog:",
       },
     },
     "packages/domain": {
-      "name": "@j-post/domain",
+      "name": "@postjr/domain",
       "dependencies": {
         "effect": "catalog:",
       },
     },
     "packages/image": {
-      "name": "@j-post/image",
+      "name": "@postjr/image",
     },
     "packages/providers": {
-      "name": "@j-post/providers",
+      "name": "@postjr/providers",
       "dependencies": {
-        "@j-post/domain": "workspace:*",
+        "@postjr/domain": "workspace:*",
         "effect": "catalog:",
       },
     },
@@ -399,24 +399,6 @@
 
     "@img/sharp-win32-x64": ["@img/sharp-win32-x64@0.35.5", "", { "os": "win32", "cpu": "x64" }, "sha512-x76eH0vEiHlcMQu8Y8IenntaACtddpT6W0wmXtWrnKcnKI7ME5DdgqhAD6SEWOEl1v2zDvkZDhFA9KnURwpfqg=="],
 
-    "@j-post/cli": ["@j-post/cli@workspace:apps/cli"],
-
-    "@j-post/client": ["@j-post/client@workspace:packages/client"],
-
-    "@j-post/domain": ["@j-post/domain@workspace:packages/domain"],
-
-    "@j-post/e2e": ["@j-post/e2e@workspace:e2e"],
-
-    "@j-post/image": ["@j-post/image@workspace:packages/image"],
-
-    "@j-post/infra": ["@j-post/infra@workspace:infra/alchemy"],
-
-    "@j-post/providers": ["@j-post/providers@workspace:packages/providers"],
-
-    "@j-post/web": ["@j-post/web@workspace:apps/web"],
-
-    "@j-post/worker": ["@j-post/worker@workspace:apps/worker"],
-
     "@jridgewell/gen-mapping": ["@jridgewell/gen-mapping@0.3.13", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.0", "@jridgewell/trace-mapping": "^0.3.24" } }, "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA=="],
 
     "@jridgewell/remapping": ["@jridgewell/remapping@2.3.5", "", { "dependencies": { "@jridgewell/gen-mapping": "^0.3.5", "@jridgewell/trace-mapping": "^0.3.24" } }, "sha512-LI9u/+laYG4Ds1TDKSJW2YPrIlcVYOwi2fUC6xB43lueCjgxV4lffOCZCtYFiH6TNOX+tQKXx97T4IKHbhyHEQ=="],
@@ -528,6 +510,24 @@
     "@peculiar/x509": ["@peculiar/x509@1.14.3", "", { "dependencies": { "@peculiar/asn1-cms": "^2.6.0", "@peculiar/asn1-csr": "^2.6.0", "@peculiar/asn1-ecc": "^2.6.0", "@peculiar/asn1-pkcs9": "^2.6.0", "@peculiar/asn1-rsa": "^2.6.0", "@peculiar/asn1-schema": "^2.6.0", "@peculiar/asn1-x509": "^2.6.0", "pvtsutils": "^1.3.6", "reflect-metadata": "^0.2.2", "tslib": "^2.8.1", "tsyringe": "^4.10.0" } }, "sha512-C2Xj8FZ0uHWeCXXqX5B4/gVFQmtSkiuOolzAgutjTfseNOHT3pUjljDZsTSxXFGgio54bCzVFqmEOUrIVk8RDA=="],
 
     "@playwright/test": ["@playwright/test@1.64.1", "", { "dependencies": { "playwright": "1.64.1" }, "bin": { "playwright": "cli.js" } }, "sha512-IaYGml/nSOiZWROfPtuIL7neuu9qDOZ3TNvNljUIrhDMxiGTgPjzj/g9p9RxpS2tSepPDRY+UwAaEeiKtUvIAg=="],
+
+    "@postjr/cli": ["@postjr/cli@workspace:apps/cli"],
+
+    "@postjr/client": ["@postjr/client@workspace:packages/client"],
+
+    "@postjr/domain": ["@postjr/domain@workspace:packages/domain"],
+
+    "@postjr/e2e": ["@postjr/e2e@workspace:e2e"],
+
+    "@postjr/image": ["@postjr/image@workspace:packages/image"],
+
+    "@postjr/infra": ["@postjr/infra@workspace:infra/alchemy"],
+
+    "@postjr/providers": ["@postjr/providers@workspace:packages/providers"],
+
+    "@postjr/web": ["@postjr/web@workspace:apps/web"],
+
+    "@postjr/worker": ["@postjr/worker@workspace:apps/worker"],
 
     "@puppeteer/browsers": ["@puppeteer/browsers@3.2.6", "", { "dependencies": { "modern-tar": "^0.8.6", "yargs": "^18.0.0" }, "peerDependencies": { "proxy-agent": ">=8.0.1", "yauzl": "^2.10.0 || ^3.4.0" }, "optionalPeers": ["proxy-agent", "yauzl"], "bin": { "browsers": "lib/main-cli.js" } }, "sha512-MJP29gVoHznmqmwhH1tlZqzfeQ3aylTpSSa6WKZXtkwYUH02i9imBmWGTyZrbnAou5paX78SE4jMAUqnEPf8ug=="],
 

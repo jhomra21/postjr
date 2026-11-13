@@ -1,5 +1,5 @@
 import { createMemo, createSignal, Show } from "solid-js"
-import { derivePasswordKey } from "@j-post/domain/password"
+import { derivePasswordKey } from "@postjr/domain/password"
 import { getHealth } from "../api.ts"
 import { FerryMark } from "../components/Marks.tsx"
 import { authClient, takeLinkError } from "../session.ts"
@@ -28,8 +28,8 @@ type Mode = "sign-in" | "sign-up" | "forgot" | "reset"
 const SWITCH_LABELS: Record<Mode, string> = { "sign-in": "No account yet? Create one", "sign-up": "Already have an account? Sign in", forgot: "Back to sign in", reset: "Back to sign in" }
 
 const INTROS: Record<Mode, string> = {
-  "sign-in": "Sign in to J-Post.",
-  "sign-up": "Create your J-Post account.",
+  "sign-in": "Sign in to PostJr.",
+  "sign-up": "Create your PostJr account.",
   forgot: "We will email you a link to choose a new password.",
   reset: "Choose a new password.",
 }
@@ -118,7 +118,7 @@ export const SignIn = () => {
     <main class="mx-auto mt-16 max-w-sm px-4 md:mt-24">
       <div class="mb-1 flex items-center gap-2.5">
         <FerryMark size={30} />
-        <h1 class="title">J-Post</h1>
+        <h1 class="title">PostJr</h1>
       </div>
       <p class="mb-6 t-meta text-muted-foreground">{INTROS[mode()]}</p>
       <form class={[cardClass, "space-y-4 p-5"]} onSubmit={submit} onInput={() => setError(null)}>

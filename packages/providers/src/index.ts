@@ -1,4 +1,4 @@
-import type { Network } from "@j-post/domain/networks"
+import type { Network } from "@postjr/domain/networks"
 import type { Adapter } from "./adapter.ts"
 import { blueskyAdapter } from "./bluesky.ts"
 import { fakeAdapter } from "./fake.ts"

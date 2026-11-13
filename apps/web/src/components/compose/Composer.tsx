@@ -1,4 +1,4 @@
-import { xCostCents } from "@j-post/domain/text"
+import { xCostCents } from "@postjr/domain/text"
 import { createSignal, For, onCleanup, Show } from "solid-js"
 import { AccountPicker } from "../AccountPicker.tsx"
 import { MediaStrip } from "../canvas/MediaStrip.tsx"
@@ -28,7 +28,7 @@ const MEDIA_ACCEPT = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/
 const TEXT_ACCEPT = "text/plain,text/markdown,.txt,.md"
 
 /** Same figures as the X entry in AddAccount's notes. */
-const X_COST_NOTE = "Each post spends this J-Post's X API credits: about 1.5¢, or 20¢ with a link."
+const X_COST_NOTE = "Each post spends this PostJr's X API credits: about 1.5¢, or 20¢ with a link."
 
 export const Composer = (props: { composer: ComposerSession }) => {
   const {
@@ -357,7 +357,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
 
       <ActionError error={error()} refused={refused()} />
       <Show when={busy()}><p class="t-meta text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
-      {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
+      {/* Copies PostJr cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
       <Show when={markable().length > 0}>
         <div class="space-y-3 border-t border-rule pt-4">
           <For each={markable()} keyed={byId}>{(p) => <MarkDeleted publication={p()} />}</For>

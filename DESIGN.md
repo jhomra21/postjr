@@ -1,6 +1,6 @@
-# J-Post design rules
+# PostJr design rules
 
-Rules for anyone building or changing J-Post's UI, with the reason for each. They come from the owner's decisions and from what blind design reviews found again and again (docs/design/hill-climb/reviews/). The visual style (Ferry: Fraunces and Work Sans, sand ground, sea blue as the one hue, rust only for failures, weeks starting Monday) is recorded in docs/design/web-redesign.md under "Owner decisions"; its tokens live in apps/web/src/styles.css.
+Rules for anyone building or changing PostJr's UI, with the reason for each. They come from the owner's decisions and from what blind design reviews found again and again (docs/design/hill-climb/reviews/). The visual style (Ferry: Fraunces and Work Sans, sand ground, sea blue as the one hue, rust only for failures, weeks starting Monday) is recorded in docs/design/web-redesign.md under "Owner decisions"; its tokens live in apps/web/src/styles.css.
 
 ## Principles
 

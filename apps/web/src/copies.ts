@@ -1,4 +1,4 @@
-import type { Publication } from "@j-post/domain/api"
+import type { Publication } from "@postjr/domain/api"
 
 /** A post's copies that go out together: one row or one block. */
 export interface CopyGroup {

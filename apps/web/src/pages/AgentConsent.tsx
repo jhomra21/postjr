@@ -38,7 +38,7 @@ export const AgentConsent = () => {
   return (
     <main class="mx-auto mt-16 max-w-sm px-4 md:mt-24">
       <div class="mb-1 flex items-center gap-2.5"><FerryMark size={30} /><h1 class="title">Connect an agent</h1></div>
-      <p class="mb-6 t-meta text-muted-foreground">Choose who can work in your J-Post workspace.</p>
+      <p class="mb-6 t-meta text-muted-foreground">Choose who can work in your PostJr workspace.</p>
       <Show when={details()} fallback={<p role="alert" class="t-meta text-rust-ink">This connection request changed or expired. Start again from your agent.</p>}>
         {(d) => <section class={[cardClass, "space-y-4 p-5"]}>
           <p class="break-words t-meta"><strong>{d().clientName}</strong> wants access to <strong>{d().workspaceName}</strong>.</p>

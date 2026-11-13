@@ -1,4 +1,4 @@
-import type { Channel } from "@j-post/domain/api"
+import type { Channel } from "@postjr/domain/api"
 import { copyOf, type Draft, issuesOf, rulesOf } from "./draft.ts"
 
 /** What a preview or a row says about its account when something is wrong; a healthy version says nothing. */

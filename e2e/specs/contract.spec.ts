@@ -15,7 +15,7 @@
  *   an account that needs reconnecting cannot stay chosen on a draft, or one can be scheduled to
  */
 import { Schema } from "effect"
-import { BulkCreateResult, Invalid, Post } from "@j-post/domain/api"
+import { BulkCreateResult, Invalid, Post } from "@postjr/domain/api"
 import { expect, test, type APIRequestContext } from "../support.ts"
 import { clientId, connectFake, createPost, fake, json, unique, untilState } from "../support.ts"
 import { LANDSCAPE_PNG as PNG, SQUARE_JPG as JPG, uploadImage } from "../fixtures.ts"

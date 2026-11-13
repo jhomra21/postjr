@@ -1,11 +1,11 @@
 {
-  "name": "@j-post/e2e",
+  "name": "@postjr/e2e",
   "private": true,
   "type": "module",
   "devDependencies": {
-    "@j-post/client": "workspace:*",
-    "@j-post/domain": "workspace:*",
-    "@j-post/image": "workspace:*",
+    "@postjr/client": "workspace:*",
+    "@postjr/domain": "workspace:*",
+    "@postjr/image": "workspace:*",
     "@modelcontextprotocol/client": "catalog:",
     "@playwright/test": "catalog:",
     "@types/twitter-text": "catalog:",

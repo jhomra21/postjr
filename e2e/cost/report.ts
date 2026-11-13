@@ -47,7 +47,7 @@ export const writeReport = (resultsDir: string, out: string) => {
   const data = JSON.stringify(receipts.map(({ profile, users, date, commit, run, perUserDay, projections }) => ({ profile, users, date, commit, valid: run.valid, published: run.publishedPublications, expected: run.expectedPublications, failures: run.failureCount ?? 0, latency: run.publishLatencyMs ?? null, overrun: run.overrun ?? null, usable: run.observedDurationLooksQuiet ?? null, perUserDay, projections })))
 
   writeFileSync(out, `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>J-Post cost model</title>
+<html lang="en"><head><meta charset="utf-8"><title>PostJr cost model</title>
 <style>
 html{color-scheme:light dark}body{font:15px/1.5 system-ui,sans-serif;margin:2rem auto;max-width:980px;padding:0 1rem;color:CanvasText;background:Canvas}
 h1{font-size:1.5rem}h2{font-size:1.1rem;margin-top:2.2rem}
@@ -57,7 +57,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px
 button{font:inherit;padding:2px 10px;margin-right:6px;border:1px solid color-mix(in srgb,CanvasText 40%,Canvas);background:ButtonFace;color:ButtonText;border-radius:4px;cursor:pointer}button[aria-pressed=true]{background:CanvasText;color:Canvas}
 .note{color:color-mix(in srgb,CanvasText 70%,Canvas);font-size:13px}.bad{color:#d92d20;font-weight:600}
 </style></head><body>
-<h1>J-Post cost model</h1>
+<h1>PostJr cost model</h1>
 <p class="note">Cloudflare Workers Paid plan, list prices (e2e/cost/prices.ts). Units are measured on a local instance with the fake networks; see docs/research/cost-model.md for what is measured and what is extrapolated. Workers CPU time is an estimate from workerd profiles per request kind (model.ts, CPU_MS), not a local measurement; the bar labels also show what handler wall time would cost, for context only.</p>
 <div id="runs"></div>
 <h2>Monthly cost by number of users</h2><svg id="cost" viewBox="0 0 900 360"></svg><div class="legend" id="legend"></div>

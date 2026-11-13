@@ -1,4 +1,4 @@
-import { MAX_REPEAT_COUNT, WEEKDAYS } from "@j-post/domain/recurrence"
+import { MAX_REPEAT_COUNT, WEEKDAYS } from "@postjr/domain/recurrence"
 import { For, Show } from "solid-js"
 import { type RepeatDraft, withFrequency } from "../compose/repeat.ts"
 import { Input } from "../ui/input.tsx"

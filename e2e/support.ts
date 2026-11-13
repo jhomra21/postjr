@@ -177,7 +177,7 @@ export interface FakeBehavior {
   /** Instagram: how many Instagram accounts the handle's Facebook Pages carry (default 1), and whether deleting is allowed. */
   readonly igAccounts?: number
   readonly canDelete?: boolean
-  /** TikTok and X: the scopes a consent grants (by default what J-Post asks for). */
+  /** TikTok and X: the scopes a consent grants (by default what PostJr asks for). */
   readonly scopes?: string
   /** TikTok: see e2e/fake/tiktok.ts. */
   readonly account?: "private" | "public"
@@ -363,5 +363,5 @@ export const chooseNetwork = async (page: Page, label: string) => {
   await page.getByRole("button", { name: label, exact: true }).click()
 }
 
-/** A post id chosen by the client, as J-Post's create endpoints accept: 26 ULID characters. */
+/** A post id chosen by the client, as PostJr's create endpoints accept: 26 ULID characters. */
 export const clientId = () => `01${crypto.randomUUID().replaceAll("-", "").slice(0, 24).toUpperCase()}`

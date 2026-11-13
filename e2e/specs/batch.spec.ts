@@ -4,7 +4,7 @@
  * Failure modes guarded against:
  * - one bad item in a bulk create blocks the good ones, or a retry duplicates posts
  * - a bulk create over its documented size is accepted
- * - "delete from the networks" misses a channel, or touches the J-Post post record
+ * - "delete from the networks" misses a channel, or touches the PostJr post record
  * - "delete everywhere" deletes a post while a copy is still live, or never deletes it once the copies are gone
  * - a post that is still publishing is deleted from under the publisher
  * - a scheduled copy of a post being deleted everywhere still publishes while a network deletion lags
@@ -202,7 +202,7 @@ test("the web app selects several drafts or publications and acts on them togeth
 
   for (const l of live) expect((await request.get(`/v1/posts/${l.postId}`)).ok()).toBe(true)
 
-  // "Delete everywhere" from the editor: off the network, then out of J-Post.
+  // "Delete everywhere" from the editor: off the network, then out of PostJr.
   const everywhere = await publishedTo(request, `Delete from the editor ${marker}`, [channel.id])
   await page.goto(`/posts/${everywhere.postId}`)
   await page.getByRole("button", { name: "Post actions" }).click()

@@ -27,7 +27,7 @@ Run by the owner's Droid session on the Windows machine. This deploy brought acc
 | Migrations | `__alchemy_migrations` lists 0009, 0010 and 0011 at 2026-11-07 00:10:54 UTC |
 | Existing channels | The owner's Bluesky and Mastodon channels still active |
 | `/v1/health` | Mail and the four new networks off, as expected without keys |
-| Alarm scheduler | A Mastodon text post scheduled 90 s ahead from the owner's second account (`@jhomra21@mastodon.social` connected to it for this check, and left connected): due 00:13:15 UTC, published 00:13:18 on attempt 1. Deleted through J-Post: Mastodon answers 404 and the account has 0 statuses |
+| Alarm scheduler | A Mastodon text post scheduled 90 s ahead from the owner's second account (`@jhomra21@mastodon.social` connected to it for this check, and left connected): due 00:13:15 UTC, published 00:13:18 on attempt 1. Deleted through PostJr: Mastodon answers 404 and the account has 0 statuses |
 | CPU (Workers Logs) | `WorkspaceEvents` alarm 4 ms; the queue invocation that published 15 ms (outcome ok); the queue invocation that deleted 10 ms; every `jsrpc` call into `WorkspaceEvents` 0 ms, so the object's startup is not billed to the queue consumer. The decision this led to is item 5 in `docs/handoff.md` |
 | Old cron | The every-minute trigger still fired at 00:11:55, 00:12:55, 00:13:55 and 00:14:55 UTC, although the schedules API lists only `17 4 * * *` (modified 00:11:03). Cloudflare documents up to 15 minutes for cron changes to propagate. Harmless meanwhile: a cron other than the daily one runs only `catchUp`, the same atomic sweep and claim the alarms use, so a post cannot be claimed twice; it costs one D1 batch a minute. Recheck that it stopped |
 
@@ -41,18 +41,18 @@ Round 1 (sections 1 to 5 below) passed; `docs/handoff.md` records its results. P
 |---|---|
 | Password change in Settings | Works with real sessions; other devices are signed out |
 | Deleting published posts (`POST /v1/publications/:id/delete`, MCP `delete_publication`, "Delete from <network>") | Bluesky `deleteRecord` and Mastodon `DELETE /api/v1/statuses/:id` really remove the post |
-| Video: trim, crop and compress in the browser with Mediabunny; streamed upload and relay | Bluesky's video service (`uploadVideo`, job polling, `app.bsky.embed.video`) and Mastodon video uploads accept J-Post's files |
-| All image processing in the browser (`@j-post/image`); the Worker no longer resizes | Real phone photos come out upright, under 976 KB, without GPS metadata |
+| Video: trim, crop and compress in the browser with Mediabunny; streamed upload and relay | Bluesky's video service (`uploadVideo`, job polling, `app.bsky.embed.video`) and Mastodon video uploads accept PostJr's files |
+| All image processing in the browser (`@postjr/image`); the Worker no longer resizes | Real phone photos come out upright, under 976 KB, without GPS metadata |
 | CPU cuts: image bytes as one chunk, one original read per schedule, Better Auth set up at startup, one fewer D1 read per publish | Production CPU per invocation |
 | Migrations `0005_deletion.sql` and `0006_video.sql` | They apply to the production database |
 
-Known risks to watch: Bluesky documents the single-request `app.bsky.video.uploadVideo` that J-Post uses, but its own app moved to multipart uploads in August 2026; Bluesky requires a verified email for video and limits videos per day; a self-hosted PDS may cap blobs at 5 MiB. Mastodon turns a video without sound into a looping "GIF".
+Known risks to watch: Bluesky documents the single-request `app.bsky.video.uploadVideo` that PostJr uses, but its own app moved to multipart uploads in August 2026; Bluesky requires a verified email for video and limits videos per day; a self-hosted PDS may cap blobs at 5 MiB. Mastodon turns a video without sound into a looping "GIF".
 
 ### R1. Pull and baseline
 
 ```sh
 git pull origin claude/keen-noether-1lmham
-bun install                 # adds mediabunny and @mediabunny/aac-encoder 1.65.2, and the @j-post/image workspace package
+bun install                 # adds mediabunny and @mediabunny/aac-encoder 1.65.2, and the @postjr/image workspace package
 bun run typecheck
 bun run e2e                 # about 7 minutes; expect 53 passed
 ```
@@ -64,7 +64,7 @@ Local dev data from round 1 can stay: `bun run dev` applies migrations 0005 and 
 Use Chrome, then Firefox. Safari and phones cannot reach `localhost` from this Windows machine; R3 covers them against production.
 
 1. **Password change.** Signed in with an email and password account, open Settings, Password. A wrong current password shows "Invalid password". Change it while a second browser is signed in to the same account, then reload the second browser: it shows the sign-in page. The old password stops working and the new one works.
-2. **Images from a phone.** Use a JPEG from a phone (Android, or an iPhone set to Most Compatible; the composer does not take HEIC). First run `exiftool -Orientation -GPSPosition <file>`: it must show a GPS position and an Orientation other than "Horizontal (normal)", or this check proves nothing. In Compose, try each crop preset and press "Use image". The thumbnail in the media list is the processed file served by J-Post (the editor's preview shows the original): it must be upright and show the cropped area. Right-click the thumbnail, save it, and run `exiftool` on that file: no GPS fields, at most 976 KB, long side at most 2048 px. Then publish to Bluesky and check the post is upright. Bluesky strips metadata itself, so check the saved thumbnail, not the published image, for GPS.
+2. **Images from a phone.** Use a JPEG from a phone (Android, or an iPhone set to Most Compatible; the composer does not take HEIC). First run `exiftool -Orientation -GPSPosition <file>`: it must show a GPS position and an Orientation other than "Horizontal (normal)", or this check proves nothing. In Compose, try each crop preset and press "Use image". The thumbnail in the media list is the processed file served by PostJr (the editor's preview shows the original): it must be upright and show the cropped area. Right-click the thumbnail, save it, and run `exiftool` on that file: no GPS fields, at most 976 KB, long side at most 2048 px. Then publish to Bluesky and check the post is upright. Bluesky strips metadata itself, so check the saved thumbnail, not the published image, for GPS.
    The server also strips location from direct API image uploads while keeping EXIF Orientation. API uploads do not need to pass through the composer first.
 3. **Video in the composer.**
    - The browser strips location first. The server also strips uploads from the API, CLI and MCP clients. Check a direct API upload as well as the composer.
@@ -72,7 +72,7 @@ Use Chrome, then Firefox. Safari and phones cannot reach `localhost` from this W
    - Publish to Bluesky and Mastodon together. Each shows "Processing" on the Queue page, then "Published". Open both posts: the video plays, is square, has the trimmed length, and has its alt text.
    - Save the attached video (right-click, Save video as) and run `exiftool -ee -GPS* -Location* <file>`: it must print nothing. Repeat with the same video attached unedited (it is only rewrapped): again nothing.
    - Add an iPhone HEVC `.mov` recorded at 1080p and under 95 MB, unedited. Where the browser cannot decode HEVC, the editor says "This browser cannot decode this video's format, so it cannot crop or trim it. You can still post it unedited." and disables crop and trim; where it can (hardware HEVC in Chrome or Edge), they work. "Use video" uploads it, and both networks play it. A 4K `.mov` in a browser without HEVC decoding must show "This browser cannot convert this video's format…".
-4. **Live script.** It publishes text, an image and a video, then deletes all three through J-Post (`KEEP_POSTS=1` keeps them):
+4. **Live script.** It publishes text, an image and a video, then deletes all three through PostJr (`KEEP_POSTS=1` keeps them):
 
    ```sh
    JPOST_API_KEY=jp_... BLUESKY_HANDLE=<handle> BLUESKY_APP_PASSWORD=<app password> bun run live bluesky
@@ -120,7 +120,7 @@ Results from 2026-11-05 (Windows, in-app Chromium and Playwright Firefox 157; pr
 | Video trim and crop: Chrome, Firefox | Pass | n/a | Firefox cannot decode HEVC and shows the expected message; H.264 Portrait 4:5 trim works there |
 | Video trim and crop: Safari, iPhone, Android | n/a | iPhone Safari pass; Android not run | The owner's square edit in iPhone Safari uploaded as H.264 + AAC, 1920×1920, 21.9 s, 25 MB, no location, and published Processing → Published to Bluesky and Mastodon; the owner reported the run done without problems. From the phone the owner also republished the earlier failed Bluesky video post to both networks (revision 2, first attempt). No phone photo was tried |
 | Video location stripped, edited and unedited | Pass | Pass | ExifTool finds no GPS, Keys, UserData or XMP in any stored file. A raw API upload of the same MOV is stripped by the Worker, same byte length |
-| Bluesky video: Processing, then Published, plays | Not rerun | Pass | Blocked until the owner confirmed the account's email (Bluesky answered 401 `unconfirmed_email`; J-Post now shows a readable message and keeps the channel active). Then a new Portrait 4:5 trim went Processing → Published on Bluesky and Mastodon together: Bluesky 1080×1350 with alt text and an HLS playlist (360×450, 720×900); Mastodon 1080×1350, 7.0 s. Queue invocations 7–59 ms |
+| Bluesky video: Processing, then Published, plays | Not rerun | Pass | Blocked until the owner confirmed the account's email (Bluesky answered 401 `unconfirmed_email`; PostJr now shows a readable message and keeps the channel active). Then a new Portrait 4:5 trim went Processing → Published on Bluesky and Mastodon together: Bluesky 1080×1350 with alt text and an HLS playlist (360×450, 720×900); Mastodon 1080×1350, 7.0 s. Queue invocations 7–59 ms |
 | Mastodon video publishes and plays | Pass | Pass | Edited 1080×1080 6.0 s and unedited 1080×1920 12.6 s, with alt text |
 | HEVC `.mov` posts unedited | Pass | Pass | Rewrapped to MP4 (hvc1, rotation 90) and published to Mastodon |
 | Byte ranges (206) from real R2; Safari seeks | n/a | Pass, Safari not run | `bytes=0-1` and `bytes=-100` return 206 with the right `content-range` and `content-length` |
@@ -141,7 +141,7 @@ It could not verify anything that needs real accounts or a Cloudflare login. Thi
 2. Real Bluesky and Mastodon posts, with and without images.
 3. Mastodon's `Idempotency-Key` replay, which reconciliation relies on.
 4. MCP from a real MCP client.
-5. Deploying to the Workers Free plan, and whether J-Post fits its limits.
+5. Deploying to the Workers Free plan, and whether PostJr fits its limits.
 
 Report results in the table at the end. Fix what fails on the same branch, with the usual checks.
 
@@ -176,19 +176,19 @@ Only the `dev_*` stage state goes; never delete `infra/alchemy/.alchemy/state/JP
 
 ## 2. Local environment
 
-The owner already has Better Auth and OAuth credentials from other Cloudflare projects. Ask where they keep them (often `.dev.vars` or `.env` in a sibling project) and copy the values into this repo's `.env`, starting from `.env.example`. J-Post's names may differ:
+The owner already has Better Auth and OAuth credentials from other Cloudflare projects. Ask where they keep them (often `.dev.vars` or `.env` in a sibling project) and copy the values into this repo's `.env`, starting from `.env.example`. PostJr's names may differ:
 
-| J-Post variable | Usual name elsewhere | Local value |
+| PostJr variable | Usual name elsewhere | Local value |
 |---|---|---|
 | `APP_URL` | `BETTER_AUTH_URL` | `http://localhost:1337` |
 | `BETTER_AUTH_SECRET` | same | any existing secret, or `openssl rand -base64 32` |
-| `J_POST_MASTER_KEY` | none, new | `openssl rand -base64 32`; J-Post-only, never reuse another value |
+| `J_POST_MASTER_KEY` | none, new | `openssl rand -base64 32`; PostJr-only, never reuse another value |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | same | from a GitHub OAuth app |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | same | from a Google OAuth client |
 
 OAuth callbacks must match exactly:
 
-- **GitHub** allows one callback URL per OAuth app. If the owner's existing app points elsewhere, ask them to create a "J-Post (local)" app with callback `http://localhost:1337/api/auth/callback/github`.
+- **GitHub** allows one callback URL per OAuth app. If the owner's existing app points elsewhere, ask them to create a "PostJr (local)" app with callback `http://localhost:1337/api/auth/callback/github`.
 - **Google** allows several redirect URIs per client. Ask the owner to add `http://localhost:1337/api/auth/callback/google`.
 
 `J_POST_MASTER_KEY` encrypts provider tokens. Losing it means reconnecting every channel; changing it does the same.
@@ -215,7 +215,7 @@ Stop it with Ctrl+C. `alchemy dev` leaves its `workerd` runtime running; if port
 ### 3.2 Bluesky and Mastodon
 
 1. On the Channels page, connect a Bluesky test account with an app password (Bluesky settings, Privacy and security, App passwords).
-2. Connect a Mastodon test account by entering its server. J-Post registers its own app on the server; the callback is `http://localhost:1337/v1/channels/mastodon/callback`.
+2. Connect a Mastodon test account by entering its server. PostJr registers its own app on the server; the callback is `http://localhost:1337/v1/channels/mastodon/callback`.
 3. In Settings, create an API key, then run the live checks. Each one publishes a text post with a link and hashtag and a post with an image, then records the URLs in `e2e/results/live/`:
 
    ```sh
@@ -235,7 +235,7 @@ KEY=$(uuidgen); HOST=<instance>; TOKEN=<token>
 for i in 1 2; do
   curl -s -X POST "https://$HOST/api/v1/statuses" -H "Authorization: Bearer $TOKEN" \
     -H "Idempotency-Key: $KEY" -H "Content-Type: application/json" \
-    -d '{"status":"J-Post idempotency check","visibility":"direct"}' | grep -o '"id":"[0-9]*"' | head -1
+    -d '{"status":"PostJr idempotency check","visibility":"direct"}' | grep -o '"id":"[0-9]*"' | head -1
 done
 ```
 
@@ -246,10 +246,10 @@ Both lines should print the same id. Delete the status and the token afterwards.
 With the API key from 3.2:
 
 ```sh
-claude mcp add --transport http jpost-local http://localhost:1337/mcp --header "Authorization: Bearer jp_..."
+claude mcp add --transport http postjr-local http://localhost:1337/mcp --header "Authorization: Bearer jp_..."
 ```
 
-In a new Claude Code session, list the J-Post tools, create a post, schedule it to the test channels, and follow each publication with `get_publication`. Remove the server afterwards with `claude mcp remove jpost-local`.
+In a new Claude Code session, list the PostJr tools, create a post, schedule it to the test channels, and follow each publication with `get_publication`. Remove the server afterwards with `claude mcp remove postjr-local`.
 
 ## 4. Deploy to the Workers Free plan
 
@@ -290,7 +290,7 @@ Create `.env.prod` next to `.env`. Use fresh secrets here, not the local ones:
 APP_URL=https://placeholder.invalid        # replaced after the first deploy
 BETTER_AUTH_SECRET=<openssl rand -base64 32>
 J_POST_MASTER_KEY=<openssl rand -base64 32>
-GITHUB_CLIENT_ID=...                       # a separate "J-Post" GitHub app for production
+GITHUB_CLIENT_ID=...                       # a separate "PostJr" GitHub app for production
 GITHUB_CLIENT_SECRET=...
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
@@ -319,7 +319,7 @@ Repeat 3.1 to 3.4 against `APP_URL`, connecting the channels again. Production h
 
 1. **The alarm publishes on its own.** Schedule a post 3 minutes ahead, close the tab, and confirm it publishes within a few seconds of its time (Workers Logs show the `WorkspaceEvents` alarm). Record the alarm's CPU time. The daily cron (04:17 UTC) should show one run a day in Workers Logs.
 2. **Live updates over `wss://`.** Keep the Queue page open while a post publishes and confirm it updates without a reload.
-3. **MCP against production.** Add it with `claude mcp add --transport http jpost <APP_URL>/mcp --header "Authorization: Bearer jp_..."`.
+3. **MCP against production.** Add it with `claude mcp add --transport http postjr <APP_URL>/mcp --header "Authorization: Bearer jp_..."`.
 
 ### 4.6 Free plan limits
 
@@ -329,7 +329,7 @@ These are the estimates most likely to be wrong. Use the Worker's Metrics and Ob
 |---|---|---|
 | CPU time of `POST /api/auth/sign-in/email` | 10 ms per invocation | The browser now does the slow PBKDF2 hash. The Worker uses a cheap HMAC with a cached HKDF-derived pepper instead of the scrypt that measured 112–121 ms. Measured after deploying: 34 ms on a fresh isolate, 14 ms warm, 8 ms for a refused raw password. Most of the rest is Better Auth's request handling. |
 | CPU time of queue invocations publishing images to several channels | 10 ms | The first deploy measured 17–31 ms for one message and 59 ms for a 4-image post to two channels, with no CPU-limit kills. A smaller `batchSize` in `infra/alchemy/alchemy.run.ts` cannot bring one message under 10 ms; if invocations start failing with 1102, profile the publish path first. |
-| `exceededResources` or "Too many subrequests" | 50 external requests per invocation | Same: lower `batchSize`. J-Post treats this error as a retry, not an unclear publish. |
+| `exceededResources` or "Too many subrequests" | 50 external requests per invocation | Same: lower `batchSize`. PostJr treats this error as a retry, not an unclear publish. |
 | Queue operations per day | 10,000 | Expect a few hundred per day. More means a retry loop; find it in the logs. |
 | Durable Object requests and D1 rows per day | 100,000 each | Expect well under 5% |
 

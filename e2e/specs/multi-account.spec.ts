@@ -1,6 +1,6 @@
 /**
  * Several accounts on one network in one workspace, through the fake network
- * and J-Post's real X adapter against the fake X (e2e/fake/x.ts), whose
+ * and PostJr's real X adapter against the fake X (e2e/fake/x.ts), whose
  * consent page signs in whichever handle is typed, as a browser signed in to
  * another account would.
  *

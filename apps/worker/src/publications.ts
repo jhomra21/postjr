@@ -1,6 +1,6 @@
-import { Conflict, Invalid, NotFound, type Publication, PUBLICATIONS_PAGE, type Series, type WaitForPublicationsInput } from "@j-post/domain/api"
-import { CANNOT_DELETE, cannotDeleteMessage, type Network, type PostSettings } from "@j-post/domain/networks"
-import { type DeletionState, InFlightStates } from "@j-post/domain/publication"
+import { Conflict, Invalid, NotFound, type Publication, PUBLICATIONS_PAGE, type Series, type WaitForPublicationsInput } from "@postjr/domain/api"
+import { CANNOT_DELETE, cannotDeleteMessage, type Network, type PostSettings } from "@postjr/domain/networks"
+import { type DeletionState, InFlightStates } from "@postjr/domain/publication"
 import { Effect } from "effect"
 import { decodeCursor, pageOf } from "./cursor.ts"
 import { all, first, run } from "./db.ts"
@@ -233,7 +233,7 @@ export const getPublicationDetail = (workspaceId: string, id: string) =>
 /** On a network whose API cannot delete posts (CANNOT_DELETE). */
 const ON_UNDELETABLE = `channel_id IN (SELECT id FROM channel WHERE network IN (${[...CANNOT_DELETE].map((n) => `'${n}'`).join(",")}))`
 
-/** A publication J-Post can ask its network to delete: live there, not already deleted or being deleted, and on a network that can delete. */
+/** A publication PostJr can ask its network to delete: live there, not already deleted or being deleted, and on a network that can delete. */
 const DELETABLE = `state = 'published' AND external_id IS NOT NULL AND (deletion IS NULL OR deletion = 'failed') AND NOT ${ON_UNDELETABLE}`
 
 /** InFlightStates as the list inside `state IN (...)`. */
@@ -291,7 +291,7 @@ export const requestDeletion = (workspaceId: string, publicationId: string) =>
 
 /**
  * Records that the owner deleted a copy by hand, on a network whose API
- * cannot delete posts. The copy then no longer keeps its J-Post post.
+ * cannot delete posts. The copy then no longer keeps its PostJr post.
  */
 export const markDeleted = (workspaceId: string, publicationId: string) =>
   Effect.gen(function* () {
@@ -316,7 +316,7 @@ export const markDeleted = (workspaceId: string, publicationId: string) =>
 
 /**
  * Deletes from the networks every publication named, plus every live copy of
- * every post named. The J-Post posts stay; DELETE them separately, or use
+ * every post named. The PostJr posts stay; DELETE them separately, or use
  * POST /v1/posts/delete with fromNetworks.
  */
 export const deleteFromNetworks = (workspaceId: string, input: { readonly publicationIds?: ReadonlyArray<string> | undefined; readonly postIds?: ReadonlyArray<string> | undefined }) =>

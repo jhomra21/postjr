@@ -1,4 +1,4 @@
-import type { Publication } from "@j-post/domain/api"
+import type { Publication } from "@postjr/domain/api"
 import { useSearchParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getUpcoming, usePublicationPages } from "../api.ts"
@@ -193,7 +193,7 @@ const HistoryPage = () => {
         <Show when={selection.ids().size > 0}>
           <BatchAction
             label={`Delete selected from networks (${selection.ids().size})`}
-            question={`Delete ${selection.ids().size === 1 ? "this post" : `these ${selection.ids().size} posts`} from their networks? J-Post keeps them here.`}
+            question={`Delete ${selection.ids().size === 1 ? "this post" : `these ${selection.ids().size} posts`} from their networks? PostJr keeps them here.`}
             run={removeSelected}
           />
         </Show>

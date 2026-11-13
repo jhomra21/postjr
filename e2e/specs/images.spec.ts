@@ -4,7 +4,7 @@ import { LANDSCAPE_PNG, uploadImage, uploadRaw } from "../fixtures.ts"
 
 const upload = (request: Parameters<typeof connectFake>[0]) => uploadImage(request, LANDSCAPE_PNG, "image/png")
 
-// J-Post does not resize: an API upload reaches the network as sent. The composer resizes in the browser (last test).
+// PostJr does not resize: an API upload reaches the network as sent. The composer resizes in the browser (last test).
 test("an uploaded image reaches the network unchanged with its alt text", async ({ request }) => {
   const handle = unique("img")
   const channel = await connectFake(request, handle)

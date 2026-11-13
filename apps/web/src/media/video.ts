@@ -1,5 +1,5 @@
-import { VIDEO_MIME_TYPES, VIDEO_TARGET } from "@j-post/domain/networks"
-import { stripVideoLocationBytes } from "@j-post/image/metadata"
+import { VIDEO_MIME_TYPES, VIDEO_TARGET } from "@postjr/domain/networks"
+import { stripVideoLocationBytes } from "@postjr/image/metadata"
 import type { Conversion, ConversionOptions, EncodedPacket, Input, InputVideoTrack, Rotation } from "mediabunny"
 import type { CropRect } from "./crop.ts"
 
@@ -66,7 +66,7 @@ export const videoFrame = async (file: Blob): Promise<Blob | null> => {
 const probe = async (input: Input): Promise<VideoProbe> => {
   const video = (await input.canRead()) ? await input.getPrimaryVideoTrack() : null
 
-  if (!video) throw new Error("This file has no video J-Post can read.")
+  if (!video) throw new Error("This file has no video PostJr can read.")
 
   const [seconds, width, height, codec, audio, canDecode] = await Promise.all([
     input.computeDuration(),

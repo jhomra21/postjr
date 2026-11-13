@@ -13,7 +13,7 @@
  * - a canvas over its 24 items is copied, sorted and hashed, or looked up in the database, before it is refused:
  *   it is refused (422) first, so an oversized canvas never reaches the replay check (409) or the asset lookup
  */
-import { Invalid, Post } from "@j-post/domain/api"
+import { Invalid, Post } from "@postjr/domain/api"
 import { clientId, expect, json, test } from "../support.ts"
 
 const LIMITS = { textChars: 100_000, altChars: 5_000, media: 32, channels: 100, nameChars: 200, canvasItems: 24 }

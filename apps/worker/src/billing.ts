@@ -1,5 +1,5 @@
-import { type BillingStatus, Conflict, PlanRequired } from "@j-post/domain/api"
-import { ACCOUNT_LIMIT_MESSAGE, entitlement, type Entitlement, graceEndsAt, PLAN, refusalMessage, type SubscriptionFacts, type SubscriptionStatus } from "@j-post/domain/billing"
+import { type BillingStatus, Conflict, PlanRequired } from "@postjr/domain/api"
+import { ACCOUNT_LIMIT_MESSAGE, entitlement, type Entitlement, graceEndsAt, PLAN, refusalMessage, type SubscriptionFacts, type SubscriptionStatus } from "@postjr/domain/billing"
 import { Effect } from "effect"
 import { all, first } from "./db.ts"
 import { env } from "./env.ts"
@@ -8,7 +8,7 @@ import { createCheckoutSession, createPortalSession } from "./stripe.ts"
 /**
  * Plans and limits (docs/billing.md). Billing is on only where STRIPE_SECRET_KEY is set; without it, and for the
  * workspaces BILLING_EXEMPT_WORKSPACES names, everything is allowed and nothing is counted. The rules themselves are
- * pure and live in @j-post/domain/billing; this reads the subscription row the webhooks keep and applies them.
+ * pure and live in @postjr/domain/billing; this reads the subscription row the webhooks keep and applies them.
  */
 
 export interface SubscriptionRow {
@@ -105,7 +105,7 @@ export const requireRoom = (workspaceId: string) =>
 /** The Checkout page for the plan. Only a workspace with no live plan may start one, and a trial only the first time. */
 export const startCheckout = (workspaceId: string, userId: string) =>
   Effect.gen(function* () {
-    if (!billingOn()) return yield* new Conflict({ message: "This J-Post has no billing, so there is no plan to start." })
+    if (!billingOn()) return yield* new Conflict({ message: "This PostJr has no billing, so there is no plan to start." })
 
     if (isExempt(workspaceId)) return yield* new Conflict({ message: "This workspace does not need a plan." })
     const row = yield* subscriptionOf(workspaceId)
@@ -127,7 +127,7 @@ export const startCheckout = (workspaceId: string, userId: string) =>
 /** Stripe's customer portal, once a customer exists. */
 export const startPortal = (workspaceId: string) =>
   Effect.gen(function* () {
-    if (!billingOn()) return yield* new Conflict({ message: "This J-Post has no billing." })
+    if (!billingOn()) return yield* new Conflict({ message: "This PostJr has no billing." })
     const row = yield* subscriptionOf(workspaceId)
 
     if (!row) return yield* new Conflict({ message: "There is no plan to manage yet. Start your free trial first." })

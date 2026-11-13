@@ -1,4 +1,4 @@
-import { DEFAULT_FEED_TEMPLATE, type Feed, type FeedItem, MAX_FEEDS } from "@j-post/domain/api"
+import { DEFAULT_FEED_TEMPLATE, type Feed, type FeedItem, MAX_FEEDS } from "@postjr/domain/api"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getFeeds, getGroups } from "../api.ts"
 import { formatDateTime } from "../format.ts"

@@ -1,4 +1,4 @@
-import { derivePasswordKey } from "@j-post/domain/password"
+import { derivePasswordKey } from "@postjr/domain/password"
 import { revalidate, useNavigate, useSearchParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { getBilling, getHealth, getMe } from "../api.ts"

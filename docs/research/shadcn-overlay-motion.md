@@ -1,6 +1,6 @@
 # How shadcn/ui animates overlays (verified from source, 2026-11-10)
 
-Read from `main` of shadcn-ui/ui, radix-ui/primitives, Wombosvideo/tw-animate-css and `master` of mui/base-ui. Behaviour reference only; J-Post ports the pattern, not the code.
+Read from `main` of shadcn-ui/ui, radix-ui/primitives, Wombosvideo/tw-animate-css and `master` of mui/base-ui. Behaviour reference only; PostJr ports the pattern, not the code.
 
 ## Classes
 
@@ -21,6 +21,6 @@ tw-animate-css (`src/tw-animate.css`): `animate-in`/`animate-out` default to `15
 - Radix `Presence` (`packages/react/presence/src/presence.tsx`): when `present` turns false, it reads the computed `animation-name`. If it is `none` or the node is `display: none`, it unmounts at once. Otherwise it waits for `animationend` or `animationcancel` of the current animation, and sets `animation-fill-mode: forwards` while it unmounts so the node does not flash back to its resting style for a frame.
 - Base UI `useAnimationsFinished` (`packages/react/src/internals/useAnimationsFinished.ts`, `utils/getFiniteAnimations.ts`): waits on `element.getAnimations()` filtered to finite animations (an infinite animation's `finished` never resolves), waits again for replacements if one is cancelled, takes an `AbortSignal` so a reopen cancels the pending close, and flushes the unmount before paint to avoid a flash.
 
-## What J-Post takes from this
+## What PostJr takes from this
 
-Data-state attributes on every overlay, keyframe enter and exit (fade, zoom 0.95, a short slide from the trigger side, origin toward the trigger), and a close that waits for the element's finite animations with an abort on reopen and no flash frame. Durations come from J-Post's design plan, not shadcn's.
+Data-state attributes on every overlay, keyframe enter and exit (fade, zoom 0.95, a short slide from the trigger side, origin toward the trigger), and a close that waits for the element's finite animations with an abort on reopen and no flash frame. Durations come from PostJr's design plan, not shadcn's.

@@ -1,5 +1,5 @@
-import { CallerAuthorization, type Client, makeClient, toProblem } from "@j-post/client"
-import { Api, type BadGateway, type Conflict, type ConnectFailed, type PlanRequired, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, ScheduleInput, SEARCH_CHARS, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput } from "@j-post/domain/api"
+import { CallerAuthorization, type Client, makeClient, toProblem } from "@postjr/client"
+import { Api, type BadGateway, type Conflict, type ConnectFailed, type PlanRequired, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, ScheduleInput, SEARCH_CHARS, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput } from "@postjr/domain/api"
 import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Context, Effect, Schema } from "effect"
@@ -90,7 +90,7 @@ type RequestOf<G extends Group, K extends Endpoint<G>> = Client[G][K] extends (r
 
 interface Tool {
   readonly name: string
-  /** `group.endpoint` in the contract; listed as `_meta["j-post/endpoint"]` so a client can see what each tool calls. */
+  /** `group.endpoint` in the contract; listed as `_meta["postjr/endpoint"]` so a client can see what each tool calls. */
   readonly endpoint: string
   readonly input?: ReturnType<typeof input>
   /** Concise MCP-only replacement; REST OpenAPI descriptions are unchanged. */
@@ -264,14 +264,14 @@ const createServer = ({ authInfo }: McpRequestContext) => {
   const authorization = `Bearer ${authInfo?.token ?? ""}`
 
   const server = new McpServer(
-    { name: "j-post", version: "0.1.0" },
+    { name: "postjr", version: "0.1.0" },
     { instructions: "Draft posts, schedule them to connected channels, and check whether they published." },
   )
 
   for (const t of TOOLS) {
     const description = t.summary ?? [descriptions.get(t.endpoint), t.note].filter(Boolean).join(" ")
     // The SDK reads every key it is given, so a tool without arguments gets no inputSchema key at all.
-    const config = { description, _meta: { "j-post/endpoint": t.endpoint }, ...(t.input && { inputSchema: t.input }) }
+    const config = { description, _meta: { "postjr/endpoint": t.endpoint }, ...(t.input && { inputSchema: t.input }) }
     server.registerTool(t.name, config, (args) => answer(authorization, t.run(args ?? {})))
   }
 
@@ -319,7 +319,7 @@ const warmUp = async () => {
       void ours.send({ jsonrpc: "2.0", id, method, params })
     })
 
-  await ask(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "j-post startup", version: "0" } })
+  await ask(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "postjr startup", version: "0" } })
   await ours.send({ jsonrpc: "2.0", method: "notifications/initialized" })
   await ask(2, "tools/list", {})
   await ask(3, "tools/call", { name: "resolve_publication", arguments: { id: "startup" } })

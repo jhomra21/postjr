@@ -1,6 +1,6 @@
-import { isCanvasMedia, type CanvasItem } from "@j-post/domain/api"
+import { isCanvasMedia, type CanvasItem } from "@postjr/domain/api"
 import { For, Show } from "solid-js"
-import type { Note } from "@j-post/domain/api"
+import type { Note } from "@postjr/domain/api"
 import { Button } from "../../ui/button.tsx"
 import { Icon } from "../Icons.tsx"
 

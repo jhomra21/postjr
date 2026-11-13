@@ -1,4 +1,4 @@
-import type { Channel } from "@j-post/domain/api"
+import type { Channel } from "@postjr/domain/api"
 import { For, Show } from "solid-js"
 import { type Draft, issuesOf, rulesOf } from "../../compose/draft.ts"
 import { fittingLength, overBy, statusOf } from "../../compose/preview-status.ts"

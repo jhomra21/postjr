@@ -4,7 +4,7 @@ Date 2026-11-10. Sources, all checked by the parent against code and screenshots
 - `audit-1.md` Compose: 32 findings (8 broken, 11 ugly, 13 rough)
 - `audit-2.md` Calendar, Agenda, History: 25 (7 broken, 7 ugly, 11 rough)
 - `audit-3.md` Shell, Accounts, Settings, consent: 22 (7 broken, 8 ugly, 7 rough)
-- `../../research/postiz-gaps-and-bugs.md` server features Postiz has and J-Post lacks
+- `../../research/postiz-gaps-and-bugs.md` server features Postiz has and PostJr lacks
 - In progress separately: overlay exit animations (`../../research/shadcn-overlay-motion.md`)
 
 Order: lost or wrong data first, then unreachable actions, then layout, then polish and motion. Each batch ships with e2e specs that reproduce the finding first.
@@ -29,7 +29,7 @@ Order: lost or wrong data first, then unreachable actions, then layout, then pol
 | ID | Fix |
 | --- | --- |
 | 3-04, 3-06 | One error boundary for pages and the consent screen: plain message, Retry, skeleton stops. |
-| 3-16 | One friendly network error ("Can't reach J-Post. Check your connection.") in place of "Failed to fetch". |
+| 3-16 | One friendly network error ("Can't reach PostJr. Check your connection.") in place of "Failed to fetch". |
 | 3-05 | Signed-in 404 page with a link to Agenda. |
 | 2-13, 2-14, 3-01, 3-02, 3-03, 1-04, 1-12, 1-14, 3-14, 3-15 | Long handles, URLs and emails wrap or truncate inside their card on phones (`minmax(0,1fr)` grid, `min-w-0`, `overflow-wrap:anywhere`); Revoke, Remove and the unconfirmed resolver stay on screen. |
 | 3-07, 1-15, 1-29 | Popovers get a max height inside the visual viewport; the slash menu pins to the caret and stays on screen. |

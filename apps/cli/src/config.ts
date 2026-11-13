@@ -10,6 +10,7 @@ export interface Config {
 }
 
 /** $JPOST_CONFIG, else $XDG_CONFIG_HOME/j-post/config.json (~/.config when unset), or %APPDATA%\j-post\config.json on Windows. */
+// The "j-post" directory is frozen from before the PostJr rename, so a saved login keeps working.
 const configPath = () => {
   if (process.env.JPOST_CONFIG) return process.env.JPOST_CONFIG
 
@@ -34,7 +35,7 @@ const readFile = (): Partial<Config> | string | undefined => {
     return `${path} could not be read: ${Predicate.isError(cause) ? cause.message : String(cause)}`
   }
 
-  return Option.getOrElse(Schema.decodeOption(SavedConfig)(text), () => `${path} is not a J-Post config: run \`j-post login --url <url>\` to write it again.`)
+  return Option.getOrElse(Schema.decodeOption(SavedConfig)(text), () => `${path} is not a PostJr config: run \`postjr login --url <url>\` to write it again.`)
 }
 
 /**
@@ -54,7 +55,7 @@ export const readConfig = (): Config | string => {
   if (Predicate.isString(file)) return file
   const saved = file?.url && file.apiKey ? { url: file.url, apiKey: file.apiKey } : undefined
 
-  if (!saved) return "No J-Post configured: run `j-post login --url <url>`, or set JPOST_URL and JPOST_API_KEY."
+  if (!saved) return "No PostJr configured: run `postjr login --url <url>`, or set JPOST_URL and JPOST_API_KEY."
 
   return apiKey ? { url: saved.url, apiKey } : saved
 }

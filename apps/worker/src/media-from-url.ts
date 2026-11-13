@@ -1,4 +1,4 @@
-import { Invalid } from "@j-post/domain/api"
+import { Invalid } from "@postjr/domain/api"
 import { Effect } from "effect"
 import { run } from "./db.ts"
 import { storeUpload } from "./media-upload.ts"

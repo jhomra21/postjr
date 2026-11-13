@@ -1,4 +1,4 @@
-import { Api } from "@j-post/domain/api"
+import { Api } from "@postjr/domain/api"
 import { Context, Effect, Predicate } from "effect"
 import { FetchHttpClient, HttpClient, type HttpClientError, HttpClientRequest } from "effect/http"
 import { type HttpApi, HttpApiClient } from "effect/http-api"
@@ -7,21 +7,21 @@ import { describe, download, upload } from "./media.ts"
 export { type Problem, toProblem } from "./errors.ts"
 
 /**
- * The J-Post client: every call is derived from the API contract in
- * @j-post/domain/api, so a change there reaches web, CLI and MCP at once. It
+ * The PostJr client: every call is derived from the API contract in
+ * @postjr/domain/api, so a change there reaches web, CLI and MCP at once. It
  * holds no business rules; those live in the domain package or on the server.
  * The raw media endpoints are not derived: upload and describe send raw
  * bodies, and download answers one, so each has its own call below.
  */
 
 /** Per-call credentials, as a whole Authorization value. Overrides the client's API key: the MCP adapter forwards each request's own bearer token. */
-export const CallerAuthorization = Context.Reference<string | undefined>("@j-post/client/CallerAuthorization", { defaultValue: () => undefined })
+export const CallerAuthorization = Context.Reference<string | undefined>("@postjr/client/CallerAuthorization", { defaultValue: () => undefined })
 
 /** What a call needs of fetch: the function alone, without Bun's `preconnect`. */
 export type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
 export interface ClientOptions {
-  /** The instance's origin, such as https://j-post.example.workers.dev. In the browser, the page's own origin. */
+  /** The instance's origin, such as https://postjr.example.workers.dev. In the browser, the page's own origin. */
   readonly baseUrl: string
   /**
    * Sent as a bearer token. Leave it out in the browser, where the session

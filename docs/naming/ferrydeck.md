@@ -1,6 +1,6 @@
 # Naming research: FerryDeck
 
-Researched 2026-11-08 for renaming J-Post to FerryDeck (ferrydeck.com). This is not legal advice. A trademark attorney should run a full clearance search before anyone files or launches. "Not verified" means the source could not be read from the research environment; it does not mean the item is clear.
+Researched 2026-11-08 for renaming PostJr to FerryDeck (ferrydeck.com). This is not legal advice. A trademark attorney should run a full clearance search before anyone files or launches. "Not verified" means the source could not be read from the research environment; it does not mean the item is clear.
 
 ## Verdict: Stop
 

@@ -6,7 +6,7 @@ import { parallelIndex, PORT_SHIFT, stackReady, startsLogged, workerTag } from "
 const e2eDir = import.meta.dirname
 
 /**
- * A J-Post instance beside the worker's own, for tests that kill, restart or
+ * A PostJr instance beside the worker's own, for tests that kill, restart or
  * re-key it. Port and state dir follow the worker index and E2E_PORT_SHIFT so
  * two workers, or two checkouts, never share one. `stage` is passed through
  * untouched: prod-guard needs the literal "prod" (alchemy.run.ts:40 tests

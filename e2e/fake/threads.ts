@@ -1,5 +1,5 @@
 /**
- * The fake network's copy of Meta's Threads API, under /threads. J-Post's
+ * The fake network's copy of Meta's Threads API, under /threads. PostJr's
  * real Threads adapter talks to it in e2e runs (THREADS_APP_ID is set, and
  * the adapter's hosts point here).
  *

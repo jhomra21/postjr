@@ -15,11 +15,11 @@ import {
   toBriefPublication,
   toBriefWait,
   Unauthorized,
-} from "@j-post/domain/api"
-import { rulesFor } from "@j-post/domain/networks"
-import { connectBluesky } from "@j-post/providers/bluesky"
-import { fakeCredentials } from "@j-post/providers/fake"
-import { normalizeInstance } from "@j-post/providers/mastodon"
+} from "@postjr/domain/api"
+import { rulesFor } from "@postjr/domain/networks"
+import { connectBluesky } from "@postjr/providers/bluesky"
+import { fakeCredentials } from "@postjr/providers/fake"
+import { normalizeInstance } from "@postjr/providers/mastodon"
 import { Effect, Layer, Predicate, Schema } from "effect"
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
@@ -93,7 +93,7 @@ const SystemLive = HttpApiBuilder.group(Api, "system", (h) =>
 
 /** API keys are managed only by a person signed in (the owner's rule): an API key caller is Forbidden. */
 const sessionOnly = Effect.flatMap(CurrentWorkspace, ({ credential }) =>
-  credential.kind === "session" ? Effect.void : Effect.fail(new Forbidden({ message: "Manage API keys while signed in to J-Post, not with an API key." })),
+  credential.kind === "session" ? Effect.void : Effect.fail(new Forbidden({ message: "Manage API keys while signed in to PostJr, not with an API key." })),
 )
 
 const AccountLive = HttpApiBuilder.group(Api, "account", (h) =>

@@ -43,7 +43,7 @@ export const sidebar = (o: SidebarOptions) => {
 
   return `<aside data-slot="sidebar" data-state="${state}" data-collapsible="icon">
   <div data-slot="sidebar-header">
-    <div class="brand">${ferryMark(26)}<div style="min-width:0"><div class="name">J-Post</div><div class="ws">jhomra21 · personal</div></div></div>
+    <div class="brand">${ferryMark(26)}<div style="min-width:0"><div class="name">PostJr</div><div class="ws">jhomra21 · personal</div></div></div>
     <button data-slot="sidebar-trigger" aria-label="Toggle sidebar" title="Toggle sidebar (Ctrl B)">${icon("panel")}</button>
   </div>
   <div data-slot="sidebar-content">
@@ -88,7 +88,7 @@ export interface PageOptions {
 
 export const page = (side: SidebarOptions, o: PageOptions) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=${o.width ?? 1440}">
-<title>J-Post · ${esc(o.title)}</title>
+<title>PostJr · ${esc(o.title)}</title>
 <style>${CSS}${o.css ?? ""}</style></head>
 <body><div class="app">
 ${sidebar(side)}
@@ -108,7 +108,7 @@ export const button = (label: string, variant = "secondary", extra = "", size = 
 
 export const phoneFrame = (title: string, body: string, opts: { back?: boolean; bottom?: string; overlay?: string; css?: string; trigger?: boolean } = {}) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=390, initial-scale=1, viewport-fit=cover">
-<title>J-Post · ${esc(title)}</title>
+<title>PostJr · ${esc(title)}</title>
 <style>${CSS}${opts.css ?? ""}</style></head>
 <body><div class="phone">
   <div class="island"></div>

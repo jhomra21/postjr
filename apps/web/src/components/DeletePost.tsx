@@ -1,4 +1,4 @@
-import type { Post } from "@j-post/domain/api"
+import type { Post } from "@postjr/domain/api"
 import { createMemo, createSignal, Show } from "solid-js"
 import { api, messageOf } from "../api.ts"
 import { Button } from "../ui/button.tsx"
@@ -70,7 +70,7 @@ export const BatchAction = (props: { label: string; question: string; run: () =>
 }
 
 /**
- * A post's delete, confirmed in a dialog (the editor's, and a draft's "…" menu). A draft leaves J-Post at once;
+ * A post's delete, confirmed in a dialog (the editor's, and a draft's "…" menu). A draft leaves PostJr at once;
  * a post with copies on networks ("everywhere") leaves them first, and is
  * refused while a copy is still publishing.
  */
@@ -105,7 +105,7 @@ export const DeletePostDialog = (props: { postId: string; everywhere: boolean; o
       <DialogContent role="alertdialog" class="w-[min(400px,calc(100vw-2rem))]">
         <DialogHeader>
           <DialogTitle>{props.everywhere ? "Delete this post everywhere?" : "Delete this post?"}</DialogTitle>
-          <DialogDescription>{props.everywhere ? "It is deleted from every network, then from J-Post. This cannot be undone." : "This cannot be undone."}</DialogDescription>
+          <DialogDescription>{props.everywhere ? "It is deleted from every network, then from PostJr. This cannot be undone." : "This cannot be undone."}</DialogDescription>
         </DialogHeader>
         <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
         <DialogFooter>

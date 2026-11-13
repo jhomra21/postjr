@@ -1,7 +1,7 @@
 {
-  "name": "@j-post/providers",
+  "name": "@postjr/providers",
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts", "./*": "./src/*.ts" },
-  "dependencies": { "@j-post/domain": "workspace:*", "effect": "catalog:" }
+  "dependencies": { "@postjr/domain": "workspace:*", "effect": "catalog:" }
 }

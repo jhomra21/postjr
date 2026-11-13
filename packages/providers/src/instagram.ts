@@ -24,9 +24,9 @@ import { form, graph, isGone, PublishingLimit, quotaUsedUp, withoutLinks, withQu
  * Instagram, through the Instagram API with Facebook Login
  * (developers.facebook.com/docs/instagram-platform). Only this path can
  * delete posts. The owner signs in with Facebook and shares one Instagram
- * professional account and the Facebook Page it is linked to; J-Post keeps
+ * professional account and the Facebook Page it is linked to; PostJr keeps
  * the long-lived Facebook user token. Posting is two calls, as on Threads:
- * create a media container, which Instagram fills from J-Post's expiring
+ * create a media container, which Instagram fills from PostJr's expiring
  * public links, then publish it once it is FINISHED.
  */
 export interface InstagramConfig {

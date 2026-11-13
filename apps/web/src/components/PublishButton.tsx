@@ -1,4 +1,4 @@
-import { describeRule } from "@j-post/domain/recurrence"
+import { describeRule } from "@postjr/domain/recurrence"
 import { For, Show } from "solid-js"
 import { timeChosen } from "../compose/draft.ts"
 import { type RepeatDraft, ruleOf } from "../compose/repeat.ts"

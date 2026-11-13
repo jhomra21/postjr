@@ -1,4 +1,4 @@
-import type { SubscriptionStatus } from "@j-post/domain/billing"
+import type { SubscriptionStatus } from "@postjr/domain/billing"
 import { Effect, Option, Schema } from "effect"
 import { batch, first, stmt } from "./db.ts"
 import { env } from "./env.ts"

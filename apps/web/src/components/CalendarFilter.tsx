@@ -1,4 +1,4 @@
-import type { Channel, Group, Publication } from "@j-post/domain/api"
+import type { Channel, Group, Publication } from "@postjr/domain/api"
 import { Option, Schema } from "effect"
 import { createSignal, For, Show } from "solid-js"
 import { NETWORK_LABELS } from "../format.ts"

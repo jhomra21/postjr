@@ -1,4 +1,4 @@
-import { type CreateFeedInput, DEFAULT_FEED_TEMPLATE, type Feed, FEED_INTERVAL_MS, type FeedItem, Conflict, Invalid, MAX_FEEDS, NotFound, type UpdateFeedInput } from "@j-post/domain/api"
+import { type CreateFeedInput, DEFAULT_FEED_TEMPLATE, type Feed, FEED_INTERVAL_MS, type FeedItem, Conflict, Invalid, MAX_FEEDS, NotFound, type UpdateFeedInput } from "@postjr/domain/api"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { all, first, run } from "./db.ts"

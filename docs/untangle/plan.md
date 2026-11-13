@@ -69,7 +69,7 @@ Port layout, written as a comment in `support.ts` above `PORT_SHIFT`:
 ```ts
 // e2e/instance.ts
 /**
- * A J-Post instance beside the worker's own, for tests that kill, restart or
+ * A PostJr instance beside the worker's own, for tests that kill, restart or
  * re-key it. Port and state dir follow the worker index and E2E_PORT_SHIFT so
  * two workers, or two checkouts, never share one. `stage` is passed through
  * untouched: prod-guard needs the literal "prod" (alchemy.run.ts:39 tests
@@ -202,7 +202,7 @@ Worker: Haiku high (the list of what moves is closed; a copy that differs stays)
 
 Goal: `posts.ts` owns saving and scheduling; `post-deletion.ts` owns deletion and imports nothing from `posts.ts` or `publisher/`; the publisher imports deletion, not editing.
 
-Resulting import directions: `http.ts → posts.ts, post-deletion.ts`; `posts.ts → publisher/cron.ts, publications.ts`; `publisher/consume.ts → post-deletion.ts`; `post-deletion.ts → publications.ts, db.ts, env.ts, events.ts, @j-post/domain`. `post-deletion.ts` does not import `posts.ts` (that would re-create `consume → posts → cron`), and `posts.ts` does not import `post-deletion.ts`.
+Resulting import directions: `http.ts → posts.ts, post-deletion.ts`; `posts.ts → publisher/cron.ts, publications.ts`; `publisher/consume.ts → post-deletion.ts`; `post-deletion.ts → publications.ts, db.ts, env.ts, events.ts, @postjr/domain`. `post-deletion.ts` does not import `posts.ts` (that would re-create `consume → posts → cron`), and `posts.ts` does not import `post-deletion.ts`.
 
 Files:
 - `packages/domain/src/publication.ts`: beside `LiveStates`, `export const InFlightStates: ReadonlySet<PublicationState> = new Set(["claimed", "publishing", "processing", "unconfirmed"])` with the comment "Live and not merely waiting: a post with one of these cannot be edited or deleted."

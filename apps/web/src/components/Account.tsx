@@ -1,4 +1,4 @@
-import type { Channel } from "@j-post/domain/api"
+import type { Channel } from "@postjr/domain/api"
 import type { JSX } from "@solidjs/web"
 import { createSignal, For, Show } from "solid-js"
 import { channelName, NETWORK_COLORS } from "../format.ts"

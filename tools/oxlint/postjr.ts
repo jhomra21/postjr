@@ -29,6 +29,6 @@ const noRawTextSizeRule = defineRule({
 });
 
 export default eslintCompatPlugin({
-  meta: { name: "j-post" },
+  meta: { name: "postjr" },
   rules: { "no-raw-text-size": noRawTextSizeRule },
 });

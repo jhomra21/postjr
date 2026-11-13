@@ -1,7 +1,7 @@
 /**
  * The fake network's copy of the Instagram API with Facebook Login, under
  * /instagram/v27.0 (the consent dialog and the Graph API share the prefix).
- * J-Post's real Instagram adapter talks to it in e2e runs.
+ * PostJr's real Instagram adapter talks to it in e2e runs.
  *
  * - GET dialog/oauth needs the app id and the login configuration's id, and
  *   refuses `scope`, which Facebook Login for Business does not take.
@@ -261,7 +261,7 @@ export const instagramFake = (deps: Deps) => {
       if (c?.handle === owner) {
         const status = statusOf(c)
 
-        // Meta's status text can quote the media link; J-Post must not store it.
+        // Meta's status text can quote the media link; PostJr must not store it.
         return Response.json({ id: c.id, status_code: status, status: status === "ERROR" ? `Error: 2207026 The video format is not supported (fake). See ${permalinkOf("help")}` : undefined })
       }
 

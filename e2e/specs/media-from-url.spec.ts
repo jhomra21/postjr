@@ -14,7 +14,7 @@
  * - Deduped URL images overwrite existing AI descriptions or never fill an empty description.
  * - Movie/track v0/v1 offsets, audio-first tracks, rotation or bounded R2 moov reads give wrong facts.
  */
-import { Invalid, Media } from "@j-post/domain/api"
+import { Invalid, Media } from "@postjr/domain/api"
 import { Schema } from "effect"
 import { createHash } from "node:crypto"
 import { hasLocation } from "../../packages/image/src/metadata.ts"
@@ -111,7 +111,7 @@ test("URL suffix and response type cannot smuggle HTML, SVG, PDF or broken media
     const error = await json(response, Invalid)
     expect(error.message).not.toContain("private fetched body marker")
 
-    if (["html.jpg", "svg", "pdf"].includes(path)) expect(error.message).toBe(`J-Post can attach images, GIFs and videos. ${remote(path)} is none of these.`)
+    if (["html.jpg", "svg", "pdf"].includes(path)) expect(error.message).toBe(`PostJr can attach images, GIFs and videos. ${remote(path)} is none of these.`)
   }
 })
 
