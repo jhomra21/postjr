@@ -139,8 +139,6 @@ test("on a phone a long handle and a long link stay inside the screen, and the u
   await page.goto("/agenda")
   const row = page.getByTestId("publication").filter({ hasText: handle })
   await expect(row).toHaveAttribute("data-state", "unconfirmed")
-  // A phone's Needs attention starts as a summary; its button opens the items in place.
-  await page.getByRole("button", { name: /^View (all \d+ issues|1 issue)$/ }).tap()
   await expect(row.getByPlaceholder("Paste the live post URL")).toBeVisible()
   // Nothing of the page reaches past the screen (a toast sliding in is not the page).
   expect(await page.evaluate(() => [...document.querySelectorAll("main *")].flatMap((el) => (el.getBoundingClientRect().right > 361 ? [el.className] : [])))).toEqual([])

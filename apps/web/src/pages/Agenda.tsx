@@ -3,7 +3,7 @@ import { useNavigate } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getPublications, getUpcoming, messageWithProblems, type Pages, useAttentionCount, usePostPages } from "../api.ts"
 import { ActionMenu, type MenuAction } from "../components/ActionMenu.tsx"
-import { BatchAction, createSelection, DeletePostDialog, isDraft } from "../components/DeletePost.tsx"
+import { BatchAction, createSelection, DeletePostDialog, isListedDraft } from "../components/DeletePost.tsx"
 import { FirstRun } from "../components/FirstRun.tsx"
 import { LoadMore } from "../components/LoadMore.tsx"
 import { Account, type AccountChannel } from "../components/Account.tsx"
@@ -306,10 +306,9 @@ const AgendaPage = () => {
    * finishes. Deleting also touches updatedAt, so deleted posts are left to History.
    */
   const justPublished = () => recent().filter((p) => p.deletion === null && p.updatedAt > now().getTime() - 60 * 60_000)
-  /** Saved but not scheduled, or with nothing left on a network: otherwise reachable only by link. A post with a failed copy is under Needs attention instead. */
-  const drafts = () => posts.items().filter((post) => isDraft(post) && !post.publications.some((p) => p.state === "failed"))
+  /** Saved but not scheduled, or with nothing left on a network: otherwise reachable only by link. */
+  const drafts = () => posts.items().filter(isListedDraft)
   const [selecting, setSelecting] = createSignal(false)
-  const [allIssues, setAllIssues] = createSignal(false)
   const [draftsOpen, setDraftsOpen] = createSignal(false)
   const selection = createSelection(() => drafts().map((post) => post.id))
 
@@ -388,24 +387,7 @@ const AgendaPage = () => {
               <Show when={attention().length > 0}>
                 <section id="attention" class="card-surface border-l-[3px] border-l-rust-ink px-card pt-2.5 pb-1 max-md:pb-0" aria-labelledby="attention-heading">
                   <h2 class="mb-1 flex items-baseline gap-2 t-head text-rust-ink" id="attention-heading">Needs attention <span class="t-meta font-normal">{needing()}</span></h2>
-                  {/* A phone starts with a summary (the first failure: its account, its post over two lines, why in full since the reason says how to fix it, and its one fix beside "View all N issues") and opens in place to every item. */}
-                  <Show when={narrow() && !allIssues()}>
-                    <div>
-                      <AttentionMeta publication={attention()[0]!} account={accountOf(attention()[0]!)} />
-                      <p class="t-task line-clamp-2 [overflow-wrap:anywhere]"><a href={`/posts/${attention()[0]!.postId}`}>{attention()[0]!.text}</a></p>
-                      <p class="t-meta line-clamp-3 text-rust-ink" data-essential>{attention()[0]!.errorMessage ?? (attention()[0]!.state === "failed" ? "Failed" : "Could not confirm it went out")}</p>
-                      <div class="flex items-center justify-between gap-2">
-                        <PostActions copies={[attention()[0]!]} dueAt={attention()[0]!.dueAt} inline persist primaryOnly superseded={superseded()} extra={reconnectOf(channels().get(attention()[0]!.channelId))} />
-                        {/* More than one item, or one whose answer (an unconfirmed post's link form) lives only in the full list. */}
-                        <Show when={attention().length > 1 || attention()[0]!.state === "unconfirmed"}>
-                          <button type="button" class="t-control inline-flex min-h-11 shrink-0 items-center text-rust-ink underline underline-offset-2" aria-expanded="false" aria-controls="attention-list" onClick={() => setAllIssues(true)}>
-                            {attention().length === 1 ? "View 1 issue" : `View all ${attention().length} issues`}
-                          </button>
-                        </Show>
-                      </div>
-                    </div>
-                  </Show>
-                  <div id="attention-list" hidden={narrow() && !allIssues()}>
+                  <div id="attention-list">
                     <For each={attentionGroups()} keyed={(g) => g.key}>
                       {(group) => (
                         <>
@@ -419,9 +401,6 @@ const AgendaPage = () => {
                       )}
                     </For>
                   </div>
-                  <Show when={narrow() && allIssues()}>
-                    <button type="button" class="t-control inline-flex min-h-11 items-center text-rust-ink underline underline-offset-2" aria-expanded="true" aria-controls="attention-list" onClick={() => setAllIssues(false)}>Show less</button>
-                  </Show>
                   <Show when={needing() > attention().length}>
                     <p class="t-meta border-t border-rust-line py-2.5 text-muted-foreground">+{needing() - attention().length} more in <a class="link" href="/history">History</a></p>
                   </Show>

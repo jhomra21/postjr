@@ -11,6 +11,9 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 export const isDraft = (post: Post) =>
   post.seriesId === null && post.publications.every((p) => p.state === "failed" || p.state === "cancelled" || (p.state === "published" && p.deletion === "deleted"))
 
+/** What every "Drafts" list and count shows: a draft with a failed copy is under Needs attention instead, so it is not counted twice. */
+export const isListedDraft = (post: Post) => isDraft(post) && !post.publications.some((p) => p.state === "failed")
+
 /**
  * Ids toggled by checkboxes, read against the list on screen: an item that
  * leaves the list (deleted, scheduled, or no longer eligible) leaves the

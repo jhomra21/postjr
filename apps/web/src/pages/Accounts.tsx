@@ -101,11 +101,11 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
   // The calendar keeps its filter in this browser, so the link sets it to this account before it opens.
   const showScheduled = () => saveFilter({ ...NO_FILTER, channels: new Set([c().id]) })
 
-  // From md up the count is a link beside the menu. A phone has no room for its 44px area, so line 2 states the count and the menu holds the link.
+  // From md up the count is a link in line 2. A phone has no room for its 44px area, so line 3 states the count and the menu holds the link.
   const scheduledLink = () => (
     <Show when={scheduled().length > 0}>
       <a
-        class="link t-meta inline-flex items-center rounded-field px-1.5 whitespace-nowrap [@media(pointer:coarse)]:min-h-11"
+        class="link t-meta whitespace-nowrap"
         href="/calendar"
         data-testid="account-scheduled"
         aria-label={`Show the ${copies(scheduled().length)} for ${c().handle} on the calendar`}
@@ -124,7 +124,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
         <p class="t-meta dot-list items-center whitespace-normal text-muted-foreground">
           <span>{NETWORK_LABELS[c().network]}</span>
           <Show when={name()}><span data-essential>{name()}</span></Show>
-          <Show when={!narrow() && !broken()}>{activity()}</Show>
+          <Show when={!narrow() && !broken()}>{activity()}{scheduledLink()}</Show>
         </p>
         <Show when={narrow() && !broken() && (props.failed || health() !== null || scheduled().length > 0)}>
           <p class="t-meta dot-list items-center whitespace-normal text-muted-foreground">
@@ -135,10 +135,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
       </Account>
 
       {/* From md up one line: the account's words, then its state on the right. A healthy account says nothing but what is scheduled; a broken one says so in ochre. */}
-      <Show
-        when={broken()}
-        fallback={<Show when={!narrow()}>{scheduledLink()}</Show>}
-      >
+      <Show when={broken()}>
         <Badge variant="ochre">Disconnected</Badge>
       </Show>
       {/* On a phone the menu sits in the corner beside the handle, so the lines under it keep the row's full width. */}
@@ -462,7 +459,7 @@ export const Accounts = () => {
         </nav>
         <AddAccount />
       </PageHeader>
-      <PageBody narrow class="space-y-8">
+      <PageBody narrow class="space-y-8 md:max-w-[816px]">
         <Show when={search.error}>{(m) => <p class="t-body rounded-field bg-rust-soft p-3 text-rust-ink" role="alert">{m()}</p>}</Show>
         <Show when={outcome()}>{(m) => <p class="t-body rounded-field bg-moss-soft p-3 text-moss-ink" role="status">{m()}</p>}</Show>
         <Show when={!board()} fallback={<AccountsBoard />}>
