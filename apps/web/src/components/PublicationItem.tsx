@@ -109,17 +109,17 @@ export const PostEntry = (props: {
 /** The post's accounts, "Account states" and a chevron as one button: opens each account's state. It is the row's only account stack, so the row names its recipients once; `failed` copies are said on the button, since a failure may sit behind it. */
 export const AccountsToggle = (props: { readonly open: boolean; readonly accounts: ReadonlyArray<AccountChannel>; readonly failed?: number; readonly onToggle: () => void }) => (
   <button
-    class="t-meta inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-field px-2 py-0.5 text-left text-muted-foreground hover:bg-accent hover:text-accent-foreground [@media(pointer:coarse)]:min-h-11"
+    class="t-meta inline-flex min-h-7 max-w-full flex-wrap items-center gap-x-1.5 rounded-field px-2 py-0.5 text-left text-muted-foreground hover:bg-accent hover:text-accent-foreground [@media(pointer:coarse)]:min-h-11"
     type="button"
     aria-expanded={props.open ? "true" : "false"}
     aria-label={`${props.accounts.length} accounts, ${props.open ? "hide" : "show"} each account's state${props.failed ? `, ${props.failed} failed` : ""}`}
     onClick={props.onToggle}
   >
     <AccountStack channels={props.accounts} size="sm" max={2} />
-    {/* The lead handle and how many more; a phone's footer has room for the state and the stack, not the words, and the button's name still says them. The handle wraps whole inside the accounts track. */}
-    <span class="min-w-0 break-words max-md:hidden">{props.accounts[0]?.handle} <span class="whitespace-nowrap">+{props.accounts.length - 1}</span></span>
     <Show when={props.failed}><span class="font-medium whitespace-nowrap text-rust-ink">· {props.failed} failed</span></Show>
     <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${props.open ? "rotate-180" : ""}`} />
+    {/* The lead handle and how many more, on a line of their own under the stack so the handle is never broken (DESIGN: handles); a phone's footer has room for the state and the stack only, and the button's name still says them. */}
+    <span class="min-w-0 basis-full max-md:hidden">{props.accounts[0]?.handle} <span class="whitespace-nowrap">+{props.accounts.length - 1}</span></span>
   </button>
 )
 

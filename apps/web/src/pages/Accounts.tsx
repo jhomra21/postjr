@@ -1,4 +1,5 @@
 import type { Channel, Group } from "@j-post/domain/api"
+import { accountHint } from "@j-post/domain/networks"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getGroups, getHealth, getPublications, getUpcoming } from "../api.ts"
@@ -477,9 +478,14 @@ export const Accounts = () => {
               <ul class="divide-y divide-rule overflow-hidden card-surface">
                 <For each={addable()}>
                   {(n) => (
-                    <li class={[ROW, "flex"]} data-testid="addable">
+                    <li class={[ROW, "flex flex-wrap"]} data-testid="addable">
                       <span aria-hidden="true"><AccountMark network={n} size={32} off={!connected().has(n)} /></span>
-                      <span class="t-task min-w-0 flex-1 truncate">{NETWORK_LABELS[n]}</span>
+                      {/* A network that already has an account says how to reach a different one: it connects whoever is signed in there. */}
+                      {/* A hint keeps at least 15rem: on a narrow screen the button moves under it instead of squeezing it to a column. */}
+                      <span class={["min-w-0 flex-1", { "min-w-[min(15rem,100%)]": connected().has(n) && accountHint(n) !== null }]}>
+                        <span class="t-task block truncate">{NETWORK_LABELS[n]}</span>
+                        <Show when={connected().has(n) && accountHint(n)}>{(hint) => <span class="t-meta block text-muted-foreground" data-testid="account-hint">{hint()}</span>}</Show>
+                      </span>
                       <AddAccount variant="secondary" network={n} />
                     </li>
                   )}

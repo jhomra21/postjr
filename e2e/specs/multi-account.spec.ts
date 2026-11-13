@@ -15,7 +15,7 @@
 import { expect, test, type APIRequestContext } from "../support.ts"
 import { Schema } from "effect"
 import { Channel } from "../../packages/domain/src/api.ts"
-import { chooseNetwork, connectFake, ConsentUrl, createPost, fakePosts, json, schedule, tick, unique, untilState } from "../support.ts"
+import { connectFake, ConsentUrl, createPost, fakePosts, json, schedule, tick, unique, untilState } from "../support.ts"
 import { approveAs, connectVia, startUrl } from "../oauth.ts"
 
 const channels = (request: APIRequestContext) => request.get("/v1/channels").then((r) => json(r, Schema.Array(Channel)))
@@ -84,9 +84,8 @@ test("the Channels page tells two accounts apart and says which account came bac
   await page.goto("/channels")
   const row = (handle: string) => page.getByTestId("channel").filter({ hasText: `@${handle}` })
   await expect(page.getByTestId("channel").filter({ hasText: /@xpage/ })).toHaveCount(2)
-  await chooseNetwork(page, "X")
-  await expect(page.getByText("X connects the account signed in on x.com in this browser.")).toBeVisible()
-  await page.keyboard.press("Escape")
+  // With an X account connected, the X row under "Add an account" says how to add a different one.
+  await expect(page.getByTestId("addable").filter({ hasText: "X" }).getByTestId("account-hint")).toContainText("X connects the account signed in on x.com in this browser.")
 
   // A healthy account reconnects from its More menu; only a broken one gets the button on the card.
   const reconnect = async (handle: string) => {
