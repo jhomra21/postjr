@@ -295,12 +295,13 @@ nav:not([data-own-current]) a[data-active] svg {
 }
 
 /*
- * A post row's anatomy (components/PublicationItem.tsx `PostEntry`). The parts are `lead`, `thumb`, `title`, `meta`, `accounts`, `state`,
- * `actions`, `toggle` and `detail`; `foot` groups accounts, state and toggle. The toggle is the account stack as a button, so a row has
- * either accounts or a toggle, never both. The row picks one of two layouts by its own width, not the screen's. Narrow: a header line
- * (lead and meta left, actions right), the words, one footer line (state at the left, accounts or the toggle pushed right), then the detail. Wide: the
- * words with meta under them, then accounts (or the toggle), the state (a 148px track, pill at its right) and a reserved 32px actions
- * track at the right edge, so every row's state and menu sit in the same columns.
+ * A post row's anatomy (components/PublicationItem.tsx `PostEntry`). The parts are `lead`, `thumb`, `title`, `foot`, `actions` and `detail`;
+ * `foot` is one cluster under the words, left-aligned at every width: the `state`, 12px, the `accounts` (or the `toggle`, which is the
+ * account stack as a button, so a row has one or the other), then `meta` (the time, the repeat mark). Only `actions` sits at the right
+ * edge. The words stop at 72ch. A row picks its layout by its own width, not the screen's. Narrow: a header line (lead, actions) and then
+ * the words; a row with no lead puts the actions beside the words. Wide: lead, words, picture, then the actions track at the far right.
+ * The state and the accounts never wrap apart: when they do not fit one line the account block shrinks first, and its handle drops to a
+ * line of its own inside it.
  */
 @layer components {
   [data-slot="entry"] {
@@ -311,14 +312,15 @@ nav:not([data-own-current]) a[data-active] svg {
     align-items: start;
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      "lead meta actions"
+      "lead lead actions"
       "title title thumb"
       "foot foot foot"
       "detail detail detail";
   }
   [data-slot="entry-grid"] [data-part]:empty,
   [data-part="thumb"]:not(:has(> *)),
-  [data-part="foot"]:not(:has(> :not(:empty))) {
+  [data-part="foot"]:not(:has(> [data-part="meta"]:not(:empty), > [data-part="cluster"] > :not(:empty))),
+  [data-part="cluster"]:not(:has(> :not(:empty))) {
     display: none;
   }
   [data-part="lead"] {
@@ -330,22 +332,14 @@ nav:not([data-own-current]) a[data-active] svg {
     grid-area: thumb;
     margin-left: 8px;
   }
-  /* Every wide row of a page has the same tracks, so words, picture, accounts, state and menu line up row to row. The picture track is 0 on a page where no row has a picture. */
+  /* Every wide row of a page has the same tracks, so words, picture and menu line up row to row. The picture track is 0 on a page where no row has a picture. */
   main:not(:has([data-part="thumb"] > *)) {
     --entry-thumb: 0px;
   }
   [data-part="title"] {
     grid-area: title;
     min-width: 0;
-  }
-  [data-part="meta"] {
-    grid-area: meta;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 8px;
-    min-width: 0;
-    align-self: center;
+    max-width: 72ch;
   }
   [data-part="actions"] {
     grid-area: actions;
@@ -356,19 +350,35 @@ nav:not([data-own-current]) a[data-active] svg {
     grid-area: foot;
     display: flex;
     flex-wrap: wrap;
-    justify-content: space-between;
     align-items: center;
-    gap: 4px 8px;
+    gap: 4px 12px;
+    min-width: 0;
     margin-top: 6px;
   }
-  /* The state at the left, the accounts or the toggle as one block at the right edge. `space-between` starts a block that does not fit beside the state at the left of its own line, so no account line ever sits right-aligned and alone under the state. The block's handle wraps onto its own line inside it (never cut). */
+  [data-part="cluster"] {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    max-width: 100%;
+  }
   [data-part="state"] {
-    order: -1;
+    flex-shrink: 0;
   }
   [data-part="accounts"],
   [data-part="toggle"] {
     min-width: 0;
-    max-width: 100%;
+  }
+  /* The toggle's own padding is its hover area; the logos still start 12px after the state. */
+  [data-part="toggle"] {
+    margin-left: -8px;
+  }
+  [data-part="meta"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    min-width: 0;
   }
   [data-part="detail"] {
     grid-area: detail;
@@ -392,55 +402,37 @@ nav:not([data-own-current]) a[data-active] svg {
       z-index: 1;
     }
     /* The 44px menu button overhangs the header line upward (into the row's padding) and ends with it, so it never covers the words under the line; the line is 32px tall and its text stays at the top, level with the button's centre. */
-    @container (width < 52rem) {
+    @container (width < 36rem) {
       [data-part="actions"] {
         margin-block: -12px 0;
       }
-      [data-part="lead"],
-      [data-part="meta"] {
+      [data-part="lead"] {
         align-self: start;
       }
     }
   }
-  /* Wide only while the words keep about 360px: the lead, picture, accounts (144 to 176px), state (148px, "Changes requested") and menu take about 470px of the row. */
-  @container (min-width: 52rem) {
-    [data-slot="entry-grid"] {
-      grid-template-columns: auto minmax(0, 1fr) var(--entry-thumb, 56px) minmax(144px, 176px) 148px 32px;
+  /* A row with no lead has no header line: the actions share the words' line. */
+  @container (width < 36rem) {
+    [data-slot="entry-grid"]:has([data-part="lead"]:empty) {
+      grid-template-columns: minmax(0, 1fr) auto auto;
       grid-template-areas:
-        "lead title thumb accounts state actions"
-        "lead meta thumb accounts state actions"
-        ". detail detail detail detail detail";
+        "title thumb actions"
+        "foot foot foot"
+        "detail detail detail";
     }
-    [data-part="meta"] {
-      align-self: start;
-      margin-top: 2px;
-    }
-    [data-part="foot"] {
-      display: contents;
-    }
-    [data-part="accounts"] {
-      grid-area: accounts;
-      display: flex;
-      justify-content: flex-start;
-      min-width: 0;
-      margin: -2px 0 0 12px;
-    }
-    /* Accounts (or the toggle), then a fixed state track with the pill at its right, then a reserved actions track: every row's columns line up, and the menu never covers the accounts. */
-    [data-part="state"] {
-      grid-area: state;
-      justify-self: end;
-      margin-top: -2px;
+  }
+  /* Wide once the words keep about 360px beside the lead, the picture and the menu. */
+  @container (min-width: 36rem) {
+    [data-slot="entry-grid"] {
+      grid-template-columns: auto minmax(0, 72ch) var(--entry-thumb, 56px) 1fr 32px;
+      grid-template-areas:
+        "lead title thumb . actions"
+        "lead foot thumb . actions"
+        ". detail detail detail detail";
     }
     [data-part="actions"] {
-      grid-area: actions;
       justify-self: end;
       margin-top: -2px;
-    }
-    /* The toggle is the row's account stack (a button), so it takes the accounts' place and ends at the state track's edge. */
-    [data-part="toggle"] {
-      grid-area: accounts;
-      margin: -6px 0 0 12px;
-      min-width: 0;
     }
   }
 }

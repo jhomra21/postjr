@@ -53,9 +53,12 @@ Rules for anyone building or changing J-Post's UI, with the reason for each. The
 
 ## Spacing and layout
 
-- **Every list row uses `PostEntry`'s anatomy. Narrow: a header line, then the words at full width, then one footer line (accounts, state, toggle). Nothing sits alone on a line except a failure reason or its fix. The line clamp cuts text once; `excerpt()` is only for labels, aria and toasts. Words start at the same left edge whether or not the row has a thumbnail.**
-  Why: wrapped desktop rows left the state under a lone chevron on phones; ragged left edges slow scanning.
-  <!-- 2026-11-12: rounds 9 to 11 -->
+- **Every list row uses `PostEntry`'s anatomy: the words (at most 72ch), then one footer cluster under them, left-aligned at every width: the state, 12px, the accounts (`AccountSet`, or the toggle), then the time where the row shows one. Only the menu and the expand chevron sit at the right edge. When the state and the accounts do not fit one line, the account block shrinks first (logos and "+N", the handle on its own line inside the block), so the state never sits alone on a line. Nothing else sits alone on a line except a failure reason or its fix. A post with mixed results shows one summary ("1 failed · 2 published"), the failed copies first and open, and the clean copies behind one "N published copies" control. The line clamp cuts text once; `excerpt()` is only for labels, aria and toasts. Words start at the same left edge whether or not the row has a thumbnail.**
+  Why: wrapped desktop rows left the state under a lone chevron on phones; state and accounts at opposite edges, 800px apart, made readers scan two edges per row; ragged left edges slow scanning.
+  <!-- 2026-11-12: rounds 9 to 11; 2026-11-13: "Agenda/History rows: state, accounts and time sit together under the post text, left-aligned; only the menu and the expand chevron stay at the right." -->
+- **Recipient chips in the composer are the network logo and the handle at every width, never a photo.**
+  Why: the compact-summary rule above; a photo with a 14px badge hides the network.
+  <!-- 2026-11-13: round 19 reviews (chips differed between desktop and phone) -->
 - **Text fields start at 160–220px and grow with their content (`field-sizing: content`); attached media sits 12px under the text. A field never stretches to fill the screen.**
   Why: a full-height editor left 330px of empty space between two lines of text and their image.
   <!-- 2026-11-12: round 11 reviews -->

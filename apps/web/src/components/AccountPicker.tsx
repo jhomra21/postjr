@@ -141,8 +141,8 @@ export const AccountPicker = (props: {
     <>
       <For each={props.selected.slice(0, CHIPS_SHOWN)}>
         {(channel) => (
-          <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-2 rounded-field border border-control bg-card pr-1 pl-2 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:pr-0">
-            <Avatar channel={channel} size="sm" decorative />
+          <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-field border border-control bg-card pr-1 pl-1 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:pr-0">
+            <Avatar channel={channel} size="xs" decorative />
             <span class="min-w-0 font-medium wrap-anywhere" data-essential>{channel.handle}</span>
             <button
               class="inline-flex size-6 shrink-0 items-center justify-center rounded-field text-muted-foreground [@media(pointer:coarse)]:size-11 hover:bg-accent hover:text-foreground"
