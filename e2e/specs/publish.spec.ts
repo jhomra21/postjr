@@ -67,7 +67,7 @@ test("customizing one channel's text leaves the others on the shared text", asyn
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill("Shared text")
   await addAccounts(page, a, b)
-  await page.getByRole("button", { name: "Customize for…" }).click()
+  await page.getByRole("button", { name: "Customize per account" }).click()
   await page.getByRole("menuitem", { name: new RegExp(b) }).click()
   const card = page.getByTestId(`variant-${custom.id}`)
   await card.getByLabel(`Text for ${b}`).fill("Only for the second channel")

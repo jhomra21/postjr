@@ -28,7 +28,7 @@ export const SettingsCard = (props: {
  * One setting: what it is and what it does on the left (about 240px), its control on the right, filling the card.
  * On a phone the control sits under its label, unless the row only shows a value (`compact`): then label and value
  * share a line where they fit. `for` ties the label to the field. `action` is the row's one button: beside the value
- * in a window, on its own line under them at the row's full width on a phone.
+ * in a window; on a phone at its natural width (44px tall) on the label's line, wrapping below only when it does not fit.
  */
 export const SettingRow = (props: {
   readonly label: JSX.Element
@@ -47,8 +47,8 @@ export const SettingRow = (props: {
       <Show when={props.help}><p class={["t-meta wrap-anywhere text-muted-foreground", { "max-md:order-last max-md:basis-full": props.compact }]}>{props.help}</p></Show>
     </div>
     <div class={["min-w-0", { "max-md:contents": props.compact, "md:flex md:items-center md:justify-between md:gap-3": !!props.action }]}>
-      <div class={["min-w-0", { "max-md:flex-1 max-md:basis-40": props.compact, "md:flex-1": !!props.action }]}>{props.children}</div>
-      <Show when={props.action}><div class="shrink-0 max-md:basis-full max-md:*:w-full">{props.action}</div></Show>
+      <div class={["min-w-0", { "max-md:flex-1": props.compact, "max-md:basis-40": props.compact && !props.action, "max-md:basis-20": props.compact && !!props.action, "md:flex-1": !!props.action }]}>{props.children}</div>
+      <Show when={props.action}><div class="shrink-0 max-md:ml-auto max-md:*:min-h-11">{props.action}</div></Show>
     </div>
   </div>
 )

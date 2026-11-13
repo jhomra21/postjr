@@ -620,7 +620,12 @@ const reviewer = async (browser: Browser, baseURL: string, viewport: { width: nu
 
 const openReview = async (owner: Page, postId: string) => {
   await owner.goto(`/posts/${postId}`)
-  await owner.getByRole("button", { name: "Ask a client to approve…", exact: true }).click()
+
+  // On a phone the link lives in the post actions menu.
+  if ((owner.viewportSize()?.width ?? 1280) < 768) {
+    await owner.getByRole("button", { name: "Post actions" }).click()
+    await owner.getByRole("menuitem", { name: "Ask a client to approve…" }).click()
+  } else await owner.getByRole("button", { name: "Ask a client to approve…", exact: true }).click()
   const panel = owner.getByRole("dialog", { name: "Client review" })
   await expect(panel).toBeVisible()
 

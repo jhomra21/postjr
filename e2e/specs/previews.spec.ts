@@ -128,7 +128,7 @@ test("the tightest account leads, a version over its limit opens in full under t
   await expect(live).toHaveText("X: over by 20")
 
   // On Test network's tab, X's failing version expands under it and its row is gone.
-  await page.getByRole("button", { name: "Customize for…" }).click()
+  await page.getByRole("button", { name: "Customize per account" }).click()
   await page.getByRole("menuitem", { name: new RegExp(f) }).click()
   await expect(previews(page)).toHaveCount(2)
   await expect(column(page).getByRole("button", { name: new RegExp(f), expanded: false })).toHaveCount(0)

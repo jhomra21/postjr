@@ -22,7 +22,7 @@ export const CustomMark = () => <i class="size-1.5 shrink-0 rounded-full bg-ochr
 
 /**
  * Names the text the editor holds, so a reader never has to guess whether a keystroke reaches every account, and
- * holds the one way to give an account its own text: "Customize for…" lists the chosen accounts.
+ * holds the one way to give an account its own text: "Customize per account" lists the chosen accounts.
  */
 export const CopyHeading = (props: {
   channel: Channel | undefined
@@ -33,7 +33,7 @@ export const CopyHeading = (props: {
   /** The post's own actions, at the end of the header. */
   children?: JSX.Element
 }) => (
-  <div class="flex flex-wrap items-center gap-x-3 pt-1.5 pr-2 pl-4">
+  <div class="flex flex-wrap items-center gap-x-2 pt-1.5 pr-2 pl-4">
     <h3 class="t-meta flex min-w-0 items-center gap-1.5 font-semibold" data-testid="copy-heading">
       <Show when={props.channel && props.custom} fallback="Shared copy">
         <CustomMark />
@@ -41,11 +41,12 @@ export const CopyHeading = (props: {
       </Show>
     </h3>
     <Popover>
-      <PopoverTrigger class={buttonVariants({ variant: "ghost", size: "sm", class: "ml-auto shrink-0 gap-1" })} disabled={props.channels.length === 0}>
-        Customize for…
-        <Icon name="chevron" class="size-4 text-muted-foreground" />
+      <PopoverTrigger class={buttonVariants({ variant: "ghost", size: "sm", class: "ml-auto shrink-0 gap-1 max-md:px-1" })} disabled={props.channels.length === 0}>
+        Customize per account
+        {/* Dropped on a phone, where the chevron would push the post actions onto a line of their own. */}
+        <Icon name="chevron" class="size-4 text-muted-foreground max-md:hidden" />
       </PopoverTrigger>
-      <PopoverContent align="end" role="menu" aria-label="Customize for" class="min-w-56">
+      <PopoverContent align="end" role="menu" aria-label="Customize per account" class="min-w-56">
         <For each={props.channels}>
           {(c) => (
             <button

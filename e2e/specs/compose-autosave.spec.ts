@@ -95,7 +95,7 @@ test("typing, copies, media and accounts autosave; the first save gives the draf
   await page.screenshot({ path: test.info().outputPath("autosave-saved.png") })
 
   // A per-account copy.
-  await page.getByRole("button", { name: "Customize for…" }).click()
+  await page.getByRole("button", { name: "Customize per account" }).click()
   await page.getByRole("menuitem", { name: new RegExp(b) }).click()
   await page.getByTestId(`variant-${second.id}`).getByLabel(`Text for ${b} on Test network`).fill("Only for the second")
   await expect(state(page)).toHaveText("Saving…")

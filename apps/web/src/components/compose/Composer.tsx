@@ -58,6 +58,7 @@ export const Composer = (props: {
   const [previewsOpen, setPreviewsOpen] = createSignal(window.innerHeight >= 800)
   /** The phone's send bar, measured: the spacer under the page is as tall as the bar is. */
   const [barHeight, setBarHeight] = createSignal(0)
+  const [reviewing, setReviewing] = createSignal(false)
 
   /** Delivery details are one summary line that opens what X will cost and the shortcuts. */
   const [detailsOpen, setDetailsOpen] = createSignal(false)
@@ -156,8 +157,15 @@ export const Composer = (props: {
         >
           {/* A post row exists once saved, from here or before; a new draft gets one from its first autosave. */}
           <Show when={session.revision() !== null}>
-            <ReviewPanel postId={id} />
-            <ActionMenu class="[@media(hover:none)]:size-11" label="Post actions" actions={[{ label: everywhere() ? "Delete everywhere" : "Delete post", destructive: true, onSelect: () => setDeleting(true) }]} />
+            <ReviewPanel postId={id} open={reviewing()} onOpenChange={setReviewing} trigger={!narrow()} />
+            <ActionMenu
+              class="[@media(hover:none)]:size-11"
+              label="Post actions"
+              actions={[
+                ...(narrow() ? [{ label: "Ask a client to approve…", onSelect: () => setReviewing(true) }] : []),
+                { label: everywhere() ? "Delete everywhere" : "Delete post", destructive: true, onSelect: () => setDeleting(true) },
+              ]}
+            />
           </Show>
         </CopyHeading>
         <Show when={selectedChannels().length > 0}>
@@ -373,7 +381,7 @@ export const Composer = (props: {
             observer.observe(bar)
             onCleanup(() => observer.disconnect())
           }}
-          class="fixed inset-x-0 z-20 flex items-center gap-2 border-t border-border bg-card/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur"
+          class="fixed inset-x-0 z-20 flex items-center gap-2 border-t border-border bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           style={{ bottom: `${keyboard()}px` }}
           data-testid="send-bar"
         >

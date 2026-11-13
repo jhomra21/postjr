@@ -62,7 +62,7 @@ const AgendaBadge = () => {
 
   return (
     <Show when={attention() > 0}>
-      <span class={`inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rust-soft px-1 t-meta font-semibold text-rust-ink ${railOnly}`}>{attention()}</span>
+      <span class={`t-meta font-semibold tabular-nums text-rust-ink ${railOnly}`} title={`${attention()} ${attention() === 1 ? "needs" : "need"} attention`} role="img" aria-label={`${attention()} ${attention() === 1 ? "needs" : "need"} attention`}>{attention()}</span>
     </Show>
   )
 }
@@ -85,7 +85,7 @@ const AccountsBadge = () => {
 
   return (
     <Show when={broken() > 0}>
-      <span class={`inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-ochre-soft px-1 t-meta font-semibold text-ochre-ink ${railOnly}`} title="Needs reconnecting" data-testid="accounts-badge">{broken()}</span>
+      <span class={`t-meta font-semibold tabular-nums text-ochre-ink ${railOnly}`} title="Needs reconnecting" data-testid="accounts-badge">{broken()}</span>
     </Show>
   )
 }
@@ -168,18 +168,19 @@ const Departures = () => {
 
   return (
     <>
-      <div class="mt-auto flex items-center gap-2.5 rounded-card bg-card p-3 t-meta group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:p-1.5" data-testid="next-departure">
+      <div class="relative mt-auto flex items-center gap-2.5 rounded-card bg-card p-2.5 t-meta group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:p-1.5" data-testid="next-departure">
         <FerryMark size={30} />
-        <div class={`min-w-0 ${railOnly}`}>
+        <div class={`min-w-0 flex-1 ${railOnly}`}>
           <span class="text-muted-foreground">Next scheduled post</span>
           <Show when={next()} fallback={<span class="block">Nothing scheduled</span>}>
             {(p) => (
               <>
-                <span class="flex flex-wrap items-center gap-x-2">
-                  <span class="font-semibold">{formatDeparture(p().dueAt, new Date())}</span>
-                  <AccountStack channels={scheduled().filter((c) => c.postId === p().postId).map(accountOf)} size="sm" />
+                <span class="flex items-center gap-x-2">
+                  <span class="min-w-0 truncate font-semibold">{formatDeparture(p().dueAt, new Date())}</span>
+                  <AccountStack channels={scheduled().filter((c) => c.postId === p().postId).map(accountOf)} size="xs" />
                 </span>
-                <span class="block line-clamp-2 wrap-anywhere" title={p().text}>{p().text}</span>
+                {/* The whole card is this link: its box is stretched over the card. */}
+                <a class="block truncate after:absolute after:inset-0 after:rounded-card" href={`/posts/${p().postId}`} title={p().text}>{p().text}</a>
               </>
             )}
           </Show>

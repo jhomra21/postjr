@@ -17,9 +17,9 @@ import { addAccounts, connectFake, createPost, expect, ownerState, postNow, sche
 import { SQUARE_JPG, TALL_JPG } from "../fixtures.ts"
 import type { Page } from "@playwright/test"
 
-/** Gives one account its own text through the heading's "Customize for…" menu; its tab appears. */
+/** Gives one account its own text through the heading's "Customize per account" menu; its tab appears. */
 const customizeFor = async (page: Page, handle: string) => {
-  await page.getByRole("button", { name: "Customize for…" }).click()
+  await page.getByRole("button", { name: "Customize per account" }).click()
   await page.getByRole("menuitem", { name: new RegExp(handle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).click()
 }
 
