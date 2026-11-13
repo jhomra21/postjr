@@ -7,10 +7,10 @@ import { Skeleton } from "../ui/skeleton.tsx"
  * page's controls on the right, and the wave rule the Ferry style draws
  * under every title.
  */
-export const PageHeader = (props: { title: string; finding?: JSX.Element; before?: JSX.Element; after?: JSX.Element; inline?: boolean; children?: JSX.Element }) => (
+export const PageHeader = (props: { title: string; finding?: JSX.Element; before?: JSX.Element; after?: JSX.Element; inline?: boolean; narrow?: boolean; children?: JSX.Element }) => (
   <>
-    {/* `inline`: on a phone the title and the page's controls share one row. `before` and `after` flank the title (the calendar's ‹ ›), the controls follow it. Without it the controls wrap under the title. */}
-    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 px-5 pt-5 pb-3 md:gap-x-4 md:px-7 md:pt-[22px] ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-1 max-md:gap-y-0 max-md:pt-3" : ""}`}>
+    {/* `inline`: on a phone the title and the page's controls share one row. `before` and `after` flank the title (the calendar's ‹ ›), the controls follow it. Without it the controls wrap under the title. `narrow` takes the width of a `narrow` PageBody, so the controls end at the cards' right edge. */}
+    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 px-5 pt-5 pb-3 md:gap-x-4 md:px-7 md:pt-[22px] ${props.narrow ? "page-narrow" : ""} ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-1 max-md:gap-y-0 max-md:pt-3" : ""}`}>
       {/* An inline phone grid takes the title row, the wave and the facts line as its own cells (`contents`), so the controls sit beside the title and the facts run the full width under both. */}
       <div class={`min-w-0 ${props.inline ? "max-md:contents" : ""}`}>
         <div class="flex items-center gap-1 max-md:col-start-1 max-md:row-start-1 max-md:gap-0">

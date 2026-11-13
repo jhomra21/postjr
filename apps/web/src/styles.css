@@ -213,9 +213,9 @@
 @utility card {
   @apply card-surface p-card;
 }
-/* One-column pages (History, Settings, Accounts) share this reading width; only Calendar and Agenda run wider. */
+/* One-column pages (Settings, Accounts) share this reading width, header included; the list and workspace pages run wider. */
 @utility page-narrow {
-  max-width: 960px;
+  max-width: 800px;
 }
 /*
  * Facts on one line ("Network · handle · 5 scheduled"). Every item carries its "·" in a 12px lead; the list starts 12px early and clips

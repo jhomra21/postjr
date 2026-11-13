@@ -83,20 +83,23 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
   // How the connection is doing: when the account last posted, else when J-Post last checked it. A broken account says so in its own words.
   const health = () => (props.lastPost !== undefined ? `Last post ${formatAgo(props.lastPost)}` : c().lastCheckedAt ? `Checked ${formatAgo(c().lastCheckedAt!)}` : null)
 
-  // Recent failures outrank the health line: they are what the person came to find, and the link opens them in History.
-  const activity = () => (
-    <Show when={props.failed} fallback={<Show when={health()}>{(text) => <span data-testid="account-health">{text()}</span>}</Show>}>
+  // Recent failures lead the meta line, before the network: they are what the person came to find, and the link opens them in History. A failed state is a dot and a word.
+  const failedLink = () => (
+    <Show when={props.failed}>
       {(n) => (
         <a
-          class="inline-flex items-center font-medium text-rust-ink hover:underline [@media(pointer:coarse)]:min-h-11"
+          class="inline-flex items-center gap-1.5 font-medium text-rust-ink hover:underline [@media(pointer:coarse)]:min-h-11"
           href={`/history?q=${encodeURIComponent(c().handle)}&state=failed`}
           data-testid="account-failed"
         >
+          <i class="size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
           {n()} failed this week
         </a>
       )}
     </Show>
   )
+
+  const activity = () => <Show when={health()}>{(text) => <span data-testid="account-health">{text()}</span>}</Show>
 
   // The calendar keeps its filter in this browser, so the link sets it to this account before it opens.
   const showScheduled = () => saveFilter({ ...NO_FILTER, channels: new Set([c().id]) })
@@ -122,14 +125,16 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
       <Account channel={c()} size="md" class="flex-1">
         <p class={["t-task whitespace-normal break-words", narrow() && "mr-11"]} title={c().handle}>{c().handle}</p>
         <p class="t-meta dot-list items-center whitespace-normal text-muted-foreground">
+          <Show when={!narrow()}>{failedLink()}</Show>
           <span>{NETWORK_LABELS[c().network]}</span>
           <Show when={name()}><span data-essential>{name()}</span></Show>
-          <Show when={!narrow() && !broken()}>{activity()}{scheduledLink()}</Show>
+          <Show when={!narrow() && !broken()}>{!props.failed && activity()}{scheduledLink()}</Show>
         </p>
-        <Show when={narrow() && !broken() && (props.failed || health() !== null || scheduled().length > 0)}>
+        <Show when={narrow() && (props.failed || (!broken() && (health() !== null || scheduled().length > 0)))}>
           <p class="t-meta dot-list items-center whitespace-normal text-muted-foreground">
-            {activity()}
-            <Show when={scheduled().length > 0}><span>{scheduled().length} scheduled</span></Show>
+            {failedLink()}
+            <Show when={!broken() && !props.failed}>{activity()}</Show>
+            <Show when={!broken() && scheduled().length > 0}><span>{scheduled().length} scheduled</span></Show>
           </p>
         </Show>
       </Account>
@@ -444,6 +449,7 @@ export const Accounts = () => {
     <>
       <PageHeader
         title="Accounts"
+        narrow
         finding={
           <>
             {channels().length} {channels().length === 1 ? "account" : "accounts"}
@@ -459,7 +465,7 @@ export const Accounts = () => {
         </nav>
         <AddAccount />
       </PageHeader>
-      <PageBody narrow class="space-y-8 md:max-w-[816px]">
+      <PageBody narrow class="space-y-8">
         <Show when={search.error}>{(m) => <p class="t-body rounded-field bg-rust-soft p-3 text-rust-ink" role="alert">{m()}</p>}</Show>
         <Show when={outcome()}>{(m) => <p class="t-body rounded-field bg-moss-soft p-3 text-moss-ink" role="status">{m()}</p>}</Show>
         <Show when={!board()} fallback={<AccountsBoard />}>
