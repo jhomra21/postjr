@@ -22,9 +22,9 @@ Rules for anyone building or changing J-Post's UI, with the reason for each. The
 - **Anything that shows a post (a row, a calendar card, a popover) also shows where it goes, at least as network marks, at every width. It is never screen-reader-only at common widths.**
   Why: "which network is this going to?" is the first question about a scheduled post. Hiding the accounts at 1440px to fit a state word made every reviewer rank the calendar last.
   <!-- 2026-11-12: round 11 reviews, all four -->
-- **A compact account summary (calendar cards, list rows) draws separate 20px network logos with a 4px gap, never overlapping, then the first handle and one "+N" for the rest (`AccountSet`). Photos appear only where an account is the subject (account-management rows), at 24px and up with a network badge of at least 12px.**
+- **A compact account summary (calendar cards, list rows) draws separate 20px network logos with a 4px gap, never overlapping, then the first handle and one "+N" for the rest (`AccountSet`). A week-calendar card with too little room before the next post shows the logos alone and one or two lines of the post, so nearby posts stay cards instead of folding. Photos appear only where an account is the subject (account-management rows), at 24px and up with a network badge of at least 12px.**
   Why: one person's accounts all share the same face, so a 7px badge was the only clue to the network and nobody could read it; overlapping marks plus a second count read as two sets.
-  <!-- 2026-11-12: owner decision after round 12 reviews (both Opus runs); owner chose logos in compact row summaries after round 16 -->
+  <!-- 2026-11-12: owner decision after round 12 reviews (both Opus runs); owner chose logos in compact row summaries after round 16; 2026-11-13: owner approved compact week cards that drop the handle -->
 - **A set (a post's recipients, a group's members) appears in one control. Recipients are chips that wrap to more lines, collapsing to "+N" only past 6; there is no extra text line listing the networks.**
   Why: each chip already carries its network badge; repeating the set as chips, a text line and a list makes the reader compare three copies.
   <!-- 2026-11-12: owner agreed with the recommendation (Opus r11: recipients shown three times) -->
@@ -53,9 +53,9 @@ Rules for anyone building or changing J-Post's UI, with the reason for each. The
 
 ## Spacing and layout
 
-- **Every list row uses `PostEntry`'s anatomy: the words (at most 72ch), then one footer cluster under them, left-aligned at every width: the state, 12px, the accounts (`AccountSet`, or the toggle), then the time where the row shows one. Only the menu and the expand chevron sit at the right edge. When the state and the accounts do not fit one line, the account block shrinks first (logos and "+N", the handle on its own line inside the block), so the state never sits alone on a line. Nothing else sits alone on a line except a failure reason or its fix. A post with mixed results shows one summary ("1 failed · 2 published"), the failed copies first and open, and the clean copies behind one "N published copies" control. The line clamp cuts text once; `excerpt()` is only for labels, aria and toasts. Words start at the same left edge whether or not the row has a thumbnail.**
+- **Every list row uses `PostEntry`'s anatomy: the words (at most 72ch), then one footer cluster under them, left-aligned at every width: the state, 12px, the accounts (`AccountSet`, or the toggle), then the time where the row shows one. Only the menu and the expand chevron sit at the right edge. When the state and the accounts do not fit one line, the account block shrinks first (logos and "+N", the handle on its own line inside the block), so the state never sits alone on a line. On a row narrower than 36rem the footer is two lines: the state and the time, then the accounts with the handle. Nothing else sits alone on a line except a failure reason or its fix. A post with mixed results shows one summary ("1 failed · 2 published"), the failed copies first and open, and the clean copies behind one "N published copies" control. The line clamp cuts text once; `excerpt()` is only for labels, aria and toasts. Words start at the same left edge whether or not the row has a thumbnail.**
   Why: wrapped desktop rows left the state under a lone chevron on phones; state and accounts at opposite edges, 800px apart, made readers scan two edges per row; ragged left edges slow scanning.
-  <!-- 2026-11-12: rounds 9 to 11; 2026-11-13: "Agenda/History rows: state, accounts and time sit together under the post text, left-aligned; only the menu and the expand chevron stay at the right." -->
+  <!-- 2026-11-12: rounds 9 to 11; 2026-11-13: "Agenda/History rows: state, accounts and time sit together under the post text, left-aligned; only the menu and the expand chevron stay at the right."; 2026-11-13: owner approved state and time first, then the accounts, on phones -->
 - **Recipient chips in the composer are the network logo and the handle at every width, never a photo.**
   Why: the compact-summary rule above; a photo with a 14px badge hides the network.
   <!-- 2026-11-13: round 19 reviews (chips differed between desktop and phone) -->
@@ -77,9 +77,9 @@ Rules for anyone building or changing J-Post's UI, with the reason for each. The
 - **A client's review decision is one form: name, a comment (required for Request changes, optional for Approve), then the two buttons. The comment thread sits above it.**
   Why: a decision form and a separate comment box left reviewers unsure whether "Request changes" sent their comment.
   <!-- 2026-11-12: owner decision after round 12 reviews (Opus run 2) -->
-- **A fold or overflow says what it hides, failures first ("Earlier this week · 1 failed", "+2 · 1 failed"), and looks clickable.**
-  Why: a failure behind a 6px dot or a generic "2 days" is missed.
-  <!-- 2026-11-12: round 11 reviews -->
+- **A fold or overflow says what it hides, failures first, then posts publishing or awaiting approval ("Earlier this week · 1 failed", "+2 · 1 failed", "+1 more · 1 publishing"), and looks clickable. When a calendar stack folds, the card it draws is its most urgent post.**
+  Why: a failure behind a 6px dot or a generic "2 days" is missed; in round 20 the post being published right now was hidden behind "+1 more".
+  <!-- 2026-11-12: round 11 reviews; 2026-11-13: final fixes after round 20 reviews (Opus, Sol) -->
 
 ## Copy
 
