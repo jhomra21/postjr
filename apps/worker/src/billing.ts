@@ -77,6 +77,14 @@ export const requireEntitled = (workspaceId: string) =>
     if (!verdict.allowed) return yield* new PlanRequired({ message: refusalMessage(verdict.reason), reason: verdict.reason })
   })
 
+/** Whether the workspace may schedule now, by the same verdict as requireEntitled. Webhook events follow it. */
+export const isEntitled = (workspaceId: string) =>
+  Effect.gen(function* () {
+    if (!enforced(workspaceId)) return true
+
+    return verdictOf(workspaceId, yield* subscriptionOf(workspaceId), Date.now()).allowed
+  })
+
 /** The workspaces among `ids` whose plan does not allow new scheduling, by the same verdict as requireEntitled. */
 export const lapsedWorkspaces = (ids: ReadonlyArray<string>) =>
   Effect.gen(function* () {

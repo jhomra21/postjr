@@ -11,6 +11,8 @@ export type Message =
   | { readonly kind: "reconcile"; readonly channelId: string; readonly publicationId: string }
   /** Delete a published post from its network. Fenced on deletion = 'pending', and deleting twice is harmless. */
   | { readonly kind: "delete"; readonly channelId: string; readonly publicationId: string }
+  /** One attempt to deliver a webhook event. Fenced on attempt_count, so duplicates do nothing. It touches no channel. */
+  | { readonly kind: "webhook"; readonly deliveryId: string; readonly attempt: number }
   | { readonly kind: "refresh"; readonly channelId: string }
   | { readonly kind: "health"; readonly channelId: string }
 

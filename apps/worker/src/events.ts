@@ -6,6 +6,7 @@ import { env, type Env } from "./env.ts"
 import { checkDueFeeds } from "./feed-check.ts"
 import { meterObject, meterStorage } from "./meter.ts"
 import { catchUp, type ChangedRow, deadlineOf, type DeadlineRow, HELD_SQL, MIN_GAP_MS } from "./publisher/due.ts"
+import { emitDeleted, emitPublications, EVENT_STATES } from "./webhook-events.ts"
 
 /** What the browser hears: one publication changed, a post was deleted, or a reviewer commented or decided. It refetches; D1 stays the source of truth. */
 export type WorkspaceEvent =
@@ -208,6 +209,9 @@ export const announce = (publicationIds: ReadonlyArray<string>) =>
           JSON.stringify([...new Set(publicationIds)]),
         )
 
+        // The publisher announces after every message, so this sees the same state again; an event is made once (webhook-events.ts).
+        yield* emitPublications(rows.filter((r) => EVENT_STATES.has(r.state)).map((r) => r.id))
+
         yield* Effect.forEach(
           Map.groupBy(rows, (r) => r.workspace_id),
           ([workspaceId, items]) => {
@@ -242,4 +246,6 @@ export const announceBilling = (workspaceId: string) => notify(workspaceId, [{ t
 
 /** Tells open tabs that these posts were deleted. Their rows are gone, so the caller names them. */
 export const announceRemoved = (workspaceId: string, postIds: ReadonlyArray<string>) =>
-  postIds.length === 0 ? Effect.void : notify(workspaceId, postIds.map((postId) => ({ type: "post-removed" as const, postId, at: Date.now() })))
+  postIds.length === 0
+    ? Effect.void
+    : Effect.andThen(emitDeleted(workspaceId, postIds), notify(workspaceId, postIds.map((postId) => ({ type: "post-removed" as const, postId, at: Date.now() }))))

@@ -85,6 +85,8 @@ if (command === "footprint" && a && b) {
     groupMember: count("SELECT count(*) n FROM channel_group_member WHERE group_id IN (SELECT id FROM channel_group WHERE workspace_id = ?1)", b),
     feed: count("SELECT count(*) n FROM feed WHERE workspace_id = ?1", b),
     feedItem: count("SELECT count(*) n FROM feed_item WHERE feed_id IN (SELECT id FROM feed WHERE workspace_id = ?1)", b),
+    webhook: count("SELECT count(*) n FROM webhook_endpoint WHERE workspace_id = ?1", b),
+    webhookDelivery: count("SELECT count(*) n FROM webhook_delivery WHERE workspace_id = ?1", b),
     subscription: count("SELECT count(*) n FROM subscription WHERE workspace_id = ?1", b),
     files: fileCount,
   }))

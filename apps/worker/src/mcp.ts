@@ -1,5 +1,5 @@
 import { CallerAuthorization, type Client, makeClient, toProblem } from "@postjr/client"
-import { Api, type BadGateway, type Conflict, type ConnectFailed, type PlanRequired, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, ScheduleInput, SEARCH_CHARS, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput } from "@postjr/domain/api"
+import { Api, type BadGateway, type Conflict, type ConnectFailed, type PlanRequired, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CreateWebhookInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, ScheduleInput, SEARCH_CHARS, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput, WEBHOOK_EVENTS } from "@postjr/domain/api"
 import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Context, Effect, Schema } from "effect"
@@ -162,6 +162,16 @@ const TOOLS: ReadonlyArray<Tool> = [
     summary: "Follow an RSS/Atom feed (https, public host; 20 per workspace). New items become drafts, never published posts. Required: url. Optional name, template (default \"{title} {link}\"; also {summary}, {author}, {feed}), channelIds or groupId for the drafts' accounts, firstFetch latest (default, drafts the newest item) or none. Checked about every 30 minutes. Re-adding a URL returns the existing feed. Use view: brief for a short answer.",
   }),
   tool({ name: "remove_feed", group: "feeds", endpoint: "remove", schema: Id, request: byId, summary: "Stop following a feed. Drafts it made stay. Required: id." }),
+  tool({
+    name: "list_webhooks", group: "webhooks", endpoint: "list", request: () => ({}),
+    summary: "List the workspace's webhook endpoints (up to 5) with status, last delivery result and failure count; secrets are never listed. A disabled endpoint stopped receiving events after repeated failures.",
+  }),
+  tool({
+    name: "create_webhook", group: "webhooks", endpoint: "create", schema: CreateWebhookInput, request: (a) => ({ payload: a }),
+    summary: `Register an HTTPS URL (public host, no port or credentials; 5 per workspace) that receives ${WEBHOOK_EVENTS.join(", ")} as signed JSON POSTs. Required: url. The answer holds the signing secret once, in secret: keep it, it cannot be read again. Verify each request's PostJr-Signature header (t=<unix>,v1=<hex HMAC-SHA256 of "t.body"> with the secret).`,
+  }),
+  tool({ name: "test_webhook", group: "webhooks", endpoint: "test", schema: Id, request: byId, summary: "Send one signed webhook.test event now and return what the endpoint answered (ok, status, error). A disabled endpoint that accepts it is enabled again. Required: id." }),
+  tool({ name: "delete_webhook", group: "webhooks", endpoint: "delete", schema: Id, request: byId, summary: "Delete a webhook endpoint and its queued deliveries. Required: id." }),
   tool({ name: "get_media", group: "media", endpoint: "get", schema: Id, request: byId, summary: "Get stored media facts. Required: id." }),
   tool({ name: "upload_media_from_url", group: "media", endpoint: "fromUrl", schema: MediaFromUrlInput, request: (a) => ({ payload: a }), summary: "Fetch and store a public HTTPS image (20 MiB max) or video (95 MB max); at most 3 redirects and 20 seconds. Required: url. Optional alt fills an empty asset description." }),
   tool({

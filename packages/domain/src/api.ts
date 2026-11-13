@@ -787,6 +787,9 @@ const doc = (summary: string, description?: string) => OpenApi.annotations({ sum
 /** What a plan refuses, for every endpoint that adds an account or schedules a post. */
 const PLAN_GATE = `A workspace without a plan (no subscription, a payment failed more than ${PLAN.graceDays} days ago, or cancelled), or one at its ${PLAN.accounts} accounts, is refused with 402 PlanRequired and nothing changes. See GET /v1/billing.`
 
+/** What a plan means for webhooks: they follow the same entitlement as scheduling. */
+const PLAN_GATE_DELIVERY = "Deliveries follow the plan: a workspace that may not schedule (402 PlanRequired) gets no new events, and cannot add an endpoint or send a test. Events already queued are still delivered."
+
 /** Publications one list call answers: by default, and at most. */
 export const PUBLICATIONS_PAGE = { default: 100, max: 500 } as const
 
@@ -1208,6 +1211,77 @@ export class Feeds extends HttpApiGroup.make("feeds")
   )
   .middleware(Authenticated) {}
 
+// ---------------------------------------------------------------- webhooks
+
+/** Endpoints a workspace may register. */
+export const MAX_WEBHOOKS = 5
+
+export const WEBHOOK_URL_CHARS = 2048
+
+/** The events a webhook receives, all of them at every endpoint (docs/webhooks.md). */
+export const WEBHOOK_EVENTS = ["publication.published", "publication.failed", "publication.unconfirmed", "post.scheduled", "post.deleted"] as const
+
+/** An endpoint is disabled when this many deliveries in a row fail for good: a 4xx answer, or every retry used up. */
+export const WEBHOOK_DISABLE_AFTER = 3
+
+/** One registered endpoint. The signing secret is never part of it: it is answered once, when the endpoint is created. */
+export const WebhookEndpoint = Schema.Struct({
+  id: Schema.String,
+  url: Schema.String,
+  /** The first characters of the secret, to tell endpoints apart. */
+  secretHint: Schema.String,
+  status: Schema.Literals(["active", "disabled"]),
+  /** Deliveries that failed for good in a row; 0 after one succeeds. */
+  failures: Schema.Finite,
+  /** Why it was disabled; null while active. */
+  disabledReason: Nullable(Schema.String),
+  lastAttemptAt: Nullable(Millis),
+  /** The HTTP status of the last attempt; null when no answer came. */
+  lastStatus: Nullable(Schema.Finite),
+  lastError: Nullable(Schema.String),
+  lastSuccessAt: Nullable(Millis),
+  createdAt: Millis,
+})
+
+export type WebhookEndpoint = typeof WebhookEndpoint.Type
+
+export const CreateWebhookInput = Schema.Struct({
+  url: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(WEBHOOK_URL_CHARS)),
+})
+
+/** What a test send answered. A test that fails is not an error of this call: `ok` says so. */
+export const WebhookTestResult = Schema.Struct({
+  ok: Schema.Boolean,
+  status: Nullable(Schema.Finite),
+  error: Nullable(Schema.String),
+  endpoint: WebhookEndpoint,
+})
+
+export class Webhooks extends HttpApiGroup.make("webhooks")
+  .add(
+    HttpApiEndpoint.get("list", "/webhooks", { success: Schema.Array(WebhookEndpoint) }).annotateMerge(doc(
+      "List webhook endpoints",
+      `The workspace's endpoints, newest first (up to ${MAX_WEBHOOKS}), with their status and last delivery result, never their secrets.`,
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("create", "/webhooks", { payload: CreateWebhookInput, success: Schema.Struct({ ...WebhookEndpoint.fields, secret: Schema.String }), error: [Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
+      "Add a webhook endpoint",
+      `Registers an HTTPS URL that receives ${WEBHOOK_EVENTS.join(", ")} as POSTs signed with the endpoint's own secret: up to ${MAX_WEBHOOKS} per workspace. The URL must be on a public host, without credentials or a port (else 422); redirects are never followed. Answers the signing secret once, in \`secret\`. A URL already registered answers 409. ${PLAN_GATE_DELIVERY}`,
+    )),
+  )
+  .add(
+    HttpApiEndpoint.post("test", "/webhooks/:id/test", { params: Id, success: WebhookTestResult, error: [NotFound, PlanRequired] }).annotateMerge(doc(
+      "Send a test event",
+      "Sends one signed `webhook.test` event now, without retries, and answers what the endpoint replied. It does not count toward disabling the endpoint; a test the endpoint accepts enables a disabled endpoint again.",
+    )),
+  )
+  .add(
+    HttpApiEndpoint.delete("delete", "/webhooks/:id", { params: Id, success: Schema.Void, error: NotFound })
+      .annotateMerge(doc("Delete a webhook endpoint", "Removes the endpoint and its pending deliveries at once.")),
+  )
+  .middleware(Authenticated) {}
+
 const HELD = "While `needsApproval` is on and the state is not `approved`, the post's scheduled copies are held: they stay scheduled and publish the moment it is approved."
 
 export class Reviews extends HttpApiGroup.make("reviews")
@@ -1318,6 +1392,7 @@ export class Api extends HttpApi.make("postjr")
   .add(Channels)
   .add(Groups)
   .add(Feeds)
+  .add(Webhooks)
   .add(MediaGroup)
   .add(Posts)
   .add(Reviews)

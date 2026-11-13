@@ -9,6 +9,7 @@ import { announce, armBefore } from "../events.ts"
 import { hasObject, imagesOf, videoOf } from "../media.ts"
 import { finishRequestedDelete } from "../post-deletion.ts"
 import { PUBLICATION_SELECT, type PublicationRow, snapshotOf } from "../publications.ts"
+import { attempt as attemptWebhook } from "../webhook-delivery.ts"
 import { withChannelLease } from "./lease.ts"
 import { delaySeconds, type Message } from "./messages.ts"
 
@@ -427,24 +428,26 @@ const health = (channelId: string, lease: string) =>
     if (channel?.status === "active") yield* checkWithFreshCredentials(channelId, lease)
   })
 
-/** Every message holds the channel lease, so a health check never judges credentials a refresh is replacing. */
+/** Every channel message holds the channel lease, so a health check never judges credentials a refresh is replacing. A webhook delivery touches no channel. */
 const consume = (message: Message) =>
-  withChannelLease(message.channelId, (lease) => {
-    switch (message.kind) {
-      case "publish":
-        return publish(message.publicationId, message.claimToken, lease)
-      case "check":
-        return check(message.publicationId, message.checkCount, lease)
-      case "reconcile":
-        return reconcile(message.publicationId, lease)
-      case "delete":
-        return deleteFromNetwork(message.publicationId, lease)
-      case "refresh":
-        return refresh(message.channelId, lease)
-      case "health":
-        return health(message.channelId, lease)
-    }
-  })
+  message.kind === "webhook"
+    ? attemptWebhook(message.deliveryId, message.attempt)
+    : withChannelLease(message.channelId, (lease) => {
+        switch (message.kind) {
+          case "publish":
+            return publish(message.publicationId, message.claimToken, lease)
+          case "check":
+            return check(message.publicationId, message.checkCount, lease)
+          case "reconcile":
+            return reconcile(message.publicationId, lease)
+          case "delete":
+            return deleteFromNetwork(message.publicationId, lease)
+          case "refresh":
+            return refresh(message.channelId, lease)
+          case "health":
+            return health(message.channelId, lease)
+        }
+      })
 
 /** A publish whose channel stayed busy goes back to scheduled; no attempt has started for it. */
 const unclaim = (message: Message) =>
@@ -484,11 +487,11 @@ const settle = (message: globalThis.Message<Message>) =>
 /**
  * Processes a batch so each publication finishes on its own: channels run
  * concurrently, one channel's messages run in order, and a slow or failing
- * channel never holds up the rest.
+ * channel never holds up the rest. A webhook delivery is its own group.
  */
 export const consumeBatch = (messages: ReadonlyArray<globalThis.Message<Message>>) =>
   Effect.forEach(
-    Map.groupBy(messages, (m) => m.body.channelId).values(),
+    Map.groupBy(messages, (m) => (m.body.kind === "webhook" ? m.body.deliveryId : m.body.channelId)).values(),
     (group) => Effect.forEach(group, settle, { discard: true }),
     { concurrency: "unbounded", discard: true },
   )

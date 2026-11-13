@@ -5,6 +5,7 @@ import { ulid } from "ulid"
 import { stmt } from "../db.ts"
 import { env } from "../env.ts"
 import { advanceSeries } from "../series.ts"
+import { WEBHOOK_ATTEMPT_LEASE_MS, WEBHOOK_MAX_ATTEMPTS } from "@postjr/domain/webhook"
 import { type Message, QUEUE_BATCH } from "./messages.ts"
 
 /**
@@ -14,6 +15,9 @@ import { type Message, QUEUE_BATCH } from "./messages.ts"
  */
 
 const CLAIM_LIMIT = 25
+
+/** Webhook deliveries one sweep sends; a workspace with more drains 50 a second, as the alarm re-arms. */
+const WEBHOOK_SWEEP_LIMIT = 50
 
 /** A check this overdue lost its queue message; the sweep sends it again. */
 export const CHECK_GRACE_MS = 60_000
@@ -133,6 +137,22 @@ const sweepStatements = (now: number, workspaceId?: string) => {
   ] as const
 }
 
+/**
+ * Webhook deliveries whose attempt is due: a retry that has waited out its backoff, or a first attempt whose
+ * queue message was lost. Moving next_attempt_at forward is what claims them, so two sweeps never both send one.
+ */
+const webhookSweepStatement = (now: number, workspaceId?: string) => {
+  const params: Array<unknown> = [now, now + WEBHOOK_ATTEMPT_LEASE_MS]
+  const scope = workspaceId ? `AND workspace_id = ?${params.push(workspaceId)}` : ""
+
+  return stmt(
+    `UPDATE webhook_delivery SET next_attempt_at = ?2
+     WHERE id IN (SELECT id FROM webhook_delivery WHERE state = 'pending' AND next_attempt_at <= ?1 AND attempt_count < ${WEBHOOK_MAX_ATTEMPTS} ${scope} ORDER BY next_attempt_at LIMIT ${WEBHOOK_SWEEP_LIMIT})
+     RETURNING id, attempt_count`,
+    ...params,
+  )
+}
+
 /** The workspace's earliest deadline, or null when nothing waits on time. */
 const nextDeadlineStatement = (workspaceId: string) =>
   stmt(
@@ -140,7 +160,8 @@ const nextDeadlineStatement = (workspaceId: string) =>
        SELECT MIN(due_at) AS t FROM publication WHERE workspace_id = ?1 AND state = 'scheduled' AND NOT ${HELD_SQL}
        UNION ALL SELECT MIN(lease_until) FROM publication WHERE workspace_id = ?1 AND state IN ('claimed', 'publishing')
        UNION ALL SELECT MIN(next_check_at) + ?2 FROM publication WHERE workspace_id = ?1 AND state = 'processing'
-       UNION ALL SELECT MIN(deletion_requested_at) + ?3 FROM publication WHERE workspace_id = ?1 AND deletion = 'pending')`,
+       UNION ALL SELECT MIN(deletion_requested_at) + ?3 FROM publication WHERE workspace_id = ?1 AND deletion = 'pending'
+       UNION ALL SELECT MIN(next_attempt_at) FROM webhook_delivery WHERE workspace_id = ?1 AND state = 'pending' AND attempt_count < ${WEBHOOK_MAX_ATTEMPTS})`,
     workspaceId, CHECK_GRACE_MS, DELETION_GRACE_MS,
   )
 
@@ -167,10 +188,12 @@ export const catchUp = (now: number, workspaceId?: string) =>
     const sweep = sweepStatements(now, workspaceId)
 
     const results = yield* Effect.promise(() =>
-      env.DB.batch<ChangedRow & { channel_id: string; check_count?: number; at?: number | null }>([
+      env.DB.batch<ChangedRow & { channel_id: string; check_count?: number; attempt_count?: number; at?: number | null }>([
         ...sweep,
         claimStatement(token, now, workspaceId ? { workspaceId } : {}),
         ...(workspaceId ? [nextDeadlineStatement(workspaceId)] : []),
+        // Last, so the results above keep their places.
+        webhookSweepStatement(now, workspaceId),
       ]),
     )
 
@@ -179,6 +202,7 @@ export const catchUp = (now: number, workspaceId?: string) =>
       ...stuck!.map((r): Message => ({ kind: "reconcile", channelId: r.channel_id, publicationId: r.id })),
       ...overdue!.map((r): Message => ({ kind: "check", channelId: r.channel_id, publicationId: r.id, checkCount: r.check_count! })),
       ...claimed!.map((r): Message => ({ kind: "publish", channelId: r.channel_id, publicationId: r.id, claimToken: token })),
+      ...results.at(-1)!.results.map((r): Message => ({ kind: "webhook", deliveryId: r.id, attempt: r.attempt_count! })),
     ])
     // What was just claimed (or cancelled, or finished) may have been a series' last scheduled occurrence.
     const advanced = yield* advanceSeries(now, workspaceId)
