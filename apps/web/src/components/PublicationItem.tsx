@@ -4,12 +4,12 @@ import type { JSX } from "@solidjs/web"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, messageOf } from "../api.ts"
 import type { CopyGroup } from "../copies.ts"
-import { channelName, excerpt, formatDateTime, NETWORK_LABELS, STATE_BADGES, STATE_LABELS, worstState } from "../format.ts"
-import { type AccountChannel, Account, AccountStack } from "./Account.tsx"
+import { channelName, excerpt, fixLabel, formatDateTime, NETWORK_LABELS, STATE_BADGES, STATE_LABELS, worstState } from "../format.ts"
+import { type AccountChannel, Account, AccountStack, Avatar } from "./Account.tsx"
 import { ExpandableText } from "./ExpandableText.tsx"
 import { Icon } from "./Icons.tsx"
 import { Badge } from "../ui/badge.tsx"
-import { Button } from "../ui/button.tsx"
+import { Button, buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import type { MenuAction } from "./ActionMenu.tsx"
 import { PostActions } from "./PostActions.tsx"
@@ -88,7 +88,15 @@ export const PostEntry = (props: {
       <div data-part="title"><ExpandableText text={props.text} href={props.href} lines={props.lines} expandable={props.expandable} /></div>
       <div data-part="meta">{props.meta}</div>
       <div data-part="foot">
-        <div data-part="accounts"><AccountStack channels={props.accounts ?? []} size="sm" max={2} /></div>
+        <div data-part="accounts">
+          {/* One account is named by its mark and handle, never cut; several are a stack. Either way the row says where the post goes. */}
+          <Show when={props.accounts?.length === 1} fallback={<AccountStack channels={props.accounts ?? []} size="sm" max={2} />}>
+            <span class="t-meta inline-flex max-w-full min-w-0 items-center gap-2 text-muted-foreground">
+              <Avatar channel={props.accounts![0]!} size="sm" decorative />
+              <span class="min-w-0 break-words" data-essential>{props.accounts![0]!.handle}</span>
+            </span>
+          </Show>
+        </div>
         <div data-part="state">{props.badge}</div>
         <div data-part="toggle">{props.toggle}</div>
       </div>
@@ -101,16 +109,16 @@ export const PostEntry = (props: {
 /** The post's accounts, "Account states" and a chevron as one button: opens each account's state. It is the row's only account stack, so the row names its recipients once; `failed` copies are said on the button, since a failure may sit behind it. */
 export const AccountsToggle = (props: { readonly open: boolean; readonly accounts: ReadonlyArray<AccountChannel>; readonly failed?: number; readonly onToggle: () => void }) => (
   <button
-    class="t-meta inline-flex h-7 shrink-0 items-center gap-1.5 rounded-field px-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground [@media(pointer:coarse)]:h-11"
+    class="t-meta inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-field px-2 py-0.5 text-left text-muted-foreground hover:bg-accent hover:text-accent-foreground [@media(pointer:coarse)]:min-h-11"
     type="button"
     aria-expanded={props.open ? "true" : "false"}
     aria-label={`${props.accounts.length} accounts, ${props.open ? "hide" : "show"} each account's state${props.failed ? `, ${props.failed} failed` : ""}`}
     onClick={props.onToggle}
   >
-    <AccountStack channels={props.accounts} size="sm" max={6} />
-    {/* The lead handle and how many more; a phone's footer has room for the state and the stack, not the words, and the button's name still says them. */}
-    <span class="whitespace-nowrap max-md:hidden">{props.accounts[0]?.handle} +{props.accounts.length - 1}</span>
-    <Show when={props.failed}><span class="font-medium text-rust-ink">· {props.failed} failed</span></Show>
+    <AccountStack channels={props.accounts} size="sm" max={2} />
+    {/* The lead handle and how many more; a phone's footer has room for the state and the stack, not the words, and the button's name still says them. The handle wraps whole inside the accounts track. */}
+    <span class="min-w-0 break-words max-md:hidden">{props.accounts[0]?.handle} <span class="whitespace-nowrap">+{props.accounts.length - 1}</span></span>
+    <Show when={props.failed}><span class="font-medium whitespace-nowrap text-rust-ink">· {props.failed} failed</span></Show>
     <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${props.open ? "rotate-180" : ""}`} />
   </button>
 )
@@ -221,7 +229,8 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
   )
 
   const checkbox = (class_: string) => (
-    <Show when={props.selection && isLive(p())}>
+    // A copy that cannot be ticked keeps the box's width, so the words of every row start at the same edge while selecting.
+    <Show when={props.selection && isLive(p())} fallback={<Show when={props.selection}><span class={`size-5 shrink-0 [@media(pointer:coarse)]:size-11 ${class_}`} /></Show>}>
       {/* The label is the touch target; the box keeps its size. */}
       <label class={`relative z-10 flex size-5 shrink-0 items-center justify-center [@media(pointer:coarse)]:size-11 ${class_}`}>
         <input type="checkbox" aria-label={`Select publication: ${excerpt(p().text)} (${channelName(p())})`} checked={props.selection!.selected} onChange={() => props.selection!.toggle()} />
@@ -288,11 +297,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
           lead={checkbox("mt-0.5")}
           meta={
             <>
-              {/* The handle is never cut: it wraps whole, and the time follows it or takes the next line. */}
-              <p class="t-meta dot-list min-w-0 text-muted-foreground">
-                <span class="min-w-0 break-words" data-essential>{p().handle}</span>
-                <span class="whitespace-nowrap" data-essential>{formatDateTime(p().dueAt)}</span>
-              </p>
+              <p class="t-meta min-w-0 whitespace-nowrap text-muted-foreground" data-essential>{formatDateTime(p().dueAt)}</p>
               <RepeatMark series={p().series} words />
             </>
           }
@@ -307,6 +312,57 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
         {extras}
       </div>
     </Show>
+  )
+}
+
+/** Copies of one post that failed for the same reason, two or more, keyed by the reason. Any other copy keeps its own line. */
+const sharedFailures = (copies: ReadonlyArray<Publication>, superseded: (copy: Publication) => boolean): ReadonlyArray<ReadonlyArray<Publication>> => {
+  const byReason = new Map<string, Array<Publication>>()
+
+  for (const c of copies) {
+    if (c.state !== "failed" || !c.errorMessage || superseded(c)) continue
+    byReason.set(c.errorMessage, [...(byReason.get(c.errorMessage) ?? []), c])
+  }
+
+  return [...byReason.values()].filter((group) => group.length > 1)
+}
+
+/** Accounts that failed for one reason: the accounts together, the reason once, one fix, then a retry for all of them. */
+const FailureGroup = (props: { copies: ReadonlyArray<Publication>; accountOf: (p: Publication) => AccountChannel }) => {
+  const first = () => props.copies[0]!
+  const [busy, setBusy] = createSignal(false)
+  const [error, setError] = createSignal<string | null>(null)
+
+  const retry = () => {
+    if (busy()) return
+    setBusy(true)
+    setError(null)
+    api.schedule(first().postId, props.copies.map((c) => c.channelId))
+      .catch((cause: unknown) => setError(messageOf(cause)))
+      .finally(() => setBusy(false))
+  }
+
+  return (
+    <li class="border-t border-rust-line px-1.5 py-2 first:border-t-0" data-testid="failure-group">
+      <ul class="flex flex-wrap gap-x-4 gap-y-1">
+        <For each={props.copies} keyed={byId}>
+          {(p) => (
+            <li class="t-task flex min-h-8 items-center gap-2 font-medium" data-testid="publication" data-state={p().state} data-handle={p().handle}>
+              <Account channel={props.accountOf(p())} size="sm" label />
+              <Badge variant={STATE_BADGES[p().state]}>{STATE_LABELS[p().state]}</Badge>
+            </li>
+          )}
+        </For>
+      </ul>
+      <p class="t-meta mt-1 text-rust-ink" data-essential>{first().errorMessage}</p>
+      <div class="mt-1.5 flex flex-wrap items-center gap-1">
+        <Show when={first().contentRejected}>
+          <a class={buttonVariants({ variant: "default", size: "sm" })} href={`/posts/${first().postId}`}>{fixLabel(first())}</a>
+        </Show>
+        <Button variant={first().contentRejected ? "ghost" : "default"} size="sm" disabled={busy()} onClick={retry}>Retry failed accounts</Button>
+      </div>
+      <Show when={error()}>{(message) => <p class="t-meta mt-1 text-rust-ink" role="alert">{message()}</p>}</Show>
+    </li>
   )
 }
 
@@ -329,6 +385,9 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
   const expanded = () => !settled() || open() || props.selection !== undefined
   // The toggle draws the accounts when the lines can fold; otherwise the row's own stack does.
   const folds = () => settled() && props.selection === undefined
+
+  const failureGroups = createMemo(() => sharedFailures(copies(), props.superseded))
+  const grouped = createMemo(() => new Set(failureGroups().flat().map(byId)))
 
   const item = (p: () => Publication) => (
     <CopyItem publication={p()} group={props.group} accountOf={accountOf} superseded={props.superseded} quiet={props.quiet} selection={props.selection && { selected: props.selection.has(p().id), toggle: () => props.selection!.toggle(p().id) }} />
@@ -361,7 +420,8 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
         {/* The lines reach into the block's padding, so a line's hover background is wider than its text. */}
         <Show when={expanded()}>
           <ul class="-mx-1.5 mt-1.5">
-            <For each={copies()} keyed={byId}>{item}</For>
+            <For each={copies().filter((c) => !grouped().has(c.id))} keyed={byId}>{item}</For>
+            <For each={failureGroups()} keyed={(group) => failureKey(group[0]!)}>{(group) => <FailureGroup copies={group()} accountOf={accountOf} />}</For>
           </ul>
         </Show>
       </Show>

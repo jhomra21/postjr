@@ -87,7 +87,8 @@ test("a token the network refuses marks the channel for reconnecting, and delete
   await untilState(request, id, ["published"])
 
   await page.goto("/")
-  await expect(page.getByTestId("publication").filter({ has: page.getByText(handle) })).toBeVisible()
+  // The Agenda names a single copy's account in the row, not in the copy's own element.
+  await expect(page.getByTestId("agenda-row").filter({ has: page.getByText(handle) })).toBeVisible()
 
   await fakeFor(request, handle, { publish: "unauthorized" })
   expect((await request.post(`/v1/publications/${id}/delete`)).ok()).toBe(true)
@@ -101,5 +102,5 @@ test("a token the network refuses marks the channel for reconnecting, and delete
   const blocked = await untilDeletion(request, id, "failed")
   expect(blocked.errorCode).toBe("channel_needs_reconnect")
   expect(receiptsFor([handle]).filter((r) => r.path.startsWith("/posts/"))).toHaveLength(1)
-  await expect(page.getByTestId("publication").filter({ has: page.getByText(handle) })).toHaveCount(0)
+  await expect(page.getByTestId("agenda-row").filter({ has: page.getByText(handle) })).toHaveCount(0)
 })

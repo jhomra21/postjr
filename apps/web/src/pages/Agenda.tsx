@@ -107,7 +107,7 @@ const urgent = (p: Publication, channel?: Channel) => p.state === "failed" || p.
 /**
  * One copy as plain text in its row: the account, and what is special about this copy's state. The row's chip already says the post's state,
  * so a copy in that same state does not say it again (a failed copy keeps its reason). `list` draws the account as a row of its own (picture
- * and handle) where the copies are listed one by one; a post with one copy names its handle beside the row's picture.
+ * and handle) where the copies are listed one by one; a post with one copy has its handle in the row's accounts track.
  */
 const Chip = (props: { publication: Publication; account: AccountChannel; channel?: Channel; status: Publication["state"]; list?: boolean }) => {
   const p = () => props.publication
@@ -138,8 +138,8 @@ const Chip = (props: { publication: Publication; account: AccountChannel; channe
   }
 
   return (
-    <span class="t-meta flex max-w-full flex-wrap items-center gap-x-1.5 text-muted-foreground" data-testid="publication" data-state={p().state} data-handle={p().handle}>
-      <Show when={props.list} fallback={<span class="max-w-full truncate" title={p().handle} data-essential>{p().handle}</span>}>
+    <span class="t-meta flex max-w-full flex-wrap items-center gap-x-1.5 text-muted-foreground empty:hidden" data-testid="publication" data-state={p().state} data-handle={p().handle}>
+      <Show when={props.list}>
         <Account channel={props.account} size="sm" label class="max-w-full" />
       </Show>
       {note()}
@@ -164,13 +164,13 @@ const AgendaRow = (props: { row: CopyGroup; channels: ReadonlyMap<string, Channe
   return (
     <div class="border-t border-rule py-2.5" data-row tabindex="-1" data-testid="agenda-row" data-post={props.row.postId}>
       <PostEntry
-        lead={<span class="t-task text-muted-foreground @min-[30rem]:inline-block @min-[30rem]:w-[52px]" data-essential>{formatTime(props.row.dueAt)}</span>}
+        lead={<span class="t-task text-muted-foreground @min-[44rem]:inline-block @min-[44rem]:w-[52px]" data-essential>{formatTime(props.row.dueAt)}</span>}
         text={props.row.text}
         href={`/posts/${props.row.postId}`}
         media={copies()[0]?.media}
         meta={
           <>
-            {/* One account is named by its handle; several are named once, by the toggle, and listed under the row. */}
+            {/* One account is named in the accounts track; several are named once, by the toggle, and listed under the row. Here a single copy adds only what is special about its state. */}
             <Show when={!multi()}>{chip(copies()[0]!)}</Show>
             <RepeatMark series={copies()[0]?.series} words />
           </>

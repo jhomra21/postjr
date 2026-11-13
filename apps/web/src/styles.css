@@ -311,7 +311,11 @@ nav:not([data-own-current]) a[data-active] svg {
   /* The picture sits after the words, so they start at the same left edge in a row with one and a row without. */
   [data-part="thumb"] {
     grid-area: thumb;
-    margin-left: 12px;
+    margin-left: 8px;
+  }
+  /* Every wide row of a page has the same tracks, so words, picture, accounts, state and menu line up row to row. The picture track is 0 on a page where no row has a picture. */
+  main:not(:has([data-part="thumb"] > *)) {
+    --entry-thumb: 0px;
   }
   [data-part="title"] {
     grid-area: title;
@@ -346,6 +350,8 @@ nav:not([data-own-current]) a[data-active] svg {
   [data-part="accounts"],
   [data-part="toggle"] {
     margin-left: auto;
+    min-width: 0;
+    max-width: 100%;
   }
   [data-part="detail"] {
     grid-area: detail;
@@ -369,7 +375,7 @@ nav:not([data-own-current]) a[data-active] svg {
       z-index: 1;
     }
     /* The 44px menu button overhangs the header line upward (into the row's padding) and ends with it, so it never covers the words under the line; the line is 32px tall and its text stays at the top, level with the button's centre. */
-    @container (width < 30rem) {
+    @container (width < 44rem) {
       [data-part="actions"] {
         margin-block: -12px 0;
       }
@@ -379,9 +385,9 @@ nav:not([data-own-current]) a[data-active] svg {
       }
     }
   }
-  @container (min-width: 30rem) {
+  @container (min-width: 44rem) {
     [data-slot="entry-grid"] {
-      grid-template-columns: auto minmax(0, 1fr) auto auto minmax(104px, auto) 32px;
+      grid-template-columns: auto minmax(0, 1fr) var(--entry-thumb, 56px) 208px 112px 32px;
       grid-template-areas:
         "lead title thumb accounts state actions"
         "lead meta thumb accounts state actions"
@@ -397,8 +403,8 @@ nav:not([data-own-current]) a[data-active] svg {
     [data-part="accounts"] {
       grid-area: accounts;
       display: flex;
-      justify-content: flex-end;
-      min-width: 60px;
+      justify-content: flex-start;
+      min-width: 0;
       margin: -2px 0 0 12px;
     }
     /* Accounts (or the toggle), then a fixed state track with the pill at its right, then a reserved actions track: every row's columns line up, and the menu never covers the accounts. */
@@ -416,7 +422,7 @@ nav:not([data-own-current]) a[data-active] svg {
     [data-part="toggle"] {
       grid-area: accounts;
       margin: -6px 0 0 12px;
-      justify-self: end;
+      min-width: 0;
     }
   }
 }

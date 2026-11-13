@@ -66,13 +66,15 @@ const HistoryPage = () => {
 
   // Deliveries per account among the entries loaded, most first; the rail's rows search for the account.
   const perAccount = createMemo(() => {
-    const accounts = new Map<string, { channel: AccountChannel; n: number }>()
+    const accounts = new Map<string, { channel: AccountChannel; n: number; failed: number }>()
 
     for (const p of all()) {
-      const known = accounts.get(p.channelId)
+      const known = accounts.get(p.channelId) ?? { channel: accountOf(p), n: 0, failed: 0 }
 
-      if (known) known.n += 1
-      else accounts.set(p.channelId, { channel: accountOf(p), n: 1 })
+      known.n += 1
+
+      if (p.state === "failed") known.failed += 1
+      accounts.set(p.channelId, known)
     }
 
     return [...accounts.values()].toSorted((a, b) => b.n - a.n)
@@ -105,17 +107,28 @@ const HistoryPage = () => {
               const picked = () => search().trim().toLowerCase() === a().channel.handle.toLowerCase()
 
               return (
-                <li>
+                <li class={["flex items-center rounded-field hover:bg-accent/60", { "bg-accent font-medium": picked() }]}>
                   <button
-                    class={["t-meta flex h-9 w-full items-center gap-2 rounded-field px-2 text-left hover:bg-accent/60", { "bg-accent font-medium": picked() }]}
+                    class="t-meta flex h-9 min-w-0 flex-1 items-center gap-2 rounded-field px-2 text-left"
                     type="button"
                     aria-pressed={picked() ? "true" : "false"}
                     title={`Search ${a().channel.handle}`}
                     onClick={() => setSearch(picked() ? "" : a().channel.handle)}
                   >
-                    <Account channel={a().channel} size="sm" label class="flex-1" />
+                    <Account channel={a().channel} size="sm" label class="flex-1 [&>span:last-child]:whitespace-normal [&>span:last-child]:break-words" />
                     <span class="text-muted-foreground tabular-nums" title={`${a().n} ${a().n === 1 ? "delivery" : "deliveries"}`}>{a().n}</span>
                   </button>
+                  {/* An account's failures are one click from its Failed list. */}
+                  <Show when={a().failed > 0}>
+                    <button
+                      class="t-meta h-9 shrink-0 rounded-field pr-2 pl-1 font-medium whitespace-nowrap text-rust-ink underline underline-offset-2"
+                      type="button"
+                      title={`Show ${a().channel.handle}'s failed deliveries`}
+                      onClick={() => (setSearch(a().channel.handle), setTab("failed"))}
+                    >
+                      · {a().failed} failed
+                    </button>
+                  </Show>
                 </li>
               )
             }}
