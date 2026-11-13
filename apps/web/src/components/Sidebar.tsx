@@ -168,8 +168,7 @@ const Departures = () => {
 
   return (
     <>
-      <div class="relative mt-auto flex items-center gap-2.5 rounded-card bg-card p-2.5 t-meta group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:p-1.5" data-testid="next-departure">
-        <FerryMark size={30} />
+      <div class="relative mt-auto rounded-card bg-card p-2.5 t-meta group-data-[state=collapsed]/sidebar:hidden" data-testid="next-departure">
         <div class={`min-w-0 flex-1 ${railOnly}`}>
           <span class="text-muted-foreground">Next scheduled post</span>
           <Show when={next()} fallback={<span class="block">Nothing scheduled</span>}>
@@ -180,7 +179,7 @@ const Departures = () => {
                   <AccountStack channels={scheduled().filter((c) => c.postId === p().postId).map(accountOf)} size="xs" />
                 </span>
                 {/* The whole card is this link: its box is stretched over the card. */}
-                <a class="block truncate after:absolute after:inset-0 after:rounded-card" href={`/posts/${p().postId}`} title={p().text}>{p().text}</a>
+                <a class="line-clamp-2 break-words after:absolute after:inset-0 after:rounded-card" href={`/posts/${p().postId}`} title={p().text}>{p().text}</a>
               </>
             )}
           </Show>

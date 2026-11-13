@@ -48,7 +48,7 @@ const SignedIn = (props: { children?: JSX.Element }) => {
   )
 
   return (
-    <div class={["min-h-screen md:grid", collapsed() ? "md:grid-cols-[3rem_minmax(0,1fr)]" : "md:grid-cols-[16rem_minmax(0,1fr)]"]}>
+    <div class={["min-h-screen md:grid", collapsed() ? "md:grid-cols-[3rem_minmax(0,1fr)]" : "md:grid-cols-[220px_minmax(0,1fr)]"]}>
       <Show
         when={narrow()}
         fallback={

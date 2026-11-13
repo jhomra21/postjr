@@ -99,7 +99,8 @@ const clock = (ms: number) => new Date(ms).getHours() + new Date(ms).getMinutes(
 const hourRange = (clocks: ReadonlyArray<number>) => {
   if (clocks.length === 0) return DEFAULT_HOURS
   const first = Math.floor(Math.min(...clocks))
-  const last = Math.min(24, Math.ceil(Math.max(...clocks) + BLOCK_HEIGHT / ROW))
+  // The tightest row height, so a card is whole at the end of the grid however the grid is fitted.
+  const last = Math.min(24, Math.ceil(Math.max(...clocks) + BLOCK_HEIGHT / ROW_MIN))
   const span = Math.max(MIN_HOURS, last - first)
   const end = Math.min(24, first + span)
 
@@ -681,13 +682,13 @@ const CalendarPage = () => {
       return (
       <Popover>
         <PopoverTrigger
-          class={["t-meta mt-0.5 inline-flex min-h-6 max-w-full items-center gap-0.5 rounded-field px-1 text-left font-medium underline decoration-current/40 underline-offset-2 hover:decoration-current [@media(pointer:coarse)]:min-h-11", failed() > 0 ? "text-rust-ink" : "text-primary-hover"]}
+          class={["t-meta mt-0.5 flex min-h-6 w-full items-center justify-between gap-0.5 rounded-field bg-card px-1.5 text-left font-medium whitespace-nowrap shadow-[0_0_0_1px_var(--color-border)] hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11", failed() > 0 ? "text-rust-ink" : "text-primary-hover"]}
           data-testid="calendar-lane-more"
           data-posts={props.blocks.map((b) => b.postId).join(" ")}
           aria-label={`${hidden().length} more posts${failed() > 0 ? `, ${failed()} failed,` : ""} ${when()} ${formatTime(hidden()[0]!.dueAt)} on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`}
         >
-          +{hidden().length} {failed() > 0 ? `· ${failed()} failed` : what()}
-          <Icon name="chevron" class="size-3.5" />
+          <span class="min-w-0 truncate">+{hidden().length} {failed() > 0 ? `· ${failed()} failed` : what()}</span>
+          <Icon name="chevron" class="size-3.5 shrink-0" />
         </PopoverTrigger>
         {/* Below the pill, 360px wide and no taller than the screen: its rows are clamped like the Agenda's, so it never climbs over the title and toolbar. */}
         <PopoverContent align="end" class="w-[360px]! max-h-[min(480px,calc(100vh-2rem))]!" aria-label={`Posts on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`} data-testid="calendar-lane-list">

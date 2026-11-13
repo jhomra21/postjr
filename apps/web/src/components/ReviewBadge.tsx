@@ -45,9 +45,6 @@ const chipOf = (copies: Copies): Chip => {
 /** Whether the post is waiting on a reviewer (held, awaiting review or changes requested). */
 export const inReview = (copies: Copies) => chipOf(copies).review
 
-/** A review state is never cut or shortened: in a card too narrow for it the words wrap to a second line and the pill grows with them. */
-const WRAPPING = "h-auto! min-h-5 items-start! rounded-field! py-0.5 whitespace-normal! [&>span]:overflow-visible [&>span]:whitespace-normal [&>i]:mt-1"
-
 /** The post's state as a chip, on a calendar block or an agenda row. `truncate` shortens the label with an ellipsis where the row is too narrow for it; `small` is the card's size. */
 export const PostChip = (props: { copies: Copies; truncate?: boolean; small?: boolean }) => {
   const chip = () => chipOf(props.copies)
@@ -57,7 +54,7 @@ export const PostChip = (props: { copies: Copies; truncate?: boolean; small?: bo
     <Badge
       variant={chip().variant}
       small={props.small}
-      class={[props.truncate && "min-w-0 shrink!", props.small && chip().review && WRAPPING]}
+      class={props.truncate && "min-w-0 shrink!"}
       title={chip().label}
       data-testid={chip().review ? "review-badge" : "state-chip"}
       data-review={review()}
