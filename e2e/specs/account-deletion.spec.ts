@@ -7,12 +7,14 @@
  * - the warning about posts still on the networks is missing, or "delete them first" does not delete them
  * - the account goes while those deletions are still queued, so the posts stay on the networks
  * - the password check on deletion can be guessed faster than sign-in allows
+ * - a table that points at the workspace (series, channel groups, feeds, a subscription) blocks the delete with a foreign-key 500, or its rows stay behind
  */
 import { expect, test, type APIRequestContext, type Browser, type Playwright, stateDir } from "../support.ts"
 import { execFileSync } from "node:child_process"
 import { Me, Media } from "../../packages/domain/src/api.ts"
-import { connectFake, CreatedKey, createPost, fakeFor, fakePosts, json, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
+import { connectFake, CreatedKey, createPost, fakeFor, fakePosts, json, later, OWNER, passwordAccount, schedule, SIGNED_OUT, unique, untilState } from "../support.ts"
 import { CLIP_MP4, LANDSCAPE_PNG, uploadVideo } from "../fixtures.ts"
+import { entries, feedUrl, rss, setFeed } from "../feed-fixtures.ts"
 
 const localState = (...args: Array<string>) =>
   JSON.parse(execFileSync("bun", ["--no-env-file", "local-state.ts", ...args], { cwd: `${import.meta.dirname}/..`, encoding: "utf8", env: { ...process.env, E2E_STATE_DIR: stateDir() } }))
@@ -101,7 +103,8 @@ test("deleting an account removes everything in it, and nothing of another accou
 
   expect(localState("footprint", doomed.userId, doomed.workspaceId)).toEqual({
     user: 0, session: 0, account: 0, passkey: 0, member: 0, workspace: 0, channel: 0, post: 0,
-    variant: 0, publication: 0, attempt: 0, media: 0, apiKey: 0, oauthState: 0, reviewLink: 0, reviewEntry: 0, files: 0,
+    variant: 0, publication: 0, attempt: 0, media: 0, apiKey: 0, oauthState: 0, reviewLink: 0, reviewEntry: 0,
+    series: 0, group: 0, groupMember: 0, feed: 0, feedItem: 0, subscription: 0, files: 0,
   })
   expect(localState("footprint", kept.userId, kept.workspaceId)).toEqual(keptBefore)
   expect((await doomed.api.get("/v1/me")).status()).toBe(401)
@@ -112,6 +115,31 @@ test("deleting an account removes everything in it, and nothing of another accou
   expect((await kept.api.get("/v1/posts")).ok()).toBe(true)
 
   for (const c of [doomed.api, kept.api, byKey]) await c.dispose()
+})
+
+test("an account with a recurring series, a channel group and a feed deletes, and nothing of them is left", async ({ playwright, baseURL }) => {
+  const account = await signUp(playwright, baseURL!, "192.0.2.66")
+  const channel = await connectFake(account.api, unique("gone"))
+  const due = Math.ceil(later(180) / 60_000) * 60_000
+  const repeat = { frequency: "daily", time: new Date(due).toISOString().slice(11, 16), timeZone: "UTC" }
+  const created = await account.api.post("/v1/posts", { data: { body: "Daily, until the account goes", schedule: { channelIds: [channel.id], at: new Date(due).toISOString(), repeat } } })
+  expect(created.status(), await created.text()).toBe(200)
+  const group = await account.api.post("/v1/groups", { data: { name: unique("Gone"), channelIds: [channel.id], publishTarget: true } })
+  expect(group.status(), await group.text()).toBe(200)
+  const name = unique("gone-feed")
+  await setFeed(account.api, name, { body: rss("Gone feed", entries("g", 2, 2)) })
+  const feed = await account.api.post("/v1/feeds", { data: { url: feedUrl(name), groupId: (await group.json()).id } })
+  expect(feed.status(), await feed.text()).toBe(200)
+  expect(localState("footprint", account.userId, account.workspaceId)).toMatchObject({ series: 1, group: 1, groupMember: 1, feed: 1, post: 2 })
+
+  const removed = await account.api.post("/api/auth/delete-user", { data: { password: (await passwordAccount({ ...OWNER, email: account.email, password: account.password }, baseURL!)).password } })
+  expect(removed.status(), await removed.text()).toBe(200)
+  expect(localState("footprint", account.userId, account.workspaceId)).toMatchObject({
+    user: 0, workspace: 0, member: 0, channel: 0, post: 0, publication: 0, series: 0, group: 0, groupMember: 0, feed: 0, feedItem: 0,
+  })
+
+  expect((await account.api.get("/v1/me")).status()).toBe(401)
+  await account.api.dispose()
 })
 
 test("without the password only a recent sign-in can delete, and a raw or wrong password never can", async ({ playwright, baseURL }) => {

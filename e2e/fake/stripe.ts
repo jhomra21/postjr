@@ -8,7 +8,8 @@
  *   trial, active without), signed webhooks go to the Worker in the order Stripe may send them (subscription first),
  *   and the browser returns to success_url once they were delivered.
  * - POST /stripe/v1/billing_portal/sessions answers a portal page for a known customer only.
- * - POST /__stripe/config { webhookUrl, secret, clockBehindMs? } says where webhooks go and how they are signed, and how far behind real time Stripe's clock runs (events' `created`).
+ * - DELETE /stripe/v1/subscriptions/:id cancels the subscription at once (404 for an unknown id, 500 while `refuseCancel` is on). Each call is a receipt whose `handle` is the subscription id.
+ * - POST /__stripe/config { webhookUrl, secret, clockBehindMs?, refuseCancel? } says where webhooks go and how they are signed, and how far behind real time Stripe's clock runs (events' `created`).
  * - POST /__stripe/subscription { workspaceId, status?, cancelAtPeriodEnd?, createdAgoMs?, events } changes the
  *   subscription and sends those events: "subscription.updated", "subscription.deleted", "invoice.payment_failed".
  *   `createdAgoMs` backdates the events' `created`, which is how a failure 8 days ago is made without waiting.
@@ -54,6 +55,7 @@ const Control = Schema.Struct({
   webhookUrl: Schema.optional(Schema.String),
   secret: Schema.optional(Schema.String),
   clockBehindMs: Schema.optional(Schema.Finite),
+  refuseCancel: Schema.optional(Schema.Boolean),
   workspaceId: Schema.optional(Schema.String),
   status: Schema.optional(Schema.Literals(["trialing", "active", "past_due", "canceled", "incomplete"])),
   cancelAtPeriodEnd: Schema.optional(Schema.Boolean),
@@ -87,6 +89,7 @@ export const stripeFake = (deps: Deps) => {
   const sent: Array<Sent> = []
   let counter = 0
   let config: { webhookUrl: string; secret: string; clockBehindMs: number } | undefined
+  let refuseCancel = false
 
   /** Stripe's clock: how a subscription that is days old is made without waiting. Events' `created` and trial dates read it; signatures and the Worker's own clock do not. */
   const clock = () => Date.now() - (config?.clockBehindMs ?? 0)
@@ -162,6 +165,19 @@ export const stripeFake = (deps: Deps) => {
     return Response.json({ id: session.id, object: "checkout.session", url: `${base}/stripe/pay/${session.id}` })
   }
 
+  /** Cancels at once, as Stripe's DELETE does; the receipt's handle is the subscription id. Unknown ids are 404, and `refuseCancel` makes every call a 500. */
+  const cancelSubscription = (req: Request, id: string) => {
+    const sub = [...subs.values()].find((s) => s.id === id)
+    const status = !req.headers.get("authorization")?.startsWith(`Bearer ${SECRET_KEY_PREFIX}`) ? 401 : refuseCancel ? 500 : sub ? 200 : 404
+
+    deps.receipt({ method: "DELETE", path: "/v1/subscriptions", handle: id, status })
+
+    if (status !== 200) return failure(status, status === 404 ? `No such subscription: '${id}'` : "Cancel refused")
+    sub!.status = "canceled"
+
+    return Response.json({ id, object: "subscription", status: "canceled" })
+  }
+
   const createPortal = async (req: Request) => {
     const body = await form(req)
 
@@ -192,6 +208,7 @@ export const stripeFake = (deps: Deps) => {
 
     if (path === "/__stripe/config") {
       config = { webhookUrl: body.webhookUrl ?? config?.webhookUrl ?? "", secret: body.secret ?? config?.secret ?? "", clockBehindMs: body.clockBehindMs ?? config?.clockBehindMs ?? 0 }
+      refuseCancel = body.refuseCancel ?? refuseCancel
 
       return Response.json({ ok: true })
     }
@@ -246,6 +263,10 @@ export const stripeFake = (deps: Deps) => {
       if (route === "POST /stripe/v1/checkout/sessions") return createCheckout(req)
 
       if (route === "POST /stripe/v1/billing_portal/sessions") return createPortal(req)
+
+      const cancel = req.method === "DELETE" ? /^\/stripe\/v1\/subscriptions\/([^/]+)$/.exec(url.pathname) : null
+
+      if (cancel) return cancelSubscription(req, cancel[1]!)
 
       if (req.method === "POST" && url.pathname.startsWith("/__stripe/")) return drive(req, url.pathname)
 

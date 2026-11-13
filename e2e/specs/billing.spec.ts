@@ -17,6 +17,7 @@
  * - a badly signed, unsigned or old-timestamp webhook changes anything, or is answered 200
  * - a series keeps creating occurrences after its plan ends, or its already scheduled copy stops publishing, or it does not resume (or resumes with a burst of missed days) when the plan returns
  * - an exempt workspace is refused whatever its subscription says
+ * - deleting an account with a subscription fails on its foreign key, leaves it charging, or deletes the account while Stripe refused the cancel
  * - the refusal shows no plain message or no way to Billing in the web app; a failed payment shows no banner with its date
  * - the trial step, the Billing section or the banner overlap or overflow at 390px
  */
@@ -56,6 +57,7 @@ interface StripeSetup {
   readonly webhookUrl?: string
   readonly secret?: string
   readonly clockBehindMs?: number
+  readonly refuseCancel?: boolean
 }
 
 const setupStripe = async (request: APIRequestContext, setup: StripeSetup) => expect((await request.post(`${FAKE()}/__stripe/config`, { data: setup })).ok()).toBe(true)
@@ -116,7 +118,7 @@ test.describe.serial("billing on an instance with Stripe", () => {
     expect((await api.post("/api/auth/sign-up/email", { data: await passwordAccount(account, inst.base), headers: { origin: inst.base } })).ok()).toBe(true)
     const me = await json(await api.get("/v1/me"), Me)
 
-    return { api, workspaceId: me.workspaceId }
+    return { api, workspaceId: me.workspaceId, account }
   }
 
   test.beforeAll(async ({ playwright }) => {
@@ -327,6 +329,41 @@ test.describe.serial("billing on an instance with Stripe", () => {
     await change(request, workspaceId, { status: "canceled" }, "subscription.deleted")
     expect(await plan(api, "cancel", "ended")).toMatchObject({ status: "canceled", canSchedule: false })
     expect((await api.post("/v1/billing/portal")).ok(), "the customer stays reachable in the portal").toBe(true)
+  })
+
+  test("deleting the account cancels the subscription at Stripe first, and stays if Stripe refuses", async ({ playwright, request }) => {
+    const { api, workspaceId, account } = await signUp(playwright, "delete")
+    await startsTrial(api, request)
+    await change(request, workspaceId, { status: "active" }, "subscription.updated")
+    await connectFake(api, unique("delete"))
+    const state = await json(await request.get(`${FAKE()}/__stripe/state`), Schema.Struct({ subscriptions: Schema.Array(Schema.Struct({ id: Schema.String, workspaceId: Schema.String, status: Schema.String })) }))
+    const sub = state.subscriptions.find((s) => s.workspaceId === workspaceId)!
+    const cancels = () => readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).map(jsonLine(Receipt)).filter((r) => r.path === "/v1/subscriptions" && r.handle === sub.id)
+    const remove = async () => api.post("/api/auth/delete-user", { data: { password: (await passwordAccount(account, inst.base)).password }, headers: { origin: inst.base } })
+
+    // Stripe is down: the account stays, with its plan, and the person is told to try again.
+    await setupStripe(request, { refuseCancel: true })
+
+    try {
+      const refused = await remove()
+      expect(refused.status()).toBe(502)
+      expect((await refused.json()).code).toBe("BILLING_NOT_CANCELED")
+      expect(cancels().map((r) => r.status)).toEqual([500])
+      expect(await plan(api, "delete", "stripe refused")).toMatchObject({ status: "active" })
+    } finally {
+      await setupStripe(request, { refuseCancel: false })
+    }
+
+    // Stripe answers: the cancel arrives before the rows go, and the person cannot sign in again.
+    const removed = await remove()
+    expect(removed.status(), await removed.text()).toBe(200)
+    expect(cancels().map((r) => r.status)).toEqual([500, 200])
+    const after = await json(await request.get(`${FAKE()}/__stripe/state`), Schema.Struct({ subscriptions: Schema.Array(Schema.Struct({ id: Schema.String, status: Schema.String })) }))
+    expect(after.subscriptions.find((s) => s.id === sub.id)?.status).toBe("canceled")
+    expect((await api.get("/v1/me")).status()).toBe(401)
+    const signIn = await api.post("/api/auth/sign-in/email", { data: await passwordAccount(account, inst.base), headers: { origin: inst.base } })
+    expect(signIn.status()).toBe(401)
+    await api.dispose()
   })
 
   test("the web app starts the trial, shows the plan, explains a refusal and warns of a failed payment", async ({ browser, request }) => {

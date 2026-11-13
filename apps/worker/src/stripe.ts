@@ -37,6 +37,28 @@ const createSession = (path: string, form: ReadonlyArray<readonly [string, strin
   )
 
 /**
+ * https://docs.stripe.com/api/subscriptions/cancel : ends the subscription now, with no further charge. A 404 means
+ * Stripe has no such subscription any more, which is the state this wants.
+ */
+export const cancelSubscription = (subscriptionId: string) =>
+  Effect.tryPromise({
+    try: async () => {
+      const response = await fetch(`${apiBase()}/v1/subscriptions/${encodeURIComponent(subscriptionId)}`, {
+        method: "DELETE",
+        headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` },
+        signal: outboundSignal(),
+      })
+
+      if (!response.ok && response.status !== 404) throw new Error(`Stripe refused to cancel ${subscriptionId}: ${response.status} ${await response.text()}`)
+    },
+    catch: (error) => {
+      console.error(error)
+
+      return new BadGateway({ message: "Stripe did not cancel your subscription, so the account was not deleted. Try again in a moment." })
+    },
+  })
+
+/**
  * https://docs.stripe.com/api/checkout/sessions/create : a subscription to one Price with a card always collected.
  * `trial` adds the free days. The workspace id travels on the session and on the subscription, which is how the
  * webhooks find the workspace again.

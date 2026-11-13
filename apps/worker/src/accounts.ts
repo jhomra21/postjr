@@ -1,14 +1,18 @@
 import { Conflict } from "@postjr/domain/api"
 import { Effect } from "effect"
 import { all, batch, first, stmt } from "./db.ts"
+import { billingOn } from "./billing.ts"
 import { env } from "./env.ts"
+import { cancelSubscription } from "./stripe.ts"
 
 /**
  * Removes an account and everything its workspaces hold, in one atomic D1
  * batch: publications and their attempts, posts and variants, media rows,
  * channels with their encrypted credentials, API keys, OAuth states, the
- * workspace, and the Better Auth user, whose sessions, accounts and passkeys
- * cascade with it. Better Auth's own delete runs after this and finds nothing
+ * recurring series, the billing subscription, the workspace (whose channel
+ * groups and feeds cascade), and the Better Auth user, whose sessions,
+ * accounts and passkeys cascade with it. A live Stripe subscription is
+ * canceled first, and the deletion fails if Stripe does not confirm. Better Auth's own delete runs after this and finds nothing
  * left. Workspaces have a single owner today (shared teams are not built).
  *
  * Published posts stay on the networks: their credentials go with the
@@ -32,6 +36,16 @@ export const deleteAccount = (userId: string) =>
       return yield* new Conflict({ message: "Posts are still being deleted from the networks. Delete the account once they are gone." })
     }
 
+    // The account must never be gone while Stripe keeps charging: a refusal or an outage stops the deletion here.
+    if (billingOn()) {
+      const live = yield* all<{ stripe_subscription_id: string }>(
+        `SELECT stripe_subscription_id FROM subscription WHERE workspace_id ${inWorkspaces} AND stripe_subscription_id IS NOT NULL AND status != 'canceled'`,
+        ids,
+      )
+
+      yield* Effect.forEach(live, (row) => cancelSubscription(row.stripe_subscription_id), { discard: true })
+    }
+
     const assets = yield* all<{ id: string; r2_key: string }>(`SELECT id, r2_key FROM media_asset WHERE workspace_id ${inWorkspaces}`, ids)
     yield* batch([
       stmt(`DELETE FROM publish_attempt WHERE publication_id IN (SELECT id FROM publication WHERE workspace_id ${inWorkspaces})`, ids),
@@ -41,6 +55,8 @@ export const deleteAccount = (userId: string) =>
       stmt(`DELETE FROM post_variant WHERE post_id IN (SELECT id FROM post WHERE workspace_id ${inWorkspaces})`, ids),
       stmt(`DELETE FROM post WHERE workspace_id ${inWorkspaces}`, ids),
       stmt(`DELETE FROM media_asset WHERE workspace_id ${inWorkspaces}`, ids),
+      stmt(`DELETE FROM series WHERE workspace_id ${inWorkspaces}`, ids),
+      stmt(`DELETE FROM subscription WHERE workspace_id ${inWorkspaces}`, ids),
       stmt(`DELETE FROM oauth_state WHERE workspace_id ${inWorkspaces}`, ids),
       stmt(`DELETE FROM api_key WHERE workspace_id ${inWorkspaces}`, ids),
       stmt(`DELETE FROM channel WHERE workspace_id ${inWorkspaces}`, ids),

@@ -80,6 +80,12 @@ if (command === "footprint" && a && b) {
     oauthState: count("SELECT count(*) n FROM oauth_state WHERE workspace_id = ?1", b),
     reviewLink: count("SELECT count(*) n FROM review_link WHERE workspace_id = ?1", b),
     reviewEntry: count("SELECT count(*) n FROM review_comment WHERE workspace_id = ?1", b),
+    series: count("SELECT count(*) n FROM series WHERE workspace_id = ?1", b),
+    group: count("SELECT count(*) n FROM channel_group WHERE workspace_id = ?1", b),
+    groupMember: count("SELECT count(*) n FROM channel_group_member WHERE group_id IN (SELECT id FROM channel_group WHERE workspace_id = ?1)", b),
+    feed: count("SELECT count(*) n FROM feed WHERE workspace_id = ?1", b),
+    feedItem: count("SELECT count(*) n FROM feed_item WHERE feed_id IN (SELECT id FROM feed WHERE workspace_id = ?1)", b),
+    subscription: count("SELECT count(*) n FROM subscription WHERE workspace_id = ?1", b),
     files: fileCount,
   }))
 } else if (command === "asset-key" && a) {

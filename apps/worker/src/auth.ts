@@ -210,7 +210,12 @@ export const betterAuthFor = (env: Env) => {
         beforeDelete: async (user) => {
           const result = await Effect.runPromise(Effect.result(deleteAccount(user.id)))
 
-          if (Result.isFailure(result)) throw new APIError("CONFLICT", { code: "DELETIONS_PENDING", message: result.failure.message })
+          if (Result.isFailure(result)) {
+            const { failure } = result
+
+            if (Predicate.isTagged(failure, "BadGateway")) throw new APIError("BAD_GATEWAY", { code: "BILLING_NOT_CANCELED", message: failure.message })
+            throw new APIError("CONFLICT", { code: "DELETIONS_PENDING", message: failure.message })
+          }
         },
       },
     },
