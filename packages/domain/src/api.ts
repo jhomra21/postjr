@@ -810,6 +810,8 @@ export const Health = Schema.Struct({
   mail: Schema.Boolean,
   /** Networks that need the owner's developer app, and whether this instance has it. */
   networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean }),
+  /** Meta's apps are live, so Threads and Instagram can connect. False shows them as "Coming soon". */
+  metaLive: Schema.Boolean,
   /** True only in local end-to-end runs. */
   testNetwork: Schema.Boolean,
 })
@@ -895,7 +897,7 @@ export class Channels extends HttpApiGroup.make("channels")
       error: [ConnectFailed, PlanRequired],
     }).annotateMerge(doc(
       "Start connecting Threads, Instagram, TikTok or X",
-      `Answers the network's consent page to send the browser to. Each network signs in whoever the browser is signed in as there. ${PLAN_GATE}`,
+      `Answers the network's consent page to send the browser to. Each network signs in whoever the browser is signed in as there. Threads and Instagram are refused with a "coming soon" message until the instance's Meta apps are live (/health \`metaLive\`). ${PLAN_GATE}`,
     )),
   )
   .add(

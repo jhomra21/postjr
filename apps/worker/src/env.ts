@@ -21,6 +21,8 @@ export interface Env {
   readonly GITHUB_CLIENT_SECRET?: string
   readonly GOOGLE_CLIENT_ID?: string
   readonly GOOGLE_CLIENT_SECRET?: string
+  /** "true" once Meta has approved the app: Threads and Instagram then connect (if their keys below are set). Local end-to-end runs set it too (e2e/start-worker.ts). */
+  readonly META_APPS_LIVE?: string
   /** The Threads app of the owner's Meta developer app (Threads use case). Threads is offered only when both are set. */
   readonly THREADS_APP_ID?: string
   readonly THREADS_APP_SECRET?: string

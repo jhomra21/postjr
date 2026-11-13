@@ -11,11 +11,14 @@ import { all, batch, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { withChannelLease } from "./publisher/lease.ts"
 
+/** The one switch for Meta's networks: the owner sets META_APPS_LIVE=true after app review. e2e/start-worker.ts sets it for local runs. */
+export const metaLive = env.META_APPS_LIVE === "true"
+
 export const registry = adapters({
   fakeProviderUrl: env.FAKE_PROVIDER_URL,
   fakeTimeoutMs: env.FAKE_PROVIDER_TIMEOUT_MS ? Number(env.FAKE_PROVIDER_TIMEOUT_MS) : undefined,
-  threads: env.THREADS_APP_ID && env.THREADS_APP_SECRET ? { id: env.THREADS_APP_ID, secret: env.THREADS_APP_SECRET } : undefined,
-  instagram: env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET && env.INSTAGRAM_CONFIG_ID
+  threads: metaLive && env.THREADS_APP_ID && env.THREADS_APP_SECRET ? { id: env.THREADS_APP_ID, secret: env.THREADS_APP_SECRET } : undefined,
+  instagram: metaLive && env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET && env.INSTAGRAM_CONFIG_ID
     ? { id: env.INSTAGRAM_APP_ID, secret: env.INSTAGRAM_APP_SECRET, configId: env.INSTAGRAM_CONFIG_ID }
     : undefined,
   tiktok: env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET ? { id: env.TIKTOK_CLIENT_KEY, secret: env.TIKTOK_CLIENT_SECRET } : undefined,

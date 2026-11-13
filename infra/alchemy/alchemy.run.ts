@@ -77,6 +77,7 @@ export default Alchemy.Stack(
         GITHUB_CLIENT_SECRET: optional("GITHUB_CLIENT_SECRET"),
         GOOGLE_CLIENT_ID: optional("GOOGLE_CLIENT_ID"),
         GOOGLE_CLIENT_SECRET: optional("GOOGLE_CLIENT_SECRET"),
+        META_APPS_LIVE: optional("META_APPS_LIVE"),
         THREADS_APP_ID: optional("THREADS_APP_ID"),
         THREADS_APP_SECRET: optional("THREADS_APP_SECRET"),
         INSTAGRAM_APP_ID: optional("INSTAGRAM_APP_ID"),

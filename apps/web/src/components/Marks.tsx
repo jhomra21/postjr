@@ -1,7 +1,7 @@
 import type { Publication } from "@j-post/domain/api"
 import type { Network } from "@j-post/domain/networks"
 import { NETWORK_COLORS, NETWORK_LABELS, STATE_LABELS } from "../format.ts"
-import { NETWORK_LOGOS } from "./network-logos.ts"
+import { FACEBOOK_LOGO, NETWORK_LOGOS } from "./network-logos.ts"
 
 /** A ferry seen from the side, on one wave: the product mark. */
 export const FerryMark = (props: { size?: number }) => (
@@ -24,27 +24,30 @@ const MIN_DISC_GLYPH = 16
  * The network's one-colour logo: identity, not status. Under 24px it is the bare logo (never under 14px);
  * from 24px up it sits in a pale disc of the network colour. `off` is a network with no account connected.
  */
-export const AccountMark = (props: { network: Network; size?: number; off?: boolean }) => {
+export const AccountMark = (props: { network: Network | "facebook"; size?: number; off?: boolean }) => {
   const size = () => props.size ?? 20
   const disc = () => size() >= 24
   const glyph = () => (disc() ? Math.max(MIN_DISC_GLYPH, Math.round(size() * 0.6)) : Math.max(MIN_GLYPH, size()))
-  const colour = () => (props.off ? "var(--color-muted-foreground)" : NETWORK_COLORS[props.network])
+  // Facebook only appears as "Coming soon", so it is always the quiet colour.
+  const off = () => props.off || props.network === "facebook"
+  const colour = () => (props.network === "facebook" || off() ? "var(--color-muted-foreground)" : NETWORK_COLORS[props.network])
+  const label = () => (props.network === "facebook" ? "Facebook" : NETWORK_LABELS[props.network])
 
   return (
     <span
       role="img"
-      aria-label={NETWORK_LABELS[props.network]}
+      aria-label={label()}
       class="inline-flex shrink-0 items-center justify-center rounded-full"
       style={{
         width: `${disc() ? size() : glyph()}px`,
         height: `${disc() ? size() : glyph()}px`,
         color: colour(),
-        background: disc() && !props.off ? `color-mix(in srgb, ${colour()} 14%, var(--color-card))` : undefined,
+        background: disc() && !off() ? `color-mix(in srgb, ${colour()} 14%, var(--color-card))` : undefined,
       }}
-      title={NETWORK_LABELS[props.network]}
+      title={label()}
     >
       <svg viewBox="0 0 24 24" width={glyph()} height={glyph()} fill="currentColor" aria-hidden="true">
-        <path d={NETWORK_LOGOS[props.network]} />
+        <path d={props.network === "facebook" ? FACEBOOK_LOGO : NETWORK_LOGOS[props.network]} />
       </svg>
     </span>
   )

@@ -1,5 +1,5 @@
 import { ConnectFailed, type OAuthNetwork } from "@j-post/domain/api"
-import { accountHint, type Network, rulesFor } from "@j-post/domain/networks"
+import { accountHint, comingSoonMessage, isMetaNetwork, type Network, rulesFor } from "@j-post/domain/networks"
 import type { Profile } from "@j-post/providers/adapter"
 import { authorizeUrl, exchangeCode, fetchInstanceLimits, registerApp } from "@j-post/providers/mastodon"
 import { Effect, Result } from "effect"
@@ -7,7 +7,7 @@ import { requireRoom } from "./billing.ts"
 import { randomToken, decrypt, encrypt } from "./crypto.ts"
 import { first, run } from "./db.ts"
 import { env } from "./env.ts"
-import { getChannel, mastodonSecretScope, registry, upsertChannel } from "./channels.ts"
+import { getChannel, mastodonSecretScope, metaLive, registry, upsertChannel } from "./channels.ts"
 import { pkce, saveState, takeState } from "./oauth.ts"
 
 const mastodonRedirect = () => `${env.APP_URL}/v1/channels/mastodon/callback`
@@ -62,8 +62,11 @@ export const startMastodonAt = (workspaceId: string, domain: string, channelId?:
 export const startOAuthFor = (workspaceId: string, network: typeof OAuthNetwork.Type, channelId?: string) =>
   Effect.gen(function* () {
     const oauth = registry.get(network)?.oauth
+    const label = rulesFor(network).label
 
-    if (!oauth) return yield* new ConnectFailed({ message: `This J-Post is not set up for ${rulesFor(network).label}.` })
+    if (!metaLive && isMetaNetwork(network)) return yield* new ConnectFailed({ message: comingSoonMessage(label) })
+
+    if (!oauth) return yield* new ConnectFailed({ message: `This J-Post is not set up for ${label}.` })
 
     if (!channelId) yield* requireRoom(workspaceId)
     const state = randomToken(24)

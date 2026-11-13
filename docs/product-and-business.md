@@ -26,7 +26,7 @@ V1 UI needs five areas: connections, composer, queue/calendar, publishing histor
 
 ## Scope and release gates
 
-1. v1, with open sign-up and a private workspace per account: Bluesky, Mastodon, Threads, Instagram and X with text and images, a REST API with keys, and an MCP server, deployed on Cloudflare. docs/implementation-plan.md has the milestones.
+1. v1, with open sign-up and a private workspace per account: Bluesky, Mastodon, X and TikTok live at launch (Threads, Instagram and Facebook "Coming soon" until Meta approves the app), with text and images, a REST API with keys, and an MCP server, deployed on Cloudflare. docs/implementation-plan.md has the milestones.
 2. Self-host release: install docs for deploying into your own Cloudflare account, then a Postgres and Docker profile.
 3. Managed beta: billing, hosted approved apps, operational alerts, terms and privacy policy.
 4. Network expansion: LinkedIn through the Community Management API, TikTok and YouTube once video exists, and other networks as each clears API access, app review, quotas and cost.

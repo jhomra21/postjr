@@ -1,5 +1,5 @@
 import type { Health, Post, Publication } from "@j-post/domain/api"
-import type { Network } from "@j-post/domain/networks"
+import { META_NETWORKS, type Network } from "@j-post/domain/networks"
 import type { BadgeVariant } from "./ui/badge.tsx"
 
 // Every clock time on screen is 24-hour, "09:55" or "13:38": `time` and `dateTime` share the hour cycle so a row never mixes the two styles.
@@ -140,6 +140,9 @@ export const offeredNetworks = (health: Pick<typeof Health.Type, "networks" | "t
   ...(["threads", "instagram", "tiktok", "x"] as const).filter((n) => health.networks[n]),
   ...(health.testNetwork ? (["fake"] as const) : []),
 ]
+
+/** Networks shown as "Coming soon": Meta's, until the instance says they are live. */
+export const comingSoonNetworks = (health: Pick<typeof Health.Type, "metaLive">) => (health.metaLive ? [] : META_NETWORKS)
 
 /** One account, named so two accounts on a network, or one handle on two networks, stay apart. */
 export const channelName = (c: { readonly handle: string; readonly network: Network }) => `${c.handle} on ${NETWORK_LABELS[c.network]}`

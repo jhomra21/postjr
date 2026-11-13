@@ -11,7 +11,7 @@ import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId } from "../components/PublicationItem.tsx"
-import { channelName, excerpt, formatAgo, formatDateTime, NETWORK_LABELS, offeredNetworks } from "../format.ts"
+import { channelName, excerpt, formatAgo, formatDateTime, comingSoonNetworks, NETWORK_LABELS, offeredNetworks } from "../format.ts"
 import { field, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
@@ -493,6 +493,15 @@ export const Accounts = () => {
                         <Show when={connected().has(n) && accountHint(n)}>{(hint) => <span class="t-meta block text-muted-foreground" data-testid="account-hint">{hint()}</span>}</Show>
                       </span>
                       <AddAccount variant="secondary" network={n} />
+                    </li>
+                  )}
+                </For>
+                <For each={comingSoonNetworks(health())}>
+                  {(n) => (
+                    <li class={[ROW, "flex flex-wrap"]} data-testid="coming-soon">
+                      <span aria-hidden="true"><AccountMark network={n.id} size={32} off /></span>
+                      <span class="t-task min-w-0 flex-1 truncate">{n.label}</span>
+                      <span class="t-meta text-muted-foreground">Coming soon</span>
                     </li>
                   )}
                 </For>

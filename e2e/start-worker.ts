@@ -70,6 +70,8 @@ const child = spawn("bun", [
     STRIPE_WEBHOOK_SECRET: process.env.E2E_STRIPE_WEBHOOK_SECRET ?? "",
     STRIPE_PRICE_ID: process.env.E2E_STRIPE_PRICE_ID ?? "",
     BILLING_EXEMPT_WORKSPACES: process.env.E2E_BILLING_EXEMPT_WORKSPACES ?? "",
+    // Meta's networks are live here; networks.spec.ts starts an instance with "false" to see "Coming soon".
+    META_APPS_LIVE: process.env.META_APPS_LIVE ?? "true",
     // Networks that need the owner's developer app talk to the fake network's copy of their API.
     THREADS_APP_ID: "fake-threads-app",
     THREADS_APP_SECRET: "fake-threads-secret",

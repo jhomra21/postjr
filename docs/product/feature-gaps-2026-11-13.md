@@ -2,7 +2,7 @@
 
 Research by a read-only assistant from public pages and this repo; spot-checked by the parent agent against the code (no thread field in api.ts, no web manifest, no webhooks, no analytics, single-owner workspaces, mail code present but needs MAIL_FROM and the sending credentials: all confirmed).
 
-Correction to the report below: X is live-verified in production as of 2026-11-12 (app "PostJr", @jhomra21 connected, a post published and seen on x.com). So the live networks are Bluesky, Mastodon and X; Threads, Instagram and TikTok still wait on app review.
+Correction to the report below: X is live-verified in production as of 2026-11-12 (app "PostJr", @jhomra21 connected, a post published and seen on x.com). Later the same day the owner set the launch networks (docs/product/launch-decisions.md): Bluesky, Mastodon, X and TikTok are live; Threads, Instagram and Facebook wait on Meta app review and show as "Coming soon".
 
 ## Summary
 
@@ -139,7 +139,7 @@ Pages I could not read: `buffer.com/features` (404), `developers.buffer.com/guid
 |---|---|---|---|---|---|
 | 1 | No billing or plan limits | Nothing to charge with. Open sign-up with no caps means X credits, Workers AI and storage costs have no ceiling | One Solo plan through Stripe Checkout. A per-workspace entitlement row checked on channel connect and on schedule. A grace period so scheduled posts are never dropped (`docs/product-and-business.md`) | M to L | Stripe account, tax setup, price decision, downgrade policy |
 | 2 | Only Bluesky and Mastodon are proven live | The public promise names Instagram, Threads, X and TikTok. Creators will try those first | Launch with Bluesky and Mastodon marked live. Show the others as "coming" or owner-only until each live check passes | S to launch. M to L per network | Meta app review, TikTok audit (private only until then), X credits, owner-run live checks |
-| 3 | No password-reset or verification mail | A public account that loses its password has no way back. Support load and lockouts follow | Buy a domain, add its address as a Gmail send-as alias, set `MAIL_FROM`, `SMTP_USER` and `SMTP_PASSWORD`. The code already exists | S | Domain purchase, Resend account, owner decision on sender |
+| 3 | No password-reset or verification mail | A public account that loses its password has no way back. Support load and lockouts follow | Buy a domain, add its address as a Gmail send-as alias, set `MAIL_FROM`, `SMTP_USER` and `SMTP_PASSWORD`. The code already exists | S | Domain purchase, Gmail app password, owner decision on sender |
 | 4 | Deploys only from the owner's machine | A public launch needs a second operator and a backup that runs without one person. Alchemy state is on one Windows machine | Follow the `ALCHEMY_STATE=cloudflare` steps in `docs/handoff.md` | S to M | Cloudflare API token scoped to the account, owner runs the first deploy |
 | 5 | No team invites or roles | The target is "creators and small teams." Buffer and Postiz sell team tiers on this | Invite a member as editor into an existing workspace. Enforce the role on every write path. No seat billing yet | L | Role policy, billing tiers (gap 1) |
 | 6 | No post performance | Creators judge a scheduler on "did it work." Both competitors have analytics | Show likes and replies per publication for Bluesky and Mastodon on History, using their public counts. Add others later | M for two networks | None beyond existing provider access (no app review for these two) |
@@ -169,7 +169,7 @@ Each of these is supported by J-Post code or specs. "Neither" is based on public
 1. **Price.** The strategy says price at parity with Postiz ($29 for 5 accounts). Buffer's free tier (3 channels) and Postiz's 7-day trial set the bar. Do you want a free tier, a trial, or neither at launch?
 2. **License.** AGPL-3.0 (the current default) protects the managed tier. Apache-2.0 or MIT gives more adoption. This decides whether the repo goes public, which changes the directory and self-host channels in `docs/marketing/strategy.md`.
 3. **Networks at launch.** Only Bluesky and Mastodon are proven live. Do you launch with those two, or wait for Meta, TikTok and X approvals?
-4. **Mail domain.** Password reset and sign-up verification need a domain and a Resend account. Which domain, and do you accept the roughly $11 per year cost?
+4. **Mail domain.** Password reset and sign-up verification need a domain and a Gmail account that sends as it (decided: postjr.com, Gmail SMTP). Which domain, and do you accept the roughly $11 per year cost?
 5. **Team features at launch.** Creators only at launch, or invites and roles first?
 6. **Shipped status.** Are recurring posts, RSS feeds and client review live in production? The code and specs exist, but `docs/handoff.md` does not list them.
 7. **MCP tool count.** `README.md` names 18 tools. `docs/marketing/strategy.md` says 32. Which is right, and which number goes in public copy?

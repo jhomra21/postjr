@@ -34,6 +34,20 @@ const ACCOUNT_HINTS: Partial<Record<Network, string>> = {
 
 export const accountHint = (network: Network): string | null => ACCOUNT_HINTS[network] ?? null
 
+/**
+ * Networks that wait on Meta's app review and show as "Coming soon" until the instance sets META_APPS_LIVE
+ * (local end-to-end runs set it). Facebook has no adapter yet; it is listed so the launch promise is visible.
+ */
+export const META_NETWORKS = [
+  { id: "threads", label: "Threads" },
+  { id: "instagram", label: "Instagram" },
+  { id: "facebook", label: "Facebook" },
+] as const
+
+export const isMetaNetwork = (network: string): boolean => META_NETWORKS.some((n) => n.id === network)
+
+export const comingSoonMessage = (label: string) => `${label} is coming soon. It is waiting on Meta's app review, so it cannot be connected yet.`
+
 /** Who can see a TikTok post. TikTok offers each account a subset (creator_info's privacy_level_options). */
 export const TikTokPrivacyLevels = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"] as const
 
