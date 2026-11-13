@@ -15,7 +15,7 @@ const VARIANTS = {
   moss: { tint: "bg-moss-soft text-moss-ink", dot: "bg-moss" },
   /** Reconnecting. */
   ochre: { tint: "bg-ochre-soft text-ochre-ink", dot: "bg-ochre" },
-  /** Waiting on a reviewer (Needs approval, Awaiting review, Changes requested): a ring dot on a neutral pill, no hue near rust's, which belongs to failures. */
+  /** Waiting on a reviewer (Awaiting approval, Changes requested): a ring dot on a neutral pill, no hue near rust's, which belongs to failures. */
   review: { tint: "bg-accent text-accent-foreground ring-1 ring-muted-foreground/40 ring-inset", dot: "bg-transparent ring-[1.5px] ring-muted-foreground ring-inset" },
 }
 

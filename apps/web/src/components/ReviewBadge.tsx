@@ -8,20 +8,18 @@ const isFailing = (c: Pick<Publication, "state">) => c.state === "failed" || c.s
 
 /**
  * The one chip a post carries: Scheduled, Publishing, Published, Failed ("1 of
- * 3 failed"), Unconfirmed or Needs approval. A failure, work in flight and a
+ * 3 failed"), Unconfirmed or Awaiting approval. A failure, work in flight and a
  * published post speak for themselves; a post still to go out says what its
  * review says, a copy held for approval first, except after a reviewer asked
  * for changes, which tells more.
  */
 interface Chip {
   readonly label: string
-  /** The word a week card's 150px header has room for beside the time; `label` stays in the tooltip. */
+  /** The word a week card's 150px header has room for beside the time when the full label is longer; `label` stays in the tooltip. Review states have none: they are never shortened. */
   readonly short?: string
   readonly variant: BadgeVariant
   readonly review: boolean
 }
-
-const REVIEW_SHORT: Partial<Record<keyof typeof REVIEW_LABELS, string>> = { waiting: "Review", changes_requested: "Changes" }
 
 const chipOf = (copies: Copies): Chip => {
   const state = worstState(copies)
@@ -37,15 +35,18 @@ const chipOf = (copies: Copies): Chip => {
   if (state !== "scheduled") return { label: STATE_LABELS[state], variant: STATE_BADGES[state], review: false }
   const review = copies[0]?.review ?? "none"
 
-  if (copies.some((c) => c.held) && review !== "changes_requested") return { label: HELD_LABEL, short: "Approval", variant: "review", review: true }
+  if (copies.some((c) => c.held) && review !== "changes_requested") return { label: HELD_LABEL, variant: "review", review: true }
 
   return review === "none"
     ? { label: STATE_LABELS.scheduled, variant: STATE_BADGES.scheduled, review: false }
-    : { label: REVIEW_LABELS[review], short: REVIEW_SHORT[review], variant: REVIEW_BADGES[review], review: true }
+    : { label: REVIEW_LABELS[review], variant: REVIEW_BADGES[review], review: true }
 }
 
 /** Whether the post is waiting on a reviewer (held, awaiting review or changes requested). */
 export const inReview = (copies: Copies) => chipOf(copies).review
+
+/** A review state is never cut or shortened: in a card too narrow for it the words wrap to a second line and the pill grows with them. */
+const WRAPPING = "h-auto! min-h-5 items-start! rounded-field! py-0.5 whitespace-normal! [&>span]:overflow-visible [&>span]:whitespace-normal [&>i]:mt-1"
 
 /** The post's state as a chip, on a calendar block or an agenda row. `truncate` shortens the label with an ellipsis where the row is too narrow for it; `small` is the card's size. */
 export const PostChip = (props: { copies: Copies; truncate?: boolean; small?: boolean }) => {
@@ -56,7 +57,7 @@ export const PostChip = (props: { copies: Copies; truncate?: boolean; small?: bo
     <Badge
       variant={chip().variant}
       small={props.small}
-      class={props.truncate ? "min-w-0 shrink!" : undefined}
+      class={[props.truncate && "min-w-0 shrink!", props.small && chip().review && WRAPPING]}
       title={chip().label}
       data-testid={chip().review ? "review-badge" : "state-chip"}
       data-review={review()}

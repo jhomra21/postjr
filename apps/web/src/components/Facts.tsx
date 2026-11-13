@@ -11,11 +11,11 @@ export interface Fact {
 }
 
 /**
- * A page's header metadata as separate facts, value then label ("13 posts this week"), spaced apart instead of
- * dot-joined into one sentence. `zone` closes the row with a quiet "Times in UTC".
+ * A page's header metadata as separate facts, value then label ("13 posts this week"), each with its "·" (`dot-list`)
+ * so a wrap never leaves a fact alone or a separator at a line's end. `zone` closes the row with a quiet "Times in UTC".
  */
 export const Facts = (props: { readonly facts: ReadonlyArray<Fact>; readonly zone?: boolean }) => (
-  <ul class="t-meta flex flex-wrap gap-x-4 gap-y-0.5 text-muted-foreground" aria-label="Facts">
+  <ul class="t-meta dot-list gap-y-0.5 text-muted-foreground" aria-label="Facts">
     <For each={props.facts}>
       {(fact) => {
         const body = (
