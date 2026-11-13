@@ -296,7 +296,9 @@ const audit = (options: { phone: boolean }): Audit => {
   if (options.phone) {
     for (const el of document.body.querySelectorAll<HTMLElement>("button, a[href], [role=button], input:not([type=hidden]), select")) {
       if (!rendered(el) || (el.tagName === "A" && getComputedStyle(el).display === "inline")) continue
-      const box = el.matches("input[type=checkbox], input[type=radio]") ? (el.closest("label") ?? el) : el
+      // A link whose ::after covers its positioned parent (`after:absolute after:inset-0`) is pressed anywhere on that parent.
+      const parent = el.tagName === "A" && getComputedStyle(el, "::after").position === "absolute" ? el.offsetParent : null
+      const box = parent instanceof HTMLElement ? parent : el.matches("input[type=checkbox], input[type=radio]") ? (el.closest("label") ?? el) : el
       const rect = box.getBoundingClientRect()
 
       if (rect.width <= 2 || rect.height <= 2) continue
