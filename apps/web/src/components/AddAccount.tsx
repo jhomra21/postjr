@@ -8,6 +8,7 @@ import { Button, type ButtonVariant, buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import { DialogBody } from "../ui/dialog.tsx"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "../ui/sheet.tsx"
+import { ActionError } from "./Billing.tsx"
 import { Icon } from "./Icons.tsx"
 import { AccountMark } from "./Marks.tsx"
 
@@ -23,7 +24,7 @@ const note = (network: Network) => [NOTES[network], accountHint(network)].filter
 const oauthNetwork = (n: Network): typeof OAuthNetwork.Type | undefined => (n === "threads" || n === "instagram" || n === "tiktok" || n === "x" ? n : undefined)
 
 const BlueskyForm = (props: { done: () => void }) => {
-  const { busy, error, run } = useAction()
+  const { busy, error, refused, run } = useAction()
 
   return (
     <form
@@ -41,14 +42,14 @@ const BlueskyForm = (props: { done: () => void }) => {
         <summary class="cursor-pointer text-muted-foreground">Self-hosted PDS</summary>
         <Input class="mt-2" name="service" placeholder="https://bsky.social" aria-label="PDS URL" />
       </details>
-      <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
+      <ActionError error={error()} refused={refused()} />
       <Button type="submit" disabled={busy()}>Connect Bluesky</Button>
     </form>
   )
 }
 
 const MastodonForm = () => {
-  const { busy, error, run } = useAction()
+  const { busy, error, refused, run } = useAction()
 
   return (
     <form
@@ -62,7 +63,7 @@ const MastodonForm = () => {
       }}
     >
       <Input name="instance" placeholder="mastodon.social" aria-label="Mastodon server" required />
-      <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
+      <ActionError error={error()} refused={refused()} />
       <Button type="submit" disabled={busy()}>Continue to Mastodon</Button>
     </form>
   )
@@ -74,7 +75,7 @@ const MastodonForm = () => {
  * as the address is set, which is before the browser leaves.
  */
 const useOAuthStart = () => {
-  const { error, run } = useAction()
+  const { error, refused, run } = useAction()
   const [leaving, setLeaving] = createSignal<Network | null>(null)
 
   const start = async (network: typeof OAuthNetwork.Type) => {
@@ -83,25 +84,25 @@ const useOAuthStart = () => {
     if (!(await run(async () => void (window.location.href = (await api.startOAuth(network)).url)))) setLeaving(null)
   }
 
-  return { error, leaving, start }
+  return { error, refused, leaving, start }
 }
 
 /** A connect button for a network that signs in on its own page: no step in between, the button says it is on its way. */
 const OAuthButton = (props: { network: typeof OAuthNetwork.Type; variant?: ButtonVariant }) => {
-  const { error, leaving, start } = useOAuthStart()
+  const { error, refused, leaving, start } = useOAuthStart()
 
   return (
     <span class="inline-grid justify-items-end gap-1">
       <Button type="button" variant={props.variant} disabled={leaving() !== null} aria-busy={leaving() !== null ? "true" : undefined} onClick={() => start(props.network)}>
         {leaving() ? `Opening ${NETWORK_LABELS[props.network]}…` : `Connect ${NETWORK_LABELS[props.network]}`}
       </Button>
-      <Show when={error()}>{(m) => <span class="t-meta text-rust-ink" role="alert">{m()}</span>}</Show>
+      <ActionError error={error()} refused={refused()} />
     </span>
   )
 }
 
 const FakeForm = (props: { done: () => void }) => {
-  const { busy, error, run } = useAction()
+  const { busy, error, refused, run } = useAction()
 
   return (
     <form
@@ -113,7 +114,7 @@ const FakeForm = (props: { done: () => void }) => {
       }}
     >
       <Input name="handle" placeholder="handle" aria-label="Test handle" required />
-      <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
+      <ActionError error={error()} refused={refused()} />
       <Button type="submit" disabled={busy()}>Connect test channel</Button>
     </form>
   )
@@ -191,7 +192,7 @@ const AddAccountSheet = (props: { variant?: ButtonVariant; network?: Network }) 
                       )}
                     </For>
                   </ul>
-                  <Show when={oauth.error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
+                  <ActionError error={oauth.error()} refused={oauth.refused()} />
                 </div>
               }
             >

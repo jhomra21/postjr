@@ -1,6 +1,9 @@
 import { Predicate } from "effect"
 import { createSignal } from "solid-js"
-import { messageOf, NetworkError } from "./api.ts"
+import { ApiError, messageOf, NetworkError } from "./api.ts"
+
+/** A refusal for want of a plan: 402, with the message to show. */
+export const isPlanRefusal = (cause: unknown) => cause instanceof ApiError && cause.status === 402
 
 /** What each browser throws when fetch gets no answer: Chrome "Failed to fetch", Safari "Load failed", Firefox "NetworkError when attempting to fetch resource". */
 const FETCH_FAILED = /failed to fetch|load failed|networkerror/i
@@ -20,10 +23,13 @@ export const field = (form: HTMLFormElement | FormData, name: string) => {
 export const useAction = () => {
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
+  /** The refusal was the plan's (402): the message is shown with a link to Billing. */
+  const [refused, setRefused] = createSignal(false)
 
   const run = async <A>(action: () => Promise<A>) => {
     setBusy(true)
     setError(null)
+    setRefused(false)
 
     try {
       await action()
@@ -31,6 +37,7 @@ export const useAction = () => {
       return true
     } catch (e) {
       setError(friendlyError(e))
+      setRefused(isPlanRefusal(e))
 
       return false
     } finally {
@@ -38,5 +45,5 @@ export const useAction = () => {
     }
   }
 
-  return { busy, error, run }
+  return { busy, error, refused, run }
 }

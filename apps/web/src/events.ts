@@ -5,7 +5,7 @@ import { api, IN_FLIGHT_LISTS } from "./api.ts"
 import { departed, toast } from "./ui/toast.tsx"
 
 /** What a publication event can change. */
-const KEYS = ["publications", "post", "posts", "channels", "groups", "review"]
+const KEYS = ["publications", "post", "posts", "channels", "groups", "review", "billing"]
 
 /** After a reconnect or a return to the tab anything may have failed meanwhile, including the sidebar's "me" and "health": all of it refetches, so failed areas recover together. */
 const RECOVER = [...KEYS, "me", "health"]

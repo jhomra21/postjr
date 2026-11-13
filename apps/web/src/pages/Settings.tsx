@@ -1,9 +1,10 @@
 import { derivePasswordKey } from "@j-post/domain/password"
 import { revalidate, useNavigate, useSearchParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
-import { getHealth, getMe } from "../api.ts"
+import { getBilling, getHealth, getMe } from "../api.ts"
 import { ApiKeys } from "../components/ApiKeys.tsx"
 import { DeleteAccount } from "../components/DeleteAccount.tsx"
+import { BillingCard } from "../components/Billing.tsx"
 import { ConnectedAgents } from "../components/ConnectedAgents.tsx"
 import { Feeds } from "../components/Feeds.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
@@ -274,6 +275,7 @@ const SECTIONS = [
   ["account", "Account"],
   ["security", "Security"],
   ["publishing", "Publishing"],
+  ["billing", "Billing"],
   ["developer", "Developer access"],
 ] as const
 
@@ -293,7 +295,10 @@ export const Settings = () => {
   const linkError = takeLinkError()
   /** How this account signs in: "credential" (a password), "github", "google". Passkey-only accounts have none of them. */
   const providers = createMemo(async () => new Set(((await authClient.listAccounts()).data ?? []).map((a) => a.providerId)))
-  const current = (): SectionId => SECTIONS.find(([id]) => id === search.section)?.[0] ?? "account"
+  const billing = createMemo(() => getBilling())
+  /** Billing is a section only where Stripe is on. */
+  const sections = () => SECTIONS.filter(([id]) => id !== "billing" || billing().enabled)
+  const current = (): SectionId => sections().find(([id]) => id === search.section)?.[0] ?? "account"
 
   return (
     <>
@@ -310,12 +315,12 @@ export const Settings = () => {
               value={current()}
               onChange={(e) => navigate(sectionHref(e.currentTarget.value))}
             >
-              <For each={SECTIONS}>{([id, label]) => <option value={id}>{label}</option>}</For>
+              <For each={sections()}>{([id, label]) => <option value={id}>{label}</option>}</For>
             </select>
             <Icon name="chevron" class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground" />
           </div>
           <div class="flex gap-1 max-md:hidden lg:flex-col lg:gap-0.5">
-            <For each={SECTIONS}>
+            <For each={sections()}>
               {([id, label]) => (
                 <a class={tab} href={sectionHref(id)} aria-current={current() === id ? "page" : undefined}>{label}</a>
               )}
@@ -345,6 +350,7 @@ export const Settings = () => {
               <Passkeys email={me().email} providers={providers()} />
             </Match>
             <Match when={current() === "publishing"}><Feeds /></Match>
+            <Match when={current() === "billing"}><BillingCard /></Match>
             <Match when={current() === "developer"}>
               <ApiKeys />
               <ConnectedAgents />

@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web"
 import { useLocation } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js"
+import { BillingGate } from "./components/Billing.tsx"
 import { CommandPalette } from "./components/CommandPalette.tsx"
 import { Icon } from "./components/Icons.tsx"
 import { LoadFailed } from "./components/LoadFailed.tsx"
@@ -80,7 +81,7 @@ const SignedIn = (props: { children?: JSX.Element }) => {
       </Show>
       <main class="flex min-w-0 flex-col">
         <LoadFailed>
-          <Loading fallback={<PageSkeleton />}>{props.children}</Loading>
+          <Loading fallback={<PageSkeleton />}><BillingGate>{props.children}</BillingGate></Loading>
         </LoadFailed>
       </main>
       <CommandPalette open={paletteOpen()} onOpenChange={setPaletteOpen} onToggleSidebar={narrow() ? undefined : toggleSidebar} />

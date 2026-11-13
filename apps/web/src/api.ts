@@ -1,5 +1,5 @@
 ﻿import { type Client, makeClient, toProblem } from "@j-post/client"
-import { type ApiKey, type Channel, type CreateFeedInput, type CreateGroupInput, type CreatePostInput, type CreateReviewLinkInput, type DeleteFromNetworksInput, type Feed, Feed as FeedSchema, type FeedBrief, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, type PublicReview, Review as ReviewSchema, type ReviewBrief, type ReviewCommentInput, type ReviewDecisionInput, SEARCH_CHARS, type UpdateFeedInput, type UpdateGroupInput, type UpdatePostInput } from "@j-post/domain/api"
+import { type ApiKey, type BillingStatus, type Channel, type CreateFeedInput, type CreateGroupInput, type CreatePostInput, type CreateReviewLinkInput, type DeleteFromNetworksInput, type Feed, Feed as FeedSchema, type FeedBrief, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, type PublicReview, Review as ReviewSchema, type ReviewBrief, type ReviewCommentInput, type ReviewDecisionInput, SEARCH_CHARS, type UpdateFeedInput, type UpdateGroupInput, type UpdatePostInput } from "@j-post/domain/api"
 import { query, revalidate } from "@solidjs/router"
 import { Array as Arr, Effect, Schema } from "effect"
 import { createMemo } from "solid-js"
@@ -74,6 +74,10 @@ export interface VideoFacts {
 
 export const getHealth = query((): Promise<Health> => run((c) => c.system.health()), "health")
 export const getMe = query((): Promise<Me> => run((c) => c.account.me()), "me")
+
+/** The plan's state and what it allows. A "billing" live event refetches it. */
+export const getBilling = query((): Promise<BillingStatus> => run((c) => c.billing.status()), "billing")
+
 export const getChannels = query((): Promise<ReadonlyArray<Channel>> => run((c) => c.channels.list()), "channels")
 
 const fullPost = <E>(effect: Effect.Effect<Post | typeof PostBrief.Type, E>) =>
@@ -285,6 +289,9 @@ export const api = {
   upload: (file: Blob, video?: VideoFacts) =>
     run((c) => c.media.upload(file, { contentType: file.type || "application/octet-stream", ...video })),
   describe: (id: string, frame: Blob | undefined, language: string) => run((c) => c.media.describe(id, { frame, language })),
+  /** Where to send the browser to pay (Stripe Checkout) or to manage the plan (the customer portal). */
+  startCheckout: () => run((c) => c.billing.checkout()),
+  openPortal: () => run((c) => c.billing.portal()),
   connectFake: (handle: string) => mutate(["channels"], () => run((c) => c.channels.connectFake({ payload: { handle } }))),
   connectBluesky: (identifier: string, appPassword: string, service?: string, channelId?: string) =>
     mutate(["channels"], () => run((c) => c.channels.connectBluesky({ payload: { identifier, appPassword, service: service || undefined, channelId } }))),

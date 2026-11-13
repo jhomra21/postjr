@@ -8,6 +8,7 @@ import { bodyClass, ChannelCopy, CopyHeading, CopyTabs } from "./CopyTabs.tsx"
 import { Counter } from "./Counter.tsx"
 import { MediaRow } from "./MediaRow.tsx"
 import { SlashMenu } from "./SlashMenu.tsx"
+import { ActionError } from "../Billing.tsx"
 import { Icon } from "../Icons.tsx"
 import { MediaEditor } from "../MediaEditor.tsx"
 import { PreviewColumn } from "../previews/PreviewColumn.tsx"
@@ -31,7 +32,7 @@ const X_COST_NOTE = "Each post spends this J-Post's X API credits: about 1.5¢, 
 
 export const Composer = (props: { composer: ComposerSession }) => {
   const {
-    editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, busy, publishing,
+    editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, refused, busy, publishing,
     picked, setPicked, setTab, altOpen, setAltOpen, noteOpen, setNoteOpen, dragging, setDragging, dropping,
     narrow, selectedChannels, copyId, mediaFull, altIndex, blocked, toggle, toggleGroup,
     pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
@@ -354,7 +355,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
         </Show>
       </div>
 
-      <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
+      <ActionError error={error()} refused={refused()} />
       <Show when={busy()}><p class="t-meta text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
       {/* Copies J-Post cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
       <Show when={markable().length > 0}>

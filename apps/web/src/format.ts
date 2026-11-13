@@ -23,6 +23,11 @@ export const formatDayMonth = (date: Date) => dayMonth.format(date)
 
 const dayHeading = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "short", day: "numeric" })
 
+const dayShort = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" })
+
+/** "Thu, Mar 19": a date with no time, for a plan's dates. */
+export const formatDayShort = (ms: number) => dayShort.format(ms)
+
 /** "Wednesday, Mar 12": a day named in full, for a list's heading. */
 export const formatDayHeading = (date: Date) => dayHeading.format(date)
 
