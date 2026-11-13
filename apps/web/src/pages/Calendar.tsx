@@ -5,7 +5,7 @@ import { api, getChannels, getGroups, getPublicationsBetween, messageWithProblem
 import { type CalendarFilter, CalendarFilterMenu, loadFilter, matches, saveFilter, withinAccounts } from "../components/CalendarFilter.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { AccountSet, Avatar } from "../components/Account.tsx"
-import { Facts } from "../components/Facts.tsx"
+import { type Fact, Facts } from "../components/Facts.tsx"
 import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { ViewSwitch } from "../components/ViewSwitch.tsx"
 import { PostActions } from "../components/PostActions.tsx"
@@ -14,7 +14,7 @@ import { useAccountOf } from "../components/PublicationItem.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { inReview, PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, dayLabel, formatDayHeading, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState, zoneLabel } from "../format.ts"
+import { addDays, dayLabel, formatDayHeading, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, startOfWeek, worstState, zoneLabel, zoneName } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
@@ -71,14 +71,25 @@ const SNAP_MS = 15 * 60_000
  * What a week card takes, anchored at its start time: CARD_HEADER plus two lines of title. A post closer than this to the card before it
  * joins that card's stack: side by side when it starts within SIDE_MS, else in its overflow lane.
  */
-const BLOCK_HEIGHT = 94
+const BLOCK_HEIGHT = 112
 
 /** A stack with a second card beside the first, or a lane under it, takes the wrapped state line or the lane's line too. */
-const STACK_HEIGHT = 120
+const STACK_HEIGHT = 138
 
-/** Posts starting within this of the stack's first post sit beside it, at most SIDE_MAX cards across a column. */
+/** Posts starting within this of the stack's first post sit beside it, at most SIDE_MAX cards across a column, each at least SIDE_MIN_WIDTH (px) wide. */
 const SIDE_MS = 30 * 60_000
 const SIDE_MAX = 2
+const SIDE_MIN_WIDTH = 120
+
+/** The gap between cards side by side, and what a column keeps free at its two edges (`left-1 right-1`). */
+const SIDE_GAP = 4
+const COLUMN_INSET = 8
+
+/** The hour gutter's width: the first track of WEEK_TRACKS. */
+const GUTTER_WIDTH = 56
+
+/** How many cards of at least SIDE_MIN_WIDTH sit across a column of this width (px): at least one, at most SIDE_MAX. */
+const cardsAcross = (columnWidth: number) => Math.min(SIDE_MAX, Math.max(1, Math.floor((columnWidth - COLUMN_INSET + SIDE_GAP) / (SIDE_MIN_WIDTH + SIDE_GAP))))
 
 /** An hour label closer than this (px) to the "now" label is hidden: both are 14px tall. */
 const NOW_CLEAR = 14
@@ -99,8 +110,8 @@ const clock = (ms: number) => new Date(ms).getHours() + new Date(ms).getMinutes(
 const hourRange = (clocks: ReadonlyArray<number>) => {
   if (clocks.length === 0) return DEFAULT_HOURS
   const first = Math.max(0, Math.floor(Math.min(...clocks)) - 1)
-  // The tightest row height, so a card is whole at the end of the grid however the grid is fitted.
-  const last = Math.min(24, Math.ceil(Math.max(...clocks) + BLOCK_HEIGHT / ROW_MIN))
+  // The tightest row height and the tallest stack, so the last card is whole at the end of the grid however the grid is fitted.
+  const last = Math.min(24, Math.ceil(Math.max(...clocks) + STACK_HEIGHT / ROW_MIN))
   const span = Math.max(MIN_HOURS, last - first)
   const end = Math.min(24, first + span)
 
@@ -132,7 +143,7 @@ const titleLines = (room: number): TitleLines => {
 }
 
 /** One stack per stretch of the day: the first post and any that start within SIDE_MS of it (up to SIDE_MAX) are cards side by side, and the posts that start under them wait in the overflow lane. `room` is what a card's title has before the next stack or the grid's end. */
-const stackBlocks = (day: ReadonlyArray<Block>, s: Scale) => {
+const stackBlocks = (day: ReadonlyArray<Block>, s: Scale, across: number) => {
   const out: Array<{ top: number; blocks: Array<Block>; room: number }> = []
 
   for (const b of day.toSorted((a, c) => a.dueAt - c.dueAt)) {
@@ -144,7 +155,7 @@ const stackBlocks = (day: ReadonlyArray<Block>, s: Scale) => {
   }
 
   return out.map((stack, i) => {
-    const shown = Math.min(SIDE_MAX, stack.blocks.filter((b) => b.dueAt - stack.blocks[0]!.dueAt <= SIDE_MS).length)
+    const shown = Math.min(across, stack.blocks.filter((b) => b.dueAt - stack.blocks[0]!.dueAt <= SIDE_MS).length)
     // A review state's full words do not fit beside the time in a card, so its state takes a line of its own.
     const wraps = shown > 1 || stack.blocks.slice(0, shown).some((b) => inReview(b.visible))
     const chrome = CARD_HEADER + (wraps ? WRAPPED_STATE : 0) + (stack.blocks.length > shown ? LANE : 0)
@@ -298,22 +309,25 @@ const CalendarPage = () => {
   const facts = () => {
     const shown = blocks().filter((b) => view() === "week" || new Date(b.dueAt).getMonth() === anchor().getMonth())
     const count = (states: ReadonlyArray<Publication["state"]>) => shown.filter((b) => states.includes(b.state)).length
-    const published = count(["published"])
     const failed = count(["failed", "unconfirmed"])
-    const publishing = count(["claimed", "publishing", "processing"])
     const reviewing = shown.filter((b) => inReview(b.visible)).length
 
-    return (
-      <Facts
-        facts={[
-          ...(failed > 0 ? [{ value: failed, label: "failed", href: "/agenda#attention", tone: "bad" as const }] : []),
-          { value: shown.length, label: `${shown.length === 1 ? "post" : "posts"}${narrow() ? "" : ` this ${view()}`}` },
-          ...(published > 0 ? [{ value: published, label: "published" }] : []),
-          ...(publishing > 0 ? [{ value: publishing, label: "publishing" }] : []),
-          ...(reviewing > 0 ? [{ value: reviewing, label: "awaiting approval" }] : []),
-        ]}
-        zone={!narrow()}
-      />
+    // The states that need a person are strong; published and publishing are folded into the post count.
+    const states: ReadonlyArray<Fact> = [
+      ...(failed > 0 ? [{ value: failed, label: "failed", href: "/agenda#attention", tone: "bad" as const }] : []),
+      ...(reviewing > 0 ? [{ value: reviewing, label: "awaiting approval", tone: "strong" as const }] : []),
+    ]
+
+    const posts: Fact = { value: shown.length, label: `${shown.length === 1 ? "post" : "posts"}${narrow() ? "" : ` this ${view()}`}` }
+
+    // A phone gets two intentional lines: the count, then the states.
+    return narrow() ? (
+      <div class="flex flex-col gap-0.5">
+        <Facts facts={[posts]} />
+        <Show when={states.length > 0}><Facts facts={states} /></Show>
+      </div>
+    ) : (
+      <Facts facts={[posts, ...states]} zone={view() === "month"} />
     )
   }
 
@@ -462,7 +476,7 @@ const CalendarPage = () => {
             </span>
             <PostChip copies={props.block.visible} small />
           </span>
-          <AccountSet channels={accounts()} />
+          <AccountSet channels={accounts()} stacked />
           <div class="flex items-start gap-1.5">
             <a class={["t-post min-w-0 flex-1 break-words", CLAMP[props.lines ?? 2]]} href={`/posts/${props.block.postId}`} draggable={false}>{props.block.text}</a>
             <PostThumb size="xs" media={props.block.copies[0]?.media} />
@@ -554,9 +568,11 @@ const CalendarPage = () => {
   const [viewTop, setViewTop] = createSignal(-Infinity)
   const [viewBottom, setViewBottom] = createSignal(Infinity)
   const [viewHeight, setViewHeight] = createSignal(0)
+  const [across, setAcross] = createSignal(1)
 
   const measure = () => {
     if (!scroller) return
+    setAcross(cardsAcross((scroller.clientWidth - GUTTER_WIDTH) / 7))
     setViewTop(scroller.scrollTop - GRID_TOP)
     setViewBottom(scroller.scrollTop + scroller.clientHeight - GRID_TOP)
     setViewHeight(scroller.clientHeight)
@@ -599,7 +615,7 @@ const CalendarPage = () => {
       () => scrollToY(0),
     )
 
-    const stacksByDay = createMemo(() => new Map(cells().map((d) => [isoDay(d), stackBlocks(on(d), scale())])))
+    const stacksByDay = createMemo(() => new Map(cells().map((d) => [isoDay(d), stackBlocks(on(d), scale(), across())])))
     const stacksOf = (day: Date) => stacksByDay().get(isoDay(day)) ?? []
     const heightOf = (s: { blocks: ReadonlyArray<Block> }) => (s.blocks.length > 1 ? STACK_HEIGHT : BLOCK_HEIGHT)
 
@@ -738,14 +754,20 @@ const CalendarPage = () => {
       <div class="flex flex-1 flex-col overflow-hidden card-surface" data-testid="calendar-week">
         {/* Same tracks and the same scrollbar gutter as the body below, so each header sits over its column. */}
         <div class={["grid overflow-y-hidden border-b border-border", WEEK_TRACKS, GUTTER]}>
-          <div />
+          {/* The gutter is 56px: a long zone shows its offset ("UTC−06:00"), the full name in the title. */}
+          <span class="t-micro flex items-end justify-end px-1 pb-2 text-right text-faint" title={zoneLabel()} data-testid="zone"><span>Times in {zoneName()?.slice(0, 3)}<wbr />{zoneName()?.slice(3)}</span></span>
           <For each={cells()}>
             {(d) => (
-              <div class="flex min-w-0 items-center gap-1 border-l border-rule px-2 pt-2.5 pb-2 whitespace-nowrap" data-row data-testid="calendar-week-day">
-                <span class="t-meta text-muted-foreground">{formatWeekday(d)}</span>
-                {/* Every date has today's box, so the numbers share one line and only today is filled. */}
-                <span class={`inline-flex h-7 min-w-7 items-center justify-center rounded-full px-1 font-display t-head ${sameDay(d, now()) ? "bg-primary text-primary-foreground" : ""}`}>{d.getDate()}</span>
-                <Show when={on(d).length}>{(n) => <span class="t-meta hidden text-muted-foreground xl:inline">{n()} {n() === 1 ? "post" : "posts"}</span>}</Show>
+              <div class="flex min-w-0 items-start gap-1 border-l border-rule px-2 pt-2.5 pb-2 whitespace-nowrap" data-row data-testid="calendar-week-day">
+                <div class="flex min-w-0 flex-col">
+                  <span class="flex items-center gap-2">
+                    <span class="t-meta text-muted-foreground">{formatWeekday(d)}</span>
+                    {/* Every date has today's box, so the numbers share one line and only today is filled. */}
+                    <span class={`inline-flex h-7 min-w-7 items-center justify-center rounded-full px-1 font-display t-head ${sameDay(d, now()) ? "bg-primary text-primary-foreground" : ""}`}>{d.getDate()}</span>
+                  </span>
+                  {/* Always drawn, so every header is as tall as the busiest one; a day without posts holds the line empty. */}
+                  <span class={["t-meta text-muted-foreground", on(d).length === 0 && "invisible"]}>{on(d).length || 0} {on(d).length === 1 ? "post" : "posts"}</span>
+                </div>
                 <span class="ml-auto flex items-center"><AddOnDay day={d} /></span>
               </div>
             )}

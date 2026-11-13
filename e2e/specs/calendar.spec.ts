@@ -264,13 +264,15 @@ test.describe("across a clock change (America/New_York, 14 March 2027)", () => {
   })
 })
 
-test("posts at the same time sit two across in Week, and the rest are listed in full under +N more", async ({ page, request }) => {
+test("posts at the same time sit two across in Week only where each card has 120px, and the rest are listed in full under +N more", async ({ page, request }) => {
   const handle = unique("lanes")
   const channel = await connectFake(request, handle)
   const due = local(`${dateKey(dayStart(40))}T10:00`)
   const posts = await Promise.all(Array.from({ length: 5 }, (_, i) => createPost(request, `Same time ${i} ${handle}`)))
   await Promise.all(posts.map((post) => schedule(request, post.id, [channel.id], due)))
 
+  // A column here is about 300px, so two cards of at least 120px fit across it.
+  await page.setViewportSize({ width: 2400, height: 1000 })
   await page.goto(weekOf(due))
   await onlyAccount(page, handle)
   const column = page.locator(`[data-testid=calendar-column][data-date="${dateKey(due)}"]`)
@@ -286,14 +288,20 @@ test("posts at the same time sit two across in Week, and the rest are listed in 
   await expect(shown.first().getByTestId("state-chip")).toHaveText("Scheduled")
   await page.screenshot({ path: test.info().outputPath("calendar-lanes.png") })
 
+  // At 1440 a column is about 160px: one card at the column's width, and the other four behind the link.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(shown).toHaveCount(1)
+  await expect(column.getByTestId("calendar-lane-more")).toHaveText(/^\+4 more at \d\d:\d\d$/)
+  await page.screenshot({ path: test.info().outputPath("calendar-lanes-narrow.png") })
+
   await column.getByTestId("calendar-lane-more").click()
   const list = page.getByTestId("calendar-lane-list")
-  await expect(list.getByRole("listitem")).toHaveCount(3)
+  await expect(list.getByRole("listitem")).toHaveCount(4)
   // A popover beside its chip, not a bar across the page.
   expect((await list.boundingBox())!.width).toBeLessThanOrEqual(360)
 
-  await expect(list.getByRole("link", { name: new RegExp(`^Same time \\d ${handle}$`) })).toHaveCount(3)
-  await expect(list.getByText(handle, { exact: true })).toHaveCount(3)
+  await expect(list.getByRole("link", { name: new RegExp(`^Same time \\d ${handle}$`) })).toHaveCount(4)
+  await expect(list.getByText(handle, { exact: true })).toHaveCount(4)
   await expect(list.getByTestId("state-chip").first()).toHaveText("Scheduled")
 })
 

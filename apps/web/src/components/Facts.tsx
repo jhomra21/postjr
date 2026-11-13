@@ -6,8 +6,8 @@ export interface Fact {
   readonly label: string
   /** Makes the whole fact a link (the failed count opens the failures). */
   readonly href?: string
-  /** `bad` draws a fact that needs a look in rust. */
-  readonly tone?: "bad"
+  /** `bad` draws a fact that needs a look in rust; `strong` sets the whole fact in full-strength text. */
+  readonly tone?: "bad" | "strong"
 }
 
 /**
@@ -26,7 +26,7 @@ export const Facts = (props: { readonly facts: ReadonlyArray<Fact>; readonly zon
         )
 
         return (
-          <li class="whitespace-nowrap">
+          <li class={["whitespace-nowrap", fact.tone && "font-medium", fact.tone === "strong" && "text-foreground"]}>
             <Show when={fact.href} fallback={body}>{(href) => <a class="link text-inherit" href={href()}>{body}</a>}</Show>
           </li>
         )
