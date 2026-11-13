@@ -4,6 +4,7 @@ import { isCanvasMedia } from "@j-post/domain/api"
 import { useNavigate, useParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js"
 import { api, ApiError, getMedia, getPost } from "../api.ts"
+import { boundsOf } from "../canvas/camera.ts"
 import { CanvasMedia } from "../components/canvas/CanvasMedia.tsx"
 import { CanvasNote } from "../components/canvas/CanvasNote.tsx"
 import { Stage } from "../components/canvas/Stage.tsx"
@@ -84,6 +85,10 @@ const Compose = (props: ComposerProps & {
           free={free}
         >
           {(camera) => <>
+            {/* Names the group above its top-left corner, drawn at reading size whatever the zoom. */}
+            <Show when={boundsOf(draft.canvas.filter(isCanvasMedia))}>
+              {(bounds) => <p class="pointer-events-none absolute w-max origin-top-left t-micro text-muted-foreground" style={{ left: `${bounds().x}px`, top: `${bounds().y - 8 / camera().z}px`, transform: `scale(${1 / camera().z}) translateY(-100%)` }}>Media library · drag onto the post</p>}
+            </Show>
             <For each={draft.canvas.filter(isCanvasMedia)}>
               {(item, index) => {
                 // One asset can sit on the canvas twice: the item itself, not its asset, says which copy was touched.
