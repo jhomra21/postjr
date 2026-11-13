@@ -6,6 +6,8 @@
  * Failure modes guarded against:
  * - the sign-up button or "Sign in" points anywhere but https://app.postjr.com/
  * - the footer loses Privacy (Google's brand review looks for it on the homepage), Terms, Deleting your data or the support address
+ * - the page stops saying in visible text what PostJr is for, or what a Google or GitHub sign-in is used for (Google rejected a homepage that did not explain the app)
+ * - /privacy, /terms or /data-deletion on postjr.com stop answering 301 to the same path on app.postjr.com (they are listed in Google's branding settings)
  * - the app name "PostJr" is not visible, or the title, description, Open Graph image or favicon is missing or does not load
  * - the phone gets the 1440 screenshot, or the page scrolls sideways at 390
  * - a console error: a blocked font, a missing image, a CSP violation
@@ -36,11 +38,33 @@ const siteHeaders = async () => {
   })
 }
 
+/** The `<from> <to> <status>` lines of the _redirects file, by path. */
+const siteRedirects = async () => {
+  const text = await readFile(join(ROOT, "_redirects"), "utf8")
+
+  return new Map(text.split("\n").flatMap((line) => {
+    const [from, to, status] = line.trim().split(/\s+/)
+
+    return from && to ? [[from, { to, status: Number(status) }] as const] : []
+  }))
+}
+
 const serve = async () => {
   const headers = await siteHeaders()
+  const redirects = await siteRedirects()
 
   const server = createServer(async (request, response) => {
     const path = new URL(request.url ?? "/", "http://site.test").pathname
+    const redirect = redirects.get(path)
+
+    if (redirect) {
+      for (const [name, value] of headers) response.setHeader(name, value)
+      response.writeHead(redirect.status, { location: redirect.to })
+      response.end()
+
+      return
+    }
+
     const file = normalize(join(ROOT, path === "/" ? "index.html" : path))
     const body = file.startsWith(ROOT) ? await readFile(file).catch(() => null) : null
 
@@ -86,6 +110,14 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await expect(page.getByRole("link", { name: "Deleting your data" })).toHaveAttribute("href", `${APP}/data-deletion`)
       await expect(page.getByRole("link", { name: "support@postjr.com" })).toHaveAttribute("href", "mailto:support@postjr.com")
 
+      // Google's brand review reads the page for what the app is for and what a Google sign-in is used for.
+      const about = page.locator("main")
+      await expect(about).toContainText("PostJr is a web app that schedules and publishes your own posts to your social accounts")
+      await expect(about).toContainText("Bluesky, Mastodon, X and TikTok today. Threads, Instagram and Facebook are coming soon.")
+      await expect(about).toContainText("an AI agent through MCP")
+      await expect(about).toContainText("Signing in with Google or GitHub is only used to create and sign in to your PostJr account")
+      await expect(about).toContainText("no access to your Gmail, Drive or contacts")
+
       const shot = page.getByRole("img", { name: /week calendar/ })
       await expect(shot).toBeVisible()
       expect(await shot.evaluate((img: HTMLImageElement) => img.currentSrc)).toContain(phone ? "/calendar-390.png" : "/calendar-1440.png")
@@ -113,6 +145,13 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
     for (const path of ["/og.png", "/favicon.svg", "/apple-touch-icon.png"]) {
       const asset = await page.request.get(`${origin}${path}`)
       expect(asset.ok(), path).toBe(true)
+    }
+
+    // Google's branding settings list postjr.com/privacy and /terms; the Site Worker sends them to the app.
+    for (const path of ["/privacy", "/terms", "/data-deletion"]) {
+      const moved = await page.request.get(`${origin}${path}`, { maxRedirects: 0 })
+      expect(moved.status(), path).toBe(301)
+      expect(moved.headers().location, path).toBe(`${APP}${path}`)
     }
 
     await page.close()

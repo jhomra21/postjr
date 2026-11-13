@@ -125,6 +125,40 @@ h1 {
   line-height: 20px;
 }
 
+.about {
+  width: min(100% - 48px, 1200px);
+  margin: 0 auto 48px;
+}
+.about h2 {
+  margin: 0 0 20px;
+  font: 600 24px/30px var(--display);
+}
+.about ul {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px 40px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.about h3 {
+  margin: 0;
+  font: 600 16px/22px var(--sans);
+}
+.about li p {
+  margin: 4px 0 0;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  line-height: 22px;
+}
+.signin-note {
+  max-width: 44rem;
+  margin: 28px 0 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
+
 .shot {
   margin-block: 0 56px;
 }
@@ -173,6 +207,13 @@ h1 {
   }
   .hero {
     padding-block: 24px 28px;
+  }
+  .about {
+    width: min(100% - 32px, 1200px);
+    margin-bottom: 32px;
+  }
+  .about ul {
+    grid-template-columns: 1fr;
   }
   .lede {
     font-size: 17px;
