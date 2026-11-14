@@ -1,11 +1,12 @@
 import type { Channel } from "@postjr/domain/api"
-import { X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
+import { COMMENTS, PART_COUNTS, sendsParts, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
 import type { JSX } from "@solidjs/web"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { type Draft, mediaOf } from "../../compose/draft.ts"
+import { choiceOf, REST_CHOICES, type Timing } from "../../compose/timing.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { Button, buttonVariants } from "../../ui/button.tsx"
-import { Input } from "../../ui/input.tsx"
+import { Input, inputClass } from "../../ui/input.tsx"
 import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../../ui/popover.tsx"
 import { Avatar } from "../Account.tsx"
 import { Icon } from "../Icons.tsx"
@@ -94,9 +95,10 @@ export const CopyTabs = (props: {
   mediaOverrides: Draft["mediaOverrides"]
   tiktok: Draft["tiktok"]
   xCommunity: Draft["xCommunity"]
+  later: Draft["later"]
 }) => {
   const current = () => props.copyId() ?? "all"
-  const tabs = createMemo(() => props.channels.filter((c) => props.overrides[c.id] !== undefined || props.mediaOverrides[c.id] !== undefined || props.xCommunity[c.id] !== undefined || c.network === "tiktok" || c.id === props.copyId()))
+  const tabs = createMemo(() => props.channels.filter((c) => props.overrides[c.id] !== undefined || props.mediaOverrides[c.id] !== undefined || props.xCommunity[c.id] !== undefined || props.later[c.id] !== undefined || c.network === "tiktok" || c.id === props.copyId()))
 
   /** Networks with more than one tabbed account: only those tabs need the handle to tell them apart. */
   const shared = createMemo(() => {
@@ -210,6 +212,8 @@ export const ChannelCopy = (props: {
   onTikTok: (patch: Partial<TikTokDraft>) => void
   /** An X account's X Community as typed; empty removes it. */
   onXCommunity: (text: string) => void
+  /** When this account's later parts go, in place of each part's own; null goes back to the parts' own. */
+  onLater: (timing: Timing | null) => void
   /** True starts the account's own media from the shared media; false returns it to the shared media. */
   onOwnMedia: (own: boolean) => void
   /** Moves the account's own media to the shared media. */
@@ -273,6 +277,20 @@ export const ChannelCopy = (props: {
           )}
         </Show>
       </div>
+      <Show when={sendsParts(props.channel.network) && props.draft.thread.length > 0}>
+        <label class="t-meta flex flex-wrap items-center gap-x-2 gap-y-1 px-4 pb-3 text-muted-foreground" data-testid={`later-${props.channel.id}`}>
+          {COMMENTS.has(props.channel.network) ? "Send the comments" : "Send the rest"} on {NETWORK_LABELS[props.channel.network]}
+          <select
+            class={[inputClass, "w-auto! py-1 t-meta! [@media(pointer:coarse)]:h-11"]}
+            value={props.draft.later[props.channel.id] ? (choiceOf(props.draft.later[props.channel.id]!) ?? "own") : "same"}
+            onChange={(e) => props.onLater(REST_CHOICES.find((c) => c.key === e.currentTarget.value)?.timing ?? null)}
+          >
+            <option value="same">As set for the post</option>
+            <For each={REST_CHOICES.filter((c) => c.key !== "likes" || PART_COUNTS[props.channel.network]?.includes("likes"))}>{(c) => <option value={c.key}>{c.label}</option>}</For>
+            <Show when={props.draft.later[props.channel.id] && choiceOf(props.draft.later[props.channel.id]!) === undefined}><option value="own" disabled>Set by the API</option></Show>
+          </select>
+        </label>
+      </Show>
       <Show when={props.channel.network === "x"}>
         <div class="px-4 pb-3" data-testid={`x-community-${props.channel.id}`}>
           <label class="label" for={`x-community-field-${props.channel.id}`}>X Community</label>

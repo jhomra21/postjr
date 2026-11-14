@@ -14,10 +14,12 @@
  * - the wait restarts after the part went out, or the check count never moves (so the 7 days never end)
  */
 import { Schema } from "effect"
+import { mkdirSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import { Channel, Post } from "../../packages/domain/src/api.ts"
 import { fixture, uploadImage } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
-import { expect, FAKE, fakeFor, fakePostsOf, json, MINUTE, publication, tick, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { addAccounts, expect, FAKE, fakeFor, fakePostsOf, json, MINUTE, ownerState, publication, tick, test, unique, untilState, type APIRequestContext } from "../support.ts"
 
 const DAY = 24 * 60 * MINUTE
 
@@ -53,6 +55,17 @@ const untilWaiting = async (request: APIRequestContext, id: string) => {
   await expect.poll(async () => (await publication(request, id)).betweenParts, { timeout: 30_000 }).toBe(true)
 
   return publication(request, id)
+}
+
+/** Steps the test clock through the looks (each a later one; the planned gaps add up to 7 days, so a few dozen at most) until the copy is no longer waiting. */
+const untilGivenUp = async (request: APIRequestContext, id: string) => {
+  for (let step = 0; step < 40 && (await publication(request, id)).state === "scheduled"; step++) {
+    const before = (await publication(request, id)).gateChecks
+    await tick(request, Date.now() + 8 * DAY)
+    await expect.poll(async () => (await publication(request, id)).gateChecks > before || (await publication(request, id)).state !== "scheduled").toBe(true)
+  }
+
+  return untilState(request, id, ["published"], 60_000)
 }
 
 const raise = async (request: APIRequestContext, id: string, likes: number) =>
@@ -92,14 +105,7 @@ test("a part that never gets its likes is dropped after 7 days, with the reason,
   const id = await publishNow(request, account.channelId, `Main ${tag}`, [{ body: `Rest ${tag}`, minLikes: 50 }, { body: `Last ${tag}` }])
   await untilWaiting(request, id)
 
-  // Each step is a later look; the planned gaps add up to 7 days, so a few dozen steps at most.
-  for (let step = 0; step < 40 && (await publication(request, id)).state === "scheduled"; step++) {
-    const before = (await publication(request, id)).gateChecks
-    await tick(request, Date.now() + 8 * DAY)
-    await expect.poll(async () => (await publication(request, id)).gateChecks > before || (await publication(request, id)).state !== "scheduled").toBe(true)
-  }
-
-  const done = await untilState(request, id, ["published"])
+  const done = await untilGivenUp(request, id)
   expect(done.partsNote).toContain("Did not reach 50 likes in 7 days")
   expect(done.errorMessage).toBeNull()
   expect((await sentBy(request, account.handle)).map((p) => p.text)).toEqual([`Main ${tag}`])
@@ -159,4 +165,89 @@ test("a comment Instagram refuses leaves the post published, with the reason", a
   expect(done.state).toBe("published")
   expect(done.partsNote).toContain("instagram_manage_comments")
   expect((await sentBy(request, handle)).map((p) => p.text)).toEqual([`Main ${tag}`])
+})
+
+test("the composer sets when the rest goes, for the post and per account; previews and rows show the parts and what each is waiting for", async ({ browser, baseURL, request }) => {
+  const bluesky = await connectBluesky(request)
+  const instagram = unique("ui-ig")
+  const instagramId = await connectVia(request, "instagram", instagram)
+  const tiktok = unique("ui-tt")
+  await connectVia(request, "tiktok", tiktok)
+  const dir = fileURLToPath(new URL("../results/thread-parts/", import.meta.url))
+  mkdirSync(dir, { recursive: true })
+  const tag = unique("ui")
+
+  for (const [name, viewport] of [["1440", { width: 1440, height: 900 }], ["390", { width: 390, height: 844 }]] as const) {
+    const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport })
+    const page = await context.newPage()
+    const part = (n: number) => page.getByRole("textbox", { name: `Part ${n}`, exact: true })
+
+    try {
+      await page.goto("/compose")
+      await addAccounts(page, bluesky.handle, instagram, tiktok)
+      await page.getByLabel("Text", { exact: true }).fill(`Parts that wait ${tag} ${name}`)
+      await page.getByRole("button", { name: "Add to thread" }).click()
+      await part(2).fill("The details, once people liked it.")
+      await page.getByRole("button", { name: "Add to thread" }).click()
+      await part(3).fill("And the link.")
+
+      // The post-wide choice sets every part; each part can still be changed.
+      const rest = page.getByTestId("send-rest").getByRole("combobox")
+      await expect(rest.locator("option")).toHaveText(["Right away", "After 30 minutes", "When it reaches 50 likes"])
+      await rest.selectOption("likes")
+      await expect(page.getByLabel("When to post part 2")).toHaveValue("likes")
+      await expect(page.getByLabel("Likes before part 3")).toHaveValue("50")
+      await expect(page.getByTestId("count-wait-note")).toContainText("stops after 7 days")
+      await expect(page.getByTestId("parts-left-out")).toHaveText("TikTok cannot take parts. Only part 1 goes there.")
+      await page.getByLabel("Likes before part 2").fill("20")
+      await expect(rest).toHaveValue("set")
+
+      // Instagram shows the parts as comments under the post; Bluesky as a connected thread.
+      await expect(page.getByTestId(`preview-${instagramId}`).getByRole("list", { name: "Comments" }).getByRole("listitem")).toHaveText([/The details, once people liked it/, /And the link/])
+      await expect(page.getByTestId(`preview-${bluesky.channelId}`).getByRole("list", { name: "Thread" }).getByRole("listitem")).toHaveCount(3)
+
+      // Comments need no media, so the parts raise no problem of their own for Instagram beyond its first part.
+      await expect(page.getByTestId("issues")).not.toContainText("Part 2: Instagram")
+      await page.getByTestId(`preview-${instagramId}`).scrollIntoViewIfNeeded()
+      await page.getByTestId(`preview-${instagramId}`).screenshot({ path: `${dir}/preview-instagram-${name}.png` })
+      await page.getByTestId(`preview-${bluesky.channelId}`).screenshot({ path: `${dir}/preview-bluesky-${name}.png` })
+
+      // One account can send its parts its own way.
+      await page.getByTestId(`preview-${bluesky.channelId}`).getByRole("button", { name: "Edit this version" }).click()
+      const own = page.getByTestId(`later-${bluesky.channelId}`).getByRole("combobox")
+      await own.selectOption("delay")
+      await expect(own).toHaveValue("delay")
+
+      await page.locator(":focus").blur()
+      await page.getByRole("button", { name: "Save draft" }).click()
+      await expect(page.getByText("Draft saved")).toBeVisible()
+      const saved = await json(await request.get(`/v1/posts/${new URL(page.url()).pathname.split("/").at(-1)}`), Post)
+      expect(saved.thread.map((p) => [p.minLikes, p.delayMinutes])).toEqual([[20, 0], [50, 0]])
+      expect(saved.variants.find((v) => v.channelId === bluesky.channelId)?.later).toEqual({ delayMinutes: 30 })
+      await page.screenshot({ path: `${dir}/composer-${name}.png`, fullPage: name === "390" })
+
+      // A copy that waits for likes says so in the lists, part by part.
+      const created = await request.post("/v1/posts", { data: { body: `Waiting ${tag} ${name}`, thread: [{ body: "After the likes", minLikes: 50 }] } })
+      const waiting = await json(created, Post)
+      const copyId = await publishNow(request, bluesky.channelId, `Waiting ${tag} ${name}`, [{ body: "After the likes", minLikes: 50 }])
+      await untilWaiting(request, copyId)
+      await page.goto("/agenda")
+      const row = page.locator(`[data-testid="agenda-row"]`).filter({ hasText: `Waiting ${tag} ${name}` })
+      await expect(row).toContainText("1 of 2 parts sent · Part 2 waits for 50 likes")
+      await row.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: `${dir}/agenda-${name}.png` })
+
+      // After 7 days it is given up: published, with the reason and each part's state.
+      await untilGivenUp(request, copyId)
+      await page.goto("/history")
+      const block = page.locator(`[data-testid="post-block"][data-post="${(await publication(request, copyId)).postId}"]`)
+      await expect(block.getByTestId("parts-note")).toHaveText(/Did not reach 50 likes in 7 days/)
+      await expect(block.getByTestId("part-states").getByRole("listitem")).toHaveText(["Post: sent", "Part 2: not sent"])
+      await block.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: `${dir}/history-${name}.png` })
+      expect(waiting.thread).toHaveLength(1)
+    } finally {
+      await context.close()
+    }
+  }
 })

@@ -1,3 +1,4 @@
+import { sendsParts, X_WAIT_CENTS } from "@postjr/domain/networks"
 import { xCostCents } from "@postjr/domain/text"
 import { createSignal, For, onCleanup, Show } from "solid-js"
 import { AccountPicker } from "../AccountPicker.tsx"
@@ -19,6 +20,8 @@ import { byId, MarkDeleted } from "../PublicationItem.tsx"
 import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
 import { copyOf, mediaNeedOf, mediaOf, timeChosen } from "../../compose/draft.ts"
 import { overBy, statusOf } from "../../compose/preview-status.ts"
+import { readable } from "../../compose/timing.ts"
+import { NETWORK_LABELS } from "../../format.ts"
 import { Button, buttonVariants } from "../../ui/button.tsx"
 import { Switch } from "../../ui/switch.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip.tsx"
@@ -40,7 +43,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
     pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
     slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting, active,
     targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setBodyInput, setFileInput,
-    openFilePicker, keyboard, addPart, editPart, delayPart, removePart, listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setAlt, removeMedia, offered, setOffered, useStarting,
+    openFilePicker, keyboard, addPart, editPart, timePart, timeRest, timeLater, removePart, listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setAlt, removeMedia, offered, setOffered, useStarting,
   } = props.composer
 
   /** The editor's panel; a phone scrolls back up to it from a preview. */
@@ -53,7 +56,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
   }
 
   /** Settings of its own keep an account's tab open after its text and media go back to the shared ones. */
-  const keepsTab = (channelId: string) => selectedChannels().find((c) => c.id === channelId)?.network === "tiktok" || draft.xCommunity[channelId] !== undefined
+  const keepsTab = (channelId: string) => selectedChannels().find((c) => c.id === channelId)?.network === "tiktok" || draft.xCommunity[channelId] !== undefined || draft.later[channelId] !== undefined
 
   const slashPresence = createPresence(() => !!slashMenu.state())
   /** The phone's previews sit behind one disclosure, so the editor and the publish button stay in the first screens; a tall screen has room to open it, with the first preview whole. */
@@ -205,7 +208,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
           </Show>
         </CopyHeading>
         <Show when={selectedChannels().length > 0}>
-          <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} mediaOverrides={draft.mediaOverrides} tiktok={draft.tiktok} xCommunity={draft.xCommunity} />
+          <CopyTabs channels={selectedChannels()} copyId={copyId} onTab={editVersion} overrides={draft.overrides} mediaOverrides={draft.mediaOverrides} tiktok={draft.tiktok} xCommunity={draft.xCommunity} later={draft.later} />
         </Show>
 
         {/* The editor block (text and attached media) starts at 160px (200px from md up); the text grows with what is written and the media sits 12px under it, never pushed to the block's foot. */}
@@ -262,6 +265,11 @@ export const Composer = (props: { composer: ComposerSession }) => {
                 }}
                 onXCommunity={(text) => setDraft((d) => void (text === "" ? delete d.xCommunity[channelId] : (d.xCommunity[channelId] = text)))}
                 onTikTok={(patch) => setTikTok(channelId, patch)}
+                onLater={(timing) => {
+                  timeLater(channelId, timing)
+
+                  if (timing === null && draft.overrides[channelId] === undefined && !keepsTab(channelId)) editVersion("all")
+                }}
                 onShareMedia={() => {
                   shareOwnMedia(channelId)
 
@@ -281,7 +289,11 @@ export const Composer = (props: { composer: ComposerSession }) => {
         <ThreadParts
           parts={draft.thread}
           onEdit={editPart}
-          onDelay={delayPart}
+          reads={readable(selectedChannels().map((c) => c.network))}
+          onTime={timePart}
+          onTimeRest={timeRest}
+          leftOut={[...new Set(selectedChannels().filter((c) => !sendsParts(c.network)).map((c) => NETWORK_LABELS[c.network]))]}
+          xLikesCost={xAccounts().length > 0 && draft.thread.some((part) => part.minLikes > 0 || part.minReplies > 0) ? X_WAIT_CENTS : null}
           onRemove={removePart}
           onAdd={addPart}
           onKeyDown={shortcut}

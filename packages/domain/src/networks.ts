@@ -65,6 +65,12 @@ export const gateGapMs = (checks: number) => GATE_GAPS_MS[checks] ?? 12 * 60 * 6
  */
 export const gateGivenUp = (checks: number) => Array.from({ length: checks }, (_, i) => gateGapMs(i)).reduce((a, b) => a + b, 0) >= 7 * 24 * 60 * 60_000
 
+/** The most looks a part can take before it is given up: 19. */
+export const GATE_LOOKS = Array.from({ length: 100 }, (_, i) => i + 1).find(gateGivenUp)!
+
+/** What the looks of one waiting part cost on X at most, in cents: a post read is 0.5 (docs.x.com/x-api/getting-started/pricing, 2026-11). */
+export const X_WAIT_CENTS = GATE_LOOKS * 0.5
+
 /** What a part waits for, in words: "50 likes", "3 replies", "50 likes or 3 replies". */
 export const gateWords = (t: Pick<PartTiming, "minLikes" | "minReplies">) =>
   [t.minLikes ? `${t.minLikes} like${t.minLikes === 1 ? "" : "s"}` : null, t.minReplies ? `${t.minReplies} ${t.minReplies === 1 ? "reply" : "replies"}` : null].filter((w) => w !== null).join(" or ")

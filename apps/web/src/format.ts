@@ -1,5 +1,5 @@
 import type { Health, Post, Publication } from "@postjr/domain/api"
-import { META_NETWORKS, type Network } from "@postjr/domain/networks"
+import { gateWords, META_NETWORKS, type Network } from "@postjr/domain/networks"
 import type { BadgeVariant } from "./ui/badge.tsx"
 
 // Every clock time on screen is 24-hour, "09:55" or "13:38": `time` and `dateTime` share the hour cycle so a row never mixes the two styles.
@@ -180,12 +180,39 @@ export const shownState = (p: Pick<Publication, "state" | "deletion" | "betweenP
 export const isScheduled = (p: Pick<Publication, "state" | "betweenParts">) => p.state === "scheduled" && !p.betweenParts
 
 /** What a thread copy has left to send, in words: "2 of 3 parts sent · Part 3 at 14:30". A clock time, so the words stay true however long the page stays open. */
-export const partsStatus = (p: Pick<Publication, "parts" | "partCount" | "dueAt">) =>
-  `${p.parts.length} of ${p.partCount} parts sent · Part ${p.parts.length + 1} ${p.dueAt > Date.now() ? `at ${formatDeparture(p.dueAt, new Date())}` : "next"}`
+export const partsStatus = (p: Pick<Publication, "parts" | "partCount" | "dueAt" | "partPlan">) => {
+  const next = p.partPlan[p.parts.length]
+  const waits = next?.minLikes || next?.minReplies ? ` waits for ${gateWords({ minLikes: next.minLikes ?? 0, minReplies: next.minReplies ?? 0 })}` : null
 
-/** A part's wait as the composer says it: "Post right after", "5 min later", "1 h later", "1 d later", else the minutes. */
+  return `${p.parts.length} of ${p.partCount} parts sent · Part ${p.parts.length + 1}${waits ?? ` ${p.dueAt > Date.now() ? `at ${formatDeparture(p.dueAt, new Date())}` : "next"}`}`
+}
+
+/** Where each part of a copy stands, in words, for the rows that list them. */
+export const partStates = (p: Pick<Publication, "parts" | "partCount" | "partPlan" | "state" | "dueAt" | "gateChecks" | "betweenParts" | "partsNote" | "comments">): ReadonlyArray<string> =>
+  Array.from({ length: p.partCount }, (_, i) => {
+    const what = i === 0 ? "Post" : p.comments ? `Comment ${i}` : `Part ${i + 1}`
+    const plan = p.partPlan[i]
+
+    if (i < p.parts.length) return `${what}: sent`
+
+    if (p.state === "published") return `${what}: not sent`
+
+    if (i > p.parts.length || p.state === "cancelled") return `${what}: waiting for the part before`
+
+    if (p.state === "failed") return `${what}: failed`
+
+    if (p.state !== "scheduled") return `${what}: sending`
+
+    if (plan?.minLikes || plan?.minReplies) {
+      return `${what}: waiting for ${gateWords({ minLikes: plan.minLikes ?? 0, minReplies: plan.minReplies ?? 0 })} · ${p.gateChecks === 0 ? "not checked yet" : `checked ${p.gateChecks} ${p.gateChecks === 1 ? "time" : "times"}`} · next check ${p.dueAt > Date.now() ? `at ${formatDeparture(p.dueAt, new Date())}` : "soon"}`
+    }
+
+    return `${what}: ${p.dueAt > Date.now() ? `goes at ${formatDeparture(p.dueAt, new Date())}` : "goes next"}`
+  })
+
+/** A part's wait as the composer says it: "Right away", "After 5 min", "After 1 h", "After 1 d", else the minutes. */
 export const delayLabel = (minutes: number) =>
-  minutes === 0 ? "Post right after" : `${minutes % 1440 === 0 ? `${minutes / 1440} d` : minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`} later`
+  minutes === 0 ? "Right away" : `After ${minutes % 1440 === 0 ? `${minutes / 1440} d` : minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`}`
 
 export const STATE_LABELS: Record<ShownState, string> = {
   scheduled: "Scheduled",
