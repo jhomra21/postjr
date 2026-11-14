@@ -15,11 +15,12 @@
  */
 import { createHash } from "node:crypto"
 import { Schema } from "effect"
-import type { ReceiptEntry } from "./meta.ts"
+import type { Counts, ReceiptEntry } from "./meta.ts"
 
 interface Deps {
   readonly behaviorOf: (handle: string) => { readonly rejectNth: number }
   readonly receipt: (entry: ReceiptEntry) => void
+  readonly countsOf: (id: string) => Counts
 }
 
 /** A post as GET /__posts lists it. */
@@ -134,6 +135,13 @@ export const blueskyFake = (deps: Deps) => {
       const found = posts.find((p) => uriOf(p) === uri)
 
       return found ? Response.json({ uri, cid: cidOf(uri), value: { text: found.text } }) : failed(400, "RecordNotFound", `Could not locate record: ${uri}`)
+    }
+
+    if (route === "GET app.bsky.feed.getPosts") {
+      const found = posts.filter((p) => uriOf(p) === url.searchParams.get("uris"))
+      deps.receipt({ method: req.method, path: "/xrpc/getPosts", handle: who.handle, status: 200 })
+
+      return Response.json({ posts: found.map((p) => ({ uri: p.id, cid: cidOf(p.id), likeCount: deps.countsOf(p.id).likes, replyCount: deps.countsOf(p.id).replies })) })
     }
 
     if (route === "POST com.atproto.repo.deleteRecord") {

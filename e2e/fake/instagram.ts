@@ -19,7 +19,7 @@
  *   and follows the handle's `publish` mode with Instagram's own codes.
  * - There is no delete: Meta offers it to Facebook Login only.
  */
-import { consent, type Fetched, graphError, mediaFetcher, type MetaPost, type ReceiptEntry, tokenStore } from "./meta.ts"
+import { consent, type Counts, type Fetched, graphError, mediaFetcher, type MetaPost, type ReceiptEntry, tokenStore } from "./meta.ts"
 
 export interface InstagramBehavior {
   readonly publish: "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
@@ -29,6 +29,7 @@ export interface InstagramBehavior {
   readonly tokenTtlS: number
   readonly quotaTotal: number
   readonly igAccounts: number
+  readonly commentsRefused: boolean
 }
 
 interface Container {
@@ -49,6 +50,7 @@ interface Deps {
   readonly receipt: (entry: ReceiptEntry) => void
   readonly hang: (req: Request) => Promise<Response>
   readonly port: number
+  readonly countsOf: (id: string) => Counts
 }
 
 const APP_ID = "fake-instagram-app"
@@ -62,6 +64,8 @@ const DAY = 24 * 60 * 60 * 1000
 
 export const instagramFake = (deps: Deps) => {
   let posts: Array<MetaPost> = []
+  /** Comments on posts, as /__posts lists them (replyTo is the post). They are not posts: the quota and the read-back never count them. */
+  let comments: Array<MetaPost> = []
   const containers = new Map<string, Container>()
 
   const pages = consent({
@@ -149,7 +153,7 @@ export const instagramFake = (deps: Deps) => {
     c.postId = id
     const media = [...c.media, ...c.children.flatMap((child) => containers.get(child)?.media ?? [])]
     posts.push({
-      id, url: permalinkOf(id), key: null, handle: owner, text: c.caption, media, createdAt: Date.now(),
+      id, url: permalinkOf(id), key: null, handle: owner, text: c.caption, media, createdAt: Date.now(), replyTo: null,
       images: media.flatMap((m) => (m.kind === "image" ? [{ alt: m.alt, mime: m.mime, width: 0, height: 0, bytes: m.bytes }] : [])),
     })
 
@@ -223,6 +227,28 @@ export const instagramFake = (deps: Deps) => {
       return Response.json({ data: posts.filter((p) => p.handle === owner && p.createdAt >= since).map((p) => ({ id: p.id, caption: p.text, permalink: p.url, timestamp: new Date(p.createdAt).toISOString() })) })
     }
 
+    const commented = path.match(/^\/v27\.0\/([^/]+)\/comments$/)?.[1]
+    const target = posts.find((p) => p.id === commented && p.handle === owner)
+
+    if (commented && !target) return graphError(100, "Object does not exist.", 400, 33)
+
+    if (commented && req.method === "POST") {
+      if (b.commentsRefused) {
+        deps.receipt({ method: "POST", path: `/instagram/v27.0/${commented}/comments`, handle: owner, status: 400 })
+
+        return graphError(10, "Application does not have permission for this action", 400)
+      }
+
+      const message = params.get("message") ?? ""
+      const id = `igcm-${++counter}`
+      comments.push({ id, url: target!.url, key: null, handle: owner, text: message, media: [], images: [], createdAt: Date.now(), replyTo: target!.id })
+      deps.receipt({ method: "POST", path: `/instagram/v27.0/${commented}/comments`, handle: owner, postId: id, status: 200, body: { text: message, replyTo: commented } })
+
+      return Response.json({ id })
+    }
+
+    if (commented) return Response.json({ data: comments.filter((m) => m.replyTo === commented).map((m) => ({ id: m.id, text: m.text })) })
+
     const object = path.match(/^\/v27\.0\/([^/]+)$/)?.[1]
 
     if (object && req.method === "GET") {
@@ -237,7 +263,7 @@ export const instagramFake = (deps: Deps) => {
 
       const post = posts.find((p) => p.id === object && p.handle === owner)
 
-      if (post) return Response.json({ id: post.id, permalink: post.url })
+      if (post) return Response.json({ id: post.id, permalink: post.url, like_count: deps.countsOf(post.id).likes })
 
       return graphError(100, "Object does not exist.", 400, 33)
     }
@@ -247,9 +273,10 @@ export const instagramFake = (deps: Deps) => {
 
   return {
     handle,
-    posts: () => posts,
+    posts: () => [...posts, ...comments],
     reset: () => {
       posts = []
+      comments = []
       containers.clear()
       pages.clear()
       tokens.clear()

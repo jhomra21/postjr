@@ -66,6 +66,8 @@ export interface Env {
   readonly SMTP_USER?: string
   /** That account's app password. */
   readonly SMTP_PASSWORD?: string
+  /** The web bundle's build id (apps/web/vite.config.ts); empty before a build. Sent to tabs so they can notice a newer deploy. */
+  readonly BUILD_ID?: string
   /** Local end-to-end runs only. Enables the fake network. */
   readonly FAKE_PROVIDER_URL?: string
   readonly FAKE_PROVIDER_TIMEOUT_MS?: string

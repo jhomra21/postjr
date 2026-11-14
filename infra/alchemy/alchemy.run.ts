@@ -1,6 +1,7 @@
 import * as Alchemy from "alchemy"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Config, Effect, Redacted } from "effect"
+import { readFileSync } from "node:fs"
 import path from "node:path"
 import { MAINTENANCE_CRON } from "../../packages/domain/src/publication.ts"
 
@@ -47,6 +48,15 @@ export default Alchemy.Stack(
       return yield* Effect.die(new Error(`Refusing stage ${stage} with the fake network's settings: ${leaked.join(", ")}. They are for alchemy dev on a non-prod stage only. Unset them and try again.`))
     }
 
+    // The web build writes its id beside index.html; the Worker reports it so an open tab can tell it is running an older bundle. Empty before a build: no tab reloads.
+    const buildId = yield* Effect.sync(() => {
+      try {
+        return readFileSync(path.join(root, "apps/web/dist/build-id.txt"), "utf8").trim()
+      } catch {
+        return ""
+      }
+    })
+
     const db = yield* Cloudflare.D1.Database("Db", { migrations: path.join(root, "apps/worker/migrations") })
     const media = yield* Cloudflare.R2.Bucket("Media")
     const queue = yield* Cloudflare.Queues.Queue("PublishQueue")
@@ -78,6 +88,7 @@ export default Alchemy.Stack(
         AI: Cloudflare.Workers.AI(),
         EVENTS: Cloudflare.DurableObject("WorkspaceEvents"),
         APP_URL: Config.String("APP_URL"),
+        BUILD_ID: buildId,
         BETTER_AUTH_SECRET: Config.Redacted("BETTER_AUTH_SECRET"),
         J_POST_MASTER_KEY: Config.Redacted("J_POST_MASTER_KEY"),
         J_POST_MASTER_KEY_PREVIOUS: optional("J_POST_MASTER_KEY_PREVIOUS"),

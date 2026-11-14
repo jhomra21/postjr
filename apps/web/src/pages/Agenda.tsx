@@ -299,11 +299,11 @@ const DraftMenu = (props: { post: Post }) => {
         label={`Actions for draft: ${excerpt(props.post.body, 40)}`}
         actions={[
           { label: "Open", href: `/posts/${props.post.id}` },
-          { label: "Delete post", destructive: true, onSelect: () => setDeleting(true) },
+          { label: "Delete", destructive: true, separated: true, onSelect: () => setDeleting(true) },
         ]}
         class="[@media(pointer:coarse)]:size-11!"
       />
-      <DeletePostDialog postId={props.post.id} everywhere={false} open={deleting()} onOpenChange={setDeleting} onDeleted={() => setDeleting(false)} />
+      <DeletePostDialog postId={props.post.id} open={deleting()} onOpenChange={setDeleting} onDeleted={() => setDeleting(false)} />
     </>
   )
 }

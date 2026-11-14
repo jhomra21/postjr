@@ -1,6 +1,6 @@
 /**
  * Renders the public site's images from apps/site:
- * - public/og.png (1200x630, the home page's share card) from apps/site/og.html, and apple-touch-icon.png (180x180) and icons/icon-192.png, icon-512.png from favicon.svg;
+ * - public/og.png (1200x630, the home page's share card) from apps/site/og.html, and apple-touch-icon.png (180x180), icons/icon-192.png, icon-512.png and favicon.ico (16, 32, 48) from favicon.svg, copied to apps/web/public for the app;
  * - public/og/<page>.png, one share card per page of apps/site/src/pages.ts (its card headline and line), drawn in the site's own type.
  * Run after changing the headline, a page's card text or the screenshots: `bun e2e/render-site-images.ts`.
  * The page is served with public/ as the root, so the stylesheet's /fonts URLs resolve as they do in production.
@@ -43,6 +43,45 @@ for (const size of [180, 192, 512]) {
   await mkdir(`${pub}icons`, { recursive: true })
   await page.screenshot({ path: size === 180 ? `${pub}apple-touch-icon.png` : `${pub}icons/icon-${size}.png` })
 }
+
+// favicon.ico for browsers and tabs that never ask for the SVG: 16, 32 and 48 px PNGs in one ICO (PNG entries are valid since Windows Vista).
+const icoSizes = [16, 32, 48]
+const pngs: Array<Buffer> = []
+
+for (const size of icoSizes) {
+  await page.setViewportSize({ width: size, height: size })
+
+  await page.setContent(`<body style="margin:0"><img src="${server.url}favicon.svg" width="${size}" height="${size}" /></body>`)
+
+  await page.locator("img").evaluate((img: HTMLImageElement) => img.decode())
+  pngs.push(await page.screenshot())
+}
+
+const header = Buffer.alloc(6 + 16 * pngs.length)
+
+header.writeUInt16LE(1, 2)
+
+header.writeUInt16LE(pngs.length, 4)
+
+let offset = header.length
+
+pngs.forEach((png, i) => {
+  const entry = 6 + 16 * i
+  header.writeUInt8(icoSizes[i]!, entry)
+  header.writeUInt8(icoSizes[i]!, entry + 1)
+  header.writeUInt16LE(1, entry + 4)
+  header.writeUInt16LE(32, entry + 6)
+  header.writeUInt32LE(png.length, entry + 8)
+  header.writeUInt32LE(offset, entry + 12)
+  offset += png.length
+})
+
+await Bun.write(`${pub}favicon.ico`, Buffer.concat([header, ...pngs]))
+
+// The app at app.postjr.com draws the same icons; its public/ gets copies so both hosts show them in the tab.
+const web = fileURLToPath(new URL("../apps/web/public/", import.meta.url))
+
+for (const file of ["favicon.svg", "favicon.ico", "apple-touch-icon.png"]) await Bun.write(`${web}${file}`, Bun.file(`${pub}${file}`))
 
 await page.setViewportSize({ width: 1200, height: 630 })
 

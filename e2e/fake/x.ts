@@ -38,7 +38,7 @@ import { createHash, type Hash } from "node:crypto"
 import { hasLocation } from "@postjr/image/metadata"
 import { Schema } from "effect"
 import twitterText from "twitter-text"
-import { consent, type ReceiptEntry } from "./meta.ts"
+import { consent, type Counts, type ReceiptEntry } from "./meta.ts"
 
 export interface XBehavior {
   readonly publish: "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
@@ -65,6 +65,7 @@ interface Deps {
   readonly receipt: (entry: ReceiptEntry) => void
   readonly hang: (req: Request) => Promise<Response>
   readonly port: number
+  readonly countsOf: (id: string) => Counts
 }
 
 const CLIENT_ID = "fake-x-client"
@@ -517,6 +518,19 @@ export const xFake = (deps: Deps) => {
     const deletion = /^DELETE \/2\/tweets\/(\d+)$/.exec(route)
 
     if (deletion) return remove(req, caller, deletion[1]!)
+
+    if (route === "GET /2/tweets") {
+      const ids = (url.searchParams.get("ids") ?? "").split(",").filter(Boolean)
+      const found = posts.filter((p) => ids.includes(p.id) && p.handle === caller)
+      // One receipt per request, with the ids asked for: X bills each post a read returns.
+      deps.receipt({ method: req.method, path: "/x/tweets/read", handle: caller, postIds: ids, status: 200 })
+      const missing = ids.filter((id) => !found.some((p) => p.id === id))
+
+      return Response.json({
+        ...(found.length > 0 && { data: found.map((p) => ({ id: p.id, text: p.xText, public_metrics: { like_count: deps.countsOf(p.id).likes, reply_count: deps.countsOf(p.id).replies } })) }),
+        ...(missing.length > 0 && { errors: missing.map((id) => ({ resource_id: id, title: "Not Found Error", detail: `Could not find tweet with id: [${id}].` })) }),
+      })
+    }
 
     return problem(404, "Not Found", `Unknown X route ${route}`)
   }

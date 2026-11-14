@@ -78,7 +78,7 @@ const SCENARIOS = {
 
 /** Networks that draw the ALT mark on a described image. */
 const ALT_NETWORKS = new Set(["x", "bluesky", "mastodon", "threads"])
-const THREAD_NETWORKS = new Set(["x", "bluesky", "mastodon"])
+const THREAD_NETWORKS = new Set(["x", "bluesky", "mastodon", "threads"])
 
 for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as const) {
   test(`every network's preview mirrors its post: ${scenario}`, async ({ page, request }) => {
@@ -128,6 +128,8 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
         // A thread is every part on the networks that chain them; the others say they post part 1 only.
         if (scenario === "thread") {
           if (THREAD_NETWORKS.has(account.network)) await expect(preview.getByRole("list", { name: "Thread" }).getByRole("listitem")).toHaveCount(3)
+          // Instagram's later parts are the first comments under the post.
+          else if (account.network === "instagram") await expect(preview.getByRole("list", { name: "Comments" }).getByRole("listitem")).toHaveCount(2)
           else await expect(preview.getByText(/posts part 1 only/)).toBeVisible()
         } else {
           await expect(preview.getByRole("list", { name: "Thread" })).toHaveCount(0)

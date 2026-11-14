@@ -23,8 +23,55 @@ export const RECONNECT_NOTICE_MS = 7 * 24 * 60 * 60 * 1000
 /**
  * Networks that send a thread: each part after the first is a reply to the part before it. The others send part 1 only.
  * LinkedIn is out: a comment needs w_member_social_feed, which "Share on LinkedIn" does not grant (comments-api, 2026-11).
+ * Threads replies need threads_manage_replies (create-replies, 2026-11).
  */
-export const THREADS: ReadonlySet<Network> = new Set(["x", "bluesky", "mastodon"])
+export const THREADS: ReadonlySet<Network> = new Set(["x", "bluesky", "mastodon", "threads"])
+
+/**
+ * Networks whose later parts are comments on the published post, in order. Instagram needs instagram_manage_comments
+ * (comment-moderation, 2026-11). LinkedIn is out for the same reason as above; TikTok has no comment API.
+ */
+export const COMMENTS: ReadonlySet<Network> = new Set(["instagram"])
+
+/** Does this network send later parts, as replies or as comments? */
+export const sendsParts = (network: Network) => THREADS.has(network) || COMMENTS.has(network)
+
+/**
+ * What PostJr can read of a published post with the scopes it asks for, so a later part can wait for it. Threads needs
+ * threads_manage_insights, Instagram's comment count and LinkedIn's counts need scopes PostJr does not hold.
+ */
+export const PART_COUNTS: Partial<Record<Network, ReadonlyArray<"likes" | "replies">>> = {
+  bluesky: ["likes", "replies"],
+  mastodon: ["likes", "replies"],
+  x: ["likes", "replies"],
+  instagram: ["likes", "replies"],
+}
+
+/** How a later part is timed: right away, a wait after the part before it, or a wait for the first post's likes or replies. */
+export interface PartTiming {
+  readonly delayMinutes?: number | undefined
+  readonly minLikes?: number | undefined
+  readonly minReplies?: number | undefined
+}
+
+/** Gaps between looks at a post's counts: fast early, when engagement moves most (2 minutes, 5, 15, 30, 1 hour), then hourly up to 6 hours, then every 6 hours. */
+const GATE_GAPS_MS = [2, 5, 15, 30, 60, 120, 180, 240, 300, 360].map((minutes) => minutes * 60_000)
+
+export const gateGapMs = (checks: number) => GATE_GAPS_MS[checks] ?? 6 * 60 * 60_000
+
+/**
+ * True once the looks so far span 7 days, and the part is dropped. It counts the planned gaps instead of reading a clock,
+ * so a late look cannot cut the wait short and the e2e suite can step through it with its test clock.
+ */
+export const gateGivenUp = (checks: number) => Array.from({ length: checks }, (_, i) => gateGapMs(i)).reduce((a, b) => a + b, 0) >= 7 * 24 * 60 * 60_000
+
+/** What a part waits for, in words: "50 likes", "3 comments", "50 likes or 3 comments". */
+export const gateWords = (t: Pick<PartTiming, "minLikes" | "minReplies">) =>
+  [t.minLikes ? `${t.minLikes} like${t.minLikes === 1 ? "" : "s"}` : null, t.minReplies ? `${t.minReplies} ${t.minReplies === 1 ? "comment" : "comments"}` : null].filter((w) => w !== null).join(" or ")
+
+export const gateReason = (t: Pick<PartTiming, "minLikes" | "minReplies">) => `Did not reach ${gateWords(t)} in 7 days`
+
+export const hasGate = (t: PartTiming | undefined) => (t?.minLikes ?? 0) > 0 || (t?.minReplies ?? 0) > 0
 
 export const cannotDeleteMessage = (network: Network) => {
   const label = rulesFor(network).label
@@ -111,6 +158,8 @@ export interface PostSettings {
   readonly tiktok?: TikTokSettings | undefined
   /** An X Community's id (the digits); see `xCommunityIdOf`. */
   readonly xCommunityId?: string | undefined
+  /** When this account's later parts go: replaces the timing of each part, so one network can differ from the rest. */
+  readonly later?: PartTiming | undefined
 }
 
 const COMMUNITY_URL = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/i\/communities\/(\d{1,25})\/?(?:[?#].*)?$/i

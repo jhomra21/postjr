@@ -12,6 +12,25 @@ import { type Edits, NO_EDITS, probeSource, processSource, sameEdits, type Sourc
 /** Files processed and uploaded at once: more would only share the same connection and the same encoder. */
 const MAX_PARALLEL = 3
 
+let running = 0
+const waiting: Array<() => void> = []
+
+/** Takes one of the MAX_PARALLEL places, for every composer in the tab; a place handed over by `release` stays counted. */
+const place = async () => {
+  if (running < MAX_PARALLEL) return void (running += 1)
+  await new Promise<void>((resolve) => waiting.push(resolve))
+}
+
+const release = () => {
+  const next = waiting.shift()
+
+  if (next) next()
+  else running -= 1
+}
+
+/** True while a file is being processed, uploaded or waits its turn: a reload now would lose it, like an unsaved edit. */
+export const hasMediaInFlight = () => running > 0
+
 const lists = (d: Draft) => [d.media, ...Object.values(d.mediaOverrides)]
 
 /** The room a freshly dropped canvas item fits, in world pixels: 160 tall is 96px on screen at the first view, the size of the post's attachment tile. */
@@ -56,22 +75,6 @@ export const createComposerMedia = (deps: {
     patch(assetId, (item) => {
       if (item.work) item.work = { ...item.work, ...next }
     })
-
-  let running = 0
-  const waiting: Array<() => void> = []
-
-  /** Takes one of the MAX_PARALLEL places; a place handed over by `release` stays counted. */
-  const place = async () => {
-    if (running < MAX_PARALLEL) return void (running += 1)
-    await new Promise<void>((resolve) => waiting.push(resolve))
-  }
-
-  const release = () => {
-    const next = waiting.shift()
-
-    if (next) next()
-    else running -= 1
-  }
 
   /** Why one more attachment cannot join the post now, or null. */
   const refusal = (video: boolean) => {

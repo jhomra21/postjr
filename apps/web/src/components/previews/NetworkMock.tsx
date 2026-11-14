@@ -322,6 +322,14 @@ const InstagramMock = (props: { readonly m: MockProps }) => (
     <div class="px-3 pb-3">
       <p class="t-mock-14-18 font-semibold">Be the first to like this</p>
       <PostText m={props.m} part={0} size="t-mock-14-18" link="text-[#00376b]" lead={<span class="font-semibold">{bare(props.m.handle)} </span>} clip={{ lines: 2, chars: 125, more: "… more" }} />
+      {/* Later parts are the first comments on the post, in order. */}
+      <Show when={props.m.followUps.length > 0}>
+        <ol class="mt-1 flex flex-col gap-0.5" aria-label="Comments">
+          <For each={props.m.followUps}>
+            {(comment) => <li class="t-mock-14-18 wrap-anywhere whitespace-pre-wrap"><span class="font-semibold">{bare(props.m.handle)} </span>{linked(comment, "text-[#00376b]")}</li>}
+          </For>
+        </ol>
+      </Show>
       <p class="t-mock-12 mt-1 text-[#737373]">now</p>
     </div>
   </div>

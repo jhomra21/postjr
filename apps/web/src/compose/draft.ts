@@ -1,10 +1,11 @@
 import { type CanvasItem, type Channel, type Media, type MediaRef, Note } from "@postjr/domain/api"
-import { EMPTY_POST, type MediaFacts, rulesFor, THREADS, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
+import { COMMENTS, EMPTY_POST, type MediaFacts, rulesFor, sendsParts, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
 import { withNotes, withShortLinks } from "@postjr/domain/text"
 import { type TikTokDraft, tiktokIssues, tiktokSettings } from "../components/TikTokSettings.tsx"
 import type { Content } from "./autosave.ts"
 import type { Edits } from "./media-jobs.ts"
 import type { RepeatDraft } from "./repeat.ts"
+import { type Timing, wireTiming } from "./timing.ts"
 
 /**
  * Work the browser is doing on an attachment: a new file is processed and uploaded, an edit re-processes the file it
@@ -53,7 +54,9 @@ export interface Draft {
   notes: Array<typeof Note.Type>
   attachedNotes: Array<string>
   /** The parts after the first, in order. Their media is kept as the post has it; the composer writes their text. */
-  thread: Array<{ body: string; media: Array<MediaRef>; delayMinutes: number }>
+  thread: Array<{ body: string; media: Array<MediaRef> } & Timing>
+  /** Channel id to when its later parts go, in place of each part's own. Absent means the parts' own. */
+  later: Record<string, Timing>
   /** Channel id to its own text. Absent means the account posts the shared text. */
   overrides: Record<string, string>
   /** Channel id to its own media; an empty list posts no media. Absent means the account posts the shared media. */
@@ -96,16 +99,17 @@ export const toContent = (draft: Draft): Content => ({
   canvas: draft.canvas.map((item) => ({ ...item })),
   notes: draft.notes.map((note) => ({ ...note })),
   attachedNotes: [...draft.attachedNotes],
-  thread: draft.thread.map((part) => ({ body: part.body, media: part.media.map((ref) => ({ ...ref })), delayMinutes: part.delayMinutes })),
+  thread: draft.thread.map((part) => ({ body: part.body, media: part.media.map((ref) => ({ ...ref })), delayMinutes: part.delayMinutes, ...wireTiming(part) })),
   channelIds: [...draft.selected],
   shortenLinks: draft.shortenLinks,
-  variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.mediaOverrides), ...Object.keys(draft.tiktok), ...Object.keys(draft.xCommunity)])].map((channelId) => {
+  variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.mediaOverrides), ...Object.keys(draft.tiktok), ...Object.keys(draft.xCommunity), ...Object.keys(draft.later)])].map((channelId) => {
     const tiktok = tiktokSettings(draft.tiktok[channelId])
     const own = draft.mediaOverrides[channelId]
     const community = draft.xCommunity[channelId]
+    const rest = draft.later[channelId]
 
     // The client's JSON codec would send an explicit undefined as null, so a variant without settings or media of its own has no such key.
-    return { channelId, body: draft.overrides[channelId] ?? null, ...(own && { media: settled(own).map(({ assetId, alt }) => ({ assetId, alt })) }), ...(tiktok && { tiktok }), ...(community && { xCommunityId: community }) }
+    return { channelId, body: draft.overrides[channelId] ?? null, ...(own && { media: settled(own).map(({ assetId, alt }) => ({ assetId, alt })) }), ...(tiktok && { tiktok }), ...(community && { xCommunityId: community }), ...(rest && { later: wireTiming(rest) }) }
   }),
 })
 
@@ -144,7 +148,7 @@ export const blankOf = (draft: Draft, channel: Channel) => copyOf(draft, channel
 const received = (draft: Draft, text: string) => (draft.shortenLinks ? withShortLinks(text, window.location.origin) : text)
 
 /** The follow-up parts an account sends: a network without threads posts part 1 alone. */
-export const followUpsOf = (draft: Draft, channel: Channel) => (THREADS.has(channel.network) ? draft.thread : [])
+export const followUpsOf = (draft: Draft, channel: Channel) => (sendsParts(channel.network) ? draft.thread : [])
 
 /** The texts an account posts, one per part. */
 export const partsOf = (draft: Draft, channel: Channel) => [copyOf(draft, channel.id), ...followUpsOf(draft, channel).map((part) => received(draft, part.body))]
@@ -155,6 +159,13 @@ export const roomOf = (draft: Draft, channel: Channel) => {
 
   return Math.min(...partsOf(draft, channel).map((text) => rules.maxChars - rules.length(text)))
 }
+
+/** A comment is words only: it needs no media, and the network's text limit still applies. */
+const commentIssues = (rules: ReturnType<typeof rulesOf>, text: string, media: number) => [
+  ...(text.trim() === "" ? ["Write the comment."] : []),
+  ...(media > 0 ? [`${rules.label} comments are text only.`] : []),
+  ...(rules.length(text) > rules.maxChars ? [`${rules.label} allows ${rules.maxChars} characters; this has ${rules.length(text)}.`] : []),
+]
 
 /** What keeps a channel's version from being sent; a thread names the part. */
 export const issuesOf = (channel: Channel, draft: Draft) => {
@@ -169,7 +180,7 @@ export const issuesOf = (channel: Channel, draft: Draft) => {
   return [
     ...named(0, [...first, ...failed]),
     // Media on a follow-up is checked by the server, which has the files' sizes.
-    ...follow.flatMap((part, i) => named(i + 1, part.media.length > 0 && part.body.trim() === "" ? [] : validateVariant(rules, received(draft, part.body), []))),
+    ...follow.flatMap((part, i) => named(i + 1, COMMENTS.has(channel.network) ? commentIssues(rules, received(draft, part.body), part.media.length) : part.media.length > 0 && part.body.trim() === "" ? [] : validateVariant(rules, received(draft, part.body), []))),
     ...(channel.network === "tiktok" ? tiktokIssues(draft.tiktok[channel.id]) : []),
     ...(channel.network === "x" && draft.xCommunity[channel.id] && xCommunityIdOf(draft.xCommunity[channel.id]!) === null ? [X_COMMUNITY_PROBLEM] : []),
   ]

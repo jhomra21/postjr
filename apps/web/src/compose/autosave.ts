@@ -2,6 +2,7 @@ import type { PostInput } from "@postjr/domain/api"
 import { createSignal } from "solid-js"
 import { api, ApiError, messageOf, NetworkError, POST_LIST } from "../api.ts"
 import { refresh } from "../freshness.ts"
+import { hasMediaInFlight } from "./composer-media.ts"
 
 /** Typing, or a key-driven canvas move, pauses this long before the draft autosaves. */
 const IDLE_MS = 800
@@ -61,6 +62,9 @@ interface Options {
  * purpose, so an edit made just before leaving still lands.
  */
 const sessions = new Map<string, Session>()
+
+/** True while a session holds an edit the server does not have (one waiting to save, saving, or refused), or a file is still being processed or uploaded. */
+export const hasUnsavedEdits = () => hasMediaInFlight() || [...sessions.values()].some((session) => session.state() !== "idle" && session.state() !== "saved")
 
 /** Resolves once every save a closed composer left for the post has landed. A reopened composer waits on it, or its next save is refused as edited elsewhere. */
 export const pendingSave = (id: string) => sessions.get(id)?.settle()

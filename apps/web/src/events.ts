@@ -1,6 +1,7 @@
 import { Option, Schema } from "effect"
 import { onCleanup } from "solid-js"
 import { api, IN_FLIGHT_LISTS } from "./api.ts"
+import { noteBuild } from "./build.ts"
 import { refresh, setLive } from "./freshness.ts"
 import { departed, toast } from "./ui/toast.tsx"
 
@@ -27,6 +28,10 @@ const HIDDEN_RECOVER_MS = 5 * 60_000
 /** A copy changed state (apps/worker/src/events.ts, WorkspaceEvent). */
 const Changed = Schema.Struct({ type: Schema.Literal("publication"), state: Schema.String, publicationId: Schema.String })
 const isChanged = Schema.is(Changed)
+
+/** The Worker's build id (apps/worker/src/events.ts). */
+const Build = Schema.Struct({ type: Schema.Literal("build"), id: Schema.String })
+const isBuild = Schema.is(Build)
 
 const IN_FLIGHT = new Set(["claimed", "publishing", "processing"])
 
@@ -111,7 +116,17 @@ export const useLiveEvents = () => {
 
     socket.onmessage = (event) => {
       if (event.data === "pong") return
-      const events = Option.getOrUndefined(eventsOf(event.data))
+      const all = Option.getOrUndefined(eventsOf(event.data))
+
+      // The build the Worker serves, sent when the socket opens: a stale-tab signal, not a data change.
+      const events = all?.filter((e) => {
+        if (!isBuild(e)) return true
+        noteBuild(e.id)
+
+        return false
+      })
+
+      if (events?.length === 0) return
       // A message that cannot be read says nothing about what changed.
       refetch(events ? events.flatMap((e) => (isChanged(e) ? keysOf(e) : KEYS)) : KEYS)
 

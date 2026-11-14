@@ -8,8 +8,7 @@ import { ulid } from "ulid"
 import { api, ApiError, getChannels, getGroups } from "../api.ts"
 import { dropTargetAt } from "../canvas/gestures.ts"
 import { type StageHandle } from "../components/canvas/Stage.tsx"
-import { isDraft } from "../components/DeletePost.tsx"
-import { isMarkable } from "../components/PublicationItem.tsx"
+import { isDraft, isMarkable } from "../components/DeletePost.tsx"
 import { tiktokDraft, type TikTokDraft } from "../components/TikTokSettings.tsx"
 import { NOTE_SIZE } from "./canvas-items.ts"
 import { createComposerMedia } from "./composer-media.ts"
@@ -17,6 +16,7 @@ import { openSession } from "./autosave.ts"
 import { blankOf, reorderIndex, type Draft, type DraftMedia, issuesOf, roomOf, rulesOf, settled, timeChosen, toContent, toMedia, uploadingAny } from "./draft.ts"
 import { sendPost } from "./publish.ts"
 import { fromRule, noRepeat, ruleOf } from "./repeat.ts"
+import { RIGHT_AWAY, type Timing, timingOf } from "./timing.ts"
 import { createSlashMenu } from "./slash-menu.ts"
 import { excerpt, formatDeparture, isScheduled, toLocalInput } from "../format.ts"
 import { isPlanRefusal } from "../form.ts"
@@ -71,7 +71,8 @@ export const createComposer = (props: ComposerProps) => {
     canvas: [...(props.post?.canvas ?? [])],
     notes: [...(props.post?.notes ?? [])],
     attachedNotes: [...(props.post?.attachedNotes ?? [])],
-    thread: (props.post?.thread ?? []).map((part) => ({ body: part.body, media: [...part.media], delayMinutes: part.delayMinutes })),
+    thread: (props.post?.thread ?? []).map((part) => ({ body: part.body, media: [...part.media], ...timingOf(part) })),
+    later: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.later ? [[v.channelId, timingOf(v.later)]] : []))),
     overrides: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.body === null ? [] : [[v.channelId, v.body]]))),
     mediaOverrides: Object.fromEntries(Object.entries(props.variantMedia ?? {}).map(([channelId, media]) => [channelId, [...media]])),
     tiktok: Object.fromEntries((props.post?.variants ?? []).flatMap((v) => (v.tiktok ? [[v.channelId, tiktokDraft(v.tiktok)]] : []))),
@@ -374,11 +375,18 @@ export const createComposer = (props: ComposerProps) => {
   const hasContent = () => draft.body.trim() !== "" || draft.thread.length > 0 || settled(draft.media).length > 0 || draft.canvas.length > 0 || draft.attachedNotes.length > 0
   props.ref?.({ settle: session.settle })
 
-  const addPart = () => setDraft((d) => void d.thread.push({ body: "", media: [], delayMinutes: 0 }))
+  // A part added later goes the way the last one does, so "Send the rest" keeps applying to the whole thread.
+  const addPart = () => setDraft((d) => void d.thread.push({ body: "", media: [], ...(d.thread.at(-1) ? timingOf(d.thread.at(-1)!) : RIGHT_AWAY) }))
 
   const editPart = (index: number, body: string) => setDraft((d) => void (d.thread[index]!.body = body))
 
-  const delayPart = (index: number, delayMinutes: number) => setDraft((d) => void (d.thread[index]!.delayMinutes = delayMinutes))
+  const timePart = (index: number, timing: Timing) => setDraft((d) => void Object.assign(d.thread[index]!, timing))
+
+  /** "Send the rest": every later part goes this way. */
+  const timeRest = (timing: Timing) => setDraft((d) => d.thread.forEach((part) => Object.assign(part, timing)))
+
+  /** One account's own timing for its later parts; null goes back to the parts' own. */
+  const timeLater = (channelId: string, timing: Timing | null) => setDraft((d) => void (timing ? (d.later[channelId] = { ...timing }) : delete d.later[channelId]))
 
   const removePart = (index: number) => setDraft((d) => void d.thread.splice(index, 1))
 
@@ -453,9 +461,10 @@ export const createComposer = (props: ComposerProps) => {
 
   const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true
 
-  /** A post with copies on networks is deleted from them too; a draft only from PostJr. */
+  /** A post with copies on networks, not a draft. */
   const everywhere = () => props.post !== undefined && !isDraft(props.post)
-  const markable = () => props.post?.publications.filter(isMarkable) ?? []
+  const copies = () => props.post?.publications ?? []
+  const markable = () => copies().filter(isMarkable)
   const shortLinks = () => props.post?.shortLinks ?? []
   const [deleting, setDeleting] = createSignal(false)
 
@@ -528,7 +537,7 @@ export const createComposer = (props: ComposerProps) => {
     id, navigate, draft, setDraft, repeat, files, error, refused, busy, publishing, waitingForMedia, tab, setTab, altOpen, setAltOpen, noteOpen,
     setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, narrow, keyboard, selectedChannels, copyId,
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, edit, retry, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
-    addToStrip, inPost, togglePost, setOverride, addPart, editPart, delayPart, removePart, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting,
+    addToStrip, inPost, togglePost, setOverride, addPart, editPart, timePart, timeRest, timeLater, removePart, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, copies, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
     listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setAlt, removeMedia, offered, setOffered, useStarting,
     bodyInput: () => bodyInput, mediaFull, openFilePicker: () => fileInput.click(),

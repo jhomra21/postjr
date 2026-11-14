@@ -13,6 +13,7 @@ export type WorkspaceEvent =
   | { readonly type: "publication"; readonly publicationId: string; readonly postId: string; readonly state: Publication["state"]; readonly at: number }
   | { readonly type: "post-removed"; readonly postId: string; readonly at: number }
   | { readonly type: "billing"; readonly at: number }
+  | { readonly type: "build"; readonly id: string }
   | { readonly type: "review"; readonly postId: string; readonly kind: "comment" | "approved" | "changes_requested"; readonly author: string; readonly at: number }
 
 /** How long a failed alarm waits before it tries again. */
@@ -64,6 +65,9 @@ export class WorkspaceEvents extends DurableObject<Env> {
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server)
     server.serializeAttachment({ openedAt: Date.now() })
+
+    // A browser cannot read the headers of a socket upgrade, and a phone's tab reconnects on return, so the build goes in the first message.
+    if (this.env.BUILD_ID) server.send(JSON.stringify([{ type: "build", id: this.env.BUILD_ID } satisfies WorkspaceEvent]))
 
     return new Response(null, { status: 101, webSocket: client })
   }

@@ -4,7 +4,7 @@ import type { JSX } from "@solidjs/web"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, messageOf } from "../api.ts"
 import type { CopyGroup } from "../copies.ts"
-import { channelName, excerpt, fixLabel, formatDateTime, NETWORK_LABELS, partsStatus, type ShownState, shownState, STATE_BADGES, STATE_LABELS, stageLabel, worstState } from "../format.ts"
+import { channelName, excerpt, fixLabel, formatDateTime, NETWORK_LABELS, partsStatus, partStates, type ShownState, shownState, STATE_BADGES, STATE_LABELS, stageLabel, worstState } from "../format.ts"
 import { type AccountChannel, Account, AccountSet } from "./Account.tsx"
 import { ExpandableText } from "./ExpandableText.tsx"
 import { Icon } from "./Icons.tsx"
@@ -12,6 +12,7 @@ import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import type { MenuAction } from "./ActionMenu.tsx"
+import { isLive, isMarkable } from "./DeletePost.tsx"
 import { PostActions } from "./PostActions.tsx"
 import { PartCount } from "./PartCount.tsx"
 import { PostThumb } from "./PostThumb.tsx"
@@ -23,13 +24,6 @@ import { RepeatMark } from "./RepeatMark.tsx"
  * an open confirmation.
  */
 export const byId = (p: Publication) => p.id
-
-/** Live on a network whose API can delete it: published, or a thread with some parts out (deleting removes them and sends no more). */
-export const isLive = (p: Publication) =>
-  ((p.state === "published" && p.externalId !== null) || p.betweenParts) && (p.deletion === null || p.deletion === "failed") && !CANNOT_DELETE.has(p.network)
-
-/** Published on a network whose API cannot delete posts, and not marked deleted yet: the owner deletes it there and marks it here. */
-export const isMarkable = (p: Publication) => p.state === "published" && CANNOT_DELETE.has(p.network) && p.deletion !== "deleted"
 
 /** A copy's account as `Account` and `AccountStack` draw it: the connected channel's picture and name, or the copy's own handle when the channel is gone. */
 export const useAccountOf = () => {
@@ -213,7 +207,8 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
   const network = () => NETWORK_LABELS[p().network]
   const deletable = () => !busy() && isLive(p())
   const single = () => props.group.copies.length === 1
-  const deleteAction = (): ReadonlyArray<MenuAction> => (deletable() && !confirming() ? [{ label: `Delete from ${network()}`, destructive: true, onSelect: () => setConfirming(true) }] : [])
+  // The network refused an earlier delete the person already confirmed: trying again asks nothing more.
+  const retrying = () => p().deletion === "failed"
 
   const run = <A,>(action: () => Promise<A>) => {
     if (busy()) return
@@ -224,8 +219,16 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
       .finally(() => setBusy(false))
   }
 
+  const deleteAction = (): ReadonlyArray<MenuAction> => {
+    if (!deletable() || confirming()) return []
+
+    return retrying()
+      ? [{ label: `Retry delete from ${network()}`, quick: true, primary: true, onSelect: () => run(() => api.deletePublication(p().id)) }]
+      : [{ label: `Delete from ${network()}`, destructive: true, onSelect: () => setConfirming(true) }]
+  }
+
   const actions = (class_?: string) => (
-    <PostActions copies={[p()]} dueAt={p().dueAt} inline persist={p().state === "failed"} quiet={props.quiet.has(p().id)} extra={deleteAction()} superseded={props.superseded} class={class_} />
+    <PostActions copies={[p()]} dueAt={p().dueAt} inline persist={p().state === "failed"} quiet={props.quiet.has(p().id)} extra={deleteAction()} only={single() ? undefined : "copy"} superseded={props.superseded} class={class_} />
   )
 
   const checkbox = (class_: string) => (
@@ -241,9 +244,15 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
   const extras = (
     <>
       <Show when={p().betweenParts}><p class="t-meta mt-1 text-muted-foreground" data-testid="parts-status" data-essential>{partsStatus(p())}</p></Show>
+      <Show when={p().partsNote}>{(note) => <p class="t-meta mt-1 text-ochre-ink" data-testid="parts-note" data-essential>{note()}</p>}</Show>
+      <Show when={p().partCount > 1}>
+        <ul class="t-meta mt-1 space-y-0.5 text-muted-foreground" aria-label="Parts" data-testid="part-states">
+          <For each={partStates(p())}>{(line) => <li>{line}</li>}</For>
+        </ul>
+      </Show>
       <Show when={p().deletion === "pending"}><p class="t-meta mt-1 text-muted-foreground">Deleting from {network()}…</p></Show>
       <Show when={p().deletion === "deleted"}>
-        <p class="t-meta mt-1 text-muted-foreground">{CANNOT_DELETE.has(p().network) ? "Marked deleted" : `Deleted from ${network()}`}</p>
+        <p class="t-meta mt-1 text-muted-foreground">{CANNOT_DELETE.has(p().network) ? "Deleted in PostJr only" : `Deleted from ${network()}`}</p>
       </Show>
       <Show when={isMarkable(p())}><MarkDeleted publication={p()} /></Show>
       <Show when={deletable() && confirming()}>
@@ -433,6 +442,7 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
           accounts={folds() ? undefined : copies().map(accountOf)}
           badge={<Badge variant={STATE_BADGES[worstState(copies())]} data-testid="post-summary" data-essential>{STATE_LABELS[worstState(copies())]}</Badge>}
           toggle={<Show when={folds()}><AccountsToggle open={open()} accounts={copies().map(accountOf)} onToggle={() => setOpen(!open())} /></Show>}
+          actions={<PostActions only="post" copies={copies()} dueAt={props.group.dueAt} />}
         />
         {/* The lines reach into the block's padding, so a line's hover background is wider than its text. */}
         <Show when={expanded()}>

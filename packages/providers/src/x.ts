@@ -491,6 +491,23 @@ export const xAdapter = (config: XConfig): Adapter => {
         Effect.catchIf((e) => e instanceof Rejected && e.status === 404, () => Effect.void),
       ),
 
+    /**
+     * X bills each post a read returns, so PostJr reads the watched posts of an account together: one request for up to 100
+     * (`GET /2/tweets?ids=...`), which costs one post read per post in it and nothing for a post that is not asked for.
+     * A watched post costs one read per look. Looks come after 2 minutes, 5, 15, 30, 1 hour, hourly to 6 hours, then every
+     * 6 hours, for 7 days at most (about 35 looks), and stop when the trigger fires. The worker keeps what a look read, so
+     * a post due again within a minute of another post's look is not read again.
+     */
+    countsMany: (input) =>
+      Effect.map(
+        call(
+          Schema.Struct({ data: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, public_metrics: Schema.optional(Schema.Struct({ like_count: Schema.optional(Schema.Finite), reply_count: Schema.optional(Schema.Finite) })) }))) }),
+          api(`/2/tweets?ids=${input.externalIds.slice(0, 100).join(",")}&tweet.fields=public_metrics`),
+          { headers: bearer(credentialsOf(input.credentials)) },
+        ),
+        (r) => new Map((r.data ?? []).map((t) => [t.id, { likes: t.public_metrics?.like_count ?? 0, replies: t.public_metrics?.reply_count ?? 0 }])),
+      ),
+
     // The refresh token is single-use: once X answers, the old one is dead, so the lease-fenced save must keep the new pair.
     refresh: (credentials) =>
       Effect.gen(function* () {

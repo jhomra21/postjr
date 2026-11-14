@@ -112,9 +112,9 @@ test("the row menu offers what each copy can take, and a search that hides a sel
     return found
   }
 
-  expect(await labels("published")).toEqual(["Open", "Duplicate", "Delete from Test network"])
-  expect(await labels("failed")).toEqual(["Open", "Edit post", "Retry", "Duplicate"])
-  expect(await labels("cancelled")).toEqual(["Open", "Duplicate"])
+  expect(await labels("published")).toEqual(["Open", "Duplicate", "Delete from Test network", "Delete"])
+  expect(await labels("failed")).toEqual(["Open", "Edit post", "Retry", "Duplicate", "Delete"])
+  expect(await labels("cancelled")).toEqual(["Open", "Duplicate", "Delete"])
 
   const published = rows(page).and(page.locator("[data-state=published]"))
   // The checkboxes wait behind Select; Done hides them again.
@@ -212,13 +212,13 @@ test("Retry goes once the account has a newer copy, so a second click cannot pub
   }
 
   // The fake refuses with a 400, a content refusal: the edit leads and Retry follows it.
-  expect(await labels()).toEqual(["Open", "Edit post", "Retry", "Duplicate"])
+  expect(await labels()).toEqual(["Open", "Edit post", "Retry", "Duplicate", "Delete"])
   await failed.getByRole("button", { name: /^Actions for/ }).click()
   await failed.getByRole("menuitem", { name: "Retry" }).click()
   // The new copy went out: it is a fourth row, and the failed one has nothing left to retry.
   await expect(rows(page)).toHaveCount(4)
   await expect(rows(page).and(page.locator("[data-state=published]"))).toHaveCount(2)
-  expect(await labels()).toEqual(["Open", "Duplicate"])
+  expect(await labels()).toEqual(["Open", "Duplicate", "Delete"])
   await expect(failed.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0)
 })
 
