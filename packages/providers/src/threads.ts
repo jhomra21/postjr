@@ -186,11 +186,11 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
         const ref: Ref = { container: id, kind: input.video || input.images.length > 0 ? "media" : "text" }
         yield* input.saveProviderRef(JSON.stringify(ref))
 
-        if (ref.kind === "text") return yield* publishWhenReady(c, ref, Date.now() + IMAGE_GIVE_UP_MS, 0)
-        const giveUpAt = Date.now() + (input.video ? VIDEO_GIVE_UP_MS : IMAGE_GIVE_UP_MS)
+        // Meta's "wait about 30 seconds" is advice for publishing, which the status check already guards.
+        if (input.video) return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkDelayMs(0, checkMs), giveUpAt: Date.now() + VIDEO_GIVE_UP_MS })
 
-        // Meta's "wait about 30 seconds" is advice for publishing, which the status check already guards; the first check comes early.
-        return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkDelayMs(0, checkMs), giveUpAt })
+        // Text and image containers are often finished at once, which saves a round through the queue.
+        return yield* publishWhenReady(c, ref, Date.now() + IMAGE_GIVE_UP_MS, 0)
       }),
 
     // The give-up time is set by the first Wait; later ones only need a value.
