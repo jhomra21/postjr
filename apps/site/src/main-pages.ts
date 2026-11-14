@@ -70,18 +70,8 @@ const homeBody = () => {
       <section class="see" aria-labelledby="see-title">
         <h2 id="see-title" class="sr-only">See PostJr at work</h2>
         <div class="tabs" role="tablist" aria-label="How you use PostJr">
-          <button type="button" role="tab" id="tab-classic" aria-controls="panel-classic" aria-selected="true">Classic</button>
-          <button type="button" role="tab" id="tab-agentic" aria-controls="panel-agentic" aria-selected="false" tabindex="-1">Agentic</button>
-        </div>
-
-        <div id="panel-classic" role="tabpanel" aria-labelledby="tab-classic" class="panel">
-          <h3 class="panel-title">Classic</h3>
-          <figure class="shot">
-            <picture>
-              <source media="(max-width: 47.99rem)" srcset="/calendar-390.png" width="390" height="844" />
-              <img src="/calendar-1440.png" width="1440" height="900" loading="lazy" decoding="async" alt="PostJr's week calendar: scheduled, publishing and failed posts for several accounts, each with its network and time." />
-            </picture>
-          </figure>
+          <button type="button" role="tab" id="tab-agentic" aria-controls="panel-agentic" aria-selected="true">Agentic</button>
+          <button type="button" role="tab" id="tab-classic" aria-controls="panel-classic" aria-selected="false" tabindex="-1">Classic</button>
         </div>
 
         <div id="panel-agentic" role="tabpanel" aria-labelledby="tab-agentic" class="panel" tabindex="0">
@@ -92,6 +82,16 @@ const homeBody = () => {
             <video id="agentic-video" controls muted loop playsinline preload="none" poster="/demos/postjr-agentic-poster.png" width="1920" height="1080" data-small="/demos/postjr-agentic-1280.mp4" aria-label="PostJr with an AI agent: ask ChatGPT or Claude Code for four posts, see them on the calendar, move one, check each network's version, and watch it publish on time.">
               <source src="/demos/postjr-agentic.mp4" type="video/mp4" />
             </video>
+          </figure>
+        </div>
+
+        <div id="panel-classic" role="tabpanel" aria-labelledby="tab-classic" class="panel">
+          <h3 class="panel-title">Classic</h3>
+          <figure class="shot">
+            <picture>
+              <source media="(max-width: 47.99rem)" srcset="/calendar-390.png" width="390" height="844" />
+              <img src="/calendar-1440.png" width="1440" height="900" loading="lazy" decoding="async" alt="PostJr's week calendar: scheduled, publishing and failed posts for several accounts, each with its network and time." />
+            </picture>
           </figure>
         </div>
       </section>

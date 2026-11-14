@@ -96,10 +96,15 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await expect(about).toContainText("Signing in with Google or GitHub is only used to create and sign in to your PostJr account")
       await expect(about).toContainText("no access to your Gmail, Drive or contacts")
 
+      // The screenshot is behind the Classic tab; the Agentic video is open first.
       const shot = page.getByRole("img", { name: /week calendar/ })
+      await page.getByRole("tab", { name: "Classic" }).click()
       await expect(shot).toBeVisible()
+      // It loads lazily, once its tab shows it.
+      await expect.poll(() => shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
       expect(await shot.evaluate((img: HTMLImageElement) => img.currentSrc)).toContain(phone ? "/calendar-390.png" : "/calendar-1440.png")
-      expect(await shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+
+      await page.getByRole("tab", { name: "Agentic" }).click()
 
       const fonts = await page.evaluate(() => [...document.fonts].flatMap((face) => (face.status === "loaded" ? [face.family] : [])))
       expect(fonts).toEqual(expect.arrayContaining(["Fraunces", "Work Sans"]))
@@ -110,12 +115,14 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await page.screenshot({ path: join(OUT, `site-${name}.png`), animations: "disabled" })
       await page.screenshot({ path: join(OUT, `site-${name}-full.png`), animations: "disabled", fullPage: true })
 
-      // Classic / Agentic: Classic is open, Agentic shows one slot per agent and no player until a recording exists.
+      // Agentic / Classic: Agentic (the video) is open first; Classic shows the calendar screenshot.
       const classic = page.getByRole("tab", { name: "Classic" })
       const agentic = page.getByRole("tab", { name: "Agentic" })
-      await expect(classic).toHaveAttribute("aria-selected", "true")
+      await expect(agentic).toHaveAttribute("aria-selected", "true")
+      await expect(page.getByRole("tabpanel", { name: "Agentic" })).toBeVisible()
+      await expect(page.getByRole("tabpanel", { name: "Classic" })).toBeHidden()
+      await classic.click()
       await expect(page.getByRole("tabpanel", { name: "Classic" })).toBeVisible()
-      await expect(page.getByRole("tabpanel", { name: "Agentic" })).toBeHidden()
       await agentic.click()
       await expect(agentic).toHaveAttribute("aria-selected", "true")
       await expect(page.getByRole("tabpanel", { name: "Agentic" })).toBeVisible()
@@ -196,13 +203,11 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       expect(body.length, `${path} size`).toBeLessThan(limit)
     }
 
-    // Without a reduced-motion setting, opening the Agentic tab starts the muted video (where this browser can decode H.264) and leaving it pauses it.
+    // Without a reduced-motion setting, the Agentic tab is open on load and its muted video starts (where this browser can decode H.264); leaving the tab pauses it.
     const motion = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" })
     const moving = await motion.newPage()
     await moving.goto(origin)
     const demo = moving.locator("video#agentic-video")
-    expect(await demo.evaluate((el: HTMLVideoElement) => el.paused), "the video starts before its tab is open").toBe(true)
-    await moving.getByRole("tab", { name: "Agentic" }).click()
     await expect(demo, "the autoplaying video shows player controls").not.toHaveAttribute("controls")
 
     if (await demo.evaluate((el: HTMLVideoElement) => el.canPlayType('video/mp4; codecs="avc1.42E01E"') !== "")) {
