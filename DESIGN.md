@@ -10,6 +10,10 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 
 ## Layout
 
+- **A page's column (header included) sits centered in the space beside the sidebar, at its template's width (`page-narrow`, `page-split`, `page-rail`, `page-list` in styles.css); only the calendar fills the width. On a list page with an aside (Agenda, History) the aside starts level with the title.**
+  Why: left-aligned columns left all of a wide screen's spare room on the right, and every page looked lopsided.
+  <!-- 2026-11-14: "Why do most of our pages have so much extra space on one side, right side ... it doesnt feel balanced" -->
+
 - **Accounts is two columns from 1200px: connected accounts at the left (520px or more) with Groups under them, "Add an account" in a 360px column at the right; below that, one column. Groups appears only once a group exists; until then "New group" in the header is the way in. The header holds "New group" (secondary), then "Add account" (primary); there is no List/Board switch (the board is shelved until the owner returns to it). A group card has its name on a full-width line and "Manage group" in its footer. Row links ("7 scheduled", "View 2 failed posts") are underlined with a 3px offset. In "Add an account" the name and its help text wrap in the left column; Connect stays at the right edge, level with the name, on one line.**
   Why: one long column buried Groups and the add list under every account; a link drawn as plain text is not found; a Connect button that wrapped under its help text sat at a different place in every row.
   <!-- 2026-11-13: owner decision, round 20: "Accounts on desktop: two columns (connected accounts left; Groups and 'Add an account' right)." -->

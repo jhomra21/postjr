@@ -58,7 +58,7 @@ export const PageBody = (props: { class?: string; narrow?: boolean; template?: "
 
   if (props.header && template() === "list") {
     return (
-      <div class="max-w-[1264px] lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start lg:gap-6">
+      <div class="page-list lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start lg:gap-6">
         <div class="min-w-0">
           {props.header}
           <div class={["min-w-0 space-y-5 px-5 pb-7 md:px-7 lg:pr-0", props.class]}>{props.children}</div>
@@ -76,7 +76,7 @@ export const PageBody = (props: { class?: string; narrow?: boolean; template?: "
         template() === "narrow" && "page-narrow",
         template() === "split" && "page-split",
         template() === "rail" && "page-rail",
-        template() === "list" && "max-w-[1264px] lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start lg:gap-6",
+        template() === "list" && "page-list lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start lg:gap-6",
         template() === "workspace" && "flex min-h-0 flex-1 flex-col gap-3",
         props.class,
       ]}

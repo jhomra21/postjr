@@ -276,12 +276,25 @@
 @utility card {
   @apply card-surface p-card;
 }
-/* One-column pages (Settings, Accounts) share this reading width, header included; the list and workspace pages run wider. */
+/*
+ * Page widths, header included. Each column sits in the middle of the space beside the sidebar: left-aligned, a wide screen left all its
+ * spare room on the right and the page looked lopsided. The workspace pages (the calendar) fill the width instead.
+ */
 @utility page-narrow {
+  width: 100%;
+  margin-inline: auto;
   max-width: 800px;
+}
+/* A list with a 280px aside from lg up (Agenda, History). */
+@utility page-list {
+  width: 100%;
+  margin-inline: auto;
+  max-width: 1264px;
 }
 /* Accounts: one reading column, and from 1200px two (accounts at 520px or more, a 360px side column). */
 @utility page-split {
+  width: 100%;
+  margin-inline: auto;
   max-width: 800px;
   @media (width >= 75rem) {
     max-width: 1000px;
@@ -289,6 +302,8 @@
 }
 /* Settings: one reading column, and from 1024px a 176px section rail beside it. */
 @utility page-rail {
+  width: 100%;
+  margin-inline: auto;
   max-width: 800px;
   @media (width >= 64rem) {
     max-width: 1064px;

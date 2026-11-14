@@ -94,10 +94,10 @@ const HistoryPage = () => {
   return (
     <>
       {/* The tabs and the account rail count deliveries (one post to one account), so the header says what they are made of. */}
-      <PageHeader title="History" finding={<Facts facts={[{ value: items().length, label: `${items().length === 1 ? "delivery" : "deliveries"} from ${posts()} ${posts() === 1 ? "post" : "posts"}` }]} />} />
-      {/* From lg up the list has the account rail beside it; below that the list takes the width. */}
+      {/* From lg up the list has the account rail beside it, level with the title; below that the list takes the width. */}
       <PageBody
         template="list"
+        header={<PageHeader title="History" finding={<Facts facts={[{ value: items().length, label: `${items().length === 1 ? "delivery" : "deliveries"} from ${posts()} ${posts() === 1 ? "post" : "posts"}` }]} />} />}
         aside={
       <aside class="card max-lg:hidden" aria-labelledby="history-accounts-heading" data-testid="history-accounts">
         <h2 class="mb-1.5 t-head" id="history-accounts-heading">Deliveries by account</h2>
