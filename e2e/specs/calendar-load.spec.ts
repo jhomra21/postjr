@@ -22,6 +22,8 @@
  * - on a tall screen the week's hours stop short of the bottom, leaving the frame empty under them
  * - Today switches Month to Week, or does not mark today's cell
  * - the now line and its time stay where the page first drew them while the clock moves on
+ * - three quick drags of one card, each dropped before the last move's answer: the card jumps back to an earlier drop as the answers land,
+ *   or the server keeps a time other than the last drop
  */
 import { Post } from "../../packages/domain/src/api.ts"
 import { expect, type Locator, test, type Page } from "../support.ts"
@@ -494,4 +496,49 @@ test("Week: the now line and its time move with the clock while the page stays o
   await expect(label).toHaveText("12:00")
   const after = (await page.getByTestId("now-line").boundingBox())!
   expect(after.y, "the line moved down").toBeGreaterThan(before.y)
+})
+
+test("Week: three quick drags of one card end where the last drop put it, and it never jumps back", async ({ page, request }) => {
+  const handle = unique("rapid")
+  const channel = await connectFake(request, handle)
+  const post = await createPost(request, `Rapid moves ${handle}`)
+  const due = dayStart(MONDAY) + 11 * 3_600_000
+  await schedule(request, post.id, [channel.id], due)
+
+  await page.goto(`/calendar/week?at=${dateKey(due)}`)
+  await page.getByRole("button", { name: /^Filter/ }).click()
+  await page.getByRole("checkbox", { name: handle }).check()
+  await page.keyboard.press("Escape")
+  const card = block(page, post.id)
+  await expect(card).toBeVisible()
+
+  // Every answer is slow, so each drop lands while the one before is still on its way.
+  await page.route(`**/v1/posts/${post.id}/schedule`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    await route.continue()
+  })
+  const label = (await page.getByTestId("calendar-week").getByText("11:00", { exact: true }).first().boundingBox())!
+  const targets = [MONDAY + 1, MONDAY + 2, MONDAY + 3]
+
+  for (const offset of targets) {
+    const box = (await column(page, dayStart(offset)).boundingBox())!
+    await dragTo(page, card, box.x + box.width / 2, label.y + label.height / 2 + 2)
+    await page.mouse.up()
+    await expect(column(page, dayStart(offset)).filter({ has: block(page, post.id) })).toHaveCount(1)
+  }
+
+  // From here until every answer is in, the card only ever shows in the last column.
+  const last = dayStart(targets.at(-1)!)
+  const seen = new Set<string>()
+  const deadline = Date.now() + 4_000
+
+  while (Date.now() < deadline) {
+    seen.add((await card.locator("xpath=ancestor::*[@data-testid='calendar-column']").getAttribute("data-date")) ?? "none")
+    await page.waitForTimeout(50)
+  }
+
+  expect([...seen]).toEqual([dateKey(last)])
+  await expect(card).not.toHaveAttribute("data-pending", "")
+  const moved = await json(await request.get(`/v1/posts/${post.id}`), Post)
+  expect(moved.publications.filter((p) => p.state === "scheduled").map((p) => p.dueAt)).toEqual([last + 11 * 3_600_000])
 })

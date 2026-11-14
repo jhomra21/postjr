@@ -56,6 +56,9 @@ const toBlocks = (publications: ReadonlyArray<Publication>) =>
     ...dragOf(group.copies),
   }))
 
+/** A block across moves: the post and the accounts it goes to. Its `key` holds its time, so a move gives it a new one. */
+const moveKey = (b: Pick<Block, "postId" | "copies">) => `${b.postId}:${b.copies.map((c) => c.channelId).toSorted().join(",")}`
+
 /** The day's date at another instant's clock time: adding elapsed milliseconds would land an hour off on a day that changes clocks. */
 const sameClock = (day: Date, ms: number) => {
   const at = new Date(ms)
@@ -328,7 +331,12 @@ const CalendarPage = () => {
     saveFilter(next)
   }
 
-  const [pending, setPending] = createSignal<{ key: string; dueAt: number } | null>(null)
+  // Where each moved block shows until the server has it there, by `moveKey`: a block's own key holds its time, so it changes with every move.
+  // The latest drop wins; `sending` holds the blocks with a request in flight, one per block, so answers cannot land out of order.
+  const [moves, setMoves] = createSignal<ReadonlyMap<string, number>>(new Map())
+  const [sending, setSending] = createSignal<ReadonlySet<string>>(new Set())
+  const target = new Map<string, number>()
+  const inFlight = new Set<string>()
   const [dragging, setDragging] = createSignal<string | null>(null)
   // The day under the pointer during a drag: the one cell or column that is tinted.
   const [over, setOver] = createSignal<string | null>(null)
@@ -342,27 +350,26 @@ const CalendarPage = () => {
 
   const all = createMemo(() => (ready() ? toBlocks(publications()!) : []))
   const superseded = createMemo(() => supersededIn(publications() ?? []))
-  // A move is shown where it was dropped until the refetch lands, then the old block is gone and the move with it.
-  createEffect(
-    () => {
-      const move = pending()
+  // A move is drawn where it was last dropped until no request for it is in flight and the posts read back show it there (or show it gone).
+  // Only waiting blocks count: the copy a move cancels stays behind, at the old time, as history.
+  const waiting = (id: string) => all().filter((b) => b.drag === "move" && moveKey(b) === id)
 
-      return move !== null && !all().some((b) => b.key === move.key)
-    },
-    (stale) => {
-      if (stale) setPending(null)
+  createEffect(
+    () => [...moves()].flatMap(([id, at]) => (!sending().has(id) && (waiting(id).length === 0 || waiting(id).some((b) => b.dueAt === at)) ? [id] : [])),
+    (done) => {
+      if (done.length > 0) setMoves((m) => new Map([...m].filter(([id]) => !done.includes(id))))
     },
   )
 
   const blocks = createMemo(() => {
-    const move = pending()
+    const moved = moves()
     const shown = filter()
 
     return all()
       .flatMap((b): Array<Block> => {
         const visible = b.copies.filter((c) => matches(shown, c))
 
-        return visible.length === 0 ? [] : [{ ...b, visible, state: worstState(visible), dueAt: move && b.key === move.key ? move.dueAt : b.dueAt }]
+        return visible.length === 0 ? [] : [{ ...b, visible, state: worstState(visible), dueAt: (b.drag === "move" && moved.get(moveKey(b))) || b.dueAt }]
       })
       .sort((a, b) => a.dueAt - b.dueAt)
   })
@@ -472,19 +479,35 @@ const CalendarPage = () => {
   const drop = async (key: string, dueAt: number) => {
     const block = all().find((b) => b.key === key)
 
-    if (!block?.drag || dueAt === block.dueAt) return
+    const id = block && moveKey(block)
+
+    if (!block?.drag || !id || dueAt === (moves().get(id) ?? block.dueAt)) return
 
     if (block.drag === "again") return setAgain({ copies: block.copies, dueAt })
 
     if (dueAt <= Date.now()) return refused("That time has already passed. Drop the post on a later time.")
-    setPending({ key, dueAt })
+    // Signal writes show on the next flush, so the request loop reads plain copies: `target` and `inFlight` decide, the signals draw.
+    target.set(id, dueAt)
+    setMoves((m) => new Map(m).set(id, dueAt))
+
+    // A drop while an earlier move of the block is still on its way only changes the target: the request in flight sends it when it is done.
+    if (inFlight.has(id)) return
+    inFlight.add(id)
+    setSending((s) => new Set(s).add(id))
 
     try {
-      await api.schedule(block.postId, block.copies.map((c) => c.channelId), dueAt)
+      for (let sent: number | undefined; target.get(id) !== sent; ) {
+        sent = target.get(id)!
+        await api.schedule(block.postId, block.copies.map((c) => c.channelId), sent)
+      }
     } catch (e) {
-      setPending(null)
+      setMoves((m) => new Map([...m].filter(([other]) => other !== id)))
       // A 422 names the channel's problem under problems; the message alone only says that some channel has one.
       refused(messageWithProblems(e))
+    } finally {
+      target.delete(id)
+      inFlight.delete(id)
+      setSending((s) => new Set([...s].filter((other) => other !== id)))
     }
   }
 
@@ -580,7 +603,7 @@ const CalendarPage = () => {
           props.kind === "week" ? "@container flex flex-col gap-0.5 px-1 py-1" : "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 px-1.5 py-1",
           fill(props.block),
           "select-none",
-          { "cursor-grab active:cursor-grabbing": props.block.drag !== null, "opacity-60": pending()?.key === props.block.key, "opacity-40": dragging() === props.block.key },
+          { "cursor-grab active:cursor-grabbing": props.block.drag !== null, "opacity-60": props.block.drag === "move" && moves().has(moveKey(props.block)), "opacity-40": dragging() === props.block.key },
         ]}
         title={[props.block.text, props.block.visible.map((c) => c.handle).join(", "), props.block.why].filter(Boolean).join("\n")}
         draggable={props.block.drag !== null && !narrow() ? "true" : "false"}
@@ -590,7 +613,7 @@ const CalendarPage = () => {
         data-post={props.block.postId}
         data-due={props.block.dueAt}
         data-state={props.block.state}
-        data-pending={pending()?.key === props.block.key || undefined}
+        data-pending={(props.block.drag === "move" && moves().has(moveKey(props.block))) || undefined}
       >
         <Show
           when={props.kind === "week"}
