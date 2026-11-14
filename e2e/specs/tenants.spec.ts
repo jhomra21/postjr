@@ -137,7 +137,8 @@ test("each account has a private workspace across REST, MCP and live events", as
       const events: Array<{ publicationId: string }> = []
       state.tenantEvents = events
       const socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}/v1/events`)
-      socket.onmessage = (event) => events.push(...JSON.parse(event.data))
+      // The first message on every socket names the Worker's build; only publication events carry tenant data.
+      socket.onmessage = (event) => events.push(...JSON.parse(event.data).filter((e: { type: string }) => e.type === "publication"))
       await new Promise<void>((resolve, reject) => {
         socket.onopen = () => resolve()
         socket.onerror = () => reject(new Error("Tenant socket failed"))

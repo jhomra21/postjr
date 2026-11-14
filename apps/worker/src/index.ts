@@ -1,3 +1,4 @@
+import { BUILD_HEADER } from "@postjr/domain/api"
 import { Effect, Schema } from "effect"
 import { handleWebhook } from "./billing-webhook.ts"
 import { auth, resolveCaller } from "./caller.ts"
@@ -33,6 +34,17 @@ const events = async (request: Request) => {
   if (!caller) return new Response("Sign in first.", { status: 401 })
 
   return env.EVENTS.getByName(caller.workspaceId).fetch(request)
+}
+
+/** Names this deploy's web build on an API answer; a tab running another build reloads itself at a safe moment (apps/web/src/build.ts). */
+const withBuild = async (answer: Promise<Response>) => {
+  const response = await answer
+
+  if (!env.BUILD_ID) return response
+  const named = new Response(response.body, response)
+  named.headers.set(BUILD_HEADER, env.BUILD_ID)
+
+  return named
 }
 
 const TestMail = Schema.Struct({ to: Schema.String, subject: Schema.String, text: Schema.String })
@@ -76,7 +88,7 @@ const handlers = {
     // Local end-to-end runs only: alchemy refuses FAKE_PROVIDER_URL on a deploy (prod-guard.spec.ts).
     if (env.FAKE_PROVIDER_URL && pathname === "/v1/__test/mail" && request.method === "POST") return testMail(request)
 
-    if (pathname.startsWith("/v1/")) return apiHandler.handler(request)
+    if (pathname.startsWith("/v1/")) return withBuild(apiHandler.handler(request))
 
     if (pathname === "/mcp") return handleMcp(request)
 
