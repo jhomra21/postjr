@@ -44,7 +44,8 @@ const fit = (anchor: HTMLElement | undefined, panel: HTMLElement, side: Side) =>
 const place = (anchor: HTMLElement | undefined, panel: HTMLElement, align: Align, side: Side) => {
   if (!anchor) return
   const a = anchor.getBoundingClientRect()
-  const p = panel.getBoundingClientRect()
+  // The layout size: the closed style's scale would make a measured rect smaller than the panel is once it has opened, and the panel would settle off its place.
+  const p = { width: panel.offsetWidth, height: panel.offsetHeight }
   const area = visibleArea()
   const below = a.bottom + GAP
   panel.style.inset = "auto"
@@ -170,6 +171,9 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
 
     reposition()
     window.visualViewport?.addEventListener("resize", reposition)
+    // A panel that grows (a choice that reveals more) keeps its place against the trigger.
+    const resized = new ResizeObserver(reposition)
+    resized.observe(panel)
 
     // The side it really landed on, which differs from the requested one when it flipped; the open transition grows from there.
     const anchorBox = popover.anchor()?.getBoundingClientRect()
@@ -218,6 +222,7 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
 
     return () => {
       window.visualViewport?.removeEventListener("resize", reposition)
+      resized.disconnect()
       panel.removeEventListener("popover-dismiss", dismiss)
       document.removeEventListener("pointerdown", outside)
       document.removeEventListener("keydown", escape)
