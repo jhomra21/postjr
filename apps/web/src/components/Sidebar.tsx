@@ -135,10 +135,11 @@ const Accounts = () => {
         </button>
       </Show>
       {/* Hidden, not removed: opening the list then costs no rebuild. */}
+      {/* An account row is padded 4px, not 8px: its 24px picture then shares the centre line of the 16px icons above it. */}
       <div id="sidebar-accounts" hidden={!listed()}>
         <For each={channels()}>
           {(c) => (
-            <RailLink class={row} href="/accounts" tip={c.handle} data-testid="sidebar-account" data-status={c.status}>
+            <RailLink class={`${row} px-1!`} href="/accounts" tip={c.handle} data-testid="sidebar-account" data-status={c.status}>
               <Account channel={c} size="sm" label class="min-w-0 flex-1 group-data-[state=collapsed]/sidebar:[&>span:last-child]:sr-only" />
               <Show when={c.status === "needs_reconnect"}>
                 <i class="h-[7px] w-[7px] shrink-0 rounded-full bg-ochre group-data-[state=collapsed]/sidebar:absolute group-data-[state=collapsed]/sidebar:top-1.5 group-data-[state=collapsed]/sidebar:right-1.5" title="Needs reconnecting" />
@@ -281,13 +282,11 @@ export const Sidebar = (props: SidebarProps) => {
         data-state={collapsed() ? "collapsed" : "expanded"}
         onClick={(e) => e.target instanceof HTMLAnchorElement && props.onNavigate?.()}
       >
-        {/* One row in both states. In the rail the mark keeps its place and the toggle takes its spot on hover or focus, so nothing below moves. */}
-        <div class="group/head relative mb-2.5 flex items-center gap-2.5 px-[3px]">
-          <span class="transition-opacity duration-150 ease-(--ease-out) motion-reduce:transition-none group-data-[state=collapsed]/sidebar:group-hover/head:opacity-0 group-data-[state=collapsed]/sidebar:group-focus-within/head:opacity-0">
-            <FerryMark />
-          </span>
-          {/* Invisible in the rail, not removed: it sets the row's height, so the rows under it stay put. */}
-          <div class="min-w-0 group-data-[state=collapsed]/sidebar:invisible">
+        {/* The same height in both states, so nothing under it moves: the mark, the name and the toggle on one row, top-aligned; in the rail the
+            toggle stands under the mark, both centred on the rail. */}
+        <div class="mb-1 flex h-[58px] items-start gap-2.5 px-[3px] group-data-[state=collapsed]/sidebar:flex-col group-data-[state=collapsed]/sidebar:items-center group-data-[state=collapsed]/sidebar:gap-1 group-data-[state=collapsed]/sidebar:px-0">
+          <FerryMark />
+          <div class={`min-w-0 ${railOnly}`}>
             <div class="font-display t-head">PostJr</div>
             <div class="t-meta mt-0.5 text-muted-foreground">Personal</div>
           </div>
@@ -295,7 +294,7 @@ export const Sidebar = (props: SidebarProps) => {
             {(toggle) => (
               <Tooltip>
                 <TooltipTrigger
-                  class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "ml-auto transition-[background-color,color,scale,opacity] group-data-[state=collapsed]/sidebar:absolute group-data-[state=collapsed]/sidebar:top-1/2 group-data-[state=collapsed]/sidebar:left-0.5 group-data-[state=collapsed]/sidebar:-translate-y-1/2 group-data-[state=collapsed]/sidebar:opacity-0 group-data-[state=collapsed]/sidebar:group-hover/head:opacity-100 group-data-[state=collapsed]/sidebar:focus-visible:opacity-100" })}
+                  class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "ml-auto group-data-[state=collapsed]/sidebar:ml-0" })}
                   type="button"
                   aria-label="Toggle sidebar"
                   aria-expanded={collapsed() ? "false" : "true"}
