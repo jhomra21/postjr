@@ -25,6 +25,7 @@ import { Switch } from "../../ui/switch.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip.tsx"
 import { createPresence } from "../../ui/presence.ts"
 import type { Composer as ComposerSession } from "../../compose/session.ts"
+import { useTextFocus } from "../../viewport.ts"
 
 const MEDIA_ACCEPT = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
 const TEXT_ACCEPT = "text/plain,text/markdown,.txt,.md"
@@ -60,6 +61,9 @@ export const Composer = (props: { composer: ComposerSession }) => {
   const [previewsOpen, setPreviewsOpen] = createSignal(window.innerHeight >= 800)
   /** The phone's send bar, measured: the spacer under the page is as tall as the bar is. */
   const [barHeight, setBarHeight] = createSignal(0)
+  const textFocused = useTextFocus()
+  /** While the keyboard is up the bar is out of sight: iOS keeps fixed elements in the layout viewport, so a bar docked to the keyboard floats mid-screen over the editor. It returns on blur. */
+  const typing = () => textFocused() || keyboard() > 0
   const [reviewing, setReviewing] = createSignal(false)
   /** How many accounts were chosen when the phone's menu opened, while it is open: the link above the To card keeps to it so the card does not move under the menu. */
   const [pickedCount, setPickedCount] = createSignal<number | null>(null)
@@ -453,7 +457,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
         </div>
       </Show>
 
-      {/* A phone's send bar stays in reach and rides above the keyboard: one row, Save draft and the primary action; the time is the field above the previews. The spacer takes the bar's measured height. */}
+      {/* A phone's send bar stays in reach at the foot of the screen, and steps aside while the keyboard is up: one row, Save draft and the primary action; the time is the field above the previews. The spacer takes the bar's measured height. */}
       <Show when={narrow()}>
         <div style={{ height: `${barHeight()}px` }} aria-hidden="true" />
         <div
@@ -462,8 +466,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
             observer.observe(bar)
             onCleanup(() => observer.disconnect())
           }}
-          class="fixed inset-x-0 z-20 flex items-center gap-2 border-t border-border bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-          style={{ bottom: `${keyboard()}px` }}
+          class={["fixed inset-x-0 bottom-0 z-20 flex items-center gap-2 border-t border-border bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]", typing() && "invisible"]}
           data-testid="send-bar"
         >
           {saveDraft()}

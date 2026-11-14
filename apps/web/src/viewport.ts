@@ -36,6 +36,27 @@ export const useKeyboardInset = () => {
   return inset
 }
 
+const isTextField = (element: EventTarget | null) =>
+  element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "reset", "file", "range", "color", "image"].includes(element.type))
+
+/**
+ * True while a field that takes typing has focus. On a phone that is when the keyboard is up or on its way, before
+ * the visual viewport reports it. Driven by focus events, so nothing polls.
+ */
+export const useTextFocus = () => {
+  const [focused, setFocused] = createSignal(isTextField(document.activeElement))
+  const into = (event: FocusEvent) => setFocused(isTextField(event.target))
+  const out = (event: FocusEvent) => setFocused(isTextField(event.relatedTarget))
+  document.addEventListener("focusin", into)
+  document.addEventListener("focusout", out)
+  onCleanup(() => {
+    document.removeEventListener("focusin", into)
+    document.removeEventListener("focusout", out)
+  })
+
+  return focused
+}
+
 /** What the user can see: the visual viewport, which an on-screen keyboard or a pinch zoom shrinks while the layout viewport stays put. */
 export const visibleArea = () => {
   const viewport = window.visualViewport

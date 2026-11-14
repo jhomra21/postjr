@@ -96,3 +96,23 @@ test("an untouched draft lists no requirement problems, and a real problem is li
   await context.close()
   await browser.close()
 })
+
+test("the send bar steps aside while a text field has focus and returns on blur", async ({ baseURL, request }) => {
+  await connectFake(request, unique("bar"))
+  const { browser, context, page } = await phone(baseURL!)
+  await page.goto("/compose")
+  const bar = page.getByTestId("send-bar")
+  await expect(bar).toBeVisible()
+  await shot(page, "6-bar-idle")
+  const text = page.getByLabel("Text", { exact: true })
+  await text.tap()
+  await expect(text).toBeFocused()
+  await expect(bar).toBeHidden()
+  await shot(page, "7-bar-typing")
+  // Hidden, not removed: the page keeps the room the bar takes, so nothing under it jumps.
+  expect(await bar.evaluate((el) => el.previousElementSibling?.getBoundingClientRect().height ?? 0)).toBeGreaterThan(40)
+  await text.blur()
+  await expect(bar).toBeVisible()
+  await context.close()
+  await browser.close()
+})
