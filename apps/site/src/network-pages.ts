@@ -84,7 +84,6 @@ const COPY: Record<Id, Copy> = {
       "PostJr keeps every X account to 280 characters, including accounts with X Premium.",
       "X accepts JPEG, PNG and WebP from PostJr. GIFs are not sent.",
       "X connects the account signed in on x.com in your browser. To connect another account, switch accounts on x.com first.",
-      "Posting through X's API spends X API credits, and the post's estimated cost is shown before you schedule it.",
     ],
     faq: [
       ["How many characters can an X post have in PostJr?", "280. A link counts as 23 characters whatever its length, and characters outside the Latin ranges count double, as in X's own counter."],

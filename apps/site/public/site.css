@@ -51,6 +51,7 @@ a {
 .hero,
 .see,
 .doc,
+main:not(.doc) > .faq,
 .foot {
   width: min(100% - 48px, 1200px);
   margin-inline: auto;
@@ -688,6 +689,7 @@ h1 {
   .hero,
   .see,
   .doc,
+  main:not(.doc) > .faq,
   .foot {
     width: min(100% - 32px, 1200px);
   }

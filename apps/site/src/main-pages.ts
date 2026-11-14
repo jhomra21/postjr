@@ -179,7 +179,7 @@ export const pricingPage = (): Page => ({
 
       <section aria-labelledby="where">
         <h2 id="where">Where your money goes</h2>
-        <p>Payment runs through Stripe. PostJr keeps no card data. Posting to X spends X API credits, and PostJr shows an estimate for each post before you schedule it.</p>
+        <p>Payment runs through Stripe. PostJr keeps no card data.</p>
       </section>`,
 })
 
