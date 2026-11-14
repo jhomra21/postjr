@@ -24,6 +24,14 @@ export const send = (url: string, init: RequestInit, timeoutMs = DEFAULT_TIMEOUT
         : new Ambiguous({ message: `Request to ${new URL(url).host} failed: ${String(cause)}` }),
   })
 
+/** When a `Retry-After` header says to try again: it is seconds from now or an HTTP date; null when absent or unreadable. */
+export const retryAfterAt = (header: string | null, now = Date.now()): number | null => {
+  if (header === null || header.trim() === "") return null
+  const at = /^\d+$/.test(header.trim()) ? now + Number(header) * 1000 : Date.parse(header)
+
+  return Number.isFinite(at) ? Math.max(at, now) : null
+}
+
 export const bodyText = (response: Response) =>
   Effect.promise(() => response.text().then((t) => t.slice(0, 1000), () => ""))
 

@@ -2,6 +2,7 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { type Client, makeClient, toProblem } from "@postjr/client"
 import { OAuthNetwork, Post, type ScheduleInput } from "@postjr/domain/api"
+import { readableOn } from "@postjr/domain/networks"
 import { RepeatRule } from "@postjr/domain/recurrence"
 import { Array as Arr, Data, Effect, Option, Predicate, Schema } from "effect"
 import { Argument, CliError, CliOutput, Command, Flag } from "effect/cli"
@@ -133,6 +134,11 @@ const repeatOf = (f: RepeatFlags): Effect.Effect<RepeatRule | undefined, BadUsag
           }).filter(([, value]) => value !== undefined),
         ),
       ).pipe(Effect.mapError((cause) => new BadUsage({ message: `--repeat: ${cause.message}` })))
+
+/** The JSON in a file, as the contract's own input. The API checks it when the call encodes it. */
+const jsonFile = (file: string) => local(`${file} is not JSON`, () => JSON.parse(readFileSync(file, "utf8")))
+
+const postFile = Flag.String("file").pipe(Flag.optional, Flag.withDescription("A JSON file with the whole post input (variants, TikTok settings, canvas, notes, plannedAt, ...), as POST /v1/posts takes it, in place of the text and flags"))
 
 /** A schedule from --channel and --at; --at alone is a mistake, not a draft. */
 const scheduleOf = (channel: ReadonlyArray<string>, at: Option.Option<string>, repeat?: RepeatRule): Effect.Effect<typeof ScheduleInput.Type | undefined, BadUsage> =>
@@ -352,6 +358,9 @@ const media = Command.make("media").pipe(
         ),
     ).pipe(Command.withDescription("Upload a file sized for the networks; a video needs --width, --height and --duration-ms")),
     Command.make("get", { id }, ({ id }) => out((c) => c.media.get({ params: { id } }))),
+    Command.make("describe", { id, language: Flag.String("language").pipe(Flag.withDefault("en"), Flag.withDescription("The language of the alt text")) }, ({ id, language }) =>
+      out((c) => c.media.describe(id, { language })),
+    ).pipe(Command.withDescription("Suggest alt text for an uploaded image: its stored description, else its caption, else Workers AI")),
     Command.make("download", { id, to: Argument.String("to") }, ({ id, to }) =>
       out((c) =>
         c.media.download(id).pipe(
@@ -369,7 +378,7 @@ const posts = Command.make("posts").pipe(
   Command.withDescription("Posts and drafts"),
   Command.withSubcommands([
     Command.make("check", { file: Argument.String("file") }, ({ file }) =>
-      local(`${file} is not JSON`, () => JSON.parse(readFileSync(file, "utf8"))).pipe(
+      jsonFile(file).pipe(
         Effect.flatMap((payload) => out((c) => c.posts.check({ payload }))),
         Effect.catch(failed),
       ),
@@ -380,18 +389,24 @@ const posts = Command.make("posts").pipe(
     Command.make("get", { id, brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ id, brief }) => out((c) => c.posts.get({ params: { id }, query: { view: brief ? "brief" : undefined } }))),
     Command.make(
       "create",
-      { body: Argument.String("body"), id: Flag.String("id").pipe(Flag.optional, Flag.withDescription("A ULID, so a retry never posts twice")), channel: channels, at, ...repeatFlags, media: Flag.String("media").pipe(Flag.atLeast(0)), thread: Flag.String("thread").pipe(Flag.atLeast(0), Flag.withDescription("A follow-up part, repeated in order; a reply to the part before it on X, Bluesky, Mastodon and Threads; a comment on the post on Instagram")), threadDelay: Flag.Int("thread-delay").pipe(Flag.atLeast(0), Flag.withDescription("Minutes to wait before each --thread part, in the same order (0 to 10080); parts without one go right after the part before")), threadLikes: Flag.Int("thread-likes").pipe(Flag.atLeast(0), Flag.withDescription("Likes the first post needs before each --thread part goes, in the same order (0 for none); readable on Bluesky, Mastodon, X and Instagram, gives up after 7 days")), threadReplies: Flag.Int("thread-replies").pipe(Flag.atLeast(0), Flag.withDescription("Comments (replies) the first post needs before each --thread part goes, in the same order (0 for none)")), needsApproval: Flag.Boolean("needs-approval").pipe(Flag.optional, Flag.withDescription("Hold scheduling until a reviewer approves")), shortenLinks: Flag.Boolean("shorten-links").pipe(Flag.optional, Flag.withDescription("Send each link in the text as a short link that counts clicks")), brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) },
-      ({ body, id, channel, at, media, thread, threadDelay, threadLikes, threadReplies, needsApproval, shortenLinks, brief, ...repeat }) =>
-        repeatOf(repeat).pipe(
+      { body: Argument.String("body").pipe(Argument.optional), file: postFile, id: Flag.String("id").pipe(Flag.optional, Flag.withDescription("A ULID, so a retry never posts twice")), channel: channels, at, ...repeatFlags, media: Flag.String("media").pipe(Flag.atLeast(0)), thread: Flag.String("thread").pipe(Flag.atLeast(0), Flag.withDescription("A follow-up part, repeated in order; a reply to the part before it on X, Bluesky, Mastodon and Threads; a comment on the post on Instagram")), threadDelay: Flag.Int("thread-delay").pipe(Flag.atLeast(0), Flag.withDescription("Minutes to wait before each --thread part, in the same order (0 to 10080); parts without one go right after the part before")), threadLikes: Flag.Int("thread-likes").pipe(Flag.atLeast(0), Flag.withDescription(`Likes the first post needs before each --thread part goes, in the same order (0 for none); readable on ${readableOn("likes")}, gives up after 7 days`)), threadReplies: Flag.Int("thread-replies").pipe(Flag.atLeast(0), Flag.withDescription(`Comments from other people the first post needs before each --thread part goes, in the same order (0 for none); your own earlier parts are not counted; readable on ${readableOn("replies")}`)), needsApproval: Flag.Boolean("needs-approval").pipe(Flag.optional, Flag.withDescription("Hold scheduling until a reviewer approves")), shortenLinks: Flag.Boolean("shorten-links").pipe(Flag.optional, Flag.withDescription("Send each link in the text as a short link that counts clicks")), brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) },
+      ({ body, file, id, channel, at, media, thread, threadDelay, threadLikes, threadReplies, needsApproval, shortenLinks, brief, ...repeat }) =>
+        Option.isSome(file)
+          ? Option.isSome(body) || Option.isSome(id) || channel.length > 0 || Option.isSome(at) || media.length > 0 || thread.length > 0 || Option.isSome(needsApproval) || Option.isSome(shortenLinks) || Option.isSome(repeat.repeat)
+            ? failed(new BadUsage({ message: "--file holds the whole post: leave out the text and the other post flags (put id, schedule and needsApproval in the file)." }))
+            : jsonFile(file.value).pipe(Effect.flatMap((payload) => out((c) => c.posts.create({ payload: { ...payload, view: brief ? "brief" : undefined } }))), Effect.catch(failed))
+          : Option.isNone(body)
+            ? failed(new BadUsage({ message: "Give the post's text, or --file with the whole post." }))
+            : repeatOf(repeat).pipe(
           Effect.flatMap((rule) => scheduleOf(channel, at, rule)),
           Effect.flatMap((schedule) =>
-            out((c) => c.posts.create({ payload: { body, id: opt(id), media: media.length ? media.map((assetId) => ({ assetId })) : undefined, thread: thread.length ? thread.map((part, i) => ({ body: part, ...((threadDelay[i] ?? 0) > 0 && { delayMinutes: threadDelay[i] }), ...((threadLikes[i] ?? 0) > 0 && { minLikes: threadLikes[i] }), ...((threadReplies[i] ?? 0) > 0 && { minReplies: threadReplies[i] }) })) : undefined, schedule, needsApproval: opt(needsApproval), shortenLinks: opt(shortenLinks), view: brief ? "brief" : undefined } })),
+            out((c) => c.posts.create({ payload: { body: body.value, id: opt(id), media: media.length ? media.map((assetId) => ({ assetId })) : undefined, thread: thread.length ? thread.map((part, i) => ({ body: part, ...((threadDelay[i] ?? 0) > 0 && { delayMinutes: threadDelay[i] }), ...((threadLikes[i] ?? 0) > 0 && { minLikes: threadLikes[i] }), ...((threadReplies[i] ?? 0) > 0 && { minReplies: threadReplies[i] }) })) : undefined, schedule, needsApproval: opt(needsApproval), shortenLinks: opt(shortenLinks), view: brief ? "brief" : undefined } })),
           ),
           Effect.catch(failed),
         ),
     ).pipe(Command.withDescription("Create a post; with --channel it is scheduled in the same save")),
     Command.make("create-many", { file: Argument.String("file"), brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ file, brief }) =>
-      local(`${file} is not JSON`, () => JSON.parse(readFileSync(file, "utf8"))).pipe(
+      jsonFile(file).pipe(
         Effect.flatMap((json) => {
           const list = Array.isArray(json) ? json : Predicate.hasProperty(json, "posts") && Array.isArray(json.posts) ? json.posts : undefined
 
@@ -403,9 +418,19 @@ const posts = Command.make("posts").pipe(
     ).pipe(Command.withDescription("Create the posts in a JSON file: an array, or { \"posts\": [...] }, as POST /v1/posts/bulk takes")),
     Command.make(
       "update",
-      { id, body: Argument.String("body"), expectedRevision: Flag.Int("expected-revision").pipe(Flag.optional), channel: channels, at, ...repeatFlags },
-      ({ id, body, expectedRevision, channel, at, ...repeat }) =>
-        repeatOf(repeat).pipe(
+      { id, body: Argument.String("body").pipe(Argument.optional), file: postFile, expectedRevision: Flag.Int("expected-revision").pipe(Flag.optional), channel: channels, at, ...repeatFlags },
+      ({ id, body: text, file, expectedRevision, channel, at, ...repeat }) =>
+        Option.isSome(file)
+          ? Option.isSome(text) || channel.length > 0 || Option.isSome(at) || Option.isSome(repeat.repeat)
+            ? failed(new BadUsage({ message: "--file holds the whole post: leave out the text, --channel and --at (put schedule in the file)." }))
+            : jsonFile(file.value).pipe(
+                // The file replaces everything, so nothing is read back; a --expected-revision flag fills in one the file leaves out.
+                Effect.flatMap((payload) => out((c) => c.posts.update({ params: { id }, payload: { expectedRevision: opt(expectedRevision), ...payload } }))),
+                Effect.catch(failed),
+              )
+          : Option.isNone(text)
+            ? failed(new BadUsage({ message: "Give the new text, or --file with the whole post." }))
+            : repeatOf(repeat).pipe(
           Effect.flatMap((rule) => scheduleOf(channel, at, rule)),
           // The API replaces media, canvas, variants and the chosen channels with what it is sent, so they are read first and sent back as they are.
           Effect.flatMap((schedule) =>
@@ -413,14 +438,14 @@ const posts = Command.make("posts").pipe(
               Effect.flatMap(c.posts.get({ params: { id }, query: {} }), (answer) => {
                 const post = Schema.decodeUnknownSync(Post)(answer)
 
-                return c.posts.update({ params: { id }, payload: { body, media: post.media, canvas: post.canvas, notes: post.notes, attachedNotes: post.attachedNotes, thread: post.thread, channelIds: post.channelIds, plannedAt: post.plannedAt, variants: post.variants, shortenLinks: post.shortenLinks, expectedRevision: opt(expectedRevision) ?? post.revision, schedule } })
+                return c.posts.update({ params: { id }, payload: { body: text.value, media: post.media, canvas: post.canvas, notes: post.notes, attachedNotes: post.attachedNotes, thread: post.thread, channelIds: post.channelIds, plannedAt: post.plannedAt, variants: post.variants, shortenLinks: post.shortenLinks, expectedRevision: opt(expectedRevision) ?? post.revision, schedule } })
               },
               ),
             ),
           ),
           Effect.catch(failed),
         ),
-    ).pipe(Command.withDescription("Change a post's text, keeping its media, canvas, variants and chosen channels; a post edited since --expected-revision (by default, the one just read) is refused")),
+    ).pipe(Command.withDescription("Change a post's text, keeping its media, canvas, variants and chosen channels; a post edited since --expected-revision (by default, the one just read) is refused. With --file, replace the whole post from JSON")),
     Command.make("schedule", { id, channel: Flag.String("channel").pipe(Flag.atLeast(1)), at, ...repeatFlags, brief: Flag.Boolean("brief").pipe(Flag.withDefault(false)) }, ({ id, channel, at, brief, ...repeat }) =>
       // The parser took at least one --channel, which is what the contract wants of a schedule's channels.
       Arr.isReadonlyArrayNonEmpty(channel)

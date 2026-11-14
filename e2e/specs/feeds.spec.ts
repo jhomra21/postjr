@@ -483,7 +483,7 @@ test("MCP and the CLI follow, list and remove feeds like the API, and the brief 
 
   try {
     const { tools } = await client.listTools()
-    expect(tools.filter((t) => /feed/.test(t.name)).map((t) => t.name).sort()).toEqual(["add_feed", "list_feeds", "remove_feed"])
+    expect(tools.filter((t) => /feed/.test(t.name)).map((t) => t.name).sort()).toEqual(["add_feed", "check_feed", "list_feeds", "preview_feed", "remove_feed", "update_feed"])
     const added = await call("add_feed", { url: feedUrl(name), name: "Tools feed", view: "brief" })
     expect(Schema.decodeUnknownSync(FeedBrief)(added.value)).toEqual({ id: added.value.id, name: "Tools feed", url: feedUrl(name), status: "active", failures: 0, lastError: null, drafts: 1 })
     const listed = await call("list_feeds", { view: "brief" })

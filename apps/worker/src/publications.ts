@@ -30,6 +30,9 @@ export interface PublicationRow {
   readonly lease_until: number | null
   readonly attempt_count: number
   readonly check_count: number
+  /** Attempts that ended in a rate limit (not spent from the attempt budget), and the total wait those set. */
+  readonly rate_limit_attempts: number
+  readonly rate_limit_wait_ms: number
   readonly give_up_at: number | null
   readonly processing_phase: "media" | "post" | null
   /** A part waiting for the first post's counts: when the wait began (null otherwise), and how many looks it has had. */

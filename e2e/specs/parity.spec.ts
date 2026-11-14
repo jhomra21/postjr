@@ -20,6 +20,8 @@
  * - shortenLinks is dropped by a surface, a read differs in shortLinks or clicks, or a CLI edit turns the option off
  * - a retry with the same `id` duplicates a post on one surface only
  * - an endpoint is added to the contract with no decision about MCP, or a tool calls an endpoint it should not
+ * - an MCP tool added for parity (delete_group, preview/update/check_feed, set_review_requirement, revoke_review_link, disconnect_channel, describe_media, whoami) sends another request than the web app, or answers an empty delete as an error
+ * - `postjr posts create/update --file` drops a field of the file (variants, plannedAt), mixes the file with flags silently, or sends the flags' text instead
  */
 import { makeClient, toProblem } from "@postjr/client"
 import { Api, type CanvasItem, Media, Post, PostBrief } from "@postjr/domain/api"
@@ -29,6 +31,7 @@ import { HttpApi } from "effect/http-api"
 import { execFile } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
+import { entries, feedUrl, rss, setFeed } from "../feed-fixtures.ts"
 import { clientId, connectFake, createPost, CreatedKey, expect, FAKE, fakePosts, json, jsonLine, schedule, test, unique, untilState, type APIRequestContext } from "../support.ts"
 import { SQUARE_JPG as JPG } from "../fixtures.ts"
 
@@ -397,7 +400,7 @@ test("REST, MCP and CLI return the same brief bodies", async ({ request, baseURL
  */
 const SURFACES = {
   "system.health": ["web", "cli"],
-  "account.me": ["web", "cli"],
+  "account.me": ["web", "mcp", "cli"],
   "account.listKeys": ["web"],
   "account.createKey": ["web"],
   "account.revokeKey": ["web"],
@@ -415,16 +418,16 @@ const SURFACES = {
   "channels.reconnect": ["web", "cli"],
   "channels.check": ["web", "mcp", "cli"],
   "channels.tiktok": ["web", "mcp", "cli"],
-  "channels.disconnect": ["web", "cli"],
+  "channels.disconnect": ["web", "mcp", "cli"],
   "groups.list": ["web", "mcp", "cli"],
   "groups.create": ["web", "mcp", "cli"],
   "groups.update": ["web", "mcp", "cli"],
-  "groups.delete": ["web", "cli"],
+  "groups.delete": ["web", "mcp", "cli"],
   "feeds.list": ["web", "mcp", "cli"],
   "feeds.create": ["web", "mcp", "cli"],
-  "feeds.preview": ["web", "cli"],
-  "feeds.update": ["web", "cli"],
-  "feeds.check": ["web", "cli"],
+  "feeds.preview": ["web", "mcp", "cli"],
+  "feeds.update": ["web", "mcp", "cli"],
+  "feeds.check": ["web", "mcp", "cli"],
   "feeds.remove": ["web", "mcp", "cli"],
   "webhooks.list": ["web", "mcp", "cli"],
   "webhooks.create": ["web", "mcp", "cli"],
@@ -434,7 +437,7 @@ const SURFACES = {
   "media.fromUrl": ["mcp", "cli"],
   "media.get": ["web", "mcp", "cli"],
   "media.file": ["web", "cli"],
-  "media.describe": ["web"],
+  "media.describe": ["web", "mcp", "cli"],
   "posts.list": ["web", "mcp", "cli"],
   "posts.check": ["mcp", "cli"],
   "posts.create": ["web", "mcp", "cli"],
@@ -454,8 +457,8 @@ const SURFACES = {
   "publications.deleteMany": ["web", "mcp", "cli"],
   "reviews.createLink": ["web", "mcp", "cli"],
   "reviews.get": ["web", "mcp", "cli"],
-  "reviews.settings": ["web", "cli"],
-  "reviews.revokeLink": ["web", "cli"],
+  "reviews.settings": ["web", "mcp", "cli"],
+  "reviews.revokeLink": ["web", "mcp", "cli"],
   "reviews.resolveComment": ["web", "mcp", "cli"],
   // The reviewer's page: open to anyone with a link, so no agent or terminal acts as a reviewer.
   "reviewPublic.page": ["web"],
@@ -519,6 +522,91 @@ test("a post made with shortenLinks on any surface reads the same, short links a
     expect(edit.shortLinks).toHaveLength(1)
   } finally {
     await mcpClient.close()
+  }
+})
+
+test("the tools and commands an agent was missing do what the web app does: groups, feeds, review, channels, alt text, whoami, and whole posts from a file", async ({ request, baseURL }) => {
+  test.setTimeout(120_000)
+  const dir = test.info().outputDir
+  mkdirSync(dir, { recursive: true })
+  const key = await json(await request.post("/v1/api-keys", { data: { name: unique("parity more") } }), CreatedKey)
+  const mcpClient = new McpClient({ name: "parity-more", version: "1" })
+  await mcpClient.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL), { requestInit: { headers: { authorization: `Bearer ${key.key}` } } }))
+  const cliEnv = { JPOST_URL: baseURL, JPOST_API_KEY: key.key, JPOST_CONFIG: `${dir}/absent-more.json` }
+
+  // An empty answer (a delete) is null.
+  const mcpCall = async (name: string, args: Schema.JsonObject) => {
+    const result = Schema.decodeUnknownSync(Schema.Struct({ isError: Schema.optional(Schema.Boolean), content: Schema.Array(Schema.Struct({ text: Schema.String })) }))(await mcpClient.callTool({ name, arguments: args }))
+    expect(result.isError ?? false, result.content[0]?.text).toBe(false)
+
+    return result.content[0]?.text ? JSON.parse(result.content[0].text) : null
+  }
+
+  const cliCall = async (...args: Array<string>) => {
+    const { code, stdout, stderr } = await runCli(args, cliEnv)
+    expect(code, stderr).toBe(0)
+
+    return JSON.parse(stdout)
+  }
+
+  const ids = async (path: string) => (await (await request.get(path)).json()).map((x: { id: string }) => x.id)
+
+  try {
+    expect(await mcpCall("whoami", {})).toEqual(await cliCall("whoami"))
+
+    // Delete a group.
+    const channel = await connectFake(request, unique("parity-more"))
+    const group = await (await request.post("/v1/groups", { data: { name: unique("group"), channelIds: [channel.id] } })).json()
+    expect(await ids("/v1/groups")).toContain(group.id)
+    await mcpCall("delete_group", { id: group.id })
+    expect(await ids("/v1/groups")).not.toContain(group.id)
+
+    // Preview, pause, check and remove a feed.
+    const feed = unique("parity-feed")
+    await setFeed(request, feed, { body: rss("Parity feed", entries("parity", 2, 2)) })
+    const preview = await mcpCall("preview_feed", { url: feedUrl(feed) })
+    expect(preview).toEqual(await cliCall("feeds", "preview", feedUrl(feed)))
+    expect(preview.title).toBe("Parity feed")
+    const followed = await (await request.post("/v1/feeds", { data: { url: feedUrl(feed), firstFetch: "none" } })).json()
+    expect((await mcpCall("update_feed", { id: followed.id, status: "paused" })).status).toBe("paused")
+    expect((await mcpCall("update_feed", { id: followed.id, status: "active", name: "Renamed" })).name).toBe("Renamed")
+    // Following read the feed a moment ago, and one read a minute is the rule: the tool answers the API's 409 as an error.
+    const tooSoon = await mcpClient.callTool({ name: "check_feed", arguments: { id: followed.id } })
+    expect(tooSoon).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Conflict") }] })
+    await mcpCall("remove_feed", { id: followed.id })
+
+    // The approval hold and a review link.
+    const post = await createPost(request, unique("review parity"))
+    const link = await mcpCall("create_review_link", { postId: post.id })
+    expect((await mcpCall("set_review_requirement", { postId: post.id, needsApproval: true })).needsApproval).toBe(true)
+    expect((await mcpCall("list_review", { postId: post.id })).needsApproval).toBe(true)
+    expect((await mcpCall("set_review_requirement", { postId: post.id, needsApproval: false })).needsApproval).toBe(false)
+    await mcpCall("revoke_review_link", { id: link.id })
+    expect((await request.get(new URL(link.url).pathname.replace("/review/", "/v1/review/"))).status()).toBe(404)
+
+    // Alt text for an uploaded image, from the CLI and the tool.
+    const media: Media = await cliCall("media", "upload", fileURLToPath(new URL("../fixtures/square.jpg", import.meta.url)))
+    const alt = await mcpCall("describe_media", { id: media.id })
+    expect(alt.alt.length).toBeGreaterThan(0)
+    expect(await cliCall("media", "describe", media.id)).toEqual(alt)
+
+    // A whole post from a file: variants and a planned time, which the flags cannot say; then replaced whole by update.
+    const input = { body: "From a file", plannedAt: Date.now() + 86_400_000, channelIds: [channel.id], variants: [{ channelId: channel.id, body: "Its own words" }] }
+    writeFileSync(`${dir}/post.json`, JSON.stringify(input))
+    const made = await cliCall("posts", "create", "--file", `${dir}/post.json`)
+    expect(made).toMatchObject({ body: "From a file", plannedAt: input.plannedAt, channelIds: [channel.id], variants: [{ channelId: channel.id, body: "Its own words" }] })
+    writeFileSync(`${dir}/post-2.json`, JSON.stringify({ ...input, body: "Replaced from a file", variants: [], expectedRevision: made.revision }))
+    expect(await cliCall("posts", "update", made.id, "--file", `${dir}/post-2.json`)).toMatchObject({ body: "Replaced from a file", variants: [], channelIds: [channel.id] })
+    const mixed = await runCli(["posts", "create", "Text too", "--file", `${dir}/post.json`], cliEnv)
+    expect(mixed.code).toBe(1)
+    expect(JSON.parse(mixed.stderr)).toMatchObject({ kind: "usage" })
+
+    // Disconnect.
+    await mcpCall("disconnect_channel", { channelId: channel.id })
+    expect(await ids("/v1/channels")).not.toContain(channel.id)
+  } finally {
+    await mcpClient.close()
+    await request.delete(`/v1/api-keys/${key.id}`)
   }
 })
 

@@ -23,7 +23,7 @@ import {
   type Video,
   wait,
 } from "./adapter.ts"
-import { decoded, parse, send, sized, UPLOAD_TIMEOUT_MS } from "./http.ts"
+import { decoded, parse, retryAfterAt, send, sized, UPLOAD_TIMEOUT_MS } from "./http.ts"
 import { form, withQuery } from "./meta.ts"
 
 /**
@@ -127,7 +127,7 @@ const VideoStatus = Schema.Struct({ status: Schema.optional(Schema.String), proc
  * error_description}. 426 is a retired Linkedin-Version, which no retry mends. 422 DUPLICATE_POST is
  * LinkedIn refusing text it already has from this member.
  */
-export const linkedinError = (status: number, text: string): PublishError => {
+export const linkedinError = (status: number, text: string, retryAfter: string | null = null): PublishError => {
   const body = parse(text)
   const pick = (...values: ReadonlyArray<unknown>) => values.find((v): v is string => Predicate.isString(v) && v.length > 0)
   const message = pick(body?.message, body?.error_description, text) ?? `LinkedIn error ${status}`
@@ -136,7 +136,7 @@ export const linkedinError = (status: number, text: string): PublishError => {
 
   if (status === 426) return new Rejected({ code: "version_retired", message: `LinkedIn no longer accepts API version ${LINKEDIN_VERSION}. PostJr needs an update.`, status })
 
-  if (status === 429) return new RateLimited({ retryAt: null, message })
+  if (status === 429) return new RateLimited({ retryAt: retryAfterAt(retryAfter), message })
 
   if (status >= 500) return new Ambiguous({ message, status })
 
@@ -176,7 +176,7 @@ export const linkedinAdapter = (config: LinkedInConfig): Adapter => {
         catch: () => new Ambiguous({ message: `LinkedIn's answer was cut off (${response.status})`, status: response.status }),
       })
 
-      if (!response.ok) return yield* linkedinError(response.status, text)
+      if (!response.ok) return yield* linkedinError(response.status, text, response.headers.get("retry-after"))
 
       return { response, text }
     })
@@ -212,7 +212,7 @@ export const linkedinAdapter = (config: LinkedInConfig): Adapter => {
       // An upload URL answers 401 once it is spent or expired, which says nothing about the sign-in.
       if (sent.status === 401) return yield* new Rejected({ code: "upload_refused", message: "LinkedIn refused the image upload.", status: 401 })
 
-      if (!sent.ok) return yield* linkedinError(sent.status, yield* Effect.promise(() => sent.text().catch(() => "")))
+      if (!sent.ok) return yield* linkedinError(sent.status, yield* Effect.promise(() => sent.text().catch(() => "")), sent.headers.get("retry-after"))
 
       return { id: init.value.image, alt: image.alt }
     })

@@ -9,7 +9,7 @@
  *   ok              publish succeeds
  *   timeout-before  hang without recording a post (the request "never arrived")
  *   timeout-after   record the post, then hang (the response "got lost")
- *   rate-limit      429 with x-ratelimit-reset `retryInMs` from now
+ *   rate-limit      429 with x-ratelimit-reset `retryInMs` from now (X: x-rate-limit-reset; LinkedIn: Retry-After)
  *   reject          400
  *   unauthorized    401 on publish and health
  *   error           503

@@ -15,6 +15,7 @@
  * - a lost post answer posts twice, or is claimed to have posted or not (LinkedIn cannot be read back, so it waits for the owner)
  * - a 60-day token shows no "Reconnect by" date in its last week, shows one earlier, or an ended token keeps posting instead of asking to reconnect
  * - deleting leaves the post on LinkedIn, or a post already gone fails to count as deleted
+ * - a 429 with `Retry-After` is retried at once or on a short backoff instead of when LinkedIn said
  */
 import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync } from "node:fs"
@@ -219,9 +220,12 @@ test("LinkedIn's refusals: a rate limit waits, a refusal fails with LinkedIn's w
   const handle = unique("li-refuse")
   const channelId = await connectVia(request, "linkedin", handle)
 
-  await fakeFor(request, handle, { publish: "rate-limit" })
+  // Without a wait LinkedIn gave a first backoff of 30 seconds; with Retry-After PostJr waits what LinkedIn said.
+  await fakeFor(request, handle, { publish: "rate-limit", retryInMs: 45 * 60_000 })
   const limited = await untilState(request, await publishNow(request, channelId, `Rate limited ${handle}`), ["scheduled"], 30_000)
   expect(limited.attemptCount).toBeGreaterThan(0)
+  expect(limited.dueAt).toBeGreaterThan(Date.now() + 44 * 60_000)
+  expect(limited.dueAt).toBeLessThan(Date.now() + 46 * 60_000)
 
   await fakeFor(request, handle, { publish: "reject" })
   const rejected = await untilState(request, await publishNow(request, channelId, `Rejected ${handle}`), ["failed"])
