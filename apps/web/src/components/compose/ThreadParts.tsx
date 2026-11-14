@@ -120,7 +120,7 @@ export const SendRest = (props: { readonly parts: Draft["thread"]; readonly read
 }
 
 /**
- * The parts after the first, numbered from 2 in the editor's own column, and the control that adds the next one.
+ * The parts after the first, numbered from 2 in the editor's own column.
  * Each part is a reply to the one above it on the networks that send threads.
  */
 export const ThreadParts = (props: {
@@ -132,7 +132,6 @@ export const ThreadParts = (props: {
   /** Accounts chosen that take part 1 only, by network name: they are told so here. */
   readonly leftOut: ReadonlyArray<string>
   readonly onRemove: (index: number) => void
-  readonly onAdd: () => void
   readonly onKeyDown: (e: KeyboardEvent) => void
 }) => {
   // A part added by the person takes the cursor; parts that were already there when the page opened do not.
@@ -180,14 +179,6 @@ export const ThreadParts = (props: {
         <Show when={props.leftOut.length > 0}>
           <p class="t-meta px-4 pb-2 text-muted-foreground" data-testid="parts-left-out">{props.leftOut.join(" and ")} cannot take parts. Only part 1 goes there.</p>
         </Show>
-      </Show>
-      <Show when={props.parts.length < LIMITS.threadParts}>
-        <div class="px-2 pb-1.5">
-          <Button variant="ghost" class="h-9 gap-1.5 [@media(hover:none)]:h-11" type="button" onClick={props.onAdd}>
-            <Icon name="plus" />
-            Add to thread
-          </Button>
-        </div>
       </Show>
     </div>
   )

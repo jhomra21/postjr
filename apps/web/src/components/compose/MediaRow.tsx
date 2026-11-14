@@ -7,6 +7,7 @@ import { type Edits, sameEdits } from "../../compose/media-jobs.ts"
 import { Input, inputClass } from "../../ui/input.tsx"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../ui/dialog.tsx"
 import { Textarea } from "../../ui/textarea.tsx"
+import { Icon } from "../Icons.tsx"
 
 const insertionIndex = (row: HTMLUListElement, x: number, y: number) => {
   const bounds = row.getBoundingClientRect()
@@ -23,9 +24,21 @@ const tile = "group relative size-24"
 
 const tool = "t-meta rounded-field px-2.5 py-1 font-medium text-primary hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
 
+/** Always visible in the tile's top right corner: a 24px disc inside a 32px hit area (44px on touch). It sits above the work overlay so a file still uploading can be removed. */
 const RemoveButton = (props: { label: string; onRemove: () => void }) => (
-  <button class="absolute top-0 right-0 hidden items-start justify-end p-1 group-hover:flex group-focus-within:flex [@media(hover:none)]:flex [@media(pointer:coarse)]:size-11" type="button" aria-label={props.label} onClick={props.onRemove}>
-    <span class="t-meta flex size-5 items-center justify-center rounded-full bg-card" aria-hidden="true">×</span>
+  <button
+    class="group/remove absolute top-0 right-0 z-10 flex size-8 items-start justify-end p-1 outline-none [@media(pointer:coarse)]:size-11"
+    type="button"
+    data-corner
+    aria-label={props.label}
+    onClick={(event) => {
+      event.stopPropagation()
+      props.onRemove()
+    }}
+  >
+    <span class="flex size-6 items-center justify-center rounded-full border border-border bg-card text-foreground group-hover/remove:bg-accent group-focus-visible/remove:ring-2 group-focus-visible/remove:ring-ring" aria-hidden="true">
+      <Icon name="close" class="size-3!" />
+    </span>
   </button>
 )
 
@@ -63,6 +76,7 @@ const Thumbnail = (props: {
   insertEnd: boolean
   open: boolean
   onRetry: () => void
+  onRemove: () => void
   onToggle: () => void
   onDragAt: (e: PointerEvent | null) => void
   onDrop: (e: PointerEvent) => void
@@ -88,7 +102,7 @@ const Thumbnail = (props: {
   /** The reminder the thumbnail carries while the alt text is not written; the tools under the row hold the field. */
   const reminder = () => (props.item.describing ? "Alt…" : props.item.describeFailed ? "Alt failed" : props.item.alt.trim() ? null : "No alt")
 
-  // The thumbnail is 96px and the whole of it is the control that opens the tools; Remove, View and the crop wait inside them. The drag holds the pointer, so the click lands on the item and not on the control inside it.
+  // The thumbnail is 96px and the whole of it is the control that opens the tools; View and the crop wait inside them. Remove is its own button in the corner, beside that control and not inside it. The drag holds the pointer, so the click lands on the item and not on the control inside it.
   return <li ref={(node) => (el = node)} class="group relative w-max touch-none" data-attachment-index={props.index} data-asset-id={props.item.assetId} onClick={props.onToggle}>
     {props.insert ? <span data-testid="reorder-indicator" class="pointer-events-none absolute -left-[5px] top-0 z-[60] h-full w-0.5 bg-ring" aria-hidden="true" /> : null}
     {props.insertEnd ? <span data-testid="reorder-indicator" class="pointer-events-none absolute -right-[5px] top-0 z-[60] h-full w-0.5 bg-ring" aria-hidden="true" /> : null}
@@ -132,6 +146,7 @@ const Thumbnail = (props: {
         )}
       </Show>
     </div>
+    <RemoveButton label={`Remove ${props.item.kind} ${props.index + 1}`} onRemove={props.onRemove} />
   </li>
 }
 
@@ -264,7 +279,7 @@ export const MediaRow = (props: {
   return <>
     <Show when={props.media.length}>
       <ul class="mx-2 flex flex-wrap items-center gap-2 px-2 pb-3" aria-label={props.label ?? "Media in the post"} data-drop="media-row">
-        <For each={props.media}>{(item, index) => <Thumbnail item={item} index={index()} insert={mediaInsert() === index()} insertEnd={mediaInsert() === props.media.length && index() === props.media.length - 1} open={props.altOpen() === item.assetId} onRetry={() => props.onRetry(item.assetId)}
+        <For each={props.media}>{(item, index) => <Thumbnail item={item} index={index()} insert={mediaInsert() === index()} insertEnd={mediaInsert() === props.media.length && index() === props.media.length - 1} open={props.altOpen() === item.assetId} onRetry={() => props.onRetry(item.assetId)} onRemove={() => props.onRemove(index())}
           onToggle={() => {
             const closing = props.altOpen() === item.assetId
             props.onToggleAlt(item.assetId)
@@ -323,7 +338,6 @@ export const MediaRow = (props: {
         <Show when={!item().work?.fresh}>
           <button class={tool} type="button" aria-label={`View ${item().kind} ${props.altIndex() + 1}`} onClick={() => { setViewed(item().assetId); setViewOpen(true) }}>{item().kind === "video" ? "Play video" : "View image"}</button>
         </Show>
-        <button class={`${tool} text-rust-ink`} type="button" aria-label={`Remove ${item().kind} ${props.altIndex() + 1}`} onClick={() => props.onRemove(props.altIndex())}>Remove</button>
       </div>
       </div>
     </div>}</Show>

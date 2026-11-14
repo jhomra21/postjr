@@ -267,6 +267,9 @@ export const linksIn = (text: string): ReadonlyArray<string> => (text.includes("
 /** The short link for a code on an instance whose public address is `appUrl`. */
 export const shortUrl = (appUrl: string, code: string) => `${new URL(appUrl).origin}/l/${code}`
 
+/** Whether the text holds an http(s) link. `search` because the regex is global and `test` would keep its position. */
+export const hasLinks = (text: string): boolean => text.includes("http") && text.search(URL_RE) >= 0
+
 /** The text with each http(s) link replaced by `to(link)`. */
 export const mapLinks = (text: string, to: (url: string) => string): string => (text.includes("http") ? text.replace(URL_RE, to) : text)
 

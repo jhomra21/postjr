@@ -39,7 +39,7 @@
  * - overlap: pairs of elements that show their own text or are controls (a, button, input, select, textarea, [role=button], badges), inside
  *   the viewport and outside aria-hidden, whose boxes intersect by more than 2px in both axes. Not counted: an element and its ancestor
  *   or descendant; a pair where one is in an open popover, menu or dialog and the other is not (layers overlap by design); a pair where
- *   one is in a fixed or sticky bar and the other is not. Up to 10 example pairs are kept.
+ *   one is in a fixed or sticky bar and the other is not; a [data-corner] control and the item beside it in the same parent. Up to 10 example pairs are kept.
  * Contrast looks at the viewport (what the shot shows); overflow and tap targets look at every rendered element.
  *
  * Failure modes, listed before the spec was written:
@@ -352,6 +352,9 @@ const audit = (options: { phone: boolean }): Audit => {
   for (const [i, a] of boxes.entries()) {
     for (const b of boxes.slice(i + 1)) {
       if (a.layer !== b.layer || a.pinned !== b.pinned || a.el.contains(b.el) || b.el.contains(a.el)) continue
+
+      // A control drawn over the corner of the item it belongs to (a tile's Remove) overlaps its siblings by design.
+      if ((a.el.matches("[data-corner]") && a.el.parentElement?.contains(b.el)) || (b.el.matches("[data-corner]") && b.el.parentElement?.contains(a.el))) continue
 
       const hit = a.rects.flatMap((ra) => b.rects.map((rb) => ({
         width: Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left),

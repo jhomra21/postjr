@@ -92,7 +92,7 @@ test("quick times fill the schedule in the browser's zone", async ({ browser, ba
   expect(await picked()).toMatch(/T09:00$/)
   const tomorrow = await page.evaluate(() => new Date(Date.now() + 86_400_000).toDateString())
   expect((await local(await page.evaluate((at) => new Date(at).getTime(), await picked()))).date).toBe(tomorrow)
-  await expect(page.getByTestId("send-time")).toHaveText(/, 09:00$/)
+  await expect(page.getByTestId("send-time")).toHaveText(/, 09:00 UTC[^ ]*$/)
 
   await page.getByRole("button", { name: "Next Monday 9:00" }).click()
   const monday = await local(await page.evaluate((at) => new Date(at).getTime(), await picked()))
@@ -132,7 +132,7 @@ test("a new post has no time, the field flags a past time inline and holds Sched
   await expect(page.getByRole("button", { name: /^Schedule · / })).toBeEnabled()
   await page.getByRole("button", { name: "Choose when to post" }).click()
   await page.getByRole("button", { name: "Tomorrow 9:00" }).click()
-  await expect(page.getByTestId("send-time")).toHaveText(/, 09:00$/)
+  await expect(page.getByTestId("send-time")).toHaveText(/, 09:00 UTC[^ ]*$/)
 })
 
 test("a time inside a clock change's gap says when it will really post", async ({ browser, baseURL, request }) => {
@@ -166,7 +166,7 @@ test("Save draft keeps the chosen time, so a reopened draft still says Schedule 
   expect((await json(await request.get(`/v1/posts/${id}`), Post)).plannedAt).toBe(planned)
 
   await page.reload()
-  await expect(page.getByTestId("send-time")).toHaveText(/, 09:30$/)
+  await expect(page.getByTestId("send-time")).toHaveText(/, 09:30 UTC[^ ]*$/)
   await expect(page.getByRole("button", { name: "Publish now", exact: true })).toHaveCount(0)
 
   // Choosing Post now clears it, so the draft does not come back planned.

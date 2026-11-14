@@ -68,7 +68,7 @@ test("a video is attached at once, shows its progress, and its tools open from t
   await tile.click()
   const tools = page.getByTestId("media-tools")
   await expect(tools.getByRole("textbox", { name: "Alt text" })).toBeVisible()
-  await expect(tools.getByRole("button", { name: "Remove video 1" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Remove video 1" })).toBeVisible()
   await expect(tools.getByRole("combobox", { name: "Crop" })).toHaveCount(0)
 
   gate.open()
@@ -82,7 +82,7 @@ test("a video is attached at once, shows its progress, and its tools open from t
   await page.screenshot({ path: `${SHOTS}/video-tools-${page.viewportSize()!.width}.png` })
 })
 
-test("a picture's tools are alt, crop, view and remove, without trim", async ({ page, request }) => {
+test("a picture's tools are alt, crop and view, without trim", async ({ page, request }) => {
   await connectFake(request, unique("bg-image"))
   await page.goto("/compose")
   await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
@@ -90,7 +90,7 @@ test("a picture's tools are alt, crop, view and remove, without trim", async ({ 
   const tools = page.getByTestId("media-tools")
   await expect(tools.getByRole("combobox", { name: "Crop" })).toBeVisible()
   await expect(tools.getByRole("button", { name: "View image 1" })).toBeVisible()
-  await expect(tools.getByRole("button", { name: "Remove image 1" })).toBeVisible()
+  await expect(tools.getByRole("button", { name: "Remove image 1" })).toHaveCount(0)
   await expect(tools.getByLabel("Trim start (seconds)")).toHaveCount(0)
   await expect(tools.getByRole("combobox", { name: "Frame rate" })).toHaveCount(0)
 })

@@ -3,7 +3,8 @@
  *
  * Failure modes guarded against:
  * - a "Use image" step still stands between the file and the post
- * - Remove, View, Crop or the alt field show before the thumbnail is tapped
+ * - View, Crop or the alt field show before the thumbnail is tapped
+ * - Remove waits behind the thumbnail's tools, or disappears when they close, instead of staying on the tile
  * - the thumbnail loses the reminder that its alt text is missing or still being written
  * - a second tap leaves the tools open
  * - a crop from the tools replaces the picture but loses its place or alt text
@@ -23,7 +24,8 @@ test("a picked picture is attached without a step and its tools open from the th
   const thumbnail = page.getByRole("button", { name: "Edit image 1" })
   await expect(thumbnail).toHaveAttribute("aria-expanded", "false")
 
-  for (const name of ["Remove image 1", "View image 1"]) await expect(page.getByRole("button", { name })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Remove image 1" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "View image 1" })).toHaveCount(0)
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveCount(0)
   await page.screenshot({ path: "results/ux-pass/attach/attached.png" })
 
@@ -40,9 +42,9 @@ test("a picked picture is attached without a step and its tools open from the th
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.")
 
   await thumbnail.click()
-  await expect(page.getByRole("button", { name: "Remove image 1" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "View image 1" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Remove image 1" })).toBeVisible()
 
-  await thumbnail.click()
   await page.getByRole("button", { name: "Remove image 1" }).click()
   await expect(page.locator('[aria-label="Media in the post"] li')).toHaveCount(0)
 })

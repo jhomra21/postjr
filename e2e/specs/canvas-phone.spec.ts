@@ -296,6 +296,7 @@ test("phone controls have a 44 px touch target", async ({ browser, baseURL, requ
     page.getByRole("button", { name: "Customize per account" }),
     page.getByRole("button", { name: "Show drafts" }),
     page.getByRole("button", { name: "Post actions" }),
+    page.getByRole("button", { name: "Remove image 1", exact: true }),
     page.getByRole("button", { name: "Save draft" }),
     page.getByRole("button", { name: "Choose a time", exact: true }),
   ]
@@ -316,10 +317,10 @@ test("phone controls have a 44 px touch target", async ({ browser, baseURL, requ
 
   expect(missed.flat()).toEqual([])
 
-  // The tools open by a tap on the thumbnail and each is at least 44 px tall. Opening them focuses the alt field, which sends the keyboard-open layout, so they come last.
+  // The tools open by a tap on the thumbnail and View is at least 44 px tall. Opening them focuses the alt field, which sends the keyboard-open layout, so they come last.
   await page.getByRole("button", { name: "Edit image 1" }).tap()
 
-  for (const name of ["View image 1", "Remove image 1"]) expect((await page.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect((await page.getByRole("button", { name: "View image 1", exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await page.screenshot({ path: "results/round3-compose/phone-touch-targets-390.png", fullPage: true })
   await context.close()
 })
