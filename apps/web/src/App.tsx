@@ -66,7 +66,7 @@ const SignedIn = (props: { children?: JSX.Element }) => {
         when={narrow()}
         fallback={
           <div class="sticky top-0 h-screen self-start overflow-x-hidden overflow-y-auto">
-            <Sidebar collapsed={railed()} docked onSearch={() => setPaletteOpen(true)} />
+            <Sidebar collapsed={railed()} closing={collapsed()} docked onSearch={() => setPaletteOpen(true)} />
             <SidebarToggle collapsed={collapsed()} onToggle={toggleSidebar} />
           </div>
         }

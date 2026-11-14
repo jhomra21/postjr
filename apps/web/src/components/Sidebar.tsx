@@ -32,10 +32,15 @@ const NAV: ReadonlyArray<readonly [href: string, label: string, icon: IconName]>
  */
 const CollapsedContext = createContext<Accessor<boolean>>(() => false)
 
-const rail = "group-data-[state=collapsed]/sidebar:w-8 group-data-[state=collapsed]/sidebar:overflow-hidden"
+// Rows take the column's width, so they narrow with it as it animates; in the 48px rail that leaves 32px, the icon and its padding.
+const rail = "overflow-hidden"
+
+// Words fade out as the column starts to close (`data-fold`, set at once) and leave the layout only once it has closed (`data-state`).
+const fade = "transition-opacity duration-100 ease-(--ease-out) motion-reduce:transition-none group-data-[fold=closed]/sidebar:opacity-0"
+
 const row = `relative flex h-[34px] items-center gap-2.5 rounded-field px-2 t-meta text-foreground hover:bg-accent/60 ${rail}`
-const text = "min-w-0 flex-1 truncate group-data-[state=collapsed]/sidebar:sr-only"
-const railOnly = "group-data-[state=collapsed]/sidebar:hidden"
+const text = `min-w-0 flex-1 truncate group-data-[state=collapsed]/sidebar:sr-only ${fade}`
+const railOnly = `group-data-[state=collapsed]/sidebar:hidden ${fade}`
 
 /** A link that names itself in a tooltip to its right while the sidebar is the icon rail. */
 const RailLink = (props: JSX.AnchorHTMLAttributes<HTMLAnchorElement> & { tip: JSX.Element }) => {
@@ -120,7 +125,7 @@ const Accounts = () => {
   return (
     <div class="mt-5">
       {/* Invisible in the rail, not removed, so the rows under it keep their place. */}
-      <Show when={folded()} fallback={<div class="truncate px-2 pb-1.5 t-meta text-muted-foreground group-data-[state=collapsed]/sidebar:invisible">Connected accounts</div>}>
+      <Show when={folded()} fallback={<div class={`truncate px-2 pb-1.5 t-meta text-muted-foreground group-data-[state=collapsed]/sidebar:invisible ${fade}`}>Connected accounts</div>}>
         <button
           class={`${row} w-full text-left text-muted-foreground`}
           title={collapsed() ? `Accounts · ${channels().length}` : undefined}
@@ -140,7 +145,7 @@ const Accounts = () => {
         <For each={channels()}>
           {(c) => (
             <RailLink class={`${row} px-1!`} href="/accounts" tip={c.handle} data-testid="sidebar-account" data-status={c.status}>
-              <Account channel={c} size="sm" label class="min-w-0 flex-1 group-data-[state=collapsed]/sidebar:[&>span:last-child]:sr-only" />
+              <Account channel={c} size="sm" label class={`min-w-0 flex-1 group-data-[state=collapsed]/sidebar:[&>span:last-child]:sr-only [&>span:last-child]:transition-opacity [&>span:last-child]:duration-100 group-data-[fold=closed]/sidebar:[&>span:last-child]:opacity-0`} />
               <Show when={c.status === "needs_reconnect"}>
                 <i class="h-[7px] w-[7px] shrink-0 rounded-full bg-ochre group-data-[state=collapsed]/sidebar:absolute group-data-[state=collapsed]/sidebar:top-1.5 group-data-[state=collapsed]/sidebar:right-1.5" title="Needs reconnecting" />
               </Show>
@@ -177,7 +182,7 @@ const Departures = () => {
 
   return (
     <>
-      <div class="relative rounded-card bg-card p-2.5 t-meta group-data-[state=collapsed]/sidebar:hidden" data-testid="next-departure">
+      <div class={`relative rounded-card bg-card p-2.5 t-meta group-data-[state=collapsed]/sidebar:hidden ${fade}`} data-testid="next-departure">
         <div class={`min-w-0 flex-1 ${railOnly}`}>
           <span class="text-muted-foreground">Next scheduled post</span>
           <Show when={next()} fallback={<span class="block">Nothing scheduled</span>}>
@@ -266,6 +271,8 @@ export interface SidebarProps {
   readonly collapsed?: boolean
   /** The desktop column (220px, or the 48px rail), rather than the phone's Sheet. */
   readonly docked?: boolean
+  /** Where the column is headed while it animates: its words fade out as soon as it starts to close. */
+  readonly closing?: boolean
   /** Shows the search row that opens the command palette; the phone's top bar has its own button. */
   readonly onSearch?: () => void
   readonly onNavigate?: () => void
@@ -278,8 +285,9 @@ export const Sidebar = (props: SidebarProps) => {
   return (
     <CollapsedContext value={collapsed}>
       <aside
-        class={["group/sidebar flex min-h-full flex-col px-2 py-[18px] [&>*]:shrink-0", props.docked && "w-[220px] data-[state=collapsed]:w-12"]}
+        class={["group/sidebar flex min-h-full flex-col px-2 py-[18px] [&>*]:shrink-0", props.docked && "w-full"]}
         data-state={collapsed() ? "collapsed" : "expanded"}
+        data-fold={props.closing ? "closed" : "open"}
         onClick={(e) => e.target instanceof HTMLAnchorElement && props.onNavigate?.()}
       >
         {/* The same height in both states, so nothing under it moves. The toggle is not in this row: it sits beside the column's edge (`SidebarToggle`). */}
@@ -296,7 +304,7 @@ export const Sidebar = (props: SidebarProps) => {
           tip="New post"
         >
           <Icon name="compose" />
-          <span class="group-data-[state=collapsed]/sidebar:sr-only">New post</span>
+          <span class={`whitespace-nowrap group-data-[state=collapsed]/sidebar:sr-only ${fade}`}>New post</span>
         </RailLink>
         <Show when={props.onSearch}>
           {(search) => (
