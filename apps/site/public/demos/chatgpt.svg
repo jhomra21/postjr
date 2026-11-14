@@ -1,9 +1,0 @@
-﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
-  <rect width="1280" height="720" fill="#fffbf2"/>
-  <rect x="120" y="110" width="1040" height="500" rx="18" fill="#f4ecdd" stroke="#d5c7ad" stroke-width="2"/>
-  <text x="170" y="190" font-family="system-ui, sans-serif" font-size="30" fill="#5b5f63">ChatGPT</text>
-  <text x="170" y="290" font-family="ui-monospace, Consolas, monospace" font-size="34" fill="#1f2a37">@PostJr</text>
-  <text x="170" y="370" font-family="Georgia, serif" font-size="44" font-weight="600" fill="#1f2a37">Schedule a post for Bluesky and X</text>
-  <text x="170" y="430" font-family="Georgia, serif" font-size="44" font-weight="600" fill="#1f2a37">tomorrow at 9am.</text>
-  <path d="M170 540c28 0 28-24 56-24s28 24 56 24 28-24 56-24 28 24 56 24 28-24 56-24 28 24 56 24" fill="none" stroke="#2b6c9c" stroke-width="5" stroke-linecap="round"/>
-</svg>

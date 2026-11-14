@@ -268,44 +268,18 @@ h1 {
   max-width: 36rem;
   margin: 0 0 20px;
 }
-.demos {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 24px;
-}
 .demo {
-  position: relative;
   margin: 0;
 }
-.demo video,
-.demo-poster {
+.demo video {
   display: block;
   width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--card);
-}
-.demo:not([data-recorded]) video,
-.demo[data-recorded] .demo-poster,
-.demo[data-recorded] .demo-soon {
-  display: none;
-}
-.demo-soon {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--muted-foreground);
-  font-size: 14px;
-  line-height: 20px;
-}
-.demo figcaption {
-  margin-top: 8px;
-  font-weight: 500;
+  box-shadow: 0 1px 2px rgb(31 42 55 / 0.06), 0 12px 32px rgb(31 42 55 / 0.08);
 }
 
 .doc {
@@ -453,12 +427,6 @@ h1 {
   text-underline-offset: 3px;
 }
 
-@media (width < 64rem) {
-  .demos {
-    grid-template-columns: 1fr;
-    max-width: 640px;
-  }
-}
 @media (width < 48rem) {
   .bar,
   .hero,

@@ -104,27 +104,12 @@
         <div id="panel-agentic" role="tabpanel" aria-labelledby="tab-agentic" class="panel" tabindex="0">
           <h3 class="panel-title">Agentic</h3>
           <p class="panel-lede">Tell your agent what to post and when. It uses the same calendar.</p>
-          <!-- To publish a recording: save it as /demos/<name>.mp4 and add the data-recorded attribute to its figure. -->
-          <div class="demos">
-            <figure class="demo">
-              <video controls preload="none" playsinline poster="/demos/claude-code.svg" width="1280" height="720"><source src="/demos/claude-code.mp4" type="video/mp4" /></video>
-              <img class="demo-poster" src="/demos/claude-code.svg" width="1280" height="720" alt="" />
-              <span class="demo-soon">Recording coming soon</span>
-              <figcaption>Claude Code</figcaption>
-            </figure>
-            <figure class="demo">
-              <video controls preload="none" playsinline poster="/demos/codex.svg" width="1280" height="720"><source src="/demos/codex.mp4" type="video/mp4" /></video>
-              <img class="demo-poster" src="/demos/codex.svg" width="1280" height="720" alt="" />
-              <span class="demo-soon">Recording coming soon</span>
-              <figcaption>Codex</figcaption>
-            </figure>
-            <figure class="demo">
-              <video controls preload="none" playsinline poster="/demos/chatgpt.svg" width="1280" height="720"><source src="/demos/chatgpt.mp4" type="video/mp4" /></video>
-              <img class="demo-poster" src="/demos/chatgpt.svg" width="1280" height="720" alt="" />
-              <span class="demo-soon">Recording coming soon</span>
-              <figcaption>ChatGPT</figcaption>
-            </figure>
-          </div>
+          <!-- Rendered by e2e/render-demo-video.ts. site.js plays it while this tab is open, unless the visitor prefers reduced motion; a phone gets the 1280 file. -->
+          <figure class="demo">
+            <video id="agentic-video" controls muted loop playsinline preload="none" poster="/demos/postjr-agentic-poster.png" width="1920" height="1080" data-small="/demos/postjr-agentic-1280.mp4" aria-label="PostJr with an AI agent: ask ChatGPT or Claude Code for four posts, see them on the calendar, move one, check each network's version, and watch it publish on time.">
+              <source src="/demos/postjr-agentic.mp4" type="video/mp4" />
+            </video>
+          </figure>
         </div>
       </section>
 

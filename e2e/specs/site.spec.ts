@@ -11,7 +11,7 @@
  * - the app name "PostJr" is not visible, or the title, description, Open Graph image or favicon is missing or does not load
  * - the phone gets the 1440 screenshot, or the page scrolls sideways at 390
  * - a console error: a blocked font, a missing image, a CSP violation
- * - the Classic / Agentic tabs stop switching, lose arrow-key support, or hide both panels without JavaScript; an agent slot shows a player for a recording that does not exist
+ * - the Classic / Agentic tabs stop switching, lose arrow-key support, or hide both panels without JavaScript; the Agentic video is missing, is not MP4, is too big, autoplays under reduced motion, does not start with its tab, or keeps playing behind the other tab
  * - /agents loses the MCP address or a client's setup step, or a script/media source is blocked by the Content-Security-Policy
  * - the header's start button wraps off the screen at 390
  * - the fonts do not load (the page falls back to system type), so the check reads the loaded faces
@@ -27,7 +27,7 @@ const ROOT = fileURLToPath(new URL("../../apps/site/public/", import.meta.url))
 const OUT = fileURLToPath(new URL("../results/site/", import.meta.url))
 const APP = "https://app.postjr.com"
 
-const TYPES = new Map([[".html", "text/html; charset=utf-8"], [".css", "text/css"], [".js", "text/javascript"], [".svg", "image/svg+xml"], [".png", "image/png"], [".woff2", "font/woff2"]])
+const TYPES = new Map([[".html", "text/html; charset=utf-8"], [".css", "text/css"], [".js", "text/javascript"], [".svg", "image/svg+xml"], [".png", "image/png"], [".woff2", "font/woff2"], [".mp4", "video/mp4"]])
 
 /** The headers under the `/*` rule of the _headers file. */
 const siteHeaders = async () => {
@@ -169,15 +169,16 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
       await expect(page.getByRole("tabpanel", { name: "Agentic" })).toBeVisible()
       await expect(shot).toBeHidden()
 
-      for (const agent of ["Claude Code", "Codex", "ChatGPT"]) {
-        const slot = page.locator("figure.demo", { hasText: agent })
-        await expect(slot.locator(".demo-poster"), agent).toBeVisible()
-        expect(await slot.locator(".demo-poster").evaluate((img: HTMLImageElement) => img.naturalWidth), agent).toBeGreaterThan(0)
-        await expect(slot.locator("video"), `${agent} shows a player with no recording`).toBeHidden()
-        await expect(slot.locator("video")).toHaveAttribute("poster", /^\/demos\/.+\.svg$/)
-        await expect(slot.locator("source")).toHaveAttribute("src", /^\/demos\/(claude-code|codex|chatgpt)\.mp4$/)
-        await expect(slot.locator(".demo-soon")).toBeVisible()
-      }
+      // One video for every agent. With reduced motion it shows its poster and its own controls, and does not start.
+      const video = page.locator("video#agentic-video")
+      await expect(page.locator("figure.demo")).toHaveCount(1)
+      await expect(video).toBeVisible()
+      await expect(video).toHaveAttribute("poster", "/demos/postjr-agentic-poster.png")
+      await expect(video.locator("source")).toHaveAttribute("src", "/demos/postjr-agentic.mp4")
+      await expect(video).toHaveAttribute("controls", "")
+      await expect(page.locator("body")).not.toContainText("Recording coming soon")
+      expect(await video.evaluate((el: HTMLVideoElement) => el.paused), "the video autoplays with reduced motion").toBe(true)
+      expect(await video.evaluate((el: HTMLVideoElement) => el.preload)).toBe("none")
 
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "agentic tab scrolls sideways").toBeLessThanOrEqual(0)
       await page.screenshot({ path: join(OUT, `site-${name}-agentic.png`), animations: "disabled", fullPage: true })
@@ -227,10 +228,38 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
     await expect(page.locator("meta[property='og:image']")).toHaveAttribute("content", "https://postjr.com/og.png")
     await expect(page.locator("meta[property='og:title']")).toHaveAttribute("content", /handled/)
 
-    for (const path of ["/og.png", "/favicon.svg", "/apple-touch-icon.png", "/site.js", "/demos/claude-code.svg", "/demos/codex.svg", "/demos/chatgpt.svg"]) {
+    for (const path of ["/og.png", "/favicon.svg", "/apple-touch-icon.png", "/site.js", "/demos/postjr-agentic-poster.png"]) {
       const asset = await page.request.get(`${origin}${path}`)
       expect(asset.ok(), path).toBe(true)
     }
+
+    // Both video files load, are real MP4s (an ftyp box) and stay small enough for a phone's data plan.
+    for (const [path, limit] of [["/demos/postjr-agentic.mp4", 4_000_000], ["/demos/postjr-agentic-1280.mp4", 2_500_000]] as const) {
+      const asset = await page.request.get(`${origin}${path}`)
+      expect(asset.ok(), path).toBe(true)
+      expect(asset.headers()["content-type"], path).toBe("video/mp4")
+      const body = await asset.body()
+      expect(body.subarray(4, 8).toString("latin1"), `${path} is not an MP4`).toBe("ftyp")
+      expect(body.length, `${path} size`).toBeGreaterThan(100_000)
+      expect(body.length, `${path} size`).toBeLessThan(limit)
+    }
+
+    // Without a reduced-motion setting, opening the Agentic tab starts the muted video (where this browser can decode H.264) and leaving it pauses it.
+    const motion = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" })
+    const moving = await motion.newPage()
+    await moving.goto(origin)
+    const demo = moving.locator("video#agentic-video")
+    expect(await demo.evaluate((el: HTMLVideoElement) => el.paused), "the video starts before its tab is open").toBe(true)
+    await moving.getByRole("tab", { name: "Agentic" }).click()
+
+    if (await demo.evaluate((el: HTMLVideoElement) => el.canPlayType('video/mp4; codecs="avc1.42E01E"') !== "")) {
+      await expect.poll(() => demo.evaluate((el: HTMLVideoElement) => !el.paused && el.currentTime > 0)).toBe(true)
+      expect(await demo.evaluate((el: HTMLVideoElement) => el.muted && el.loop)).toBe(true)
+      await moving.getByRole("tab", { name: "Classic" }).click()
+      expect(await demo.evaluate((el: HTMLVideoElement) => el.paused), "the video keeps playing behind the other tab").toBe(true)
+    }
+
+    await motion.close()
 
     // Google's branding settings list postjr.com/privacy and /terms; the Site Worker sends them to the app.
     for (const path of ["/privacy", "/terms", "/data-deletion"]) {

@@ -6,6 +6,25 @@ document.addEventListener("DOMContentLoaded", () => {
   for (const list of document.querySelectorAll("[role=tablist]")) wire(list)
 })
 
+// The Agentic video plays muted and looping while its tab is open. A visitor who prefers reduced motion sees the poster and plays it from the player's own button.
+function playDemo(open) {
+  const video = document.getElementById("agentic-video")
+
+  if (!video) return
+
+  if (!open) return video.pause()
+
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+
+  // The small file for a phone, chosen before the video first loads.
+  if (video.dataset.small && matchMedia("(max-width: 47.99rem)").matches) {
+    video.src = video.dataset.small
+    video.removeAttribute("data-small")
+  }
+
+  video.play().catch(() => undefined)
+}
+
 function wire(list) {
   const tabs = [...list.querySelectorAll("[role=tab]")]
 
@@ -19,6 +38,8 @@ function wire(list) {
 
       if (panel) panel.hidden = !on
     }
+
+    playDemo(chosen.getAttribute("aria-controls") === "panel-agentic")
 
     if (focus) chosen.focus()
   }
