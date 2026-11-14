@@ -233,7 +233,7 @@ test("a blanked group name springs back, and Delete group names its accounts and
   await context.close()
 })
 
-test("a long group name and handles can be read in full: the card carries them as titles", async ({ browser, baseURL }) => {
+test("a long group name and handles can be read in full: the name carries a title, a handle wraps whole", async ({ browser, baseURL }) => {
   const { context, page, request } = await freshUser(browser, baseURL!)
   const handle = unique("m".repeat(40))
   const channel = await connectFake(request, handle)
@@ -241,7 +241,9 @@ test("a long group name and handles can be read in full: the card carries them a
   await makeGroup(request, group, [channel.id], false)
   await page.goto("/accounts")
   await expect(page.getByRole("heading", { name: group }).first()).toHaveAttribute("title", group)
-  await expect(page.getByTestId("group-members").getByText(handle)).toHaveAttribute("title", handle)
+  const member = page.getByTestId("group-members").getByText(handle)
+  await expect(member).toHaveText(handle)
+  expect(await member.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await context.close()
 })
 

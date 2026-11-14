@@ -183,7 +183,7 @@ test("the Agenda and the sidebar count the same copies as needing attention, and
 
   // The posts that only failed are under Needs attention, not also in Drafts; a draft that was never scheduled is.
   const drafts = page.getByRole("region", { name: "Drafts" })
-  await expect(drafts.getByText(`Not scheduled yet ${marker}`)).toBeVisible()
+  await expect(drafts.getByRole("link", { name: `Not scheduled yet ${marker}` })).toBeVisible()
   await expect(drafts.getByText(`Never went`)).toHaveCount(0)
   expect((await request.get(`/v1/posts/${draft.id}`)).ok()).toBe(true)
 })
