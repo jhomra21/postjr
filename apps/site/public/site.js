@@ -6,10 +6,8 @@ document.addEventListener("DOMContentLoaded", () => {
   for (const list of document.querySelectorAll("[role=tablist]")) wire(list)
 })
 
-// The Agentic video plays muted and looping while its tab is open, without player controls; a click pauses or resumes it. A visitor who prefers reduced motion (or has no script) sees the poster and plays it from the player's own controls.
-function playDemo(open) {
-  const video = document.getElementById("agentic-video")
-
+// A tab's video plays muted and looping while its tab is open, without player controls; a click pauses or resumes it. A visitor who prefers reduced motion (or has no script) sees the poster and plays it from the player's own controls.
+function playDemo(video, open) {
   if (!video) return
 
   if (!open) return video.pause()
@@ -42,9 +40,9 @@ function wire(list) {
       tab.tabIndex = on ? 0 : -1
 
       if (panel) panel.hidden = !on
-    }
 
-    playDemo(chosen.getAttribute("aria-controls") === "panel-agentic")
+      playDemo(panel?.querySelector("video"), on)
+    }
 
     if (focus) chosen.focus()
   }
