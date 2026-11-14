@@ -48,7 +48,7 @@
   --color-destructive: #c7482c;
   --color-destructive-foreground: #ffffff;
   /* Card and panel boundaries; the lighter `rule` draws the lines inside them. */
-  --color-border: #d5c7ad;
+  --color-border: #c9b999;
   /* Control edges: 3.2:1 on cream, the 3:1 floor; `border` at 1.4:1 is for decorative rules only. */
   --color-input: #9c8c69;
   --color-ring: #2b6c9c;
@@ -58,13 +58,13 @@
   --color-sidebar-primary-foreground: #ffffff;
   --color-sidebar-accent: #e8dec8;
   --color-sidebar-accent-foreground: #1f2a37;
-  --color-sidebar-border: #e2d6bf;
+  --color-sidebar-border: #d8caae;
   --color-sidebar-ring: #2b6c9c;
 
-  --color-rule: #ece3d1;
-  --color-control: #d2c4a8;
+  --color-rule: #dfd2b8;
+  --color-control: #c4b293;
   /* The canvas's grid dots: a background texture, a third of `control`'s strength. */
-  --color-canvas-dot: color-mix(in srgb, var(--color-control) 30%, transparent);
+  --color-canvas-dot: color-mix(in srgb, var(--color-control) 70%, transparent);
   --color-weekend: #faf5ea;
   /* Text only; 4.6:1 on cream. */
   --color-faint: #5f6367;

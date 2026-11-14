@@ -165,11 +165,15 @@ export const Stage = (props: {
       <div ref={(el) => (world = el)} class="absolute top-0 left-0 origin-top-left" style={{ transform: `translate(${camera().x}px, ${camera().y}px) scale(${camera().z})` }} data-testid="world">
         {props.children(camera)}
       </div>
-      <div class="absolute right-3 bottom-3 flex items-center rounded-field border border-control bg-card text-foreground" role="group" aria-label="Canvas zoom" title="Canvas zoom">
+      {/* Names the surface: without it the dotted ground reads as page background, not a place to keep files. */}
+      <div class="absolute right-3 bottom-3 flex items-center gap-3">
+      <p class="pointer-events-none t-meta text-muted-foreground" data-testid="canvas-label"><span class="font-medium text-foreground">Canvas</span> · {props.items.length === 0 ? "drop images, videos or notes here to keep them with this draft" : "drag the background to pan"}</p>
+      <div class="flex items-center rounded-field border border-control bg-card text-foreground" role="group" aria-label="Canvas zoom" title="Canvas zoom">
         <Button variant="ghost" size="icon-sm" class="t-control" type="button" aria-label="Zoom out" disabled={camera().z <= ZOOM.min} onClick={() => zoomBy(1 / 1.25)}>−</Button>
         <span class="min-w-12 text-center t-control tabular-nums">{Math.round(camera().z * 100)}%</span>
         <Button variant="ghost" size="icon-sm" class="t-control" type="button" aria-label="Zoom in" disabled={camera().z >= ZOOM.max} onClick={() => zoomBy(1.25)}>+</Button>
         <Button variant="ghost" size="sm" class="t-control" type="button" onClick={() => fitAll()}>Fit</Button>
+      </div>
       </div>
     </div>
   )
