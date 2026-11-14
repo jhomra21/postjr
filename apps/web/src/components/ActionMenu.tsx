@@ -17,9 +17,13 @@ export interface MenuAction {
   /** The quick button is the row's main action, filled instead of ghost. */
   readonly primary?: boolean
   readonly disabled?: boolean
+  /** Draws a rule above the entry, to set a destructive last item apart. */
+  readonly separated?: boolean
 }
 
 const item = "flex h-8 w-full [@media(pointer:coarse)]:h-11 items-center rounded-field px-2.5 text-left t-body hover:bg-accent focus-visible:bg-accent"
+
+const rule = "mt-1 rounded-t-none border-t border-rule"
 
 export const byLabel = (action: MenuAction) => action.label
 
@@ -49,7 +53,7 @@ export const ActionMenu = (props: { label: string; actions: ReadonlyArray<MenuAc
           action().href ? (
             <a
               role="menuitem"
-              class={item}
+              class={[item, action().separated && rule]}
               href={action().href}
               target={action().external ? "_blank" : undefined}
               rel={action().external ? "noreferrer" : undefined}
@@ -62,7 +66,7 @@ export const ActionMenu = (props: { label: string; actions: ReadonlyArray<MenuAc
             <button
               role="menuitem"
               type="button"
-              class={[item, "disabled:opacity-60", { "text-rust-ink": action().destructive }]}
+              class={[item, "disabled:opacity-60", { "text-rust-ink": action().destructive }, action().separated && rule]}
               disabled={action().disabled}
               autofocus={i() === 0}
               onClick={(e) => {

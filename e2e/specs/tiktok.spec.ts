@@ -387,10 +387,9 @@ test("a TikTok copy is deleted in TikTok and marked deleted here; until then its
   expect(post.status()).toBe(409)
   expect((await post.json()).message).toBe(MESSAGE)
 
-  for (const fromNetworks of [true, false]) {
-    const many = await request.post("/v1/posts/delete", { data: { postIds: [postId], fromNetworks } })
-    expect((await json(many, DeletePostsResult)).results).toEqual([{ postId, status: "refused", message: MESSAGE }])
-  }
+  // Without fromNetworks the copy keeps its post; with it, the copy never blocks (see delete-anywhere.spec.ts).
+  const many = await request.post("/v1/posts/delete", { data: { postIds: [postId], fromNetworks: false } })
+  expect((await json(many, DeletePostsResult)).results).toEqual([{ postId, status: "refused", message: MESSAGE }])
 
   const skipped = await request.post("/v1/publications/delete", { data: { publicationIds: [id], postIds: [postId] } })
   expect((await json(skipped, DeleteFromNetworksResult)).results).toEqual([{ publicationId: id, status: "skipped", message: MESSAGE }])
@@ -406,7 +405,7 @@ test("a TikTok copy is deleted in TikTok and marked deleted here; until then its
   await expect(item.getByRole("checkbox")).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath("tiktok-mark-deleted.png"), fullPage: true })
   await item.getByRole("button", { name: "Mark as deleted" }).click()
-  await expect(item.getByText("Marked deleted")).toBeVisible()
+  await expect(item.getByText("Deleted in PostJr only")).toBeVisible()
   await expect(item.getByTestId("post-summary")).toHaveText("Deleted")
   expect((await publication(request, id)).deletion).toBe("deleted")
 

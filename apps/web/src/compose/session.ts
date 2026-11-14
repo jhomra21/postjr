@@ -8,9 +8,8 @@ import { ulid } from "ulid"
 import { api, ApiError, getChannels, getGroups } from "../api.ts"
 import { dropTargetAt } from "../canvas/gestures.ts"
 import { type StageHandle } from "../components/canvas/Stage.tsx"
-import { isDraft } from "../components/DeletePost.tsx"
+import { isDraft, isMarkable } from "../components/DeletePost.tsx"
 import { type Picked } from "../components/MediaEditor.tsx"
-import { isMarkable } from "../components/PublicationItem.tsx"
 import { tiktokDraft, type TikTokDraft } from "../components/TikTokSettings.tsx"
 import { NOTE_SIZE } from "./canvas-items.ts"
 import { createComposerMedia } from "./composer-media.ts"
@@ -428,9 +427,10 @@ export const createComposer = (props: ComposerProps) => {
 
   const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true
 
-  /** A post with copies on networks is deleted from them too; a draft only from PostJr. */
+  /** A post with copies on networks, not a draft. */
   const everywhere = () => props.post !== undefined && !isDraft(props.post)
-  const markable = () => props.post?.publications.filter(isMarkable) ?? []
+  const copies = () => props.post?.publications ?? []
+  const markable = () => copies().filter(isMarkable)
   const shortLinks = () => props.post?.shortLinks ?? []
   const [deleting, setDeleting] = createSignal(false)
 
@@ -503,7 +503,7 @@ export const createComposer = (props: ComposerProps) => {
     id, navigate, draft, setDraft, repeat, files, error, refused, busy, publishing, picked, setPicked, tab, setTab, altOpen, setAltOpen, noteOpen,
     setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, narrow, keyboard, selectedChannels, copyId,
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
-    addToStrip, inPost, togglePost, setOverride, addPart, editPart, delayPart, removePart, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting,
+    addToStrip, inPost, togglePost, setOverride, addPart, editPart, delayPart, removePart, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, copies, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
     listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setAlt, removeMedia, offered, setOffered, useStarting,
     bodyInput: () => bodyInput, mediaFull, openFilePicker: () => fileInput.click(),

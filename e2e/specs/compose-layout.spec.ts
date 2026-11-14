@@ -84,7 +84,7 @@ test("a new post and an edit share one composer under a page heading", async ({ 
   await expect(page.getByLabel("Text", { exact: true })).toHaveValue(`Edit layout ${handle}`)
   await expect(page.getByRole("button", { name: /Choose accounts|Add recipient/ })).toBeVisible()
   await page.getByRole("button", { name: "Post actions" }).click()
-  await expect(page.getByRole("menuitem", { name: "Delete post" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeVisible()
   await page.keyboard.press("Escape")
   await page.screenshot({ path: test.info().outputPath("compose-edit-desktop.png"), fullPage: true })
 })

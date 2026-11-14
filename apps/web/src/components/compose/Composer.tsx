@@ -38,7 +38,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
     picked, setPicked, setTab, altOpen, setAltOpen, noteOpen, setNoteOpen, dragging, setDragging, dropping,
     narrow, selectedChannels, copyId, mediaFull, altIndex, blocked, toggle, toggleGroup,
     pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
-    slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting, active,
+    slashMenu, shortcut, issues, holdup, hasFiles, copies, markable, shortLinks, deleting, setDeleting, active,
     targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setBodyInput, setFileInput,
     openFilePicker, keyboard, addPart, editPart, delayPart, removePart, listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setAlt, removeMedia, offered, setOffered, useStarting,
   } = props.composer
@@ -199,7 +199,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
               label="Post actions"
               actions={[
                 ...(narrow() ? [{ label: "Ask a client to approve…", onSelect: () => setReviewing(true) }] : []),
-                { label: everywhere() ? "Delete everywhere" : "Delete post", destructive: true, onSelect: () => setDeleting(true) },
+                { label: "Delete", destructive: true, separated: true, onSelect: () => setDeleting(true) },
               ]}
             />
           </Show>
@@ -439,13 +439,13 @@ export const Composer = (props: { composer: ComposerSession }) => {
 
       <ActionError error={error()} refused={refused()} />
       <Show when={busy()}><p class="t-meta text-muted-foreground" role="status">{publishing() ? "Publishing…" : "Saving…"}</p></Show>
-      {/* Copies PostJr cannot delete itself; "Delete everywhere" is refused until they are marked deleted. */}
+      {/* Copies PostJr cannot delete itself: Delete lists them to delete by hand; marking one here records that it is done. */}
       <Show when={markable().length > 0}>
         <div class="space-y-3 border-t border-rule pt-4">
           <For each={markable()} keyed={byId}>{(p) => <MarkDeleted publication={p()} />}</For>
         </div>
       </Show>
-      <DeletePostDialog postId={id} everywhere={everywhere()} open={deleting()} onOpenChange={setDeleting} onDeleted={() => navigate("/agenda")} />
+      <DeletePostDialog postId={id} copies={copies()} open={deleting()} onOpenChange={setDeleting} onDeleted={() => navigate("/agenda")} />
 
       <Show when={narrow()}>{whenField({})}</Show>
 
