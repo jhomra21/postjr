@@ -13,7 +13,10 @@
  * - every future day is tinted during a drag instead of the day under the pointer
  * - only the words start a drag: a press on a card's time or logo does nothing, selects text, or drags the link's address
  * - a day before today is tinted or accepts a drop during a drag
- * - Month's insertion line is missing, sits at the wrong place among a day's cards, or lacks the time
+ * - Month's landing outline is missing, is not dashed or is far shorter than a card, sits at the wrong place among a day's cards, or lacks the time
+ * - no ghost follows the pointer (the browser's own drag image can be blank), the ghost stays put while the pointer moves,
+ *   or it is left on the page after a drop
+ * - a hovered card shows no outline, so the post a press will pick is unclear; or the outline stays while another card is dragged
  * - Week's dashed outline is missing, or shows a time that is not the snapped 15 minutes under the pointer
  * - a published post dropped on a day moves, changes before a choice is made, or opens nothing
  * - Post again schedules the copy on an account that is no longer connected, hides that it was left out,
@@ -305,6 +308,8 @@ test("Month: a line with the time marks where the card sorts among the day's car
   await expect(line).toHaveCount(1)
   await expect(line).toContainText("12:30")
   await expect(target).toContainText("12:30")
+  await expect(line).toHaveCSS("border-top-style", "dashed")
+  expect((await line.boundingBox())!.height).toBeGreaterThanOrEqual(40)
   const [above, mark, below] = await Promise.all([block(page, early.id).boundingBox(), line.boundingBox(), block(page, late.id).boundingBox()])
   expect(mark!.y).toBeGreaterThan(above!.y + above!.height - 1)
   expect(mark!.y + mark!.height).toBeLessThan(below!.y + 1)
@@ -339,6 +344,56 @@ test("Week: a dashed outline at the snapped time follows the pointer", async ({ 
   await page.screenshot({ path: test.info().outputPath("calendar-week-outline.png") })
   await page.mouse.up()
   await expect(outline).toHaveCount(0)
+})
+
+const POLISH = "results/calendar-drag-polish"
+
+test("a hovered card is outlined; a ghost follows the pointer in Month and Week and leaves on drop", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const handle = unique("ghost")
+  const channel = await connectFake(request, handle)
+  const post = await createPost(request, `Ghost ${handle}`)
+  const other = await createPost(request, `Other ${handle}`)
+  await schedule(request, post.id, [channel.id], AT(MONDAY + 1, 10))
+  await schedule(request, other.id, [channel.id], AT(MONDAY + 2, 10))
+  await page.goto(`/calendar?at=${dateKey(AT(MONDAY + 1, 10))}`)
+  await showOnly(page, handle)
+  await expect(block(page, other.id)).toBeVisible()
+
+  await block(page, post.id).hover()
+  await expect(block(page, post.id)).not.toHaveCSS("outline-color", "rgba(0, 0, 0, 0)")
+  await expect(block(page, post.id)).toHaveCSS("outline-width", "1px")
+  await expect(block(page, other.id)).toHaveCSS("outline-color", "rgba(0, 0, 0, 0)")
+  await page.screenshot({ path: test.info().outputPath("hover.png") })
+  await page.screenshot({ path: `${POLISH}/hover.png` })
+
+  const ghost = page.getByTestId("drag-ghost-card")
+  const first = day(page, dayStart(MONDAY + 3))
+  await dragTo(page, block(page, post.id), (await centre(first)).x, (await centre(first)).y)
+  await expect(ghost).toHaveCount(1)
+  await expect(block(page, other.id)).toHaveCSS("outline-color", "rgba(0, 0, 0, 0)")
+  const before = await ghost.evaluate((el) => el.style.transform)
+  const second = day(page, dayStart(MONDAY + 4))
+  await page.mouse.move((await centre(second)).x, (await centre(second)).y, { steps: 6 })
+  await page.mouse.move((await centre(second)).x + 1, (await centre(second)).y, { steps: 2 })
+  await expect.poll(() => ghost.evaluate((el) => el.style.transform)).not.toBe(before)
+  await expect(page.getByTestId("drop-marker")).toHaveCount(1)
+  await page.screenshot({ path: `${POLISH}/month-drag.png` })
+  await page.mouse.up()
+  await expect(ghost).toHaveCount(0)
+  await expect(page.getByTestId("drop-marker")).toHaveCount(0)
+
+  const target = dayStart(MONDAY + 3)
+  await page.goto(`/calendar/week?at=${dateKey(target)}`)
+  await showOnly(page, handle)
+  await expect(block(page, other.id)).toBeVisible()
+  const columnBox = (await column(page, target).boundingBox())!
+  await dragTo(page, block(page, other.id), columnBox.x + columnBox.width / 2, columnBox.y + 300)
+  await expect(ghost).toHaveCount(1)
+  await expect(page.getByTestId("drop-marker")).toHaveCount(1)
+  await page.screenshot({ path: `${POLISH}/week-drag.png` })
+  await page.mouse.up()
+  await expect(ghost).toHaveCount(0)
 })
 
 /** A published post on one or more accounts, shown alone on the calendar. */
