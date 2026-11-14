@@ -35,16 +35,16 @@ interface Sample {
 
 declare global {
   interface Window {
-    samples: Array<Sample>
-    phase: string
+    pickerSamples: Array<Sample>
+    pickerPhase: string
   }
 }
 
 /** Samples the panel on every frame: its layout box (what placement decides) and the transform it is drawn with. */
 const record = (page: Page) =>
   page.evaluate(() => {
-    window.samples = []
-    window.phase = "idle"
+    window.pickerSamples = []
+    window.pickerPhase = "idle"
     const anchor = document.querySelector("[data-testid=send-time]")
 
     const tick = () => {
@@ -52,7 +52,7 @@ const record = (page: Page) =>
 
       if (panel instanceof HTMLElement && panel.matches(":popover-open")) {
         const style = getComputedStyle(panel)
-        window.samples.push({ phase: window.phase, state: panel.dataset.state, opacity: Number(style.opacity), scale: style.scale, origin: style.transformOrigin, width: panel.offsetWidth, left: panel.offsetLeft, bottom: panel.offsetTop + panel.offsetHeight, scrollY: window.scrollY, anchorY: anchor?.getBoundingClientRect().y ?? 0 })
+        window.pickerSamples.push({ phase: window.pickerPhase, state: panel.dataset.state, opacity: Number(style.opacity), scale: style.scale, origin: style.transformOrigin, width: panel.offsetWidth, left: panel.offsetLeft, bottom: panel.offsetTop + panel.offsetHeight, scrollY: window.scrollY, anchorY: anchor?.getBoundingClientRect().y ?? 0 })
       }
 
       requestAnimationFrame(tick)
@@ -61,7 +61,7 @@ const record = (page: Page) =>
     requestAnimationFrame(tick)
   })
 
-const mark = (page: Page, phase: string) => page.evaluate((p) => void (window.phase = p), phase)
+const mark = (page: Page, phase: string) => page.evaluate((p) => void (window.pickerPhase = p), phase)
 
 for (const keyboardUp of [false, true]) {
   const name = keyboardUp ? "placed by hand (the visual viewport is shorter than the layout one)" : "anchored"
@@ -112,7 +112,7 @@ for (const keyboardUp of [false, true]) {
       await choose.tap()
       await expect(panel).toBeHidden()
       await page.waitForTimeout(100)
-      const samples = (await page.evaluate(() => window.samples)).filter((s) => s.phase !== "idle")
+      const samples = (await page.evaluate(() => window.pickerSamples)).filter((s) => s.phase !== "idle")
       writeFileSync(`${out}${tag}-samples.json`, JSON.stringify(samples, null, 2))
 
       const entering = samples.filter((s) => s.phase === "enter")
