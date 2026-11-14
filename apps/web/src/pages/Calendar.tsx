@@ -396,7 +396,19 @@ const CalendarPage = () => {
     setSearch({ at: undefined })
     setPicked(view() === "week" ? isoDay(day) : undefined)
     setScrollTarget(narrow() && view() === "month" ? day : undefined)
+    setFlash((n) => n + 1)
   }
+
+  // Today keeps the view and says where today is: its cell or column (`data-today`) gives one short ring once the period is drawn.
+  // Web Animations, not a class: a second press restarts it, and it removes itself when done.
+  const [flash, setFlash] = createSignal(0)
+  createEffect(flash, (n) => {
+    if (n === 0 || matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    document.querySelector("[data-today]")?.animate(
+      [{ boxShadow: "inset 0 0 0 2px var(--color-primary)" }, { boxShadow: "inset 0 0 0 2px transparent" }],
+      { duration: 900, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+    )
+  })
 
   const navigate = useNavigate()
   usePageKeys({
@@ -595,9 +607,10 @@ const CalendarPage = () => {
                   <div
                     class={[
                       "flex min-w-0 flex-col gap-0.5 overflow-y-auto border-r border-rule p-1.5 pb-1 last:border-r-0",
-                      { "bg-weekend": isWeekend(day), "bg-sea-soft": over() === isoDay(day) },
+                      { "bg-weekend": isWeekend(day), "bg-primary/[.05]": sameDay(day, now()), "bg-sea-soft": over() === isoDay(day) },
                     ]}
                     data-row
+                    data-today={sameDay(day, now()) ? "" : undefined}
                     data-testid="calendar-day"
                     data-date={isoDay(day)}
                     onDragEnter={() => enter(day)}
@@ -662,9 +675,17 @@ const CalendarPage = () => {
     const week = blocks().filter((b) => b.dueAt >= from() && b.dueAt < to())
     const current = week.length > 0 && cells().some((d) => sameDay(d, now())) ? [clock(now().getTime())] : []
     const { first, last } = hourRange([...week.map((b) => clock(b.dueAt)), ...current], [...week.map(minHeight), ...current.map(() => 0)])
-    const fit = Math.floor((viewHeight() - GRID_TOP) / (last - first))
+    const room = viewHeight() - GRID_TOP
 
-    return { first, hours: last - first, row: viewHeight() > 0 ? Math.min(ROW_MAX, Math.max(ROW_MIN, fit)) : ROW }
+    if (viewHeight() <= 0) return { first, hours: last - first, row: ROW }
+    // A tall screen has room for more hours than the posts need even at the tallest row: show more of the day (later first, then earlier)
+    // so the grid reaches the bottom instead of stopping short of it. Only a whole day that still falls short stretches its rows.
+    const wanted = Math.min(24, Math.max(last - first, Math.floor(room / ROW_MAX)))
+    const end = Math.min(24, first + wanted)
+    const start = end - wanted
+    const fit = Math.floor(room / wanted)
+
+    return { first: start, hours: wanted, row: Math.max(ROW_MIN, wanted === 24 ? fit : Math.min(ROW_MAX, fit)) }
   })
 
   const scrollToY = (top: number, smooth = false) =>
@@ -679,7 +700,11 @@ const CalendarPage = () => {
   }
 
   /** "Today" in a week: the current week scrolls to the time line; another week goes to this one. */
-  const jumpToNow = () => (cells().some((d) => sameDay(d, now())) ? scrollToY(Math.max(0, gridY(now(), scale()) - scale().row), true) : today())
+  const jumpToNow = () => {
+    if (!cells().some((d) => sameDay(d, now()))) return today()
+    scrollToY(Math.max(0, gridY(now(), scale()) - scale().row), true)
+    setFlash((n) => n + 1)
+  }
 
   const WeekGrid = () => {
     const hours = () => Array.from({ length: scale().hours }, (_, i) => scale().first + i)
@@ -898,6 +923,7 @@ const CalendarPage = () => {
               {(day, i) => (
                 <div
                   class={["relative border-l border-rule", { "bg-weekend": isWeekend(day), "bg-primary/[.04]": sameDay(day, now()), "bg-sea-soft": over() === isoDay(day) }]}
+                  data-today={sameDay(day, now()) ? "" : undefined}
                   data-testid="calendar-column"
                   data-date={isoDay(day)}
                   onDragEnter={() => enter(day)}

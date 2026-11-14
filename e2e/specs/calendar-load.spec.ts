@@ -12,6 +12,8 @@
  * - a drop on a day changes the clock time (Month)
  * - every future day is tinted during a drag instead of the day under the pointer
  * - a published or failed card can be dragged, or shows a grab cursor
+ * - on a tall screen the week's hours stop short of the bottom, leaving the frame empty under them
+ * - Today switches Month to Week, or does not mark today's cell
  */
 import { Post } from "../../packages/domain/src/api.ts"
 import { expect, type Locator, test, type Page } from "../support.ts"
@@ -242,4 +244,35 @@ test("timing: a fresh load of /calendar at 1440 reports when the grid and the po
   const marks = await page.evaluate(() => Object.fromEntries(["grid", "posts"].map((name) => [name, performance.getEntriesByName(name)[0]?.startTime ?? -1])))
   await test.info().attach("calendar-load-timing.json", { body: JSON.stringify(marks, null, 2), contentType: "application/json" })
   console.log(`TIMING grid=${Math.round(marks.grid ?? -1)}ms posts=${Math.round(marks.posts ?? -1)}ms`)
+})
+
+test.describe("on a tall screen", () => {
+  test.use({ viewport: { width: 1920, height: 1300 } })
+
+  test("Week: the hours reach the bottom of the frame", async ({ page }) => {
+    await page.goto("/calendar/week")
+    const week = page.getByTestId("calendar-week")
+    await expect(week.getByTestId("calendar-column")).toHaveCount(7)
+    await expect(week.getByTestId("calendar-skeleton")).toHaveCount(0)
+
+    const gap = await week.getByTestId("calendar-column").first().evaluate((col) => {
+      const scroller = col.closest(".overflow-y-auto")!
+
+      return scroller.getBoundingClientRect().bottom - col.getBoundingClientRect().bottom
+    })
+
+    await page.screenshot({ path: test.info().outputPath("calendar-week-tall.png") })
+    expect(gap, "empty space under the last hour").toBeLessThanOrEqual(64)
+  })
+})
+
+test("Today keeps Month and marks today's cell", async ({ page }) => {
+  await page.goto("/calendar")
+  await page.getByRole("button", { name: "Next" }).click()
+  await page.getByRole("button", { name: "Today", exact: true }).click()
+  await expect(page).toHaveURL(/\/calendar(\?|$)/)
+  const cell = page.locator("[data-testid=calendar-day][data-today]")
+  await expect(cell).toHaveCount(1)
+  await expect.poll(() => cell.evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0)
+  await page.screenshot({ path: test.info().outputPath("calendar-today-flash.png") })
 })
