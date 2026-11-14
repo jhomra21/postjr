@@ -10,7 +10,7 @@ import { Skeleton } from "../ui/skeleton.tsx"
 export const PageHeader = (props: { title: string; finding?: JSX.Element; before?: JSX.Element; after?: JSX.Element; inline?: boolean; narrow?: boolean | "split" | "rail" | "list"; children?: JSX.Element }) => (
   <>
     {/* `inline`: on a phone the title and the page's controls share one row. `before` and `after` flank the title (the calendar's ‹ ›), the controls follow it. Without it the controls wrap under the title. `narrow` takes the width of a `narrow` PageBody, so the controls end at the cards' right edge. */}
-    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 px-5 pt-5 pb-3 md:gap-x-4 md:px-7 md:pt-[22px] ${props.narrow === "split" ? "page-split" : props.narrow === "rail" ? "page-rail" : props.narrow === "list" ? "page-list" : props.narrow ? "page-narrow" : ""} ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-1 max-md:gap-y-0 max-md:pt-3" : ""}`}>
+    <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 page-x pt-5 pb-3 md:gap-x-4 md:pt-[22px] ${props.narrow === "split" ? "page-split" : props.narrow === "rail" ? "page-rail" : props.narrow === "list" ? "page-list" : props.narrow ? "page-narrow" : ""} ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-1 max-md:gap-y-0 max-md:pt-3" : ""}`}>
       {/* An inline phone grid takes the title row, the wave and the facts line as its own cells (`contents`), so the controls sit beside the title and the facts run the full width under both. */}
       <div class={`min-w-0 ${props.inline ? "max-md:contents" : ""}`}>
         <div class="flex min-w-0 items-center gap-1 max-md:col-start-1 max-md:row-start-1 max-md:gap-0">
@@ -39,7 +39,7 @@ const RowSkeletons = () => (
 
 /** What a page shows while its data loads when its title is not known yet: a title bar and the rows. */
 export const PageSkeleton = () => (
-  <div class="px-5 pt-6 md:px-7 md:pt-7">
+  <div class="page-x pt-6 md:pt-7">
     <Skeleton class="h-7 w-40" />
     <Skeleton class="mt-3 mb-5 h-4 w-60 max-w-full" />
     <RowSkeletons />
@@ -60,7 +60,7 @@ export const PageBody = (props: { class?: string; narrow?: boolean; template?: "
   if (props.lead && template() === "list") {
     return (
       <>
-        <div class="page-list px-5 pb-4 md:px-7">{props.lead}</div>
+        <div class="page-list page-x pb-4">{props.lead}</div>
         <PageBody template="list" class={props.class} aside={props.aside}>{props.children}</PageBody>
       </>
     )
@@ -71,7 +71,7 @@ export const PageBody = (props: { class?: string; narrow?: boolean; template?: "
       <div class="page-list lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start lg:gap-6">
         <div class="min-w-0">
           {props.header}
-          <div class={["min-w-0 space-y-5 px-5 pb-7 md:px-7 lg:pr-0", props.class]}>{props.children}</div>
+          <div class={["min-w-0 space-y-5 page-x pb-7 lg:pr-0", props.class]}>{props.children}</div>
         </div>
         {/* Level with the header's top padding, and the page's right padding on the far side. */}
         <div class="max-lg:hidden pt-[22px] pr-7">{props.aside}</div>
@@ -82,7 +82,7 @@ export const PageBody = (props: { class?: string; narrow?: boolean; template?: "
   return (
     <div
       class={[
-        "px-5 pb-7 md:px-7",
+        "page-x pb-7",
         template() === "narrow" && "page-narrow",
         template() === "split" && "page-split",
         template() === "rail" && "page-rail",

@@ -59,7 +59,7 @@ const SignedIn = (props: { children?: JSX.Element }) => {
 
   return (
     <div
-      class={["min-h-screen md:grid md:transition-[grid-template-columns] md:duration-250 md:ease-(--ease-drawer) md:motion-reduce:transition-none", collapsed() ? "md:grid-cols-[3rem_minmax(0,1fr)]" : "md:grid-cols-[220px_minmax(0,1fr)]"]}
+      class={["min-h-screen md:grid md:transition-[grid-template-columns,--page-start] md:duration-250 md:ease-(--ease-drawer) md:motion-reduce:transition-none", collapsed() ? "md:grid-cols-[3rem_minmax(0,1fr)] md:[--page-start:8px]" : "md:grid-cols-[220px_minmax(0,1fr)]"]}
       onTransitionEnd={(e) => e.target === e.currentTarget && e.propertyName === "grid-template-columns" && setRailed(collapsed())}
     >
       <Show

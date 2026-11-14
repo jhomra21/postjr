@@ -5,6 +5,7 @@
  * - an icon (mark, toggle, New post, search, a page, an account picture, Connect, the account menu) is off the column's shared centre line
  * - collapsing moves an icon sideways or up and down, or the account menu leaves the bottom
  * - the toggle leaves the mark's right side or its height in either state, hides behind the mark, or vanishes on hover
+ * - the mark sits higher than the page title, or the icon rail leaves the page much farther from its icons than they are from the window's edge
  */
 import { connectFake, expect, freshUser, test, unique } from "../support.ts"
 
@@ -65,6 +66,12 @@ test("every sidebar icon sits on one centre line, and collapsing moves none of t
 
     if (name !== "toggle") expect(Math.abs(at.cy - open[name]!.cy), `${name} moved up or down`).toBeLessThanOrEqual(1)
   }
+
+  // The mark is level with the page title, and beside the rail the page starts 8px past it (the icons' own buttons end 8px inside it).
+  const title = (await page.getByRole("heading", { level: 1 }).boundingBox())!
+  expect(Math.abs(rail.mark!.cy - (title.y + title.height / 2)), "the mark is level with the title").toBeLessThanOrEqual(1)
+  await expect.poll(async () => (await page.getByRole("heading", { level: 1 }).boundingBox())!.x, { message: "the page starts close to the rail" }).toBeLessThanOrEqual(56.5)
+  await page.screenshot({ path: test.info().outputPath("rail-gap.png"), clip: { x: 0, y: 0, width: 360, height: 220 } })
 
   // In the rail the toggle stands under the mark, clear of it and of New post.
   expect(rail.toggle!.cy - 12, "the toggle overlaps the mark").toBeGreaterThanOrEqual(rail.mark!.cy + 13)

@@ -286,12 +286,13 @@ export const Sidebar = (props: SidebarProps) => {
   return (
     <CollapsedContext value={collapsed}>
       <aside
-        class={["group/sidebar flex min-h-full flex-col px-2 py-[18px] [&>*]:shrink-0", props.docked && "w-full"]}
+        class={["group/sidebar flex min-h-full flex-col px-2 pt-[25px] pb-[18px] [&>*]:shrink-0", props.docked && "w-full"]}
         data-state={collapsed() ? "collapsed" : "expanded"}
         data-fold={props.closing ? "closed" : "open"}
         onClick={(e) => e.target instanceof HTMLAnchorElement && props.onNavigate?.()}
       >
-        {/* The same height in both states, so nothing under it moves. The toggle is not in this row: it sits beside the column's edge (`SidebarToggle`). */}
+        {/* The same height in both states, so nothing under it moves. The toggle is not in this row: it sits beside the column's edge (`SidebarToggle`).
+            The mark starts 25px down so its centre (38px) is level with a page title's (PageHeader's 22px top and 32px line). */}
         <div class="mb-1 flex h-[58px] items-start gap-2.5 px-[3px] pr-9">
           <FerryMark />
           <div class={`min-w-0 ${railOnly}`}>
@@ -389,8 +390,8 @@ export const SidebarToggle = (props: { collapsed: boolean; onToggle: () => void 
         size: "icon-sm",
         class: [
           // `fixed!`: the button base is `relative`; fixed keeps it out of the column's clipping while it travels.
-          "fixed! top-[19px] left-0 z-30 size-6! transition-[translate,background-color,color] duration-250 ease-(--ease-drawer) motion-reduce:transition-none",
-          // Open: the column's right end, level with the mark. Rail: centred on 24px, under the mark (which ends at 44px).
+          "fixed! top-[26px] left-0 z-30 size-6! transition-[translate,background-color,color] duration-250 ease-(--ease-drawer) motion-reduce:transition-none",
+          // Open: the column's right end, level with the mark. Rail: centred on 24px, under the mark (which ends at 51px), above New post (87px).
           props.collapsed ? "translate-x-[12px] translate-y-[30px]" : "translate-x-[186px] translate-y-0",
         ],
       })}

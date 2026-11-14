@@ -277,6 +277,23 @@
   @apply card-surface p-card;
 }
 /*
+ * A page's side padding. From 768px the start side follows --page-start, which App narrows beside the icon rail: the rail's icons sit 16px
+ * from the window's edge, and the full 28px after the rail's own 8px left the content twice as far from the icons as the icons from the edge.
+ * Registered so it glides with the column instead of jumping.
+ */
+@property --page-start {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 28px;
+}
+@utility page-x {
+  padding-inline: 20px;
+  @media (width >= 48rem) {
+    padding-left: var(--page-start);
+    padding-right: 28px;
+  }
+}
+/*
  * Page widths, header included. Each column sits in the middle of the space beside the sidebar: left-aligned, a wide screen left all its
  * spare room on the right and the page looked lopsided. The workspace pages (the calendar) fill the width instead.
  */

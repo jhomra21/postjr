@@ -115,7 +115,7 @@ const Gate = (props: { children?: JSX.Element }) => {
     <Show when={!needsPlan()} fallback={<TrialStep billing={billing()} />}>
       <Show when={billing().status === "past_due" && billing().graceEndsAt}>
         {(day) => (
-          <div class="border-b border-rust-ink/30 bg-rust-soft px-5 py-3 text-rust-ink md:px-7" role="status">
+          <div class="border-b border-rust-ink/30 bg-rust-soft page-x py-3 text-rust-ink" role="status">
             <p class="t-body">
               Your last payment failed. You can schedule posts until {formatDayShort(day())}; update your card in <a class="underline underline-offset-3" href={BILLING_HREF}>Billing</a>.
             </p>
