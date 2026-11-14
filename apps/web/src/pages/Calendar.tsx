@@ -359,7 +359,19 @@ const CalendarPage = () => {
   const title = () => (view() === "month" ? formatMonth(anchor()) : formatDayRange(cells()[0]!, cells()[6]!))
 
   const step = (by: number) => setAnchor(view() === "month" ? new Date(anchor().getFullYear(), anchor().getMonth() + by, 1) : addDays(anchor(), 7 * by))
-  const today = () => setSearch({ at: undefined })
+  // A phone's week shows the one day picked in its strip, or every day with posts when none is; a day outside the shown week is no pick.
+  const [picked, setPicked] = createSignal<string>()
+  // Where a phone's month list scrolls once the month containing it is shown.
+  const [scrollTarget, setScrollTarget] = createSignal<Date>()
+
+  /** Today's period in the current view: the week with today picked, or the month scrolled to today. The one path for the button, the T key and the phone's view menu. */
+  const today = () => {
+    const day = startOfDay(Date.now())
+    setSearch({ at: undefined })
+    setPicked(view() === "week" ? isoDay(day) : undefined)
+    setScrollTarget(narrow() && view() === "month" ? day : undefined)
+  }
+
   const navigate = useNavigate()
   usePageKeys({
     ArrowLeft: () => step(-1),
@@ -877,24 +889,37 @@ const CalendarPage = () => {
   /** On a phone the grid gives way to the days that have posts, in order. A week also gets a strip of its seven days to jump between. */
   const DayList = () => {
     const withPosts = () => cells().filter((d) => on(d).length > 0)
-    const foldPast = () => view() === "week" && !showPast() && cells().some((d) => sameDay(d, now()))
+    const pickedDay = () => (view() === "week" ? cells().find((d) => isoDay(d) === picked()) : undefined)
+    const foldPast = () => view() === "week" && !showPast() && !pickedDay() && cells().some((d) => sameDay(d, now()))
     const startOfToday = () => startOfDay(now().getTime()).getTime()
     const past = () => (foldPast() ? withPosts().filter((d) => d.getTime() < startOfToday()) : [])
     const failedOn = (d: Date) => on(d).filter((b) => b.state === "failed" || b.state === "unconfirmed").length
     const pastFailed = () => past().reduce((n, d) => n + failedOn(d), 0)
     const pastPosts = () => past().reduce((n, d) => n + on(d).length, 0)
-    const shown = () => withPosts().filter((d) => !foldPast() || d.getTime() >= startOfToday())
+
+    const shown = () => {
+      const day = pickedDay()
+
+      return day ? [day] : withPosts().filter((d) => !foldPast() || d.getTime() >= startOfToday())
+    }
+
     const dayId = (d: Date) => `day-${isoDay(d)}`
 
-    // A day with no posts jumps to the next one that has some; a day folded away unfolds first.
-    const jump = (d: Date) => {
-      const target = withPosts().find((x) => x.getTime() >= d.getTime())
+    // A month list scrolls to today, or to the next day that has posts; the effect waits until the month holding today is the one shown.
+    createEffect(
+      () => {
+        const day = scrollTarget()
 
-      if (!target) return
+        return day && cells().some((d) => sameDay(d, day)) ? day : undefined
+      },
+      (day) => {
+        if (!day) return
+        setScrollTarget(undefined)
+        const target = withPosts().find((x) => x.getTime() >= day.getTime())
 
-      if (target.getTime() < startOfToday()) setShowPast(true)
-      queueMicrotask(() => document.getElementById(dayId(target))?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }))
-    }
+        if (target) document.getElementById(dayId(target))?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
+      },
+    )
 
     return (
       <div class="space-y-3" data-testid="calendar-list">
@@ -907,10 +932,12 @@ const CalendarPage = () => {
 
                 return (
                   <button
-                    class="t-meta relative flex min-h-11 flex-col items-center justify-center rounded-field text-muted-foreground hover:bg-accent/60"
+                    class="t-meta relative flex min-h-11 flex-col items-center justify-center rounded-field text-muted-foreground hover:bg-accent/60 aria-pressed:bg-accent"
                     type="button"
                     aria-label={`${formatWeekday(d)} ${formatDayMonth(d)}, ${posts().length} ${posts().length === 1 ? "post" : "posts"}`}
-                    onClick={() => jump(d)}
+                    aria-pressed={isoDay(d) === picked() ? "true" : "false"}
+                    data-testid="calendar-day-pick"
+                    onClick={() => setPicked(isoDay(d) === picked() ? undefined : isoDay(d))}
                   >
                     {formatWeekday(d)}
                     <span class={["font-semibold text-foreground", sameDay(d, now()) && "rounded-full bg-primary px-1.5 text-primary-foreground"]}>{d.getDate()}</span>
@@ -939,6 +966,7 @@ const CalendarPage = () => {
                 <span class="t-meta font-normal text-muted-foreground"> · {on(day).length} {on(day).length === 1 ? "post" : "posts"}</span>
                 <Show when={failedOn(day) > 0}><span class="t-meta font-normal text-rust-ink"> · {failedOn(day)} failed</span></Show>
               </h2>
+              <Show when={on(day).length === 0}><p class="t-body text-muted-foreground">Nothing scheduled.</p></Show>
               <div class="divide-y divide-rule border-y border-rule">
                 <For each={on(day)} keyed={byKey}>{(b) => <Event block={b()} />}</For>
               </div>
