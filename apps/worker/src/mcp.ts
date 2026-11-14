@@ -1,5 +1,6 @@
 import { CallerAuthorization, type Client, makeClient, toProblem } from "@postjr/client"
-import { Api, type BadGateway, type Conflict, type ConnectFailed, type PlanRequired, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CreateWebhookInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, ScheduleInput, SEARCH_CHARS, type TooLarge, type Unauthorized, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput, WEBHOOK_EVENTS } from "@postjr/domain/api"
+import { Api, type BadGateway, type Conflict, type ConnectFailed, type PlanRequired, CreateFeedInput, CreateGroupInput, CreatePostInput, CreateReviewLinkInput, CreateWebhookInput, CURSOR_CHARS, DeleteFromNetworksInput, DeletePostsInput, type Forbidden, Invalid, MAX_BULK, MediaFromUrlInput, type NotFound, PostInput, PreviewFeedInput, ScheduleInput, SEARCH_CHARS, type TooLarge, type Unauthorized, UpdateFeedInput, UpdateGroupInput, UpdatePostInput, View, WaitForPublicationsInput, WEBHOOK_EVENTS } from "@postjr/domain/api"
+import { readableOn } from "@postjr/domain/networks"
 import { InMemoryTransport, type JSONRPCMessage, McpServer, type McpRequestContext } from "@modelcontextprotocol/server"
 import { createMcpHandler } from "agents/mcp/server"
 import { Context, Effect, Schema } from "effect"
@@ -97,8 +98,8 @@ interface Tool {
   readonly summary?: string
   /** Where this tool differs from the endpoint it calls, or names the tools an agent uses where the contract names endpoints. */
   readonly note?: string
-  /** The call, derived from the label, so the label and the call cannot disagree; or a refusal before any call. */
-  readonly run: (args: any) => Call | { readonly refused: string }
+  /** The call, derived from the label, so the label and the call cannot disagree; a refusal before any call; or a hand-written client call that answers its decoded body (media's raw endpoints). */
+  readonly run: (args: any) => Call | { readonly refused: string } | { readonly value: Effect.Effect<unknown, CallError> }
 }
 
 const tool = <S extends Schema.Codec<any, any, never, never>, G extends Group, K extends Endpoint<G>>(o: {
@@ -132,6 +133,10 @@ const tool = <S extends Schema.Codec<any, any, never, never>, G extends Group, K
   }
 }
 
+const DescribeMedia = input(Schema.Struct({ id: Schema.String, language: Schema.optional(Schema.String) }))
+
+void DescribeMedia["~standard"].validate({})
+
 const Id = Schema.Struct({ id: Schema.String })
 const ChannelId = Schema.Struct({ channelId: Schema.String })
 const PostId = Schema.Struct({ postId: Schema.String })
@@ -143,7 +148,12 @@ const TOOLS: ReadonlyArray<Tool> = [
     name: "get_billing", group: "billing", endpoint: "status", request: () => ({}),
     summary: "The workspace's plan: status, trial end or next charge, accounts used of the limit, and whether it can schedule and connect now. Read-only; a refused schedule or connect (402 PlanRequired) is explained here.",
   }),
+  tool({ name: "whoami", group: "account", endpoint: "me", request: () => ({}), summary: "The user and workspace this key acts for." }),
   tool({ name: "list_channels", group: "channels", endpoint: "list", request: () => ({}), summary: "List connected channels with network, handle, status and limits." }),
+  tool({
+    name: "disconnect_channel", group: "channels", endpoint: "disconnect", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }),
+    summary: "Disconnect a channel: deletes its credentials and cancels its scheduled publications. Posts already published stay on the network. Connecting or reconnecting needs the network's consent page in a browser, so it is not a tool. Required: channelId.",
+  }),
   tool({ name: "check_channel", group: "channels", endpoint: "check", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }), summary: "Check a channel's connection. Required: channelId." }),
   tool({ name: "get_tiktok_options", group: "channels", endpoint: "tiktok", schema: ChannelId, request: (a) => ({ params: { id: a.channelId } }), summary: "Get TikTok privacy options and limits before posting. Required: channelId; choose privacy from privacyOptions." }),
   tool({ name: "list_groups", group: "groups", endpoint: "list", request: () => ({}), summary: "List saved channel groups." }),
@@ -153,6 +163,7 @@ const TOOLS: ReadonlyArray<Tool> = [
     request: ({ id, ...payload }) => ({ params: { id }, payload }),
     summary: "Update a group. Required: id; optional name, publishTarget, position and expectedRevision. channelIds replaces the full member list; startingText (null clears) and startingVariants (replaces the list; each has channelId, body or null, and for X an xCommunityId) set the starting content; stale expectedRevision returns 409.",
   }),
+  tool({ name: "delete_group", group: "groups", endpoint: "delete", schema: Id, request: byId, summary: "Delete a group. Its channels stay connected. Required: id." }),
   tool({
     name: "list_feeds", group: "feeds", endpoint: "list", schema: Schema.Struct({ view: View }), request: (a) => ({ query: a }),
     summary: "List followed RSS/Atom feeds with status, last error and draft count. Set view: brief to omit templates and item previews.",
@@ -161,6 +172,13 @@ const TOOLS: ReadonlyArray<Tool> = [
     name: "add_feed", group: "feeds", endpoint: "create", schema: CreateFeedInput, request: (a) => ({ payload: a }),
     summary: "Follow an RSS/Atom feed (https, public host; 20 per workspace). New items become drafts, never published posts. Required: url. Optional name, template (default \"{title} {link}\"; also {summary}, {author}, {feed}), channelIds or groupId for the drafts' accounts, firstFetch latest (default, drafts the newest item) or none. Checked about every 30 minutes. Re-adding a URL returns the existing feed. Use view: brief for a short answer.",
   }),
+  tool({ name: "preview_feed", group: "feeds", endpoint: "preview", schema: PreviewFeedInput, request: (a) => ({ payload: a }), summary: "Read a feed's title and newest items with add_feed's checks, without following it or making a draft. Required: url." }),
+  tool({
+    name: "update_feed", group: "feeds", endpoint: "update", schema: Schema.Struct({ id: Schema.String, ...UpdateFeedInput.fields }),
+    request: ({ id, ...payload }) => ({ params: { id }, payload }),
+    summary: "Change a feed. Required: id. Optional name, template, channelIds or groupId (setting one clears the other) and status active|paused (a paused feed is not checked). Drafts already made keep their text. Stale expectedRevision returns 409.",
+  }),
+  tool({ name: "check_feed", group: "feeds", endpoint: "check", schema: Id, request: byId, summary: "Read a feed now and draft its new items; once a minute per feed, sooner returns 409. A failing feed keeps its error in lastError. Required: id." }),
   tool({ name: "remove_feed", group: "feeds", endpoint: "remove", schema: Id, request: byId, summary: "Stop following a feed. Drafts it made stay. Required: id." }),
   tool({
     name: "list_webhooks", group: "webhooks", endpoint: "list", request: () => ({}),
@@ -173,6 +191,11 @@ const TOOLS: ReadonlyArray<Tool> = [
   tool({ name: "test_webhook", group: "webhooks", endpoint: "test", schema: Id, request: byId, summary: "Send one signed webhook.test event now and return what the endpoint answered (ok, status, error). A disabled endpoint that accepts it is enabled again. Required: id." }),
   tool({ name: "delete_webhook", group: "webhooks", endpoint: "delete", schema: Id, request: byId, summary: "Delete a webhook endpoint and its queued deliveries. Required: id." }),
   tool({ name: "get_media", group: "media", endpoint: "get", schema: Id, request: byId, summary: "Get stored media facts. Required: id." }),
+  {
+    name: "describe_media", endpoint: "media.describe", input: DescribeMedia,
+    summary: "Suggest alt text for an uploaded image: its stored description, else its own caption, else Workers AI. Required: id. Optional language (default en). A video has no frame to read here, so give it alt text through upload_media_from_url or the post's media alt.",
+    run: (a: { readonly id: string; readonly language?: string }) => ({ value: client.media.describe(a.id, { language: a.language ?? "en" }) }),
+  },
   tool({ name: "upload_media_from_url", group: "media", endpoint: "fromUrl", schema: MediaFromUrlInput, request: (a) => ({ payload: a }), summary: "Fetch and store a public HTTPS image (20 MiB max) or video (95 MB max); at most 3 redirects and 20 seconds. Required: url. Optional alt fills an empty asset description." }),
   tool({
     name: "list_posts", group: "posts", endpoint: "list", schema: Schema.Struct({
@@ -188,7 +211,7 @@ const TOOLS: ReadonlyArray<Tool> = [
   tool({ name: "get_post", group: "posts", endpoint: "get", schema: Schema.Struct({ id: Schema.String, view: View }), request: (a) => ({ params: { id: a.id }, query: { view: a.view } }), summary: "Get a post and its publications. Required: id. Set view: brief to omit content and media." }),
   tool({
     name: "create_post", group: "posts", endpoint: "create", schema: Schema.Struct({ ...CreatePostInput.fields, view: View }), request: (a) => ({ payload: a }),
-    summary: "Required: body (max 100,000 chars). Optional id must be an uppercase ULID for safe retries. schedule publishes to 1–100 workspace channelIds; send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. schedule.repeat (daily, weekly, monthly in an IANA timeZone) makes it a series; see schedule_post. Up to 4 images or 1 video; scheduled media needs resolvable alt text. TikTok: call get_tiktok_options first, choose privacy from its options in that channel's tiktok variant; scheduling records agreement to TikTok's music-use terms. Variants override text by channel; shortenLinks true sends each http(s) link in the text as a short link on this app (the post keeps the original text; get_post lists each link's clicks in shortLinks), counted in every thread part; thread lists follow-up parts (each body, media and optional delayMinutes, 1 to 10080: how long after the part before it goes out; omit to send right after; or minLikes / minReplies: wait until the first post has that many, readable on Bluesky, Mastodon, X, Threads and Instagram, looked at after 2 min, 5, 15, 30, 1 h, then hourly to 6 h, then every 6 h, given up after 7 days with the copy published and partsNote saying why), sent in order as replies on X, Bluesky, Mastodon and Threads and as comments on Instagram, which need instagram_manage_comments; TikTok and LinkedIn send only part 1; variants[].later sets one timing for all later parts on that channel; a thread waiting for a part stays scheduled with betweenParts true until its last part is out; check_post reports each part; canvas max 24 items, notes max 24 (10,000 chars each), and attachedNotes must name them. needsApproval true holds its scheduled copies until a reviewer approves (see create_review_link). X posts spend API credits. Use view: brief to omit post content and media.",
+    summary: "Required: body (max 100,000 chars). Optional id must be an uppercase ULID for safe retries. schedule publishes to 1–100 workspace channelIds; send dueAt (UTC ms) or at (ISO 8601 with offset/Z), not both; omit both to publish now. schedule.repeat (daily, weekly, monthly in an IANA timeZone) makes it a series; see schedule_post. Up to 4 images or 1 video; scheduled media needs resolvable alt text. TikTok: call get_tiktok_options first, choose privacy from its options in that channel's tiktok variant; scheduling records agreement to TikTok's music-use terms. Variants override text by channel; shortenLinks true sends each http(s) link in the text as a short link on this app (the post keeps the original text; get_post lists each link's clicks in shortLinks), counted in every thread part; thread lists follow-up parts (each body, media and optional delayMinutes, 1 to 10080: how long after the part before it goes out; omit to send right after; or minLikes / minReplies: wait until the first post has that many (minReplies counts other people's replies, not your own earlier parts; likes readable on " + readableOn("likes") + ", replies on " + readableOn("replies") + "), looked at after 2 min, 5, 15, 30, 1 h, then hourly to 6 h, then every 6 h, given up after 7 days with the copy published and partsNote saying why), sent in order as replies on X, Bluesky, Mastodon and Threads and as comments on Instagram, which need instagram_manage_comments; TikTok and LinkedIn send only part 1; variants[].later sets one timing for all later parts on that channel; a thread waiting for a part stays scheduled with betweenParts true until its last part is out; check_post reports each part; canvas max 24 items, notes max 24 (10,000 chars each), and attachedNotes must name them. needsApproval true holds its scheduled copies until a reviewer approves (see create_review_link). X posts spend API credits. Use view: brief to omit post content and media.",
   }),
   tool({ name: "check_post", group: "posts", endpoint: "check", schema: PostInput, request: (a) => ({ payload: a }), summary: "Validate a post without saving; returns each channel's final text, length, limit and problems." }),
   tool({
@@ -211,6 +234,12 @@ const TOOLS: ReadonlyArray<Tool> = [
     request: ({ postId, ...payload }) => ({ params: { id: postId }, payload }),
     summary: "Share a post with a client for sign-off. Returns a url anyone can open without an account to see the previews and leave comments, Approve or Request changes; the secret is in the url and shown only now. Required: postId. Optional expiresInDays (1–90, default 14); needsApproval true holds the post's scheduled copies until approved, false lifts the hold.",
   }),
+  tool({
+    name: "set_review_requirement", group: "reviews", endpoint: "settings", schema: Schema.Struct({ postId: Schema.String, needsApproval: Schema.Boolean }),
+    request: ({ postId, needsApproval }) => ({ params: { id: postId }, payload: { needsApproval } }),
+    summary: "Turn the approval hold on or off for a post. While on and the review is not approved, its scheduled copies stay scheduled and publish the moment it is approved; off releases them. A copy already publishing is not recalled. Required: postId, needsApproval.",
+  }),
+  tool({ name: "revoke_review_link", group: "reviews", endpoint: "revokeLink", schema: Id, request: byId, summary: "Stop a review link working at once; its comments and decisions stay. Required: id (from list_review)." }),
   tool({
     name: "list_review", group: "reviews", endpoint: "get", schema: Schema.Struct({ postId: Schema.String, view: View }),
     request: (a) => ({ params: { id: a.postId }, query: { view: a.view } }),
@@ -257,12 +286,14 @@ const TOOLS: ReadonlyArray<Tool> = [
 ]
 
 /** Runs one tool call as the caller and answers the API's body; a status of 400 or more is an error result. */
-const answer = (authorization: string, call: Call | { readonly refused: string }) =>
+const answer = (authorization: string, call: ReturnType<Tool["run"]>) =>
   "refused" in call
     ? Promise.resolve({ content: [{ type: "text" as const, text: JSON.stringify(new Invalid({ message: call.refused })) }], isError: true })
     : Effect.runPromise(
-    call.pipe(
-      Effect.flatMap((response) => Effect.map(response.text, (text) => ({ content: [{ type: "text" as const, text }], isError: response.status >= 400 }))),
+    ("value" in call
+      ? Effect.map(call.value, (value) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }], isError: false }))
+      : Effect.flatMap(call, (response) => Effect.map(response.text, (text) => ({ content: [{ type: "text" as const, text }], isError: response.status >= 400 })))
+    ).pipe(
       // Arguments the contract refuses before sending, or no answer from the handler.
       Effect.catch((error) => Effect.map(toProblem(error), (problem) => ({ content: [{ type: "text" as const, text: JSON.stringify({ error: problem.message, ...problem }) }], isError: true }))),
       Effect.provideService(CallerAuthorization, authorization),

@@ -12,6 +12,8 @@
  * - a comment Instagram refuses marks the published post failed
  * - a Threads part ignores its likes wait, or reads the wrong metric, or never goes when the likes arrive
  * - the wait restarts after the part went out, or the check count never moves (so the 7 days never end)
+ * - a reply gate counts the author's own earlier part as a reply from others, so part 3 goes one reply early
+ * - Bluesky reads one post per request, or a batch asks for a post twice, or for more than getPosts takes (25)
  */
 import { Schema } from "effect"
 import { mkdirSync, readFileSync } from "node:fs"
@@ -39,6 +41,7 @@ interface Part {
   readonly body: string
   readonly delayMinutes?: number
   readonly minLikes?: number
+  readonly minReplies?: number
 }
 
 const publishNow = async (request: APIRequestContext, channelId: string, body: string, thread: ReadonlyArray<Part>, media: Array<{ assetId: string; alt: string }> = []) => {
@@ -71,6 +74,9 @@ const untilGivenUp = async (request: APIRequestContext, id: string) => {
 const raise = async (request: APIRequestContext, id: string, likes: number) =>
   expect((await request.post(`${FAKE()}/__metrics`, { data: { id, likes } })).ok()).toBe(true)
 
+const reply = async (request: APIRequestContext, id: string, replies: number) =>
+  expect((await request.post(`${FAKE()}/__metrics`, { data: { id, replies } })).ok()).toBe(true)
+
 test("a part that waits for likes stays back until the first post has them, then goes as a reply", async ({ request }) => {
   const account = await connectBluesky(request)
   const tag = unique("t")
@@ -97,6 +103,27 @@ test("a part that waits for likes stays back until the first post has them, then
   expect(sent.map((p) => p.text)).toEqual([`Main ${tag}`, `Rest ${tag}`])
   expect(sent[1]!.replyTo).toBe(main!.id)
   expect(done.partsNote).toBeNull()
+})
+
+test("a reply gate counts other people's replies, not the author's own earlier part", async ({ request }) => {
+  const account = await connectBluesky(request)
+  const tag = unique("t")
+  const id = await publishNow(request, account.channelId, `Main ${tag}`, [{ body: `Second ${tag}` }, { body: `Third ${tag}`, minReplies: 2 }])
+  await untilWaiting(request, id)
+  await expect.poll(async () => (await sentBy(request, account.handle)).length).toBe(2)
+  const [main] = await sentBy(request, account.handle)
+
+  // The root shows 2 replies: the author's own second part and one other person. That is one reply from others.
+  await reply(request, main!.id, 2)
+  await tick(request, Date.now() + 10 * MINUTE)
+  await expect.poll(async () => (await publication(request, id)).gateChecks).toBe(1)
+  expect(await sentBy(request, account.handle)).toHaveLength(2)
+
+  // 3 replies on the root are two from others.
+  await reply(request, main!.id, 3)
+  await tick(request, Date.now() + 30 * MINUTE)
+  await untilState(request, id, ["published"])
+  expect((await sentBy(request, account.handle)).map((p) => p.text)).toEqual([`Main ${tag}`, `Second ${tag}`, `Third ${tag}`])
 })
 
 test("a part that never gets its likes is dropped after 7 days, with the reason, and the post stays published", async ({ request }) => {
@@ -269,13 +296,34 @@ test("the composer sets when the rest goes, for the post and per account; previe
 
 const Read = Schema.Struct({ path: Schema.String, handle: Schema.String, postIds: Schema.Array(Schema.String) })
 
-/** The post reads X took for a handle: one entry per request, each with the ids it asked for. */
-const xReads = (handle: string) =>
+/** The post reads a network took for a handle: one entry per request, each with the ids it asked for. */
+const readsAt = (path: string, handle: string) =>
   readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).flatMap((line) => {
     const read: unknown = JSON.parse(line)
 
-    return Schema.is(Read)(read) && read.path === "/x/tweets/read" && read.handle === handle ? [read.postIds] : []
+    return Schema.is(Read)(read) && read.path === path && read.handle === handle ? [read.postIds] : []
   })
+
+const xReads = (handle: string) => readsAt("/x/tweets/read", handle)
+
+test("Bluesky reads every waiting post of an account in one getPosts request", async ({ request }) => {
+  const account = await connectBluesky(request)
+  const tag = unique("t")
+
+  const ids = [
+    await publishNow(request, account.channelId, `A ${tag}`, [{ body: `A rest ${tag}`, minLikes: 5 }]),
+    await publishNow(request, account.channelId, `B ${tag}`, [{ body: `B rest ${tag}`, minLikes: 5 }]),
+    await publishNow(request, account.channelId, `C ${tag}`, [{ body: `C rest ${tag}`, minLikes: 5 }]),
+  ]
+
+  await Promise.all(ids.map((id) => untilWaiting(request, id)))
+  const posts = (await sentBy(request, account.handle)).filter((p) => p.text.includes(tag))
+  expect(readsAt("/xrpc/getPosts", account.handle)).toEqual([])
+
+  await tick(request, Date.now() + 3 * MINUTE)
+  await expect.poll(async () => Promise.all(ids.map(async (id) => (await publication(request, id)).gateChecks))).toEqual([1, 1, 1])
+  expect(readsAt("/xrpc/getPosts", account.handle).map((r) => [...r].sort())).toEqual([posts.map((p) => p.id).sort()])
+})
 
 test("X reads every waiting post of an account in one request, reads none that waits for nothing, and stops once a part is sent", async ({ request }) => {
   const handle = unique("parts-x")

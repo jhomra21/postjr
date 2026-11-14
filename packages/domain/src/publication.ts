@@ -35,6 +35,12 @@ export const MESSAGE_BUDGET_MS = 90_000
 export const CHANNEL_LEASE_MS = 120_000
 export const MAX_ATTEMPTS = 5
 
+/**
+ * Rate-limit waits do not count as attempts (a daily quota resets within 24 hours), but all of a part's waits together may
+ * not pass this. It sums the waits the network asked for instead of reading a clock, so the e2e test clock can step through it.
+ */
+export const RATE_LIMIT_PATIENCE_MS = 48 * 60 * 60_000
+
 /** Retry delay after `attempt` failed attempts: 30 s doubling to 30 min, ±20% jitter. `random` is in [0, 1). */
 export const backoffMs = (attempt: number, random: number): number => {
   const base = Math.min(30_000 * 2 ** Math.max(0, attempt - 1), 30 * 60_000)

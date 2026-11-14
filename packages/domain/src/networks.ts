@@ -49,6 +49,13 @@ export const PART_COUNTS: Partial<Record<Network, ReadonlyArray<"likes" | "repli
   threads: ["likes", "replies"],
 }
 
+/** The networks whose likes or replies PostJr can read, in words for API and tool descriptions: "Bluesky, Mastodon and X". */
+export const readableOn = (count: "likes" | "replies") => {
+  const names = Networks.flatMap((n) => (PART_COUNTS[n]?.includes(count) ? [rulesFor(n).label] : []))
+
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join("")
+}
+
 /** How a later part is timed: right away, a wait after the part before it, or a wait for the first post's likes or replies. */
 export interface PartTiming {
   readonly delayMinutes?: number | undefined
@@ -70,6 +77,14 @@ export const gateGivenUp = (checks: number) => Array.from({ length: checks }, (_
 /** What a part waits for, in words: "50 likes", "3 comments", "50 likes or 3 comments". */
 export const gateWords = (t: Pick<PartTiming, "minLikes" | "minReplies">) =>
   [t.minLikes ? `${t.minLikes} like${t.minLikes === 1 ? "" : "s"}` : null, t.minReplies ? `${t.minReplies} ${t.minReplies === 1 ? "comment" : "comments"}` : null].filter((w) => w !== null).join(" or ")
+
+/**
+ * How many of the first post's replies are the author's own earlier parts, given `sent` parts already on the network. On a
+ * thread network part 2 answers part 1 and later parts answer the part before them, so only part 2 is a direct reply to the
+ * first post; on Instagram every part after the first is a comment on it. A reply gate counts other people's replies only.
+ */
+export const ownRepliesOnFirst = (network: Network, sent: number) =>
+  COMMENTS.has(network) ? Math.max(0, sent - 1) : THREADS.has(network) ? Math.min(1, Math.max(0, sent - 1)) : 0
 
 export const gateReason = (t: Pick<PartTiming, "minLikes" | "minReplies">) => `Did not reach ${gateWords(t)} in 7 days`
 

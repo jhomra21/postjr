@@ -1,5 +1,5 @@
-import { gateGapMs, gateGivenUp, gateReason, hasGate } from "@postjr/domain/networks"
-import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS, partDelayMs } from "@postjr/domain/publication"
+import { gateGapMs, gateGivenUp, gateReason, hasGate, ownRepliesOnFirst } from "@postjr/domain/networks"
+import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS, partDelayMs, RATE_LIMIT_PATIENCE_MS } from "@postjr/domain/publication"
 import { type Adapter, Ambiguous, type Credentials, type Published, type PublishError, Reconciled, Rejected, type ReplyTo, Step, Unauthorized, type Wait } from "@postjr/providers/adapter"
 import { Effect, Match, Result } from "effect"
 import { ulid } from "ulid"
@@ -98,20 +98,36 @@ const withTokenRetry = <A>(adapter: Adapter, channelId: string, lease: string, f
       : { result, version: fresh.version }
   })
 
-const retryOrFail = (row: PublicationRow, fromState: string, retryAt: number | null, message: string) => {
+/**
+ * Back to scheduled for another try, or failed when the budget is spent. A rate limit is the network asking for time, so it
+ * does not spend the attempts (MAX_ATTEMPTS); its waits together stop at RATE_LIMIT_PATIENCE_MS instead.
+ */
+const retryOrFail = (row: PublicationRow, fromState: string, retryAt: number | null, message: string, rateLimited = false) => {
   const now = Date.now()
+  const at = retryAt ?? now + backoffMs(row.attempt_count, Math.random())
+  const waited = row.rate_limit_wait_ms + (rateLimited ? Math.max(0, at - now) : 0)
+  const spent = row.attempt_count - row.rate_limit_attempts
 
-  return row.attempt_count >= MAX_ATTEMPTS
-    ? stmt(
-        `UPDATE publication SET state = 'failed', claim_token = NULL, lease_until = NULL, error_code = 'attempts_exhausted', content_rejected = 0,
-           error_message = ?2, updated_at = ?3 WHERE id = ?1 AND state = ?4`,
-        row.id, truncate(`Gave up after ${row.attempt_count} attempts. Last error: ${message}`), now, fromState,
-      )
-    : stmt(
-        `UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, due_at = ?2,
-           error_message = ?3, updated_at = ?4 WHERE id = ?1 AND state = ?5`,
-        row.id, retryAt ?? now + backoffMs(row.attempt_count, Math.random()), truncate(message), now, fromState,
-      )
+  if (rateLimited ? waited > RATE_LIMIT_PATIENCE_MS : spent >= MAX_ATTEMPTS) {
+    return stmt(
+      `UPDATE publication SET state = 'failed', claim_token = NULL, lease_until = NULL, error_code = ?2, content_rejected = 0,
+         error_message = ?3, updated_at = ?4 WHERE id = ?1 AND state = ?5`,
+      row.id,
+      rateLimited ? "rate_limit_exhausted" : "attempts_exhausted",
+      truncate(
+        rateLimited
+          ? `Gave up: the network's rate limit would keep this waiting more than ${RATE_LIMIT_PATIENCE_MS / 3_600_000} hours. Last error: ${message}`
+          : `Gave up after ${spent} attempts. Last error: ${message}`,
+      ),
+      now, fromState,
+    )
+  }
+
+  return stmt(
+    `UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, due_at = ?2, error_message = ?3, updated_at = ?4,
+       rate_limit_attempts = ?6, rate_limit_wait_ms = ?7 WHERE id = ?1 AND state = ?5`,
+    row.id, at, truncate(message), now, fromState, row.rate_limit_attempts + (rateLimited ? 1 : 0), waited,
+  )
 }
 
 const finishAttempt = (id: string, outcome: string, fields: { status?: number | undefined; code?: string; detail?: string } = {}) =>
@@ -198,13 +214,13 @@ const landed = (row: PublicationRow, channelId: string, attemptId: string, outco
         // Back to scheduled at the part's time, so the due sweep and the workspace alarm send it with no message in flight.
         // A part that waits for a count is first looked at one gap after its wait begins (the delay, if it has one).
         ? stmt(
-            `UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, due_at = ?2, attempt_count = 0, check_count = 0, next_check_at = NULL, give_up_at = NULL,
+            `UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, due_at = ?2, attempt_count = 0, rate_limit_attempts = 0, rate_limit_wait_ms = 0, check_count = 0, next_check_at = NULL, give_up_at = NULL,
                gate_checks = 0, gate_since = ?5, processing_phase = NULL, error_code = NULL, error_message = NULL, updated_at = ?3 WHERE id = ?1 AND state = ?4`,
             row.id, now + delayMs + (gated ? gateGapMs(0) : 0), now, from, gated ? now + delayMs : null,
           )
         : stmt(
             // The next part starts with a clean count: attempts are per part.
-            `UPDATE publication SET state = 'claimed', claim_token = ?2, lease_until = ?3, attempt_count = 0, check_count = 0, next_check_at = NULL, give_up_at = NULL,
+            `UPDATE publication SET state = 'claimed', claim_token = ?2, lease_until = ?3, attempt_count = 0, rate_limit_attempts = 0, rate_limit_wait_ms = 0, check_count = 0, next_check_at = NULL, give_up_at = NULL,
                processing_phase = NULL, error_code = NULL, error_message = NULL, updated_at = ?4 WHERE id = ?1 AND state = ?5`,
             row.id, token, now + LEASE_MS, now, from,
           )
@@ -251,7 +267,7 @@ const record = (row: PublicationRow, channel: ChannelRow, version: number, attem
             batch([finishAttempt(attemptId, "rejected", { status: 401, code: "unauthorized", detail: e.message }), failPublication(row.id, "publishing", "unauthorized", say(e.message))]),
             markChannel(channel.id, "needs_reconnect", e.message, version),
           ),
-        RateLimited: (e) => batch([finishAttempt(attemptId, "retryable", { status: 429, code: "rate_limited", detail: e.message }), retryOrFail(row, "publishing", e.retryAt, say(e.message))]),
+        RateLimited: (e) => batch([finishAttempt(attemptId, "retryable", { status: 429, code: "rate_limited", detail: e.message }), retryOrFail(row, "publishing", e.retryAt, say(e.message), true)]),
         Ambiguous: (e) => batch([finishAttempt(attemptId, "ambiguous", { status: e.status, detail: e.message }), toUnconfirmed(row.id, "publishing", say(e.message))]),
       }),
     )
@@ -291,7 +307,7 @@ const gate = (row: PublicationRow, claimToken: string, lease: string) =>
     const now = Date.now()
 
     const reached = (counts: { readonly likes: number; readonly replies: number }) =>
-      (part.minLikes !== undefined && counts.likes >= part.minLikes) || (part.minReplies !== undefined && counts.replies >= part.minReplies)
+      (part.minLikes !== undefined && counts.likes >= part.minLikes) || (part.minReplies !== undefined && counts.replies - ownRepliesOnFirst(channel.network, row.part) >= part.minReplies)
 
     const read = yield* Effect.gen(function* () {
       if (channel.status !== "active") return { stop: `${channel.handle} needs reconnecting, so PostJr cannot read this post's likes.` }
@@ -310,8 +326,8 @@ const gate = (row: PublicationRow, claimToken: string, lease: string) =>
         ? yield* all<{ id: string; external_id: string }>(
             `SELECT p.id, t.external_id FROM publication p JOIN publication_part t ON t.publication_id = p.id AND t.idx = 0
              WHERE p.channel_id = ?1 AND p.gate_since IS NOT NULL AND p.state IN ('scheduled', 'claimed') AND p.due_at <= ?2 + ?3
-               AND (p.gate_look_at IS NULL OR ABS(p.due_at - p.gate_look_at) >= ?3) ORDER BY p.due_at LIMIT 100`,
-            channel.id, row.due_at, SHARED_LOOK_MS,
+               AND (p.gate_look_at IS NULL OR ABS(p.due_at - p.gate_look_at) >= ?3) ORDER BY p.due_at LIMIT ?4`,
+            channel.id, row.due_at, SHARED_LOOK_MS, (adapter.countsManyLimit ?? 100) - 1,
           )
         : []
 

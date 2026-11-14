@@ -38,6 +38,8 @@ import { consent, type ReceiptEntry } from "./meta.ts"
 
 export interface LinkedInBehavior {
   readonly publish: "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
+  /** A rate-limit answer's `Retry-After`, in milliseconds from now (sent as whole seconds). */
+  readonly retryInMs: number
   readonly delayMs: number
   readonly processMs: number
   readonly processResult: "finished" | "error"
@@ -336,7 +338,7 @@ export const linkedinFake = (deps: Deps) => {
       case "rate-limit":
         record(429)
 
-        return restError(429, "TOO_MANY_REQUESTS", "Resource level throttle")
+        return restError(429, "TOO_MANY_REQUESTS", "Resource level throttle", { "retry-after": String(Math.ceil(b.retryInMs / 1000)) })
       case "reject":
         return refuse(400, "INVALID_FIELD", "The fake LinkedIn rejected this post.")
       case "error":

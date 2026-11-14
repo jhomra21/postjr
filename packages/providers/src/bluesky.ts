@@ -445,17 +445,23 @@ export const blueskyAdapter: Adapter = {
       }),
     ),
 
-  /** The PDS passes app.bsky reads on to the AppView for a signed-in account. */
-  counts: (input) =>
+  /** The PDS passes app.bsky reads on to the AppView for a signed-in account. getPosts takes up to 25 uris, so the watched posts of an account share one request. */
+  countsManyLimit: 25,
+  countsMany: (input) =>
     authAware(
       Effect.gen(function* () {
         const c = creds(input.credentials)
-        const response = yield* xrpc(c.pds, `app.bsky.feed.getPosts?uris=${encodeURIComponent(input.externalId)}`, { headers: { authorization: `Bearer ${c.accessJwt}` } })
+        const uris = input.externalIds.slice(0, 25).map((uri) => `uris=${encodeURIComponent(uri)}`).join("&")
+        const response = yield* xrpc(c.pds, `app.bsky.feed.getPosts?${uris}`, { headers: { authorization: `Bearer ${c.accessJwt}` } })
 
         if (!response.ok) return yield* failure(response, retryAt)
-        const { posts } = yield* json(response, Schema.Struct({ posts: Schema.Array(Schema.Struct({ likeCount: maybe(Schema.Finite), replyCount: maybe(Schema.Finite) })) }))
 
-        return { likes: posts[0]?.likeCount ?? 0, replies: posts[0]?.replyCount ?? 0 }
+        const { posts } = yield* json(
+          response,
+          Schema.Struct({ posts: Schema.Array(Schema.Struct({ uri: Schema.String, likeCount: maybe(Schema.Finite), replyCount: maybe(Schema.Finite) })) }),
+        )
+
+        return new Map(posts.map((p) => [p.uri, { likes: p.likeCount ?? 0, replies: p.replyCount ?? 0 }]))
       }),
     ),
 

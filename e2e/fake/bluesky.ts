@@ -138,8 +138,12 @@ export const blueskyFake = (deps: Deps) => {
     }
 
     if (route === "GET app.bsky.feed.getPosts") {
-      const found = posts.filter((p) => uriOf(p) === url.searchParams.get("uris"))
-      deps.receipt({ method: req.method, path: "/xrpc/getPosts", handle: who.handle, status: 200 })
+      const uris = url.searchParams.getAll("uris")
+
+      // Like the AppView: at most 25 uris a request.
+      if (uris.length > 25) return failed(400, "InvalidRequest", "Too many uris: the limit is 25.")
+      const found = posts.filter((p) => uris.includes(uriOf(p)))
+      deps.receipt({ method: req.method, path: "/xrpc/getPosts", handle: who.handle, status: 200, postIds: uris })
 
       return Response.json({ posts: found.map((p) => ({ uri: p.id, cid: cidOf(p.id), likeCount: deps.countsOf(p.id).likes, replyCount: deps.countsOf(p.id).replies })) })
     }

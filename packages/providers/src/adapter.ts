@@ -116,7 +116,7 @@ export interface Counts {
 
 export interface CountsManyInput {
   readonly credentials: Credentials
-  /** At most 100 ids; a post the network no longer has is missing from the answer. */
+  /** At most the adapter's `countsManyLimit` ids; a post the network no longer has is missing from the answer. */
   readonly externalIds: ReadonlyArray<string>
 }
 
@@ -231,6 +231,8 @@ export interface Adapter {
   readonly counts?: (input: CountsInput) => Effect.Effect<Counts, PublishError>
   /** Reads many posts in one request, for a network that bills each request or post read (X). Takes the place of `counts`. */
   readonly countsMany?: (input: CountsManyInput) => Effect.Effect<ReadonlyMap<string, Counts>, PublishError>
+  /** How many ids one `countsMany` request takes; 100 when absent. */
+  readonly countsManyLimit?: number
   readonly refresh?: (credentials: Credentials) => Effect.Effect<StoredCredentials, Unauthorized | Ambiguous | RateLimited>
   readonly health: (credentials: Credentials) => Effect.Effect<HealthResult>
   /** TikTok only: the account's posting options, which the composer shows before each post. */

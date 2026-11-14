@@ -1,6 +1,11 @@
 /**
  * The publishing failure table from docs/implementation-plan.md, milestone 2.
  * Each test uses its own fake channel, so posts and receipts never mix.
+ *
+ * Rate-limit waits, failure modes guarded against:
+ * - a network that keeps answering "rate limited" fails the post after five tries, though its quota resets within a day
+ * - the waits have no end, or the failure does not say it gave up on the waiting
+ * - rate-limited tries are taken from the budget of real errors that follow, or taken off the attempt rows
  */
 import { expect, test } from "../support.ts"
 import { Schema } from "effect"
@@ -44,6 +49,50 @@ test("a rate limit reschedules at the provider's reset time", async ({ request }
   expect(done.attemptCount).toBe(2)
   expect(await fakePosts(request, handle)).toHaveLength(1)
   await attachReceipts(handle)
+})
+
+test("rate-limit waits do not spend the five attempts, and stop at 48 hours of waiting with that said", async ({ request }) => {
+  const { handle, channel, post } = await setup(request, "ratewait")
+  const { publications } = await schedule(request, post.id, [channel.id], later())
+  await fake(request, "rate-limit", { retryInMs: 5 * 60 * 60_000 })
+  let time = later()
+
+  // 5-hour waits: nine fit in 48 hours, the tenth would pass it. Ten claims, twice the attempt budget.
+  for (let attempt = 1; attempt <= 10; attempt++) {
+    await tick(request, time)
+    await expect.poll(async () => (await publication(request, publications[0]!.id)).attemptCount).toBe(attempt)
+    const p = await untilState(request, publications[0]!.id, attempt < 10 ? ["scheduled"] : ["failed"])
+    time = Math.max(time, p.dueAt) + 60_000
+  }
+
+  const p = await publication(request, publications[0]!.id)
+  expect(p.errorCode).toBe("rate_limit_exhausted")
+  expect(p.errorMessage).toContain("more than 48 hours")
+  expect(p.attempts).toHaveLength(10)
+  expect(p.attempts.every((a) => a.outcome === "retryable")).toBe(true)
+  expect(await fakePosts(request, handle)).toHaveLength(0)
+  await attachReceipts(handle)
+})
+
+test("a rate limit does not use up the budget for real errors that follow it", async ({ request }) => {
+  const { channel, post } = await setup(request, "ratethenerr")
+  const { publications } = await schedule(request, post.id, [channel.id], later())
+  let time = later()
+
+  // Four rate limits, then errors: the five error attempts are still all there.
+  const modes = ["rate-limit", "rate-limit", "rate-limit", "rate-limit", "error", "error", "error", "error", "error"] as const
+
+  for (const [index, mode] of modes.entries()) {
+    await fake(request, mode, { retryInMs: 60_000 })
+    await tick(request, time)
+    await expect.poll(async () => (await publication(request, publications[0]!.id)).attemptCount).toBe(index + 1)
+    const p = await untilState(request, publications[0]!.id, index < modes.length - 1 ? ["scheduled"] : ["failed"])
+    time = Math.max(time, p.dueAt) + 60_000
+  }
+
+  const p = await publication(request, publications[0]!.id)
+  expect(p.errorCode).toBe("attempts_exhausted")
+  expect(p.errorMessage).toContain("Gave up after 5 attempts")
 })
 
 test("a permanent rejection fails with the provider's message", async ({ request }) => {
