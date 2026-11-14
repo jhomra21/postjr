@@ -83,7 +83,7 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 
 ## Copy
 
-- **Labels say what happens in plain words: "Estimated X cost: 2¢ per post", "X limit · 150 left", not "X ≈ 2¢" or "Tightest". An ellipsis marks only a button that opens a step asking for more.**
+- **Labels say what happens in plain words: "X limit · 150 left", not "Tightest". The app never shows what a post costs PostJr on a network's API; that cost is PostJr's to keep low, not the person's to weigh. An ellipsis marks only a button that opens a step asking for more.**
   Why: shorthand reads as noise to someone who did not build the feature.
   <!-- 2026-11-12: rounds 10 and 11 -->
 

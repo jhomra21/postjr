@@ -211,13 +211,6 @@ export const xLength = (text: string): number => {
 const CASHTAG_RE = /(?:^|\s)\$[a-z]{1,6}(?:[._][a-z]{1,2})?(?=$|\s|[!'#%&()*+,\\\-./:;<=>?@[\]^_{|}~$])/gi
 export const cashtagCount = (text: string): number => (text.includes("$") ? (text.match(CASHTAG_RE) ?? []).length : 0)
 
-/**
- * What one X post costs on pay-per-use credits, in cents
- * (docs.x.com/x-api/getting-started/pricing, 2026-11): 1.5, or 20 when the
- * text has a URL, plus 0.5 for each alt text set through media metadata.
- */
-export const xCostCents = (text: string, altTexts: number): number => (xUrlSpans(text.normalize("NFC")).length > 0 ? 20 : 1.5) + 0.5 * altTexts
-
 /** NFC text with every URL X finds replaced by one marker, to compare a post with X's copy, whose links are t.co links. */
 export const xWithoutLinks = (text: string): string => {
   const normalized = text.normalize("NFC")

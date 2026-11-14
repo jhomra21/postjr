@@ -169,7 +169,7 @@ test("an X account connects with PKCE; a denied, replayed or permission-less con
   expect((await request.post(`${FAKE()}/x/2/oauth2/token`, { form: { grant_type: "authorization_code", code } })).status()).toBe(401)
 })
 
-test("the composer counts as X does and shows each post's cost; the rules refuse what X would", async ({ page, request }) => {
+test("the composer counts as X does and never shows a cost; the rules refuse what X would", async ({ page, request }) => {
   const handle = unique("x-count")
   const channelId = await connectVia(request, "x", handle)
   const exact = at280(handle)
@@ -177,7 +177,7 @@ test("the composer counts as X does and shows each post's cost; the rules refuse
   await page.goto(`/posts/${draft.id}`)
   await addAccounts(page, handle)
   await expect(page.getByTestId("counter")).toHaveText("0 left")
-  await expect(page.getByTestId("x-cost")).toHaveText("Estimated X cost: 20¢ per post")
+  await expect(page.getByText(/¢|cost/i)).toHaveCount(0)
   const body = page.getByLabel("Text", { exact: true })
   await body.fill(`${exact}x`)
   await expect(page.getByTestId("counter")).toHaveText("1 over")
@@ -188,17 +188,8 @@ test("the composer counts as X does and shows each post's cost; the rules refuse
   const plain = "Kana かな and an emoji 🎉, no link"
   await body.fill(plain)
   await expect(page.getByTestId("counter")).toHaveText(`${280 - twitterText.parseTweet(plain).weightedLength} left`)
-  await expect(page.getByTestId("x-cost")).toHaveText("Estimated X cost: 1.5¢ per post")
   await body.fill("$AAPL beats $GOOG")
   await expect(page.getByTestId("issues").getByText("X allows one $cashtag in a post made through its API.")).toBeVisible()
-
-  // Alt text is set through media metadata, half a cent each.
-  const image = await uploadMedia(request, fixture("square.jpg"), "image/jpeg")
-  const withImage = await createPost(request, `Priced ${handle}`, [{ assetId: image, alt: "A square" }])
-  await page.goto(`/posts/${withImage.id}`)
-  await addAccounts(page, handle)
-  await expect(page.getByTestId("x-cost")).toHaveText("Estimated X cost: 2¢ per post")
-  await page.screenshot({ path: test.info().outputPath("x-cost.png"), fullPage: true })
 
   // X's own count (twitter-text in the fake) accepts the 280-character text PostJr let through.
   await untilState(request, await publishNow(request, channelId, exact), ["published"])
@@ -218,7 +209,7 @@ test("the composer counts as X does and shows each post's cost; the rules refuse
   expect(await refused("Five", five.map((assetId) => ({ assetId, alt: "A square" })))).toContain("X allows 4 images.")
   expect(await refused("A GIF", [{ assetId: await uploadMedia(request, fixture("location.gif"), "image/gif"), alt: "Animated" }])).toContain("X takes JPEG or PNG or WEBP images.")
   const video = await uploadMedia(request, CLIP, "video/mp4")
-  expect(await refused("Mixed", [{ assetId: video, alt: "A test pattern" }, { assetId: image, alt: "A square" }])).toContain("X takes one video on its own, without other media.")
+  expect(await refused("Mixed", [{ assetId: video, alt: "A test pattern" }, { assetId: five[0]!, alt: "A square" }])).toContain("X takes one video on its own, without other media.")
 })
 
 test("four images publish once, in order, with their alt text and without location", async ({ request }) => {

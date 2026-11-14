@@ -1,4 +1,3 @@
-import { xCostCents } from "@postjr/domain/text"
 import { createSignal, For, onCleanup, Show } from "solid-js"
 import { AccountPicker } from "../AccountPicker.tsx"
 import { MediaStrip } from "../canvas/MediaStrip.tsx"
@@ -17,7 +16,7 @@ import { PublishButton, WhenField } from "../PublishButton.tsx"
 import { ReviewPanel } from "../ReviewPanel.tsx"
 import { byId, MarkDeleted } from "../PublicationItem.tsx"
 import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
-import { copyOf, mediaNeedOf, mediaOf, timeChosen } from "../../compose/draft.ts"
+import { mediaNeedOf, timeChosen } from "../../compose/draft.ts"
 import { overBy, statusOf } from "../../compose/preview-status.ts"
 import { Button, buttonVariants } from "../../ui/button.tsx"
 import { Switch } from "../../ui/switch.tsx"
@@ -28,9 +27,6 @@ import { useTextFocus } from "../../viewport.ts"
 
 const MEDIA_ACCEPT = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
 const TEXT_ACCEPT = "text/plain,text/markdown,.txt,.md"
-
-/** Same figures as the X entry in AddAccount's notes. */
-const X_COST_NOTE = "Each post spends this PostJr's X API credits: about 1.5¢, or 20¢ with a link."
 
 export const Composer = (props: { composer: ComposerSession }) => {
   const {
@@ -67,12 +63,8 @@ export const Composer = (props: { composer: ComposerSession }) => {
   /** How many accounts were chosen when the phone's menu opened, while it is open: the link above the To card keeps to it so the card does not move under the menu. */
   const [pickedCount, setPickedCount] = createSignal<number | null>(null)
 
-  /** Delivery details are one summary line that opens what X will cost and the shortcuts. */
+  /** Delivery details are one summary line that opens the shortcuts. */
   const [detailsOpen, setDetailsOpen] = createSignal(false)
-  const xAccounts = () => selectedChannels().filter((c) => c.network === "x")
-  const altCount = (channelId: string) => mediaOf(draft, channelId).filter((m) => m.alt.trim()).length
-  /** The summary line shows the dearest X account's cost; the opened details list each account's own. */
-  const xCost = () => Math.max(...xAccounts().map((c) => xCostCents(copyOf(draft, c.id), altCount(c.id))))
 
   /** Starts an own copy of the shared text for one account and opens its tab. */
   const customize = (channelId: string) => {
@@ -402,23 +394,12 @@ export const Composer = (props: { composer: ComposerSession }) => {
               Delivery details
               <Icon name="chevron" class={`size-4 text-muted-foreground transition-transform ${detailsOpen() ? "rotate-180" : ""}`} />
             </button>
-            <Show when={xAccounts().length > 0}>
-              <span class="tabular-nums" data-testid="x-cost-summary" title={X_COST_NOTE}>Estimated X cost: {xCost()}¢ per post</span>
-            </Show>
             <Show when={narrow()}><span class="ml-auto">{saveState()}</span></Show>
             <Show when={!narrow() && session.revision() !== null}>
               <Button variant="ghost" class="ml-auto h-9" type="button" data-testid="review-open" onClick={() => setReviewing(true)}>Ask a client to approve…</Button>
             </Show>
           </div>
-          {/* Rendered while closed too, so the per-account cost notes are in the page for tools that read them. */}
           <div id="delivery-details" class="space-y-1 px-4 pb-3" hidden={!detailsOpen()}>
-            <For each={xAccounts()}>
-              {(c) => (
-                <p class="tabular-nums" data-testid="x-cost" title={X_COST_NOTE}>
-                  Estimated X cost: {xCostCents(copyOf(draft, c.id), altCount(c.id))}¢ per post
-                </p>
-              )}
-            </For>
             <p>Drafts save as you write.</p>
             <p class="[@media(hover:none)]:hidden">Type / for commands · Ctrl or Cmd + Enter {!timeChosen(draft.when, draft.at) ? "sends once a time is chosen" : draft.when === "now" ? "publishes" : "schedules"}.</p>
           </div>
