@@ -41,7 +41,7 @@ export interface ThreadsConfig {
   readonly timeoutMs?: number
 }
 
-const SCOPES = "threads_basic,threads_content_publish,threads_delete,threads_manage_replies"
+const SCOPES = "threads_basic,threads_content_publish,threads_delete,threads_manage_replies,threads_manage_insights"
 
 /** Slowest gap between checks of a media container: about once a minute, as Meta advises. */
 const CHECK_MS = 60_000
@@ -69,6 +69,7 @@ interface Ref {
 /** What Threads answers, as far as this adapter reads it. */
 const User = Schema.Struct({ id: Schema.String, username: Schema.String, name: Schema.optional(Schema.String), threads_profile_picture_url: Schema.optional(Schema.String) })
 const Id = Schema.Struct({ id: Schema.String })
+const Insights = Schema.Struct({ data: Schema.Array(Schema.Struct({ name: Schema.String, values: Schema.Array(Schema.Struct({ value: Schema.Finite })) })) })
 const AccessToken = Schema.Struct({ access_token: Schema.String })
 const LongToken = Schema.Struct({ access_token: Schema.String, expires_in: Schema.Finite })
 
@@ -226,6 +227,17 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
 
         return unknown(matches.length === 0 ? "Threads published the post but it is not in the account's recent posts yet." : "Several recent Threads posts have the same text.")
       }).pipe(Effect.catch((e) => Effect.succeed(unknown(`Could not ask Threads: ${e.message}`)))),
+
+    // One request per post: Threads insights have no batch form. A metric Threads leaves out counts as 0.
+    counts: (input) =>
+      Effect.map(
+        call(Insights, withQuery(`${api}/${input.externalId}/insights`, { metric: "likes,replies", access_token: credentialsOf(input.credentials).token })),
+        (r) => {
+          const valueOf = (name: string) => r.data.find((m) => m.name === name)?.values[0]?.value ?? 0
+
+          return { likes: valueOf("likes"), replies: valueOf("replies") }
+        },
+      ),
 
     delete: (input) =>
       Effect.gen(function* () {

@@ -263,7 +263,7 @@ export const instagramFake = (deps: Deps) => {
 
       const post = posts.find((p) => p.id === object && p.handle === owner)
 
-      if (post) return Response.json({ id: post.id, permalink: post.url, like_count: deps.countsOf(post.id).likes })
+      if (post) return Response.json({ id: post.id, permalink: post.url, like_count: deps.countsOf(post.id).likes, comments_count: deps.countsOf(post.id).replies })
 
       return graphError(100, "Object does not exist.", 400, 33)
     }
