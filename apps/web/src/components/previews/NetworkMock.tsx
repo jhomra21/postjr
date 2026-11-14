@@ -45,6 +45,7 @@ const GLYPHS = {
   music: "M9 18V5l11-2v13M3 18a3 3 0 1 0 6 0 3 3 0 0 0-6 0M14 16a3 3 0 1 0 6 0 3 3 0 0 0-6 0",
   reply: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 6 6v3",
   plus: "M12 5v14M5 12h14",
+  forward: "M14 4l7 7-7 7v-4c-6 0-9 1.5-11 5 .5-6 4-10 11-10z",
   star: "M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.2 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z",
 } as const
 
@@ -174,10 +175,15 @@ const XMock = (props: { readonly m: MockProps }) => (
             <span class="font-bold wrap-anywhere">{props.m.name}</span>
             <span class="text-[#536471] wrap-anywhere">{props.m.handle}</span>
             <span class="text-[#536471]">· now</span>
+            <Glyph name="more" class="ml-auto size-[18px] self-center text-[#536471]" />
           </div>
           <PostText m={props.m} part={part} link="text-[#1478c0]" />
           <Show when={part === 0 && props.m.media.length > 0}><div class="mt-3"><MediaGrid media={props.m.media} network="x" place={props.m.place} /></div></Show>
-          <Actions icons={["comment", "repost", "heart", "views", "share"]} class="mt-2 max-w-[22rem] justify-between pr-2 text-[#536471]" size="size-[18px]" />
+          {/* Reply, repost, like and views are spaced across the row; bookmark and share sit together at its end. */}
+          <div class="mt-2 flex max-w-[22rem] items-center justify-between text-[#536471]">
+            <Actions icons={["comment", "repost", "heart", "views"]} class="flex-1 justify-between pr-3" size="size-[18px]" />
+            <Actions icons={["bookmark", "share"]} class="gap-3" size="size-[18px]" />
+          </div>
         </>
       )}
     />
@@ -220,7 +226,7 @@ const BlueskyMock = (props: { readonly m: MockProps }) => (
           </div>
           <PostText m={props.m} part={part} link="text-[#0a6fd6]" />
           <Show when={part === 0 && props.m.media.length > 0}><div class="mt-2.5"><MediaGrid media={props.m.media} network="bluesky" place={props.m.place} /></div></Show>
-          <Actions icons={["comment", "repost", "heart", "more"]} class="mt-2.5 max-w-[20rem] justify-between pr-2 text-[#667b99]" />
+          <Actions icons={["comment", "repost", "heart", "bookmark", "share", "more"]} class="mt-2.5 max-w-[20rem] justify-between pr-2 text-[#667b99]" size="size-[18px]" />
         </>
       )}
     />
@@ -242,7 +248,7 @@ const MastodonMock = (props: { readonly m: MockProps }) => (
               {/* Mastodon's address breaks before its server, never inside a word, until a name alone is too long for the line. */}
               <div class="t-meta text-[#606984] wrap-anywhere">{props.m.handle.slice(0, props.m.handle.lastIndexOf("@"))}<wbr />{props.m.handle.slice(props.m.handle.lastIndexOf("@"))}</div>
             </div>
-            <span class="t-meta shrink-0 text-[#606984]">now</span>
+            <span class="t-meta flex shrink-0 items-center gap-1 text-[#606984]">now<Glyph name="globe" class="size-3.5" /><span class="sr-only">Public</span></span>
           </div>
           <div class="mt-1"><PostText m={props.m} part={part} link="text-[#563acc]" /></div>
           <Show when={part === 0 && props.m.media.length > 0}><div class="mt-2.5"><MediaGrid media={props.m.media} network="mastodon" place={props.m.place} /></div></Show>
@@ -266,7 +272,7 @@ const LinkedInMock = (props: { readonly m: MockProps }) => (
       <Face m={props.m} px={48} />
       <div class="min-w-0 flex-1">
         <div class="t-mock font-semibold wrap-anywhere">{props.m.name}</div>
-        <div class="t-meta flex items-center gap-1 text-[#00000099]">now · <Glyph name="globe" class="size-3.5" /><span class="sr-only">Public</span></div>
+        <div class="t-meta flex items-center gap-1 text-[#00000099]">now • <Glyph name="globe" class="size-3.5" /><span class="sr-only">Public</span></div>
       </div>
       <Glyph name="more" class="size-5 text-[#00000099]" />
     </div>
@@ -291,7 +297,7 @@ const InstagramMock = (props: { readonly m: MockProps }) => (
       <span class="rounded-full p-[2px]" style={{ background: "linear-gradient(45deg, #f9ce34, #ee2a7b, #6228d7)" }}>
         <span class="block rounded-full bg-white p-[2px]"><Face m={props.m} px={32} /></span>
       </span>
-      <span class="t-mock min-w-0 flex-1 font-semibold wrap-anywhere">{bare(props.m.handle)}</span>
+      <span class="t-mock min-w-0 flex-1 wrap-anywhere"><span class="font-semibold">{bare(props.m.handle)}</span> <span class="text-[#737373]">• now</span></span>
       <Glyph name="more" />
     </div>
     <InstagramFrame media={props.m.media} place={props.m.place} />
@@ -302,7 +308,7 @@ const InstagramMock = (props: { readonly m: MockProps }) => (
     <div class="px-3 pt-1.5 pb-3">
       <p class="t-mock font-semibold">Be the first to like this</p>
       <PostText m={props.m} part={0} size="t-mock" link="text-[#00376b]" lead={<span class="font-semibold">{bare(props.m.handle)} </span>} clip={{ lines: 2, chars: 125, more: "… more" }} />
-      <p class="t-micro mt-1 tracking-wide text-[#737373] uppercase">Just now</p>
+      <p class="t-mock mt-1 text-[#737373]">Add a comment…</p>
     </div>
   </div>
 )
@@ -325,7 +331,9 @@ const TikTokMock = (props: { readonly m: MockProps }) => (
           <Glyph name="heart" class="size-7" />
           <Glyph name="comment" class="size-7" />
           <Glyph name="bookmark" class="size-7" />
-          <Glyph name="share" class="size-7" />
+          <Glyph name="forward" class="size-7" />
+          {/* The sound's record, with the account's picture as its label. */}
+          <span class="flex size-8 items-center justify-center rounded-full bg-[#222] ring-4 ring-[#222]/60"><Face m={props.m} px={18} /></span>
         </div>
       </div>
     </TikTokFrame>

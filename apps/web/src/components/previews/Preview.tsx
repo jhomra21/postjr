@@ -9,6 +9,9 @@ import { Avatar } from "../Account.tsx"
 import { AccountMark } from "../Marks.tsx"
 import { MOCKED, NetworkMock } from "./NetworkMock.tsx"
 import { MediaGrid } from "./PreviewMedia.tsx"
+import { tiktokDraft, TikTokPrivacyInline, type TikTokDraft } from "../TikTokSettings.tsx"
+import { tiktokProblems } from "@postjr/domain/networks"
+import { Button } from "../../ui/button.tsx"
 
 /**
  * One account's post the way its network shows it (`NetworkMock`; the test
@@ -41,6 +44,8 @@ export const Preview = (props: {
   readonly onAddMedia?: () => void
   /** Moves this account's own media to the shared media. */
   readonly onShareMedia?: () => void
+  /** Changes this TikTok account's choices; offered where the card can edit, as a select in its footer. */
+  readonly onTikTok?: (patch: Partial<TikTokDraft>) => void
   /** The review page's view: images at their network's shape up to 360px tall, with a link to the whole image. */
   readonly inspect?: boolean
   /** Sits under a strip of tabs: the card's top edge is the strip's bottom, so its top corners are square. */
@@ -50,7 +55,9 @@ export const Preview = (props: {
   /** The text without the attached notes, which show as their own sections under it. */
   const shown = () => props.draft.overrides[props.channel.id] ?? props.draft.body
   const edited = () => props.custom ?? props.draft.overrides[props.channel.id] !== undefined
-  const issues = () => (props.onText ? issuesOf(props.channel, props.draft) : [])
+  /** TikTok's "who can see it" is chosen in this card's footer, so it is not also an error line. */
+  const privacyHere = () => props.onTikTok !== undefined && network() === "tiktok"
+  const issues = () => (props.onText ? issuesOf(props.channel, props.draft).filter((issue) => !privacyHere() || issue !== tiktokProblems(undefined)[0]) : [])
   /** What is wrong, said once in the header; numbers live in the editor's footer. A reviewer's card has none. */
   const status = () => (props.onText ? statusOf(props.channel, props.draft) : null)
   const failing = () => status()?.level === "error"
@@ -220,7 +227,7 @@ export const Preview = (props: {
           <div class="t-meta space-y-0.5 px-3 pb-2 text-rust-ink">
             <For each={issues()}>{(issue) => <p>{issue}</p>}</For>
             <Show when={props.onAddMedia && need()}>
-              <button class="link font-medium [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onAddMedia}>{need() === "video" ? "Add video" : "Add image or video"}</button>
+              <Button class="mt-1" variant="secondary" size="sm" type="button" onClick={props.onAddMedia}>{need() === "video" ? "Add video" : "Add image or video"}</Button>
             </Show>
           </div>
         </Show>
@@ -228,6 +235,12 @@ export const Preview = (props: {
         <footer class="t-meta mt-auto flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-rule px-3 py-1.5 text-muted-foreground" hidden={!props.onEdit && (props.collapsible || !edited())}>
           <Show when={!props.collapsible && edited()}>
             <span class="inline-flex items-center gap-1.5 text-ochre-ink"><CustomMark />Custom copy</span>
+          </Show>
+          <Show when={privacyHere()}>
+            <label class="inline-flex items-center gap-1.5">
+              Who can see it
+              <TikTokPrivacyInline channel={props.channel} draft={props.draft.tiktok[props.channel.id] ?? tiktokDraft()} onChange={(patch) => props.onTikTok?.(patch)} />
+            </label>
           </Show>
           <Show when={props.onEdit}>
             <button class="ml-auto rounded-field px-1.5 py-0.5 font-medium text-foreground hover:bg-accent [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onEdit}>

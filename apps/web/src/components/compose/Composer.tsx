@@ -16,7 +16,6 @@ import { PreviewColumn } from "../previews/PreviewColumn.tsx"
 import { PublishButton, WhenField } from "../PublishButton.tsx"
 import { ReviewPanel } from "../ReviewPanel.tsx"
 import { byId, MarkDeleted } from "../PublicationItem.tsx"
-import { tiktokDraft } from "../TikTokSettings.tsx"
 import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
 import { copyOf, mediaNeedOf, mediaOf, timeChosen } from "../../compose/draft.ts"
 import { overBy, statusOf } from "../../compose/preview-status.ts"
@@ -40,7 +39,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
     pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
     slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting, active,
     targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setBodyInput, setFileInput,
-    openFilePicker, keyboard, addPart, editPart, delayPart, removePart, listOf, useOwnMedia, addMediaFor, shareOwnMedia, setAlt, removeMedia, offered, setOffered, useStarting,
+    openFilePicker, keyboard, addPart, editPart, delayPart, removePart, listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setAlt, removeMedia, offered, setOffered, useStarting,
   } = props.composer
 
   /** The editor's panel; a phone scrolls back up to it from a preview. */
@@ -256,7 +255,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
                   if (text === null && !keepsTab(channelId)) editVersion("all")
                 }}
                 onXCommunity={(text) => setDraft((d) => void (text === "" ? delete d.xCommunity[channelId] : (d.xCommunity[channelId] = text)))}
-                onTikTok={(patch) => setDraft((d) => void (d.tiktok[channelId] = { ...(d.tiktok[channelId] ?? tiktokDraft()), ...patch }))}
+                onTikTok={(patch) => setTikTok(channelId, patch)}
                 onShareMedia={() => {
                   shareOwnMedia(channelId)
 
@@ -463,6 +462,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
               onEdit={(channelId) => { editVersion(channelId); editor?.scrollIntoView({ block: "center" }) }}
               onAddMedia={addMediaFor}
               onShareMedia={shareOwnMedia}
+              onTikTok={setTikTok}
             />
           </Show>
         </div>

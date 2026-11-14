@@ -5,6 +5,7 @@ import { roomLeft, statusOf } from "../../compose/preview-status.ts"
 import { NETWORK_LABELS } from "../../format.ts"
 import { readStored, writeStored } from "../../storage.ts"
 import { Avatar } from "../Account.tsx"
+import type { TikTokDraft } from "../TikTokSettings.tsx"
 import { Icon } from "../Icons.tsx"
 import { Preview } from "./Preview.tsx"
 
@@ -40,6 +41,8 @@ export const PreviewColumn = (props: {
   readonly onAddMedia: (channelId: string) => void
   /** Moves that account's own media to the shared media. */
   readonly onShareMedia: (channelId: string) => void
+  /** Changes that TikTok account's choices (who can see the post). */
+  readonly onTikTok: (channelId: string, patch: Partial<TikTokDraft>) => void
   /** "phone": in the page's flow under a disclosure. "column": the heading and cards, for the parent to place beside the docked editor. */
   readonly layout: "phone" | "column"
 }) => {
@@ -150,6 +153,7 @@ export const PreviewColumn = (props: {
                     onEdit={() => props.onEdit(entry().channel.id)}
                     onAddMedia={() => props.onAddMedia(entry().channel.id)}
                     onShareMedia={() => props.onShareMedia(entry().channel.id)}
+                    onTikTok={(patch) => props.onTikTok(entry().channel.id, patch)}
                   />
                 </Show>
               </div>

@@ -61,14 +61,44 @@ const Toggle = (props: { label: string; checked: boolean; disabled?: boolean; no
   </label>
 )
 
-export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; videoMs: number | null; onChange: (patch: Partial<TikTokDraft>) => void }) => {
-  const creator = createMemo(async () => {
+const creatorOf = (channelId: () => string) =>
+  createMemo(async () => {
     try {
-      return { ok: true as const, creator: await getTikTokCreator(props.channel.id) }
+      return { ok: true as const, creator: await getTikTokCreator(channelId()) }
     } catch (e) {
       return { ok: false as const, error: messageOf(e) }
     }
   })
+
+/** The privacy choice as a select; the panel and the preview's footer both draw it, so one choice has one set of options and rules. */
+const PrivacySelect = (props: { label: string; options: ReadonlyArray<TikTokPrivacy>; value: TikTokDraft["privacy"]; branded: boolean; class?: string; onChange: (privacy: TikTokDraft["privacy"]) => void }) => (
+  <select class={props.class ?? inputClass} aria-label={props.label} value={props.value} onChange={(e) => props.onChange(TikTokPrivacyLevels.find((p) => p === e.currentTarget.value) ?? "")}>
+    <option value="" disabled>Choose…</option>
+    <For each={props.options}>
+      {(option) => (
+        <option value={option} disabled={option === "SELF_ONLY" && props.branded} title={option === "SELF_ONLY" && props.branded ? "Branded content visibility cannot be set to private." : undefined}>
+          {TIKTOK_PRIVACY_LABELS[option]}
+        </option>
+      )}
+    </For>
+  </select>
+)
+
+/** Who can see the post, chosen where the post is previewed. Draws nothing until TikTok has answered, and nothing when it does not. */
+export const TikTokPrivacyInline = (props: { channel: Channel; draft: TikTokDraft; onChange: (patch: Partial<TikTokDraft>) => void }) => {
+  const creator = creatorOf(() => props.channel.id)
+
+  return (
+    <Loading fallback={null}>
+      <Show when={creator()} keyed>
+        {(r) => (r.ok ? <PrivacySelect label="Who can see this TikTok post" class="t-control h-8 rounded-field border border-control bg-card px-2 [@media(pointer:coarse)]:h-11" options={r.creator.privacyOptions} value={props.draft.privacy} branded={props.draft.disclose && props.draft.brandedContent} onChange={(privacy) => props.onChange({ privacy })} /> : null)}
+      </Show>
+    </Loading>
+  )
+}
+
+export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; videoMs: number | null; onChange: (patch: Partial<TikTokDraft>) => void }) => {
+  const creator = creatorOf(() => props.channel.id)
 
   const d = () => props.draft
   const branded = () => d().disclose && d().brandedContent
@@ -97,16 +127,7 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                   <p class={["font-semibold", chosen() ? "" : "text-notice-ink"]}>{chosen() ? "Your TikTok choices" : "TikTok needs your choices before this can go out"}</p>
                   <label class="block">
                     <span class="label">Who can see this video</span>
-                    <select class={inputClass} aria-label="Who can see this video" value={d().privacy} onChange={(e) => props.onChange({ privacy: TikTokPrivacyLevels.find((p) => p === e.currentTarget.value) ?? "" })}>
-                      <option value="" disabled>Choose…</option>
-                      <For each={c.privacyOptions}>
-                        {(option) => (
-                          <option value={option} disabled={option === "SELF_ONLY" && branded()} title={option === "SELF_ONLY" && branded() ? "Branded content visibility cannot be set to private." : undefined}>
-                            {TIKTOK_PRIVACY_LABELS[option]}
-                          </option>
-                        )}
-                      </For>
-                    </select>
+                    <PrivacySelect label="Who can see this video" options={c.privacyOptions} value={d().privacy} branded={branded()} onChange={(privacy) => props.onChange({ privacy })} />
                   </label>
                   <p class="text-muted-foreground">Until TikTok approves PostJr, every post is Only me, and your TikTok account must be private.</p>
                   <fieldset class="flex flex-wrap gap-4">

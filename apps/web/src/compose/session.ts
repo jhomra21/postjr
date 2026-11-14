@@ -11,7 +11,7 @@ import { type StageHandle } from "../components/canvas/Stage.tsx"
 import { isDraft } from "../components/DeletePost.tsx"
 import { type Picked } from "../components/MediaEditor.tsx"
 import { isMarkable } from "../components/PublicationItem.tsx"
-import { tiktokDraft } from "../components/TikTokSettings.tsx"
+import { tiktokDraft, type TikTokDraft } from "../components/TikTokSettings.tsx"
 import { NOTE_SIZE } from "./canvas-items.ts"
 import { createComposerMedia } from "./composer-media.ts"
 import { openSession } from "./autosave.ts"
@@ -254,6 +254,8 @@ export const createComposer = (props: ComposerProps) => {
       delete d.mediaOverrides[channelId]
     })
 
+  const setTikTok = (channelId: string, patch: Partial<TikTokDraft>) => setDraft((d) => void (d.tiktok[channelId] = { ...(d.tiktok[channelId] ?? tiktokDraft()), ...patch }))
+
   const setAlt = (index: number, text: string) => setDraft((d) => void (listOf(d)[index]!.alt = text))
   const removeMedia = (index: number) => setDraft((d) => void listOf(d).splice(index, 1))
 
@@ -490,7 +492,7 @@ export const createComposer = (props: ComposerProps) => {
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, addPart, editPart, delayPart, removePart, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
-    listOf, useOwnMedia, addMediaFor, shareOwnMedia, setAlt, removeMedia, offered, setOffered, useStarting,
+    listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setAlt, removeMedia, offered, setOffered, useStarting,
     bodyInput: () => bodyInput, mediaFull, openFilePicker: () => fileInput.click(),
   }
 }

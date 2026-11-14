@@ -36,8 +36,8 @@ const naturalAspect = (m: DraftMedia) => (m.width > 0 && m.height > 0 ? m.width 
 
 type GridNetwork = "x" | "bluesky" | "mastodon" | "linkedin"
 
-/** The corners each network gives its media: X rounds 16px, Bluesky and Mastodon 8px, LinkedIn runs the picture to the post's edges. */
-const RADIUS: Record<GridNetwork, string> = { x: "rounded-2xl", bluesky: "rounded-lg", mastodon: "rounded-lg", linkedin: "" }
+/** The corners each network gives its media: X rounds 16px and Bluesky 8px, both with a 1px hairline; Mastodon 8px; LinkedIn runs the picture to the post's edges. */
+const RADIUS: Record<GridNetwork, string> = { x: "rounded-2xl border border-[#cfd9de]", bluesky: "rounded-lg border border-[#d4dbe2]", mastodon: "rounded-lg", linkedin: "" }
 
 /** Networks that mark a described image with "ALT". */
 const ALT_BADGE: Record<GridNetwork, boolean> = { x: true, bluesky: true, mastodon: true, linkedin: false }
