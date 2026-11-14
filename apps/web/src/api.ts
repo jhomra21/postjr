@@ -228,8 +228,11 @@ export const getHasCopies = kept((): Promise<boolean> => fetchPublications({ sta
 export const findPosts = (text: string, signal: AbortSignal): Promise<ReadonlyArray<Post>> =>
   fetchPosts(text ? { q: text.slice(0, SEARCH_CHARS), limit: SEARCH_RESULTS } : { limit: RECENT_POSTS }, signal).then((page) => page.rows)
 
-const getPostsPage = kept((): Promise<Page<Post>> => fetchPosts({ limit: LIST_PAGE }), "posts-page")
-const getPublicationsPage = kept((states: string): Promise<Page<Publication>> => fetchPublications({ state: states, limit: LIST_PAGE }), "publications-page")
+export const getPostsPage = kept((): Promise<Page<Post>> => fetchPosts({ limit: LIST_PAGE }), "posts-page")
+
+/** The states History lists. */
+export const HISTORY_STATES = "published,failed,cancelled"
+export const getPublicationsPage = kept((states: string): Promise<Page<Publication>> => fetchPublications({ state: states, limit: LIST_PAGE }), "publications-page")
 
 export const usePostPages = () => usePages(getPostsPage, (cursor) => fetchPosts({ cursor, limit: LIST_PAGE }))
 

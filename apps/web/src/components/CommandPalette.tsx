@@ -1,6 +1,6 @@
 import type { Post, Publication } from "@postjr/domain/api"
 import type { Network } from "@postjr/domain/networks"
-import { useNavigate } from "@solidjs/router"
+import { useNavigate, usePreloadRoute } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, createUniqueId, For, isPending, Loading, onSettled, Show } from "solid-js"
 import { findPosts, getChannels, useAttentionCount } from "../api.ts"
 import { excerpt, formatDeparture, isScheduled, NETWORK_LABELS, STATE_LABELS, worstState } from "../format.ts"
@@ -29,6 +29,8 @@ interface Command {
   readonly network?: Network
   readonly meta?: string
   readonly shortcut?: ReadonlyArray<string>
+  /** The page the command opens, warmed while it is the highlighted one. */
+  readonly to?: string
   readonly run: () => void
 }
 
@@ -74,6 +76,7 @@ const postMeta = (post: { readonly publications: ReadonlyArray<Pick<Publication,
 
 const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) => {
   const navigate = useNavigate()
+  const preloadRoute = usePreloadRoute()
   const [query, setQuery] = createSignal("")
   // The list opens on the recent posts; typing asks the server for matching ones once typing pauses. The palette
   // never waits for them. Each new search, and closing the palette, cancels the one before.
@@ -101,25 +104,25 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
   let list!: HTMLDivElement
 
   const commands = createMemo((): ReadonlyArray<Command> => {
-    const go = (path: string) => () => navigate(path)
+    const go = (path: string) => ({ to: path, run: () => navigate(path) })
 
     const recent = posts()
       .toSorted((a, b) => b.updatedAt - a.updatedAt)
 
     return [
-      { id: "calendar", group: "Go to", label: "Calendar", icon: "calendar", run: go("/calendar") },
+      { id: "calendar", group: "Go to", label: "Calendar", icon: "calendar", ...go("/calendar") },
       {
         id: "agenda",
         group: "Go to",
         label: "Agenda",
         icon: "agenda",
         meta: attention() > 0 ? `${attention()} ${attention() === 1 ? "needs" : "need"} attention` : undefined,
-        run: go("/agenda"),
+        ...go("/agenda"),
       },
-      { id: "new-post", group: "Go to", label: "New post", icon: "compose", run: go("/compose") },
-      { id: "history", group: "Go to", label: "History", icon: "history", run: go("/history") },
-      { id: "accounts", group: "Go to", label: "Accounts", icon: "accounts", run: go("/accounts") },
-      { id: "settings", group: "Go to", label: "Settings", icon: "settings", run: go("/settings") },
+      { id: "new-post", group: "Go to", label: "New post", icon: "compose", ...go("/compose") },
+      { id: "history", group: "Go to", label: "History", icon: "history", ...go("/history") },
+      { id: "accounts", group: "Go to", label: "Accounts", icon: "accounts", ...go("/accounts") },
+      { id: "settings", group: "Go to", label: "Settings", icon: "settings", ...go("/settings") },
       ...recent.map((post): Command => {
         const draft = isDraft(post)
 
@@ -130,7 +133,7 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
           extra: post.body,
           icon: draft ? "compose" : "clock",
           meta: postMeta(post, draft) ?? STATE_LABELS[worstState(post.publications)],
-          run: go(`/posts/${post.id}`),
+          ...go(`/posts/${post.id}`),
         }
       }),
       ...channels().map((channel): Command => ({
@@ -140,10 +143,10 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
         extra: NETWORK_LABELS[channel.network],
         network: channel.network,
         meta: channel.status === "needs_reconnect" ? "needs reconnecting" : undefined,
-        run: go("/accounts"),
+        ...go("/accounts"),
       })),
       ...(props.onToggleSidebar ? [{ id: "sidebar", group: "Actions", label: "Toggle sidebar", icon: "panel", shortcut: [MOD, "B"], run: props.onToggleSidebar } satisfies Command] : []),
-      { id: "create-key", group: "Actions", label: "Create API key", icon: "settings", run: go("/settings?section=developer") },
+      { id: "create-key", group: "Actions", label: "Create API key", icon: "settings", ...go("/settings?section=developer") },
       { id: "sign-out", group: "Actions", label: "Sign out", icon: "signOut", run: () => void signOut() },
     ]
   })
@@ -179,6 +182,13 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
     if (index === 0) list.scrollTop = 0
     else document.getElementById(optionId(index))?.scrollIntoView({ block: "nearest" })
   })
+  // The highlighted command's page starts loading before Enter, as a hovered link's does.
+  createEffect(
+    () => flat()[current()]?.command.to,
+    (to) => {
+      if (to) preloadRoute(to, { preloadData: true })
+    },
+  )
   onSettled(() => input.focus())
 
   const run = (command: Command) => {

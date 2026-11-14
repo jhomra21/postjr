@@ -101,6 +101,32 @@ export const monthCells = (month: Date) => {
   return Array.from({ length: days }, (_, i) => addDays(start, i))
 }
 
+export const isoDay = (day: Date) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`
+
+/** A local midnight from "YYYY-MM-DD"; anything else (a hand-edited address) is no day. */
+export const parseDay = (text: string | undefined) => {
+  const [, y, m, d] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text ?? "") ?? []
+  const day = y ? new Date(Number(y), Number(m) - 1, Number(d)) : undefined
+
+  return day && isoDay(day) === text ? day : undefined
+}
+
+/** The calendar's view from its route param: anything but "week" is the month. */
+export const calendarView = (param: string | undefined) => (param === "week" ? "week" : "month")
+
+/** The days a calendar view draws around `anchor`. */
+export const calendarCells = (view: "month" | "week", anchor: Date) => (view === "month" ? monthCells(anchor) : Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i)))
+
+/** The anchor day of the `?at=` search param; none is today. */
+export const calendarAnchor = (at: string | undefined) => parseDay(at) ?? startOfDay(Date.now())
+
+/** [from, to) in ms of the days the calendar draws for a route's view param and `?at=`. */
+export const calendarRange = (view: string | undefined, at: string | undefined) => {
+  const cells = calendarCells(calendarView(view), calendarAnchor(at))
+
+  return [cells[0]!.getTime(), addDays(cells.at(-1)!, 1).getTime()] as const
+}
+
 /** "Today", "Tomorrow", or "Sat 7 Nov". */
 export const dayLabel = (date: Date, now: Date) =>
   sameDay(date, now) ? "Today" : sameDay(date, addDays(now, 1)) ? "Tomorrow" : `${formatWeekday(date)} ${formatDayMonth(date)}`
