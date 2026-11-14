@@ -4,7 +4,7 @@ import type { JSX } from "@solidjs/web"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, messageOf } from "../api.ts"
 import type { CopyGroup } from "../copies.ts"
-import { channelName, excerpt, fixLabel, formatDateTime, NETWORK_LABELS, partsStatus, type ShownState, shownState, STATE_BADGES, STATE_LABELS, stageLabel, worstState } from "../format.ts"
+import { channelName, excerpt, fixLabel, formatDateTime, NETWORK_LABELS, partsStatus, partStates, type ShownState, shownState, STATE_BADGES, STATE_LABELS, stageLabel, worstState } from "../format.ts"
 import { type AccountChannel, Account, AccountSet } from "./Account.tsx"
 import { ExpandableText } from "./ExpandableText.tsx"
 import { Icon } from "./Icons.tsx"
@@ -244,6 +244,12 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
   const extras = (
     <>
       <Show when={p().betweenParts}><p class="t-meta mt-1 text-muted-foreground" data-testid="parts-status" data-essential>{partsStatus(p())}</p></Show>
+      <Show when={p().partsNote}>{(note) => <p class="t-meta mt-1 text-ochre-ink" data-testid="parts-note" data-essential>{note()}</p>}</Show>
+      <Show when={p().partCount > 1}>
+        <ul class="t-meta mt-1 space-y-0.5 text-muted-foreground" aria-label="Parts" data-testid="part-states">
+          <For each={partStates(p())}>{(line) => <li>{line}</li>}</For>
+        </ul>
+      </Show>
       <Show when={p().deletion === "pending"}><p class="t-meta mt-1 text-muted-foreground">Deleting from {network()}…</p></Show>
       <Show when={p().deletion === "deleted"}>
         <p class="t-meta mt-1 text-muted-foreground">{CANNOT_DELETE.has(p().network) ? "Deleted in PostJr only" : `Deleted from ${network()}`}</p>

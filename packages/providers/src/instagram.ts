@@ -115,6 +115,22 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
     )
 
   /**
+   * A later part: a comment on the first post (`rootId`), so the comments read in order. Meta answers a missing
+   * instagram_manage_comments with a permission error (code 10 or 200-299), which is no sign the sign-in is broken,
+   * so it is a refusal that names the permission instead of a request to reconnect.
+   */
+  const commentOn = (c: InstagramCredentials, mediaId: string, text: string) =>
+    Effect.gen(function* () {
+      const made = yield* call(Id, `${api}/${mediaId}/comments`, form({ message: text, access_token: c.token }), UPLOAD_TIMEOUT_MS)
+
+      return done({ externalId: made.id, url: yield* permalink(c, mediaId) })
+    }).pipe(
+      Effect.catchTag("Unauthorized", () =>
+        Effect.fail(new Rejected({ code: "comments_not_allowed", message: "Instagram did not let PostJr comment. The Instagram login configuration needs instagram_manage_comments; add it, then connect the account again." })),
+      ),
+    )
+
+  /**
    * Checks the container once and publishes it when it is FINISHED. Unlike
    * Threads, any other state waits: Instagram publishes only finished
    * containers. The publish call is the risky one.
@@ -195,6 +211,9 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
     publish: (input) =>
       Effect.gen(function* () {
         const c = credentialsOf(input.credentials)
+
+        // Comments are not posts, so they do not count against the publishing quota.
+        if (input.replyTo) return yield* commentOn(c, input.replyTo.rootId, input.text)
         const limit = yield* call(PublishingLimit, withQuery(`${api}/${c.igUserId}/content_publishing_limit`, { fields: "quota_usage,config", access_token: c.token }))
 
         if (quotaUsedUp(limit)) {
@@ -236,8 +255,25 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
 
     reconcile: (input) =>
       Effect.gen(function* () {
-        if (!input.providerRef) return ABSENT
         const c = credentialsOf(input.credentials)
+
+        // A comment has no container: look for it among the first post's comments.
+        if (input.replyTo) {
+          const comments = yield* call(
+            Schema.Struct({ data: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, text: Schema.optional(Schema.String) }))) }),
+            withQuery(`${api}/${input.replyTo.rootId}/comments`, { fields: "id,text", access_token: c.token }),
+          )
+
+          const matches = (comments.data ?? []).filter((m) => (m.text ?? "") === input.text)
+
+          if (matches.length === 0) return ABSENT
+
+          if (matches.length > 1) return unknown("Several comments on the post have the same text.")
+
+          return found({ externalId: matches[0]!.id, url: yield* permalink(c, input.replyTo.rootId) })
+        }
+
+        if (!input.providerRef) return ABSENT
         // SAFETY: the ref is what publish wrote for this attempt with JSON.stringify(ref).
         const ref = JSON.parse(input.providerRef) as Ref
         const status = yield* call(Schema.Struct({ status_code: Schema.optional(Schema.String) }), withQuery(`${api}/${ref.container}`, { fields: "status_code", access_token: c.token }))
@@ -261,6 +297,13 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
 
         return unknown(matches.length === 0 ? "Instagram published the post but it is not in the account's recent posts yet." : "Several recent Instagram posts have the same caption.")
       }).pipe(Effect.catch((e) => Effect.succeed(unknown(`Could not ask Instagram: ${e.message}`)))),
+
+    // like_count and comments_count are fields of the media object that instagram_basic reads.
+    counts: (input) =>
+      Effect.map(
+        call(Schema.Struct({ like_count: Schema.optional(Schema.Finite), comments_count: Schema.optional(Schema.Finite) }), withQuery(`${api}/${input.externalId}`, { fields: "like_count,comments_count", access_token: credentialsOf(input.credentials).token })),
+        (r) => ({ likes: r.like_count ?? 0, replies: r.comments_count ?? 0 }),
+      ),
 
     // Never called: the API refuses to delete copies on networks in CANNOT_DELETE.
     delete: () => Effect.fail(new Rejected({ code: "delete_unsupported", message: cannotDeleteMessage("instagram") })),

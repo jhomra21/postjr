@@ -1,5 +1,5 @@
 /**
- * Threaded posts (a chain of replies by one account) on X, Bluesky and Mastodon, through PostJr's real adapters talking
+ * Threaded posts (a chain of replies by one account) on X, Bluesky, Mastodon and Threads, through PostJr's real adapters talking
  * to the fake network's copies of each (e2e/fake/x.ts, bluesky.ts, mastodon.ts), which model replies: a reply must name
  * a post that exists, and each post lists what it answers.
  *
@@ -61,7 +61,13 @@ const connectMastodon = async (request: APIRequestContext): Promise<Account> => 
   return { handle, channelId: channels.find((c) => c.network === "mastodon" && c.handle === `@${handle}@${domain}`)!.id }
 }
 
-const NETWORKS = [["X", connectX], ["Bluesky", connectBluesky], ["Mastodon", connectMastodon]] as const
+const connectThreads = async (request: APIRequestContext): Promise<Account> => {
+  const handle = unique("thread-th")
+
+  return { handle, channelId: await connectVia(request, "threads", handle) }
+}
+
+const NETWORKS = [["X", connectX], ["Bluesky", connectBluesky], ["Mastodon", connectMastodon], ["Threads", connectThreads]] as const
 
 const createThread = async (request: APIRequestContext, body: string, thread: ReadonlyArray<string>) => {
   const response = await request.post("/v1/posts", { data: { body, thread: thread.map((part) => ({ body: part })) } })

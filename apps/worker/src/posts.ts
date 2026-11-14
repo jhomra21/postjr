@@ -1,5 +1,5 @@
 import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@postjr/domain/api"
-import { type PostSettings, rulesFor, THREADS, tiktokProblems, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
+import { COMMENTS, hasGate, PART_COUNTS, type PartTiming, type PostSettings, rulesFor, sendsParts, tiktokProblems, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
 import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
 import { withNotes, withShortLinks } from "@postjr/domain/text"
 import { InFlightStates, partDelayMs } from "@postjr/domain/publication"
@@ -47,13 +47,20 @@ interface PostRow {
 type PostContent = typeof PostInput.Type
 
 /** A thread as saved: every follow-up part with its media list, whether or not the request sent one. */
-const threadOf = (content: PostContent) => (content.thread ?? []).map((part) => ({ body: part.body, media: part.media ?? [], delayMinutes: part.delayMinutes ?? 0 }))
+const threadOf = (content: PostContent) =>
+  (content.thread ?? []).map((part) => ({
+    body: part.body,
+    media: part.media ?? [],
+    delayMinutes: part.delayMinutes ?? 0,
+    ...(part.minLikes && { minLikes: part.minLikes }),
+    ...(part.minReplies && { minReplies: part.minReplies }),
+  }))
 
 // SAFETY: the JSON columns hold what the post's saves wrote with JSON.stringify of the schema-checked media, thread, canvas and channelIds.
 const storedJson = (r: PostRow) => ({
   media: JSON.parse(r.media_json) as Array<MediaRef>,
   // A part saved before delays existed has none.
-  thread: (JSON.parse(r.thread_json) as Array<{ body: string; media: Array<MediaRef>; delayMinutes?: number }>).map((part) => ({ ...part, delayMinutes: part.delayMinutes ?? 0 })),
+  thread: (JSON.parse(r.thread_json) as Array<{ body: string; media: Array<MediaRef>; delayMinutes?: number; minLikes?: number; minReplies?: number }>).map((part) => ({ ...part, delayMinutes: part.delayMinutes ?? 0 })),
   canvas: JSON.parse(r.canvas_json) as Array<CanvasItem>,
   notes: JSON.parse(r.notes_json) as Array<typeof Note.Type>,
   attachedNotes: JSON.parse(r.attached_notes_json) as Array<string>,
@@ -244,12 +251,13 @@ const checkNotes = (content: PostContent) => {
 }
 
 /** Variants that change anything: their own text, or settings. */
-const kept = (variants: PostContent["variants"]) => (variants ?? []).filter((v) => v.body !== null || v.tiktok || v.media || v.xCommunityId)
+const kept = (variants: PostContent["variants"]) => (variants ?? []).filter((v) => v.body !== null || v.tiktok || v.media || v.xCommunityId || v.later)
 
 /** The settings a variant stores. A community link is saved as its number; text that is neither stays as typed, so validation can name it. */
 const settingsOf = (v: NonNullable<PostContent["variants"]>[number]): PostSettings => ({
   ...(v.tiktok && { tiktok: v.tiktok }),
   ...(v.xCommunityId && { xCommunityId: xCommunityIdOf(v.xCommunityId) ?? v.xCommunityId.trim() }),
+  ...(v.later && { later: v.later }),
 })
 
 /** `media` holds each account's own media as checked, so the alt text saved is the resolved one. */
@@ -309,13 +317,13 @@ const mutationKey = (content: PostContent & { readonly needsApproval?: boolean |
     attachedNotes: content.attachedNotes ?? [],
     // A moved item is an edit, so positions are part of the key; the order is not, so the same set replays however it was sent.
     canvas: canvasOf(content).sort((a, b) => (("assetId" in a ? a.assetId : a.noteId) ?? "").localeCompare(("assetId" in b ? b.assetId : b.noteId) ?? "") || a.z - b.z || a.x - b.x || a.y - b.y),
-    variants: kept(content.variants).map(({ channelId, body, tiktok, media, xCommunityId }) => ({ channelId, body, tiktok, media: media?.map(({ assetId, alt }) => ({ assetId, alt })), ...(xCommunityId && { xCommunityId }) }))
+    variants: kept(content.variants).map(({ channelId, body, tiktok, media, xCommunityId, later }) => ({ channelId, body, tiktok, media: media?.map(({ assetId, alt }) => ({ assetId, alt })), ...(xCommunityId && { xCommunityId }), ...(later && { later }) }))
       .sort((a, b) => a.channelId.localeCompare(b.channelId)),
     channelIds: channelIdsOf(content).sort(),
     // Only a planned time joins the key, so a save made before this field existed still replays.
     ...(content.plannedAt != null && { plannedAt: content.plannedAt }),
     // Likewise a thread, in the order sent.
-    ...((content.thread?.length ?? 0) > 0 && { thread: threadOf(content).map((part) => ({ body: part.body, media: part.media.map(({ assetId, alt }) => ({ assetId, alt })), ...(part.delayMinutes > 0 && { delayMinutes: part.delayMinutes }) })) }),
+    ...((content.thread?.length ?? 0) > 0 && { thread: threadOf(content).map((part) => ({ body: part.body, media: part.media.map(({ assetId, alt }) => ({ assetId, alt })), ...(part.delayMinutes > 0 && { delayMinutes: part.delayMinutes }), ...(part.minLikes && { minLikes: part.minLikes }), ...(part.minReplies && { minReplies: part.minReplies }) })) }),
     // Likewise only when on, so a replay of a save made before approval existed still matches.
     ...(content.needsApproval && { needsApproval: true }),
     // And this one, for saves made before short links existed.
@@ -464,7 +472,19 @@ const loadTargets = (workspaceId: string, channelIds: ReadonlyArray<string>) =>
 type CheckedMedia = Effect.Success<ReturnType<typeof checkMedia>>
 
 /** The thread to store: each part's text with its media's alt text resolved. */
-const resolvedThread = (content: PostContent, media: CheckedMedia) => threadOf(content).map((part, i) => ({ body: part.body, media: media.thread[i]!, delayMinutes: part.delayMinutes }))
+const resolvedThread = (content: PostContent, media: CheckedMedia) => threadOf(content).map(({ body, delayMinutes, minLikes, minReplies }, i) => ({ body, media: media.thread[i]!, delayMinutes, ...(minLikes && { minLikes }), ...(minReplies && { minReplies }) }))
+
+/** The timing of one follow-up part on one network: the account's own when it names one, else the part's, minus a count the network's scopes cannot read. */
+const timingOn = (network: ChannelRow["network"], part: PartTiming, later: PartTiming | undefined): PartTiming => {
+  const wanted = later ?? part
+  const counts = PART_COUNTS[network] ?? []
+
+  return {
+    ...(wanted.delayMinutes && { delayMinutes: wanted.delayMinutes }),
+    ...(wanted.minLikes && counts.includes("likes") && { minLikes: wanted.minLikes }),
+    ...(wanted.minReplies && counts.includes("replies") && { minReplies: wanted.minReplies }),
+  }
+}
 
 /** The one per-target validation used by both dry runs and publication planning. */
 const validateTarget = (
@@ -480,18 +500,25 @@ const validateTarget = (
   const factsOfRefs = (refs: ReadonlyArray<MediaRef>) => refs.map((m) => factsOf(media.assets.get(m.assetId)!))
   const followUps = threadOf(content)
   // A network that sends no threads posts part 1 alone.
-  const sent = THREADS.has(target.network) ? followUps : []
+  const sent = sendsParts(target.network) ? followUps : []
+  const comments = COMMENTS.has(target.network)
 
   // The network counts the text it receives: the short links, whose length is the same whatever the codes are.
   const received = (part: string) => (content.shortenLinks ? withShortLinks(part, env.APP_URL) : part)
 
-  // Limits apply to the media this account will actually get.
-  const parts = [{ text, facts: factsOfRefs(media.variants.get(target.id) ?? media.resolved) }, ...sent.map((part, i) => ({ text: part.body, facts: factsOfRefs(media.thread[i]!) }))].map((part, i) => ({
+  // Limits apply to the media this account will actually get. A comment is text only, so it needs no media and takes none.
+  const parts = [{ text, facts: factsOfRefs(media.variants.get(target.id) ?? media.resolved), comment: false }, ...sent.map((part, i) => ({ text: part.body, facts: factsOfRefs(media.thread[i]!), comment: comments }))].map((part, i) => ({
     index: i + 1,
     text: part.text,
     length: rules.length(received(part.text)),
     limit: rules.maxChars,
-    problems: validateVariant(rules, received(part.text), part.facts),
+    problems: part.comment
+      ? [
+          ...(part.text.trim() === "" ? ["Write the comment."] : []),
+          ...(part.facts.length > 0 ? [`${rules.label} comments are text only.`] : []),
+          ...(rules.length(received(part.text)) > rules.maxChars ? [`${rules.length(received(part.text))} of ${rules.maxChars} characters.`] : []),
+        ]
+      : validateVariant(rules, received(part.text), part.facts),
   }))
 
   // Each part is judged on its own, and a thread names the part so the fix is easy to find.
@@ -508,9 +535,14 @@ const validateTarget = (
   if (publishing && target.status !== "active") problems.push(`${target.handle} needs reconnecting before it can publish.`)
   const left = followUps.length - sent.length
 
-  const notes = left > 0
-    ? [`${rules.label} does not send threads, so only part 1 is posted and the other ${left === 1 ? "part is" : `${left} parts are`} left out.`]
-    : []
+  // A part that waits for a count the network's scopes cannot read goes right away, and the person is told.
+  const unread = sent.filter((part) => hasGate(variant?.later ?? part) && !hasGate(timingOn(target.network, part, variant?.later ?? undefined))).length
+
+  const notes = [
+    ...(left > 0 ? [`${rules.label} does not send threads, so only part 1 is posted and the other ${left === 1 ? "part is" : `${left} parts are`} left out.`] : []),
+    ...(comments && sent.length > 0 ? [`${rules.label} sends parts 2 to ${sent.length + 1} as comments on the post, in order.`] : []),
+    ...(unread > 0 ? [`${rules.label} does not let PostJr read this post's counts, so ${unread === 1 ? "the part that waits for them goes" : `the ${unread} parts that wait for them go`} right away.`] : []),
+  ]
 
   return { channelId: target.id, network: target.network, text, length: parts[0]!.length, limit: rules.maxChars, problems, parts, notes }
 }
@@ -519,12 +551,24 @@ const validateTarget = (
 const snapshotter = (content: PostContent, media: CheckedMedia) => {
   const variants = new Map((content.variants ?? []).map((v) => [v.channelId, v]))
   const shared = snapshotMedia(media.assets, media.resolved)
-  const thread = threadOf(content).map((part, i) => ({ text: part.body, ...snapshotMedia(media.assets, media.thread[i]!), ...(part.delayMinutes > 0 && { delayMinutes: part.delayMinutes }) }))
+  const followUps = threadOf(content)
 
   return (target: Pick<ChannelRow, "id" | "network">): Snapshot => {
     const variant = variants.get(target.id)
     const own = media.variants.get(target.id)
     const files = own ? snapshotMedia(media.assets, own) : shared
+
+    const thread = followUps.map((part, i) => {
+      const timing = timingOn(target.network, part, variant?.later ?? undefined)
+
+      return {
+        text: part.body,
+        ...snapshotMedia(media.assets, media.thread[i]!),
+        ...(timing.delayMinutes && { delayMinutes: timing.delayMinutes }),
+        ...(timing.minLikes && { minLikes: timing.minLikes }),
+        ...(timing.minReplies && { minReplies: timing.minReplies }),
+      }
+    })
 
     // The snapshot of a TikTok post is also the record of the owner's consent to TikTok's terms, given by scheduling it.
     return {
@@ -533,7 +577,8 @@ const snapshotter = (content: PostContent, media: CheckedMedia) => {
       settings: target.network === "tiktok"
         ? { tiktok: variant?.tiktok }
         : target.network === "x" && variant?.xCommunityId ? { xCommunityId: xCommunityIdOf(variant.xCommunityId) ?? undefined } : undefined,
-      ...(THREADS.has(target.network) && thread.length > 0 && { thread }),
+      ...(sendsParts(target.network) && thread.length > 0 && { thread }),
+      ...(COMMENTS.has(target.network) && thread.length > 0 && { comments: true as const }),
       ...(content.shortenLinks && { shorten: true as const }),
     }
   }

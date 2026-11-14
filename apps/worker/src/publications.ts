@@ -32,6 +32,14 @@ export interface PublicationRow {
   readonly check_count: number
   readonly give_up_at: number | null
   readonly processing_phase: "media" | "post" | null
+  /** A part waiting for the first post's counts: when the wait began (null otherwise), and how many looks it has had. */
+  readonly gate_since: number | null
+  readonly gate_checks: number
+  readonly gate_likes: number | null
+  readonly gate_replies: number | null
+  readonly gate_look_at: number | null
+  /** Why the rest of the thread was not sent, on a copy that is published all the same. */
+  readonly parts_note: string | null
   readonly external_id: string | null
   readonly external_url: string | null
   readonly deletion: DeletionState | null
@@ -57,6 +65,9 @@ export interface SnapshotPart {
   readonly video?: SnapshotVideo
   /** Minutes to wait after the part before it is on the network. Absent for part 1 and for a part sent right after. */
   readonly delayMinutes?: number
+  /** Wait for the first post to have this many likes (or `minReplies` replies) before sending this part. */
+  readonly minLikes?: number
+  readonly minReplies?: number
 }
 
 export interface Snapshot extends SnapshotPart {
@@ -64,6 +75,8 @@ export interface Snapshot extends SnapshotPart {
   readonly settings?: PostSettings
   /** The parts after the first, on a network that sends threads. Absent for a plain post. */
   readonly thread?: ReadonlyArray<SnapshotPart>
+  /** The parts in `thread` are comments on the post (Instagram), not replies in a chain: one that fails ends the thread and leaves the post published. */
+  readonly comments?: true
   /** The post's links are sent as short links (short-links.ts); `text` stays the original. Absent when off, so older snapshots read the same. */
   readonly shorten?: true
 }
@@ -98,6 +111,10 @@ export const toPublication = (r: PublicationRow): Publication => {
     partCount: partsOf(snapshot).length,
     // SAFETY: parts_json is built by PUBLICATION_SELECT's json_object of the publication_part columns.
     parts: JSON.parse(r.parts_json) as Publication["parts"],
+    partPlan: partsOf(snapshot).map((p) => ({ delayMinutes: p.delayMinutes ?? 0, minLikes: p.minLikes ?? null, minReplies: p.minReplies ?? null })),
+    comments: snapshot.comments === true,
+    gateChecks: r.gate_checks,
+    partsNote: r.parts_note,
     dueAt: r.due_at,
     state: r.state,
     betweenParts: r.state === "scheduled" && r.part > 0,

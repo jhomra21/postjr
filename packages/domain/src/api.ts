@@ -117,6 +117,8 @@ export const LIMITS = {
   threadParts: 24,
   /** Longest wait before a thread part: 7 days. */
   threadDelayMinutes: 7 * 24 * 60,
+  /** Most likes or replies a later part can wait for. */
+  partCount: 1_000_000,
 } as const
 
 export const NO_ALT_TEXT = "Every image and video needs alt text."
@@ -131,12 +133,24 @@ export type MediaRef = typeof MediaRef.Type
 
 export const MediaKind = Schema.Literals(["image", "video"])
 
-/** A follow-up part of a thread: its own text and media, sent as a reply to the part before it. */
+const Delay = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: LIMITS.threadDelayMinutes }))
+const CountGate = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: LIMITS.partCount }))
+
+/** When a later part goes: right away (all omitted), after a wait, or once the first post has this many likes or replies. */
+export const PartTiming = Schema.Struct({
+  /** Minutes to wait after the part before this one is on the network; 0 or omitted sends it right after. With a count below, the wait comes before the first look at the count. */
+  delayMinutes: Schema.optional(Delay),
+  /** Wait until the first post has this many likes. Offered where PostJr can read the count: Bluesky, Mastodon, X and Instagram. Given up after 7 days. */
+  minLikes: Schema.optional(CountGate),
+  /** Wait until the first post has this many replies (Bluesky, Mastodon, X). With minLikes, either one starts the part. */
+  minReplies: Schema.optional(CountGate),
+})
+
+/** A follow-up part of a thread: its own text and media, sent as a reply to the part before it (a comment on Instagram). */
 export const ThreadPart = Schema.Struct({
   body: Text,
   media: Schema.optional(Schema.Array(MediaRef).check(Schema.isMaxLength(LIMITS.media))),
-  /** Minutes to wait after the part before this one is on the network; 0 or omitted sends it right after. */
-  delayMinutes: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: LIMITS.threadDelayMinutes }))),
+  ...PartTiming.fields,
 })
 
 export type ThreadPart = typeof ThreadPart.Type
@@ -193,6 +207,8 @@ export const Variant = Schema.Struct({
   tiktok: Schema.optional(TikTokSettings),
   /** An X channel only: the X Community every post of this account goes to. The community's link (https://x.com/i/communities/<id>) or its number; saved as the number. Omitted or null: no community. */
   xCommunityId: Schema.optional(Nullable(Schema.String.check(Schema.isMaxLength(200)))),
+  /** When this account's later parts go; replaces every part's own timing for this account. Omitted or null: each part's own. */
+  later: Schema.optional(Nullable(PartTiming)),
 })
 
 export const Attempt = Schema.Struct({
@@ -224,6 +240,14 @@ export const Publication = Schema.Struct({
   partCount: Schema.Finite,
   /** The parts already on the network, in order (index counts from 1): after a failure, the retry sends the parts that are not here. Empty for a plain post. */
   parts: Schema.Array(Schema.Struct({ index: Schema.Finite, externalId: Schema.String, externalUrl: Schema.String })),
+  /** When each part goes, part 1 first (it names no wait): a number of minutes after the part before it, or a count of the first post's likes or replies to wait for. */
+  partPlan: Schema.Array(Schema.Struct({ delayMinutes: Schema.Finite, minLikes: Nullable(Schema.Finite), minReplies: Nullable(Schema.Finite) })),
+  /** Parts after the first are comments on the post (Instagram), not replies. */
+  comments: Schema.Boolean,
+  /** Looks at the first post's counts so far, while a part waits for them. */
+  gateChecks: Schema.Finite,
+  /** Why the rest of a thread was not sent ("Did not reach 50 likes in 7 days"); the copy is published all the same. */
+  partsNote: Nullable(Schema.String),
   dueAt: Millis,
   state: PublicationState,
   /** A thread with some parts on the network that waits to send the next one (its delay, or a retry): `dueAt` is when that part goes, and the post is not published until the last is out. State stays "scheduled". */
@@ -483,7 +507,7 @@ export const Post = Schema.Struct({
   notes: Schema.Array(Note),
   attachedNotes: Schema.Array(Schema.String),
   /** Follow-up parts of a thread, in order. Networks that send threads reply part to part; the others send part 1 only. */
-  thread: Schema.Array(Schema.Struct({ body: Schema.String, media: Schema.Array(MediaRef), delayMinutes: Schema.Finite })),
+  thread: Schema.Array(Schema.Struct({ body: Schema.String, media: Schema.Array(MediaRef), delayMinutes: Schema.Finite, minLikes: Schema.optional(Schema.Finite), minReplies: Schema.optional(Schema.Finite) })),
   /** The channels the draft is addressed to, in the order chosen; a schedule names its own. */
   channelIds: Schema.Array(Schema.String),
   /** The time the draft was planned for (UTC milliseconds), kept so a reopened draft offers it again; null publishes now. */
@@ -581,7 +605,7 @@ export const PostInput = Schema.Struct({
   canvas: Schema.optional(Schema.Array(CanvasItem)),
   notes: Schema.optional(Schema.Array(Note)),
   attachedNotes: Schema.optional(Schema.Array(Schema.String)),
-  /** Follow-up parts, in order; omitted means none. Each is sent as a reply to the part before it, on X, Bluesky and Mastodon. */
+  /** Follow-up parts, in order; omitted means none. Each is sent as a reply to the part before it on X, Bluesky, Mastodon and Threads, and as a comment on the post on Instagram. */
   thread: Schema.optional(Thread),
   /** Channels of this workspace; one that needs reconnecting may be kept here but not scheduled. */
   channelIds: Schema.optional(ChannelIds),
@@ -1116,7 +1140,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.post("create", "/posts", { payload: Schema.Struct({ ...CreatePostInput.fields, view: View }), success: Schema.Union([Post, PostBrief]), error: [Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Create a post",
-      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. \`thread\` lists up to ${LIMITS.threadParts} follow-up parts, each with its own \`body\` and \`media\`, and an optional \`delayMinutes\` (up to ${LIMITS.threadDelayMinutes}, 7 days): X, Bluesky and Mastodon send them as replies, in order, each checked against that network's limits, each \`delayMinutes\` after the part before it was sent (the first part goes at the post's time); the other networks send part 1 only. A thread waiting for a delayed part keeps state \`scheduled\` with \`betweenParts: true\` and \`dueAt\` at that part's time, and is \`published\` only when every part is out; a failed part retries itself and the parts after it, never the ones sent. ${CHANNELS} Upload with POST /v1/media; PostJr does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. \`thread\` lists up to ${LIMITS.threadParts} follow-up parts, each with its own \`body\` and \`media\`, and an optional \`delayMinutes\` (up to ${LIMITS.threadDelayMinutes}, 7 days): X, Bluesky, Mastodon and Threads send them as replies, in order; Instagram sends them as comments on the post (text only; its login configuration needs instagram_manage_comments); each is checked against that network's limits; TikTok and LinkedIn send part 1 only. A part goes right away, \`delayMinutes\` after the part before it (the first part goes at the post's time), or, with \`minLikes\` and/or \`minReplies\`, once the first post has that many likes or comments (replies) (Bluesky, Mastodon, X and Instagram can be read; Threads and LinkedIn cannot, so their part goes right away). PostJr looks after 2 minutes, 5, 15, 30, 1 hour, then hourly up to 6 hours, then every 6 hours, and gives up after 7 days: the copy is then \`published\` with \`partsNote\` ("Did not reach 50 likes in 7 days"), never failed. \`variants[].later\` (\`delayMinutes\`, \`minLikes\`, \`minReplies\`) sets one timing for every later part on that channel in place of the parts' own. A thread waiting for a part keeps state \`scheduled\` with \`betweenParts: true\` and \`dueAt\` at its next time (\`partPlan\` lists each part's timing, \`gateChecks\` the looks so far), and is \`published\` only when every part is out or the wait ended; a failed part retries itself and the parts after it, never the ones sent, except an Instagram comment Instagram refuses, which ends the thread with \`partsNote\` while the post stays published. ${CHANNELS} Upload with POST /v1/media; PostJr does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
     )),
   )
   .add(
