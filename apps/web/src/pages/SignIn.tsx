@@ -46,6 +46,10 @@ export const SignIn = () => {
   const [error, setError] = createSignal<string | null>(takeLinkError())
   const [notice, setNotice] = createSignal<string | null>(null)
   const [busy, setBusy] = createSignal(false)
+  /** Which button waits: the form's own, or the passkey's. */
+  const [via, setVia] = createSignal<"form" | "passkey">("form")
+  /** The provider whose consent page is opening; it stays set until the page is gone. */
+  const [leaving, setLeaving] = createSignal<"github" | "google" | null>(null)
 
   const switchTo = (next: Mode) => {
     // Leaving the reset page reloads at /, so signing in lands on a real route.
@@ -62,6 +66,7 @@ export const SignIn = () => {
     const form = new FormData(event.currentTarget)
     const email = reset && mode() === "reset" ? reset.email : field(form, "email").trim().toLowerCase()
     setBusy(true)
+    setVia("form")
     setError(null)
     setNotice(null)
 
@@ -99,6 +104,7 @@ export const SignIn = () => {
 
   const signInPasskey = async () => {
     setBusy(true)
+    setVia("passkey")
     setError(null)
 
     try {
@@ -112,7 +118,18 @@ export const SignIn = () => {
     }
   }
 
-  const social = (provider: "github" | "google") => authClient.signIn.social({ provider, callbackURL: "/" })
+  const social = async (provider: "github" | "google") => {
+    setLeaving(provider)
+
+    try {
+      const result = await authClient.signIn.social({ provider, callbackURL: "/" })
+
+      if (result?.error) throw new Error(result.error.message ?? "That did not work.")
+    } catch (err) {
+      setLeaving(null)
+      setError(err instanceof Error ? err.message : "That did not work.")
+    }
+  }
 
   return (
     <main class="mx-auto mt-16 max-w-sm px-4 md:mt-24">
@@ -154,22 +171,22 @@ export const SignIn = () => {
         </Show>
         <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
         <Show when={notice()}>{(message) => <p class="t-meta text-foreground" role="status">{message()}</p>}</Show>
-        <Button class="w-full" type="submit" disabled={busy()}>
-          {busy() ? "Please wait…" : SUBMITS[mode()]}
+        <Button class="w-full" type="submit" pending={busy() && via() === "form"} disabled={busy() || leaving() !== null}>
+          {SUBMITS[mode()]}
         </Button>
         <Show when={mode() === "sign-in" && health().mail}>
           <button class="t-meta text-muted-foreground underline" type="button" disabled={busy()} onClick={() => switchTo("forgot")}>Forgot your password?</button>
         </Show>
         <Show when={mode() === "sign-in" && PASSKEYS}>
-          <Button variant="secondary" class="w-full" type="button" disabled={busy()} onClick={signInPasskey}>Sign in with a passkey</Button>
+          <Button variant="secondary" class="w-full" type="button" pending={busy() && via() === "passkey"} disabled={busy() || leaving() !== null} onClick={signInPasskey}>Sign in with a passkey</Button>
         </Show>
         <Show when={(mode() === "sign-in" || mode() === "sign-up") && (health().signIn.github || health().signIn.google)}>
           <div class="flex gap-2">
             <Show when={health().signIn.github}>
-              <Button variant="secondary" class="flex-1" type="button" onClick={() => social("github")}>GitHub</Button>
+              <Button variant="secondary" class="flex-1" type="button" pending={leaving() === "github"} disabled={busy() || leaving() !== null} onClick={() => void social("github")}>GitHub</Button>
             </Show>
             <Show when={health().signIn.google}>
-              <Button variant="secondary" class="flex-1" type="button" onClick={() => social("google")}>Google</Button>
+              <Button variant="secondary" class="flex-1" type="button" pending={leaving() === "google"} disabled={busy() || leaving() !== null} onClick={() => void social("google")}>Google</Button>
             </Show>
           </div>
         </Show>

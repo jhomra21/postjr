@@ -45,7 +45,7 @@ const MoveForm = (props: { postId: string; channelIds: ReadonlyArray<string>; du
       <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
       <DialogFooter>
         <DialogClose variant="secondary" disabled={busy()}>Keep</DialogClose>
-        <Button type="submit" disabled={busy()}>Move</Button>
+        <Button type="submit" pending={busy()}>Move</Button>
       </DialogFooter>
     </form>
   )
@@ -80,6 +80,8 @@ export const PostActions = (props: {
   const [moving, setMoving] = createSignal(false)
   const [confirming, setConfirming] = createSignal(false)
   const [cancelling, setCancelling] = createSignal(false)
+  const [retrying, setRetrying] = createSignal<string | null>(null)
+  const [duplicating, setDuplicating] = createSignal(false)
   const navigate = useNavigate()
   const first = () => props.copies[0]!
   const scheduled = () => props.copies.filter((c) => c.state === "scheduled")
@@ -118,11 +120,14 @@ export const PostActions = (props: {
   }
 
   const duplicate = async () => {
+    setDuplicating(true)
+
     try {
       const { body, media, thread, canvas, notes, attachedNotes, variants, channelIds } = await api.post(first().postId)
       navigate(`/posts/${(await api.createPost({ body, media, thread, canvas, notes, attachedNotes, variants, channelIds })).id}`)
     } catch (e) {
       failedToast("Could not duplicate")(e)
+      setDuplicating(false)
     }
   }
 
@@ -140,19 +145,24 @@ export const PostActions = (props: {
           label: many ? `Retry ${c.handle}` : "Retry",
           quick: !c.contentRejected,
           primary: !c.contentRejected,
-          onSelect: () => void api.schedule(c.postId, [c.channelId]).catch(failedToast("Could not retry")),
+          pending: retrying() === c.id,
+          onSelect: () => {
+            setRetrying(c.id)
+            void api.schedule(c.postId, [c.channelId]).catch(failedToast("Could not retry")).finally(() => setRetrying(null))
+          },
         }
 
         return c.contentRejected ? [{ label: many ? `${fixLabel(c)} for ${c.handle}` : fixLabel(c), href: `/posts/${c.postId}`, quick: true, primary: true }, retry] : [retry]
       }),
       ...(scheduled().length > 0 && !scheduled().some((c) => c.betweenParts) ? [{ label: "Move to…", quick: true, onSelect: () => setMoving(true) }] : []),
-      { label: "Duplicate", onSelect: () => void duplicate() },
+      { label: "Duplicate", pending: duplicating(), onSelect: () => void duplicate() },
       ...(scheduled().length > 0
         ? [{
             label: cancelling() ? "Cancelling…" : "Cancel",
             quick: true,
             destructive: true,
             disabled: cancelling(),
+            pending: cancelling(),
             onSelect: () => (series() || scheduled().length > 1 ? setConfirming(true) : void cancel()),
           }]
         : []),
@@ -171,7 +181,7 @@ export const PostActions = (props: {
               return a().href ? (
                 <a class={buttonVariants({ variant: variant(), size: "sm" })} href={a().href}>{a().label}</a>
               ) : (
-                <Button variant={variant()} size="sm" class={{ "text-rust-ink": a().destructive }} disabled={a().disabled} onClick={() => a().onSelect?.()}>{a().label}</Button>
+                <Button variant={variant()} size="sm" class={{ "text-rust-ink": a().destructive }} disabled={a().disabled} pending={a().pending} onClick={() => a().onSelect?.()}>{a().label}</Button>
               )
             }}
           </For>

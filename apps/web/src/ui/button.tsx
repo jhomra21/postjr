@@ -1,9 +1,10 @@
 // Button from shadcn/ui (MIT, https://ui.shadcn.com/docs/components/button), ported to Solid 2 with the Ferry sizes: a 34px rounded-field control (44px on a coarse pointer).
 import type { JSX } from "@solidjs/web"
-import { omit } from "solid-js"
+import { omit, Show } from "solid-js"
+import { Spinner } from "./spinner.tsx"
 
 const BASE =
-  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-field border t-control whitespace-nowrap transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
+  "relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-field border t-control whitespace-nowrap transition-[background-color,color,scale] duration-100 ease-out select-none active:scale-[.97] disabled:pointer-events-none disabled:opacity-50 disabled:aria-busy:opacity-100 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0"
 
 const VARIANTS = {
   // Each variant sets its own border colour: a transparent default in BASE would compete with `border-control` on equal specificity.
@@ -36,8 +37,23 @@ export interface ButtonStyle {
 /** The classes of a button, for links and labels that should look like one. */
 export const buttonVariants = (style: ButtonStyle = {}): JSX.ClassValue => [BASE, VARIANTS[style.variant ?? "default"], SIZES[style.size ?? "default"], style.class]
 
-export type ButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> & Omit<ButtonStyle, "class">
+export type ButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> &
+  Omit<ButtonStyle, "class"> & {
+    /** The action waits on the network in front of the person: a spinner covers the label (which keeps its room, so the button does not resize), the button reads busy, and a second press does nothing. */
+    readonly pending?: boolean
+  }
 
 export const Button = (props: ButtonProps) => (
-  <button data-slot="button" data-variant={props.variant ?? "default"} data-size={props.size ?? "default"} {...omit(props, "variant", "size", "class")} class={buttonVariants(props)} />
+  <button
+    data-slot="button"
+    data-variant={props.variant ?? "default"}
+    data-size={props.size ?? "default"}
+    {...omit(props, "variant", "size", "class", "pending", "children", "disabled")}
+    disabled={props.disabled || props.pending}
+    aria-busy={props.pending ? "true" : undefined}
+    class={buttonVariants(props)}
+  >
+    <Show when={props.pending}><Spinner class="absolute" /></Show>
+    <span class={props.pending ? "inline-flex items-center gap-1.5 opacity-0" : "contents"}>{props.children}</span>
+  </button>
 )

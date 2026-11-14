@@ -46,7 +46,7 @@ export const ConnectedAgents = () => {
         <For each={apps()} fallback={<li class="text-muted-foreground">No connected agent apps.</li>}>
           {(app) => <li class="flex items-center gap-3 py-2">
             <span class="min-w-0 break-words font-medium">{app.name}</span>
-            <Button variant="destructive" class="ml-auto shrink-0" disabled={busy()} aria-label={`Revoke ${app.name}`} onClick={() => revoke(app.id)}>Revoke</Button>
+            <Button variant="destructive" class="ml-auto shrink-0" pending={busy()} aria-label={`Revoke ${app.name}`} onClick={() => revoke(app.id)}>Revoke</Button>
           </li>}
         </For>
       </ul>

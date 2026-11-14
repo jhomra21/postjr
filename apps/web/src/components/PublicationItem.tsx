@@ -172,7 +172,7 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
         }}
       >
         <Input class="min-w-48 flex-1" type="url" placeholder="Paste the live post URL" value={url()} onInput={(e) => setUrl(e.currentTarget.value)} required />
-        <Button variant="secondary" class="shrink-0" type="submit" disabled={busy()}>It was published</Button>
+        <Button variant="secondary" class="shrink-0" type="submit" pending={busy()}>It was published</Button>
       </form>
       <div class="flex flex-wrap gap-2">
         <Button variant="secondary" type="button" disabled={busy()} onClick={() => run({ retry: true })}>Publish again</Button>
@@ -365,7 +365,7 @@ const FailureGroup = (props: { copies: ReadonlyArray<Publication>; accountOf: (p
         <Show when={first().contentRejected}>
           <a class={buttonVariants({ variant: "default", size: "sm" })} href={`/posts/${first().postId}`}>{fixLabel(first())}</a>
         </Show>
-        <Button variant={first().contentRejected ? "ghost" : "default"} size="sm" disabled={busy()} onClick={retry}>Retry failed accounts</Button>
+        <Button variant={first().contentRejected ? "ghost" : "default"} size="sm" pending={busy()} onClick={retry}>Retry failed accounts</Button>
       </div>
       <Show when={error()}>{(message) => <p class="t-meta mt-1 text-rust-ink" role="alert">{message()}</p>}</Show>
     </li>

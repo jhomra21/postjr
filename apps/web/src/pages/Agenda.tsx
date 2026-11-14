@@ -95,7 +95,7 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; nameOf: (post
             <span class="label">When (leave empty to publish now)</span>
             <Input type="datetime-local" aria-label="Schedule selected at" min={toLocalInput(Date.now())} value={when()} onInput={(e) => setWhen(e.currentTarget.value)} />
           </label>
-          <Button type="button" disabled={busy() || targets().size === 0} onClick={schedule}>{when() ? "Schedule" : "Publish"} {props.postIds.length}</Button>
+          <Button type="button" pending={busy()} disabled={targets().size === 0} onClick={schedule}>{when() ? "Schedule" : "Publish"} {props.postIds.length}</Button>
           <Show when={problems().length > 0}><ul class="list-disc pl-5 text-rust-ink" role="alert">{problems().map((m) => <li>{m}</li>)}</ul></Show>
         </div>
       </SheetContent>

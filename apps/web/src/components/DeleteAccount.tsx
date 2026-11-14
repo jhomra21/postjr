@@ -96,7 +96,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
                   {live().length === 1 ? "1 post you published is" : `${live().length} posts you published are`} still on the networks. Deleting your
                   account does not remove them, and afterwards PostJr cannot.
                 </p>
-                <Button variant="secondary" type="button" disabled={busy() !== null} onClick={removeLive}>Delete them from the networks first</Button>
+                <Button variant="secondary" type="button" pending={busy() !== null} onClick={removeLive}>Delete them from the networks first</Button>
               </div>
             </Show>
             <Show when={stranded().length > 0}>
@@ -135,7 +135,7 @@ export const DeleteAccount = (props: { email: string; providers: ReadonlySet<str
               <Show when={blocked()}>{(why) => <p class="t-meta text-muted-foreground" id="delete-why">{why()}</p>}</Show>
               <DialogFooter>
                 <DialogClose variant="secondary" disabled={busy() !== null}>Keep my account</DialogClose>
-                <Button variant="destructive" type="submit" disabled={busy() !== null || blocked() !== null} aria-describedby={blocked() ? "delete-why" : undefined}>Delete account</Button>
+                <Button variant="destructive" type="submit" pending={busy() !== null} disabled={blocked() !== null} aria-describedby={blocked() ? "delete-why" : undefined}>Delete account</Button>
               </DialogFooter>
             </form>
           </DialogBody>

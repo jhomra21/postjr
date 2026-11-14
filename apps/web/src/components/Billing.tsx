@@ -45,7 +45,7 @@ export const statusLine = (b: Billing): string => {
 const useLeave = (start: () => Promise<{ readonly url: string }>) => {
   const { busy, error, run } = useAction()
 
-  return { busy, error, leave: () => void run(async () => void (window.location.href = (await start()).url)) }
+  return { busy, error, leave: () => void run(async () => void (window.location.href = (await start()).url), true) }
 }
 
 /** An action's refusal in words; the plan's refusal (`refused`) also links to Billing. */
@@ -76,7 +76,7 @@ const StartButton = (props: { readonly billing: Billing; readonly size?: "lg" })
 
   return (
     <div class="space-y-2">
-      <Button size={props.size} disabled={checkout.busy()} onClick={checkout.leave}>
+      <Button size={props.size} pending={checkout.busy()} onClick={checkout.leave}>
         {props.billing.trialAvailable ? `Start your ${PLAN.trialDays}-day free trial` : `Subscribe for ${PRICE} a month`}
       </Button>
       <ActionError error={checkout.error()} />
@@ -150,7 +150,7 @@ export const BillingCard = () => {
         <SettingRow compact label={managed() ? "Manage" : "Start"} help={managed() ? "Change your card, see invoices or cancel." : chargeLine(billing())}>
           <Show when={managed()} fallback={<StartButton billing={billing()} />}>
             <div class="space-y-2">
-              <Button variant="secondary" disabled={portal.busy()} onClick={portal.leave}>Manage billing</Button>
+              <Button variant="secondary" pending={portal.busy()} onClick={portal.leave}>Manage billing</Button>
               <ActionError error={portal.error()} />
             </div>
           </Show>

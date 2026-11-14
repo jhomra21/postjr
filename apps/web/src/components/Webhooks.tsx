@@ -97,7 +97,7 @@ export const Webhooks = () => {
           }}
         >
           <Input id="webhook-url" name="url" type="url" placeholder="https://hooks.example.com/postjr" aria-label="Endpoint URL" required disabled={full()} />
-          <Button class="shrink-0" type="submit" disabled={busy() || full()}>{busy() ? "Adding…" : "Add endpoint"}</Button>
+          <Button class="shrink-0" type="submit" pending={busy()} disabled={full()}>Add endpoint</Button>
         </form>
         <Show when={full()}><p class="t-meta mt-2 text-muted-foreground" data-testid="webhooks-full">{MAX_WEBHOOKS} endpoints is the most. Delete one to add another.</p></Show>
         <Show when={error()}>{(m) => <p class="t-meta mt-2 text-rust-ink" role="alert">{m()}</p>}</Show>

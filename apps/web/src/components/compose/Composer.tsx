@@ -104,6 +104,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
       {...extra}
       when={draft.when}
       at={draft.at}
+      pending={publishing()}
       disabled={busy() || blocked() || selectedChannels().length === 0}
       reason={holdup()}
       repeat={draft.repeat}
@@ -113,7 +114,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
   )
 
   const saveDraft = () => (
-    <Button variant="outline" class="h-9 [@media(hover:none)]:h-11" type="button" disabled={busy()} onClick={() => void save(false)}>
+    <Button variant="outline" class="h-9 [@media(hover:none)]:h-11" type="button" pending={busy() && !publishing()} disabled={busy()} onClick={() => void save(false)}>
       Save draft
     </Button>
   )

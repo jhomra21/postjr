@@ -58,7 +58,7 @@ export const BatchAction = (props: { label: string; question: string; run: () =>
       <Show when={confirming()} fallback={<Button variant="secondary" type="button" disabled={busy()} onClick={() => setConfirming(true)}>{props.label}</Button>}>
         <span class="inline-flex flex-wrap items-center gap-2 rounded-field bg-rust-soft p-2">
           <span>{props.question}</span>
-          <Button variant="destructive" type="button" disabled={busy()} onClick={go}>Delete</Button>
+          <Button variant="destructive" type="button" pending={busy()} onClick={go}>Delete</Button>
           <Button variant="secondary" type="button" disabled={busy()} onClick={() => setConfirming(false)}>Keep</Button>
         </span>
       </Show>
@@ -110,7 +110,7 @@ export const DeletePostDialog = (props: { postId: string; everywhere: boolean; o
         <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
         <DialogFooter>
           <DialogClose variant="secondary" disabled={busy()}>Keep</DialogClose>
-          <Button variant="destructive" type="button" disabled={busy()} onClick={remove}>Delete</Button>
+          <Button variant="destructive" type="button" pending={busy()} onClick={remove}>Delete</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

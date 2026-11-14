@@ -48,7 +48,7 @@ export const AgentConsent = () => {
           <Show when={error()}>{(message) => <p role="alert" class="t-meta text-rust-ink">{message()}</p>}</Show>
           <div class="flex gap-2">
             <Button class="flex-1" variant="secondary" disabled={busy()} onClick={() => decide(false)}>Deny</Button>
-            <Button class="flex-1" disabled={busy()} onClick={() => decide(true)}>{busy() ? "Please wait…" : "Approve"}</Button>
+            <Button class="flex-1" pending={busy()} onClick={() => decide(true)}>Approve</Button>
           </div>
         </section>}
       </Show>

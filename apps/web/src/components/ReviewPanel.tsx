@@ -45,7 +45,7 @@ const Links = (props: { postId: string }) => {
           <span class="label">Expires in (days)</span>
           <Input class="w-24 [@media(hover:none)]:h-11 [@media(hover:none)]:t-field!" type="number" inputmode="numeric" min="1" max={REVIEW.maxDays} value={days()} onInput={(e) => setDays(e.currentTarget.value)} />
         </label>
-        <Button type="submit" variant="secondary" class="[@media(hover:none)]:h-11" disabled={make.busy() || !(Number(days()) >= 1)}>Create link</Button>
+        <Button type="submit" variant="secondary" class="[@media(hover:none)]:h-11" pending={make.busy()} disabled={!(Number(days()) >= 1)}>Create link</Button>
       </form>
       <Show when={make.error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
       <Show when={created()}>

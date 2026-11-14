@@ -19,20 +19,22 @@ export const field = (form: HTMLFormElement | FormData, name: string) => {
   return Predicate.isString(value) ? value : ""
 }
 
-/** Runs one request at a time for a control, keeping its busy flag and the message of a refusal. `run` answers whether it succeeded. */
+/** Runs one request at a time for a control, keeping its busy flag and the message of a refusal. `run` answers whether it succeeded. `leaving` is for an action that ends by leaving the page (Checkout, a consent page): the control stays busy after success, until the browser is gone. */
 export const useAction = () => {
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
   /** The refusal was the plan's (402): the message is shown with a link to Billing. */
   const [refused, setRefused] = createSignal(false)
 
-  const run = async <A>(action: () => Promise<A>) => {
+  const run = async <A>(action: () => Promise<A>, leaving = false) => {
+    let ok = false
     setBusy(true)
     setError(null)
     setRefused(false)
 
     try {
       await action()
+      ok = true
 
       return true
     } catch (e) {
@@ -41,7 +43,7 @@ export const useAction = () => {
 
       return false
     } finally {
-      setBusy(false)
+      if (!(leaving && ok)) setBusy(false)
     }
   }
 
