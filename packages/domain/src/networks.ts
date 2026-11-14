@@ -23,8 +23,9 @@ export const RECONNECT_NOTICE_MS = 7 * 24 * 60 * 60 * 1000
 /**
  * Networks that send a thread: each part after the first is a reply to the part before it. The others send part 1 only.
  * LinkedIn is out: a comment needs w_member_social_feed, which "Share on LinkedIn" does not grant (comments-api, 2026-11).
+ * Threads replies need threads_manage_replies (create-replies, 2026-11).
  */
-export const THREADS: ReadonlySet<Network> = new Set(["x", "bluesky", "mastodon"])
+export const THREADS: ReadonlySet<Network> = new Set(["x", "bluesky", "mastodon", "threads"])
 
 export const cannotDeleteMessage = (network: Network) => {
   const label = rulesFor(network).label

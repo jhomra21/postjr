@@ -102,7 +102,7 @@ interface Behavior {
   readonly backdateMs: number
   readonly xUpload: "ok" | "lose-append-answer" | "lose-finalize-answer"
   readonly credits: "ok" | "depleted"
-  /** X, Bluesky and Mastodon: refuse the Nth post a handle sends, so a thread fails at one part; 0 refuses none. */
+  /** X, Bluesky, Mastodon and Threads: refuse the Nth post a handle sends, so a thread fails at one part; 0 refuses none. */
   readonly rejectNth: number
 }
 

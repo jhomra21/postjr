@@ -41,7 +41,7 @@ export interface ThreadsConfig {
   readonly timeoutMs?: number
 }
 
-const SCOPES = "threads_basic,threads_content_publish,threads_delete"
+const SCOPES = "threads_basic,threads_content_publish,threads_delete,threads_manage_replies"
 
 /** Slowest gap between checks of a media container: about once a minute, as Meta advises. */
 const CHECK_MS = 60_000
@@ -165,12 +165,14 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
         }
 
         let id: string
+        // A later part answers the part before it; a carousel's items carry no reply, its container does.
+        const reply_to_id = input.replyTo?.parentId
 
         if (input.video) {
-          id = yield* container(c.token, { media_type: "VIDEO", video_url: yield* input.video.publicUrl, alt_text: input.video.alt || undefined, text: input.text || undefined })
+          id = yield* container(c.token, { media_type: "VIDEO", video_url: yield* input.video.publicUrl, alt_text: input.video.alt || undefined, text: input.text || undefined, reply_to_id })
         } else if (input.images.length === 1) {
           const image = input.images[0]!
-          id = yield* container(c.token, { media_type: "IMAGE", image_url: yield* image.publicUrl, alt_text: image.alt || undefined, text: input.text || undefined })
+          id = yield* container(c.token, { media_type: "IMAGE", image_url: yield* image.publicUrl, alt_text: image.alt || undefined, text: input.text || undefined, reply_to_id })
         } else if (input.images.length > 1) {
           const children = yield* Effect.forEach(input.images, (image) =>
             Effect.gen(function* () {
@@ -178,9 +180,9 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
             }),
           )
 
-          id = yield* container(c.token, { media_type: "CAROUSEL", children: children.join(","), text: input.text || undefined })
+          id = yield* container(c.token, { media_type: "CAROUSEL", children: children.join(","), text: input.text || undefined, reply_to_id })
         } else {
-          id = yield* container(c.token, { media_type: "TEXT", text: input.text })
+          id = yield* container(c.token, { media_type: "TEXT", text: input.text, reply_to_id })
         }
 
         const ref: Ref = { container: id, kind: input.video || input.images.length > 0 ? "media" : "text" }

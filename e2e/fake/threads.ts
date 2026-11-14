@@ -21,6 +21,8 @@ export interface ThreadsBehavior {
   readonly processResult: "finished" | "error"
   readonly tokenTtlS: number
   readonly quotaTotal: number
+  /** Refuses the Nth post a handle publishes, so a thread fails at one part; 0 refuses none. */
+  readonly rejectNth: number
 }
 
 interface ThreadsContainer {
@@ -30,6 +32,7 @@ interface ThreadsContainer {
   readonly text: string
   readonly media: ReadonlyArray<Fetched>
   readonly children: ReadonlyArray<string>
+  readonly replyTo: string | null
   readonly readyAt: number
   readonly result: "finished" | "error"
   postId: string | null
@@ -55,6 +58,8 @@ export const threadsFake = (deps: Deps) => {
   const tokens = tokenStore(deps.behaviorOf)
   const fetchMedia = mediaFetcher(deps.receipt, "/threads/fetch")
   let counter = 0
+  /** Posts each handle has published, for `rejectNth`. */
+  const sends = new Map<string, number>()
 
   const statusOf = (c: ThreadsContainer) => {
     if (c.postId) return "PUBLISHED"
@@ -134,8 +139,11 @@ export const threadsFake = (deps: Deps) => {
       const children = (params.get("children") ?? "").split(",").filter(Boolean)
 
       if (type === "CAROUSEL" && (children.length < 2 || children.length > 20)) return graphError(100, "A carousel needs 2 to 20 items.")
+      const replyTo = params.get("reply_to_id") ?? null
+
+      if (replyTo !== null && !posts.some((p) => p.id === replyTo && p.handle === owner)) return graphError(100, "Invalid parameter: reply_to_id does not name one of your posts.", 400, 4279009)
       const id = `ctr-${++counter}`
-      containers.set(id, { id, handle: owner, type, text, media, children, readyAt: Date.now() + (type === "TEXT" ? 0 : b.processMs), result: b.processResult, postId: null })
+      containers.set(id, { id, handle: owner, type, text, media, children, replyTo, readyAt: Date.now() + (type === "TEXT" ? 0 : b.processMs), result: b.processResult, postId: null })
       deps.receipt({ method: req.method, path: url.pathname, handle: owner, type, status: 200 })
 
       return Response.json({ id })
@@ -157,11 +165,15 @@ export const threadsFake = (deps: Deps) => {
       if (b.publish === "reject") return graphError(100, "The post was rejected.", 400, 2207001)
 
       if (b.publish === "error") return graphError(2, "Service temporarily unavailable", 500)
+      const nth = (sends.get(owner) ?? 0) + 1
+      sends.set(owner, nth)
+
+      if (b.rejectNth === nth) return graphError(100, "The post was rejected.", 400, 2207001)
       const id = `tp-${++counter}`
       c.postId = id
       const media = [...c.media, ...c.children.flatMap((child) => containers.get(child)?.media ?? [])]
       posts.push({
-        id, url: permalinkOf(owner, id), key: null, handle: owner, text: c.text, media, createdAt: Date.now(),
+        id, url: permalinkOf(owner, id), key: null, handle: owner, text: c.text, media, createdAt: Date.now(), replyTo: c.replyTo, likes: 0,
         images: media.flatMap((m) => (m.kind === "image" ? [{ alt: m.alt, mime: m.mime, width: 0, height: 0, bytes: m.bytes }] : [])),
       })
 
@@ -209,6 +221,7 @@ export const threadsFake = (deps: Deps) => {
     reset: () => {
       posts = []
       containers.clear()
+      sends.clear()
       pages.clear()
       shortTokens.clear()
       tokens.clear()
