@@ -33,6 +33,7 @@ export const LINK_ERRORS = new Map([
   ["SIGN_IN_TO_VERIFY", "Open the verification link in a browser where you are signed in to the account it was sent for."],
   ["TOKEN_EXPIRED", "That verification link has expired. Send another from Settings."],
   ["INVALID_TOKEN", "That verification link is not valid. Send another from Settings."],
+  ["unable_to_link_account", "That sign-in could not be linked. A PostJr account signs in with one of GitHub or Google, and its email must be verified first."],
 ])
 
 /** Reads ?error= once and drops it from the address bar, so a reload does not show it again. */

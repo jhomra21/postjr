@@ -205,6 +205,8 @@ const mailOptions = (options: ReturnType<typeof authOptions>) =>
       }
     : {}
 
+const SOCIAL = new Set(["github", "google"])
+
 /** Every new account gets a private workspace and its owner membership. */
 export const betterAuthFor = (env: Env) => {
   const options = authOptions(env)
@@ -232,6 +234,21 @@ export const betterAuthFor = (env: Env) => {
       },
     },
     databaseHooks: {
+      // One GitHub or Google sign-in per account: linking a second (from Settings, or by signing in with the other one under the same
+      // email) is refused, and Better Auth answers it as unable_to_link_account.
+      account: {
+        create: {
+          before: async (account) => {
+            if (!SOCIAL.has(account.providerId)) return
+
+            const other = await env.DB.prepare("SELECT 1 FROM account WHERE userId = ?1 AND providerId IN ('github', 'google') AND providerId <> ?2 LIMIT 1")
+              .bind(account.userId, account.providerId)
+              .first()
+
+            return other === null
+          },
+        },
+      },
       user: {
         create: {
           after: async (user) => {

@@ -265,8 +265,9 @@ const SignInMethods = (props: { providers: ReadonlySet<string>; offered: { reado
     <SettingsCard id="sign-in" heading="sign-in-heading" title="Sign-in methods" help="What you can use to sign in.">
       {row("Password", props.providers.has("credential") ? "Password set" : "No password", props.providers.has("credential") ? action("Change password", sectionHref("security")) : undefined)}
       {row("Passkeys", passkeys() > 0 ? `${passkeys()} added` : "None added", action("Add passkey", `${sectionHref("security")}#passkeys`))}
-      {/* A provider this server does not offer and the account never linked is not a method, so it is not listed. */}
-      <For each={PROVIDERS.filter(([id]) => props.providers.has(id) || props.offered[id])}>
+      {/* A provider this server does not offer and the account never linked is not a method, so it is not listed. An account signs in
+          with one of GitHub or Google (the server refuses a second), so once one is linked the other is not offered. */}
+      <For each={PROVIDERS.filter(([id]) => props.providers.has(id) || (props.offered[id] && !PROVIDERS.some(([other]) => props.providers.has(other))))}>
         {([id, label]) => row(
           label,
           props.providers.has(id) ? "Linked" : "Not linked",

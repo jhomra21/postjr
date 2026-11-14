@@ -7,10 +7,12 @@
  * - Revoke acts at once, or a refused revoke says nothing and leaves the row looking live
  * - a long key name or email pushes Revoke or the card past the screen edge
  * - the section tabs are missing, a section address shows another section or several at once, or Delete account is not last
+ * - an account that signs in with Google (or GitHub) is offered to link the other one too
  */
 import { Schema } from "effect"
 import { ApiKey } from "../../packages/domain/src/api.ts"
-import { expect, freshUser, json, OWNER, passwordAccount, SIGNED_OUT, test, unique } from "../support.ts"
+import { execFileSync } from "node:child_process"
+import { expect, freshUser, json, OWNER, passwordAccount, SIGNED_OUT, stateDir, test, unique } from "../support.ts"
 
 const OFFLINE = "Can't reach PostJr. Check your connection."
 const fits = (page: import("@playwright/test").Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
@@ -145,5 +147,26 @@ test("each section is its own address, with the sections in a left rail and Dele
   await page.goto("/settings?section=security")
   await expect(page.getByRole("region", { name: "Passkeys", exact: true })).toBeVisible()
   await expect(sections.getByRole("link", { name: "Security" })).toHaveAttribute("aria-current", "page")
+  await context.close()
+})
+
+test("an account with a GitHub or Google sign-in is not offered the other one", async ({ browser, baseURL }) => {
+  const { context, page, request } = await freshUser(browser, baseURL!)
+  const methods = page.getByRole("region", { name: "Sign-in methods" })
+  const { signIn } = await (await request.get("/v1/health")).json()
+  await page.goto("/settings")
+
+  for (const [id, label] of [["github", "GitHub"], ["google", "Google"]] as const) {
+    await expect(methods.getByRole("button", { name: `Link ${label}` })).toHaveCount(signIn[id] ? 1 : 0)
+  }
+
+  const { user } = await (await request.get("/api/auth/get-session")).json()
+  execFileSync("bun", ["--no-env-file", "local-state.ts", "link-provider", user.email, "google"], { cwd: `${import.meta.dirname}/..`, env: { ...process.env, E2E_STATE_DIR: stateDir() } })
+  await page.reload()
+  await expect(methods.getByText("Linked", { exact: true })).toHaveCount(1)
+  await expect(methods.getByText("Google", { exact: true })).toBeVisible()
+  await expect(methods.getByText("GitHub", { exact: true })).toHaveCount(0)
+  await expect(methods.getByRole("button", { name: /^Link / })).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath("one-social-sign-in.png") })
   await context.close()
 })

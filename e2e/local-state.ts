@@ -13,6 +13,7 @@
  *   bun local-state.ts review-fill <postId> <kind> <n>    inserts n comments (kind "comment") or decisions (kind "approved" or "changes_requested") on the post
  *   bun local-state.ts hill-climb-freeze <epochMs> <json> fixes the server's stamped times and the channels' networks for e2e/specs/hill-climb.spec.ts
  *   bun local-state.ts channel-network <handle> <network> sets the network a channel draws as, for e2e/specs/demo-video.spec.ts
+ *   bun local-state.ts link-provider <email> <providerId> gives the account a GitHub or Google sign-in, as a finished OAuth link would
  */
 import { Database } from "bun:sqlite"
 import { createHash } from "node:crypto"
@@ -179,6 +180,11 @@ if (command === "footprint" && a && b) {
   // Fake channels draw as a real network (the demo video's footage) and go back to "fake" while the fake network publishes for them.
   open("d1", "post", false).query("UPDATE channel SET network = ?2 WHERE handle = ?1").run(a, b)
   console.log(JSON.stringify({ handle: a, network: b }))
+} else if (command === "link-provider" && a && b) {
+  const d1 = open("d1", "account", false)
+  const now = new Date().toISOString()
+  d1.query(`INSERT INTO account (id, accountId, providerId, userId, createdAt, updatedAt) SELECT ?1, ?2, ?3, id, ?4, ?4 FROM "user" WHERE email = ?5`).run(crypto.randomUUID(), crypto.randomUUID(), b, now, a)
+  console.log(JSON.stringify({ linked: b }))
 } else {
-  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | sweep-record <show|none|epochMs> | fail-variant-deletes <on|off> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n> | hill-climb-freeze <epochMs> <json> | channel-network <handle> <network>")
+  throw new Error("Usage: bun local-state.ts footprint <userId> <workspaceId> | asset-key <mediaId> | age-sessions <email> <minutes> | feed-due <epochMs> <feedId...> | sweep-record <show|none|epochMs> | fail-variant-deletes <on|off> | review-audit <token> | review-expire <token> | review-fill <postId> <kind> <n> | hill-climb-freeze <epochMs> <json> | channel-network <handle> <network> | link-provider <email> <providerId>")
 }
