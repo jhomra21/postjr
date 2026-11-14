@@ -264,8 +264,8 @@ const User = (props: { side: "right" | "top" }) => {
 export interface SidebarProps {
   /** Draw the icon rail instead of the full column. */
   readonly collapsed?: boolean
-  /** Shows the collapse button; the phone's Sheet has none. */
-  readonly onToggle?: () => void
+  /** The desktop column (220px, or the 48px rail), rather than the phone's Sheet. */
+  readonly docked?: boolean
   /** Shows the search row that opens the command palette; the phone's top bar has its own button. */
   readonly onSearch?: () => void
   readonly onNavigate?: () => void
@@ -278,37 +278,17 @@ export const Sidebar = (props: SidebarProps) => {
   return (
     <CollapsedContext value={collapsed}>
       <aside
-        class={["group/sidebar flex min-h-full flex-col px-2 py-[18px] [&>*]:shrink-0", props.onToggle && "w-[220px] data-[state=collapsed]:w-12"]}
+        class={["group/sidebar flex min-h-full flex-col px-2 py-[18px] [&>*]:shrink-0", props.docked && "w-[220px] data-[state=collapsed]:w-12"]}
         data-state={collapsed() ? "collapsed" : "expanded"}
         onClick={(e) => e.target instanceof HTMLAnchorElement && props.onNavigate?.()}
       >
-        {/* The same height in both states, so nothing under it moves: the mark, the name and the toggle on one row, top-aligned; in the rail the
-            toggle stands under the mark, both centred on the rail. */}
-        <div class="mb-1 flex h-[58px] items-start gap-2.5 px-[3px] group-data-[state=collapsed]/sidebar:flex-col group-data-[state=collapsed]/sidebar:items-center group-data-[state=collapsed]/sidebar:gap-1 group-data-[state=collapsed]/sidebar:px-0">
+        {/* The same height in both states, so nothing under it moves. The toggle is not in this row: it sits beside the column's edge (`SidebarToggle`). */}
+        <div class="mb-1 flex h-[58px] items-start gap-2.5 px-[3px] pr-9">
           <FerryMark />
           <div class={`min-w-0 ${railOnly}`}>
             <div class="font-display t-head">PostJr</div>
             <div class="t-meta mt-0.5 text-muted-foreground">Personal</div>
           </div>
-          <Show when={props.onToggle}>
-            {(toggle) => (
-              <Tooltip>
-                <TooltipTrigger
-                  class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "ml-auto group-data-[state=collapsed]/sidebar:ml-0" })}
-                  type="button"
-                  aria-label="Toggle sidebar"
-                  aria-expanded={collapsed() ? "false" : "true"}
-                  aria-keyshortcuts={`${MOD === "⌘" ? "Meta" : "Control"}+B`}
-                  onClick={toggle()}
-                >
-                  <Icon name="panel" />
-                </TooltipTrigger>
-                <TooltipContent side="right">
-                  Toggle sidebar <Kbd class="ml-1.5 border-transparent bg-white/15 text-white">{MOD}</Kbd> <Kbd class="border-transparent bg-white/15 text-white">B</Kbd>
-                </TooltipContent>
-              </Tooltip>
-            )}
-          </Show>
         </div>
         <RailLink
           class={buttonVariants({ class: `mb-2 justify-start! gap-2.5! px-2! ${rail}` })}
@@ -379,7 +359,7 @@ export const Sidebar = (props: SidebarProps) => {
             {/* Pinned to the bottom in both states: the rail drops the departure card, and the account menu stays where it was. */}
             <div class="mt-auto pt-5">
               <Departures />
-              <User side={props.onToggle ? "right" : "top"} />
+              <User side={props.docked ? "right" : "top"} />
             </div>
           </Loading>
         </LoadFailed>
@@ -387,3 +367,35 @@ export const Sidebar = (props: SidebarProps) => {
     </CollapsedContext>
   )
 }
+
+/**
+ * The collapse button, level with the PostJr mark and always to its right: inside the open column at its right end, just past the rail's
+ * edge when collapsed. It glides between the two with the column (same duration and curve as App's grid), so it never jumps.
+ */
+export const SidebarToggle = (props: { collapsed: boolean; onToggle: () => void }) => (
+  <Tooltip>
+    <TooltipTrigger
+      class={buttonVariants({
+        variant: "ghost",
+        size: "icon-sm",
+        class: [
+          // `fixed!`: the button base is `relative`; fixed also lets it sit past the rail's edge, outside the column's clipping.
+          "fixed! top-[19px] left-0 z-30 transition-[translate,background-color,color] duration-250 ease-(--ease-drawer) motion-reduce:transition-none",
+          // 24px wide: beside the 48px rail it ends at 74px, clear of a page title that starts at 76px.
+          "size-6!",
+          props.collapsed ? "translate-x-[50px]" : "translate-x-[186px]",
+        ],
+      })}
+      type="button"
+      aria-label="Toggle sidebar"
+      aria-expanded={props.collapsed ? "false" : "true"}
+      aria-keyshortcuts={`${MOD === "⌘" ? "Meta" : "Control"}+B`}
+      onClick={props.onToggle}
+    >
+      <Icon name="panel" />
+    </TooltipTrigger>
+    <TooltipContent side="right">
+      Toggle sidebar <Kbd class="ml-1.5 border-transparent bg-white/15 text-white">{MOD}</Kbd> <Kbd class="border-transparent bg-white/15 text-white">B</Kbd>
+    </TooltipContent>
+  </Tooltip>
+)

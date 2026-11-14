@@ -7,7 +7,7 @@ import { Icon } from "./components/Icons.tsx"
 import { LoadFailed } from "./components/LoadFailed.tsx"
 import { FerryMark } from "./components/Marks.tsx"
 import { PageSkeleton } from "./components/PageHeader.tsx"
-import { Sidebar } from "./components/Sidebar.tsx"
+import { Sidebar, SidebarToggle } from "./components/Sidebar.tsx"
 import { useLiveEvents } from "./events.ts"
 import { useFreshBundle } from "./fresh-bundle.ts"
 import { legalPage } from "./pages/Legal.tsx"
@@ -66,7 +66,8 @@ const SignedIn = (props: { children?: JSX.Element }) => {
         when={narrow()}
         fallback={
           <div class="sticky top-0 h-screen self-start overflow-x-hidden overflow-y-auto">
-            <Sidebar collapsed={railed()} onToggle={toggleSidebar} onSearch={() => setPaletteOpen(true)} />
+            <Sidebar collapsed={railed()} docked onSearch={() => setPaletteOpen(true)} />
+            <SidebarToggle collapsed={collapsed()} onToggle={toggleSidebar} />
           </div>
         }
       >

@@ -4,13 +4,15 @@
  * Failure modes guarded against:
  * - an icon (mark, toggle, New post, search, a page, an account picture, Connect, the account menu) is off the column's shared centre line
  * - collapsing moves an icon sideways or up and down, or the account menu leaves the bottom
- * - the toggle hides behind the mark in the rail, or the mark and the toggle vanish on hover
+ * - the toggle leaves the mark's right side or its height in either state, hides behind the mark, or vanishes on hover
  */
 import { connectFake, expect, test, unique } from "../support.ts"
 
+/** The toggle is outside the column (it sits beside its edge), so it is looked up from the body. */
+const TOGGLE: [name: string, selector: string] = ["toggle", "body button[aria-label='Toggle sidebar'] svg"]
+
 const ICONS: Array<[name: string, selector: string]> = [
   ["mark", ":scope > div:first-child > svg"],
-  ["toggle", "button[aria-label='Toggle sidebar'] svg"],
   ["new post", "a[href='/compose'] svg"],
   ["search", "button[aria-label='Search'] svg"],
   ["calendar", "nav a[href='/calendar'] svg"],
@@ -32,19 +34,21 @@ test("every sidebar icon sits on one centre line, and collapsing moves none of t
 
   const measure = () =>
     page.evaluate((icons) => Object.fromEntries(icons.map(([name, selector]) => {
-      const el = document.querySelector("aside[data-state]")!.querySelector(selector)!
+      const el = selector.startsWith("body ") ? document.querySelector(selector.slice(5))! : document.querySelector("aside[data-state]")!.querySelector(selector)!
       const box = el.getBoundingClientRect()
       let opacity = 1
 
       for (let at: Element | null = el; at; at = at.parentElement) opacity *= Number(getComputedStyle(at).opacity)
 
       return [name, { cx: box.x + box.width / 2, cy: box.y + box.height / 2, bottom: innerHeight - box.bottom, w: box.width, opacity }]
-    })), ICONS)
+    })), [...ICONS, TOGGLE])
 
   const open = await measure()
 
-  // The toggle sits at the row's right while open; everything else shares the rail's centre line, 24px from the edge.
+  // Every icon shares the rail's centre line, 24px from the edge; the toggle sits to the mark's right, level with it.
   for (const [name, at] of Object.entries(open)) if (name !== "toggle") expect(Math.abs(at.cx - 24), `${name} centre ${at.cx}`).toBeLessThanOrEqual(1)
+  expect(open.toggle!.cx).toBeGreaterThan(150)
+  expect(Math.abs(open.toggle!.cy - open.mark!.cy), "the toggle is level with the mark").toBeLessThanOrEqual(1)
 
   await page.getByRole("button", { name: "Toggle sidebar" }).click()
   await expect(page.locator("aside[data-state]")).toHaveAttribute("data-state", "collapsed")
@@ -53,14 +57,16 @@ test("every sidebar icon sits on one centre line, and collapsing moves none of t
   const rail = await measure()
 
   for (const [name, at] of Object.entries(rail)) {
-    expect(Math.abs(at.cx - 24), `${name} centre in the rail ${at.cx}`).toBeLessThanOrEqual(1)
     expect(at.w * at.opacity, `${name} is drawn`).toBeGreaterThan(0)
+    expect(Math.abs(at.cy - open[name]!.cy), `${name} moved up or down`).toBeLessThanOrEqual(1)
 
-    if (name !== "toggle") expect(Math.abs(at.cy - open[name]!.cy), `${name} moved up or down`).toBeLessThanOrEqual(1)
+    if (name !== "toggle") expect(Math.abs(at.cx - 24), `${name} centre in the rail ${at.cx}`).toBeLessThanOrEqual(1)
   }
 
-  expect(rail.toggle!.cy, "the toggle stands under the mark").toBeGreaterThan(rail.mark!.cy + 20)
-  expect(rail.toggle!.cy).toBeLessThan(rail["new post"]!.cy)
+  // Just past the 48px rail's edge, still to the mark's right.
+  expect(rail.toggle!.cx - rail.toggle!.w / 2, "the toggle sits beside the rail, not on it").toBeGreaterThanOrEqual(48)
+  const title = await page.getByRole("heading", { level: 1 }).boundingBox()
+  expect(rail.toggle!.cx + 12, "the toggle overlaps the page title").toBeLessThanOrEqual(title!.x)
   expect(Math.abs(rail.menu!.bottom - open.menu!.bottom)).toBeLessThanOrEqual(1)
 
   // Hovering the header hides neither the mark nor the toggle.
