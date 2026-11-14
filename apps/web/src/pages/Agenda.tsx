@@ -16,9 +16,10 @@ import { RepeatMark } from "../components/RepeatMark.tsx"
 import { AccountsToggle, byId, failureKey, PostEntry, quietCopies, ResolveUnconfirmed, useAccountOf } from "../components/PublicationItem.tsx"
 import { PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, channelName, dayKey, dayLabel, excerpt, fixLabel, formatDateTime, formatDayMonth, formatTime, formatWeekday, NETWORK_LABELS, partsStatus, type ShownState, shownState, startOfDay, STATE_BADGES, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
+import { addDays, channelName, dayKey, dayLabel, excerpt, fixLabel, formatDateTime, formatDayMonth, formatTime, formatWeekday, isInFlight, NETWORK_LABELS, partsStatus, type ShownState, shownState, stageLabel, startOfDay, STATE_BADGES, STATE_LABELS, toLocalInput, worstState } from "../format.ts"
 import { rowKeys, usePageKeys } from "../keys.ts"
 import { Badge } from "../ui/badge.tsx"
+import { Spinner } from "../ui/spinner.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../ui/sheet.tsx"
@@ -102,8 +103,8 @@ const ScheduleSelected = (props: { postIds: ReadonlyArray<string>; nameOf: (post
   )
 }
 
-/** A copy that needs a word beside its account whatever else is folded: failed, unconfirmed, held back by its account or put back by a rate limit. */
-const urgent = (p: Publication, channel?: Channel) => p.state === "failed" || p.state === "unconfirmed" || (p.state === "scheduled" && (channel?.status === "needs_reconnect" || p.attemptCount > 0))
+/** A copy that needs a word beside its account whatever else is folded: failed, unconfirmed, in flight (its progress is live), held back by its account or put back by a rate limit. */
+const urgent = (p: Publication, channel?: Channel) => p.state === "failed" || p.state === "unconfirmed" || isInFlight(p.state) || (p.state === "scheduled" && (channel?.status === "needs_reconnect" || p.attemptCount > 0))
 
 /**
  * One copy as plain text in its row: the account, and what is special about this copy's state. The row's chip already says the post's state,
@@ -128,9 +129,15 @@ const Chip = (props: { publication: Publication; account: AccountChannel; channe
       case "claimed":
       case "publishing":
       case "processing":
-        return said() ? null : <em class="font-medium text-primary not-italic">publishing</em>
+        // A lone copy's chip already carries the spinner and "Publishing"; a stage it adds (Uploading, Processing on …) is the news. Copies listed one by one each show their own.
+        return !props.list && said() && stageLabel(p()) === STATE_LABELS[props.status] ? null : (
+          <em class="inline-flex items-center gap-1 font-medium text-primary not-italic" data-testid="copy-stage">
+            <Show when={props.list}><Spinner class="size-3" /></Show>
+            {stageLabel(p())}
+          </em>
+        )
       case "published":
-        return <em class="font-semibold text-moss-ink not-italic transition-opacity duration-150 ease-(--ease-out) starting:opacity-0 motion-reduce:transition-none">✓</em>
+        return <em class="inline-block font-semibold text-moss-ink not-italic transition-[opacity,scale] duration-200 ease-(--ease-out) starting:scale-50 starting:opacity-0 motion-reduce:transition-opacity motion-reduce:starting:scale-100">✓</em>
       case "scheduled":
         if (props.channel?.status === "needs_reconnect") return <em class="font-medium text-ochre-ink not-italic">needs reconnect</em>
 
