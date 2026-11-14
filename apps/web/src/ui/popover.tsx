@@ -108,6 +108,12 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
       panel.showPopover()
     }
 
+    // A control opened from elsewhere (a send bar button) can sit off screen; bring it to the top so the panel opens below it, in view.
+    const anchorEdge = popover.anchor()?.getBoundingClientRect()
+    const seen = visibleArea()
+
+    if (anchorEdge && (anchorEdge.top < seen.top || anchorEdge.bottom > seen.bottom)) popover.anchor()?.scrollIntoView({ block: "start", behavior: "instant" })
+
     // CSS anchoring measures the layout viewport; with the keyboard up the panel is placed by hand inside the visible one.
     const reposition = () => {
       const manual = !ANCHORED || clipped()
