@@ -445,6 +445,20 @@ export const blueskyAdapter: Adapter = {
       }),
     ),
 
+  /** The PDS passes app.bsky reads on to the AppView for a signed-in account. */
+  counts: (input) =>
+    authAware(
+      Effect.gen(function* () {
+        const c = creds(input.credentials)
+        const response = yield* xrpc(c.pds, `app.bsky.feed.getPosts?uris=${encodeURIComponent(input.externalId)}`, { headers: { authorization: `Bearer ${c.accessJwt}` } })
+
+        if (!response.ok) return yield* failure(response, retryAt)
+        const { posts } = yield* json(response, Schema.Struct({ posts: Schema.Array(Schema.Struct({ likeCount: maybe(Schema.Finite), replyCount: maybe(Schema.Finite) })) }))
+
+        return { likes: posts[0]?.likeCount ?? 0, replies: posts[0]?.replyCount ?? 0 }
+      }),
+    ),
+
   refresh: (credentials) =>
     Effect.gen(function* () {
       const c = creds(credentials)

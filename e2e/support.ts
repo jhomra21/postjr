@@ -176,6 +176,8 @@ export interface FakeBehavior {
   readonly quotaTotal?: number
   /** Instagram: how many Instagram accounts the login shares (default 1). */
   readonly igAccounts?: number
+  /** Instagram: refuse comments, as a login configuration without instagram_manage_comments does. */
+  readonly commentsRefused?: boolean
   /** TikTok and X: the scopes a consent grants (by default what PostJr asks for). */
   readonly scopes?: string
   /** TikTok: see e2e/fake/tiktok.ts. */

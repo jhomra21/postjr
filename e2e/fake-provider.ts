@@ -52,7 +52,7 @@ import { webhooksFake } from "./fake/webhooks.ts"
 import { stripeFake } from "./fake/stripe.ts"
 import { avatar, type Persona, SentPersona } from "./fake/persona.ts"
 import { mediaUrl } from "./fake/media-url.ts"
-import type { ReceiptEntry } from "./fake/meta.ts"
+import type { Counts, ReceiptEntry } from "./fake/meta.ts"
 import { linkedinFake } from "./fake/linkedin.ts"
 import { smtpFake } from "./fake/smtp.ts"
 import { threadsFake } from "./fake/threads.ts"
@@ -81,6 +81,8 @@ interface Behavior {
   readonly quotaTotal: number
   /** Instagram: how many Instagram accounts the login shares (one is connectable). */
   readonly igAccounts: number
+  /** Instagram: refuse comments for want of the permission, as a configuration without instagram_manage_comments does. */
+  readonly commentsRefused: boolean
   /** TikTok and X: the scopes a consent grants; null grants what PostJr asks for. */
   readonly scopes: string | null
   /**
@@ -155,7 +157,7 @@ mkdirSync(dirname(receiptsFile), { recursive: true })
 
 const DEFAULT: Behavior = {
   publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0, describeHold: "", healthDelayMs: 0, refreshDelayMs: 0,
-  tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250, igAccounts: 1,
+  tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250, igAccounts: 1, commentsRefused: false,
   scopes: null, account: "private", audited: false, maxDurationSec: 600, creatorError: null, dailyCap: 15,
   upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60,
   lagMs: 0, backdateMs: 0, xUpload: "ok", credits: "ok", rejectNth: 0,
@@ -201,13 +203,17 @@ const createPost = (key: string | null, handle: string, content: Content) => {
   return post
 }
 
+/** The likes and replies a test has given a post (POST /__metrics), by the post's id on its network. Networks that can be read answer with these. */
+const metrics = new Map<string, Counts>()
+const countsOf = (id: string): Counts => metrics.get(id) ?? { likes: 0, replies: 0 }
+
 const threads = threadsFake({ behaviorOf, receipt, hang, port })
-const instagram = instagramFake({ behaviorOf, receipt, hang, port })
+const instagram = instagramFake({ behaviorOf, receipt, hang, port, countsOf })
 const tiktok = tiktokFake({ behaviorOf, receipt, hang, port })
-const x = xFake({ behaviorOf, receipt, hang, port })
+const x = xFake({ behaviorOf, receipt, hang, port, countsOf })
 const linkedin = linkedinFake({ behaviorOf, receipt, hang, port })
-const mastodon = mastodonFake({ behaviorOf, receipt, port })
-const bluesky = blueskyFake({ behaviorOf, receipt })
+const mastodon = mastodonFake({ behaviorOf, receipt, port, countsOf })
+const bluesky = blueskyFake({ behaviorOf, receipt, countsOf })
 const feeds = feedsFake()
 const webhooks = webhooksFake()
 const stripe = stripeFake({ receipt, port })
@@ -261,6 +267,7 @@ const server = Bun.serve({
       perHandle.clear()
       personas.clear()
       posts = []
+      metrics.clear()
       threads.reset()
       instagram.reset()
       tiktok.reset()
@@ -279,6 +286,13 @@ const server = Bun.serve({
       media.clear()
 
       return Response.json({ ok: true })
+    }
+
+    if (route === "POST /__metrics") {
+      const { id, ...counts } = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String, likes: Schema.optional(Schema.Finite), replies: Schema.optional(Schema.Finite) }))(await req.json())
+      metrics.set(id, { ...countsOf(id), ...counts })
+
+      return Response.json({ id, ...countsOf(id) })
     }
 
     if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts(), ...linkedin.posts(), ...mastodon.posts(), ...bluesky.posts()] })

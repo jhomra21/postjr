@@ -21,6 +21,12 @@ export interface Fetched {
   readonly alt: string
 }
 
+/** What a network's fake answers for a post's likes and replies; the test sets them with POST /__metrics. */
+export interface Counts {
+  readonly likes: number
+  readonly replies: number
+}
+
 /** A post as GET /__posts lists it. */
 export interface MetaPost {
   readonly id: string
@@ -33,8 +39,6 @@ export interface MetaPost {
   readonly createdAt: number
   /** The post this one answers, on the networks that model replies. */
   readonly replyTo?: string | null
-  /** Likes and replies as the test set them (POST /__metrics). */
-  likes?: number
 }
 
 /** Graph's error envelope. Meta answers most failures with HTTP 400. */

@@ -491,6 +491,17 @@ export const xAdapter = (config: XConfig): Adapter => {
         Effect.catchIf((e) => e instanceof Rejected && e.status === 404, () => Effect.void),
       ),
 
+    // A post read is billed like any other X read (about 0.5¢ in the pay-per-use plan).
+    counts: (input) =>
+      Effect.map(
+        call(
+          Schema.Struct({ data: Schema.Struct({ public_metrics: Schema.optional(Schema.Struct({ like_count: Schema.optional(Schema.Finite), reply_count: Schema.optional(Schema.Finite) })) }) }),
+          api(`/2/tweets/${input.externalId}?tweet.fields=public_metrics`),
+          { headers: bearer(credentialsOf(input.credentials)) },
+        ),
+        (r) => ({ likes: r.data.public_metrics?.like_count ?? 0, replies: r.data.public_metrics?.reply_count ?? 0 }),
+      ),
+
     // The refresh token is single-use: once X answers, the old one is dead, so the lease-fenced save must keep the new pair.
     refresh: (credentials) =>
       Effect.gen(function* () {

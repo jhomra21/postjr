@@ -59,7 +59,8 @@ export interface Video {
 
 /**
  * What a thread part answers, as Published.externalId values: the thread's first part, and the part right before this one.
- * Null for a post and for the first part. Only the adapters of networks in THREADS read it.
+ * Null for a post and for the first part. Only the adapters of networks in THREADS read it, and Instagram's (COMMENTS) reads
+ * `rootId` as the post to comment on.
  */
 export interface ReplyTo {
   readonly rootId: string
@@ -105,6 +106,18 @@ export interface DeleteInput {
 export interface Published {
   readonly externalId: string
   readonly url: string
+}
+
+/** What a published post has so far, for a later part that waits for it. */
+export interface Counts {
+  readonly likes: number
+  readonly replies: number
+}
+
+export interface CountsInput {
+  readonly credentials: Credentials
+  /** Published.externalId of the post to read. */
+  readonly externalId: string
 }
 
 /**
@@ -208,6 +221,8 @@ export interface Adapter {
   readonly reconcile: (input: ReconcileInput) => Effect.Effect<Reconciled>
   /** Deletes a published post. A post that is already gone counts as deleted, so a repeat is harmless. */
   readonly delete: (input: DeleteInput) => Effect.Effect<void, PublishError>
+  /** Reads a published post's likes and replies. Only networks in PART_COUNTS have it, and only for the counts listed there. */
+  readonly counts?: (input: CountsInput) => Effect.Effect<Counts, PublishError>
   readonly refresh?: (credentials: Credentials) => Effect.Effect<StoredCredentials, Unauthorized | Ambiguous | RateLimited>
   readonly health: (credentials: Credentials) => Effect.Effect<HealthResult>
   /** TikTok only: the account's posting options, which the composer shows before each post. */

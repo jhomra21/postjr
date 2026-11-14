@@ -20,11 +20,12 @@
  */
 import { Schema } from "effect"
 import { createHash } from "node:crypto"
-import { consent, type ReceiptEntry } from "./meta.ts"
+import { consent, type Counts, type ReceiptEntry } from "./meta.ts"
 
 interface Deps {
   readonly behaviorOf: (handle: string) => { readonly rejectNth: number }
   readonly receipt: (entry: ReceiptEntry) => void
+  readonly countsOf: (id: string) => Counts
   readonly port: number
 }
 
@@ -192,6 +193,15 @@ export const mastodonFake = (deps: Deps) => {
       server.statuses.splice(index, 1)
 
       return Response.json({ id: deletion[1] })
+    }
+
+    const read = /^GET \/api\/v1\/statuses\/([^/]+)$/.exec(route)
+
+    if (owner && read) {
+      const found = server.statuses.find((s) => s.id === read[1])
+      record(found ? 200 : 404)
+
+      return found ? Response.json({ id: found.id, url: found.url, favourites_count: deps.countsOf(found.id).likes, replies_count: deps.countsOf(found.id).replies }) : Response.json({ error: "Record not found" }, { status: 404 })
     }
 
     if (owner && route.startsWith("GET /api/v1/accounts/")) {

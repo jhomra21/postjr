@@ -1,3 +1,4 @@
+import { gateGapMs, gateGivenUp, gateReason, hasGate } from "@postjr/domain/networks"
 import { backoffMs, LEASE_MS, MAX_ATTEMPTS, MESSAGE_BUDGET_MS, partDelayMs } from "@postjr/domain/publication"
 import { type Adapter, Ambiguous, type Credentials, type Published, type PublishError, Reconciled, Rejected, type ReplyTo, Step, Unauthorized, type Wait } from "@postjr/providers/adapter"
 import { Effect, Match, Result } from "effect"
@@ -185,15 +186,18 @@ const landed = (row: PublicationRow, channelId: string, attemptId: string, outco
           row.id, row.part, published.externalId, published.url, now, from,
         )]
 
-    const delayMs = partDelayMs(partsOf(snapshotOf(row))[number]?.delayMinutes)
+    const upcoming = partsOf(snapshotOf(row))[number]
+    const delayMs = partDelayMs(upcoming?.delayMinutes)
+    const gated = hasGate(upcoming)
 
     const next = number < total
-      ? delayMs > 0
+      ? delayMs > 0 || gated
         // Back to scheduled at the part's time, so the due sweep and the workspace alarm send it with no message in flight.
+        // A part that waits for a count is first looked at one gap after its wait begins (the delay, if it has one).
         ? stmt(
             `UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, due_at = ?2, attempt_count = 0, check_count = 0, next_check_at = NULL, give_up_at = NULL,
-               processing_phase = NULL, error_code = NULL, error_message = NULL, updated_at = ?3 WHERE id = ?1 AND state = ?4`,
-            row.id, now + delayMs, now, from,
+               gate_checks = 0, gate_since = ?5, processing_phase = NULL, error_code = NULL, error_message = NULL, updated_at = ?3 WHERE id = ?1 AND state = ?4`,
+            row.id, now + delayMs + (gated ? gateGapMs(0) : 0), now, from, gated ? now + delayMs : null,
           )
         : stmt(
             // The next part starts with a clean count: attempts are per part.
@@ -212,7 +216,7 @@ const landed = (row: PublicationRow, channelId: string, attemptId: string, outco
 
     const changed = yield* batch([finishAttempt(attemptId, outcome), ...sent, next])
 
-    if (number < total && delayMs === 0 && changed.at(-1) === 1) {
+    if (number < total && delayMs === 0 && !gated && changed.at(-1) === 1) {
       yield* Effect.promise(() => env.PUBLISH_QUEUE.send({ kind: "publish", channelId, publicationId: row.id, claimToken: token }))
     }
   })
@@ -231,7 +235,14 @@ const record = (row: PublicationRow, channel: ChannelRow, version: number, attem
 
     yield* Match.value(result.failure).pipe(
       Match.tagsExhaustive({
-        Rejected: (e) => batch([finishAttempt(attemptId, "rejected", { status: e.status, code: e.code, detail: e.message }), failPublication(row.id, "publishing", e.code, say(e.message), rejectsContent(e))]),
+        Rejected: (e) =>
+          batch([
+            finishAttempt(attemptId, "rejected", { status: e.status, code: e.code, detail: e.message }),
+            // A comment that Instagram refuses ends the thread; the post it answers is out, so the copy stays published.
+            row.part > 0 && snapshotOf(row).comments
+              ? endThread(row, "publishing", say(e.message))
+              : failPublication(row.id, "publishing", e.code, say(e.message), rejectsContent(e)),
+          ]),
         Unauthorized: (e) =>
           Effect.andThen(
             batch([finishAttempt(attemptId, "rejected", { status: 401, code: "unauthorized", detail: e.message }), failPublication(row.id, "publishing", "unauthorized", say(e.message))]),
@@ -251,12 +262,81 @@ const refreshFailed = (row: PublicationRow, attemptId: string, e: Unauthorized |
       : [finishAttempt(attemptId, "retryable", { code: "refresh_failed", detail: e.message }), retryOrFail(row, "publishing", null, labeled(row, e.message))],
   )
 
+/**
+ * The thread ends here with its sent parts on the network: the copy is published, and `note` says why the rest was not sent.
+ * A part that cannot go is not the post's failure, since the post itself is out.
+ */
+const endThread = (row: PublicationRow, fromState: string, note: string, claimToken?: string) =>
+  stmt(
+    `UPDATE publication SET state = 'published', claim_token = NULL, lease_until = NULL, next_check_at = NULL, gate_since = NULL, parts_note = ?2,
+       external_id = (SELECT external_id FROM publication_part WHERE publication_id = ?1 AND idx = 0),
+       external_url = (SELECT external_url FROM publication_part WHERE publication_id = ?1 AND idx = 0),
+       error_code = NULL, error_message = NULL, updated_at = ?3 WHERE id = ?1 AND state = ?4 AND (?5 IS NULL OR claim_token = ?5)`,
+    row.id, truncate(note), Date.now(), fromState, claimToken ?? null,
+  )
+
+/**
+ * A part that waits for the first post's likes or replies: reads them once. True means they are there and the part goes now;
+ * false means the row went back to scheduled for the next look, or the thread ended (the wait ran out, or the count cannot be read).
+ */
+const gate = (row: PublicationRow, claimToken: string, lease: string) =>
+  Effect.gen(function* () {
+    const part = partOf(row)
+    const channel = (yield* channelById(row.channel_id))!
+    const adapter = adapterFor(channel.network)
+    const root = yield* first<{ external_id: string }>("SELECT external_id FROM publication_part WHERE publication_id = ?1 AND idx = 0", row.id)
+    const now = Date.now()
+
+    const reached = (counts: { readonly likes: number; readonly replies: number }) =>
+      (part.minLikes !== undefined && counts.likes >= part.minLikes) || (part.minReplies !== undefined && counts.replies >= part.minReplies)
+
+    const read = yield* Effect.gen(function* () {
+      if (channel.status !== "active") return { stop: `${channel.handle} needs reconnecting, so PostJr cannot read this post's likes.` }
+
+      if (!adapter.counts || !root) return { stop: `${channel.network} does not let PostJr read this post's likes.` }
+
+      const credentials = yield* freshCredentials(adapter, channel, lease)
+
+      // A refresh that failed tells nothing about the post: look again later.
+      if (Result.isFailure(credentials)) return { counts: null }
+      const answer = yield* withTokenRetry(adapter, channel.id, lease, credentials.success, (c) => bounded(adapter.counts!({ credentials: c, externalId: root.external_id })))
+
+      if (Result.isSuccess(answer.result)) return { counts: answer.result.success ?? null }
+      const e = answer.result.failure
+
+      return e instanceof Rejected || e instanceof Unauthorized ? { stop: `PostJr could not read this post's likes: ${e.message}` } : { counts: null }
+    })
+
+    if ("counts" in read && read.counts && reached(read.counts)) return true
+    const checks = row.gate_checks + 1
+    const expired = gateGivenUp(checks)
+    const stop = "stop" in read ? read.stop : expired ? gateReason(part) : null
+
+    if (stop !== null) {
+      yield* batch([endThread(row, "claimed", `Part ${part.number} of ${part.total} was not sent. ${stop}`, claimToken)])
+
+      return false
+    }
+
+    yield* batch([
+      stmt(
+        "UPDATE publication SET state = 'scheduled', claim_token = NULL, lease_until = NULL, due_at = ?3, gate_checks = ?4, updated_at = ?5 WHERE id = ?1 AND claim_token = ?2 AND state = 'claimed'",
+        row.id, claimToken, now + gateGapMs(checks), checks, now,
+      ),
+    ])
+
+    return false
+  })
+
 const publish = (publicationId: string, claimToken: string, lease: string) =>
   Effect.gen(function* () {
     const row = yield* publication(publicationId)
 
     // Duplicate or late delivery: someone else owns this row now.
     if (!row || row.state !== "claimed" || row.claim_token !== claimToken) return
+
+    // A part that waits for a count is looked at before any attempt starts; a retry of one that already passed does not look again.
+    if (row.part > 0 && row.attempt_count === 0 && row.gate_since !== null && hasGate(partOf(row)) && !(yield* gate(row, claimToken, lease))) return
     const now = Date.now()
     const attemptId = ulid()
     const key = ulid()

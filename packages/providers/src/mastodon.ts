@@ -334,6 +334,17 @@ export const mastodonAdapter: Adapter = {
       if (!response.ok && response.status !== 404) return yield* failure(response, retryAt)
     }),
 
+  counts: (input) =>
+    Effect.gen(function* () {
+      const c = creds(input.credentials)
+      const response = yield* send(`${origin(c.domain)}/api/v1/statuses/${encodeURIComponent(input.externalId)}`, { headers: auth(c) })
+
+      if (!response.ok) return yield* failure(response, retryAt)
+      const status = yield* json(response, Schema.Struct({ favourites_count: maybe(Schema.Finite), replies_count: maybe(Schema.Finite) }))
+
+      return { likes: status.favourites_count ?? 0, replies: status.replies_count ?? 0 }
+    }),
+
   health: (credentials) => {
     const c = creds(credentials)
 

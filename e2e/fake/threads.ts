@@ -173,7 +173,7 @@ export const threadsFake = (deps: Deps) => {
       c.postId = id
       const media = [...c.media, ...c.children.flatMap((child) => containers.get(child)?.media ?? [])]
       posts.push({
-        id, url: permalinkOf(owner, id), key: null, handle: owner, text: c.text, media, createdAt: Date.now(), replyTo: c.replyTo, likes: 0,
+        id, url: permalinkOf(owner, id), key: null, handle: owner, text: c.text, media, createdAt: Date.now(), replyTo: c.replyTo,
         images: media.flatMap((m) => (m.kind === "image" ? [{ alt: m.alt, mime: m.mime, width: 0, height: 0, bytes: m.bytes }] : [])),
       })
 

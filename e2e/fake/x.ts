@@ -38,7 +38,7 @@ import { createHash, type Hash } from "node:crypto"
 import { hasLocation } from "@postjr/image/metadata"
 import { Schema } from "effect"
 import twitterText from "twitter-text"
-import { consent, type ReceiptEntry } from "./meta.ts"
+import { consent, type Counts, type ReceiptEntry } from "./meta.ts"
 
 export interface XBehavior {
   readonly publish: "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
@@ -65,6 +65,7 @@ interface Deps {
   readonly receipt: (entry: ReceiptEntry) => void
   readonly hang: (req: Request) => Promise<Response>
   readonly port: number
+  readonly countsOf: (id: string) => Counts
 }
 
 const CLIENT_ID = "fake-x-client"
@@ -517,6 +518,16 @@ export const xFake = (deps: Deps) => {
     const deletion = /^DELETE \/2\/tweets\/(\d+)$/.exec(route)
 
     if (deletion) return remove(req, caller, deletion[1]!)
+    const lookup = /^GET \/2\/tweets\/(\d+)$/.exec(route)
+    const found = lookup ? posts.find((p) => p.id === lookup[1] && p.handle === caller) : undefined
+
+    if (lookup) {
+      deps.receipt({ method: req.method, path: "/x/tweets/read", handle: caller, postId: lookup[1], status: found ? 200 : 404 })
+
+      return found
+        ? Response.json({ data: { id: found.id, text: found.xText, public_metrics: { like_count: deps.countsOf(found.id).likes, reply_count: deps.countsOf(found.id).replies } } })
+        : problem(404, "Not Found Error", `Could not find tweet with id: [${lookup[1]}].`, "https://api.x.com/2/problems/resource-not-found")
+    }
 
     return problem(404, "Not Found", `Unknown X route ${route}`)
   }
