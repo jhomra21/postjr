@@ -4,6 +4,7 @@ import { query } from "@solidjs/router"
 import { Array as Arr, Effect, Schema } from "effect"
 import { createMemo } from "solid-js"
 import { FetchHttpClient, type HttpClientResponse } from "effect/http"
+import { trackedFetch } from "./build.ts"
 import { keyOf, mark, refresh, remember, seed } from "./freshness.ts"
 import { type Page, usePages } from "./paging.ts"
 
@@ -37,7 +38,7 @@ export const messageWithProblems = (cause: unknown): string =>
  * first use; the session cookie signs requests in (same origin).
  */
 let client: Client | undefined
-const getClient = () => (client ??= Effect.runSync(makeClient({ baseUrl: window.location.origin })))
+const getClient = () => (client ??= Effect.runSync(makeClient({ baseUrl: window.location.origin, fetch: trackedFetch })))
 
 /**
  * Runs a call and answers its value, or throws the errors the pages handle:

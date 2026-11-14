@@ -9,6 +9,7 @@ import { FerryMark } from "./components/Marks.tsx"
 import { PageSkeleton } from "./components/PageHeader.tsx"
 import { Sidebar } from "./components/Sidebar.tsx"
 import { useLiveEvents } from "./events.ts"
+import { useFreshBundle } from "./fresh-bundle.ts"
 import { legalPage } from "./pages/Legal.tsx"
 import { reviewToken, ReviewPage } from "./pages/Review.tsx"
 import { resetLink, SignIn } from "./pages/SignIn.tsx"
@@ -31,6 +32,7 @@ import { useNarrow } from "./viewport.ts"
  */
 const SignedIn = (props: { children?: JSX.Element }) => {
   useLiveEvents()
+  useFreshBundle()
   const narrow = useNarrow()
   const [open, setOpen] = createSignal(false)
   const [paletteOpen, setPaletteOpen] = createSignal(false)

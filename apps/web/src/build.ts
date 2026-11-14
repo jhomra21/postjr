@@ -1,0 +1,47 @@
+import { BUILD_HEADER } from "@postjr/domain/api"
+
+/** This bundle's build id (apps/web/vite.config.ts); empty in dev, where no tab reloads. */
+declare const __BUILD_ID__: string
+
+/** The build id the one reload for it was already spent on: a deploy that keeps serving an older bundle must not loop. */
+const RELOADED = "postjr:reloaded-for-build"
+
+let newer: string | undefined
+let writes = 0
+let heard: (() => void) | undefined
+
+/** Runs `listener` whenever the server names a build other than this bundle's. */
+export const onNewBuild = (listener: () => void) => {
+  heard = listener
+
+  return () => void (heard = undefined)
+}
+
+/** Records the build the server reports (a response header or the events socket's first message); a different one than this bundle's means the tab is stale. */
+export const noteBuild = (id: string | null | undefined) => {
+  if (!__BUILD_ID__ || !id || id === __BUILD_ID__) return
+  newer = id
+  heard?.()
+}
+
+/** fetch for the API client: reads the build off every answer and counts the writes (saves, uploads) still in flight. */
+export const trackedFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  const write = (init?.method ?? "GET") !== "GET"
+
+  if (write) writes += 1
+
+  try {
+    const response = await fetch(input, init)
+    noteBuild(response.headers.get(BUILD_HEADER))
+
+    return response
+  } finally {
+    if (write) writes -= 1
+  }
+}
+
+/** The newer build this tab may reload for now: none while a write is in flight, or once its reload was spent. */
+export const reloadableBuild = () => (newer !== undefined && writes === 0 && sessionStorage.getItem(RELOADED) !== newer ? newer : undefined)
+
+/** Spends the reload for `build`; call it just before loading the page again. */
+export const spendReload = (build: string) => sessionStorage.setItem(RELOADED, build)

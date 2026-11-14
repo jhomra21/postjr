@@ -62,6 +62,9 @@ interface Options {
  */
 const sessions = new Map<string, Session>()
 
+/** True while a session holds an edit the server does not have: one waiting to save, saving, or refused. */
+export const hasUnsavedEdits = () => [...sessions.values()].some((session) => session.state() !== "idle" && session.state() !== "saved")
+
 /** Resolves once every save a closed composer left for the post has landed. A reopened composer waits on it, or its next save is refused as edited elsewhere. */
 export const pendingSave = (id: string) => sessions.get(id)?.settle()
 

@@ -910,6 +910,9 @@ export const SEARCH_CHARS = 100
 /** The response header that names where the next page of a list starts. */
 export const NEXT_CURSOR = "x-next-cursor"
 
+/** The response header that names the deploy's web build, so an open tab can tell it runs an older bundle. */
+export const BUILD_HEADER = "x-postjr-build"
+
 /** How the lists page: by cursor, or by `offset` for clients that already do. */
 const PAGING =
   "When more rows follow, the response carries an `x-next-cursor` header; send its value as `cursor` to get the rows after the last one returned. A cursor holds its place when rows change in between, an `offset` does not. A cursor this list did not give out is refused with 400."
