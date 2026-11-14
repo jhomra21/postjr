@@ -33,8 +33,8 @@ test("the steps tick as an account, a post and a scheduled copy arrive, and the 
   await card.getByRole("button", { name: "Add account" }).click()
   const sheet = page.getByRole("dialog", { name: "Add account" })
   await expect(sheet).toBeVisible()
-  // The label is the button's last child; the mark before it is only a picture.
-  const listed = () => sheet.getByRole("listitem").evaluateAll((items) => items.map((el) => el.querySelector("button")!.lastChild!.textContent))
+  // The mark is only a picture, and a spinner joins the label only while a connect waits.
+  const listed = () => sheet.getByRole("listitem").evaluateAll((items) => items.map((el) => el.querySelector("button")!.textContent))
   // The sheet's body mounts as it opens, so the list is read once it is there.
   await expect.poll(async () => (await listed()).slice(0, 2)).toEqual(["Bluesky", "Mastodon"])
   expect(await listed()).toContain("Test network")

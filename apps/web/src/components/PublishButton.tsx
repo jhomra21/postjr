@@ -3,7 +3,7 @@ import { For, Show } from "solid-js"
 import { timeChosen } from "../compose/draft.ts"
 import { type RepeatDraft, ruleOf } from "../compose/repeat.ts"
 import { dayLabel, formatDayMonth, formatTime, formatWeekday, QUICK_TIMES, quickTime, startOfDay, toLocalInput, zoneLabel, zoneName } from "../format.ts"
-import { buttonVariants } from "../ui/button.tsx"
+import { Button } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Icon } from "./Icons.tsx"
@@ -140,6 +140,8 @@ export const PublishButton = (props: {
   when: When
   at: string
   disabled: boolean
+  /** The publish call is in flight: a spinner covers the label until it answers. */
+  pending: boolean
   /** Why the button is off, shown on hover while it is. */
   reason?: string
   class?: string
@@ -159,9 +161,10 @@ export const PublishButton = (props: {
   }
 
   return (
-    <button
-      class={buttonVariants({ class: ["h-9 [@media(hover:none)]:h-11", props.class] })}
+    <Button
+      class={["h-9 [@media(hover:none)]:h-11", props.class]}
       type="button"
+      pending={props.pending}
       disabled={props.disabled || (props.when === "later" && !unset() && passed(props.at)) || (repeating() && !unset() && rule().problem !== undefined)}
       title={props.disabled ? props.reason : unset() ? "Pick when this goes out" : props.when === "now" ? undefined : `Schedule for ${slot(props.at)}${repeating() && rule().rule ? `, ${describeRule(rule().rule!)}` : ""}`}
       onClick={(event) => (unset() ? props.onChooseTime(event.currentTarget) : props.onPublish())}
@@ -172,6 +175,6 @@ export const PublishButton = (props: {
           {scheduled()}
         </Show>
       </Show>
-    </button>
+    </Button>
   )
 }

@@ -1,11 +1,12 @@
 // The one state mark: a 6px dot in the state's colour, then the label in the state's ink, on a quiet tint, one shape and one weight for every state.
 // Counts are text, not badges: a pill says "this is a state".
 import type { JSX } from "@solidjs/web"
-import { omit } from "solid-js"
+import { omit, Show } from "solid-js"
+import { Spinner } from "./spinner.tsx"
 
 /** The tint and ink of the pill, and the colour of its dot. */
 const VARIANTS = {
-  /** In flight (Publishing): the one solid pill, so work happening now never reads as work still to come. */
+  /** In flight (Publishing): the one solid pill, so work happening now never reads as work still to come. Its dot is a spinner, so the pill shows the work is live. */
   default: { tint: "bg-primary text-primary-foreground", dot: "bg-white" },
   secondary: { tint: "bg-accent text-accent-foreground", dot: "bg-muted-foreground" },
   destructive: { tint: "bg-rust-soft text-rust-ink", dot: "bg-destructive" },
@@ -28,11 +29,14 @@ export type BadgeVariant = keyof typeof VARIANTS
  * Where the word is given up (a small badge in a container under 170px), the dot alone must tell the two calm states apart without colour:
  * Published is a 12px check, Scheduled an open 8px ring.
  */
-const StateDot = (props: { readonly variant: BadgeVariant; readonly small?: boolean }) => {
+const StateDot = (props: { readonly variant: BadgeVariant; readonly small?: boolean; readonly busy?: boolean }) => {
   const dotOnly = () => props.small && DOT_ONLY.includes(props.variant)
 
   return (
-    <>
+    <Show
+      when={!props.busy}
+      fallback={<Spinner class={props.small ? "size-3" : "size-3.5"} />}
+    >
       <i
         class={[
           "size-1.5 shrink-0 rounded-full",
@@ -47,7 +51,7 @@ const StateDot = (props: { readonly variant: BadgeVariant; readonly small?: bool
           <path d="M2.5 6.5 5 9l4.5-5.5" />
         </svg>
       ) : null}
-    </>
+    </Show>
   )
 }
 
@@ -60,9 +64,9 @@ export const Badge = (props: JSX.HTMLAttributes<HTMLSpanElement> & { readonly va
       data-slot="badge"
       data-variant={variant()}
       {...omit(props, "variant", "small", "class", "children")}
-      class={["inline-flex w-fit shrink-0 items-center rounded-full t-control whitespace-nowrap", props.small ? "h-5 gap-1 px-1" : "h-6 gap-1.5 px-2", VARIANTS[variant()].tint, props.class]}
+      class={["inline-flex w-fit shrink-0 items-center rounded-full t-control whitespace-nowrap transition-colors duration-200 ease-out motion-reduce:transition-none", props.small ? "h-5 gap-1 px-1" : "h-6 gap-1.5 px-2", VARIANTS[variant()].tint, props.class]}
     >
-      <StateDot variant={variant()} small={props.small} />
+      <StateDot variant={variant()} small={props.small} busy={variant() === "default"} />
       <span class={["min-w-0 truncate", props.small && DOT_ONLY.includes(variant()) && "@max-[170px]:sr-only"]}>{props.children}</span>
     </span>
   )

@@ -47,7 +47,7 @@ const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
       }}
     >
       <Input class="max-w-xs" name="password" type="password" placeholder="New app password" aria-label={`New app password for ${props.channel.handle}`} required />
-      <Button type="submit" disabled={busy()}>Reconnect</Button>
+      <Button type="submit" pending={busy()}>Reconnect</Button>
       <Show when={error()}>{(m) => <p class="t-meta w-full text-rust-ink" role="alert">{m()}</p>}</Show>
     </form>
   )
@@ -75,7 +75,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
   // Beside the menu from md up, under the account's words on a phone, where the name row has no room for it.
   const reconnectButton = (cls: string) => (
     <Show when={broken() && c().network !== "fake"}>
-      <Button class={cls} type="button" disabled={busy()} onClick={reconnect}>Reconnect account</Button>
+      <Button class={cls} type="button" pending={busy()} onClick={reconnect}>Reconnect account</Button>
     </Show>
   )
 
@@ -473,7 +473,7 @@ const NewGroup = () => {
         >
           <Input name="name" placeholder="Group name, e.g. Personal" aria-label="New group name" required />
           <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert">{m()}</p>}</Show>
-          <Button type="submit" disabled={busy()}>Create group</Button>
+          <Button type="submit" pending={busy()}>Create group</Button>
         </form>
       </PopoverContent>
     </Popover>

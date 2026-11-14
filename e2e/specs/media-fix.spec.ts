@@ -27,7 +27,6 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await addAccounts(page, x, tt)
     await page.getByLabel("Text", { exact: true }).fill("Harbour walk, first light.")
     await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
-    await page.getByRole("button", { name: "Use image" }).click()
 
     const tiktok = previewFor(page, ttId)
     // One message per problem: TikTok takes no images, so no size limit is quoted for one.

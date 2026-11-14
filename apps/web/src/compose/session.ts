@@ -218,10 +218,10 @@ export const createComposer = (props: ComposerProps) => {
   })
 
   const {
-    editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, attach, addFiles, addToPost, retryDescribe, move,
+    editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, attach, crop, canCrop, addFiles, addToPost, retryDescribe, move,
     moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas,
   } = createComposerMedia({
-    draft, setDraft, files, setFiles, setError, picked, setPicked, full, maxMedia, listOf, signal: controller.signal, saveCanvas: session.now,
+    draft, setDraft, files, setFiles, setError, picked, setPicked, full, maxMedia, listOf, signal: controller.signal, saveCanvas: session.now, altOpen, setAltOpen,
   })
 
   /** An account's own media starts as a copy of the shared media; leaving it returns the account to the shared media. */
@@ -257,7 +257,11 @@ export const createComposer = (props: ComposerProps) => {
   const setTikTok = (channelId: string, patch: Partial<TikTokDraft>) => setDraft((d) => void (d.tiktok[channelId] = { ...(d.tiktok[channelId] ?? tiktokDraft()), ...patch }))
 
   const setAlt = (index: number, text: string) => setDraft((d) => void (listOf(d)[index]!.alt = text))
-  const removeMedia = (index: number) => setDraft((d) => void listOf(d).splice(index, 1))
+
+  const removeMedia = (index: number) => {
+    setAltOpen(null)
+    setDraft((d) => void listOf(d).splice(index, 1))
+  }
 
   const save = async (schedule: boolean) => {
     if (busy()) return
@@ -502,7 +506,7 @@ export const createComposer = (props: ComposerProps) => {
     editNote, attachNote, toggleNote, removeNote, moveNote,
     id, navigate, draft, setDraft, repeat, files, error, refused, busy, publishing, picked, setPicked, tab, setTab, altOpen, setAltOpen, noteOpen,
     setNoteOpen, dragging, setDragging, dropping, setDropping, ghost, narrow, keyboard, selectedChannels, copyId,
-    altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
+    altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, crop, canCrop, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, addPart, editPart, delayPart, removePart, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
     listOf, useOwnMedia, addMediaFor, shareOwnMedia, setTikTok, setAlt, removeMedia, offered, setOffered, useStarting,

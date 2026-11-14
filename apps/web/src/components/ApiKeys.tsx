@@ -61,7 +61,7 @@ export const ApiKeys = () => {
           }}
         >
           <Input id="api-key-name" name="name" placeholder="Key name" aria-label="Key name" required />
-          <Button class="shrink-0" type="submit" disabled={busy()}>{busy() ? "Creating…" : "Create key"}</Button>
+          <Button class="shrink-0" type="submit" pending={busy()}>Create key</Button>
         </form>
         <Show when={error()}>{(m) => <p class="t-meta mt-2 text-rust-ink" role="alert">{m()}</p>}</Show>
       </SettingRow>

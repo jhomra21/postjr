@@ -37,9 +37,8 @@ test("the composer resizes an image and fills an empty alt field automatically",
   await page.getByLabel("Text", { exact: true }).fill("Picture post")
   await addAccounts(page, handle)
   await page.locator('input[type="file"]').setInputFiles({ name: "landscape.png", mimeType: "image/png", buffer: LANDSCAPE_PNG })
-  await page.getByRole("button", { name: "Use image" }).click()
   await expect(page.locator('[aria-label="Media in the post"] li img')).toHaveCount(1)
-  await page.getByRole("button", { name: "Alt text for image 1" }).click()
+  await page.getByRole("button", { name: "Edit image 1" }).click()
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.")
   await page.screenshot({ path: test.info().outputPath("compose-image.png"), fullPage: true })
   await postNow(page)
@@ -63,10 +62,11 @@ test("the composer resizes an image and fills an empty alt field automatically",
   })
 
   await page.locator('input[type="file"]').setInputFiles({ name: "transparent.png", mimeType: "image/png", buffer: Buffer.from(transparent) })
-  await page.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
-  await page.getByRole("button", { name: "Use image" }).click()
   const image = page.locator('[aria-label="Media in the post"] li img')
   await expect(image).toHaveCount(1)
+  await page.getByRole("button", { name: "Edit image 1" }).click()
+  await page.getByRole("combobox", { name: "Crop" }).selectOption({ label: "Square (1:1)" })
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(20)
 
   const pixels = await image.evaluate(async (element: HTMLImageElement) => {
     const bitmap = await createImageBitmap(await (await fetch(element.src)).blob())
@@ -86,7 +86,6 @@ test("the composer resizes an image and fills an empty alt field automatically",
   expect([pixels.width, pixels.height]).toEqual([20, 20])
   expect(pixels.corner.slice(0, 3).every((value) => value >= 240)).toBe(true)
   expect(pixels.corner[3]).toBe(255)
-  await page.getByRole("button", { name: "Alt text for image 1" }).click()
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.")
   await page.screenshot({ path: test.info().outputPath("cropped-image.png"), fullPage: true })
   await postNow(page)

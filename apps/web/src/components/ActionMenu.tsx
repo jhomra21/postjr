@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web"
-import { For } from "solid-js"
+import { For, Show } from "solid-js"
 import { buttonVariants } from "../ui/button.tsx"
+import { Spinner } from "../ui/spinner.tsx"
 import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Icon } from "./Icons.tsx"
 
@@ -17,6 +18,8 @@ export interface MenuAction {
   /** The quick button is the row's main action, filled instead of ghost. */
   readonly primary?: boolean
   readonly disabled?: boolean
+  /** The action is waiting on the network: its quick button shows a spinner, and the menu item says it is busy. */
+  readonly pending?: boolean
 }
 
 const item = "flex h-8 w-full [@media(pointer:coarse)]:h-11 items-center rounded-field px-2.5 text-left t-body hover:bg-accent focus-visible:bg-accent"
@@ -63,7 +66,8 @@ export const ActionMenu = (props: { label: string; actions: ReadonlyArray<MenuAc
               role="menuitem"
               type="button"
               class={[item, "disabled:opacity-60", { "text-rust-ink": action().destructive }]}
-              disabled={action().disabled}
+              disabled={action().disabled || action().pending}
+              aria-busy={action().pending ? "true" : undefined}
               autofocus={i() === 0}
               onClick={(e) => {
                 closeMenu(e.currentTarget)
@@ -71,6 +75,7 @@ export const ActionMenu = (props: { label: string; actions: ReadonlyArray<MenuAc
               }}
             >
               {action().label}
+              <Show when={action().pending}><Spinner class="ml-auto" /></Show>
             </button>
           )}
       </For>

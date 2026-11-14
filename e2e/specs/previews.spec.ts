@@ -85,7 +85,6 @@ test("one whole preview and a row per other account, a preview marks text over t
   await expect(column(page).getByRole("button", { expanded: false })).toHaveCount(0)
 
   await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
-  await page.getByRole("button", { name: "Use image" }).click()
   await expect(previewFor(page, first.id).locator("img")).toHaveCount(1)
   await page.screenshot({ path: test.info().outputPath("preview-fake.png") })
 

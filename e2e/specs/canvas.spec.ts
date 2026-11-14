@@ -91,7 +91,6 @@ test("a file dropped on the stage is kept with the draft, survives a reload, and
 
   // Attaching the same picture to the post marks the canvas item as in the post.
   await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
-  await page.getByRole("button", { name: "Use image" }).click()
   await expect(page.locator("li img")).toHaveCount(1)
   await expect(item).toHaveAccessibleName("Image 1 on the canvas, in the post")
   await page.screenshot({ path: test.info().outputPath("canvas-ticked.png") })

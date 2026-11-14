@@ -6,6 +6,7 @@ import { comingSoonNetworks, NETWORK_LABELS, offeredNetworks } from "../format.t
 import { field, useAction } from "../form.ts"
 import { Button, type ButtonVariant, buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
+import { Spinner } from "../ui/spinner.tsx"
 import { DialogBody } from "../ui/dialog.tsx"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "../ui/sheet.tsx"
 import { ActionError } from "./Billing.tsx"
@@ -43,7 +44,7 @@ const BlueskyForm = (props: { done: () => void }) => {
         <Input class="mt-2" name="service" placeholder="https://bsky.social" aria-label="PDS URL" />
       </details>
       <ActionError error={error()} refused={refused()} />
-      <Button type="submit" disabled={busy()}>Connect Bluesky</Button>
+      <Button type="submit" pending={busy()}>Connect Bluesky</Button>
     </form>
   )
 }
@@ -59,12 +60,12 @@ const MastodonForm = () => {
         const instance = field(e.currentTarget, "instance")
         void run(async () => {
           window.location.href = (await api.startMastodon(instance)).url
-        })
+        }, true)
       }}
     >
       <Input name="instance" placeholder="mastodon.social" aria-label="Mastodon server" required />
       <ActionError error={error()} refused={refused()} />
-      <Button type="submit" disabled={busy()}>Continue to Mastodon</Button>
+      <Button type="submit" pending={busy()}>Continue to Mastodon</Button>
     </form>
   )
 }
@@ -93,8 +94,8 @@ const OAuthButton = (props: { network: typeof OAuthNetwork.Type; variant?: Butto
 
   return (
     <span class="inline-grid justify-items-end gap-1">
-      <Button type="button" variant={props.variant} disabled={leaving() !== null} aria-busy={leaving() !== null ? "true" : undefined} onClick={() => start(props.network)}>
-        {leaving() ? `Opening ${NETWORK_LABELS[props.network]}…` : `Connect ${NETWORK_LABELS[props.network]}`}
+      <Button type="button" variant={props.variant} pending={leaving() !== null} onClick={() => start(props.network)}>
+        Connect {NETWORK_LABELS[props.network]}
       </Button>
       <ActionError error={error()} refused={refused()} />
     </span>
@@ -115,7 +116,7 @@ const FakeForm = (props: { done: () => void }) => {
     >
       <Input name="handle" placeholder="handle" aria-label="Test handle" required />
       <ActionError error={error()} refused={refused()} />
-      <Button type="submit" disabled={busy()}>Connect test channel</Button>
+      <Button type="submit" pending={busy()}>Connect test channel</Button>
     </form>
   )
 }
@@ -186,7 +187,8 @@ const AddAccountSheet = (props: { variant?: ButtonVariant; network?: Network }) 
                             }}
                           >
                             <span aria-hidden="true"><AccountMark network={n} size={24} /></span>
-                            {oauth.leaving() === n ? `Opening ${NETWORK_LABELS[n]}…` : NETWORK_LABELS[n]}
+                            {NETWORK_LABELS[n]}
+                            <Show when={oauth.leaving() === n}><Spinner class="ml-auto" /></Show>
                           </button>
                         </li>
                       )}

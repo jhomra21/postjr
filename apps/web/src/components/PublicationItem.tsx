@@ -4,7 +4,7 @@ import type { JSX } from "@solidjs/web"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, messageOf } from "../api.ts"
 import type { CopyGroup } from "../copies.ts"
-import { channelName, excerpt, fixLabel, formatDateTime, NETWORK_LABELS, partsStatus, type ShownState, shownState, STATE_BADGES, STATE_LABELS, worstState } from "../format.ts"
+import { channelName, excerpt, fixLabel, formatDateTime, NETWORK_LABELS, partsStatus, type ShownState, shownState, STATE_BADGES, STATE_LABELS, stageLabel, worstState } from "../format.ts"
 import { type AccountChannel, Account, AccountSet } from "./Account.tsx"
 import { ExpandableText } from "./ExpandableText.tsx"
 import { Icon } from "./Icons.tsx"
@@ -172,7 +172,7 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
         }}
       >
         <Input class="min-w-48 flex-1" type="url" placeholder="Paste the live post URL" value={url()} onInput={(e) => setUrl(e.currentTarget.value)} required />
-        <Button variant="secondary" class="shrink-0" type="submit" disabled={busy()}>It was published</Button>
+        <Button variant="secondary" class="shrink-0" type="submit" pending={busy()}>It was published</Button>
       </form>
       <div class="flex flex-wrap gap-2">
         <Button variant="secondary" type="button" disabled={busy()} onClick={() => run({ retry: true })}>Publish again</Button>
@@ -278,12 +278,12 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
               fallback={
                 // The parent summary already says "1 failed", and the reason under the line is the failure; a third "Failed" word only repeats them.
                 <Show when={!(p().state === "failed" && p().errorMessage)}>
-                  <Badge class="col-start-3 row-start-1 mx-2 shrink-0" variant={STATE_BADGES[shownState(p())]}>{STATE_LABELS[shownState(p())]}</Badge>
+                  <Badge class="col-start-3 row-start-1 mx-2 shrink-0" variant={STATE_BADGES[shownState(p())]}>{stageLabel(p())}</Badge>
                 </Show>
               }
             >
               <span class="col-start-3 row-start-1 mx-2 inline-flex shrink-0 text-moss" title={STATE_LABELS.published}>
-                <Icon name="check" class="size-4" />
+                <Icon name="check" class="size-4 transition-[opacity,scale] duration-200 ease-(--ease-out) starting:scale-50 starting:opacity-0 motion-reduce:transition-opacity motion-reduce:starting:scale-100" />
                 <span class="sr-only">{STATE_LABELS.published}</span>
               </span>
             </Show>
@@ -309,7 +309,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
             </>
           }
           accounts={[props.accountOf(p())]}
-          badge={<Badge variant={STATE_BADGES[shownState(p())]} data-testid="post-summary" data-essential>{STATE_LABELS[shownState(p())]}</Badge>}
+          badge={<Badge variant={STATE_BADGES[shownState(p())]} data-testid="post-summary" data-essential>{stageLabel(p())}</Badge>}
           actions={p().state === "failed" ? undefined : actions()}
         >
           <Show when={p().errorMessage}>{(message) => <p class="t-meta text-rust-ink" data-essential>{message()}</p>}</Show>
@@ -365,7 +365,7 @@ const FailureGroup = (props: { copies: ReadonlyArray<Publication>; accountOf: (p
         <Show when={first().contentRejected}>
           <a class={buttonVariants({ variant: "default", size: "sm" })} href={`/posts/${first().postId}`}>{fixLabel(first())}</a>
         </Show>
-        <Button variant={first().contentRejected ? "ghost" : "default"} size="sm" disabled={busy()} onClick={retry}>Retry failed accounts</Button>
+        <Button variant={first().contentRejected ? "ghost" : "default"} size="sm" pending={busy()} onClick={retry}>Retry failed accounts</Button>
       </div>
       <Show when={error()}>{(message) => <p class="t-meta mt-1 text-rust-ink" role="alert">{message()}</p>}</Show>
     </li>

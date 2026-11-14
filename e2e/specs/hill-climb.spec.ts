@@ -558,6 +558,7 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
       name: "composer-media-view",
       base: "composer",
       open: async (page: Page) => {
+        await page.locator("[data-composer]").getByRole("button", { name: "Edit image 1" }).click()
         await page.locator("[data-composer]").getByRole("button", { name: "View image 1" }).click()
         await expect(page.getByRole("dialog", { name: "Image 1" })).toBeVisible()
       },

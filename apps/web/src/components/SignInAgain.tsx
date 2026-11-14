@@ -19,6 +19,22 @@ const PROVIDER_LABELS: Record<Provider, string> = { github: "GitHub", google: "G
 export const SignInAgain = (props: { email: string; providers: ReadonlySet<string>; returnTo: string; then: () => Promise<void> }) => {
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
+  /** The provider whose consent page is opening; it stays set until the page is gone. */
+  const [leaving, setLeaving] = createSignal<string | null>(null)
+
+  const leave = async (provider: "github" | "google") => {
+    setLeaving(provider)
+
+    try {
+      const result = await authClient.signIn.social({ provider, callbackURL: props.returnTo })
+
+      if (result?.error) throw new Error(result.error.message ?? "That did not work. Try again.")
+    } catch (e) {
+      setLeaving(null)
+      setError(messageOf(e))
+    }
+  }
+
   const social = () => (["github", "google"] as const).filter((p) => props.providers.has(p))
 
   const confirm = async (signIn: () => Promise<{ error: { message?: string } | null }>) => {
@@ -50,14 +66,14 @@ export const SignInAgain = (props: { email: string; providers: ReadonlySet<strin
             <span class="label">Your password</span>
             <Input name="password" type="password" autocomplete="current-password" required disabled={busy()} />
           </label>
-          <Button type="submit" disabled={busy()}>Confirm</Button>
+          <Button type="submit" pending={busy()}>Confirm</Button>
         </form>
       </Show>
       <div class="flex flex-wrap gap-2">
         <Button variant="secondary" type="button" disabled={busy()} onClick={() => confirm(() => authClient.signIn.passkey())}>Confirm with a passkey</Button>
         <For each={social()}>
           {(provider) => (
-            <Button variant="secondary" type="button" disabled={busy()} onClick={() => authClient.signIn.social({ provider, callbackURL: props.returnTo })}>
+            <Button variant="secondary" type="button" pending={leaving() === provider} disabled={busy() || leaving() !== null} onClick={() => void leave(provider)}>
               Sign in again with {PROVIDER_LABELS[provider]}
             </Button>
           )}

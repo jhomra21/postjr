@@ -31,7 +31,7 @@ const TEXT_ACCEPT = "text/plain,text/markdown,.txt,.md"
 export const Composer = (props: { composer: ComposerSession }) => {
   const {
     editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, refused, busy, publishing,
-    picked, setPicked, setTab, altOpen, setAltOpen, noteOpen, setNoteOpen, dragging, setDragging, dropping,
+    picked, setPicked, setTab, altOpen, setAltOpen, crop, canCrop, noteOpen, setNoteOpen, dragging, setDragging, dropping,
     narrow, selectedChannels, copyId, mediaFull, altIndex, blocked, toggle, toggleGroup,
     pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
     slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting, active,
@@ -96,6 +96,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
       {...extra}
       when={draft.when}
       at={draft.at}
+      pending={publishing()}
       disabled={busy() || blocked() || selectedChannels().length === 0}
       reason={holdup()}
       repeat={draft.repeat}
@@ -105,7 +106,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
   )
 
   const saveDraft = () => (
-    <Button variant="outline" class="h-9 [@media(hover:none)]:h-11" type="button" disabled={busy()} onClick={() => void save(false)}>
+    <Button variant="outline" class="h-9 [@media(hover:none)]:h-11" type="button" pending={busy() && !publishing()} disabled={busy()} onClick={() => void save(false)}>
       Save draft
     </Button>
   )
@@ -331,6 +332,8 @@ export const Composer = (props: { composer: ComposerSession }) => {
           altIndex={altIndex}
           onToggleAlt={(assetId) => setAltOpen(altOpen() === assetId ? null : assetId)}
           onAlt={setAlt}
+          canCrop={canCrop}
+          onCrop={(assetId, preset) => void crop(assetId, preset)}
           onRetryDescribe={(assetId) => void retryDescribe(assetId)}
           onMove={move}
           onRemove={removeMedia}

@@ -97,7 +97,6 @@ test("the composer gives one account its own media, previews it and publishes it
   await page.getByLabel("Text", { exact: true }).fill("One post, two pictures")
   await addAccounts(page, a, b)
   await page.locator('input[type="file"]').setInputFiles({ name: "landscape.png", mimeType: "image/png", buffer: LANDSCAPE_PNG })
-  await page.getByRole("button", { name: "Use image" }).click()
   await expect(page.locator('[aria-label="Media in the post"] li img')).toHaveCount(1)
 
   await page.getByRole("button", { name: "Customize per account" }).click()
@@ -106,6 +105,7 @@ test("the composer gives one account its own media, previews it and publishes it
   const own = page.getByRole("list", { name: "Media for this account" })
   await expect(own.locator("img")).toHaveCount(1)
   await own.locator("li").first().hover()
+  await page.getByRole("button", { name: "Edit image 1" }).click()
   await page.getByRole("button", { name: "Remove image 1" }).click()
   await expect(page.getByTestId(`variant-media-${second.id}`)).toContainText("No media for this account")
   await expect(page.getByTestId(`preview-${second.id}`).locator("img")).toHaveCount(0)
@@ -114,7 +114,6 @@ test("the composer gives one account its own media, previews it and publishes it
 
   // A file attached on this account's tab goes to this account only.
   await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
-  await page.getByRole("button", { name: "Use image" }).click()
   await expect(own.locator("img")).toHaveCount(1)
   await expect(page.getByTestId(`preview-${second.id}`).locator("img")).toHaveCount(1)
   const srcs = await Promise.all([first.id, second.id].map((id) => page.getByTestId(`preview-${id}`).locator("img").getAttribute("src")))

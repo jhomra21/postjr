@@ -1,7 +1,9 @@
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js"
 import { MAX_NOTE_CHARS, type Note } from "@postjr/domain/api"
 import { attachItemDrag } from "../../canvas/gestures.ts"
+import { CROP_PRESETS, type CropPreset } from "../../media/crop.ts"
 import type { DraftMedia } from "../../compose/draft.ts"
+import { inputClass } from "../../ui/input.tsx"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../ui/dialog.tsx"
 import { Textarea } from "../../ui/textarea.tsx"
 
@@ -18,6 +20,8 @@ const insertionIndex = (row: HTMLUListElement, x: number, y: number) => {
 
 const tile = "group relative size-24"
 
+const tool = "t-meta rounded-field px-2.5 py-1 font-medium text-primary hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11"
+
 const RemoveButton = (props: { label: string; onRemove: () => void }) => (
   <button class="absolute top-0 right-0 hidden items-start justify-end p-1 group-hover:flex group-focus-within:flex [@media(hover:none)]:flex [@media(pointer:coarse)]:size-11" type="button" aria-label={props.label} onClick={props.onRemove}>
     <span class="t-meta flex size-5 items-center justify-center rounded-full bg-card" aria-hidden="true">×</span>
@@ -33,8 +37,6 @@ const Thumbnail = (props: {
   onToggle: () => void
   onDragAt: (e: PointerEvent | null) => void
   onDrop: (e: PointerEvent) => void
-  onRemove: () => void
-  onView: () => void
   onMove: (by: number) => void
   onInsertChange: (index: number | null) => void
 }) => {
@@ -54,33 +56,48 @@ const Thumbnail = (props: {
     },
   })))
 
-  // The thumbnail is 96px with Remove at its top right; Alt text and View sit in a utility row under it, 44px tall on a phone.
-  return <li ref={(node) => (el = node)} class="group relative w-max touch-none" data-attachment-index={props.index} data-asset-id={props.item.assetId}>
+  /** The reminder the thumbnail carries while the alt text is not written; the tools under the row hold the field. */
+  const reminder = () => (props.item.describing ? "Alt…" : props.item.describeFailed ? "Alt failed" : props.item.alt.trim() ? null : "No alt")
+
+  // The thumbnail is 96px and the whole of it is the control that opens the tools; Remove, View and the crop wait inside them. The drag holds the pointer, so the click lands on the item and not on the control inside it.
+  return <li ref={(node) => (el = node)} class="group relative w-max touch-none" data-attachment-index={props.index} data-asset-id={props.item.assetId} onClick={props.onToggle}>
     {props.insert ? <span data-testid="reorder-indicator" class="pointer-events-none absolute -left-[5px] top-0 z-[60] h-full w-0.5 bg-ring" aria-hidden="true" /> : null}
     {props.insertEnd ? <span data-testid="reorder-indicator" class="pointer-events-none absolute -right-[5px] top-0 z-[60] h-full w-0.5 bg-ring" aria-hidden="true" /> : null}
-    <div class="relative size-24">
+    <div
+      class="relative size-24 cursor-pointer rounded-field outline-offset-2 aria-expanded:ring-2 aria-expanded:ring-ring"
+      role="button"
+      tabindex={0}
+      aria-label={`Edit ${props.item.kind} ${props.index + 1}`}
+      aria-expanded={props.open ? "true" : "false"}
+      title={props.item.describeFailed ? "The description could not be written" : undefined}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault()
+          props.onToggle()
+
+          return
+        }
+
+        if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return
+        event.preventDefault()
+        const direction = event.key === "ArrowLeft" ? -1 : 1
+
+        if (event.altKey) return props.onMove(direction)
+        const tiles = [...(el.parentElement?.querySelectorAll<HTMLElement>('[role="button"][aria-label^="Edit "]') ?? [])]
+        tiles[tiles.indexOf(event.currentTarget) + direction]?.focus()
+      }}
+    >
       <Show when={props.item.kind === "video"} fallback={<img src={props.item.url} alt="" draggable="false" class="size-full rounded-field border border-border object-cover" />}>
         <video src={props.item.url} preload="metadata" muted class="size-full rounded-field border border-border object-cover" />
       </Show>
-      <RemoveButton label={`Remove ${props.item.kind} ${props.index + 1}`} onRemove={props.onRemove} />
-    </div>
-    <div class="mt-1 flex items-center gap-1">
-    <button class="t-meta flex items-center gap-1.5 rounded px-1 font-medium text-primary hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11" title={props.item.describeFailed ? "The description could not be written" : undefined} type="button" aria-label={`Alt text for ${props.item.kind} ${props.index + 1}`} aria-pressed={props.open ? "true" : "false"} onClick={props.onToggle} onKeyDown={(event) => {
-      if (!event.altKey || !["ArrowLeft", "ArrowRight"].includes(event.key)) {
-        if (!event.altKey && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
-          event.preventDefault()
-          const badges = [...(el.parentElement?.querySelectorAll<HTMLButtonElement>('button[aria-label^="Alt text for"]') ?? [])]
-          badges[badges.indexOf(event.currentTarget) + (event.key === "ArrowLeft" ? -1 : 1)]?.focus()
-        }
-
-        return
-      }
-
-      event.preventDefault()
-      const direction = event.key === "ArrowLeft" ? -1 : 1
-      props.onMove(direction)
-    }}><i class={`size-1.5 shrink-0 rounded-full ${props.item.describeFailed ? "bg-destructive" : props.item.alt.trim() ? "bg-primary" : "bg-ochre"}`} aria-hidden="true" />{props.item.describing ? "Alt text…" : props.item.describeFailed ? "Alt failed" : "Alt text"}</button>
-    <button class="t-meta flex items-center rounded px-1 font-medium text-primary hover:bg-accent/60 [@media(pointer:coarse)]:min-h-11" type="button" aria-label={`View ${props.item.kind} ${props.index + 1}`} onClick={props.onView}>View {props.item.kind}</button>
+      <Show when={reminder()}>
+        {(text) => (
+          <span class="t-meta absolute bottom-1 left-1 flex items-center gap-1 rounded-full bg-card px-1.5 font-medium" data-testid="alt-reminder">
+            <i class={`size-1.5 shrink-0 rounded-full ${props.item.describeFailed ? "bg-destructive" : "bg-ochre"}`} aria-hidden="true" />
+            {text()}
+          </span>
+        )}
+      </Show>
     </div>
   </li>
 }
@@ -121,6 +138,9 @@ export const MediaRow = (props: {
   altIndex: () => number
   onToggleAlt: (assetId: string) => void
   onAlt: (index: number, text: string) => void
+  /** Whether the picture can be cropped again: only one attached in this session, whose file is still held. */
+  canCrop: (assetId: string) => boolean
+  onCrop: (assetId: string, preset: CropPreset) => void
   onRetryDescribe: (assetId: string) => void
   onMove: (index: number, by: number) => void
   onRemove: (index: number) => void
@@ -142,7 +162,7 @@ export const MediaRow = (props: {
   const closeOnEscape = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return
     const item = altItem()
-    const badge = item ? `Alt text for ${item.kind} ${props.altIndex() + 1}` : null
+    const badge = item ? `Edit ${item.kind} ${props.altIndex() + 1}` : null
     props.onToggleAlt(props.altOpen()!)
 
     if (badge) queueMicrotask(() => [...document.querySelectorAll<HTMLButtonElement>("[aria-label]")].find((button) => button.getAttribute("aria-label") === badge)?.focus())
@@ -163,16 +183,15 @@ export const MediaRow = (props: {
             props.onToggleAlt(item.assetId)
 
             if (closing) {
-              queueMicrotask(() => [...document.querySelectorAll<HTMLButtonElement>("[aria-label]")].find((button) => button.getAttribute("aria-label") === `Alt text for ${item.kind} ${index() + 1}`)?.focus())
+              queueMicrotask(() => document.querySelector<HTMLElement>(`[data-asset-id="${item.assetId}"] [role="button"]`)?.focus())
             } else {
               queueMicrotask(() => document.getElementById(`alt-${item.assetId}`)?.focus())
             }
           }} onMove={(by) => {
             props.onMove(index(), by)
             setAnnouncement(`${item.kind === "image" ? "Image" : "Video"} ${Math.max(1, Math.min(props.media.length, index() + by + 1))} of ${props.media.length}`)
-            queueMicrotask(() => document.querySelector<HTMLButtonElement>(`[data-asset-id="${item.assetId}"] button[aria-label^="Alt text for"]`)?.focus())
-          }} onRemove={() => props.onRemove(index())}
-          onView={() => { setViewed(item.assetId); setViewOpen(true) }}
+            queueMicrotask(() => document.querySelector<HTMLElement>(`[data-asset-id="${item.assetId}"] [role="button"]`)?.focus())
+          }}
           onInsertChange={setMediaInsert} onDragAt={(event) => props.onDragAt(item, event)} onDrop={(event) => props.onDrop(item, event)} />}</For>
       </ul>
     </Show>
@@ -190,7 +209,7 @@ export const MediaRow = (props: {
           onInsertChange={setNoteInsert} onDragAt={(event) => props.onNoteDragAt?.(note, event)} onDrop={(event) => props.onNoteDrop?.(note, event)} />}</For>
       </ul>
     </Show>
-    <Show when={altItem()}>{(item) => <div class="mx-4 mb-3 rounded-field bg-background p-2">
+    <Show when={altItem()}>{(item) => <div class="mx-4 mb-3 space-y-2 rounded-field bg-background p-2" data-testid="media-tools">
       <label class="sr-only" for={`alt-${item().assetId}`}>Alt text</label>
       <Textarea ref={(element) => element.focus()} id={`alt-${item().assetId}`} class="min-h-16" placeholder={item().describing ? "Writing a description…" : `Describe the ${item().kind} for people who cannot see it`} value={item().alt} onInput={(e) => props.onAlt(props.altIndex(), e.currentTarget.value)} onKeyDown={closeOnEscape} />
       <Show when={item().describeFailed}>
@@ -201,6 +220,16 @@ export const MediaRow = (props: {
           </Show>
         </p>
       </Show>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <Show when={item().kind === "image" && props.canCrop(item().assetId)}>
+          <label class="sr-only" for={`crop-${item().assetId}`}>Crop</label>
+          <select id={`crop-${item().assetId}`} class={`${inputClass} w-auto`} aria-label="Crop" onChange={(e) => props.onCrop(item().assetId, CROP_PRESETS.find((p) => p.id === e.currentTarget.value)?.id ?? "original")}>
+            <For each={CROP_PRESETS}>{(p) => <option value={p.id}>{p.label}</option>}</For>
+          </select>
+        </Show>
+        <button class={tool} type="button" aria-label={`View ${item().kind} ${props.altIndex() + 1}`} onClick={() => { setViewed(item().assetId); setViewOpen(true) }}>View {item().kind}</button>
+        <button class={`${tool} text-rust-ink`} type="button" aria-label={`Remove ${item().kind} ${props.altIndex() + 1}`} onClick={() => props.onRemove(props.altIndex())}>Remove</button>
+      </div>
     </div>}</Show>
     <Show when={props.noteOpen()} keyed>{(id) => {
       const note = () => props.notes?.find((item) => item.id === id)

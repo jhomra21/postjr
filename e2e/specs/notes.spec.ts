@@ -55,7 +55,7 @@ test("two images dropped together both attach", async ({ page, request }) => {
   }, [[...LANDSCAPE_PNG], [...SQUARE_JPG]] as const)
 
   await page.locator('[data-drop="post"]').dispatchEvent("drop", { dataTransfer: transfer })
-  await expect(page.locator('[aria-label^="Alt text for "]')).toHaveCount(2)
+  await expect(page.locator('[role="button"][aria-label^="Edit "]')).toHaveCount(2)
 })
 
 test("publication appends notes after both shared and overridden account text", async ({ request }) => {

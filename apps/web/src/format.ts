@@ -199,6 +199,18 @@ export const STATE_LABELS: Record<ShownState, string> = {
   deleted: "Deleted",
 }
 
+/** Work the network is doing now: its copy shows live progress. */
+export const isInFlight = (state: ShownState) => state === "claimed" || state === "publishing" || state === "processing"
+
+/** What an in-flight copy is doing, in a few words: sending its media, waiting on the network to process it, or just publishing. Any other state keeps its own word. */
+export const stageLabel = (p: Pick<Publication, "state" | "deletion" | "betweenParts" | "network" | "media">) => {
+  const state = shownState(p)
+
+  if (state === "processing") return `Processing on ${NETWORK_LABELS[p.network]}`
+
+  return state === "publishing" && p.media && !p.betweenParts ? "Uploading" : STATE_LABELS[state]
+}
+
 /** What a copy the network refused for its content asks of its owner: the picture or video it carries, or else the words. */
 export const fixLabel = (p: Pick<Publication, "media">) => (p.media ? (p.media.kind === "video" ? "Fix video" : "Fix image") : "Edit post")
 

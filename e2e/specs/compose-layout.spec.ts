@@ -63,17 +63,15 @@ test("a new post and an edit share one composer under a page heading", async ({ 
   }, [...SQUARE_JPG])
 
   await page.getByRole("tabpanel").dispatchEvent("drop", { dataTransfer: dropped })
-  await page.getByRole("button", { name: "Use image" }).click()
-  await expect(page.getByRole("button", { name: "Alt text for image 1" })).toBeVisible()
-  await page.getByRole("button", { name: "Alt text for image 1" }).click()
+  await expect(page.getByRole("button", { name: "Edit image 1" })).toBeVisible()
+  await page.getByRole("button", { name: "Edit image 1" }).click()
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.")
   await page.getByLabel("Text", { exact: true }).evaluate((el, bytes) => {
     const data = new DataTransfer()
     data.items.add(new File([new Uint8Array(bytes)], "pasted.jpg", { type: "image/jpeg" }))
     el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
   }, [...TALL_JPG])
-  await page.getByRole("button", { name: "Use image" }).click()
-  await expect(page.getByRole("button", { name: "Alt text for image 2" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Edit image 2" })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("compose-desktop.png"), fullPage: true })
 
   const draft = await createPost(request, `Edit layout ${handle}`)

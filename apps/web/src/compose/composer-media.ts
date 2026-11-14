@@ -3,6 +3,8 @@ import { ulid } from "ulid"
 import { api, messageOf } from "../api.ts"
 import { boundsOf } from "../canvas/camera.ts"
 import { pickMedia, type Picked, type Prepared } from "../components/MediaEditor.tsx"
+import { cropFor, type CropPreset } from "../media/crop.ts"
+import { describeFrame, prepareImage } from "../media/image.ts"
 import type { Draft } from "./draft.ts"
 import { type DraftMedia, toDraft } from "./draft.ts"
 import { moveCanvasItem, placedMedia, placedNote, withoutCanvasItem } from "./canvas-items.ts"
@@ -26,8 +28,13 @@ export const createComposerMedia = (deps: {
   listOf: (draft: Draft) => Array<DraftMedia>
   signal: AbortSignal
   saveCanvas: () => void
+  /** The attachment whose tools are open, and the way to open another: a re-crop swaps the asset under it. */
+  altOpen: () => string | null
+  setAltOpen: (assetId: string | null) => void
 }) => {
-  const { draft, setDraft, files, setFiles, setError, picked, setPicked, full, maxMedia, listOf, signal, saveCanvas } = deps
+  const { draft, setDraft, files, setFiles, setError, picked, setPicked, full, maxMedia, listOf, signal, saveCanvas, altOpen, setAltOpen } = deps
+  /** The picture as chosen, by the asset made from it, so a crop starts from the whole frame and not from an earlier crop. */
+  const originals = new Map<string, { readonly file: File; readonly width: number; readonly height: number }>()
   /** Every attachment the draft holds, the post's and each account's own. */
   const everyMedia = (d: Draft) => [...d.media, ...Object.values(d.mediaOverrides).flat()]
 
@@ -61,7 +68,38 @@ export const createComposerMedia = (deps: {
     }
 
     try {
-      setPicked(await pickMedia(file))
+      const chosen = await pickMedia(file)
+
+      // A video asks for its trim first; a picture is attached as it is, and its crop is one of the tools on its thumbnail.
+      if (chosen.kind === "video") return setPicked(chosen)
+      const image = await prepareImage(file, null)
+      await attach({ ...image, video: null, caption: chosen.caption, frame: await describeFrame(image.blob) }, { file, width: chosen.width, height: chosen.height })
+    } catch (e) {
+      setError(messageOf(e))
+    }
+  }
+
+  /** Replaces a picture by a crop of the file it came from; its alt text stays, since the picture is the same. */
+  const crop = async (assetId: string, preset: CropPreset) => {
+    const source = originals.get(assetId)
+
+    if (!source) return
+    setError(null)
+
+    try {
+      const image = await prepareImage(source.file, cropFor(source.width, source.height, preset))
+      const media = await api.upload(image.blob)
+      remember(media.id, await describeFrame(image.blob))
+      originals.set(media.id, source)
+      setDraft((d) => {
+        const list = listOf(d)
+        const at = list.findIndex((m) => m.assetId === assetId)
+
+        if (at >= 0) list[at] = toDraft(media, list[at]!.alt)
+      })
+      setFiles((f) => void (f[media.id] = media))
+
+      if (altOpen() === assetId) setAltOpen(media.id)
     } catch (e) {
       setError(messageOf(e))
     }
@@ -172,9 +210,11 @@ export const createComposerMedia = (deps: {
     await describe(assetId)
   }
 
-  const attach = async (prepared: Prepared) => {
+  const attach = async (prepared: Prepared, source?: { readonly file: File; readonly width: number; readonly height: number }) => {
     const media = await api.upload(prepared.blob, prepared.video ?? undefined)
     remember(media.id, prepared.frame)
+
+    if (source) originals.set(media.id, source)
     const initialAlt = prepared.caption ?? ""
     const canDescribe = !prepared.video || prepared.frame !== null
     setDraft((d) => {
@@ -336,5 +376,5 @@ export const createComposerMedia = (deps: {
     if (note) d.attachedNotes.splice(Math.max(0, Math.min(d.attachedNotes.length, index + by)), 0, note)
   })
 
-  return { editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, attach, addFiles, addToPost, retryDescribe, move, moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas }
+  return { editNote, attachNote, toggleNote, removeNote, moveNote, pickInput, attach, crop, canCrop: (assetId: string) => originals.has(assetId), addFiles, addToPost, retryDescribe, move, moveItem, removeItem, addToStrip, inPost, togglePost, placeOnCanvas, placeNoteOnCanvas }
 }

@@ -70,7 +70,7 @@ const Passkeys = (props: { email: string; providers: ReadonlySet<string> }) => {
           if (await add(field(form, "name").trim())) form.reset()
         }}>
           <Input id="passkey-name" class="min-w-0 flex-1" name="name" aria-label="Passkey name" placeholder="Passkey name" required disabled={busy()} />
-          <Button class="shrink-0" variant="secondary" type="submit" disabled={busy() || list().isPending}>{busy() ? "Please wait…" : "Add a passkey"}</Button>
+          <Button class="shrink-0" variant="secondary" type="submit" pending={busy()} disabled={list().isPending}>Add a passkey</Button>
         </form>
         <Show when={pending()}>
           {(name) => <div class="mt-3"><SignInAgain email={props.email} providers={props.providers} returnTo="/settings?section=security" then={async () => void (await add(name()))} /></div>}
@@ -122,7 +122,7 @@ const VerifyEmail = (props: { email: string }) => {
         Not verified
       </span>
       <Show when={state() === "sent"} fallback={
-        <Button variant="secondary" size="sm" type="button" disabled={state() === "sending"} onClick={send}>Send a verification link</Button>
+        <Button variant="secondary" size="sm" type="button" pending={state() === "sending"} onClick={send}>Send a verification link</Button>
       }>
         <span class="t-meta" role="status">Sent. Open the link in this browser within the hour.</span>
       </Show>
@@ -164,7 +164,7 @@ const NameRow = (props: { name: string }) => {
       <Show when={editing()} fallback={<p class="t-body wrap-anywhere">{props.name}</p>}>
         <form class="flex flex-wrap gap-2" onSubmit={save}>
           <Input id="profile-name" class="min-w-0 flex-1 basis-48" name="name" value={props.name} required maxlength="100" autocomplete="name" disabled={busy()} />
-          <Button variant="secondary" type="submit" disabled={busy()}>{busy() ? "Saving…" : "Save"}</Button>
+          <Button variant="secondary" type="submit" pending={busy()}>Save</Button>
           <Button variant="ghost" type="button" disabled={busy()} onClick={() => (setError(null), setEditing(false))}>Cancel</Button>
         </form>
         <Show when={error()}>{(message) => <p class="t-meta mt-2 text-rust-ink" role="alert">{message()}</p>}</Show>
@@ -223,7 +223,7 @@ const PasswordChange = (props: { email: string }) => {
           <Show when={result()}>
             {(r) => <p class={`t-meta ${r().ok ? "text-moss-ink" : "text-rust-ink"}`} role={r().ok ? "status" : "alert"}>{r().message}</p>}
           </Show>
-          <Button variant="secondary" type="submit" disabled={busy()}>{busy() ? "Please wait…" : "Change password"}</Button>
+          <Button variant="secondary" type="submit" pending={busy()}>Change password</Button>
         </div>
       </form>
     </SettingsCard>
@@ -238,13 +238,19 @@ const SignInMethods = (props: { providers: ReadonlySet<string>; offered: { reado
   onCleanup(authClient.useListPasskeys.subscribe((value) => setList(() => value)))
   const passkeys = () => list().data?.length ?? 0
   const [error, setError] = createSignal<string | null>(null)
+  /** The provider whose consent page is opening; it stays set until the page is gone. */
+  const [linking, setLinking] = createSignal<string | null>(null)
 
   /** Leaves for the provider's consent page; a refusal comes back as words. */
   const link = async (provider: "github" | "google") => {
     setError(null)
+    setLinking(provider)
     const result = await authClient.linkSocial({ provider, callbackURL: "/settings" }).catch((cause: unknown) => ({ error: { message: friendlyError(cause) } }))
 
-    if (result.error) setError(result.error.message ?? "The account was not linked. Try again.")
+    if (result.error) {
+      setLinking(null)
+      setError(result.error.message ?? "The account was not linked. Try again.")
+    }
   }
 
   const action = (label: string, href: string) => <a class={buttonVariants({ variant: "secondary", size: "sm" })} href={href}>{label}</a>
@@ -264,7 +270,7 @@ const SignInMethods = (props: { providers: ReadonlySet<string>; offered: { reado
         {([id, label]) => row(
           label,
           props.providers.has(id) ? "Linked" : "Not linked",
-          !props.providers.has(id) ? <Button variant="secondary" size="sm" type="button" onClick={() => void link(id)}>Link {label}</Button> : undefined,
+          !props.providers.has(id) ? <Button variant="secondary" size="sm" type="button" pending={linking() === id} disabled={linking() !== null} onClick={() => void link(id)}>Link {label}</Button> : undefined,
         )}
       </For>
       <Show when={error()}>{(message) => <p class="t-meta py-3 text-rust-ink" role="alert">{message()}</p>}</Show>

@@ -214,7 +214,7 @@ const Decision = (props: {
           <div class="space-y-2">
             <Show when={scope()}>{(names) => <p class="t-meta text-muted-foreground">Applies to {names()}</p>}</Show>
             <div class="flex flex-wrap gap-2">
-              <Button id="review-approve" type="button" size="lg" class="h-11 grow md:h-10" disabled={decision.busy() || comment.busy()} onClick={approve}>{approveLabel()}</Button>
+              <Button id="review-approve" type="button" size="lg" class="h-11 grow md:h-10" pending={decision.busy()} disabled={comment.busy()} onClick={approve}>{approveLabel()}</Button>
               <Button type="button" size="lg" variant="outline" class="h-11 grow border border-input! md:h-10" disabled={decision.busy() || comment.busy()} onClick={() => void requestChanges()}>Request changes</Button>
             </div>
           </div>

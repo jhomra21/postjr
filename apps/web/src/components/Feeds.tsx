@@ -145,7 +145,7 @@ const FeedForm = (props: { readonly feed?: Feed; readonly onDone: () => void }) 
       <Show when={error()}>{(m) => <p class="t-meta text-rust-ink" role="alert" data-testid="feed-error">{m()}</p>}</Show>
       <DialogFooter>
         <DialogClose class={phoneButton} variant="secondary">Cancel</DialogClose>
-        <Button class={phoneButton} type="submit" disabled={busy()}>{busy() ? "Saving…" : editing() ? "Save" : "Follow feed"}</Button>
+        <Button class={phoneButton} type="submit" pending={busy()}>{editing() ? "Save" : "Follow feed"}</Button>
       </DialogFooter>
     </form>
   )

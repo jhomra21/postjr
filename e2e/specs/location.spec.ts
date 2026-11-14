@@ -179,9 +179,10 @@ for (const [extension, mime] of [fixtures[0], fixtures[3], fixtures[4]]) {
       }, original)
     })
     await page.goto("/compose")
-    await page.locator('input[type="file"]').setInputFiles({ name: `location.${extension}`, mimeType: mime, buffer: source(extension) })
     const upload = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/media")
-    await page.getByRole("button", { name: mime.startsWith("video/") ? "Use video" : "Use image" }).click()
+    await page.locator('input[type="file"]').setInputFiles({ name: `location.${extension}`, mimeType: mime, buffer: source(extension) })
+
+    if (mime.startsWith("video/")) await page.getByRole("button", { name: "Use video" }).click()
     const sent = await upload
     expect(sent.ok()).toBe(true)
 
