@@ -147,14 +147,17 @@ export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia
 
   return (
     <div>
-      <div class="mx-auto overflow-hidden bg-muted" style={props.place === "inspect" ? frameStyle(props.place, aspect(), capRem(props.place, narrow())) : { "aspect-ratio": `${aspect()}` }}>
+      <div class="relative mx-auto overflow-hidden bg-muted" style={props.place === "inspect" ? frameStyle(props.place, aspect(), capRem(props.place, narrow())) : { "aspect-ratio": `${aspect()}` }}>
         <Show when={first()} fallback={<div class="t-meta flex size-full items-center justify-center text-muted-foreground">No image yet</div>}>{(m) => <Tile media={m()} whole={props.place === "inspect"} />}</Show>
+        <Show when={props.media.length > 1}>
+          <span class="t-micro pointer-events-none absolute top-2.5 right-2.5 rounded-full bg-black/70 px-2 py-0.5 font-semibold text-white">1/{props.media.length}</span>
+        </Show>
       </div>
       <Show when={props.place === "inspect" && first()?.kind === "image"}>
         <a class="link t-meta mt-1.5 inline-flex items-center [@media(hover:none)]:min-h-11" href={first()!.url} target="_blank" rel="noreferrer">View full image</a>
       </Show>
       <Show when={props.media.length > 1}>
-        <div class="flex justify-center gap-1 pt-2.5">
+        <div class="flex justify-center gap-1 pt-2.5" aria-hidden="true">
           <For each={props.media}>{(_, i) => <i class={`size-1.5 rounded-full ${i() === 0 ? "bg-[#0095f6]" : "bg-[#c7c7c7]"}`} />}</For>
         </div>
       </Show>

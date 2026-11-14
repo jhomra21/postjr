@@ -181,7 +181,8 @@ export const Preview = (props: {
       </header>
       <Show when={!folded()}>
         <Show when={mocked()} fallback={body}>
-          <div class="shrink-0">
+          {/* Each network's light theme is white, never the app's cream. */}
+          <div class="shrink-0 bg-white">
             <NetworkMock
               channel={props.channel}
               handle={handle()}

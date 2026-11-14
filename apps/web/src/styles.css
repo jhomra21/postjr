@@ -205,6 +205,12 @@
   font-size: 11px;
   line-height: 14px;
 }
+/* t-mock 14/20: the words LinkedIn, Instagram and TikTok set a post in, where t-body's 15/22 is X's size. */
+@utility t-mock {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+}
 /* The mock of a network's post (components/previews/NetworkMock.tsx) is set in the system fonts the networks' own apps fall back to, with the type roles above for sizes. */
 @utility mock-font {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
