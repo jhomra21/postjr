@@ -214,14 +214,14 @@ test("a refused move snaps back and shows the API's reason; a day already past i
   await expect(day(page, due).filter({ has: block(page, post.id) })).toHaveCount(1)
   await page.screenshot({ path: test.info().outputPath("calendar-refused.png") })
 
-  // A day already past is refused before any request.
+  // A day already past takes no drop: no request, and the block stays.
   let requests = 0
   page.on("request", (r) => void (r.url().includes("/schedule") && requests++))
   await page.getByRole("button", { name: "Today" }).click()
 
   if ((await day(page, dayStart(-1)).count()) === 0) await page.getByRole("button", { name: "Previous" }).click()
   await drag(page, block(page, post.id), day(page, dayStart(-1)))
-  await expect(notice).toContainText("already passed")
+  await expect(day(page, due).filter({ has: block(page, post.id) })).toHaveCount(1)
   expect(requests).toBe(0)
   const unchanged = await json(await request.get(`/v1/posts/${post.id}`), Post)
   expect(unchanged.publications).toEqual([expect.objectContaining({ state: "scheduled", dueAt: due })])

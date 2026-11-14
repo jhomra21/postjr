@@ -18,7 +18,8 @@ export const copyPost = async (postId: string, options: { channelIds?: ReadonlyA
     canvas,
     notes,
     attachedNotes,
-    variants: variants.filter((v) => channelIds.includes(v.channelId)),
+    // A draft's saved channel list can be empty (a schedule names its own), so only a narrowed list drops copies.
+    variants: options.channelIds ? variants.filter((v) => channelIds.includes(v.channelId)) : variants,
     channelIds,
     plannedAt: options.plannedAt,
     schedule,
