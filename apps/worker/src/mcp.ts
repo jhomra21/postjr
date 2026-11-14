@@ -223,7 +223,7 @@ const TOOLS: ReadonlyArray<Tool> = [
   }),
   tool({ name: "list_series", group: "series", endpoint: "list", request: () => ({}), summary: "List repeating posts: rule, state, next departure (nextAt) and the postId to edit it through." }),
   tool({ name: "cancel_series", group: "series", endpoint: "cancel", schema: Id, request: byId, summary: "End a repeating post and cancel its next departure; published occurrences stay. Required: id (from list_series)." }),
-  tool({ name: "delete_posts", group: "posts", endpoint: "deleteMany", schema: DeletePostsInput, request: (a) => ({ payload: a }), summary: "Delete up to 100 posts. Live posts are refused unless fromNetworks is true; publishing posts are always refused." }),
+  tool({ name: "delete_posts", group: "posts", endpoint: "deleteMany", schema: DeletePostsInput, request: (a) => ({ payload: a }), summary: "Delete up to 100 posts. Live posts are refused unless fromNetworks is true; publishing posts are always refused. With fromNetworks, copies on Instagram and TikTok cannot be deleted by apps: they are returned in `manual` with their links for the owner to delete by hand." }),
   tool({
     name: "list_publications", group: "publications", endpoint: "list",
     schema: Schema.Struct({

@@ -70,8 +70,8 @@ test("a refused deletion shows the network's reason and can be tried again from 
   const item = page.getByTestId("publication").filter({ has: page.getByText(handle) })
   await expect(item.getByText("rejected", { exact: false })).toBeVisible()
   await item.getByRole("button", { name: /^Actions for/ }).click()
-  await item.getByRole("menuitem", { name: "Delete from Test network" }).click()
-  await item.getByRole("button", { name: "Delete", exact: true }).click()
+  await expect(item.getByTestId("post-summary")).toHaveText("Failed")
+  await item.getByRole("menuitem", { name: "Retry delete from Test network" }).click()
   await expect(item.getByText("Deleted from Test network")).toBeVisible()
   // The state says what the line under it says: it is no longer "Published".
   await expect(item.getByTestId("post-summary")).toHaveText("Deleted")

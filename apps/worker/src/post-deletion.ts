@@ -3,7 +3,7 @@ import { CANNOT_DELETE, cannotDeleteMessage, type Network } from "@postjr/domain
 import { InFlightStates, type PublicationState } from "@postjr/domain/publication"
 import { Effect, Predicate, Result } from "effect"
 import { ulid } from "ulid"
-import { all, first, stmt } from "./db.ts"
+import { all, first, run, stmt } from "./db.ts"
 import { env } from "./env.ts"
 import { announce, announceRemoved } from "./events.ts"
 import { IN_FLIGHT_SQL, LIVE_ON_NETWORK, MAX_BATCH, requestDeletions } from "./publications.ts"
@@ -21,24 +21,29 @@ const publishing = () => new Conflict({ message: "This post is publishing. Delet
 
 /** The publications that keep these posts, with their networks. */
 const keepers = (postIds: ReadonlyArray<string>) =>
-  all<{ id: string; post_id: string; state: PublicationState; deletion: string | null; network: Network }>(
-    `SELECT id, post_id, state, deletion, (SELECT network FROM channel WHERE channel.id = channel_id) AS network FROM publication
-     WHERE post_id IN (SELECT value FROM json_each(?1)) AND ${KEEPS_POST}`,
+  all<{ id: string; post_id: string; state: PublicationState; deletion: string | null; network: Network; handle: string; external_url: string | null }>(
+    `SELECT id, post_id, state, deletion, external_url,
+       (SELECT network FROM channel WHERE channel.id = channel_id) AS network, (SELECT handle FROM channel WHERE channel.id = channel_id) AS handle
+     FROM publication WHERE post_id IN (SELECT value FROM json_each(?1)) AND ${KEEPS_POST}`,
     JSON.stringify(postIds),
   )
 
 /**
  * Why a post cannot be deleted now, or undefined. `fromNetworks` deletes its
- * live copies first, except on networks that cannot delete (CANNOT_DELETE):
- * the owner deletes those by hand and marks them deleted.
+ * live copies first; a copy on a network that cannot delete (CANNOT_DELETE)
+ * stays there and is reported for the owner to delete by hand. Without
+ * `fromNetworks`, such a copy keeps the post until it is marked deleted.
  */
 const refusal = (pubs: ReadonlyArray<{ readonly state: PublicationState; readonly network: Network }>, fromNetworks: boolean) => {
   if (pubs.some((p) => InFlightStates.has(p.state))) return publishing().message
-  const undeletable = pubs.find((p) => CANNOT_DELETE.has(p.network))
 
-  if (undeletable) return cannotDeleteMessage(undeletable.network)
+  if (!fromNetworks) {
+    const undeletable = pubs.find((p) => CANNOT_DELETE.has(p.network))
 
-  if (pubs.length > 0 && !fromNetworks) return "This post is still on a network. Delete it there first, then delete the post."
+    if (undeletable) return cannotDeleteMessage(undeletable.network)
+
+    if (pubs.length > 0) return "This post is still on a network. Delete it there first, then delete the post."
+  }
 
   return undefined
 }
@@ -90,8 +95,15 @@ export const deletePost = (workspaceId: string, postId: string) =>
     yield* removePosts(workspaceId, [postId])
   })
 
+interface ManualCopy {
+  readonly publicationId: string
+  readonly network: Network
+  readonly handle: string
+  readonly url: string | null
+}
+
 type DeletePostResult =
-  | { readonly postId: string; readonly status: "deleted" | "deleting" }
+  | { readonly postId: string; readonly status: "deleted" | "deleting"; readonly deletedFrom?: ReadonlyArray<Network>; readonly manual?: ReadonlyArray<ManualCopy> }
   | { readonly postId: string; readonly status: "refused"; readonly message: string }
 
 /**
@@ -99,9 +111,11 @@ type DeletePostResult =
  * `fromNetworks`, a post still live somewhere has its scheduled copies
  * cancelled and its live ones deleted from the networks, and the publisher
  * deletes the post when the last one is gone (status "deleting"); without it,
- * such a post is refused. A post still publishing is always refused, so
- * nothing is deleted from under the publisher, and so is one with a copy on a
- * network that cannot delete until that copy is marked deleted.
+ * such a post is refused. A copy on a network that cannot delete stays live
+ * there: it is marked deleted in PostJr and returned in `manual` with its link,
+ * so the owner can delete it by hand, and it never holds the post. A post
+ * still publishing is always refused, so nothing is deleted from under the
+ * publisher.
  */
 export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>, fromNetworks: boolean) =>
   Effect.gen(function* () {
@@ -115,17 +129,36 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
     const toNetworks: Array<string> = []
     const waiting: Array<string> = []
     const removable: Array<string> = []
+    const undeletable: Array<string> = []
+
+    const manual = new Map<string, Array<ManualCopy>>()
+    const deletedFrom = new Map<string, Array<Network>>()
 
     for (const id of ids) {
-      const pubs = keeping.get(id) ?? []
-      const why = refusal(pubs, fromNetworks)
+      const copies = keeping.get(id) ?? []
+      const why = refusal(copies, fromNetworks)
 
       if (!found.has(id)) refused.set(id, "Post not found.")
       else if (why) refused.set(id, why)
-      else if (pubs.length > 0) {
-        toNetworks.push(...pubs.filter((p) => p.deletion !== "pending").map((p) => p.id))
-        waiting.push(id)
-      } else removable.push(id)
+      else {
+        const [byHand, pubs] = [copies.filter((p) => CANNOT_DELETE.has(p.network)), copies.filter((p) => !CANNOT_DELETE.has(p.network))]
+        manual.set(id, byHand.map((p) => ({ publicationId: p.id, network: p.network, handle: p.handle, url: p.external_url })))
+        deletedFrom.set(id, [...new Set(pubs.map((p) => p.network))])
+        undeletable.push(...byHand.map((p) => p.id))
+
+        if (pubs.length > 0) {
+          toNetworks.push(...pubs.filter((p) => p.deletion !== "pending").map((p) => p.id))
+          waiting.push(id)
+        } else removable.push(id)
+      }
+    }
+
+    if (undeletable.length > 0) {
+      yield* run(
+        "UPDATE publication SET deletion = 'deleted', error_code = NULL, error_message = NULL, updated_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))",
+        JSON.stringify(undeletable), Date.now(),
+      )
+      yield* announce(undeletable)
     }
 
     if (waiting.length > 0) {
@@ -169,7 +202,9 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
 
       if (message !== undefined) return { postId, status: "refused", message }
 
-      return { postId, status: deleted.has(postId) ? "deleted" : "deleting" }
+      const [networks, byHand] = [deletedFrom.get(postId) ?? [], manual.get(postId) ?? []]
+
+      return { postId, status: deleted.has(postId) ? "deleted" : "deleting", ...(networks.length > 0 && { deletedFrom: networks }), ...(byHand.length > 0 && { manual: byHand }) }
     })
 
     return { results }

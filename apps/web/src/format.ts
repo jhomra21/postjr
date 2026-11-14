@@ -170,11 +170,11 @@ export const distinctName = (c: { readonly displayName: string | null; readonly 
   return short.length >= 3 && long.includes(short) ? null : name
 }
 
-/** What a copy reads as: its state, except that a published copy removed from its network is "deleted", not still "published". */
+/** What a copy reads as: its state, except that a published copy removed from its network is "deleted", not still "published", and one the network refused to delete is "failed". */
 export type ShownState = Publication["state"] | "deleted"
 
 export const shownState = (p: Pick<Publication, "state" | "deletion" | "betweenParts">): ShownState =>
-  p.state === "published" && p.deletion === "deleted" ? "deleted" : p.betweenParts ? "publishing" : p.state
+  p.state === "published" && p.deletion === "deleted" ? "deleted" : p.state === "published" && p.deletion === "failed" ? "failed" : p.betweenParts ? "publishing" : p.state
 
 /** Still to go out whole: scheduled, with no part on the network yet. A thread waiting to send its next part is publishing. */
 export const isScheduled = (p: Pick<Publication, "state" | "betweenParts">) => p.state === "scheduled" && !p.betweenParts

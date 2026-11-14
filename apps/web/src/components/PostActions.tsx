@@ -9,6 +9,7 @@ import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, Dial
 import { Input } from "../ui/input.tsx"
 import { toast } from "../ui/toast.tsx"
 import { ActionMenu, byLabel, type MenuAction } from "./ActionMenu.tsx"
+import { DeletePostDialog } from "./DeletePost.tsx"
 
 const failedToast = (title: string) => (cause: unknown) => void toast({ title, description: messageWithProblems(cause) })
 
@@ -73,6 +74,8 @@ export const PostActions = (props: {
   quiet?: boolean
   /** Shows only the primary action beside the "…"; the others wait in the menu. */
   primaryOnly?: boolean
+  /** "post" keeps the entries that concern the whole post (a multi-copy post's own row); "copy" keeps those of one copy and leaves out Delete. Both when omitted. */
+  only?: "post" | "copy"
   /** Whether a later copy already replaced this one; Retry is not offered for it. */
   superseded?: (copy: Publication) => boolean
   class?: JSX.ClassValue
@@ -82,6 +85,7 @@ export const PostActions = (props: {
   const [cancelling, setCancelling] = createSignal(false)
   const [retrying, setRetrying] = createSignal<string | null>(null)
   const [duplicating, setDuplicating] = createSignal(false)
+  const [deleting, setDeleting] = createSignal(false)
   const navigate = useNavigate()
   const first = () => props.copies[0]!
   const scheduled = () => props.copies.filter((c) => c.state === "scheduled")
@@ -133,11 +137,12 @@ export const PostActions = (props: {
 
   const actions = (): ReadonlyArray<MenuAction> => {
     const live = props.copies.find((c) => c.state === "published" && c.deletion !== "deleted" && c.externalUrl)
+    const ofCopy = props.only !== "post"
 
     return [
       { label: "Open", href: `/posts/${first().postId}` },
-      ...(live ? [{ label: "View post", href: live.externalUrl!, external: true }] : []),
-      ...failed().flatMap((c): ReadonlyArray<MenuAction> => {
+      ...(live && ofCopy ? [{ label: "View post", href: live.externalUrl!, external: true }] : []),
+      ...(ofCopy ? failed() : []).flatMap((c): ReadonlyArray<MenuAction> => {
         const many = failed().length > 1
 
         // Sending a refused post unchanged fails the same way, so a content refusal leads with the edit and keeps Retry for after it.
@@ -154,9 +159,9 @@ export const PostActions = (props: {
 
         return c.contentRejected ? [{ label: many ? `${fixLabel(c)} for ${c.handle}` : fixLabel(c), href: `/posts/${c.postId}`, quick: true, primary: true }, retry] : [retry]
       }),
-      ...(scheduled().length > 0 && !scheduled().some((c) => c.betweenParts) ? [{ label: "Move to…", quick: true, onSelect: () => setMoving(true) }] : []),
+      ...(ofCopy && scheduled().length > 0 && !scheduled().some((c) => c.betweenParts) ? [{ label: "Move to…", quick: true, onSelect: () => setMoving(true) }] : []),
       { label: "Duplicate", pending: duplicating(), onSelect: () => void duplicate() },
-      ...(scheduled().length > 0
+      ...(ofCopy && scheduled().length > 0
         ? [{
             label: cancelling() ? "Cancelling…" : "Cancel",
             quick: true,
@@ -167,6 +172,8 @@ export const PostActions = (props: {
           }]
         : []),
       ...(props.extra ?? []),
+      // Deletes the whole post, so a single copy's line inside a multi-copy post (only="copy") leaves it to the post's own row.
+      ...(props.only === "copy" ? [] : [{ label: "Delete", destructive: true, separated: true, onSelect: () => setDeleting(true) }]),
     ]
   }
 
@@ -188,6 +195,7 @@ export const PostActions = (props: {
         </Show>
         <ActionMenu class={{ "size-5!": !props.inline, "[@media(pointer:coarse)]:size-11!": true }} label={`Actions for ${excerpt(first().text, 40)}`} actions={actions()} />
       </div>
+      <DeletePostDialog postId={first().postId} copies={props.copies} open={deleting()} onOpenChange={setDeleting} onDeleted={() => setDeleting(false)} />
       <Show when={scheduled().length > 0}>
         <Dialog open={moving()} onOpenChange={setMoving}>
           <DialogContent class="w-[min(380px,calc(100vw-2rem))]">

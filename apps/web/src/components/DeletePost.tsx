@@ -1,8 +1,18 @@
-import type { Post } from "@postjr/domain/api"
-import { createMemo, createSignal, Show } from "solid-js"
+import type { DeletePostsResult, ManualDeletion as ManualDeletionSchema, Post, Publication } from "@postjr/domain/api"
+import { CANNOT_DELETE, type Network } from "@postjr/domain/networks"
+import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, messageOf } from "../api.ts"
+import { NETWORK_LABELS } from "../format.ts"
 import { Button } from "../ui/button.tsx"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
+import { toast } from "../ui/toast.tsx"
+
+/** Live on a network whose API can delete it: published, or a thread with some parts out (deleting removes them and sends no more). */
+export const isLive = (p: Publication) =>
+  ((p.state === "published" && p.externalId !== null) || p.betweenParts) && (p.deletion === null || p.deletion === "failed") && !CANNOT_DELETE.has(p.network)
+
+/** Published on a network whose API cannot delete posts, and not marked deleted yet: the owner deletes it there. */
+export const isMarkable = (p: Publication) => p.state === "published" && CANNOT_DELETE.has(p.network) && p.deletion !== "deleted"
 
 /**
  * Nothing of the post is on a network or headed there: what DELETE /v1/posts/:id accepts.
@@ -69,24 +79,97 @@ export const BatchAction = (props: { label: string; question: string; run: () =>
   )
 }
 
+type DeleteResult = (typeof DeletePostsResult.Type)["results"][number]
+
+type ManualDeletion = typeof ManualDeletionSchema.Type
+
+/** "X", "Instagram and X", "Instagram, LinkedIn and X": alphabetical, so the same copies read the same however they were sent. */
+const listOf = (networks: ReadonlyArray<Network>) => {
+  const labels = [...new Set(networks)].map((n) => NETWORK_LABELS[n]).toSorted()
+
+  return labels.length > 1 ? `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}` : (labels[0] ?? "")
+}
+
+/** What the person has to delete by hand once a delete went through: the dialog that lists it outlives the row that asked. */
+const [handReport, setHandReport] = createSignal<{ readonly deletedFrom: ReadonlyArray<Network>; readonly manual: ReadonlyArray<ManualDeletion> } | null>(null)
+const [handOpen, setHandOpen] = createSignal(false)
+
+/** Tells the person what a delete did on the networks: a toast when nothing is left for them to do, the list of links when something is. */
+const report = (result: DeleteResult) => {
+  const [deletedFrom, manual] = [result.deletedFrom ?? [], result.manual ?? []]
+
+  if (manual.length > 0) {
+    setHandReport({ deletedFrom, manual })
+    setHandOpen(true)
+  } else if (deletedFrom.length > 0) toast({ title: "Post deleted", description: `Deleting from ${listOf(deletedFrom)}.` })
+}
+
+/** Where a copy that has to be deleted by hand lives: its post, or (TikTok gives only the profile) the account. */
+const handLinkLabel = (copy: ManualDeletion) => (copy.network === "tiktok" ? "Open your TikTok profile" : `Open the post on ${NETWORK_LABELS[copy.network]}`)
+
+/** Result of a delete that left copies on networks that do not let apps delete them. Mount once, in the shell. */
+export const DeleteReport = () => (
+  <Dialog open={handOpen()} onOpenChange={setHandOpen}>
+    <DialogContent role="alertdialog" class="w-[min(420px,calc(100vw-2rem))]">
+      <Show when={handReport()}>
+        {(r) => (
+          <>
+            <DialogHeader>
+              <DialogTitle>Delete these on {listOf(r().manual.map((m) => m.network))}</DialogTitle>
+              <DialogDescription>
+                {`${r().deletedFrom.length > 0 ? `Deleting from ${listOf(r().deletedFrom)}. ` : ""}${listOf(r().manual.map((m) => m.network))} ${new Set(r().manual.map((m) => m.network)).size > 1 ? "don't" : "doesn't"} let apps delete posts: delete ${r().manual.length > 1 ? "them" : "it"} there.`}
+              </DialogDescription>
+            </DialogHeader>
+            <ul class="grid gap-2" data-testid="manual-deletions">
+              <For each={r().manual} keyed={(m) => m.publicationId}>
+                {(m) => (
+                  <li class="t-body flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                    <span class="font-medium">{NETWORK_LABELS[m().network]} · {m().handle}</span>
+                    <Show when={m().url}>{(url) => <a class="link t-control" href={url()} target="_blank" rel="noreferrer">{handLinkLabel(m())}</a>}</Show>
+                  </li>
+                )}
+              </For>
+            </ul>
+            <DialogFooter>
+              <DialogClose>Done</DialogClose>
+            </DialogFooter>
+          </>
+        )}
+      </Show>
+    </DialogContent>
+  </Dialog>
+)
+
 /**
- * A post's delete, confirmed in a dialog (the editor's, and a draft's "…" menu). A draft leaves PostJr at once;
- * a post with copies on networks ("everywhere") leaves them first, and is
- * refused while a copy is still publishing.
+ * A post's delete, confirmed in a dialog from any row's "…" menu and the editor's. It removes the post from PostJr, its not-yet-sent
+ * copies, and every live copy on a network whose API can delete; the copies on Instagram and TikTok are listed afterwards (`DeleteReport`)
+ * to delete by hand. It is refused only while a copy is still publishing. `copies` lets the dialog say beforehand what happens where.
  */
-export const DeletePostDialog = (props: { postId: string; everywhere: boolean; open: boolean; onOpenChange: (open: boolean) => void; onDeleted: () => void }) => {
+export const DeletePostDialog = (props: { postId: string; copies?: ReadonlyArray<Publication>; open: boolean; onOpenChange: (open: boolean) => void; onDeleted: () => void }) => {
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
+
+  const sentence = () => {
+    const [live, byHand] = [(props.copies ?? []).filter(isLive).map((c) => c.network), (props.copies ?? []).filter(isMarkable).map((c) => c.network)]
+    const hand = `${listOf(byHand)} ${new Set(byHand).size > 1 ? "don't" : "doesn't"} let apps delete posts, so you delete ${byHand.length > 1 ? "those" : "it"} there by hand.`
+
+    if (live.length > 0) return `PostJr deletes it from ${listOf(live)}${byHand.length > 0 ? `; ${hand}` : "."}`
+
+    return byHand.length > 0 ? `${hand[0]!.toUpperCase()}${hand.slice(1)}` : "It is deleted from PostJr. This cannot be undone."
+  }
 
   const remove = async () => {
     setBusy(true)
     setError(null)
 
     try {
-      const refused = props.everywhere ? (await api.deletePosts([props.postId], true)).results.find((r) => r.status === "refused") : await api.deletePost(props.postId)
+      const [result] = (await api.deletePosts([props.postId], true)).results
 
-      if (refused) setError(refused.message ?? "Refused.")
-      else props.onDeleted()
+      if (result?.status === "refused") setError(result.message ?? "Refused.")
+      else {
+        if (result) report(result)
+        props.onDeleted()
+      }
     } catch (e) {
       setError(messageOf(e))
     } finally {
@@ -104,8 +187,8 @@ export const DeletePostDialog = (props: { postId: string; everywhere: boolean; o
     >
       <DialogContent role="alertdialog" class="w-[min(400px,calc(100vw-2rem))]">
         <DialogHeader>
-          <DialogTitle>{props.everywhere ? "Delete this post everywhere?" : "Delete this post?"}</DialogTitle>
-          <DialogDescription>{props.everywhere ? "It is deleted from every network, then from PostJr. This cannot be undone." : "This cannot be undone."}</DialogDescription>
+          <DialogTitle>Delete this post?</DialogTitle>
+          <DialogDescription>{sentence()}</DialogDescription>
         </DialogHeader>
         <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
         <DialogFooter>

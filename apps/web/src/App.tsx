@@ -18,6 +18,7 @@ import { createSidebarState, useShortcuts } from "./shell.ts"
 import { Button, buttonVariants } from "./ui/button.tsx"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet.tsx"
 import { Skeleton } from "./ui/skeleton.tsx"
+import { DeleteReport } from "./components/DeletePost.tsx"
 import { Toaster } from "./ui/toast.tsx"
 import { useNarrow } from "./viewport.ts"
 
@@ -94,6 +95,7 @@ const SignedIn = (props: { children?: JSX.Element }) => {
         </LoadFailed>
       </main>
       <CommandPalette open={paletteOpen()} onOpenChange={setPaletteOpen} onToggleSidebar={narrow() ? undefined : toggleSidebar} />
+      <DeleteReport />
       <Toaster />
     </div>
   )

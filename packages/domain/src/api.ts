@@ -636,9 +636,28 @@ export const BulkCreateBriefResult = Schema.Struct({
 /** Up to 100 posts. `fromNetworks` also deletes their live copies first. */
 export const DeletePostsInput = Schema.Struct({ postIds: Schema.Array(Schema.String), fromNetworks: Schema.optional(Schema.Boolean) })
 
+/**
+ * A live copy on a network whose API cannot delete posts. PostJr no longer lists it; the owner deletes it there by hand at `url`
+ * (TikTok returns only the profile's URL), or null when the network gave none.
+ */
+export const ManualDeletion = Schema.Struct({
+  publicationId: Schema.String,
+  network: Network,
+  handle: Schema.String,
+  url: Nullable(Schema.String),
+})
+
 export const DeletePostsResult = Schema.Struct({
   results: Schema.Array(
-    Schema.Struct({ postId: Schema.String, status: Schema.Literals(["deleted", "deleting", "refused"]), message: Schema.optional(Schema.String) }),
+    Schema.Struct({
+      postId: Schema.String,
+      status: Schema.Literals(["deleted", "deleting", "refused"]),
+      message: Schema.optional(Schema.String),
+      /** Networks the post's copies are being deleted from through their APIs; omitted when none. */
+      deletedFrom: Schema.optional(Schema.Array(Network)),
+      /** Copies the owner must delete by hand; omitted when none. */
+      manual: Schema.optional(Schema.Array(ManualDeletion)),
+    }),
   ),
 })
 
@@ -1109,7 +1128,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.post("deleteMany", "/posts/delete", { payload: DeletePostsInput, success: DeletePostsResult, error: Invalid }).annotateMerge(doc(
       "Delete posts",
-      "Deletes up to 100 PostJr posts and their scheduled publications. Without `fromNetworks`, a post still live on a network is refused and the networks are never touched; with it, its scheduled copies are cancelled, its live copies are deleted from the networks, and the post goes when the last is gone (\"deleting\"). A post still publishing is always refused, and so is one with a copy on a network that cannot delete posts (TikTok) until that copy is marked deleted. A copy marked published by its link alone has no network id, so it stays on its network and does not hold the post.",
+      "Deletes up to 100 PostJr posts and their scheduled publications. Without `fromNetworks`, a post still live on a network is refused and the networks are never touched; with it, its scheduled copies are cancelled, its live copies are deleted from the networks, and the post goes when the last is gone (\"deleting\"). A post still publishing is always refused. A copy on a network that cannot delete posts (Instagram, TikTok) never blocks it: with `fromNetworks` the copy is marked deleted in PostJr only and listed in the result's `manual` with its `url`, for the owner to delete by hand (TikTok gives only the profile's URL); `deletedFrom` lists the networks deleted through their APIs. Without `fromNetworks`, such a copy keeps the post until it is marked deleted. A copy marked published by its link alone has no network id, so it stays on its network and does not hold the post.",
     )),
   )
   .add(
