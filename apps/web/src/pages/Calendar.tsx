@@ -15,7 +15,7 @@ import { PartCount } from "../components/PartCount.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { inReview, PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, dayLabel, formatDayHeading, isScheduled, formatDayMonth, formatDayRange, formatDayRangeShort, formatMonth, formatMonthShort, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, type ShownState, startOfWeek, worstState, zoneLabel, zoneName } from "../format.ts"
+import { addDays, calendarAnchor, calendarCells, calendarView, dayLabel, formatDayHeading, isoDay, isScheduled, formatDayMonth, formatDayRange, formatDayRangeShort, formatMonth, formatMonthShort, formatTime, formatWeekday, isWeekend, sameDay, startOfDay, type ShownState, worstState, zoneLabel, zoneName } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
@@ -198,16 +198,6 @@ const GUTTER = "[scrollbar-gutter:stable]"
 const MONTH_CELL_CHROME = 34
 const MONTH_EVENT = 45
 
-const isoDay = (day: Date) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`
-
-/** A local midnight from "YYYY-MM-DD"; anything else (a hand-edited address) is no day. */
-const parseDay = (text: string | undefined) => {
-  const [, y, m, d] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text ?? "") ?? []
-  const day = y ? new Date(Number(y), Number(m) - 1, Number(d)) : undefined
-
-  return day && isoDay(day) === text ? day : undefined
-}
-
 const DRAG_HINT_KEY = "j-post.drag-hint-seen"
 
 /** The event's data when the block being dragged is one of ours. */
@@ -285,13 +275,13 @@ const ExpandableText = (props: { text: string; href: string }) => {
 
 const CalendarPage = () => {
   const params = useParams<{ view?: string }>()
-  const view = () => (params.view === "week" ? "week" : "month")
+  const view = () => calendarView(params.view)
   // The day shown is in the address, so a reload, a link and Back keep the month or week; no `at` is today.
   const [search, setSearch] = useSearchParams<{ at?: string }>()
-  const anchor = createMemo(() => parseDay(search.at) ?? startOfDay(Date.now()))
+  const anchor = createMemo(() => calendarAnchor(search.at))
   const setAnchor = (to: Date) => setSearch({ at: isoDay(to) })
   const at = () => (search.at ? `?at=${search.at}` : "")
-  const cells = createMemo(() => (view() === "month" ? monthCells(anchor()) : Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor()), i))))
+  const cells = createMemo(() => calendarCells(view(), anchor()))
   const from = () => cells()[0]!.getTime()
   const to = () => addDays(cells().at(-1)!, 1).getTime()
   const publications = useSettled(() => getPublicationsBetween(from(), to()))

@@ -1,7 +1,7 @@
 import type { Publication } from "@postjr/domain/api"
 import { useSearchParams } from "@solidjs/router"
 import { createMemo, createSignal, For, Show } from "solid-js"
-import { api, getUpcoming, usePublicationPages } from "../api.ts"
+import { api, getUpcoming, HISTORY_STATES, usePublicationPages } from "../api.ts"
 import { groupCopies, supersededIn } from "../copies.ts"
 import { BatchAction, createSelection, isLive } from "../components/DeletePost.tsx"
 import { LoadMore } from "../components/LoadMore.tsx"
@@ -29,7 +29,7 @@ type Tab = (typeof TABS)[number][0]
 const found = (needle: string, p: Publication) => [p.text, p.handle, NETWORK_LABELS[p.network]].some((s) => s.toLowerCase().includes(needle))
 
 const HistoryPage = () => {
-  const pages = usePublicationPages("published,failed,cancelled")
+  const pages = usePublicationPages(HISTORY_STATES)
   const all = () => pages.items()
   // Accounts links here with `?q=<handle>&state=failed`.
   const [params] = useSearchParams<{ q?: string; state?: string }>()

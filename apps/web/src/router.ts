@@ -1,11 +1,15 @@
-import { createRouter, useLocation, useNavigate } from "@solidjs/router"
-import { Accounts } from "./pages/Accounts.tsx"
+import { createRouter, intentPreload, useLocation, useNavigate } from "@solidjs/router"
+import { lazy } from "solid-js"
 import { Agenda } from "./pages/Agenda.tsx"
-import { Calendar } from "./pages/Calendar.tsx"
-import { ComposePage } from "./pages/Compose.tsx"
-import { History } from "./pages/History.tsx"
 import { NotFound } from "./pages/NotFound.tsx"
-import { Settings } from "./pages/Settings.tsx"
+import { preloadAccounts, preloadAgenda, preloadCalendar, preloadCompose, preloadHistory } from "./preload.ts"
+
+// The Agenda is where `/` lands, so it ships in the main bundle. The rest load on first visit; hovering or focusing a link starts the load and the data read.
+const Accounts = lazy(() => import("./pages/Accounts.tsx"), { export: "Accounts" })
+const Calendar = lazy(() => import("./pages/Calendar.tsx"), { export: "Calendar" })
+const ComposePage = lazy(() => import("./pages/Compose.tsx"), { export: "ComposePage" })
+const History = lazy(() => import("./pages/History.tsx"), { export: "History" })
+const Settings = lazy(() => import("./pages/Settings.tsx"), { export: "Settings" })
 
 /** A route that only sends the browser elsewhere, keeping the query (a connect callback lands with one). */
 const redirect = (to: string) => () => {
@@ -22,15 +26,17 @@ const redirect = (to: string) => () => {
  * click away in the sidebar and in the Month | Week | Agenda control.
  */
 export const Router = createRouter({
+  // A short rest on a link is intent; focus and touch start at once. The delay keeps a pointer sweeping across the sidebar from reading every page.
+  preloadLinks: intentPreload({ delay: 60 }),
   routes: [
     { path: "/", component: redirect("/agenda") },
-    { path: "/calendar/:view?", component: Calendar },
-    { path: "/agenda", component: Agenda },
+    { path: "/calendar/:view?", component: Calendar, preload: preloadCalendar },
+    { path: "/agenda", component: Agenda, preload: preloadAgenda },
     { path: "/canvas", component: redirect("/accounts") },
     // One route: a new draft's first save moves it to /posts/:id without remounting the composer.
-    { path: ["/compose", "/posts/:id"], component: ComposePage },
-    { path: "/history", component: History },
-    { path: "/accounts", component: Accounts },
+    { path: ["/compose", "/posts/:id"], component: ComposePage, preload: preloadCompose },
+    { path: "/history", component: History, preload: preloadHistory },
+    { path: "/accounts", component: Accounts, preload: preloadAccounts },
     { path: "/channels", component: redirect("/accounts") },
     { path: "/settings", component: Settings },
     { path: ["/agent-sign-in", "/agent-consent"], component: () => null },
