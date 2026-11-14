@@ -1,5 +1,5 @@
 import { Predicate } from "effect"
-import { createSignal } from "solid-js"
+import { createSignal, onCleanup } from "solid-js"
 import { ApiError, messageOf, NetworkError } from "./api.ts"
 
 /** A refusal for want of a plan: 402, with the message to show. */
@@ -19,12 +19,31 @@ export const field = (form: HTMLFormElement | FormData, name: string) => {
   return Predicate.isString(value) ? value : ""
 }
 
+/**
+ * Runs `reset` when the browser shows this page again from its back-forward cache: after leaving for a consent page or
+ * Checkout, Back restores the page exactly as it was left, busy buttons included, and no code runs to clear them.
+ */
+export const onPageRestored = (reset: () => void) => {
+  const shown = (e: PageTransitionEvent) => e.persisted && reset()
+  window.addEventListener("pageshow", shown)
+  onCleanup(() => window.removeEventListener("pageshow", shown))
+}
+
+/** Which button is leaving the page (for a provider's consent page); it stays set until the page is gone, or until Back brings it back. */
+export const useLeaving = <T>() => {
+  const [leaving, setLeaving] = createSignal<T | null>(null)
+  onPageRestored(() => setLeaving(null))
+
+  return [leaving, setLeaving] as const
+}
+
 /** Runs one request at a time for a control, keeping its busy flag and the message of a refusal. `run` answers whether it succeeded. `leaving` is for an action that ends by leaving the page (Checkout, a consent page): the control stays busy after success, until the browser is gone. */
 export const useAction = () => {
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
   /** The refusal was the plan's (402): the message is shown with a link to Billing. */
   const [refused, setRefused] = createSignal(false)
+  onPageRestored(() => setBusy(false))
 
   const run = async <A>(action: () => Promise<A>, leaving = false) => {
     let ok = false

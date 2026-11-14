@@ -3,7 +3,7 @@ import { accountHint, type Network } from "@postjr/domain/networks"
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { api, getHealth } from "../api.ts"
 import { comingSoonNetworks, NETWORK_LABELS, offeredNetworks } from "../format.ts"
-import { field, useAction } from "../form.ts"
+import { field, useAction, useLeaving } from "../form.ts"
 import { Button, type ButtonVariant, buttonVariants } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
 import { Spinner } from "../ui/spinner.tsx"
@@ -77,7 +77,7 @@ const MastodonForm = () => {
  */
 const useOAuthStart = () => {
   const { error, refused, run } = useAction()
-  const [leaving, setLeaving] = createSignal<Network | null>(null)
+  const [leaving, setLeaving] = useLeaving<Network>()
 
   const start = async (network: typeof OAuthNetwork.Type) => {
     setLeaving(network)

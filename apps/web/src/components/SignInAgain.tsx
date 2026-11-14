@@ -1,7 +1,7 @@
 import { derivePasswordKey } from "@postjr/domain/password"
 import { createSignal, For, Show } from "solid-js"
 import { messageOf } from "../api.ts"
-import { field } from "../form.ts"
+import { field, useLeaving } from "../form.ts"
 import { authClient } from "../session.ts"
 import { Button } from "../ui/button.tsx"
 import { Input } from "../ui/input.tsx"
@@ -19,8 +19,7 @@ const PROVIDER_LABELS: Record<Provider, string> = { github: "GitHub", google: "G
 export const SignInAgain = (props: { email: string; providers: ReadonlySet<string>; returnTo: string; then: () => Promise<void> }) => {
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
-  /** The provider whose consent page is opening; it stays set until the page is gone. */
-  const [leaving, setLeaving] = createSignal<string | null>(null)
+  const [leaving, setLeaving] = useLeaving<string>()
 
   const leave = async (provider: "github" | "google") => {
     setLeaving(provider)

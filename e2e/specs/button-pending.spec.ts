@@ -8,6 +8,7 @@
  * - a second press sends the request twice
  * - an OAuth start loses its busy state before the browser leaves, so the button looks free again
  * - the busy state outlives the request
+ * - Back brings a page that left for a consent page out of the back-forward cache with its button still busy
  *
  * Frames are saved in results/ux-pass/pending/.
  */
@@ -103,6 +104,21 @@ test("an OAuth network's Connect button keeps its spinner while the browser is o
   await connect.click()
   await expectBusy(page, connect, width, "oauth")
   expect(calls.length).toBeGreaterThan(0)
+})
+
+test("Back from a consent page brings the Connect button back free", async ({ page, request }) => {
+  await connectFake(request, unique("bfcache"))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/accounts")
+  // Playwright's Chromium has no back-forward cache. The start answers with an address that goes nowhere, so the page stays as it was left
+  // (the button on its way out), then gets the event the browser sends when Back brings a cached page back.
+  await page.route("**/v1/channels/**", (route) => (route.request().method() === "GET" ? route.fallback() : route.fulfill({ json: { url: "javascript:void 0" } })))
+  const connect = page.getByTestId("addable").filter({ hasText: "X" }).getByRole("button", { name: "Connect X" })
+  await connect.click()
+  await expect(connect).toHaveAttribute("aria-busy", "true")
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })))
+  await expect(connect).not.toHaveAttribute("aria-busy", "true")
+  await expect(connect).toBeEnabled()
 })
 
 test("Sign in shows a spinner while the password is checked", async ({ browser, baseURL }) => {

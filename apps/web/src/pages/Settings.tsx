@@ -13,7 +13,7 @@ import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { SignInAgain } from "../components/SignInAgain.tsx"
 import { formatDateTime } from "../format.ts"
 import { authClient, takeLinkError } from "../session.ts"
-import { field, friendlyError } from "../form.ts"
+import { field, friendlyError, useLeaving } from "../form.ts"
 import type { JSX } from "@solidjs/web"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Icon } from "../components/Icons.tsx"
@@ -238,8 +238,7 @@ const SignInMethods = (props: { providers: ReadonlySet<string>; offered: { reado
   onCleanup(authClient.useListPasskeys.subscribe((value) => setList(() => value)))
   const passkeys = () => list().data?.length ?? 0
   const [error, setError] = createSignal<string | null>(null)
-  /** The provider whose consent page is opening; it stays set until the page is gone. */
-  const [linking, setLinking] = createSignal<string | null>(null)
+  const [linking, setLinking] = useLeaving<string>()
 
   /** Leaves for the provider's consent page; a refusal comes back as words. */
   const link = async (provider: "github" | "google") => {

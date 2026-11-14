@@ -3,7 +3,7 @@ import { derivePasswordKey } from "@postjr/domain/password"
 import { getHealth } from "../api.ts"
 import { FerryMark } from "../components/Marks.tsx"
 import { authClient, takeLinkError } from "../session.ts"
-import { field } from "../form.ts"
+import { field, useLeaving } from "../form.ts"
 import { Button } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
 import { Input } from "../ui/input.tsx"
@@ -48,8 +48,7 @@ export const SignIn = () => {
   const [busy, setBusy] = createSignal(false)
   /** Which button waits: the form's own, or the passkey's. */
   const [via, setVia] = createSignal<"form" | "passkey">("form")
-  /** The provider whose consent page is opening; it stays set until the page is gone. */
-  const [leaving, setLeaving] = createSignal<"github" | "google" | null>(null)
+  const [leaving, setLeaving] = useLeaving<"github" | "google">()
 
   const switchTo = (next: Mode) => {
     // Leaving the reset page reloads at /, so signing in lands on a real route.
