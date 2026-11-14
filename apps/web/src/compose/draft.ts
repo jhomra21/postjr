@@ -1,5 +1,5 @@
 import { type CanvasItem, type Channel, type Media, type MediaRef, Note } from "@postjr/domain/api"
-import { COMMENTS, EMPTY_POST, type MediaFacts, rulesFor, sendsParts, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
+import { charLimit, COMMENTS, EMPTY_POST, type MediaFacts, rulesFor, sendsParts, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
 import { withNotes, withShortLinks } from "@postjr/domain/text"
 import { type TikTokDraft, tiktokIssues, tiktokSettings } from "../components/TikTokSettings.tsx"
 import type { Content } from "./autosave.ts"
@@ -103,7 +103,7 @@ export const toContent = (draft: Draft): Content => ({
   channelIds: [...draft.selected],
   shortenLinks: draft.shortenLinks,
   variants: [...new Set([...Object.keys(draft.overrides), ...Object.keys(draft.mediaOverrides), ...Object.keys(draft.tiktok), ...Object.keys(draft.xCommunity), ...Object.keys(draft.later)])].map((channelId) => {
-    const tiktok = tiktokSettings(draft.tiktok[channelId])
+    const tiktok = tiktokSettings(draft.tiktok[channelId], isPhotoPost(draft, channelId))
     const own = draft.mediaOverrides[channelId]
     const community = draft.xCommunity[channelId]
     const rest = draft.later[channelId]
@@ -119,20 +119,16 @@ const listFor = (draft: Draft, channelId: string) => draft.mediaOverrides[channe
 /** The media one account posts: its stored attachments. */
 export const mediaOf = (draft: Draft, channelId: string) => settled(listFor(draft, channelId))
 
+/** Whether the account posts images, which TikTok sends as a photo carousel instead of a video. */
+export const isPhotoPost = (draft: Draft, channelId: string) => mediaOf(draft, channelId).some((m) => m.kind === "image")
+
 /** Whether any attachment of the draft, the post's or an account's own, is still being processed or uploaded. */
 export const uploadingAny = (draft: Draft) => [draft.media, ...Object.values(draft.mediaOverrides)].some((list) => list.some((m) => m.work && m.work.state !== "failed"))
 
 export const rulesOf = (channel: Channel) => rulesFor(channel.network, channel.limits)
 
-/** What a network that insists on media is missing: "video" where it takes no images, "media" where an image or a video would do; null when it has what it needs. */
-export const mediaNeedOf = (channel: Channel, draft: Draft): "video" | "media" | null => {
-  const rules = rulesOf(channel)
-  const media = listFor(draft, channel.id)
-
-  if (!rules.requiresMedia || media.some((m) => m.kind === "video")) return null
-
-  return rules.maxImages === 0 ? "video" : media.length === 0 ? "media" : null
-}
+/** Whether the network insists on media (an image or a video) and the account has none. */
+export const needsMedia = (channel: Channel, draft: Draft) => rulesOf(channel).requiresMedia && listFor(draft, channel.id).length === 0
 
 /**
  * The text one account posts: its own copy once edited, the shared text until
@@ -157,7 +153,9 @@ export const partsOf = (draft: Draft, channel: Channel) => [copyOf(draft, channe
 export const roomOf = (draft: Draft, channel: Channel) => {
   const rules = rulesOf(channel)
 
-  return Math.min(...partsOf(draft, channel).map((text) => rules.maxChars - rules.length(text)))
+  const limit = charLimit(rules, isPhotoPost(draft, channel.id))
+
+  return Math.min(...partsOf(draft, channel).map((text) => limit - rules.length(text)))
 }
 
 /** A comment is words only: it needs no media, and the network's text limit still applies. */
@@ -181,7 +179,7 @@ export const issuesOf = (channel: Channel, draft: Draft) => {
     ...named(0, [...first, ...failed]),
     // Media on a follow-up is checked by the server, which has the files' sizes.
     ...follow.flatMap((part, i) => named(i + 1, COMMENTS.has(channel.network) ? commentIssues(rules, received(draft, part.body), part.media.length) : part.media.length > 0 && part.body.trim() === "" ? [] : validateVariant(rules, received(draft, part.body), []))),
-    ...(channel.network === "tiktok" ? tiktokIssues(draft.tiktok[channel.id]) : []),
+    ...(channel.network === "tiktok" ? tiktokIssues(draft.tiktok[channel.id], isPhotoPost(draft, channel.id)) : []),
     ...(channel.network === "x" && draft.xCommunity[channel.id] && xCommunityIdOf(draft.xCommunity[channel.id]!) === null ? [X_COMMUNITY_PROBLEM] : []),
   ]
 }

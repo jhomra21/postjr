@@ -38,6 +38,7 @@ interface PublicationFacts {
   readonly channel_id: string
   readonly state: "published" | "failed" | "unconfirmed"
   readonly external_url: string | null
+  readonly inbox: number
   readonly error_code: string | null
   readonly error_message: string | null
   readonly attempt_count: number
@@ -45,7 +46,7 @@ interface PublicationFacts {
   readonly handle: string
 }
 
-const FACTS = `p.id, p.workspace_id, p.post_id, p.channel_id, p.state, p.external_url, p.error_code, p.error_message, p.attempt_count, c.network, c.handle`
+const FACTS = `p.id, p.workspace_id, p.post_id, p.channel_id, p.state, p.inbox, p.external_url, p.error_code, p.error_message, p.attempt_count, c.network, c.handle`
 
 /**
  * Writes the event for each of the workspace's active endpoints, once: `dedupe` names it, and the same name again
@@ -103,6 +104,8 @@ export const emitPublications = (ids: ReadonlyArray<string>) =>
                 network: r.network,
                 handle: r.handle,
                 state: r.state,
+                // A TikTok draft in the creator's inbox is "published" here but not posted: subscribers must not announce it as live.
+                inbox: r.inbox === 1,
                 url: r.external_url,
                 error: r.state === "published" ? null : { code: r.error_code, message: r.error_message?.slice(0, MESSAGE_CHARS) ?? null },
                 attempts: r.attempt_count,

@@ -4,7 +4,7 @@ import type { JSX } from "@solidjs/web"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, messageOf } from "../api.ts"
 import type { CopyGroup } from "../copies.ts"
-import { channelName, excerpt, fixLabel, formatDateTime, NETWORK_LABELS, partsStatus, partStates, type ShownState, shownState, STATE_BADGES, STATE_LABELS, stageLabel, worstState } from "../format.ts"
+import { channelName, excerpt, fixLabel, formatDateTime, inInbox, NETWORK_LABELS, partsStatus, partStates, type ShownState, shownState, STATE_BADGES, STATE_LABELS, stageLabel, worstLabel, worstState } from "../format.ts"
 import { type AccountChannel, Account, AccountSet } from "./Account.tsx"
 import { ExpandableText } from "./ExpandableText.tsx"
 import { Icon } from "./Icons.tsx"
@@ -180,11 +180,13 @@ export const ResolveUnconfirmed = (props: { publication: Publication }) => {
 /** What a block's copies came to when they differ, failures first: "1 failed · 2 published". The pill says only the worst state. */
 const partialResult = (copies: ReadonlyArray<Publication>) => {
   const count = (state: ShownState) => copies.filter((c) => shownState(c) === state).length
-  const [published, failed, cancelled, deleted] = [count("published"), count("failed"), count("cancelled"), count("deleted")]
-  const mixed = [published, failed, cancelled, deleted].filter((n) => n > 0).length > 1
+  // A TikTok draft in the creator's inbox is not a published post, so it is counted on its own.
+  const inbox = copies.filter(inInbox).length
+  const [published, failed, cancelled, deleted] = [count("published") - inbox, count("failed"), count("cancelled"), count("deleted")]
+  const mixed = [published, inbox, failed, cancelled, deleted].filter((n) => n > 0).length > 1
 
   return mixed
-    ? [failed > 0 && `${failed} failed`, deleted > 0 && `${deleted} deleted`, published > 0 && `${published} published`, cancelled > 0 && `${cancelled} cancelled`].filter((part) => part !== false).join(" · ")
+    ? [failed > 0 && `${failed} failed`, deleted > 0 && `${deleted} deleted`, published > 0 && `${published} published`, inbox > 0 && `${inbox} sent to TikTok inbox`, cancelled > 0 && `${cancelled} cancelled`].filter((part) => part !== false).join(" · ")
     : ""
 }
 
@@ -283,7 +285,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
             </a>
             {/* A copy that went out is the expected result, so it gets a small check; only the other states earn a badge. */}
             <Show
-              when={shownState(p()) === "published"}
+              when={shownState(p()) === "published" && !p().inbox}
               fallback={
                 // The parent summary already says "1 failed", and the reason under the line is the failure; a third "Failed" word only repeats them.
                 <Show when={!(p().state === "failed" && p().errorMessage)}>
@@ -440,7 +442,7 @@ export const PostBlock = (props: { group: CopyGroup; accountOf: (p: Publication)
             </>
           }
           accounts={folds() ? undefined : copies().map(accountOf)}
-          badge={<Badge variant={STATE_BADGES[worstState(copies())]} data-testid="post-summary" data-essential>{STATE_LABELS[worstState(copies())]}</Badge>}
+          badge={<Badge variant={STATE_BADGES[worstState(copies())]} data-testid="post-summary" data-essential>{worstLabel(copies())}</Badge>}
           toggle={<Show when={folds()}><AccountsToggle open={open()} accounts={copies().map(accountOf)} onToggle={() => setOpen(!open())} /></Show>}
           actions={<PostActions only="post" copies={copies()} dueAt={props.group.dueAt} />}
         />

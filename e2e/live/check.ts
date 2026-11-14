@@ -13,7 +13,7 @@
  * look at them first. JPOST_URL defaults to http://localhost:1337. Receipts go
  * to e2e/results/live/.
  *
- * TikTok takes video only and its API cannot delete, so the TikTok run posts
+ * The TikTok run posts one video (photos need PostJr's public media host verified in TikTok's portal) and its API cannot delete, so the TikTok run posts
  * the video alone, as "Only me" (TIKTOK_PRIVACY=FOLLOWER_OF_CREATOR tries
  * another privacy, to see what an unaudited app gets), and leaves it: delete it
  * in TikTok, then choose "Mark as deleted" in PostJr.

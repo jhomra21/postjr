@@ -105,6 +105,7 @@ export default Alchemy.Stack(
         TIKTOK_CLIENT_KEY: optional("TIKTOK_CLIENT_KEY"),
         TIKTOK_CLIENT_SECRET: optional("TIKTOK_CLIENT_SECRET"),
         TIKTOK_WEBHOOKS: optional("TIKTOK_WEBHOOKS"),
+        TIKTOK_INBOX: optional("TIKTOK_INBOX"),
         X_CLIENT_ID: optional("X_CLIENT_ID"),
         X_CLIENT_SECRET: optional("X_CLIENT_SECRET"),
         LINKEDIN_CLIENT_ID: optional("LINKEDIN_CLIENT_ID"),

@@ -21,7 +21,7 @@ export const registry = adapters({
   instagram: metaLive && env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET && env.INSTAGRAM_CONFIG_ID
     ? { id: env.INSTAGRAM_APP_ID, secret: env.INSTAGRAM_APP_SECRET, configId: env.INSTAGRAM_CONFIG_ID }
     : undefined,
-  tiktok: env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET ? { id: env.TIKTOK_CLIENT_KEY, secret: env.TIKTOK_CLIENT_SECRET, webhooks: env.TIKTOK_WEBHOOKS === "true" } : undefined,
+  tiktok: env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET ? { id: env.TIKTOK_CLIENT_KEY, secret: env.TIKTOK_CLIENT_SECRET, webhooks: env.TIKTOK_WEBHOOKS === "true", inbox: env.TIKTOK_INBOX === "true" } : undefined,
   x: env.X_CLIENT_ID && env.X_CLIENT_SECRET ? { id: env.X_CLIENT_ID, secret: env.X_CLIENT_SECRET } : undefined,
   linkedin: env.LINKEDIN_CLIENT_ID && env.LINKEDIN_CLIENT_SECRET ? { id: env.LINKEDIN_CLIENT_ID, secret: env.LINKEDIN_CLIENT_SECRET } : undefined,
 })

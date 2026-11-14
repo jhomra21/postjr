@@ -106,6 +106,8 @@ export interface DeleteInput {
 export interface Published {
   readonly externalId: string
   readonly url: string
+  /** The network holds the post as a draft for its owner to finish (TikTok's inbox); nothing is public. */
+  readonly inbox?: boolean
 }
 
 /** What a published post has so far, for a later part that waits for it. */

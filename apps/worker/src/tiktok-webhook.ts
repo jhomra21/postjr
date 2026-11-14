@@ -16,8 +16,8 @@ import { env } from "./env.ts"
 /** A delivery older (or newer) than this is refused, so a captured one cannot be replayed later. */
 const TOLERANCE_MS = 5 * 60_000
 
-/** Events that mean TikTok has an outcome for the video. inbox_delivered and no_longer_publicaly_available (TikTok's spelling) change nothing PostJr waits for. */
-const OUTCOME_EVENTS = new Set(["post.publish.complete", "post.publish.failed", "post.publish.publicly_available"])
+/** Events that mean TikTok has an outcome for the post: inbox_delivered is the outcome of a draft sent to the inbox (publish_type INBOX_SHARE). no_longer_publicaly_available (TikTok's spelling) changes nothing PostJr waits for. */
+const OUTCOME_EVENTS = new Set(["post.publish.complete", "post.publish.failed", "post.publish.publicly_available", "post.publish.inbox_delivered"])
 
 const Envelope = Schema.Struct({ event: Schema.String, user_openid: Schema.String, content: Schema.String })
 

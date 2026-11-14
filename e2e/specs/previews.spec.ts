@@ -228,10 +228,9 @@ test("each network frames the post its own way, from the same rules", async ({ p
   await expect(page.getByTestId("counter")).toHaveCount(1)
   await expect(composerCounter(page, "x")).toBeVisible()
 
-  // TikTok takes video only: no image in its frame, and the rule as a problem; the others show the picture.
+  // TikTok draws the picture as the cover of a photo post, like the others.
   const picture = (network: string) => previewFor(page, ids[network]!).locator('img[alt="The harbour at dawn"]')
-  await expect(picture("tiktok")).toHaveCount(0)
-  await expect(previewFor(page, ids.tiktok!).getByText("TikTok takes video only.")).toBeVisible()
+  await expect(picture("tiktok")).toHaveCount(1)
   await expect(picture("x")).toHaveCount(1)
   await expect(picture("instagram")).toHaveCount(1)
   await expect(picture("threads")).toHaveCount(1)

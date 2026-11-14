@@ -99,6 +99,8 @@ interface Behavior {
   readonly upload: "ok" | "lose-chunk-answer" | "lose-final-answer" | "expired"
   readonly failReason: string
   readonly refreshTtlS: number
+  /** TikTok: "unverified" makes photo posts fail with url_ownership_unverified, as when the portal lacks PostJr's media host. */
+  readonly urlOwnership: "verified" | "unverified"
   /** X: how long a new post stays out of the timeline, an upload answer to lose, and whether the app's credits ran out. */
   readonly lagMs: number
   readonly backdateMs: number
@@ -159,7 +161,7 @@ const DEFAULT: Behavior = {
   publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0, describeHold: "", healthDelayMs: 0, refreshDelayMs: 0,
   tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250, igAccounts: 1, commentsRefused: false,
   scopes: null, account: "private", audited: false, maxDurationSec: 600, creatorError: null, dailyCap: 15,
-  upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60,
+  upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60, urlOwnership: "verified",
   lagMs: 0, backdateMs: 0, xUpload: "ok", credits: "ok", rejectNth: 0,
 }
 

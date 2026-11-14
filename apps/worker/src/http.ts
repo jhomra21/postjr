@@ -504,6 +504,7 @@ Schema.encodeExit(Schema.toCodecJson(Post))({
       partsNote: null,
       dueAt: 0,
       state: "published",
+      inbox: false,
       deletion: null,
       attemptCount: 1,
       externalId: null,

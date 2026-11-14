@@ -1,5 +1,6 @@
 import type { Channel } from "@postjr/domain/api"
-import { blankOf, type Draft, issuesOf, mediaOf, roomOf, rulesOf } from "./draft.ts"
+import { charLimit } from "@postjr/domain/networks"
+import { blankOf, type Draft, isPhotoPost, issuesOf, mediaOf, roomOf, rulesOf } from "./draft.ts"
 
 /** What a preview or a row says about its account when something is wrong; a healthy version says nothing. */
 export interface PreviewStatus {
@@ -37,8 +38,9 @@ export const statusOf = (channel: Channel, draft: Draft): PreviewStatus | null =
 }
 
 /** Where the text stops fitting: the length, in code points, of its longest prefix the network accepts. */
-export const fittingLength = (channel: Channel, text: string) => {
+export const fittingLength = (channel: Channel, draft: Draft, text: string) => {
   const rules = rulesOf(channel)
+  const limit = charLimit(rules, isPhotoPost(draft, channel.id))
   const points = Array.from(text)
   let low = 0
   let high = points.length
@@ -46,7 +48,7 @@ export const fittingLength = (channel: Channel, text: string) => {
   while (low < high) {
     const middle = Math.ceil((low + high) / 2)
 
-    if (rules.length(points.slice(0, middle).join("")) <= rules.maxChars) low = middle
+    if (rules.length(points.slice(0, middle).join("")) <= limit) low = middle
     else high = middle - 1
   }
 

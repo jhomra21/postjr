@@ -1,5 +1,5 @@
 import type { Channel } from "@postjr/domain/api"
-import { TIKTOK_PRIVACY_LABELS, type TikTokPrivacy, TikTokPrivacyLevels, tiktokProblems, type TikTokSettings } from "@postjr/domain/networks"
+import { TIKTOK_INBOX_UNAVAILABLE, TIKTOK_PRIVACY_LABELS, TIKTOK_TITLE_MAX, type TikTokMode, type TikTokPrivacy, TikTokPrivacyLevels, tiktokProblems, type TikTokSettings } from "@postjr/domain/networks"
 import { createMemo, For, Loading, Show } from "solid-js"
 import { getTikTokCreator, messageOf } from "../api.ts"
 import { inputClass } from "../ui/input.tsx"
@@ -8,11 +8,16 @@ import { Separator } from "../ui/separator.tsx"
 /**
  * What TikTok's Content Sharing Guidelines ask of the page that posts: the
  * account's nickname, a privacy choice with no default, interactions off
- * unless turned on (greyed when the account turned them off), the content
- * disclosure, the consent line, and a note that processing takes a while.
- * The choices TikTok requires sit in one card, marked until privacy is chosen.
+ * unless turned on (greyed when the account turned them off; a photo post has
+ * only comments), the content disclosure, the consent line, and a note that
+ * processing takes a while. The choices TikTok requires sit in one card, marked
+ * until privacy is chosen. A post sent to the creator's inbox as a draft asks for
+ * none of them: the creator makes them in TikTok.
  */
 export interface TikTokDraft {
+  readonly mode: TikTokMode
+  /** A photo post's title. */
+  readonly title: string
   readonly privacy: TikTokPrivacy | ""
   readonly allowComment: boolean
   readonly allowDuet: boolean
@@ -25,6 +30,8 @@ export interface TikTokDraft {
 }
 
 export const tiktokDraft = (s?: TikTokSettings): TikTokDraft => ({
+  mode: s?.mode ?? "direct",
+  title: s?.title ?? "",
   privacy: s?.privacy ?? "",
   allowComment: s?.allowComment === true,
   allowDuet: s?.allowDuet === true,
@@ -35,19 +42,27 @@ export const tiktokDraft = (s?: TikTokSettings): TikTokDraft => ({
   aiGenerated: s?.aiGenerated === true,
 })
 
-/** The settings to send; undefined until a privacy is chosen. */
-export const tiktokSettings = (d: TikTokDraft | undefined): TikTokSettings | undefined =>
-  d?.privacy
+/**
+ * The settings to send; undefined until a privacy is chosen, except for the inbox, which needs none. A photo post takes
+ * a title and only comments: Duet and Stitch are sent off.
+ */
+export const tiktokSettings = (d: TikTokDraft | undefined, photo: boolean): TikTokSettings | undefined => {
+  const title = photo && d?.title.trim() ? { title: d.title.trim() } : {}
+
+  if (d?.mode === "inbox") return { mode: "inbox", ...title }
+
+  return d?.privacy
     ? {
-        privacy: d.privacy, allowComment: d.allowComment, allowDuet: d.allowDuet, allowStitch: d.allowStitch,
-        yourBrand: d.disclose && d.yourBrand, brandedContent: d.disclose && d.brandedContent, aiGenerated: d.aiGenerated,
+        privacy: d.privacy, allowComment: d.allowComment, allowDuet: !photo && d.allowDuet, allowStitch: !photo && d.allowStitch,
+        yourBrand: d.disclose && d.yourBrand, brandedContent: d.disclose && d.brandedContent, aiGenerated: d.aiGenerated, ...title,
       }
     : undefined
+}
 
 /** What keeps the post from being sent: the API's checks, and the disclosure switch on with nothing chosen. */
-export const tiktokIssues = (d: TikTokDraft | undefined) => [
-  ...tiktokProblems(tiktokSettings(d)),
-  ...(d?.disclose && !d.yourBrand && !d.brandedContent ? ["You need to indicate if your content promotes yourself, a third party, or both."] : []),
+export const tiktokIssues = (d: TikTokDraft | undefined, photo: boolean) => [
+  ...tiktokProblems(tiktokSettings(d, photo), photo),
+  ...(d?.mode !== "inbox" && d?.disclose && !d.yourBrand && !d.brandedContent ? ["You need to indicate if your content promotes yourself, a third party, or both."] : []),
 ]
 
 const MUSIC = "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
@@ -97,11 +112,28 @@ export const TikTokPrivacyInline = (props: { channel: Channel; draft: TikTokDraf
   )
 }
 
-export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; videoMs: number | null; onChange: (patch: Partial<TikTokDraft>) => void }) => {
+/** Where the post goes: the profile, or the creator's TikTok inbox as a draft. The inbox needs a permission an older connection may lack, so it is offered greyed with the reason. */
+const ModeChoice = (props: { mode: TikTokMode; canInbox: boolean; onChange: (mode: TikTokMode) => void }) => (
+  <fieldset class="space-y-1.5">
+    <legend class="label">Where this goes</legend>
+    <label class="flex items-center gap-2">
+      <input type="radio" name="tiktok-mode" checked={props.mode === "direct"} onChange={() => props.onChange("direct")} />
+      Post to your profile
+    </label>
+    <label class={`flex items-center gap-2 ${props.canInbox ? "" : "text-faint"}`}>
+      <input type="radio" name="tiktok-mode" checked={props.mode === "inbox"} disabled={!props.canInbox} onChange={() => props.onChange("inbox")} />
+      Send to your TikTok inbox as a draft
+    </label>
+    <Show when={!props.canInbox}><p class="text-muted-foreground" data-testid="tiktok-inbox-unavailable">{TIKTOK_INBOX_UNAVAILABLE}</p></Show>
+  </fieldset>
+)
+
+export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; videoMs: number | null; photo: boolean; onChange: (patch: Partial<TikTokDraft>) => void }) => {
   const creator = creatorOf(() => props.channel.id)
 
   const d = () => props.draft
   const branded = () => d().disclose && d().brandedContent
+  const noun = () => (props.photo ? "photo" : "video")
 
   return (
     <div class="mt-3 space-y-3 t-meta" data-testid="tiktok-settings">
@@ -116,6 +148,34 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
             return (
               <>
                 <p>Posting to <span class="font-medium">{c.nickname || c.username}</span> on TikTok.</p>
+                <ModeChoice mode={d().mode} canInbox={c.canInbox} onChange={(mode) => props.onChange({ mode })} />
+                <Show when={props.photo}>
+                  <div class="space-y-1.5" data-testid="tiktok-photo-fields">
+                    <label class="block">
+                      <span class="label">Title</span>
+                      <input
+                        class={inputClass}
+                        value={d().title}
+                        aria-invalid={d().title.length > TIKTOK_TITLE_MAX ? "true" : undefined}
+                        onInput={(e) => props.onChange({ title: e.currentTarget.value })}
+                      />
+                    </label>
+                    <p class={d().title.length > TIKTOK_TITLE_MAX ? "text-rust-ink" : "text-muted-foreground"}>{d().title.length} of {TIKTOK_TITLE_MAX} characters. The post's text is the description, up to 4,000 characters. The first photo is the cover.</p>
+                    <p class="text-muted-foreground">TikTok takes up to 35 photos, JPEG or WebP, at most 1080p and 20 MB each.</p>
+                  </div>
+                </Show>
+                <Show
+                  when={d().mode === "direct"}
+                  fallback={
+                    <div class="space-y-2 rounded-card border border-border bg-background p-3" data-testid="tiktok-inbox-note">
+                      <p class="font-semibold">Finish this post in TikTok</p>
+                      <p>PostJr sends a draft to the TikTok inbox of {c.nickname || c.username}. TikTok sends a notification: open it in the TikTok app and finish the post there. You choose who can see it, the caption and the sound in TikTok, and nothing is posted until you do.</p>
+                      <p class="text-muted-foreground">PostJr shows it as "Sent to TikTok inbox", not as published, and cannot tell whether you posted it.</p>
+                      <Show when={!props.photo}><p class="text-muted-foreground">TikTok takes no caption for a video sent this way. Write it in TikTok.</p></Show>
+                      <p class="text-muted-foreground">Needs TikTok app 31.8 or newer. TikTok keeps at most 5 drafts from apps waiting in an inbox a day.</p>
+                    </div>
+                  }
+                >
                 {/* Privacy, interactions and the disclosure are what TikTok asks the person to decide; the card stays marked until privacy is picked. */}
                 <div
                   class={["space-y-3 rounded-card border p-3", chosen() ? "border-border bg-background" : "border-notice-line bg-notice"]}
@@ -126,24 +186,27 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                 >
                   <p class={["font-semibold", chosen() ? "" : "text-notice-ink"]}>{chosen() ? "Your TikTok choices" : "TikTok needs your choices before this can go out"}</p>
                   <label class="block">
-                    <span class="label">Who can see this video</span>
-                    <PrivacySelect label="Who can see this video" options={c.privacyOptions} value={d().privacy} branded={branded()} onChange={(privacy) => props.onChange({ privacy })} />
+                    <span class="label">Who can see this {props.photo ? "photo post" : "video"}</span>
+                    <PrivacySelect label={`Who can see this ${props.photo ? "photo post" : "video"}`} options={c.privacyOptions} value={d().privacy} branded={branded()} onChange={(privacy) => props.onChange({ privacy })} />
                   </label>
                   <p class="text-muted-foreground">Until TikTok approves PostJr, every post is Only me, and your TikTok account must be private.</p>
                   <fieldset class="flex flex-wrap gap-4">
                     <legend class="sr-only">Let viewers</legend>
                     <Toggle label="Allow comments" checked={d().allowComment} disabled={c.commentDisabled} note="off in TikTok" onChange={(v) => props.onChange({ allowComment: v })} />
-                    <Toggle label="Allow Duet" checked={d().allowDuet} disabled={c.duetDisabled} note="off in TikTok" onChange={(v) => props.onChange({ allowDuet: v })} />
-                    <Toggle label="Allow Stitch" checked={d().allowStitch} disabled={c.stitchDisabled} note="off in TikTok" onChange={(v) => props.onChange({ allowStitch: v })} />
+                    {/* Duet and Stitch do not apply to photo posts. */}
+                    <Show when={!props.photo}>
+                      <Toggle label="Allow Duet" checked={d().allowDuet} disabled={c.duetDisabled} note="off in TikTok" onChange={(v) => props.onChange({ allowDuet: v })} />
+                      <Toggle label="Allow Stitch" checked={d().allowStitch} disabled={c.stitchDisabled} note="off in TikTok" onChange={(v) => props.onChange({ allowStitch: v })} />
+                    </Show>
                   </fieldset>
-                  <Toggle label="Disclose video content" checked={d().disclose} onChange={(v) => props.onChange({ disclose: v })} />
+                  <Toggle label={`Disclose ${noun()} content`} checked={d().disclose} onChange={(v) => props.onChange({ disclose: v })} />
                   <Show when={d().disclose}>
                     <div class="space-y-2 rounded-field bg-card p-3">
-                      <p class="text-muted-foreground">Say whether this video promotes goods or services in exchange for something of value.</p>
+                      <p class="text-muted-foreground">Say whether this {noun()} promotes goods or services in exchange for something of value.</p>
                       <Toggle label="Your brand: you are promoting yourself or your own business" checked={d().yourBrand} onChange={(v) => props.onChange({ yourBrand: v })} />
                       <Toggle label="Branded content: you are promoting another brand or a third party" checked={d().brandedContent} onChange={(v) => props.onChange({ brandedContent: v })} />
                       <Show when={d().yourBrand || d().brandedContent}>
-                        <p>Your video will be labeled "{d().brandedContent ? "Paid partnership" : "Promotional content"}".</p>
+                        <p>Your {noun()} will be labeled "{d().brandedContent ? "Paid partnership" : "Promotional content"}".</p>
                       </Show>
                       <Show when={d().brandedContent}>
                         <p class="text-muted-foreground">Branded content cannot be private, so it can be posted only once TikTok approves PostJr.</p>
@@ -152,15 +215,18 @@ export const TikTokPanel = (props: { channel: Channel; draft: TikTokDraft; video
                   </Show>
                 </div>
                 <Toggle label="AI-generated content" checked={d().aiGenerated} onChange={(v) => props.onChange({ aiGenerated: v })} />
-                <p class={props.videoMs !== null && props.videoMs > c.maxDurationSec * 1000 ? "text-rust-ink" : "text-muted-foreground"}>
-                  This account can post videos up to {Math.floor(c.maxDurationSec / 60)} minutes{c.maxDurationSec % 60 ? ` ${c.maxDurationSec % 60} seconds` : ""}.
-                </p>
+                <Show when={!props.photo}>
+                  <p class={props.videoMs !== null && props.videoMs > c.maxDurationSec * 1000 ? "text-rust-ink" : "text-muted-foreground"}>
+                    This account can post videos up to {Math.floor(c.maxDurationSec / 60)} minutes{c.maxDurationSec % 60 ? ` ${c.maxDurationSec % 60} seconds` : ""}.
+                  </p>
+                </Show>
                 <p class="text-muted-foreground">
                   By posting, you agree to TikTok's{" "}
                   <Show when={branded()}><a class="underline" href={BRANDED} target="_blank" rel="noreferrer">Branded Content Policy</a> and </Show>
                   <a class="underline" href={MUSIC} target="_blank" rel="noreferrer">Music Usage Confirmation</a>.
                 </p>
-                <p class="text-muted-foreground">After you publish, TikTok may take a few minutes to process the video. Its status shows in the queue.</p>
+                </Show>
+                <p class="text-muted-foreground">After you {d().mode === "inbox" ? "send" : "publish"}, TikTok may take a few minutes to process the {noun()}. Its status shows in the queue.</p>
               </>
             )
           }}

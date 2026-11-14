@@ -1,6 +1,6 @@
 import type { Publication } from "@postjr/domain/api"
 import type { Network } from "@postjr/domain/networks"
-import { NETWORK_COLORS, NETWORK_LABELS, type ShownState, shownState, STATE_LABELS } from "../format.ts"
+import { NETWORK_COLORS, NETWORK_LABELS, type ShownState, shownState, stateLabel } from "../format.ts"
 import { FACEBOOK_LOGO, NETWORK_LOGOS } from "./network-logos.ts"
 
 /** A ferry seen from the side, on one wave: the product mark. */
@@ -64,7 +64,7 @@ const RING: Partial<Record<ShownState, string>> = {
 
 /** A copy's account mark, ringed in the copy's state colour; a scheduled copy has no ring. */
 export const CopyMark = (props: { publication: Publication; size?: number }) => (
-  <span class={`inline-flex rounded-full ${RING[shownState(props.publication)] ?? ""}`} title={`${props.publication.handle} · ${STATE_LABELS[shownState(props.publication)]}`}>
+  <span class={`inline-flex rounded-full ${RING[shownState(props.publication)] ?? ""}`} title={`${props.publication.handle} · ${stateLabel(props.publication)}`}>
     <AccountMark network={props.publication.network} size={props.size ?? 16} />
   </span>
 )

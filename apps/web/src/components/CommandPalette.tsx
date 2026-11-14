@@ -3,7 +3,7 @@ import type { Network } from "@postjr/domain/networks"
 import { useNavigate, usePreloadRoute } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, createUniqueId, For, isPending, Loading, onSettled, Show } from "solid-js"
 import { findPosts, getChannels, useAttentionCount } from "../api.ts"
-import { excerpt, formatDeparture, isScheduled, NETWORK_LABELS, STATE_LABELS, worstState } from "../format.ts"
+import { excerpt, formatDeparture, isScheduled, NETWORK_LABELS, worstLabel } from "../format.ts"
 import { signOut } from "../session.ts"
 import { MOD } from "../shell.ts"
 import { Dialog, DialogPanel, DialogTitle } from "../ui/dialog.tsx"
@@ -132,7 +132,7 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
           label: excerpt(post.body),
           extra: post.body,
           icon: draft ? "compose" : "clock",
-          meta: postMeta(post, draft) ?? STATE_LABELS[worstState(post.publications)],
+          meta: postMeta(post, draft) ?? worstLabel(post.publications),
           ...go(`/posts/${post.id}`),
         }
       }),

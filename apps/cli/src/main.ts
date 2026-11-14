@@ -166,7 +166,7 @@ const channelsCommand = Command.make("channels").pipe(
   Command.withSubcommands([
     Command.make("list", {}, () => out((c) => c.channels.list())),
     Command.make("check", { id }, ({ id }) => out((c) => c.channels.check({ params: { id } }))),
-    Command.make("tiktok", { id }, ({ id }) => out((c) => c.channels.tiktok({ params: { id } }))).pipe(Command.withDescription("A TikTok channel's posting options")),
+    Command.make("tiktok", { id }, ({ id }) => out((c) => c.channels.tiktok({ params: { id } }))).pipe(Command.withDescription("A TikTok channel's posting options: privacy levels, limits, and canInbox (whether a draft can be sent to its TikTok inbox; false means reconnect the channel)")),
     Command.make(
       "add-bluesky",
       { identifier: Flag.String("identifier"), service: Flag.String("service").pipe(Flag.optional), channel: Flag.String("channel").pipe(Flag.optional, Flag.withDescription("Reconnect this channel")) },

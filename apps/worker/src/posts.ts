@@ -1,5 +1,5 @@
 import { type CanvasItem, Conflict, type CreatePostInput, dueAtOf, Invalid, MAX_BULK, MAX_CANVAS_ITEMS, MAX_NOTE_CHARS, MAX_NOTE_NAME, MAX_NOTES, type MediaRef, NO_ALT_TEXT, NotFound, type Note, type Post, type PostInput, type Publication, type ScheduleInput, type UpdatePostInput } from "@postjr/domain/api"
-import { COMMENTS, hasGate, PART_COUNTS, type PartTiming, type PostSettings, rulesFor, sendsParts, tiktokProblems, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
+import { charLimit, COMMENTS, hasGate, PART_COUNTS, type PartTiming, type PostSettings, rulesFor, sendsParts, tiktokProblems, validateVariant, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
 import { nextOccurrence, type RepeatRule } from "@postjr/domain/recurrence"
 import { withNotes, withShortLinks } from "@postjr/domain/text"
 import { InFlightStates, partDelayMs } from "@postjr/domain/publication"
@@ -505,11 +505,13 @@ const validateTarget = (
   const received = (part: string) => (content.shortenLinks ? withShortLinks(part, env.APP_URL) : part)
 
   // Limits apply to the media this account will actually get. A comment is text only, so it needs no media and takes none.
-  const parts = [{ text, facts: factsOfRefs(media.variants.get(target.id) ?? media.resolved), comment: false }, ...sent.map((part, i) => ({ text: part.body, facts: factsOfRefs(media.thread[i]!), comment: comments }))].map((part, i) => ({
+  const mainFacts = factsOfRefs(media.variants.get(target.id) ?? media.resolved)
+
+  const parts = [{ text, facts: mainFacts, comment: false }, ...sent.map((part, i) => ({ text: part.body, facts: factsOfRefs(media.thread[i]!), comment: comments }))].map((part, i) => ({
     index: i + 1,
     text: part.text,
     length: rules.length(received(part.text)),
-    limit: rules.maxChars,
+    limit: charLimit(rules, part.facts.some((m) => m.kind === "image")),
     problems: part.comment
       ? [
           ...(part.text.trim() === "" ? ["Write the comment."] : []),
@@ -524,7 +526,7 @@ const validateTarget = (
 
   const problems = [
     ...parts.flatMap(named),
-    ...(target.network === "tiktok" ? tiktokProblems(variant?.tiktok) : []),
+    ...(target.network === "tiktok" ? tiktokProblems(variant?.tiktok, mainFacts.some((m) => m.kind === "image")) : []),
     ...(variant?.xCommunityId
       ? target.network !== "x" ? ["X Communities are only for X accounts."] : xCommunityIdOf(variant.xCommunityId) === null ? [X_COMMUNITY_PROBLEM] : []
       : []),
@@ -542,7 +544,7 @@ const validateTarget = (
     ...(unread > 0 ? [`${rules.label} does not let PostJr read this post's counts, so ${unread === 1 ? "the part that waits for them goes" : `the ${unread} parts that wait for them go`} right away.`] : []),
   ]
 
-  return { channelId: target.id, network: target.network, text, length: parts[0]!.length, limit: rules.maxChars, problems, parts, notes }
+  return { channelId: target.id, network: target.network, text, length: parts[0]!.length, limit: parts[0]!.limit, problems, parts, notes }
 }
 
 /** What each channel's copy publishes: its text after variants, the media as stored, and its network's settings. */

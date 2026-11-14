@@ -9,7 +9,8 @@
  * - a validly signed event for another publish_id or another account's open_id changes a publication
  * - an event publishes or fails a post by itself: the outcome must come from TikTok's status answer
  * - a repeated event checks again, publishes twice, or adds an attempt
- * - an event for an unknown publish_id, or one that is not an outcome (inbox_delivered), is answered with an error and retried by TikTok for 72 hours
+ * - an event for an unknown publish_id, or one that is not an outcome (no_longer_publicaly_available), is answered with an error and retried by TikTok for 72 hours
+ * - a draft sent to the inbox waits for the backstop poll although TikTok's inbox_delivered event arrived, or the event alone marks it sent
  * - a failed event does not fail the post with TikTok's reason
  * - with every event lost, the backstop poll never finishes the post
  * - a delivery that carries no 5-minute window is replayable
@@ -20,6 +21,7 @@ import type { ChildProcess } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { Receipt, expect, FAKE, fakeFor, freshUser, json, jsonLine, parallelIndex, pause, publication, receiptsFile, test, unique, untilState, type APIRequestContext } from "../support.ts"
 import { Post } from "../../packages/domain/src/api.ts"
+import type { TikTokSettings } from "../../packages/domain/src/networks.ts"
 import { CLIP_MP4 as CLIP, uploadVideo } from "../fixtures.ts"
 import { type TikTokEvent, type Signing, signedEvent } from "../fake/tiktok-events.ts"
 import { type Instance, instance } from "../instance.ts"
@@ -59,14 +61,14 @@ test.describe.serial("TikTok's publish events", () => {
   }
 
   /** Connects a TikTok account on this instance and publishes a clip to it now; answers what the test needs to talk about it. */
-  const publishing = async (label: string, behavior: Parameters<typeof fakeFor>[2]) => {
+  const publishing = async (label: string, behavior: Parameters<typeof fakeFor>[2], tiktok: TikTokSettings = { privacy: "SELF_ONLY" }) => {
     const handle = unique(label)
     const channelId = await connectVia(api, "tiktok", handle)
     await fakeFor(api, handle, behavior)
     const media = await uploadVideo(api, CLIP, { width: 640, height: 360, durationMs: 3000 })
 
     const response = await api.post("/v1/posts", {
-      data: { body: label, media: [{ assetId: media.id, alt: "A test pattern" }], variants: [{ channelId, body: null, tiktok: { privacy: "SELF_ONLY" } }], schedule: { channelIds: [channelId] } },
+      data: { body: label, media: [{ assetId: media.id, alt: "A test pattern" }], variants: [{ channelId, body: null, tiktok }], schedule: { channelIds: [channelId] } },
     })
 
     expect(response.ok(), `${response.status()} ${await response.text()}`).toBe(true)
@@ -123,7 +125,7 @@ test.describe.serial("TikTok's publish events", () => {
     // Correctly signed, but another publish_id, another account, or an event that is not an outcome.
     expect((await send({ ...real, publishId: "v_pub_file~someone-else" })).status()).toBe(200)
     expect((await send({ ...real, openId: "open-someone-else" })).status()).toBe(200)
-    expect((await send({ ...real, event: "post.publish.inbox_delivered" })).status()).toBe(200)
+    expect((await send({ ...real, event: "post.publish.no_longer_publicaly_available" })).status()).toBe(200)
     await pause(2500)
     expect((await publication(api, t.id)).state).toBe("processing")
     expect(statusChecks(t.handle)).toBe(0)
@@ -150,6 +152,21 @@ test.describe.serial("TikTok's publish events", () => {
     await expect.poll(() => statusChecks(early.handle), { timeout: 5000 }).toBe(1)
     expect((await publication(api, early.id)).state).toBe("processing")
     await untilState(api, early.id, ["published"], 30_000)
+  })
+
+  test("a draft sent to the inbox finishes from TikTok's inbox_delivered event, and is sent to the inbox, not published", async () => {
+    const t = await publishing("tt-inbox", { processMs: 1500 }, { mode: "inbox" })
+    await uploaded(t.handle)
+    // TikTok has the draft in the inbox, and no poll has asked yet.
+    await pause(2000)
+    expect(statusChecks(t.handle)).toBe(0)
+    expect((await publication(api, t.id)).state).toBe("processing")
+
+    expect((await send(await t.event("post.publish.inbox_delivered"))).status()).toBe(200)
+    const done = await untilState(api, t.id, ["published"], 6000)
+    expect(done.inbox).toBe(true)
+    expect(statusChecks(t.handle)).toBe(1)
+    expect(done.attempts.map((a) => a.outcome)).toEqual(["published"])
   })
 
   test("with every event lost, the backstop poll still finishes the post", async () => {

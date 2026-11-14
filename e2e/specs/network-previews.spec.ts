@@ -9,7 +9,7 @@
  * - the ALT mark is missing where a network draws one, or appears on a network that does not
  * - a thread shows fewer or more parts than the draft has, or a network without threads hides that it posts part 1 only
  * - a long text is not cut where LinkedIn and Instagram cut it, or "see more" does not open it
- * - the video network shows no video, or shows an image; a text-only post leaves TikTok without its empty frame
+ * - the video network shows no video, or shows no cover for a photo post; a text-only post leaves TikTok without its empty frame
  * - the text becomes editable inside a mock, or loses its name for assistive tech ("Text for <account>")
  */
 import { Schema } from "effect"
@@ -166,14 +166,15 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
         }
 
         if (scenario === "text-only" && account.network === "tiktok") {
-          await expect(preview.getByText("No video yet")).toBeVisible()
+          await expect(preview.getByText("No video or photos yet")).toBeVisible()
           // Who can see it is chosen in the card, not reported as an error line.
           await expect(preview.getByRole("combobox", { name: "Who can see this TikTok post" })).toBeVisible()
           await expect(preview.getByText("Choose who can see this TikTok post.")).toHaveCount(0)
-          await expect(preview.getByRole("button", { name: "Add video" })).toBeVisible()
+          await expect(preview.getByRole("button", { name: "Add image or video" })).toBeVisible()
         }
 
-        if (scenario !== "video" && account.network === "tiktok") await expect(preview.locator("img[alt]:not([alt=''])")).toHaveCount(0)
+        // TikTok draws the cover of a photo post; a post with no image draws none.
+        if (scenario !== "video" && account.network === "tiktok") await expect(preview.locator("img[alt]:not([alt=''])")).toHaveCount(scenario === "text-image" ? 1 : 0)
 
         // Nothing sticks out of the card: not the card itself, and not a child (a horizontal strip scrolls and TikTok's sound name scrolls by design).
         const measured = await preview.evaluate((card) => {

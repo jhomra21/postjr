@@ -233,13 +233,22 @@ export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia
 /** Tallest a TikTok video is drawn, in rem, by place. */
 const TIKTOK_REM = { canvas: 20, column: 32, inspect: 32 } as const
 
-/** TikTok: the one video as a 9:16 phone screen; the caption, sound line and buttons go over it as `children`. */
+/** TikTok: the one video, or the cover of a photo carousel with its count, as a 9:16 phone screen; the caption, sound line and buttons go over it as `children`. */
 export const TikTokFrame = (props: { readonly media: ReadonlyArray<DraftMedia>; readonly place: MediaPlace; readonly children: JSX.Element }) => {
   const video = () => props.media.find((m) => m.kind === "video")
+  const photos = () => props.media.filter((m) => m.kind === "image")
 
   return (
     <div class="relative mx-auto aspect-[9/16] overflow-hidden rounded-xl bg-black" style={{ width: `min(100%, ${(9 / 16) * TIKTOK_REM[props.place]}rem)` }}>
-      <Show when={video()} fallback={<div class="t-meta flex size-full items-center justify-center text-white/70">No video yet</div>}>{(m) => <Tile media={m()} loop />}</Show>
+      <Show
+        when={video() ?? photos()[0]}
+        fallback={<div class="t-meta flex size-full items-center justify-center text-white/70">No video or photos yet</div>}
+      >
+        {(m) => <Tile media={m()} loop />}
+      </Show>
+      <Show when={!video() && photos().length > 1}>
+        <span class="t-micro pointer-events-none absolute top-14 right-2 rounded-full bg-black/60 px-2 py-0.5 font-bold text-white" data-testid="tiktok-photo-count">1/{photos().length}</span>
+      </Show>
       {props.children}
     </div>
   )

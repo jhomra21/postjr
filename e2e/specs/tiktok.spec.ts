@@ -20,7 +20,8 @@
  * - bytes reach TikTok other than as stored, or a chunk plan breaks TikTok's rules
  * - a 19-digit post id is rounded, or a private post waits for an id it never gets
  * - PostJr claims to delete a TikTok post, deletes its PostJr post while the copy is live, or offers "Delete from TikTok"
- * - posts TikTok refuses (text only, images, no settings, branded and private, over 2200 characters, under 360 px) are accepted
+ * - posts TikTok refuses (text only, a photo title over 90, a video with a photo, no settings, branded and private, over 2200 characters, under 360 px) are accepted
+ * (photo posts and the inbox are in tiktok-photo-inbox.spec.ts)
  */
 import { postNow, addAccounts, expect, test, type APIRequestContext, FAKE, receiptsFile } from "../support.ts"
 import { Schema } from "effect"
@@ -79,7 +80,7 @@ const TikTokPost = Schema.Struct({
   handle: Schema.String,
   text: Schema.String,
   postInfo: Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Boolean])),
-  video: Schema.Struct({ bytes: Schema.Finite, sha256: Schema.String, chunks: Schema.Finite }),
+  video: Schema.NullOr(Schema.Struct({ bytes: Schema.Finite, sha256: Schema.String, chunks: Schema.Finite })),
   postId: Schema.NullOr(Schema.String),
 })
 
@@ -103,7 +104,7 @@ test("a TikTok account connects through its consent page; a denied, replayed or 
   const consent = await startUrl(request, "tiktok")
   expect(consent.pathname).toBe("/tiktok/v2/auth/authorize/")
   expect(consent.searchParams.get("client_key")).toBe("fake-tiktok-key")
-  expect(consent.searchParams.get("scope")).toBe("user.info.basic,video.publish")
+  expect(consent.searchParams.get("scope")).toBe("user.info.basic,video.publish,video.upload")
   expect(consent.searchParams.get("response_type")).toBe("code")
   expect(consent.searchParams.get("redirect_uri")).toMatch(/\/v1\/channels\/oauth\/tiktok\/callback$/)
   expect(consent.searchParams.has("code_challenge")).toBe(false)
@@ -130,7 +131,7 @@ test("a TikTok account connects through its consent page; a denied, replayed or 
 
   const scopeless = unique("tt-scope")
   await fakeFor(request, scopeless, { scopes: "user.info.basic" })
-  expect((await consentAs(request, "tiktok", scopeless)).get("error")).toContain("needs permission to post videos")
+  expect((await consentAs(request, "tiktok", scopeless)).get("error")).toContain("needs permission to post to TikTok")
   expect((await json(await request.get("/v1/channels"), Schema.Array(Channel))).map((c) => c.handle)).not.toContain(`@${scopeless}`)
 
   // A consent answer can be used once.
@@ -216,7 +217,7 @@ test("one-chunk and two-chunk videos publish once each, intact, and a public pos
   expect(double.attempts.map((a) => a.outcome)).toEqual(["published"])
 
   const posts = await tiktokPosts(request, handle)
-  expect(posts.map((p) => [p.text, p.video.chunks, p.video.bytes, p.video.sha256])).toEqual([
+  expect(posts.map((p) => [p.text, p.video?.chunks, p.video?.bytes, p.video?.sha256])).toEqual([
     ["One chunk", 1, CLIP.length, sha256(CLIP)],
     ["Two chunks", 2, LONG_CLIP.length, sha256(LONG_CLIP)],
   ])
@@ -438,8 +439,9 @@ test("the rules refuse what TikTok would, and the settings are kept with the pos
   }
 
   const square = await request.post("/v1/media", { data: SQUARE_JPG, headers: { "content-type": "image/jpeg" } })
-  expect(await refused("Only words", [])).toContain("TikTok needs a video.")
-  expect(await refused("A photo", [(await json(square, Media)).id])).toContain("TikTok takes video only.")
+  expect(await refused("Only words", [])).toContain("TikTok needs an image or a video.")
+  expect(await refused("A photo with a long title", [(await json(square, Media)).id], { privacy: "SELF_ONLY", title: "t".repeat(91) })).toContain("title allows 90 characters")
+  expect(await refused("A video and a photo", [clip, (await json(square, Media)).id])).toContain("one video on its own")
   expect(await refused("No settings", [clip], null)).toContain("Choose who can see this TikTok post.")
   expect(await refused("Branded and private", [clip], { privacy: "SELF_ONLY", brandedContent: true })).toContain("Branded content visibility cannot be set to private.")
   expect(await refused("x".repeat(2201), [clip])).toContain("TikTok allows 2200 characters")
