@@ -263,6 +263,17 @@ export const untilState = async (request: APIRequestContext, id: string, states:
   return publication(request, id)
 }
 
+/**
+ * Replaces the page's live socket with one that says nothing until `hint()`, which makes the app refetch what an
+ * event names, as a real event does. A focus change no longer does that: short absences keep the data.
+ */
+export const quietEvents = async (page: Page) => {
+  const sockets: Array<import("@playwright/test").WebSocketRoute> = []
+  await page.routeWebSocket("**/v1/events", (socket) => void sockets.push(socket))
+
+  return { hint: () => sockets.at(-1)?.send(JSON.stringify([{ type: "refresh" }])) }
+}
+
 /** Far enough ahead that the workspace alarm, which runs on the real clock, never claims it during a test. */
 export const later = (minutes = 120) => Date.now() + minutes * MINUTE
 

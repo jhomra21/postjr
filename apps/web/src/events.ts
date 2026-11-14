@@ -1,7 +1,7 @@
-import { revalidate } from "@solidjs/router"
 import { Option, Schema } from "effect"
 import { onCleanup } from "solid-js"
 import { api, IN_FLIGHT_LISTS } from "./api.ts"
+import { refresh, setLive } from "./freshness.ts"
 import { departed, toast } from "./ui/toast.tsx"
 
 /** What a publication event can change. */
@@ -16,6 +16,13 @@ const COALESCE_MS = 100
 /** Keeps intermediaries from closing an idle socket. The server answers without waking up. */
 const PING_MS = 30_000
 const MAX_BACKOFF_MS = 30_000
+
+/**
+ * A tab hidden for less than this keeps its data: its socket stayed open and
+ * delivered every event. Past it, browsers freeze background tabs and phones
+ * drop their sockets without a close event, so a return refetches everything.
+ */
+const HIDDEN_RECOVER_MS = 5 * 60_000
 
 /** A copy changed state (apps/worker/src/events.ts, WorkspaceEvent). */
 const Changed = Schema.Struct({ type: Schema.Literal("publication"), state: Schema.String, publicationId: Schema.String })
@@ -51,9 +58,9 @@ const announce = (id: string) => api.publication(id).then(departed, () => undefi
 /**
  * Listens for publication changes on /v1/events and refetches the affected
  * views as each one arrives, so every publication shows its own result the
- * moment it finishes. Events are hints: the page always refetches from the
- * API, and refetches again after reconnecting or regaining focus, so a missed
- * event only delays an update. Call once inside the signed-in layout.
+ * moment it finishes. While the socket is open, reads stay cached until an
+ * event names them (freshness.ts); everything refetches after a reconnect and
+ * after a tab returns from a long absence. Call once inside the signed-in layout.
  */
 export const useLiveEvents = () => {
   let socket: WebSocket | undefined
@@ -73,7 +80,7 @@ export const useLiveEvents = () => {
     for (const key of keys) wanted.add(key)
 
     // Timer justified: coalesces a burst of events into one refetch; cleared on cleanup.
-    if (pending === undefined && wanted.size > 0) pending = setTimeout(() => ((pending = undefined), revalidate([...wanted]), wanted.clear()), COALESCE_MS)
+    if (pending === undefined && wanted.size > 0) pending = setTimeout(() => ((pending = undefined), refresh([...wanted]), wanted.clear()), COALESCE_MS)
   }
 
   /** The views one copy's event changes; none when the copy looks the same as it did. */
@@ -93,6 +100,7 @@ export const useLiveEvents = () => {
     socket.onopen = () => {
       failures = 0
       claimed.clear()
+      setLive(true)
 
       if (reconnecting) refetch(RECOVER)
 
@@ -116,6 +124,9 @@ export const useLiveEvents = () => {
 
     socket.onclose = () => {
       clearInterval(ping)
+      setLive(false)
+      // A first connection that failed also missed events, so its successor catches up.
+      reconnecting = true
 
       if (closed) return
       // Timer justified: reconnect with capped exponential backoff; cleared on cleanup.
@@ -123,12 +134,26 @@ export const useLiveEvents = () => {
     }
   }
 
-  const onVisible = () => document.visibilityState === "visible" && (claimed.clear(), refetch(RECOVER))
+  let hiddenAt = Date.now()
+
+  const onVisible = () => {
+    if (document.visibilityState === "hidden") {
+      hiddenAt = Date.now()
+
+      return
+    }
+
+    if (Date.now() - hiddenAt < HIDDEN_RECOVER_MS) return
+    claimed.clear()
+    refetch(RECOVER)
+  }
+
   document.addEventListener("visibilitychange", onVisible)
   connect()
 
   onCleanup(() => {
     closed = true
+    setLive(false)
     document.removeEventListener("visibilitychange", onVisible)
     clearInterval(ping)
     clearTimeout(pending)

@@ -1,7 +1,7 @@
 import type { PostInput } from "@postjr/domain/api"
-import { revalidate } from "@solidjs/router"
 import { createSignal } from "solid-js"
 import { api, ApiError, messageOf, NetworkError, POST_LIST } from "../api.ts"
+import { refresh } from "../freshness.ts"
 
 /** Typing, or a key-driven canvas move, pauses this long before the draft autosaves. */
 const IDLE_MS = 800
@@ -115,7 +115,7 @@ export const openSession = (id: string, options: Options): Session => {
     window.removeEventListener("pagehide", flush)
     document.removeEventListener("visibilitychange", hidden)
 
-    if (wrote) revalidate(["post"])
+    if (wrote) refresh(["post"])
   }
 
   const finish = () => {
