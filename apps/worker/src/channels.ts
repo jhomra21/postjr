@@ -1,4 +1,4 @@
-import { type Channel, ConnectFailed, NotFound, PlanRequired } from "@postjr/domain/api"
+import { type Channel, ConnectFailed, LIMITS, NotFound, PlanRequired } from "@postjr/domain/api"
 import { ACCOUNT_LIMIT_MESSAGE } from "@postjr/domain/billing"
 import { EXPIRING_SIGN_IN, MASTODON_DEFAULTS, type MastodonInstanceLimits, type Network, rulesFor } from "@postjr/domain/networks"
 import { adapters } from "@postjr/providers"
@@ -156,6 +156,15 @@ export const markChannel = (id: string, status: Channel["status"], error: string
     status, error, Date.now(), id, readVersion,
   )
 
+const clampChars = (text: string, max: number) => (text.length <= max ? text : Array.from(text).slice(0, max).join(""))
+
+/** The profile as stored: a handle and a display name past LIMITS are cut, in every write, so what is compared and shown is the same text. */
+const storable = (profile: Profile): Profile => ({
+  ...profile,
+  handle: clampChars(profile.handle, LIMITS.handleChars),
+  displayName: profile.displayName === null ? null : clampChars(profile.displayName, LIMITS.displayNameChars),
+})
+
 /**
  * Creates the channel, or updates it when the same provider account is
  * connected again. Reconnecting therefore keeps the channel id and its
@@ -170,6 +179,7 @@ export const upsertChannel = (o: {
 }) =>
   Effect.gen(function* () {
     const now = Date.now()
+    const profile = storable(o.profile)
 
     const existing = yield* first<{ id: string; status: string }>(
       "SELECT id, status FROM channel WHERE workspace_id = ?1 AND network = ?2 AND external_id = ?3",
@@ -189,8 +199,8 @@ export const upsertChannel = (o: {
        ON CONFLICT (id) DO UPDATE SET handle = ?5, display_name = ?6, avatar_url = ?7, credentials_ct = ?9,
          access_expires_at = ?10, status = 'active', last_error = NULL, last_checked_at = ?11, updated_at = ?11, credential_version = credential_version + 1,
          meta_user_id = coalesce(?13, meta_user_id)`,
-      id, o.workspaceId, o.network, o.profile.externalId, o.profile.handle, o.profile.displayName, o.profile.avatarUrl,
-      o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now, limit, o.profile.metaUserId ?? null,
+      id, o.workspaceId, o.network, profile.externalId, profile.handle, profile.displayName, profile.avatarUrl,
+      o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now, limit, profile.metaUserId ?? null,
     )
 
     if (written === 0) return yield* new PlanRequired({ message: ACCOUNT_LIMIT_MESSAGE, reason: "account_limit" })
@@ -204,11 +214,13 @@ const checkChannel = (row: ChannelRow) =>
 
     // The check took a network round trip: the owner may have disconnected or reconnected the channel meanwhile.
     if (result.ok) {
+      const profile = storable(result.profile)
+
       yield* run(
         `UPDATE channel SET status = 'active', last_error = NULL, handle = ?1, display_name = ?2, avatar_url = ?3, last_checked_at = ?4, updated_at = ?4,
            credential_version = credential_version + 1
          WHERE id = ?5 AND status != 'disconnected' AND credential_version = ?6`,
-        result.profile.handle, result.profile.displayName, result.profile.avatarUrl, Date.now(), row.id, row.credential_version,
+        profile.handle, profile.displayName, profile.avatarUrl, Date.now(), row.id, row.credential_version,
       )
     } else {
       yield* markChannel(row.id, "needs_reconnect", result.reason, row.credential_version)

@@ -43,9 +43,10 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 
 ## Color and state
 
-- **Every state is a dot plus a word, drawn by `Badge`/`PostChip`, never by color alone. The one exception: a week-calendar card narrower than 170px shows Scheduled and Published as the dot alone, with the word kept for screen readers; the dot's shape is the second signal (Published a 12px check, Scheduled an open ring), so no state rests on color. Calendar cards have no colored left edge in any state. Failed and the review states (Awaiting approval, Changes requested) always keep their word, and no state other than Failed uses rust or a hue near it. A copy removed from its network (or marked deleted) is "Deleted", a neutral muted pill like Cancelled, never "Published"; a post with mixed results says "1 deleted · 1 published". Publishing is solid (`bg-primary`, white text and dot); Scheduled is the quiet sea tint. Pills are for states only: counts, "+N", overflow and filters are text or links.**
+- **Every state is a dot plus a word, drawn by `Badge`/`PostChip`, never by color alone. The one exception: a calendar card (week or month) narrower than 170px shows Scheduled and Published as the dot alone, with the word kept for screen readers; the dot's shape is the second signal (Published a 12px check, Scheduled an open ring), so no state rests on color. Calendar cards have no colored left edge in any state. Failed and the review states (Awaiting approval, Changes requested) always keep their word, and no state other than Failed uses rust or a hue near it. A copy removed from its network (or marked deleted) is "Deleted", a neutral muted pill like Cancelled, never "Published"; a post with mixed results says "1 deleted · 1 published". Publishing is solid (`bg-primary`, white text and dot); Scheduled is the quiet sea tint. Pills are for states only: counts, "+N", overflow and filters are text or links.**
   Why: in round 10, dropping Scheduled's word and making Publishing pale like Scheduled cut the reviewers' state-clarity score from 8.7 to 8.1; a count drawn as a pill reads as a state.
   <!-- 2026-11-12: round 10 and 11 reviews; round 12: owner chose to keep "Failed" on narrow cards; 2026-11-13: owner removed the colored left edge from calendar cards -->
+  <!-- 2026-11-14: owner, break-UI audit (month cards follow the week rule: "Publis…" and "Sche…" read as errors) -->
 
 - **Secondary text (times, handles, help) is a neutral slate (`--muted-foreground` #5b5f63, at least 4.5:1 on sand, cream and the active tint), not a blue-tinted grey. Links, active controls and the Scheduled tint stay sea blue, so they stand out from metadata.**
   Why: with metadata also bluish, nothing marked what could be clicked.
@@ -56,9 +57,13 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 - **Pages name a type role (`title`, `t-head`, `t-task`, `t-post`, `t-body`, `t-meta`, `t-control`, `t-micro`, `t-input`, `t-field`; `t-post` 14/20 500 is a post's words where `t-task` does not fit, such as calendar cards), never a raw size (`text-xs`…`text-3xl`, `text-[Npx]`, `leading-none`, `leading-[…]`). `t-micro` is only for coordinates such as hour labels. A post's words are never set in `t-meta`. No screen renders more than 7 font-size/line-height pairs.**
   Why: raw sizes produced off-scale pairs (13/18.57, 13/19.5) that make rows look slightly different screen to screen; post words at the metadata size lost their identity on calendar cards.
   <!-- 2026-11-12: rounds 8 to 11 -->
-- **An account handle is never cut off or broken mid-word. It gets its own line; the network and counts go on the next line, and a "·" separator wraps together with the item after it.**
-  Why: the handle is what tells two accounts apart (jordanmakes on X and jordan.makes on Threads differ by one dot).
+- **An account handle is never cut off with an ellipsis. In cards, rows, dialogs and lists it wraps anywhere (`overflow-wrap:anywhere`, the default of `Account`), so a long one takes more lines and never runs past its box or the screen. It gets its own line; the network and counts go on the next line, and a "·" separator wraps together with the item after it. Only the sidebar, whose rows cannot grow, passes `truncate` to `Account`: an ellipsis, and the full handle in `title`. A handle is at most 320 characters and a display name 100 (`LIMITS.handleChars`, `LIMITS.displayNameChars`); longer ones are cut when the account is saved.**
+  Why: the handle is what tells two accounts apart (jordanmakes on X and jordan.makes on Threads differ by one dot); a 70-character Mastodon handle clipped at a card's edge, or crushed to one letter per line beside a badge, told nobody which account it was; the limit gives every layout a bound to test.
   <!-- 2026-11-12: rounds 9 to 11 -->
+  <!-- 2026-11-14: owner, break-UI audit -->
+- **A row that shows a webhook address shows its first 60 characters and an ellipsis, with the whole address in `title`; the delete dialog names it in full.**
+  Why: an address can be 2,048 characters; shown whole it made a column of 35 to 60 lines beside the buttons, and people rarely compare the whole of one.
+  <!-- 2026-11-14: owner, break-UI audit -->
 
 ## Spacing and layout
 
@@ -94,6 +99,16 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
   <!-- 2026-11-12: round 11 reviews; 2026-11-13: final fixes after round 20 reviews (Opus, Sol) -->
 
 ## Copy
+
+- **A post with no words (empty or only spaces) reads "No text" in every row and card (`ExpandableText`). A dialog that acts on a post names it by its first words, about 60 characters ("Delete this post?" over `postName`).**
+  Why: eight similar drafts cannot be told apart by "Delete this post?"; an empty title line looked like a bug.
+  <!-- 2026-11-14: owner, break-UI audit -->
+- **A side panel with nothing to list is not drawn: "Deliveries by account" is absent until there is a delivery. The command palette says "No matches" only once the search for what is typed has answered, and a URL typed in full finds the posts whose text holds it.**
+  Why: a heading over nothing reads as broken; the palette ranked the previous search's posts against the new text and flashed "No matches" before the server answered.
+  <!-- 2026-11-14: owner, break-UI audit -->
+- **A Connect button in "Add an account" names its network at every width; on a row too narrow for the name and the button, the button drops under the name (right-aligned) and the name is never cut or broken.**
+  Why: "Blu…", "Lin…" and "M…" at 320px did not say which network a button connected.
+  <!-- 2026-11-14: owner, break-UI audit -->
 
 - **Labels say what happens in plain words: "X limit · 150 left", not "Tightest". The app never shows what a post costs PostJr on a network's API; that cost is PostJr's to keep low, not the person's to weigh. An ellipsis marks only a button that opens a step asking for more.**
   Why: shorthand reads as noise to someone who did not build the feature.

@@ -146,7 +146,7 @@ const Accounts = () => {
         <For each={channels()}>
           {(c) => (
             <RailLink class={`${row} px-1!`} href="/accounts" tip={c.handle} data-testid="sidebar-account" data-status={c.status}>
-              <Account channel={c} size="sm" label class={`min-w-0 flex-1 group-data-[state=collapsed]/sidebar:[&>span:last-child]:sr-only [&>span:last-child]:transition-opacity [&>span:last-child]:duration-100 group-data-[fold=closed]/sidebar:[&>span:last-child]:opacity-0`} />
+              <Account channel={c} size="sm" label truncate class={`min-w-0 flex-1 group-data-[state=collapsed]/sidebar:[&>span:last-child]:sr-only [&>span:last-child]:transition-opacity [&>span:last-child]:duration-100 group-data-[fold=closed]/sidebar:[&>span:last-child]:opacity-0`} />
               <Show when={c.status === "needs_reconnect"}>
                 <i class="h-[7px] w-[7px] shrink-0 rounded-full bg-ochre group-data-[state=collapsed]/sidebar:absolute group-data-[state=collapsed]/sidebar:top-1.5 group-data-[state=collapsed]/sidebar:right-1.5" title="Needs reconnecting" />
               </Show>

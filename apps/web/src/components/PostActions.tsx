@@ -195,7 +195,7 @@ export const PostActions = (props: {
         </Show>
         <ActionMenu class={{ "size-5!": !props.inline, "[@media(pointer:coarse)]:size-11!": true }} label={`Actions for ${excerpt(first().text, 40)}`} actions={actions()} />
       </div>
-      <DeletePostDialog postId={first().postId} copies={props.copies} open={deleting()} onOpenChange={setDeleting} onDeleted={() => setDeleting(false)} />
+      <DeletePostDialog postId={first().postId} text={first().text} copies={props.copies} open={deleting()} onOpenChange={setDeleting} onDeleted={() => setDeleting(false)} />
       <Show when={scheduled().length > 0}>
         <Dialog open={moving()} onOpenChange={setMoving}>
           <DialogContent class="w-[min(380px,calc(100vw-2rem))]">

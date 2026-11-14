@@ -2,7 +2,7 @@ import type { DeletePostsResult, ManualDeletion as ManualDeletionSchema, Post, P
 import { CANNOT_DELETE, type Network } from "@postjr/domain/networks"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, messageOf } from "../api.ts"
-import { excerpt, NETWORK_LABELS } from "../format.ts"
+import { NETWORK_LABELS, postName } from "../format.ts"
 import { Button } from "../ui/button.tsx"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
 import { toast } from "../ui/toast.tsx"
@@ -168,7 +168,7 @@ const STAYS = "The post stays in PostJr, marked Deleted."
  * (the same, and the server removes the post once no copy is on a network). The "…" menu and the calendar's trash open this one dialog.
  * Once every copy is deleted (`isDeleted`), the same dialog offers "Remove from PostJr" instead.
  */
-export const DeletePostDialog = (props: { postId: string; copies?: ReadonlyArray<Publication>; open: boolean; onOpenChange: (open: boolean) => void; onDeleted: () => void }) => {
+export const DeletePostDialog = (props: { postId: string; /** The post's words: the dialog names the post by them. */ text: string; copies?: ReadonlyArray<Publication>; open: boolean; onOpenChange: (open: boolean) => void; onDeleted: () => void }) => {
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
   const removing = () => isDeleted(props.copies ?? [])
@@ -231,8 +231,8 @@ export const DeletePostDialog = (props: { postId: string; copies?: ReadonlyArray
       <DialogContent role="alertdialog" class="w-[min(400px,calc(100vw-2rem))]">
         <DialogHeader>
           <DialogTitle>{removing() ? "Remove this post from PostJr?" : "Delete this post?"}</DialogTitle>
-          <Show when={!removing() && onNetworks()} fallback={<DialogDescription>{sentence()}</DialogDescription>}>
-            <DialogDescription>{excerpt(props.copies![0]!.text, 80)}</DialogDescription>
+          <Show when={!removing() && onNetworks()} fallback={<DialogDescription><span class="block font-medium text-foreground wrap-anywhere" data-testid="delete-post-name">{postName(props.text)}</span>{sentence()}</DialogDescription>}>
+            <DialogDescription class="wrap-anywhere" data-testid="delete-post-name">{postName(props.text)}</DialogDescription>
           </Show>
         </DialogHeader>
         <Show when={!removing() && onNetworks()}>

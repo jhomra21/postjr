@@ -29,8 +29,8 @@ const copies = (n: number) => `${n} scheduled ${n === 1 ? "copy" : "copies"}`
 /** One row of the connected and the not-connected lists, so both have the same height and padding. */
 const ROW = "min-h-[72px] items-center gap-x-3 px-card py-3"
 
-/** A network to connect: mark, name and button on one line; help text, when there is any, runs under the name and the button at full width. Same 72px as ROW when it is one line (34px button, 19px above and below). */
-const ADD_ROW = "grid min-h-[72px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-card py-[19px]"
+/** A network to connect: mark, name and button on one line, the button dropping under the name when the row is too narrow for both (a name is never cut or broken); help text, when there is any, runs under them at full width. Same 72px as ROW when it is one line (34px button, 19px above and below). */
+const ADD_ROW = "flex min-h-[72px] flex-wrap items-center gap-x-3 gap-y-1 px-card py-[19px]"
 
 /** Bluesky has no sign-in page: reconnecting takes a new app password for the same handle. */
 const BlueskyReconnect = (props: { channel: Channel; done: () => void }) => {
@@ -125,7 +125,7 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
   return (
     <li class={[ROW, "relative flex flex-wrap", broken() && "border-l-4 border-l-ochre bg-notice"]} data-testid="channel" data-status={c().status} title={c().lastCheckedAt ? `Checked ${formatDateTime(c().lastCheckedAt!)}` : undefined}>
       {/* Line 1 is the handle, which wraps only as a whole. A window's line 2 is "Network · name · health"; a phone keeps that to "Network · name" and gives line 3 to "health · what is scheduled". */}
-      <Account channel={c()} size="md" class="flex-1">
+      <Account channel={c()} size="md" class="flex-[1_1_12rem]">
         <p class={["t-task whitespace-normal break-words", narrow() && "mr-11"]} title={c().handle}>{c().handle}</p>
         <p class="t-meta dot-list items-center whitespace-normal text-muted-foreground">
           <Show when={!narrow()}>{failedLink()}</Show>
@@ -321,7 +321,7 @@ const GroupCard = (props: { group: Group; channels: ReadonlyArray<Channel> }) =>
       <Show when={members().length > 0} fallback={<p class="t-meta text-muted-foreground" data-testid="group-members">No accounts yet</p>}>
         {/* Each member is its own line of picture, network mark and handle; a group past six says how many more. */}
         <ul class="t-meta flex flex-wrap gap-x-4 gap-y-2" data-testid="group-members" aria-label={`Accounts in ${g().name}`}>
-          <For each={members().slice(0, GROUP_SHOWN)} keyed={(c) => c.id}>{(c) => <li class="min-w-0"><Account channel={c()} size="sm" label /></li>}</For>
+          <For each={members().slice(0, GROUP_SHOWN)} keyed={(c) => c.id}>{(c) => <li class="max-w-full min-w-0"><Account channel={c()} size="sm" label /></li>}</For>
           <Show when={members().length > GROUP_SHOWN}><li class="self-center text-muted-foreground">+{members().length - GROUP_SHOWN} more</li></Show>
         </ul>
       </Show>
@@ -573,10 +573,10 @@ export const Accounts = () => {
                   {(n) => (
                     <li class={ADD_ROW} data-testid="addable">
                       <span aria-hidden="true"><AccountMark network={n} size={32} off={!connected().has(n)} /></span>
-                      <span class="t-task truncate">{NETWORK_LABELS[n]}</span>
-                      <AddAccount variant="secondary" network={n} />
-                      {/* A network that already has an account says how to reach a different one: it connects whoever is signed in there. */}
-                      <Show when={connected().has(n) && accountHint(n)}>{(hint) => <span class="t-meta col-span-2 col-start-2 text-muted-foreground" data-testid="account-hint">{hint()}</span>}</Show>
+                      <span class="t-task flex-1 whitespace-nowrap">{NETWORK_LABELS[n]}</span>
+                      <span class="ml-auto"><AddAccount variant="secondary" network={n} /></span>
+                      {/* A network that already has an account says how to reach a different one: it connects whoever is signed in there. Under the name: 32px mark + 12px gap. */}
+                      <Show when={connected().has(n) && accountHint(n)}>{(hint) => <span class="t-meta basis-full pl-11 text-muted-foreground" data-testid="account-hint">{hint()}</span>}</Show>
                     </li>
                   )}
                 </For>

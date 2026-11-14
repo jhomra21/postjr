@@ -151,6 +151,7 @@ const HistoryPage = () => {
         </div>
         }
         aside={
+      <Show when={perAccount().length > 0}>
       <aside class="card max-lg:hidden" aria-labelledby="history-accounts-heading" data-testid="history-accounts">
         <h2 class="mb-1.5 t-head" id="history-accounts-heading">Deliveries by account</h2>
         <ul>
@@ -161,14 +162,14 @@ const HistoryPage = () => {
               return (
                 <li class={["flex flex-wrap items-center rounded-field hover:bg-accent/60", { "bg-accent font-medium": picked() }]}>
                   <button
-                    class="t-meta flex h-9 max-w-full min-w-0 flex-[1_0_auto] items-center gap-2 rounded-field px-2 text-left"
+                    class="t-meta flex min-h-9 max-w-full min-w-0 flex-[1_0_auto] items-center gap-2 rounded-field px-2 py-1 text-left"
                     type="button"
                     aria-pressed={picked() ? "true" : "false"}
                     title={`Search ${a().channel.handle}`}
                     onClick={() => setSearch(picked() ? "" : a().channel.handle)}
                   >
                     {/* The handle keeps its whole width; a failure count that no longer fits moves under it rather than breaking it. */}
-                    <Account channel={a().channel} size="sm" label class="flex-1 [&>span:last-child]:whitespace-normal" />
+                    <Account channel={a().channel} size="sm" label class="flex-1" />
                     <span class="text-muted-foreground tabular-nums" title={`${a().n} ${a().n === 1 ? "delivery" : "deliveries"}`}>{a().n}</span>
                   </button>
                   {/* An account's failures are one click from its Failed list. */}
@@ -189,6 +190,7 @@ const HistoryPage = () => {
           </For>
         </ul>
       </aside>
+      </Show>
         }
       >
       <div class="space-y-4">

@@ -264,7 +264,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
           <Button variant="secondary" type="button" onClick={() => setConfirming(false)}>Keep</Button>
         </div>
       </Show>
-      <Show when={single() ? null : p().errorMessage}>{(message) => <p class="t-meta mt-1 text-rust-ink" data-essential>{message()}</p>}</Show>
+      <Show when={single() ? null : p().errorMessage}>{(message) => <p class="t-meta mt-1 text-rust-ink wrap-anywhere" data-essential>{message()}</p>}</Show>
       <Show when={p().state === "unconfirmed"}><ResolveUnconfirmed publication={p()} /></Show>
       <Show when={error()}>{(message) => <p class="t-meta mt-1 text-rust-ink" role="alert">{message()}</p>}</Show>
     </>
@@ -323,7 +323,7 @@ const CopyItem = (props: { publication: Publication; group: CopyGroup; accountOf
           badge={<Badge variant={STATE_BADGES[shownState(p())]} data-testid="post-summary" data-essential>{stageLabel(p())}</Badge>}
           actions={p().state === "failed" ? undefined : actions()}
         >
-          <Show when={p().errorMessage}>{(message) => <p class="t-meta text-rust-ink" data-essential>{message()}</p>}</Show>
+          <Show when={p().errorMessage}>{(message) => <p class="t-meta text-rust-ink wrap-anywhere" data-essential>{message()}</p>}</Show>
           {/* A failed copy's next step (Fix image, Retry) is wider than the actions track, so it sits under the reason it answers. */}
           <Show when={p().state === "failed"}><div class="mt-1.5">{actions()}</div></Show>
         </PostEntry>
