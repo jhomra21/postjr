@@ -10,6 +10,7 @@
  * - a file dropped or pasted on the card is ignored, or an attachment has no way to open its alt text
  * - on a phone the primary action falls outside the screen, or the page scrolls sideways
  * - on a phone the accounts take more than one row, or a long handle pushes a copy tab or an account row's network label past the screen edge, or the tabs wrap into rows instead of scrolling
+ * - the card grows a second divider or a row of controls of its own under the text, the media drifts away from its text, a tile has no visible Remove, or the message bar breaks into several lines
  * - the arrow keys, Home and End do nothing on the copy tabs, or every tab is a tab stop
  */
 import { addAccounts, connectFake, createPost, expect, ownerState, postNow, scheduleAt, settled, test, unique } from "../support.ts"
@@ -73,6 +74,24 @@ test("a new post and an edit share one composer under a page heading", async ({ 
   }, [...TALL_JPG])
   await expect(page.getByRole("button", { name: "Edit image 2" })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("compose-desktop.png"), fullPage: true })
+
+  // One divider, above the send footer; the media sits right under the text it belongs to, Remove is on the tile, and the message bar is one line.
+  const card = page.locator('[data-drop="post"]')
+  const dividers = await card.evaluate((el) => [...el.children].flatMap((child) => (parseFloat(getComputedStyle(child).borderTopWidth) > 0 ? [child.getAttribute("data-testid")] : [])))
+  expect(dividers, "the rows with a divider above them").toEqual(["schedule-footer"])
+  const field = (await page.getByLabel("Text", { exact: true }).boundingBox())!
+  const tile = (await page.locator('[aria-label="Media in the post"] li').first().boundingBox())!
+  // The field's own 12px of bottom padding is the gap between its last line and the tiles.
+  expect(tile.y - (field.y + field.height)).toBeLessThanOrEqual(1)
+  await expect(page.getByRole("button", { name: "Remove image 1", exact: true })).toBeVisible()
+
+  const bar = await Promise.all([page.getByRole("button", { name: "Attach media" }), page.getByRole("button", { name: "Add to thread" }), page.getByTestId("limits-trigger")].map(async (item) => {
+    const box = (await item.boundingBox())!
+
+    return box.y + box.height / 2
+  }))
+
+  expect(Math.max(...bar) - Math.min(...bar), "Attach media, Add to thread and the counter share a line").toBeLessThanOrEqual(2)
 
   const draft = await createPost(request, `Edit layout ${handle}`)
   await page.goto(`/posts/${draft.id}`)
@@ -231,6 +250,12 @@ test("on a phone the composer takes the full width and the primary action stays 
   expect(barBox.height).toBeLessThanOrEqual(72)
   const card = (await page.locator('[data-drop="post"]').boundingBox())!
   expect(pill.y).toBeGreaterThanOrEqual(card.y + card.height)
+  // The save state sits above the card, and Attach media shares a line with Add to thread (the fake network's long name sends the counter to a line of its own).
+  const saved = (await page.getByTestId("save-state").boundingBox())!
+  expect(saved.y + saved.height).toBeLessThanOrEqual(card.y)
+  const attach = (await page.getByRole("button", { name: "Attach media" }).boundingBox())!
+  const thread = (await page.getByRole("button", { name: "Add to thread" }).boundingBox())!
+  expect(Math.abs(attach.y + attach.height / 2 - (thread.y + thread.height / 2))).toBeLessThanOrEqual(3)
   expect(save.y).toBe(primary.y)
 
   for (const control of [pill, save, primary]) expect(control.height).toBeGreaterThanOrEqual(44)

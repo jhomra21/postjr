@@ -230,6 +230,8 @@ test("the composer sets when the rest goes, for the post and per account; previe
       await page.getByLabel("Text", { exact: true }).fill(`Parts that wait ${tag} ${name}`)
       await page.getByRole("button", { name: "Add to thread" }).click()
       await part(2).fill("The details, once people liked it.")
+      // Centred first: a button at the screen's foot sits under a phone's send bar, which returns when the click blurs the field.
+      await page.getByRole("button", { name: "Add to thread" }).evaluate((el) => el.scrollIntoView({ block: "center" }))
       await page.getByRole("button", { name: "Add to thread" }).click()
       await part(3).fill("And the link.")
 

@@ -1,4 +1,6 @@
+import { LIMITS } from "@postjr/domain/api"
 import { sendsParts } from "@postjr/domain/networks"
+import { hasLinks } from "@postjr/domain/text"
 import { createSignal, For, onCleanup, Show } from "solid-js"
 import { AccountPicker } from "../AccountPicker.tsx"
 import { MediaStrip } from "../canvas/MediaStrip.tsx"
@@ -16,7 +18,7 @@ import { PublishButton, WhenField } from "../PublishButton.tsx"
 import { ReviewPanel } from "../ReviewPanel.tsx"
 import { byId, MarkDeleted } from "../PublicationItem.tsx"
 import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
-import { needsMedia, timeChosen } from "../../compose/draft.ts"
+import { needsMedia } from "../../compose/draft.ts"
 import { overBy, statusOf } from "../../compose/preview-status.ts"
 import { readable } from "../../compose/timing.ts"
 import { NETWORK_LABELS } from "../../format.ts"
@@ -65,8 +67,8 @@ export const Composer = (props: { composer: ComposerSession }) => {
   /** How many accounts were chosen when the phone's menu opened, while it is open: the link above the To card keeps to it so the card does not move under the menu. */
   const [pickedCount, setPickedCount] = createSignal<number | null>(null)
 
-  /** Delivery details are one summary line that opens the shortcuts. */
-  const [detailsOpen, setDetailsOpen] = createSignal(false)
+  /** The switch shows once any text of the post holds a link, so it is not on show while it can do nothing. */
+  const holdsLink = () => hasLinks(draft.body) || draft.thread.some((part) => hasLinks(part.body)) || Object.values(draft.overrides).some(hasLinks)
 
   /** Starts an own copy of the shared text for one account and opens its tab. */
   const customize = (channelId: string) => {
@@ -125,7 +127,8 @@ export const Composer = (props: { composer: ComposerSession }) => {
   return (
     <div class="space-y-3 md:pointer-events-auto">
       <Show when={narrow()}>
-        <div class="flex flex-wrap items-center justify-between gap-x-3">
+        {/* Always present, so the card does not move down when the first account is chosen. */}
+        <div class="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
           <Show when={(pickedCount() ?? selectedChannels().length) > 0}>
             <a
               class="link t-meta inline-flex min-h-11 items-center"
@@ -139,6 +142,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
               Preview {selectedChannels().length} {selectedChannels().length === 1 ? "version" : "versions"}
             </a>
           </Show>
+          <span class="ml-auto">{saveState()}</span>
         </div>
       </Show>
 
@@ -195,7 +199,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
               class="[@media(hover:none)]:size-11"
               label="Post actions"
               actions={[
-                ...(narrow() ? [{ label: "Ask a client to approve…", onSelect: () => setReviewing(true) }] : []),
+                { label: "Ask a client to approve…", onSelect: () => setReviewing(true) },
                 deleteAction(copies(), () => setDeleting(true)),
               ]}
             />
@@ -235,7 +239,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
                 aria-autocomplete={slashMenu.state() ? "list" : undefined}
                 aria-controls={slashMenu.state() ? "slash-menu" : undefined}
                 aria-activedescendant={slashMenu.state() ? `slash-option-${slashMenu.active()}` : undefined}
-                placeholder="What do you want to share?"
+                placeholder="What do you want to share? Type / for commands"
                 value={draft.body}
                 onInput={(e) => {
                   const value = e.currentTarget.value
@@ -280,40 +284,6 @@ export const Composer = (props: { composer: ComposerSession }) => {
             )}
           </Show>
         </div>
-        <ThreadParts
-          parts={draft.thread}
-          onEdit={editPart}
-          reads={readable(selectedChannels().map((c) => c.network))}
-          onTime={timePart}
-          onTimeRest={timeRest}
-          leftOut={[...new Set(selectedChannels().filter((c) => !sendsParts(c.network)).map((c) => NETWORK_LABELS[c.network]))]}
-          onRemove={removePart}
-          onAdd={addPart}
-          onKeyDown={shortcut}
-        />
-
-        <Show when={issues().length > 0}>
-          <ul class="t-meta space-y-1 px-4 pb-3 wrap-anywhere text-rust-ink" data-testid="issues">
-            <For each={issues()}>
-              {({ channels, issue }, i) => (
-                <li>
-                  {channels.map((c) => c.handle).join(", ")}: {issue}
-                  {/* The fix leads: said once per account, on its first problem. */}
-                  <For each={channels.filter((c) => needsMedia(c, draft) && issues().findIndex((x) => x.channels.includes(c)) === i())}>
-                    {(channel) => (
-                      <>
-                        {" "}<button class="link [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => addMediaFor(channel.id)}>
-                          Add image or video{channels.length > 1 ? ` for ${channel.handle}` : ""}
-                        </button>
-                      </>
-                    )}
-                  </For>
-                </li>
-              )}
-            </For>
-          </ul>
-        </Show>
-
         <input
           ref={setFileInput}
           class="hidden"
@@ -346,6 +316,39 @@ export const Composer = (props: { composer: ComposerSession }) => {
           onNoteDragAt={onNoteDragAt}
           onNoteDrop={onNoteDrop}
         />
+        <ThreadParts
+          parts={draft.thread}
+          onEdit={editPart}
+          reads={readable(selectedChannels().map((c) => c.network))}
+          onTime={timePart}
+          onTimeRest={timeRest}
+          leftOut={[...new Set(selectedChannels().filter((c) => !sendsParts(c.network)).map((c) => NETWORK_LABELS[c.network]))]}
+          onRemove={removePart}
+          onKeyDown={shortcut}
+        />
+
+        <Show when={issues().length > 0}>
+          <ul class="t-meta space-y-1 px-4 pb-3 wrap-anywhere text-rust-ink" data-testid="issues">
+            <For each={issues()}>
+              {({ channels, issue }, i) => (
+                <li>
+                  {channels.map((c) => c.handle).join(", ")}: {issue}
+                  {/* The fix leads: said once per account, on its first problem. */}
+                  <For each={channels.filter((c) => needsMedia(c, draft) && issues().findIndex((x) => x.channels.includes(c)) === i())}>
+                    {(channel) => (
+                      <>
+                        {" "}<button class="link [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => addMediaFor(channel.id)}>
+                          Add image or video{channels.length > 1 ? ` for ${channel.handle}` : ""}
+                        </button>
+                      </>
+                    )}
+                  </For>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+
         </div>
         {/* A phone has no stage, so its canvas strip is the library of what was placed there; with nothing on the canvas the paperclip below is the one way to attach. */}
         <Show when={narrow() && draft.canvas.length > 0}>
@@ -354,21 +357,27 @@ export const Composer = (props: { composer: ComposerSession }) => {
           </div>
         </Show>
 
-        {/* Only what belongs to the writing: attach on the left, what the networks have room for on the right. 7px left puts the icon button's glyph (9px in) on the text's 16px inset. */}
-        <div class="border-t border-rule">
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 pr-4 pl-[7px]">
-            <Tooltip>
-              <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon", class: "[@media(pointer:coarse)]:size-11" })} type="button" aria-label="Attach media" onClick={openFilePicker}>
-                <Icon name="paperclip" />
-              </TooltipTrigger>
-              <TooltipContent>Attach media</TooltipContent>
-            </Tooltip>
-            <label class="t-control flex min-h-8 cursor-pointer items-center gap-2 whitespace-nowrap [@media(hover:none)]:min-h-11">
+        {/* The message's last line, with no divider: attach, add a part, the link switch (only where there is a link), and what the networks have room for at the right. The left padding puts the icon button's glyph on the text's 16px inset. */}
+        <div class="flex flex-wrap items-center gap-x-1 gap-y-1 py-1.5 pr-4 pl-[7px] max-md:pl-0.5">
+          <Tooltip>
+            <TooltipTrigger class={buttonVariants({ variant: "ghost", size: "icon", class: "[@media(pointer:coarse)]:size-11" })} type="button" aria-label="Attach media" onClick={openFilePicker}>
+              <Icon name="paperclip" />
+            </TooltipTrigger>
+            <TooltipContent>Attach media</TooltipContent>
+          </Tooltip>
+          <Show when={draft.thread.length < LIMITS.threadParts}>
+            <Button variant="ghost" class="gap-1.5 px-3" type="button" onClick={addPart}>
+              <Icon name="plus" />
+              Add to thread
+            </Button>
+          </Show>
+          <Show when={draft.shortenLinks || holdsLink()}>
+            <label class="t-control ml-2 flex min-h-8 cursor-pointer items-center gap-2 whitespace-nowrap max-md:order-last max-md:ml-3.5 max-md:basis-full [@media(hover:none)]:min-h-11">
               <Switch aria-label="Shorten links" checked={draft.shortenLinks} onChange={(e) => setDraft((d) => void (d.shortenLinks = e.currentTarget.checked))} />
               Shorten links
             </label>
-            <div class="ml-auto"><Counter channels={selectedChannels()} draft={draft} /></div>
-          </div>
+          </Show>
+          <div class="ml-auto"><Counter channels={selectedChannels()} draft={draft} /></div>
         </div>
 
         {/* What each short link in the sent text has drawn, once a copy has gone out. */}
@@ -387,30 +396,6 @@ export const Composer = (props: { composer: ComposerSession }) => {
             </ul>
           </div>
         </Show>
-
-        {/* Delivery notes, above the send controls. The row's height does not depend on either, so a save landing does not move the page. */}
-        <div class="t-meta border-t border-rule text-muted-foreground">
-          <div class="flex min-h-11 flex-wrap items-center gap-x-2 py-1 pr-4 pl-2 md:min-h-12">
-            <button
-              class={buttonVariants({ variant: "ghost", class: "h-auto min-h-8 min-w-0 gap-1.5 py-1 pr-2.5 pl-3 text-left whitespace-normal [@media(hover:none)]:min-h-11" })}
-              type="button"
-              aria-expanded={detailsOpen() ? "true" : "false"}
-              aria-controls="delivery-details"
-              onClick={() => setDetailsOpen(!detailsOpen())}
-            >
-              Delivery details
-              <Icon name="chevron" class={`size-4 text-muted-foreground transition-transform ${detailsOpen() ? "rotate-180" : ""}`} />
-            </button>
-            <Show when={narrow()}><span class="ml-auto">{saveState()}</span></Show>
-            <Show when={!narrow() && session.revision() !== null}>
-              <Button variant="ghost" class="ml-auto h-9" type="button" data-testid="review-open" onClick={() => setReviewing(true)}>Ask a client to approve…</Button>
-            </Show>
-          </div>
-          <div id="delivery-details" class="space-y-1 px-4 pb-3" hidden={!detailsOpen()}>
-            <p>Drafts save as you write.</p>
-            <p class="[@media(hover:none)]:hidden">Type / for commands · Ctrl or Cmd + Enter {!timeChosen(draft.when, draft.at) ? "sends once a time is chosen" : draft.when === "now" ? "publishes" : "schedules"}.</p>
-          </div>
-        </div>
 
         {/* A window's send controls belong to the card: Save draft on the left, the time beside the primary action. They stay at the foot of the screen while the card is taller than it. A phone has its own bar. */}
         <Show when={!narrow()}>

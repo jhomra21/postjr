@@ -120,32 +120,25 @@ export const AccountPicker = (props: {
         props.onPicking?.(open)
       }}
     >
-      <PopoverTrigger class="flex min-h-11 min-w-0 flex-1 flex-col gap-1.5 text-left">
-        <span class="flex w-full items-center justify-between gap-2">
-          <span class="t-meta text-muted-foreground">To</span>
-          <span class="t-meta inline-flex h-8 items-center gap-1 rounded-field border border-dashed border-input px-3 text-muted-foreground">
+      <PopoverTrigger class="grid min-h-11 w-full grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 py-1.5 text-left">
+        <span class="t-meta inline-flex h-8 items-center text-muted-foreground">To</span>
+        <span class="flex min-w-0 flex-wrap items-center gap-2">
+          <For each={shown().slice(0, CHIPS_SHOWN)}>
+            {(channel) => (
+              <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-field border border-control bg-card px-1">
+                <Avatar channel={channel} size="xs" decorative />
+                <span class="min-w-0 font-medium wrap-anywhere" data-essential>{channel.handle}</span>
+              </span>
+            )}
+          </For>
+          <Show when={shown().length > CHIPS_SHOWN}>
+            <span class="t-meta inline-flex h-8 items-center rounded-field border border-control bg-card px-2.5 font-medium tabular-nums">+{shown().length - CHIPS_SHOWN}</span>
+          </Show>
+          <span class="t-meta inline-flex h-8 items-center gap-1 rounded-field border border-dashed border-input px-3 whitespace-nowrap text-muted-foreground">
             <Icon name="plus" class="size-3" />
             {shown().length === 0 ? "Choose accounts" : "Add recipient"}
           </span>
         </span>
-        <Show when={shown().length > 0}>
-          {/* The first row of chips opens its height rather than pushing what follows in one frame. */}
-          <span class="grid w-full grid-rows-[1fr] transition-[grid-template-rows] duration-150 ease-(--ease-out) starting:grid-rows-[0fr] motion-reduce:transition-none">
-            <span class="flex min-h-0 flex-wrap items-center gap-1.5 overflow-hidden">
-              <For each={shown().slice(0, CHIPS_SHOWN)}>
-                {(channel) => (
-                  <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-field border border-control bg-card px-1">
-                    <Avatar channel={channel} size="xs" decorative />
-                    <span class="min-w-0 font-medium wrap-anywhere" data-essential>{channel.handle}</span>
-                  </span>
-                )}
-              </For>
-              <Show when={shown().length > CHIPS_SHOWN}>
-                <span class="t-meta inline-flex h-8 items-center rounded-field border border-control bg-card px-2.5 font-medium tabular-nums">+{shown().length - CHIPS_SHOWN}</span>
-              </Show>
-            </span>
-          </span>
-        </Show>
       </PopoverTrigger>
       {menu()}
     </Popover>
@@ -182,7 +175,7 @@ export const AccountPicker = (props: {
         <Popover>
           {/* The chips wrap, so the button always has room for its words. */}
           <PopoverTrigger
-            class="t-meta inline-flex h-8 shrink-0 items-center gap-1 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 justify-center rounded-field border border-dashed border-input px-3 text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+            class="t-meta inline-flex h-8 shrink-0 items-center gap-1 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 justify-center rounded-field border border-dashed border-input px-3 whitespace-nowrap text-muted-foreground hover:bg-accent/60 hover:text-foreground"
             title="Choose accounts or groups"
           >
             <Icon name="plus" class="size-3" />
@@ -195,12 +188,14 @@ export const AccountPicker = (props: {
   )
 
   return (
-    <div class="flex flex-wrap items-start gap-2" data-testid="to-row">
-      {/* A window's "To" is level with the first row of chips, however many rows they wrap to. A phone's shares a line with the add control and the chips wrap below it at full width. */}
-      <Show when={narrow() && props.active.length > 0} fallback={<>
-        <span class="t-meta inline-flex h-8 items-center text-muted-foreground [@media(pointer:coarse)]:h-11">To</span>
-        {windowRow()}
-      </>}>{phoneRow()}</Show>
+    <div data-testid="to-row">
+      {/* One group at every width: "To" in its own column, the chips wrapping beside it, the add control after the last chip. A wrapped line starts under the first chip. */}
+      <Show when={narrow() && props.active.length > 0} fallback={
+        <div class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2">
+          <span class="t-meta inline-flex h-8 items-center text-muted-foreground [@media(pointer:coarse)]:h-11">To</span>
+          <div class="flex min-w-0 flex-wrap items-center gap-2">{windowRow()}</div>
+        </div>
+      }>{phoneRow()}</Show>
     </div>
   )
 }

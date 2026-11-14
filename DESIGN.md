@@ -25,6 +25,9 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
   Why: two views of one composer made people choose a layout before writing, and every feature had to be built twice. A faint, unnamed canvas read as page background, not a place to keep files.
   <!-- 2026-11-14: "It's also hard to tell that it's a canvas, so maybe we should have some text showing that it is a canvas" -->
   <!-- 2026-11-12: "For new post I don't want Write and Canvas, I just want Canvas. If there are any features exclusive to Write, put them in Canvas. We shouldn't have two options." / "If phones can't use canvas then they use just the composer, but desktop shouldn't see two options." -->
+- **The composer card is at most five rows at rest: To, the copy heading, the message, the message bar, the send footer (a phone's send footer is its fixed bar). It has one divider, above the send footer. The message bar is the message's last line, with no divider above it: Attach media, "Add to thread", "Shorten links" (only while the text holds a link), and the counter at the right. Help text and rarely used actions ("Ask a client to approve…", Delete) live in the "…" menu, not in a row of their own. The time pill carries its zone.**
+  Why: three divided rows of controls under the text (attach and limits, delivery details, send) took as much room as the message and gave the eye three left edges and four right edges to scan.
+  <!-- 2026-11-14: "our composer doesn't look balanced ... all the rows on the bottom are kind of doing too much and could be combined" -->
 - **Anything that shows a post (a row, a calendar card, a popover) also shows where it goes, at least as network marks, at every width. It is never screen-reader-only at common widths.**
   Why: "which network is this going to?" is the first question about a scheduled post. Hiding the accounts at 1440px to fit a state word made every reviewer rank the calendar last.
   <!-- 2026-11-12: round 11 reviews, all four -->
@@ -34,6 +37,9 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 - **A set (a post's recipients, a group's members) appears in one control. Recipients are chips that wrap to more lines, collapsing to "+N" only past 6; there is no extra text line listing the networks.**
   Why: each chip already carries its network badge; repeating the set as chips, a text line and a list makes the reader compare three copies.
   <!-- 2026-11-12: owner agreed with the recommendation (Opus r11: recipients shown three times) -->
+  In the composer "To", the chips and the add control are one left-aligned group at every width: the label in its own column, the chips wrapping beside it, the add control straight after the last chip. A wrapped line starts under the first chip.
+  Why: on a phone the label sat at the left edge and "Add recipient" at the right, 250px apart, with the chips on a line below both, so the three parts of one control looked unrelated.
+  <!-- 2026-11-14: "On mobile, the 'To' label and the dotted 'Add recipient' button are super separate ... things look randomly placed" -->
 - **The calendar's view switch holds only calendar views (Month, Week). The Agenda is its own page, reached from the sidebar, with no view switch; its Drafts column starts level with the title. Today keeps the current view and marks today with a short ring; the week's hours fill the frame to its bottom on any screen.**
   Why: a switch that also leads to a different page reads as if that page were a calendar view.
   <!-- 2026-11-14: "If agenda isn't part of calendar, then it shouldn't be in the top right selection thing ... Agenda should remain only on the left sidebar ... you can move the drafts up" -->
@@ -68,15 +74,18 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 - **Recipient chips in the composer are the network logo and the handle at every width, never a photo.**
   Why: the compact-summary rule above; a photo with a 14px badge hides the network.
   <!-- 2026-11-13: round 19 reviews (chips differed between desktop and phone) -->
-- **Text fields start at 160–220px and grow with their content (`field-sizing: content`); attached media sits 12px under the text. A field never stretches to fill the screen.**
-  Why: a full-height editor left 330px of empty space between two lines of text and their image.
-  <!-- 2026-11-12: round 11 reviews -->
+- **Text fields start at 160–220px and grow with their content (`field-sizing: content`); attached media sits 12px under the text it belongs to, inside the message: before the thread's later parts and before any control. A field never stretches to fill the screen.**
+  Why: a full-height editor left 330px of empty space between two lines of text and their image; with "Add to thread" between them the tiles sat 54px under the text and read as a separate section.
+  <!-- 2026-11-12: round 11 reviews; 2026-11-14: "Move attachments to be where the text is so it feels like it's part of the message" -->
 
 ## Interaction
 
 - **Collapsing the sidebar to its icon rail moves nothing: every icon keeps its place (16px from the left edge, the same height), the account menu stays at the bottom, and the column clips the labels as it narrows. The toggle sits at the open column's right end, level with the PostJr mark, and under the mark in the rail; it glides between the two with the column and is always visible. The accounts fold leads with its chevron, like every row's icon. The mark's centre is level with the page title's; beside the rail the page starts 8px from it (`--page-start`, `page-x`), not the open column's 28px. Every icon, account pictures included, is centred 24px from the left edge (`e2e/specs/sidebar-align.spec.ts` measures it).**
   Why: icons that re-centred, a header that stacked into two rows and an account menu that rose to the middle made the sidebar jump on every toggle.
   <!-- 2026-11-14: "it moves the user info button up instead of leaving it at the bottom ... Check how shadcn original is ... the animation looks weird ... things pop in" -->
+- **Every attachment tile (media and notes) shows its Remove button at all times: a 24px disc with a close icon, 4px inside the tile's top right corner, with a hit area of 32px for a mouse and 44px for touch, labelled "Remove image 1". Remove is not repeated in the tile's tools, and it is never drawn in rust.**
+  Why: Remove waited behind a tap on the tile, at the end of the alt-text and crop tools, so people could not see how to take a file off a post.
+  <!-- 2026-11-14: "There should visibly be a way to delete it, not just hidden in the three dots" -->
 - **On a phone, New post is a 44px icon button in the top bar beside Search. Nothing floats over the content.**
   Why: a floating button covers row menus and states while the list scrolls.
   <!-- 2026-11-12: "Yes, move it to the top bar"; why confirmed by the owner -->
@@ -95,7 +104,7 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 
 ## Copy
 
-- **Labels say what happens in plain words: "X limit · 150 left", not "Tightest". The app never shows what a post costs PostJr on a network's API; that cost is PostJr's to keep low, not the person's to weigh. An ellipsis marks only a button that opens a step asking for more.**
+- **Labels say what happens in plain words: "X limit · 150 left", not "Tightest". The app never shows what a post costs PostJr on a network's API; that cost is PostJr's to keep low, not the person's to weigh. An ellipsis marks only a button that opens a step asking for more. A control appears only where it can act: "Shorten links" shows once the text holds a link.**
   Why: shorthand reads as noise to someone who did not build the feature.
   <!-- 2026-11-12: rounds 10 and 11 -->
 

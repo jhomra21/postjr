@@ -30,8 +30,8 @@ const shifted = (at: string) => {
 
 type When = "now" | "later"
 
-/** "Fri Mar 14, 09:00"; "Now"; or "Choose a time" while the field holds none. `zone` appends the zone's name where none sits beside the pill. */
-const whenLabel = (when: When, at: string, ask = false, zone = false) => {
+/** "Fri Mar 14, 09:00"; "Now"; or "Choose a time" while the field holds none. */
+const whenLabel = (when: When, at: string, ask = false) => {
   const ms = new Date(at).getTime()
 
   if (when === "now") return "Now"
@@ -39,7 +39,7 @@ const whenLabel = (when: When, at: string, ask = false, zone = false) => {
   if (Number.isNaN(ms)) return ask ? "Choose a time" : "No time set"
   const date = new Date(ms)
 
-  return `${formatWeekday(date)} ${formatDayMonth(date)}, ${formatTime(ms)}${zone ? ` ${zoneName()}` : ""}`
+  return `${formatWeekday(date)} ${formatDayMonth(date)}, ${formatTime(ms)}`
 }
 
 /**
@@ -77,7 +77,11 @@ export const WhenField = (props: {
         title={`Sends: ${whenLabel(props.when, props.at, true)}`}
       >
         <Icon name={repeating() ? "repeat" : "clock"} class="size-3.5 shrink-0 text-muted-foreground" />
-        <span class={`min-w-0 truncate ${props.block ? "flex-1 text-left" : ""}`} data-essential>{whenLabel(props.when, props.at, props.block === true, props.block === true)}</span>
+        <span class={`min-w-0 truncate ${props.block ? "flex-1 text-left" : ""}`} data-essential title={zoneLabel()}>
+          {whenLabel(props.when, props.at, props.block === true)}
+          {/* The pill's time is in this zone; "Now" has none to name. */}
+          <Show when={props.when === "later" && !Number.isNaN(new Date(props.at).getTime())}><span class="font-normal text-muted-foreground">{` ${zoneName()}`}</span></Show>
+        </span>
         <Icon name="chevron" class="size-3 shrink-0 text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent align="end" class="w-72" aria-label="When to post">
@@ -129,8 +133,6 @@ export const WhenField = (props: {
         </Show>
       </PopoverContent>
     </Popover>
-    {/* The pill's time is in this zone; "Now" has none to name. A full-width pill (the phone's bar) carries it inside. */}
-    <Show when={props.when === "later" && !props.block}><span class="t-meta shrink-0 text-muted-foreground" data-testid="send-zone" title={zoneLabel()}>{zoneName()}</span></Show>
   </div>
   )
 }
@@ -166,7 +168,7 @@ export const PublishButton = (props: {
       type="button"
       pending={props.pending}
       disabled={props.disabled || (props.when === "later" && !unset() && passed(props.at)) || (repeating() && !unset() && rule().problem !== undefined)}
-      title={props.disabled ? props.reason : unset() ? "Pick when this goes out" : props.when === "now" ? undefined : `Schedule for ${slot(props.at)}${repeating() && rule().rule ? `, ${describeRule(rule().rule!)}` : ""}`}
+      title={props.disabled ? props.reason : unset() ? "Pick when this goes out" : props.when === "now" ? "Ctrl or Cmd + Enter publishes" : `Ctrl or Cmd + Enter schedules for ${slot(props.at)}${repeating() && rule().rule ? `, ${describeRule(rule().rule!)}` : ""}`}
       onClick={(event) => (unset() ? props.onChooseTime(event.currentTarget) : props.onPublish())}
     >
       <Show when={!unset()} fallback={<><Icon name="clock" />Choose a time</>}>

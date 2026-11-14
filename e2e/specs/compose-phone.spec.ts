@@ -3,6 +3,7 @@
  *
  * Failure modes guarded against:
  * - ticking accounts makes the card behind the menu move (the link above it appears, chips grow)
+ * - "To" and "Add recipient" sit at opposite edges, or the add control is not with the chips, or one account takes two lines
  * - the card only settles after the menu closes, but then never shows the chosen accounts
  * - "Write something or attach media" and "needs an image" shown on a draft nobody has written in
  * - the same problem listed once per account
@@ -66,6 +67,32 @@ phoneTest("ticking accounts in the phone menu does not move the card behind it",
   for (const handle of handles) await expect(row.getByRole("button", { name: /Add recipient/ }).getByText(handle, { exact: true })).toBeVisible()
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
   await shot(page, "3-closed")
+
+  // "To", the chips and the add control are one group: the label sits against the first chip, and the add control follows the last chip or starts a line under the first.
+  const trigger = row.getByRole("button", { name: /Add recipient/ })
+  const to = (await trigger.getByText("To", { exact: true }).boundingBox())!
+  const chips = trigger.locator("span.border-control")
+  const first = (await chips.first().boundingBox())!
+  const last = (await chips.last().boundingBox())!
+  const add = (await trigger.locator("span.border-dashed").boundingBox())!
+  expect(first.x - (to.x + to.width), "the label sits against the first chip").toBeLessThanOrEqual(12)
+
+  if (add.y > last.y + 1) expect(Math.abs(add.x - first.x), "a wrapped add control starts under the first chip").toBeLessThanOrEqual(1)
+  else expect(add.x - (last.x + last.width), "the add control follows the last chip").toBeLessThanOrEqual(12)
+})
+
+phoneTest("with one account the To row is one line: the label, the chip and the add control", async ({ phone: page, request }) => {
+  const handle = unique("one")
+  await connectFake(request, handle)
+  await page.goto("/compose")
+  await page.getByRole("button", { name: /Choose accounts/ }).tap()
+  const menu = page.getByRole("dialog", { name: "Accounts and groups" })
+  await menu.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await menu.getByRole("button", { name: /^Done/ }).tap()
+  await expect(menu).toBeHidden()
+  const row = page.getByTestId("to-row")
+  expect((await row.boundingBox())!.height).toBeLessThanOrEqual(48)
+  await shot(page, "3b-one-account")
 })
 
 phoneTest("an untouched draft lists no requirement problems, and a real problem is listed once", async ({ phone: page, request }) => {
