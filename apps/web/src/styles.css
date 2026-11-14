@@ -285,11 +285,14 @@
   margin-inline: auto;
   max-width: 800px;
 }
-/* A list with a 280px aside from lg up (Agenda, History). */
+/* A list with a 280px aside from lg up (Agenda, History). Every template grows again from 1600px, so a large screen keeps some margin, not most of it. */
 @utility page-list {
   width: 100%;
   margin-inline: auto;
   max-width: 1264px;
+  @media (width >= 100rem) {
+    max-width: 1440px;
+  }
 }
 /* Accounts: one reading column, and from 1200px two (accounts at 520px or more, a 360px side column). */
 @utility page-split {
@@ -299,6 +302,9 @@
   @media (width >= 75rem) {
     max-width: 1000px;
   }
+  @media (width >= 100rem) {
+    max-width: 1280px;
+  }
 }
 /* Settings: one reading column, and from 1024px a 176px section rail beside it. */
 @utility page-rail {
@@ -307,6 +313,9 @@
   max-width: 800px;
   @media (width >= 64rem) {
     max-width: 1064px;
+  }
+  @media (width >= 100rem) {
+    max-width: 1200px;
   }
 }
 /*

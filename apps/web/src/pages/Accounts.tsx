@@ -555,7 +555,7 @@ export const Accounts = () => {
         <Show when={search.error}>{(m) => <p class="t-body rounded-field bg-rust-soft p-3 text-rust-ink" role="alert">{m()}</p>}</Show>
         <Show when={outcome()}>{(m) => <p class="t-body rounded-field bg-moss-soft p-3 text-moss-ink" role="status">{m()}</p>}</Show>
           {/* From 1200px: the connected accounts and then Groups at the left, Add an account in a side column; below that one column in the same order. */}
-          <div class="space-y-8 min-[75rem]:grid min-[75rem]:grid-cols-[minmax(520px,1fr)_360px] min-[75rem]:items-start min-[75rem]:gap-x-6 min-[75rem]:space-y-0">
+          <div class="space-y-8 min-[75rem]:grid min-[75rem]:grid-cols-[minmax(520px,1fr)_360px] min-[100rem]:grid-cols-[minmax(520px,1fr)_420px] min-[75rem]:items-start min-[75rem]:gap-x-6 min-[75rem]:space-y-0">
           <div class="min-w-0 space-y-8">
             <Show when={channels().length > 0} fallback={<p class="t-body text-muted-foreground">No accounts yet. Use Add account to connect one.</p>}>
               <ul class="divide-y divide-rule overflow-hidden card-surface">

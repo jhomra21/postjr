@@ -10,7 +10,7 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 
 ## Layout
 
-- **A page's column (header included) sits centered in the space beside the sidebar, at its template's width (`page-narrow`, `page-split`, `page-rail`, `page-list` in styles.css); only the calendar fills the width. On a list page with an aside (Agenda, History) the aside starts level with the title.**
+- **A page's column (header included) sits centered in the space beside the sidebar, at its template's width (`page-narrow`, `page-split`, `page-rail`, `page-list` in styles.css); only the calendar fills the width. From 1600px each template grows (list 1440, Accounts 1280 with a 420px side column, Settings 1200), so a large screen keeps some margin but not most of it. On a list page with an aside (Agenda, History) the aside starts level with the title.**
   Why: left-aligned columns left all of a wide screen's spare room on the right, and every page looked lopsided.
   <!-- 2026-11-14: "Why do most of our pages have so much extra space on one side, right side ... it doesnt feel balanced" -->
 
