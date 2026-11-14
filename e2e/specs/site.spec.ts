@@ -251,10 +251,15 @@ test("the public page shows PostJr, links to the app and fits a phone", async ({
     const demo = moving.locator("video#agentic-video")
     expect(await demo.evaluate((el: HTMLVideoElement) => el.paused), "the video starts before its tab is open").toBe(true)
     await moving.getByRole("tab", { name: "Agentic" }).click()
+    await expect(demo, "the autoplaying video shows player controls").not.toHaveAttribute("controls")
 
     if (await demo.evaluate((el: HTMLVideoElement) => el.canPlayType('video/mp4; codecs="avc1.42E01E"') !== "")) {
       await expect.poll(() => demo.evaluate((el: HTMLVideoElement) => !el.paused && el.currentTime > 0)).toBe(true)
       expect(await demo.evaluate((el: HTMLVideoElement) => el.muted && el.loop)).toBe(true)
+      await demo.click()
+      expect(await demo.evaluate((el: HTMLVideoElement) => el.paused), "a click does not pause the video").toBe(true)
+      await demo.click()
+      await expect.poll(() => demo.evaluate((el: HTMLVideoElement) => !el.paused)).toBe(true)
       await moving.getByRole("tab", { name: "Classic" }).click()
       expect(await demo.evaluate((el: HTMLVideoElement) => el.paused), "the video keeps playing behind the other tab").toBe(true)
     }

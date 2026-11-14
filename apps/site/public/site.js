@@ -6,7 +6,7 @@ document.addEventListener("DOMContentLoaded", () => {
   for (const list of document.querySelectorAll("[role=tablist]")) wire(list)
 })
 
-// The Agentic video plays muted and looping while its tab is open. A visitor who prefers reduced motion sees the poster and plays it from the player's own button.
+// The Agentic video plays muted and looping while its tab is open, without player controls; a click pauses or resumes it. A visitor who prefers reduced motion (or has no script) sees the poster and plays it from the player's own controls.
 function playDemo(open) {
   const video = document.getElementById("agentic-video")
 
@@ -15,6 +15,11 @@ function playDemo(open) {
   if (!open) return video.pause()
 
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+
+  if (video.controls) {
+    video.controls = false
+    video.addEventListener("click", () => (video.paused ? video.play() : video.pause()))
+  }
 
   // The small file for a phone, chosen before the video first loads.
   if (video.dataset.small && matchMedia("(max-width: 47.99rem)").matches) {
