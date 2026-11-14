@@ -4,6 +4,7 @@ import {
   ABSENT,
   type Adapter,
   Ambiguous,
+  checkDelayMs,
   type Credentials,
   done,
   type Image,
@@ -280,27 +281,27 @@ export const linkedinAdapter = (config: LinkedInConfig): Adapter => {
       return later(sentParts.length === ref.parts!.length ? { ...ref, etags: sentParts, stage: "finalize" } : { ...ref, etags: sentParts }, 0)
     })
 
-  const finalize = (c: LinkedInCredentials, ref: Ref) =>
+  const finalize = (c: LinkedInCredentials, ref: Ref, checks: number) =>
     Effect.gen(function* () {
       const answer = yield* Effect.result(
         exchange(api("/rest/videos?action=finalizeUpload"), rest(c, "POST", { finalizeUploadRequest: { video: ref.videoUrn!, uploadToken: ref.uploadToken!, uploadedPartIds: [...ref.etags!] } })),
       )
 
-      if (Result.isSuccess(answer)) return later({ ...ref, stage: "processing", finalized: true }, checkMs)
+      if (Result.isSuccess(answer)) return later({ ...ref, stage: "processing", finalized: true }, checkDelayMs(checks, checkMs))
 
       // A lost answer may have finalized the upload: the next check asks the status before finalizing again.
-      if (answer.failure instanceof Ambiguous || answer.failure instanceof RateLimited) return later({ ...ref, stage: "processing" }, checkMs)
+      if (answer.failure instanceof Ambiguous || answer.failure instanceof RateLimited) return later({ ...ref, stage: "processing" }, checkDelayMs(checks, checkMs))
 
       return yield* answer.failure
     })
 
-  const processing = (c: LinkedInCredentials, text: string, ref: Ref): Effect.Effect<Step, PublishError> =>
+  const processing = (c: LinkedInCredentials, text: string, ref: Ref, checks: number): Effect.Effect<Step, PublishError> =>
     Effect.gen(function* () {
       const answer = yield* Effect.result(call(VideoStatus, api(`/rest/videos/${encodeURIComponent(ref.videoUrn!)}`), rest(c, "GET")))
 
       // Reading the status changes nothing, so a failed read only means asking again later.
       if (Result.isFailure(answer)) {
-        if (answer.failure instanceof Ambiguous || answer.failure instanceof RateLimited) return later(ref, checkMs)
+        if (answer.failure instanceof Ambiguous || answer.failure instanceof RateLimited) return later(ref, checkDelayMs(checks, checkMs))
 
         return yield* answer.failure
       }
@@ -311,9 +312,9 @@ export const linkedinAdapter = (config: LinkedInConfig): Adapter => {
         case "PROCESSING_FAILED":
           return yield* new Rejected({ code: "processing_failed", message: `LinkedIn could not process the video${answer.success.processingFailureReason ? `: ${answer.success.processingFailureReason}` : "."}` })
         case "WAITING_UPLOAD":
-          return ref.finalized ? later(ref, checkMs) : yield* finalize(c, ref)
+          return ref.finalized ? later(ref, checkDelayMs(checks, checkMs)) : yield* finalize(c, ref, checks)
         default:
-          return later(ref, checkMs)
+          return later(ref, checkDelayMs(checks, checkMs))
       }
     })
 
@@ -389,9 +390,9 @@ export const linkedinAdapter = (config: LinkedInConfig): Adapter => {
         case "upload":
           return uploadPart(input.video!, ref)
         case "finalize":
-          return finalize(c, ref)
+          return finalize(c, ref, input.checkCount)
         case "processing":
-          return processing(c, input.text, ref)
+          return processing(c, input.text, ref, input.checkCount)
         case "post":
           return create(c, input.text, ref)
       }

@@ -131,7 +131,19 @@ export type Wait = Data.TaggedEnum.Value<Step, "Wait">
 export const done = (published: Published): Step => Step.Done({ published })
 export const wait = (w: Omit<Wait, "_tag">): Step => Step.Wait(w)
 
+/** Waits before the first checks of a processing container; later checks use the network's own cap. */
+const EARLY_CHECKS_MS = [3_000, 5_000, 10_000, 20_000, 40_000] as const
+
+/**
+ * How long to wait after `checks` status checks have already run (0 for the Wait that `publish` returns).
+ * Each check is one read of the container's status, and publishing is gated on its answer, so asking early
+ * costs a call, not a premature publish. Meta advises a check about once a minute, which the cap keeps for slow media.
+ */
+export const checkDelayMs = (checks: number, capMs: number) => Math.min(capMs, EARLY_CHECKS_MS[checks] ?? capMs)
+
 export interface ResumeInput {
+  /** Checks already made on this attempt: 1 for the first resume. */
+  readonly checkCount: number
   readonly text: string
   readonly replyTo: ReplyTo | null
   readonly video: Video | null

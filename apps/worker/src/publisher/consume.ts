@@ -387,6 +387,7 @@ const check = (publicationId: string, checkCount: number, lease: string) =>
           video: part.video ? videoOf(part.video) : null,
           credentials: credentials.success.credentials,
           idempotencyKey: attempt.idempotency_key,
+          checkCount,
           ref: attempt.provider_ref,
         }),
       ),

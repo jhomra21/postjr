@@ -204,8 +204,11 @@ export const getFeeds = query(
   "feeds",
 )
 
-/** The first page of posts, most recently edited first. */
-export const getPosts = query((): Promise<ReadonlyArray<Post>> => fetchPosts({ limit: LIST_PAGE }).then((page) => page.rows), "posts")
+/** The post edited last, or null when there is none: what the first-run card needs, without a page of posts. The key keeps the posts prefix, so live events refetch it. */
+export const getLatestPost = query((): Promise<Post | null> => fetchPosts({ limit: 1 }).then((page) => page.rows[0] ?? null), "posts-latest")
+
+/** Whether any copy exists, in any state a calendar draws; one row is enough to say so. */
+export const getHasCopies = query((): Promise<boolean> => fetchPublications({ state: CALENDAR_STATES, limit: 1 }).then((page) => page.rows.length > 0), `${PUBLICATIONS}-any`)
 
 /** What the palette lists: the few newest posts when `text` is empty, else the newest ones whose text holds it, found by the server in one request that `signal` cancels. */
 export const findPosts = (text: string, signal: AbortSignal): Promise<ReadonlyArray<Post>> =>

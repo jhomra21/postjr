@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web"
 import { createMemo, createSignal, Show } from "solid-js"
-import { getChannels, getPosts, getPublications } from "../api.ts"
+import { getChannels, getHasCopies, getLatestPost } from "../api.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { cardClass } from "../ui/card.tsx"
@@ -74,11 +74,10 @@ const Step = (props: { n: number; title: string; done: boolean; current: boolean
  */
 const Steps = (props: { onDismiss: () => void }) => {
   const channels = createMemo(() => getChannels())
-  const posts = createMemo(() => getPosts())
-  const copies = createMemo(() => getPublications("scheduled,claimed,publishing,processing,published,failed,unconfirmed"))
-  const done = () => [channels().length > 0, posts().length > 0, copies().length > 0] as const
+  const latest = createMemo(() => getLatestPost())
+  const hasCopies = createMemo(() => getHasCopies())
+  const done = () => [channels().length > 0, latest() !== null, hasCopies()] as const
   const current = () => done().indexOf(false)
-  const latest = () => posts().reduce((best, post) => (post.updatedAt > best.updatedAt ? post : best), posts()[0]!)
 
   return (
     <Show when={current() !== -1}>
@@ -106,7 +105,7 @@ const Steps = (props: { onDismiss: () => void }) => {
               title="Schedule it"
               done={done()[2]}
               current={current() === 2}
-              action={<a class={buttonVariants()} href={`/posts/${latest().id}`}><Icon name="clock" />Open your draft</a>}
+              action={<a class={buttonVariants()} href={`/posts/${latest()?.id}`}><Icon name="clock" />Open your draft</a>}
             >
               Pick a time. PostJr publishes while you sleep and tells you what went out.
             </Step>

@@ -3,6 +3,7 @@ import {
   ABSENT,
   type Adapter,
   Ambiguous,
+  checkDelayMs,
   type Credentials,
   done,
   found,
@@ -52,7 +53,7 @@ export interface InstagramConfig {
 
 const VERSION = "v27.0"
 
-/** Containers are checked about once a minute, as Meta advises. */
+/** Slowest gap between checks of a container: about once a minute, as Meta advises. */
 const CHECK_MS = 60_000
 const IMAGE_GIVE_UP_MS = 10 * 60_000
 const VIDEO_GIVE_UP_MS = 30 * 60_000
@@ -118,9 +119,9 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
    * Threads, any other state waits: Instagram publishes only finished
    * containers. The publish call is the risky one.
    */
-  const publishWhenReady = (c: InstagramCredentials, ref: Ref, giveUpAt: number): Effect.Effect<Step, PublishError> =>
+  const publishWhenReady = (c: InstagramCredentials, ref: Ref, giveUpAt: number, checks: number): Effect.Effect<Step, PublishError> =>
     Effect.gen(function* () {
-      const later = wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkMs, giveUpAt })
+      const later = wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkDelayMs(checks, checkMs), giveUpAt })
 
       const status = yield* call(
         Schema.Struct({ status_code: Schema.optional(Schema.String), status: Schema.optional(Schema.String) }),
@@ -223,15 +224,15 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
         const ref: Ref = { container: id }
         yield* input.saveProviderRef(JSON.stringify(ref))
 
-        if (input.video) return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkMs / 2, giveUpAt: Date.now() + VIDEO_GIVE_UP_MS })
+        if (input.video) return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkDelayMs(0, checkMs), giveUpAt: Date.now() + VIDEO_GIVE_UP_MS })
 
         // Image containers are usually finished at once, which saves a round through the queue.
-        return yield* publishWhenReady(c, ref, Date.now() + IMAGE_GIVE_UP_MS)
+        return yield* publishWhenReady(c, ref, Date.now() + IMAGE_GIVE_UP_MS, 0)
       }),
 
     // The give-up time is set by the first Wait; later ones only need a value.
     // SAFETY: the ref is what publish wrote for this attempt with JSON.stringify(ref).
-    resume: (input) => publishWhenReady(credentialsOf(input.credentials), JSON.parse(input.ref) as Ref, Date.now() + VIDEO_GIVE_UP_MS),
+    resume: (input) => publishWhenReady(credentialsOf(input.credentials), JSON.parse(input.ref) as Ref, Date.now() + VIDEO_GIVE_UP_MS, input.checkCount),
 
     reconcile: (input) =>
       Effect.gen(function* () {

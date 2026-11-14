@@ -117,7 +117,7 @@ export default Alchemy.Stack(
     yield* Cloudflare.Queues.Consumer("PublishConsumer", {
       queueId: queue.queueId,
       scriptName: worker.workerName,
-      settings: { batchSize: 4, maxWaitTimeMs: 1000, maxRetries: 5, retryDelay: 30 },
+      settings: { batchSize: 4, maxWaitTimeMs: 0, maxRetries: 5, retryDelay: 30 },
     })
 
     // The public page: a second Worker that only serves apps/site/public (no script is uploaded). Without SITE_DOMAIN it does not exist.

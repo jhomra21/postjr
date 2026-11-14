@@ -3,6 +3,7 @@ import {
   ABSENT,
   type Adapter,
   Ambiguous,
+  checkDelayMs,
   type Credentials,
   done,
   found,
@@ -42,7 +43,7 @@ export interface ThreadsConfig {
 
 const SCOPES = "threads_basic,threads_content_publish,threads_delete"
 
-/** Media containers are checked about once a minute, as Meta advises. */
+/** Slowest gap between checks of a media container: about once a minute, as Meta advises. */
 const CHECK_MS = 60_000
 const IMAGE_GIVE_UP_MS = 10 * 60_000
 const VIDEO_GIVE_UP_MS = 30 * 60_000
@@ -104,7 +105,7 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
     )
 
   /** Checks the container once and publishes it when it is ready. The publish call is the risky one. */
-  const publishWhenReady = (c: ThreadsCredentials, ref: Ref, giveUpAt: number): Effect.Effect<Step, PublishError> =>
+  const publishWhenReady = (c: ThreadsCredentials, ref: Ref, giveUpAt: number, checks: number): Effect.Effect<Step, PublishError> =>
     Effect.gen(function* () {
       const status = yield* call(
         Schema.Struct({ status: Schema.optional(Schema.String), error_message: Schema.optional(Schema.String) }),
@@ -113,7 +114,7 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
 
       switch (status.status) {
         case "IN_PROGRESS":
-          return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkMs, giveUpAt })
+          return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkDelayMs(checks, checkMs), giveUpAt })
         case "ERROR":
           return yield* new Rejected({ code: "processing_failed", message: `Threads could not process the media: ${status.error_message ?? "no reason given"}.` })
         case "EXPIRED":
@@ -185,15 +186,16 @@ export const threadsAdapter = (config: ThreadsConfig): Adapter => {
         const ref: Ref = { container: id, kind: input.video || input.images.length > 0 ? "media" : "text" }
         yield* input.saveProviderRef(JSON.stringify(ref))
 
-        if (ref.kind === "text") return yield* publishWhenReady(c, ref, Date.now() + IMAGE_GIVE_UP_MS)
+        if (ref.kind === "text") return yield* publishWhenReady(c, ref, Date.now() + IMAGE_GIVE_UP_MS, 0)
         const giveUpAt = Date.now() + (input.video ? VIDEO_GIVE_UP_MS : IMAGE_GIVE_UP_MS)
 
-        return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkMs / 2, giveUpAt })
+        // Meta's "wait about 30 seconds" is advice for publishing, which the status check already guards; the first check comes early.
+        return wait({ ref: JSON.stringify(ref), phase: "media", checkAfterMs: checkDelayMs(0, checkMs), giveUpAt })
       }),
 
     // The give-up time is set by the first Wait; later ones only need a value.
     // SAFETY: the ref is what publish wrote for this attempt with JSON.stringify(ref).
-    resume: (input) => publishWhenReady(credentialsOf(input.credentials), JSON.parse(input.ref) as Ref, Date.now() + VIDEO_GIVE_UP_MS),
+    resume: (input) => publishWhenReady(credentialsOf(input.credentials), JSON.parse(input.ref) as Ref, Date.now() + VIDEO_GIVE_UP_MS, input.checkCount),
 
     reconcile: (input) =>
       Effect.gen(function* () {
