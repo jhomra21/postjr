@@ -21,7 +21,7 @@ A workspace has up to **5** endpoints. Each is an `https://` URL with its own si
 | Type | Sent when | `data` |
 | --- | --- | --- |
 | `post.scheduled` | You create, schedule or edit a post so that it has scheduled copies | `postId`, `publications[]` (`id`, `channelId`, `network`, `handle`, `dueAt`) |
-| `publication.published` | A copy is live on its network | `publicationId`, `postId`, `channelId`, `network`, `handle`, `state`, `url`, `error` (null), `attempts` |
+| `publication.published` | A copy is live on its network, or (`inbox: true`, TikTok only) sits in the creator's TikTok inbox as a draft they must finish in TikTok: it is not posted | `publicationId`, `postId`, `channelId`, `network`, `handle`, `state`, `inbox`, `url`, `error` (null), `attempts` |
 | `publication.failed` | A copy failed for good | same, with `error: {code, message}` |
 | `publication.unconfirmed` | The network may or may not have the post (the answer was lost); PostJr did not retry blindly | same, with `error: {code, message}` |
 | `post.deleted` | A post is deleted | `postId` |
@@ -56,6 +56,7 @@ postjr-signature: t=1767225600,v1=5257a869e7ecebeda32affa62cdca3fa51cad7e77a0e56
     "network": "x",
     "handle": "jordanmakes",
     "state": "published",
+    "inbox": false,
     "url": "https://x.com/jordanmakes/status/…",
     "error": null,
     "attempts": 1

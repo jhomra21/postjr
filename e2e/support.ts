@@ -189,6 +189,7 @@ export interface FakeBehavior {
   readonly upload?: "ok" | "lose-chunk-answer" | "lose-final-answer" | "expired"
   readonly failReason?: string
   readonly refreshTtlS?: number
+  readonly urlOwnership?: "verified" | "unverified"
   /** X: see e2e/fake/x.ts. */
   readonly lagMs?: number
   readonly backdateMs?: number

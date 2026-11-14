@@ -45,6 +45,8 @@ export interface PublicationRow {
   readonly parts_note: string | null
   readonly external_id: string | null
   readonly external_url: string | null
+  /** 1 on a published TikTok copy that went to the creator's inbox as a draft. */
+  readonly inbox: number
   readonly deletion: DeletionState | null
   readonly error_code: string | null
   readonly error_message: string | null
@@ -120,6 +122,7 @@ export const toPublication = (r: PublicationRow): Publication => {
     partsNote: r.parts_note,
     dueAt: r.due_at,
     state: r.state,
+    inbox: r.inbox === 1,
     betweenParts: r.state === "scheduled" && r.part > 0,
     deletion: r.deletion,
     attemptCount: r.attempt_count,
@@ -190,9 +193,9 @@ export const waitForPublications = (workspaceId: string, input: typeof WaitForPu
       const byId = new Map(rows.map((row) => [row.id, row]))
 
       return ids.map((id) => {
-        const { id: publicationId, postId, channelId, state, externalUrl, errorMessage } = byId.get(id)!
+        const { id: publicationId, postId, channelId, state, inbox, externalUrl, errorMessage } = byId.get(id)!
 
-        return { id: publicationId, postId, channelId, state, externalUrl, error: errorMessage }
+        return { id: publicationId, postId, channelId, state, inbox, externalUrl, error: errorMessage }
       })
     }
 

@@ -252,14 +252,27 @@ export const STATE_LABELS: Record<ShownState, string> = {
   deleted: "Deleted",
 }
 
+export const INBOX_LABEL = "Sent to TikTok inbox"
+
+/**
+ * A TikTok draft that reached the creator's inbox is stored as published (it is done on PostJr's side) but is not a post: nothing is
+ * live until the creator finishes it in TikTok. It reads "Sent to TikTok inbox", never "Published".
+ */
+export const inInbox = (p: Pick<Publication, "state" | "deletion" | "betweenParts" | "inbox">) => p.inbox && shownState(p) === "published"
+
+/** A copy's state in words. Use this instead of `STATE_LABELS[shownState(p)]` wherever a copy is named. */
+export const stateLabel = (p: Pick<Publication, "state" | "deletion" | "betweenParts" | "inbox">) => (inInbox(p) ? INBOX_LABEL : STATE_LABELS[shownState(p)])
+
 /** Work the network is doing now: its copy shows live progress. */
 export const isInFlight = (state: ShownState) => state === "claimed" || state === "publishing" || state === "processing"
 
 /** What an in-flight copy is doing, in a few words: sending its media, waiting on the network to process it, or just publishing. Any other state keeps its own word. */
-export const stageLabel = (p: Pick<Publication, "state" | "deletion" | "betweenParts" | "network" | "media">) => {
+export const stageLabel = (p: Pick<Publication, "state" | "deletion" | "betweenParts" | "network" | "media" | "inbox">) => {
   const state = shownState(p)
 
   if (state === "processing") return `Processing on ${NETWORK_LABELS[p.network]}`
+
+  if (inInbox(p)) return INBOX_LABEL
 
   return state === "publishing" && p.media && !p.betweenParts ? "Uploading" : STATE_LABELS[state]
 }
@@ -295,6 +308,14 @@ const STATE_RANK: Record<ShownState, number> = { failed: 0, unconfirmed: 0, clai
 
 export const worstState = (copies: ReadonlyArray<Pick<Publication, "state" | "deletion" | "betweenParts">>) =>
   copies.map(shownState).reduce<ShownState>((worst, state) => (STATE_RANK[state] < STATE_RANK[worst] ? state : worst), "cancelled")
+
+/** The word for `worstState`: where the only copies that went out are TikTok drafts, it says so instead of "Published". */
+export const worstLabel = (copies: ReadonlyArray<Pick<Publication, "state" | "deletion" | "betweenParts" | "inbox">>) => {
+  const state = worstState(copies)
+  const gone = copies.filter((c) => shownState(c) === "published")
+
+  return state === "published" && gone.every(inInbox) ? INBOX_LABEL : STATE_LABELS[state]
+}
 
 /** First words of a text, for a calendar cell or a chip: cut at the last word boundary within `length`, with "…". A single word longer than that is cut where it falls. */
 export const excerpt = (text: string, length = 80) => {

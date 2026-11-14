@@ -142,21 +142,40 @@ export const TIKTOK_PRIVACY_LABELS: Record<TikTokPrivacy, string> = {
 }
 
 /**
+ * Where a TikTok post goes. "direct" posts to the profile (Direct Post, video.publish). "inbox" uploads it as a
+ * draft to the creator's TikTok inbox (video.upload): nothing is posted until the creator finishes it in the TikTok app.
+ * What the post carries decides the rest: one video goes as a video, images as a photo carousel.
+ */
+export const TikTokModes = ["direct", "inbox"] as const
+
+export type TikTokMode = (typeof TikTokModes)[number]
+
+/**
  * The settings TikTok requires for each post (its Content Sharing Guidelines).
  * Privacy has no default: the owner chooses it. Interactions and disclosures
- * are off unless turned on.
+ * are off unless turned on. A post sent to the inbox needs none of them: the
+ * creator makes those choices in TikTok.
  */
 export interface TikTokSettings {
-  readonly privacy: TikTokPrivacy
+  /** Absent means "direct". */
+  readonly mode?: TikTokMode | undefined
+  /** Required for a direct post. */
+  readonly privacy?: TikTokPrivacy | undefined
+  /** A photo post's title, up to TIKTOK_TITLE_MAX; its text is the description. Videos have no title of their own. */
+  readonly title?: string | undefined
   readonly allowComment?: boolean | undefined
+  /** Duet and Stitch do not apply to photos. */
   readonly allowDuet?: boolean | undefined
   readonly allowStitch?: boolean | undefined
-  /** The video promotes the owner's own brand ("Promotional content"). */
+  /** The post promotes the owner's own brand ("Promotional content"). */
   readonly yourBrand?: boolean | undefined
-  /** The video promotes a third party ("Paid partnership"). */
+  /** The post promotes a third party ("Paid partnership"). */
   readonly brandedContent?: boolean | undefined
   readonly aiGenerated?: boolean | undefined
 }
+
+/** A photo post's title, in UTF-16 units (TikTok counts runes; units never undercount). A photo's description takes 4000, a video's title 2200. */
+export const TIKTOK_TITLE_MAX = 90
 
 /** A TikTok account's posting options, read fresh before each post (creator_info). */
 export interface TikTokCreator {
@@ -168,7 +187,12 @@ export interface TikTokCreator {
   readonly duetDisabled: boolean
   readonly stitchDisabled: boolean
   readonly maxDurationSec: number
+  /** PostJr holds the account's video.upload permission, which sending to the inbox needs. False for an account connected before PostJr asked for it, or one that did not allow it. */
+  readonly canInbox: boolean
 }
+
+export const TIKTOK_INBOX_UNAVAILABLE =
+  "Sending to the TikTok inbox needs a permission this account has not given PostJr (video.upload). Reconnect TikTok and allow it. If TikTok still does not offer it, the TikTok app's settings need the upload permission first."
 
 /** Per-network settings of one post: TikTok's required choices, and the X Community an X post goes to. */
 export interface PostSettings {
@@ -190,13 +214,18 @@ export const xCommunityIdOf = (input: string): string | null => {
 
 export const X_COMMUNITY_PROBLEM = "Use the community's link (https://x.com/i/communities/…) or its number."
 
-/** What the API refuses in a post's TikTok settings, as messages. */
-export const tiktokProblems = (settings: TikTokSettings | undefined): ReadonlyArray<string> =>
-  !settings
-    ? ["Choose who can see this TikTok post."]
-    : settings.brandedContent && settings.privacy === "SELF_ONLY"
-      ? ["Branded content visibility cannot be set to private."]
-      : []
+/** What the API refuses in a post's TikTok settings, as messages. `photo` is true when the post carries images. */
+export const tiktokProblems = (settings: TikTokSettings | undefined, photo = false): ReadonlyArray<string> => {
+  if (!settings) return ["Choose who can see this TikTok post."]
+  const title = photo && (settings.title?.length ?? 0) > TIKTOK_TITLE_MAX ? [`A TikTok photo title allows ${TIKTOK_TITLE_MAX} characters; this has ${settings.title!.length}.`] : []
+
+  // A draft in the inbox has no privacy or disclosure: the creator chooses them in TikTok.
+  if (settings.mode === "inbox") return title
+
+  if (!settings.privacy) return ["Choose who can see this TikTok post.", ...title]
+
+  return settings.brandedContent && settings.privacy === "SELF_ONLY" ? ["Branded content visibility cannot be set to private.", ...title] : title
+}
 
 export interface MastodonInstanceLimits {
   readonly maxChars: number
@@ -252,6 +281,10 @@ export interface NetworkRules {
   readonly gifPixels: number | null
   /** Width over height the network takes, when it limits the shape. */
   readonly imageAspect?: { readonly min: number; readonly max: number; readonly label: string }
+  /** The frame an image must fit in, either way round: its long side up to `long` and its short side up to `short`. */
+  readonly imageFit?: { readonly long: number; readonly short: number; readonly label: string }
+  /** The text limit of a post with images, when it differs from `maxChars` (TikTok's photo description). */
+  readonly photoMaxChars?: number
   /** Null when PostJr cannot post video to the network. Every supported network takes one video, alone. */
   readonly video: VideoRules | null
 }
@@ -367,17 +400,21 @@ export const rulesFor = (network: Network, mastodon: MastodonInstanceLimits = MA
         video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 15 * 60_000, minDurationMs: 3000, maxPixels: null },
       }
     case "tiktok":
-      // Content Posting API, Direct Post and media transfer guide (developers.tiktok.com, 2026-11). PostJr posts video only for now.
+      // Content Posting API: Direct Post, Photo, Upload and the media transfer guide (developers.tiktok.com, 2026-11).
       return {
         label: "TikTok",
-        // TikTok counts the title in UTF-16 runes.
+        // TikTok counts the title in UTF-16 runes: a video's title 2200, a photo post's description 4000.
         maxChars: 2200,
+        photoMaxChars: 4000,
         length: (text) => text.length,
-        maxImages: 0,
+        // A photo post takes 35; the API's post holds LIMITS.media and the composer attaches 4.
+        maxImages: 35,
         requiresMedia: true,
-        imageBytes: 0,
+        imageMimes: new Set(["image/jpeg", "image/webp"]),
+        imageBytes: 20 * 1024 * 1024,
         imagePixels: null,
         gifPixels: null,
+        imageFit: { long: 1920, short: 1080, label: "1080p" },
         // Every creator may post 3 minutes, some up to 10; the publisher checks the account's own limit.
         video: { maxBytes: VIDEO_TARGET.maxBytes, maxDurationMs: 10 * 60_000, minSide: 360, maxPixels: null },
       }
@@ -423,6 +460,9 @@ const minutes = (ms: number) => (ms % 60_000 !== 0 ? `${Math.round(ms / 1000)} s
 
 export const EMPTY_POST = "Write something or attach media."
 
+/** The most characters a post may have: a post with images may have its own limit (TikTok's photo description). */
+export const charLimit = (rules: NetworkRules, hasImages: boolean) => (hasImages && rules.photoMaxChars !== undefined ? rules.photoMaxChars : rules.maxChars)
+
 export const validateVariant = (rules: NetworkRules, text: string, media: ReadonlyArray<MediaFacts>): ReadonlyArray<string> => {
   const problems: Array<string> = []
   const images = media.filter((m) => m.kind === "image")
@@ -431,7 +471,9 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
 
   if (text.trim().length === 0 && media.length === 0) problems.push(EMPTY_POST)
 
-  if (length > rules.maxChars) problems.push(`${rules.label} allows ${rules.maxChars} characters; this has ${length}.`)
+  const limit = charLimit(rules, images.length > 0)
+
+  if (length > limit) problems.push(`${rules.label} allows ${limit} characters; this has ${length}.`)
   const extra = rules.extra?.(text)
 
   if (extra) problems.push(extra)
@@ -456,6 +498,10 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
   })
 
   if (tooBig) problems.push(`${rules.label} does not take a ${tooBig.width}×${tooBig.height} ${tooBig.mime === "image/gif" ? "GIF" : "image"}; make it smaller.`)
+  const fit = rules.imageFit
+  const oversize = fit && imageChecks.find((i) => Math.max(i.width, i.height) > fit.long || Math.min(i.width, i.height) > fit.short)
+
+  if (fit && oversize) problems.push(`${rules.label} takes images up to ${fit.label} (${fit.long}×${fit.short}); one is ${oversize.width}×${oversize.height}.`)
   const aspect = rules.imageAspect
   const outsideAspect = aspect && imageChecks.find((i) => i.width / i.height < aspect.min || i.width / i.height > aspect.max)
 

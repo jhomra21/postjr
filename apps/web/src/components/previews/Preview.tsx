@@ -1,6 +1,6 @@
 import type { Channel } from "@postjr/domain/api"
 import { For, Show } from "solid-js"
-import { blankOf, type Draft, followUpsOf, issuesOf, mediaNeedOf, mediaOf, rulesOf } from "../../compose/draft.ts"
+import { blankOf, type Draft, followUpsOf, issuesOf, mediaOf, needsMedia, rulesOf } from "../../compose/draft.ts"
 import { fittingLength, overBy, statusOf } from "../../compose/preview-status.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { CustomMark } from "../compose/CopyTabs.tsx"
@@ -67,7 +67,7 @@ export const Preview = (props: {
     if (!props.onText || overBy(props.channel, props.draft) === 0) return null
     const points = Array.from(shown())
     const lead = points.length - Array.from(shown().trimStart()).length
-    const at = lead + fittingLength(props.channel, shown())
+    const at = lead + fittingLength(props.channel, props.draft, shown())
 
     return at >= points.length ? null : { fits: points.slice(0, at).join(""), over: points.slice(at).join("") }
   }
@@ -75,7 +75,7 @@ export const Preview = (props: {
   /** What the network takes: a video-only network shows no images. */
   const media = () => mediaOf(props.draft, props.channel.id).filter((m) => m.kind === "video" || rules().maxImages > 0)
 
-  const need = () => (props.onText ? mediaNeedOf(props.channel, props.draft) : null)
+  const need = () => props.onText && needsMedia(props.channel, props.draft)
 
   /** Media this account has on its own, different from the shared media: it can become everyone's. */
   const sharable = () => {
@@ -227,7 +227,7 @@ export const Preview = (props: {
           <div class="t-meta space-y-0.5 px-3 pb-2 text-rust-ink">
             <For each={issues()}>{(issue) => <p>{issue}</p>}</For>
             <Show when={props.onAddMedia && need()}>
-              <Button class="mt-1" variant="secondary" size="sm" type="button" onClick={props.onAddMedia}>{need() === "video" ? "Add video" : "Add image or video"}</Button>
+              <Button class="mt-1" variant="secondary" size="sm" type="button" onClick={props.onAddMedia}>Add image or video</Button>
             </Show>
           </div>
         </Show>
@@ -236,7 +236,7 @@ export const Preview = (props: {
           <Show when={!props.collapsible && edited()}>
             <span class="inline-flex items-center gap-1.5 text-ochre-ink"><CustomMark />Custom copy</span>
           </Show>
-          <Show when={privacyHere()}>
+          <Show when={privacyHere() && props.draft.tiktok[props.channel.id]?.mode !== "inbox"}>
             <label class="inline-flex items-center gap-1.5">
               Who can see it
               <TikTokPrivacyInline channel={props.channel} draft={props.draft.tiktok[props.channel.id] ?? tiktokDraft()} onChange={(patch) => props.onTikTok?.(patch)} />

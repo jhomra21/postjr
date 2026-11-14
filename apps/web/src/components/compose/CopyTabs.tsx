@@ -2,7 +2,7 @@ import type { Channel } from "@postjr/domain/api"
 import { COMMENTS, PART_COUNTS, sendsParts, X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
 import type { JSX } from "@solidjs/web"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
-import { type Draft, mediaOf } from "../../compose/draft.ts"
+import { type Draft, isPhotoPost, mediaOf } from "../../compose/draft.ts"
 import { choiceOf, REST_CHOICES, type Timing } from "../../compose/timing.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { Button, buttonVariants } from "../../ui/button.tsx"
@@ -183,7 +183,7 @@ export const CopyTabs = (props: {
             <CustomMark />
             <span class="sr-only">Custom copy</span>
           </Show>
-          <Show when={c.network === "tiktok" && tiktokIssues(props.tiktok[c.id]).length > 0}>
+          <Show when={c.network === "tiktok" && tiktokIssues(props.tiktok[c.id], false).length > 0}>
             <i class="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
             <span class="sr-only">needs choices</span>
           </Show>
@@ -314,6 +314,7 @@ export const ChannelCopy = (props: {
             channel={props.channel}
             draft={props.draft.tiktok[props.channel.id] ?? tiktokDraft()}
             videoMs={mediaOf(props.draft, props.channel.id).find((m) => m.kind === "video")?.durationMs ?? null}
+            photo={isPhotoPost(props.draft, props.channel.id)}
             onChange={props.onTikTok}
           />
         </div>

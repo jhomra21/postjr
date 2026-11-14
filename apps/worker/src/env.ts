@@ -38,6 +38,7 @@ export interface Env {
   readonly TIKTOK_CLIENT_SECRET?: string
   /** "true" once the owner has set <APP_URL>/v1/tiktok/webhook as the app's callback URL in the TikTok developer portal: status checks then wait 60 s instead of a few seconds, because TikTok's events carry the fast path. */
   readonly TIKTOK_WEBHOOKS?: string
+  readonly TIKTOK_INBOX?: string
   /**
    * The OAuth 2.0 Client ID and Client Secret of the owner's X app (console.x.com, user authentication as a Web App, a
    * confidential client), not its OAuth 1.0a API key and secret. X is offered only when both are set.

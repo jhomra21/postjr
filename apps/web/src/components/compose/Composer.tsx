@@ -16,7 +16,7 @@ import { PublishButton, WhenField } from "../PublishButton.tsx"
 import { ReviewPanel } from "../ReviewPanel.tsx"
 import { byId, MarkDeleted } from "../PublicationItem.tsx"
 import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
-import { mediaNeedOf, timeChosen } from "../../compose/draft.ts"
+import { needsMedia, timeChosen } from "../../compose/draft.ts"
 import { overBy, statusOf } from "../../compose/preview-status.ts"
 import { readable } from "../../compose/timing.ts"
 import { NETWORK_LABELS } from "../../format.ts"
@@ -299,11 +299,11 @@ export const Composer = (props: { composer: ComposerSession }) => {
                 <li>
                   {channels.map((c) => c.handle).join(", ")}: {issue}
                   {/* The fix leads: said once per account, on its first problem. */}
-                  <For each={channels.filter((c) => mediaNeedOf(c, draft) && issues().findIndex((x) => x.channels.includes(c)) === i())}>
+                  <For each={channels.filter((c) => needsMedia(c, draft) && issues().findIndex((x) => x.channels.includes(c)) === i())}>
                     {(channel) => (
                       <>
                         {" "}<button class="link [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => addMediaFor(channel.id)}>
-                          {mediaNeedOf(channel, draft) === "video" ? "Add video" : "Add image or video"}{channels.length > 1 ? ` for ${channel.handle}` : ""}
+                          Add image or video{channels.length > 1 ? ` for ${channel.handle}` : ""}
                         </button>
                       </>
                     )}

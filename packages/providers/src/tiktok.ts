@@ -1,4 +1,4 @@
-import { cannotDeleteMessage, TIKTOK_PRIVACY_LABELS, type TikTokCreator, type TikTokPrivacy, TikTokPrivacyLevels } from "@postjr/domain/networks"
+import { cannotDeleteMessage, TIKTOK_INBOX_UNAVAILABLE, TIKTOK_PRIVACY_LABELS, type TikTokCreator, type TikTokPrivacy, TikTokPrivacyLevels } from "@postjr/domain/networks"
 import { Effect, Predicate, Result, Schema } from "effect"
 import {
   ABSENT,
@@ -26,12 +26,19 @@ import { decoded, parse, send, sized, UPLOAD_TIMEOUT_MS } from "./http.ts"
 import { form, withQuery } from "./meta.ts"
 
 /**
- * TikTok, through the Content Posting API's Direct Post
- * (developers.tiktok.com/doc/content-posting-api-reference-direct-post).
- * Video only, sent as FILE_UPLOAD: PostJr pipes R2 ranges to TikTok's upload
- * link, one chunk per queue message, and never reads the bytes. Nothing is
- * posted before the last byte arrives, so a lost answer before then is safe to
- * retry. Until TikTok audits the app, every post is private ("Only me") and the
+ * TikTok, through the Content Posting API (developers.tiktok.com/doc/content-posting-api-reference-direct-post,
+ * -photo-post and -upload-video). Three kinds of post:
+ * - A video, sent as FILE_UPLOAD: PostJr pipes R2 ranges to TikTok's upload
+ *   link, one chunk per queue message, and never reads the bytes. Nothing is
+ *   posted before the last byte arrives, so a lost answer before then is safe to
+ *   retry.
+ * - A photo carousel, sent as PULL_FROM_URL: TikTok downloads PostJr's expiring
+ *   public media links (public-media.ts), whose host the owner must have verified
+ *   in the TikTok developer portal. TikTok may post as soon as init is accepted, so
+ *   a lost init answer is never retried blindly.
+ * - Either one with `mode: "inbox"`: a draft in the creator's TikTok inbox
+ *   (video.upload). TikTok never posts it until the creator finishes it in the app.
+ * Until TikTok audits the app, every direct post is private ("Only me") and the
  * account must be private. TikTok's API cannot delete posts.
  */
 export interface TikTokConfig {
@@ -51,6 +58,8 @@ export interface TikTokConfig {
   readonly timeoutMs?: number
   /** The largest file sent as one chunk; e2e runs scale it down with the fake network's chunk rules. */
   readonly singleChunkMaxBytes?: number
+  /** Ask for video.upload too, so a post can go to the creator's inbox. Off until the TikTok app's portal settings carry that scope: TikTok refuses a consent that asks for one the app lacks. */
+  readonly inbox?: boolean
 }
 
 const SCOPES = "user.info.basic,video.publish"
@@ -85,16 +94,23 @@ type TikTokCredentials = {
   readonly username: string
   readonly nickname: string
   readonly refreshExpiresAt: number
+  /** The scopes TikTok granted, as it sent them. Absent on a channel connected before this was kept: only video.publish is then known. */
+  readonly scope?: string
 }
 
 // SAFETY: the worker hands back what `stored` below wrote for this channel, encrypted and unchanged.
 const credentialsOf = (c: Credentials) => c as TikTokCredentials
 
+const scopesOf = (c: TikTokCredentials) => (c.scope ?? SCOPES).split(",")
+
 /** What the publisher keeps between calls: the upload, and how far it got. */
 interface Ref {
+  /** Empty for a photo post whose init has not answered yet: TikTok may already be posting it. */
   readonly publishId: string
+  /** Empty for a photo, which TikTok pulls from PostJr's links. */
   readonly uploadUrl: string
   readonly username: string
+  /** A photo has no bytes to send: size, chunkSize and total are 0, so it goes straight to waiting on TikTok. */
   readonly size: number
   readonly chunkSize: number
   readonly total: number
@@ -104,6 +120,10 @@ interface Ref {
   readonly sync?: boolean
   /** Set at init, since upload_url lasts an hour from then. */
   readonly giveUpAt: number
+  /** A photo post: its link ends in /photo/<id>. */
+  readonly photo?: boolean
+  /** A draft in the creator's inbox. */
+  readonly inbox?: boolean
 }
 
 /** What TikTok answers, as far as this adapter reads it. */
@@ -141,12 +161,15 @@ const MESSAGES = new Map([
   ["spam_risk_user_banned_from_posting", "TikTok has blocked this account from posting."],
   ["spam_risk_too_many_posts", "This TikTok account has posted as much as TikTok allows for today; trying again tomorrow."],
   ["reached_active_user_cap", "Until TikTok approves PostJr, it may post for only 5 accounts a day; trying again tomorrow."],
-  ["scope_not_authorized", "PostJr may not post to this TikTok account (video.publish was not granted). Reconnect TikTok and allow posting."],
-  ["file_format_check_failed", "TikTok could not read the video. Use MP4 with H.264."],
+  ["scope_not_authorized", "PostJr may not do this on the TikTok account (a permission was not granted). Reconnect TikTok and allow everything it asks."],
+  ["file_format_check_failed", "TikTok could not read the file. Videos: MP4 with H.264. Photos: JPEG or WebP."],
   ["duration_check_failed", "TikTok refused the video's length for this account."],
   ["frame_rate_check_failed", "TikTok takes videos of 23 to 60 frames per second."],
-  ["picture_size_check_failed", "TikTok takes videos of 360 to 4096 pixels on each side."],
+  ["picture_size_check_failed", "TikTok does not take this picture size. Videos: 360 to 4096 pixels on each side. Photos: 1080p at most."],
   ["publish_cancelled", "The post was cancelled in TikTok."],
+  ["url_ownership_unverified", "TikTok has not verified the address PostJr serves photos from. Whoever runs this PostJr must add its domain under URL properties in the TikTok developer portal."],
+  ["spam_risk_too_many_pending_share", "This TikTok account already has 5 drafts from apps waiting in its inbox today. Finish or delete one in TikTok, then send again tomorrow."],
+  ["app_version_check_failed", "Sending to the inbox needs TikTok app 31.8 or newer. Update the TikTok app on the phone, then send again."],
 ])
 
 /**
@@ -169,7 +192,7 @@ export const tiktokError = (status: number, text: string): PublishError | null =
 
   if (status === 401 || code === "access_token_invalid" || code === "scope_not_authorized") return new Unauthorized({ message })
 
-  if (code === "spam_risk_too_many_posts" || code === "reached_active_user_cap") return new RateLimited({ retryAt: Date.now() + DAY, message })
+  if (code === "spam_risk_too_many_posts" || code === "spam_risk_too_many_pending_share" || code === "reached_active_user_cap") return new RateLimited({ retryAt: Date.now() + DAY, message })
 
   if (status === 429 || code === "rate_limit_exceeded") return new RateLimited({ retryAt: null, message })
 
@@ -184,19 +207,27 @@ const failed = (reason = "unknown"): PublishError => {
     // TikTok calls this one retryable: reconciling finds nothing posted, and a fresh attempt follows.
     case "internal":
       return new Ambiguous({ message: "TikTok failed to process the video on its side; trying again." })
+    // The download did not finish (TikTok says a retry is fine when the link is public): a fresh attempt follows. A link TikTok cannot reach fails the same way each time and ends after the attempts.
+    case "video_pull_failed":
+    case "photo_pull_failed":
+      return new Ambiguous({ message: "TikTok could not download the file from PostJr; trying again." })
     case "auth_removed":
       return new Unauthorized({ message: "PostJr's access to this TikTok account was removed. Reconnect TikTok." })
     case "spam_risk_too_many_posts":
+    case "spam_risk_too_many_pending_share":
       return new RateLimited({ retryAt: Date.now() + DAY, message: MESSAGES.get(reason)! })
     default:
-      return new Rejected({ code: reason, message: MESSAGES.get(reason) ?? `TikTok did not publish the video (${reason}).` })
+      return new Rejected({ code: reason, message: MESSAGES.get(reason) ?? `TikTok did not take the post (${reason}).` })
   }
 }
 
 const PRIVACIES: ReadonlySet<string> = new Set(TikTokPrivacyLevels)
 const isPrivacy = (value: string): value is TikTokPrivacy => PRIVACIES.has(value)
 
-const toCreator = (d: typeof CreatorAnswer.Type): TikTokCreator => ({
+/** What creator_info says; the channel's own permissions (canInbox) are added from its stored scopes. */
+type Account = Omit<TikTokCreator, "canInbox">
+
+const toCreator = (d: typeof CreatorAnswer.Type): Account => ({
   nickname: d.creator_nickname ?? "",
   username: d.creator_username,
   privacyOptions: (d.privacy_level_options ?? []).filter(isPrivacy),
@@ -224,7 +255,8 @@ const profileUrl = (username: string) => `https://www.tiktok.com/@${username}`
  */
 const publishedOf = (ref: Ref, postId: string | undefined): Published => ({
   externalId: ref.publishId,
-  url: postId ? `${profileUrl(ref.username)}/video/${postId}` : profileUrl(ref.username),
+  url: postId ? `${profileUrl(ref.username)}/${ref.photo ? "photo" : "video"}/${postId}` : profileUrl(ref.username),
+  ...(ref.inbox && { inbox: true }),
 })
 
 export const tiktokAdapter = (config: TikTokConfig): Adapter => {
@@ -271,6 +303,8 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
       nickname: account.nickname,
       // refresh_expires_in counts down from the first sign-in, so it is right after every rotation.
       refreshExpiresAt: Date.now() + token.refresh_expires_in * 1000,
+      // A refresh answers with the scopes still granted, so a permission the person removed in TikTok drops out here.
+      scope: token.scope,
     } satisfies TikTokCredentials,
     accessExpiresAt: Date.now() + token.expires_in * 1000,
   })
@@ -293,6 +327,9 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
     switch (s.status) {
       case "PUBLISH_COMPLETE":
         return Effect.succeed(done(publishedOf(ref, s.postId)))
+      // The draft reached the creator's inbox. It becomes a post only if they finish it, which PostJr does not wait for.
+      case "SEND_TO_USER_INBOX":
+        return Effect.succeed(done(publishedOf({ ...ref, inbox: true }, undefined)))
       case "FAILED":
         return Effect.fail(failed(s.fail_reason))
       default:
@@ -361,13 +398,13 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
       // "always displays the authorization page" (developers.tiktok.com/doc/login-kit-web),
       // so a returning owner sees Switch account instead of being signed in silently.
       authorizeUrl: ({ state, redirectUri }) =>
-        withQuery(`${config.authHost}/v2/auth/authorize/`, { client_key: config.clientKey, response_type: "code", scope: SCOPES, redirect_uri: redirectUri, state, disable_auto_auth: 1 }),
+        withQuery(`${config.authHost}/v2/auth/authorize/`, { client_key: config.clientKey, response_type: "code", scope: config.inbox ? `${SCOPES},video.upload` : SCOPES, redirect_uri: redirectUri, state, disable_auto_auth: 1 }),
       exchange: ({ code, redirectUri }) =>
         Effect.gen(function* () {
           const token = yield* tokens({ grant_type: "authorization_code", code, redirect_uri: redirectUri })
 
           if (!token.scope.split(",").includes("video.publish")) {
-            return yield* new Rejected({ code: "scope_missing", message: "PostJr needs permission to post videos. Connect again and allow it." })
+            return yield* new Rejected({ code: "scope_missing", message: "PostJr needs permission to post to TikTok. Connect again and allow it." })
           }
 
           const account = yield* creator(token.access_token)
@@ -381,51 +418,109 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
         const c = credentialsOf(input.credentials)
         const video = input.video
         const settings = input.settings.tiktok
+        const inbox = settings?.mode === "inbox"
 
-        if (!video) return yield* new Rejected({ code: "video_required", message: "TikTok needs a video." })
+        if (!video && input.images.length === 0) return yield* new Rejected({ code: "media_required", message: "TikTok needs a video or photos." })
 
         if (!settings) return yield* new Rejected({ code: "settings_required", message: "Choose who can see this TikTok post." })
-        const account = yield* creator(c.accessToken)
 
-        if (!account.privacyOptions.includes(settings.privacy)) {
-          return yield* new Rejected({ code: "privacy_not_offered", message: `TikTok does not offer "${TIKTOK_PRIVACY_LABELS[settings.privacy]}" for this account now. Edit the post and choose again.` })
+        // Sending to the inbox needs video.upload, which an account connected earlier may lack: say so, and leave direct posts alone.
+        if (inbox && !scopesOf(c).includes("video.upload")) return yield* new Rejected({ code: "inbox_scope_missing", message: TIKTOK_INBOX_UNAVAILABLE })
+
+        // A direct post reads the account's options fresh and is held to them. A draft in the inbox takes none of its choices: the creator makes them in TikTok.
+        const account = inbox ? undefined : yield* creator(c.accessToken)
+
+        if (account) {
+          if (!settings.privacy) return yield* new Rejected({ code: "settings_required", message: "Choose who can see this TikTok post." })
+
+          if (!account.privacyOptions.includes(settings.privacy)) {
+            return yield* new Rejected({ code: "privacy_not_offered", message: `TikTok does not offer "${TIKTOK_PRIVACY_LABELS[settings.privacy]}" for this account now. Edit the post and choose again.` })
+          }
+
+          if (video && video.durationMs > account.maxDurationSec * 1000) {
+            return yield* new Rejected({ code: "video_too_long", message: `This TikTok account can post videos up to ${account.maxDurationSec} seconds long.` })
+          }
         }
 
-        if (video.durationMs > account.maxDurationSec * 1000) {
-          return yield* new Rejected({ code: "video_too_long", message: `This TikTok account can post videos up to ${account.maxDurationSec} seconds long.` })
+        const base = { username: account?.username ?? c.username, giveUpAt: Date.now() + GIVE_UP_MS, ...(inbox && { inbox: true }) }
+
+        if (video) {
+          const chunkSize = video.bytes <= singleChunkMax ? video.bytes : Math.floor(video.bytes / 2)
+          const total = Math.floor(video.bytes / chunkSize)
+          const source_info = { source: "FILE_UPLOAD", video_size: video.bytes, chunk_size: chunkSize, total_chunk_count: total }
+
+          // TikTok takes no title or choices for a video sent to the inbox: the creator writes the caption in TikTok.
+          const body = account && settings.privacy
+            ? {
+                post_info: {
+                  title: input.text,
+                  privacy_level: settings.privacy,
+                  // An interaction the account turned off in TikTok stays off.
+                  disable_comment: !settings.allowComment || account.commentDisabled,
+                  disable_duet: !settings.allowDuet || account.duetDisabled,
+                  disable_stitch: !settings.allowStitch || account.stitchDisabled,
+                  brand_organic_toggle: settings.yourBrand === true,
+                  brand_content_toggle: settings.brandedContent === true,
+                  is_aigc: settings.aiGenerated === true,
+                },
+                source_info,
+              }
+            : { source_info }
+
+          const init = yield* call(
+            Schema.Struct({ data: Schema.Struct({ publish_id: Schema.String, upload_url: Schema.String }) }),
+            inbox ? "/v2/post/publish/inbox/video/init/" : "/v2/post/publish/video/init/",
+            authed(c.accessToken, body),
+          )
+
+          const ref: Ref = { ...base, publishId: init.body.data.publish_id, uploadUrl: init.body.data.upload_url, size: video.bytes, chunkSize, total, next: 0 }
+
+          yield* input.saveProviderRef(JSON.stringify(ref))
+
+          // Every chunk goes in a queue message of its own, with the whole budget for one upload.
+          return later(ref, "media", 0)
         }
 
-        const chunkSize = video.bytes <= singleChunkMax ? video.bytes : Math.floor(video.bytes / 2)
-        const total = Math.floor(video.bytes / chunkSize)
+        // Photos: TikTok pulls each one from PostJr's public link, so there is nothing to send, and it may post as soon as it accepts the request.
+        const pending: Ref = { ...base, publishId: "", uploadUrl: "", size: 0, chunkSize: 0, total: 0, next: 0, photo: true }
+        const urls = yield* Effect.forEach(input.images, (image) => image.publicUrl)
+
+        // Saved before init: if the answer is lost there is no publish id to ask about, and reconcile must not let a retry post it twice.
+        yield* input.saveProviderRef(JSON.stringify(pending))
+
+        const post_info: Record<string, string | boolean> = {}
+
+        if (settings.title) post_info.title = settings.title
+
+        if (input.text) post_info.description = input.text
+
+        // Duet and Stitch do not apply to photos.
+        if (account && settings.privacy) {
+          post_info.privacy_level = settings.privacy
+          post_info.disable_comment = !settings.allowComment || account.commentDisabled
+          post_info.brand_organic_toggle = settings.yourBrand === true
+          post_info.brand_content_toggle = settings.brandedContent === true
+        }
+
+        const body = {
+          post_info,
+          source_info: { source: "PULL_FROM_URL", photo_cover_index: 0, photo_images: urls },
+          post_mode: inbox ? "MEDIA_UPLOAD" : "DIRECT_POST",
+          media_type: "PHOTO",
+          is_aigc: settings.aiGenerated === true,
+        }
 
         const init = yield* call(
-          Schema.Struct({ data: Schema.Struct({ publish_id: Schema.String, upload_url: Schema.String }) }),
-          "/v2/post/publish/video/init/",
-          authed(c.accessToken, {
-            post_info: {
-              title: input.text,
-              privacy_level: settings.privacy,
-              // An interaction the account turned off in TikTok stays off.
-              disable_comment: !settings.allowComment || account.commentDisabled,
-              disable_duet: !settings.allowDuet || account.duetDisabled,
-              disable_stitch: !settings.allowStitch || account.stitchDisabled,
-              brand_organic_toggle: settings.yourBrand === true,
-              brand_content_toggle: settings.brandedContent === true,
-              is_aigc: settings.aiGenerated === true,
-            },
-            source_info: { source: "FILE_UPLOAD", video_size: video.bytes, chunk_size: chunkSize, total_chunk_count: total },
-          }),
+          Schema.Struct({ data: Schema.Struct({ publish_id: Schema.String }) }),
+          "/v2/post/publish/content/init/",
+          authed(c.accessToken, body),
         )
 
-        const ref: Ref = {
-          publishId: init.body.data.publish_id, uploadUrl: init.body.data.upload_url, username: account.username,
-          size: video.bytes, chunkSize, total, next: 0, giveUpAt: Date.now() + GIVE_UP_MS,
-        }
+        const ref: Ref = { ...pending, publishId: init.body.data.publish_id }
 
         yield* input.saveProviderRef(JSON.stringify(ref))
 
-        // Every chunk goes in a queue message of its own, with the whole budget for one upload.
-        return later(ref, "media", 0)
+        return later(ref, "post", postCheckMs ?? Math.ceil(checkMs / 3))
       }),
 
     resume: (input) => {
@@ -444,9 +539,14 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
         if (!input.providerRef) return ABSENT
         // SAFETY: the ref is what publish or `later` wrote for this attempt with JSON.stringify(ref).
         const ref = JSON.parse(input.providerRef) as Ref
+
+        // A photo's init answer was lost: TikTok may be posting it, and with no publish id there is nothing to ask. A retry could post it twice.
+        if (ref.publishId === "") return unknown("TikTok did not answer the photo post, and may have posted it. Check TikTok, then resolve this copy.")
         const s = yield* status(credentialsOf(input.credentials).accessToken, ref.publishId)
 
         if (s.status === "PUBLISH_COMPLETE") return found(publishedOf(ref, s.postId))
+
+        if (s.status === "SEND_TO_USER_INBOX") return found(publishedOf({ ...ref, inbox: true }, undefined))
 
         if (s.status === "FAILED") return ABSENT
 
@@ -486,6 +586,10 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
       )
     },
 
-    creatorInfo: (credentials) => creator(credentialsOf(credentials).accessToken),
+    creatorInfo: (credentials) => {
+      const c = credentialsOf(credentials)
+
+      return Effect.map(creator(c.accessToken), (account) => ({ ...account, canInbox: scopesOf(c).includes("video.upload") }))
+    },
   }
 }

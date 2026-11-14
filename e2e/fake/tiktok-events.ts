@@ -21,7 +21,7 @@ export const FAKE_CLIENT_SECRET = "fake-tiktok-secret"
 export type Signing = "valid" | "wrong-secret" | "stale" | "none" | "tampered"
 
 export const signedEvent = (e: TikTokEvent, signing: Signing = "valid", nowMs = Date.now()) => {
-  const content = JSON.stringify({ publish_id: e.publishId, publish_type: "DIRECT_PUBLISH", reason: e.reason })
+  const content = JSON.stringify({ publish_id: e.publishId, publish_type: e.event === "post.publish.inbox_delivered" ? "INBOX_SHARE" : "DIRECT_PUBLISH", reason: e.reason })
 
   const body = JSON.stringify({ client_key: "fake-tiktok-key", event: e.event, create_time: Math.floor(nowMs / 1000), user_openid: e.openId, content })
 

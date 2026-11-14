@@ -1,6 +1,6 @@
 import { Context, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, OpenApi } from "effect/http-api"
-import { Networks, readableOn, TikTokPrivacyLevels, VIDEO_TARGET } from "./networks.ts"
+import { Networks, readableOn, TikTokModes, TikTokPrivacyLevels, VIDEO_TARGET } from "./networks.ts"
 import { DeletionStates, PublicationStates } from "./publication.ts"
 import { BillingStatuses, PLAN } from "./billing.ts"
 import { RepeatRule } from "./recurrence.ts"
@@ -173,7 +173,9 @@ export const Media = Schema.Struct({
 export const TikTokPrivacy = Schema.Literals(TikTokPrivacyLevels)
 
 export const TikTokSettings = Schema.Struct({
-  privacy: TikTokPrivacy,
+  mode: Schema.optional(Schema.Literals(TikTokModes)),
+  privacy: Schema.optional(TikTokPrivacy),
+  title: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
   allowComment: Schema.optional(Schema.Boolean),
   allowDuet: Schema.optional(Schema.Boolean),
   allowStitch: Schema.optional(Schema.Boolean),
@@ -181,10 +183,13 @@ export const TikTokSettings = Schema.Struct({
   brandedContent: Schema.optional(Schema.Boolean),
   aiGenerated: Schema.optional(Schema.Boolean),
 }).annotate({
-  description: "Required for a TikTok channel. `privacy` has no default: choose one of the account's privacyOptions (GET /v1/channels/:id/tiktok). "
-    + "Comments, Duet, Stitch, the brand disclosures (`yourBrand`: promotes yourself; `brandedContent`: promotes a third party, which cannot be SELF_ONLY) "
-    + "and the AI-generated label are off unless true. Scheduling a TikTok post records your agreement to TikTok's Music Usage Confirmation, "
-    + "and with brandedContent its Branded Content Policy.",
+  description: "Required for a TikTok channel. What the post carries decides its kind: one video is a video post, images (JPEG or WebP, 1080p at most, 20 MB each, up to 35 by API; the post holds up to 32) are a photo carousel. "
+    + "`mode` is \"direct\" (default: posts to the profile; needs the video.publish permission) or \"inbox\" (uploads a draft to the creator's TikTok inbox; needs video.upload; the creator must open TikTok and finish it, so nothing is posted by PostJr, "
+    + "the copy ends published with `inbox: true`, and a video's text is not sent because TikTok takes none for inbox videos). "
+    + "For a direct post `privacy` is required and has no default: choose one of the account's privacyOptions (GET /v1/channels/:id/tiktok); an inbox draft takes none of the choices below, the creator makes them in TikTok. "
+    + "Comments, Duet (video only), Stitch (video only), the brand disclosures (`yourBrand`: promotes yourself; `brandedContent`: promotes a third party, which cannot be SELF_ONLY) "
+    + "and the AI-generated label are off unless true. For a photo post the text is the description (4000 characters) and `title` the title (up to 90, optional). "
+    + "Scheduling a direct TikTok post records your agreement to TikTok's Music Usage Confirmation, and with brandedContent its Branded Content Policy.",
 })
 
 /** What a TikTok account may post: read from TikTok before each post, as TikTok requires. */
@@ -196,6 +201,8 @@ export const TikTokCreator = Schema.Struct({
   duetDisabled: Schema.Boolean,
   stitchDisabled: Schema.Boolean,
   maxDurationSec: Schema.Finite,
+  /** Whether the account gave PostJr video.upload, which `mode: "inbox"` needs. When false, reconnect the account and allow it. */
+  canInbox: Schema.Boolean,
 })
 
 export const Variant = Schema.Struct({
@@ -250,6 +257,8 @@ export const Publication = Schema.Struct({
   partsNote: Nullable(Schema.String),
   dueAt: Millis,
   state: PublicationState,
+  /** True on a published TikTok copy that was sent to the creator's inbox as a draft: TikTok has it, but nothing is posted until the creator finishes it in the TikTok app. Read it with `state`; never call such a copy posted. */
+  inbox: Schema.Boolean,
   /** A thread with some parts on the network that waits to send the next one (its delay, or a retry): `dueAt` is when that part goes, and the post is not published until the last is out. State stays "scheduled". */
   betweenParts: Schema.Boolean,
   /** Set once deleting the published post from its network is requested. */
@@ -282,6 +291,8 @@ export const WaitPublication = Schema.Struct({
   postId: Schema.String,
   channelId: Schema.String,
   state: PublicationState,
+  /** A published TikTok copy sent to the creator's inbox as a draft: not posted until they finish it in TikTok. */
+  inbox: Schema.Boolean,
   externalUrl: Nullable(Schema.String),
   error: Nullable(Schema.String),
 })
@@ -299,6 +310,8 @@ export const PublicationBrief = Schema.Struct({
   postId: Schema.String,
   channelId: Schema.String,
   state: PublicationState,
+  /** A published TikTok copy sent to the creator's inbox as a draft: not posted until they finish it in TikTok. */
+  inbox: Schema.Boolean,
   deletion: Nullable(DeletionState),
   dueAt: Millis,
   held: Schema.Boolean,
@@ -326,6 +339,7 @@ export const toBriefPublication = (publication: Publication) => ({
   postId: publication.postId,
   channelId: publication.channelId,
   state: publication.state,
+  inbox: publication.inbox,
   deletion: publication.deletion,
   dueAt: publication.dueAt,
   held: publication.held,
@@ -337,7 +351,7 @@ export const toBriefPublication = (publication: Publication) => ({
 
 export const toBriefWait = (result: typeof WaitForPublicationsResult.Type) => ({
   done: result.done,
-  publications: result.publications.map(({ id, postId, channelId, state, externalUrl, error }) => ({ id, postId, channelId, state, externalUrl, error })),
+  publications: result.publications.map(({ id, postId, channelId, state, inbox, externalUrl, error }) => ({ id, postId, channelId, state, inbox, externalUrl, error })),
 })
 
 /** A piece of media on the compose canvas, kept with the draft and not published. World pixels; z orders overlaps. */
@@ -1042,7 +1056,7 @@ export class Channels extends HttpApiGroup.make("channels")
   .add(
     HttpApiEndpoint.get("tiktok", "/channels/:id/tiktok", { params: Id, success: TikTokCreator, error: [NotFound, ConnectFailed] }).annotateMerge(doc(
       "Read a TikTok channel's posting options",
-      "Read from TikTok now: the account's nickname, the privacy levels it offers, interactions it turned off, and its longest video in seconds. Show them to the person and let them choose before scheduling a TikTok post, as TikTok requires.",
+      "Read from TikTok now: the account's nickname, the privacy levels it offers, interactions it turned off, its longest video in seconds, and `canInbox` (whether PostJr holds the video.upload permission that sending a draft to its TikTok inbox needs; false for a channel connected before PostJr asked for it, which must reconnect). Show them to the person and let them choose before scheduling a TikTok post, as TikTok requires.",
     )),
   )
   .add(
@@ -1145,7 +1159,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.post("create", "/posts", { payload: Schema.Struct({ ...CreatePostInput.fields, view: View }), success: Schema.Union([Post, PostBrief]), error: [Invalid, Conflict, PlanRequired] }).annotateMerge(doc(
       "Create a post",
-      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video, and its variant needs \`tiktok\` settings with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default); scheduling records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. \`thread\` lists up to ${LIMITS.threadParts} follow-up parts, each with its own \`body\` and \`media\`, and an optional \`delayMinutes\` (up to ${LIMITS.threadDelayMinutes}, 7 days): X, Bluesky, Mastodon and Threads send them as replies, in order; Instagram sends them as comments on the post (text only; its login configuration needs instagram_manage_comments); each is checked against that network's limits; TikTok and LinkedIn send part 1 only. A part goes right away, \`delayMinutes\` after the part before it (the first part goes at the post's time), or, with \`minLikes\` and/or \`minReplies\`, once the first post has that many likes (readable on ${readableOn("likes")}) or comments from other people (readable on ${readableOn("replies")}; your own earlier parts are not counted); a network that cannot be read, such as LinkedIn, sends its part right away. PostJr looks after 2 minutes, 5, 15, 30, 1 hour, then hourly up to 6 hours, then every 6 hours, and gives up after 7 days: the copy is then \`published\` with \`partsNote\` ("Did not reach 50 likes in 7 days"), never failed. \`variants[].later\` (\`delayMinutes\`, \`minLikes\`, \`minReplies\`) sets one timing for every later part on that channel in place of the parts' own. A thread waiting for a part keeps state \`scheduled\` with \`betweenParts: true\` and \`dueAt\` at its next time (\`partPlan\` lists each part's timing, \`gateChecks\` the looks so far), and is \`published\` only when every part is out or the wait ended; a failed part retries itself and the parts after it, never the ones sent, except an Instagram comment Instagram refuses, which ends the thread with \`partsNote\` while the post stays published. ${CHANNELS} Upload with POST /v1/media; PostJr does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
+      `Optional \`schedule\` saves and schedules atomically: \`channelIds\` and ${WHEN} ${PLAN_GATE} Supply an optional ULID \`id\` for safe retries of identical content and schedule. \`body\` is the shared text; \`variants\` overrides it per channel id; \`media\` lists uploaded media ids with optional alt text: up to 4 images, or one video on its own. A TikTok channel takes one video or images (a photo carousel), and its variant needs \`tiktok\` settings: \`mode\` direct with a privacy the person chose from the channel's TikTok options (GET /v1/channels/:id/tiktok; there is no default), or \`mode\` inbox to send a draft to the creator's TikTok inbox (needs \`canInbox\`; the copy ends \`published\` with \`inbox: true\` and is not posted until the creator finishes it in TikTok); scheduling a direct post records their agreement to TikTok's Music Usage Confirmation. Each X post spends the instance's X API credits (about 1.5 cents, 20 with a link). ${ALT} ${CANVAS} \`notes\` holds up to 24 text notes; \`attachedNotes\` names which notes join each copy's text, in order. \`thread\` lists up to ${LIMITS.threadParts} follow-up parts, each with its own \`body\` and \`media\`, and an optional \`delayMinutes\` (up to ${LIMITS.threadDelayMinutes}, 7 days): X, Bluesky, Mastodon and Threads send them as replies, in order; Instagram sends them as comments on the post (text only; its login configuration needs instagram_manage_comments); each is checked against that network's limits; TikTok and LinkedIn send part 1 only. A part goes right away, \`delayMinutes\` after the part before it (the first part goes at the post's time), or, with \`minLikes\` and/or \`minReplies\`, once the first post has that many likes (readable on ${readableOn("likes")}) or comments from other people (readable on ${readableOn("replies")}; your own earlier parts are not counted); a network that cannot be read, such as LinkedIn, sends its part right away. PostJr looks after 2 minutes, 5, 15, 30, 1 hour, then hourly up to 6 hours, then every 6 hours, and gives up after 7 days: the copy is then \`published\` with \`partsNote\` ("Did not reach 50 likes in 7 days"), never failed. \`variants[].later\` (\`delayMinutes\`, \`minLikes\`, \`minReplies\`) sets one timing for every later part on that channel in place of the parts' own. A thread waiting for a part keeps state \`scheduled\` with \`betweenParts: true\` and \`dueAt\` at its next time (\`partPlan\` lists each part's timing, \`gateChecks\` the looks so far), and is \`published\` only when every part is out or the wait ended; a failed part retries itself and the parts after it, never the ones sent, except an Instagram comment Instagram refuses, which ends the thread with \`partsNote\` while the post stays published. ${CHANNELS} Upload with POST /v1/media; PostJr does not resize, crop or trim, so send files that already fit the networks. \`view: "brief"\` returns only ids, states, due times, URLs, errors and problems; full is the default.`,
     )),
   )
   .add(

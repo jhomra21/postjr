@@ -229,8 +229,8 @@ const landed = (row: PublicationRow, channelId: string, attemptId: string, outco
           `UPDATE publication SET state = 'published', claim_token = NULL, lease_until = NULL, next_check_at = NULL,
              external_id = COALESCE((SELECT external_id FROM publication_part WHERE publication_id = ?1 AND idx = 0), ?2),
              external_url = COALESCE((SELECT external_url FROM publication_part WHERE publication_id = ?1 AND idx = 0), ?3),
-             error_code = NULL, error_message = NULL, updated_at = ?4 WHERE id = ?1 AND state = ?5`,
-          row.id, published.externalId, published.url, now, from,
+             inbox = ?6, error_code = NULL, error_message = NULL, updated_at = ?4 WHERE id = ?1 AND state = ?5`,
+          row.id, published.externalId, published.url, now, from, published.inbox ? 1 : 0,
         )
 
     const changed = yield* batch([finishAttempt(attemptId, outcome), ...sent, next])

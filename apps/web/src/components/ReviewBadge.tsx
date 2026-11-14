@@ -1,8 +1,8 @@
 import type { Publication } from "@postjr/domain/api"
-import { HELD_LABEL, REVIEW_BADGES, REVIEW_LABELS, STATE_BADGES, STATE_LABELS, worstState } from "../format.ts"
+import { HELD_LABEL, REVIEW_BADGES, REVIEW_LABELS, STATE_BADGES, STATE_LABELS, worstLabel, worstState } from "../format.ts"
 import { Badge, type BadgeVariant } from "../ui/badge.tsx"
 
-type Copies = ReadonlyArray<Pick<Publication, "held" | "review" | "state" | "deletion" | "betweenParts">>
+type Copies = ReadonlyArray<Pick<Publication, "held" | "review" | "state" | "deletion" | "betweenParts" | "inbox">>
 
 const isFailing = (c: Pick<Publication, "state">) => c.state === "failed" || c.state === "unconfirmed"
 
@@ -32,7 +32,7 @@ const chipOf = (copies: Copies): Chip => {
     return { label, short: word === "failed" ? "Failed" : undefined, variant: STATE_BADGES[state], review: false }
   }
 
-  if (state !== "scheduled") return { label: STATE_LABELS[state], variant: STATE_BADGES[state], review: false }
+  if (state !== "scheduled") return { label: worstLabel(copies), variant: STATE_BADGES[state], review: false }
   const review = copies[0]?.review ?? "none"
 
   if (copies.some((c) => c.held) && review !== "changes_requested") return { label: HELD_LABEL, variant: "review", review: true }

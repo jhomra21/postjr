@@ -1,11 +1,13 @@
 /**
  * The fake network's copy of TikTok's Login Kit and Content Posting API
- * (Direct Post, FILE_UPLOAD), under /tiktok. PostJr's real TikTok adapter
+ * (Direct Post and the inbox upload, both as FILE_UPLOAD for a video, and
+ * photo posts as PULL_FROM_URL), under /tiktok. PostJr's real TikTok adapter
  * talks to it in e2e runs.
  *
- * - The consent page grants the handle's `scopes` (by default both PostJr
- *   asks for); codes work once, and the token exchange needs the exact
- *   callback path.
+ * - The consent page grants the handle's `scopes` (by default all three
+ *   PostJr asks for); codes work once, and the token exchange needs the exact
+ *   callback path. video.publish opens Direct Post, video.upload the inbox:
+ *   an endpoint answers scope_not_authorized without the one it needs.
  * - OAuth errors are flat ({error, error_description}) and come with HTTP
  *   200, so only a client that reads the body notices them. A refresh rotates
  *   the refresh token and refuses a used one with invalid_grant; refresh
@@ -22,15 +24,24 @@
  *   Content-Range and takes chunks in order (416 otherwise), 403 once the link
  *   expired, 404 for an unknown upload; `upload` can lose one chunk's answer
  *   after the bytes arrive. The sha256 of every byte received is kept.
- * - status/fetch reports PROCESSING_UPLOAD with uploaded_bytes, then, after
- *   `processMs`, PUBLISH_COMPLETE or FAILED with `failReason`. Only a public
+ * - content/init (photos) takes up to 35 URLs, checks the title (90) and
+ *   description (4000), the privacy, and that the URLs sit under the verified
+ *   prefix (`urlOwnership`; PostJr's /v1/public-media/ links), then fetches each
+ *   one as TikTok does and keeps what arrived (sha256, bytes, mime, GPS). Only
+ *   JPEG and WebP of at most 20 MB are taken; the https rule is not checked,
+ *   since e2e runs on http. A link that cannot be fetched fails the post with
+ *   photo_pull_failed. The inbox endpoints take no privacy and keep at most 5
+ *   drafts a day.
+ * - status/fetch reports PROCESSING_UPLOAD with uploaded_bytes (PROCESSING_DOWNLOAD
+ *   for photos), then, after `processMs`, PUBLISH_COMPLETE (SEND_TO_USER_INBOX for
+ *   the inbox) or FAILED with `failReason`. Only a public
  *   post gets a post id, and it has 19 digits (past 2^53) written as a JSON
  *   number, as TikTok's are. `readback: "down"` answers 500.
  * - There is no delete: TikTok's API has none.
  */
 import { Schema } from "effect"
 import { createHash, type Hash } from "node:crypto"
-import { consent, type ReceiptEntry } from "./meta.ts"
+import { consent, type Fetched, mediaFetcher, type ReceiptEntry } from "./meta.ts"
 
 export interface TikTokBehavior {
   readonly publish: "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
@@ -47,6 +58,8 @@ export interface TikTokBehavior {
   readonly upload: "ok" | "lose-chunk-answer" | "lose-final-answer" | "expired"
   readonly failReason: string
   readonly refreshTtlS: number
+  /** "unverified": the portal does not list PostJr's media host, so a photo post is refused with url_ownership_unverified. */
+  readonly urlOwnership: "verified" | "unverified"
 }
 
 interface Deps {
@@ -56,7 +69,7 @@ interface Deps {
   readonly port: number
 }
 
-const SCOPES = "user.info.basic,video.publish"
+const SCOPES = "user.info.basic,video.publish,video.upload"
 const CLIENT_KEY = "fake-tiktok-key"
 const CLIENT_SECRET = "fake-tiktok-secret"
 const DAY = 24 * 60 * 60 * 1000
@@ -69,9 +82,20 @@ const MAX_FINAL_CHUNK = 128 * MB
 const PRIVATE_OPTIONS = ["FOLLOWER_OF_CREATOR", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"]
 const PUBLIC_OPTIONS = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"]
 
+/** TikTok's photo post limits, and the inbox's cap on drafts waiting from apps. */
+const MAX_PHOTOS = 35
+const MAX_PHOTO_TITLE = 90
+const MAX_PHOTO_DESCRIPTION = 4000
+const MAX_PHOTO_BYTES = 20 * 1024 * 1024
+const MAX_PENDING_SHARES = 5
+
+/** Where PostJr serves a photo from; the fake's "verified" URL property is this path on whichever host sent it. */
+const PUBLIC_MEDIA_PATH = "/v1/public-media/"
+
 /** What PostJr's TikTok adapter sends to init, as far as the fake reads it. */
 const PostInfo = Schema.Struct({
   title: Schema.optional(Schema.String),
+  description: Schema.optional(Schema.String),
   privacy_level: Schema.optional(Schema.String),
   disable_comment: Schema.optional(Schema.Boolean),
   disable_duet: Schema.optional(Schema.Boolean),
@@ -88,9 +112,17 @@ const SourceInfo = Schema.Struct({
   video_size: Schema.optional(Schema.Finite),
   chunk_size: Schema.optional(Schema.Finite),
   total_chunk_count: Schema.optional(Schema.Finite),
+  photo_images: Schema.optional(Schema.Array(Schema.String)),
+  photo_cover_index: Schema.optional(Schema.Finite),
 })
 
-const InitBody = Schema.Struct({ post_info: Schema.optional(PostInfo), source_info: Schema.optional(SourceInfo) })
+const InitBody = Schema.Struct({
+  post_info: Schema.optional(PostInfo),
+  source_info: Schema.optional(SourceInfo),
+  post_mode: Schema.optional(Schema.String),
+  media_type: Schema.optional(Schema.String),
+})
+
 const StatusBody = Schema.Struct({ publish_id: Schema.optional(Schema.String) })
 
 interface Task {
@@ -103,6 +135,10 @@ interface Task {
   readonly expiresAt: number
   readonly hash: Hash
   readonly behavior: TikTokBehavior
+  /** A draft in the creator's inbox: it ends SEND_TO_USER_INBOX, never PUBLISH_COMPLETE. */
+  readonly inbox: boolean
+  /** A photo post, which has no bytes to upload: TikTok pulls `photos` itself. */
+  readonly photos: ReadonlyArray<Fetched> | null
   uploaded: number
   chunks: number
   answerLost: boolean
@@ -120,7 +156,11 @@ export interface TikTokPost {
   readonly text: string
   readonly images: ReadonlyArray<never>
   readonly postInfo: PostInfo
-  readonly video: { readonly bytes: number; readonly sha256: string; readonly chunks: number }
+  readonly video: { readonly bytes: number; readonly sha256: string; readonly chunks: number } | null
+  /** What TikTok pulled for a photo post, in the order sent; empty for a video. */
+  readonly photos: ReadonlyArray<Fetched>
+  /** "inbox": a draft the creator has not posted; TikTok never posts it until they do. */
+  readonly mode: "direct" | "inbox"
   /** Only public posts get one. */
   readonly postId: string | null
   readonly createdAt: number
@@ -204,10 +244,12 @@ export const tiktokFake = (deps: Deps) => {
 
     if (deps.behaviorOf(saved.handle).publish === "unauthorized") return apiError("access_token_invalid", "The user revoked access.", 401)
 
-    if (!saved.scopes.split(",").includes("video.publish")) return apiError("scope_not_authorized", "The user did not authorize the scope required for completing this request.", 401)
-
     return saved
   }
+
+  /** TikTok's refusal when the token lacks the scope an endpoint needs. */
+  const lacks = (scopes: string, scope: "video.publish" | "video.upload") =>
+    scopes.split(",").includes(scope) ? null : apiError("scope_not_authorized", "The user did not authorize the scope required for completing this request.", 401)
 
   const creator = (handle: string, b: TikTokBehavior) => {
     if (b.creatorError) return Response.json({ data: {}, error: { code: b.creatorError, message: `Fake ${b.creatorError}`, log_id: "fake" } })
@@ -246,10 +288,17 @@ export const tiktokFake = (deps: Deps) => {
     return null
   }
 
-  const init = async (req: Request, handle: string, b: TikTokBehavior) => {
+  /**
+   * The three init endpoints (video, inbox video, photo) share their faults and rules. `inbox` is a draft for the
+   * creator's TikTok inbox: no privacy and none of the account's posting choices apply, and it needs video.upload.
+   */
+  const init = async (req: Request, caller: { handle: string; scopes: string }, b: TikTokBehavior, kind: "video" | "photo", inboxPath: boolean) => {
+    const { handle } = caller
     const body = Schema.decodeUnknownSync(InitBody)(await req.json())
     const info = body.post_info ?? {}
     const source = body.source_info ?? {}
+    const photo = kind === "photo"
+    const inbox = photo ? body.post_mode === "MEDIA_UPLOAD" : inboxPath
 
     const refuse = (code: string, message: string, status: number) => {
       deps.receipt({ method: req.method, path: "/tiktok/init", handle, code, status })
@@ -266,30 +315,87 @@ export const tiktokFake = (deps: Deps) => {
     if (b.publish === "error") return refuse("internal_error", "Something went wrong.", 500)
 
     if (b.publish === "reject") return refuse("spam_risk_user_banned_from_posting", "The user is banned from making new posts.", 403)
+    const scopeless = lacks(caller.scopes, inbox ? "video.upload" : "video.publish")
 
-    if ((info.title ?? "").length > 2200) return refuse("invalid_param", "The title is too long.", 400)
+    if (scopeless) return (deps.receipt({ method: req.method, path: "/tiktok/init", handle, code: "scope_not_authorized", status: 401 }), scopeless)
 
-    if (!b.audited && b.account === "public") return refuse("unaudited_client_can_only_post_to_private_accounts", "Unaudited clients can only post to a private account.", 403)
+    if (photo && (body.media_type !== "PHOTO" || (body.post_mode !== "DIRECT_POST" && body.post_mode !== "MEDIA_UPLOAD"))) return refuse("invalid_param", "media_type must be PHOTO and post_mode DIRECT_POST or MEDIA_UPLOAD.", 400)
 
-    if (!options.includes(info.privacy_level ?? "")) return refuse("privacy_level_option_mismatch", "privacy_level is not among the creator's options.", 403)
+    if (!photo && (info.title ?? "").length > 2200) return refuse("invalid_param", "The title is too long.", 400)
 
-    if (info.brand_content_toggle && info.privacy_level === "SELF_ONLY") return refuse("invalid_param", "Branded content cannot be private.", 400)
+    if (photo && (info.title ?? "").length > MAX_PHOTO_TITLE) return refuse("invalid_param", `The photo title is at most ${MAX_PHOTO_TITLE} characters.`, 400)
 
-    if (posts.filter((p) => p.handle === handle && p.createdAt > Date.now() - DAY).length >= b.dailyCap) return refuse("spam_risk_too_many_posts", "The daily post cap is reached.", 403)
+    if (photo && (info.description ?? "").length > MAX_PHOTO_DESCRIPTION) return refuse("invalid_param", `The photo description is at most ${MAX_PHOTO_DESCRIPTION} characters.`, 400)
+
+    if (!inbox) {
+      if (!b.audited && b.account === "public") return refuse("unaudited_client_can_only_post_to_private_accounts", "Unaudited clients can only post to a private account.", 403)
+
+      if (!options.includes(info.privacy_level ?? "")) return refuse("privacy_level_option_mismatch", "privacy_level is not among the creator's options.", 403)
+
+      if (info.brand_content_toggle && info.privacy_level === "SELF_ONLY") return refuse("invalid_param", "Branded content cannot be private.", 400)
+
+      if (posts.filter((p) => p.handle === handle && p.mode === "direct" && p.createdAt > Date.now() - DAY).length >= b.dailyCap) return refuse("spam_risk_too_many_posts", "The daily post cap is reached.", 403)
+    } else if (posts.filter((p) => p.handle === handle && p.mode === "inbox" && p.createdAt > Date.now() - DAY).length >= MAX_PENDING_SHARES) {
+      return refuse("spam_risk_too_many_pending_share", "Too many drafts from apps are waiting in the creator's inbox.", 403)
+    }
+
+    const id = `v_${inbox ? "inbox" : "pub"}_${photo ? "url" : "file"}~v2-1.${++counter}`
+    const common = { id, handle, postInfo: info, behavior: b, inbox, uploaded: 0, chunks: 0, answerLost: false, completedAt: null, sha256: null, postId: null }
+
+    if (photo) {
+      const urls = source.photo_images ?? []
+
+      if (source.source !== "PULL_FROM_URL") return refuse("invalid_param", "Photos are sent as PULL_FROM_URL.", 400)
+
+      if (urls.length < 1 || urls.length > MAX_PHOTOS) return refuse("invalid_param", `A photo post takes 1 to ${MAX_PHOTOS} photos.`, 400)
+
+      if (!Number.isInteger(source.photo_cover_index ?? 0) || (source.photo_cover_index ?? 0) < 0 || (source.photo_cover_index ?? 0) >= urls.length) return refuse("invalid_param", "photo_cover_index is outside the photos.", 400)
+
+      // TikTok checks the domain or URL prefix against the app's verified URL properties before it pulls anything.
+      if (b.urlOwnership === "unverified" || !urls.every((u) => URL.canParse(u) && new URL(u).pathname.startsWith(PUBLIC_MEDIA_PATH))) {
+        return refuse("url_ownership_unverified", "Please review our URL properties guideline to verify the ownership of the URL.", 403)
+      }
+
+      const fetchPhoto = mediaFetcher(deps.receipt, "/tiktok/fetch")
+      const photos = await Promise.all(urls.map((u) => fetchPhoto("image", u, "")))
+      tasks.set(id, { ...common, photos, size: 0, chunkSize: 0, total: 0, expiresAt: 0, hash: createHash("sha256"), completedAt: Date.now() })
+      deps.receipt({ method: req.method, path: "/tiktok/init", handle, publishId: id, postInfo: info, sourceInfo: source, postMode: body.post_mode, photoUrls: urls, status: 200 })
+
+      // TikTok accepts a photo post that can be pulled, and says nothing about it until status/fetch.
+      if (photos.every(pullable) && b.processResult === "finished") leave(tasks.get(id)!)
+
+      if (b.publish === "timeout-after") return deps.hang(req)
+
+      return ok({ publish_id: id })
+    }
+
     const problem = planProblem(source)
 
     if (problem) return refuse("invalid_param", problem, 400)
-    const id = `v_pub_file~v2-1.${++counter}`
     tasks.set(id, {
-      id, handle, postInfo: info, size: source.video_size!, chunkSize: source.chunk_size!, total: source.total_chunk_count!,
-      expiresAt: Date.now() + (b.upload === "expired" ? 0 : 60 * 60 * 1000), hash: createHash("sha256"), behavior: b,
-      uploaded: 0, chunks: 0, answerLost: false, completedAt: null, sha256: null, postId: null,
+      ...common, photos: null, size: source.video_size!, chunkSize: source.chunk_size!, total: source.total_chunk_count!,
+      expiresAt: Date.now() + (b.upload === "expired" ? 0 : 60 * 60 * 1000), hash: createHash("sha256"),
     })
     deps.receipt({ method: req.method, path: "/tiktok/init", handle, publishId: id, postInfo: info, sourceInfo: source, status: 200 })
 
     if (b.publish === "timeout-after") return deps.hang(req)
 
     return ok({ publish_id: id, upload_url: `http://127.0.0.1:${deps.port}/tiktok/upload/${encodeURIComponent(id)}?upload_token=fake` })
+  }
+
+  /** TikTok pulls JPEG and WebP of at most 20 MB, from a link that answers 200. */
+  const pullable = (f: Fetched) => f.status === 200 && f.bytes <= MAX_PHOTO_BYTES && (f.mime === "image/jpeg" || f.mime === "image/webp")
+
+  /** What a finished task leaves on the network: a post, or a draft in the creator's inbox. */
+  const leave = (task: Task) => {
+    const isPublic = !task.inbox && task.postInfo.privacy_level === "PUBLIC_TO_EVERYONE"
+    task.postId = isPublic ? String(++postIds) : null
+
+    posts.push({
+      id: task.id, url: `https://www.tiktok.com/@${task.handle}`, key: null, handle: task.handle, text: task.postInfo.description ?? task.postInfo.title ?? "", images: [],
+      postInfo: task.postInfo, photos: task.photos ?? [], mode: task.inbox ? "inbox" : "direct", postId: task.postId, createdAt: Date.now(),
+      video: task.photos ? null : { bytes: task.uploaded, sha256: task.sha256!, chunks: task.total },
+    })
   }
 
   const upload = async (req: Request, id: string) => {
@@ -328,14 +434,7 @@ export const tiktokFake = (deps: Deps) => {
       task.completedAt = Date.now()
       task.sha256 = task.hash.digest("hex")
 
-      if (task.behavior.processResult === "finished") {
-        const isPublic = task.postInfo.privacy_level === "PUBLIC_TO_EVERYONE"
-        task.postId = isPublic ? String(++postIds) : null
-        posts.push({
-          id: task.id, url: `https://www.tiktok.com/@${task.handle}`, key: null, handle: task.handle, text: task.postInfo.title ?? "", images: [],
-          postInfo: task.postInfo, video: { bytes: task.uploaded, sha256: task.sha256, chunks: task.total }, postId: task.postId, createdAt: Date.now(),
-        })
-      }
+      if (task.behavior.processResult === "finished") leave(task)
     }
 
     record(done ? 201 : 206)
@@ -362,12 +461,20 @@ export const tiktokFake = (deps: Deps) => {
 
     if (task.handle !== handle) return apiError("token_not_authorized_for_specified_publish_id", "Not this user's publish_id.", 400)
     const processing = task.completedAt === null || Date.now() < task.completedAt + task.behavior.processMs
-    const state = processing ? "PROCESSING_UPLOAD" : task.behavior.processResult === "error" ? "FAILED" : "PUBLISH_COMPLETE"
+    // A photo TikTok could not pull fails as photo_pull_failed, whatever the handle's failReason says.
+    const pulled = task.photos?.every(pullable) ?? true
+    const failed = task.behavior.processResult === "error" || !pulled
+
+    const state = processing
+      ? task.photos ? "PROCESSING_DOWNLOAD" : "PROCESSING_UPLOAD"
+      : failed ? "FAILED" : task.inbox ? "SEND_TO_USER_INBOX" : "PUBLISH_COMPLETE"
+
+    const reason = pulled ? task.behavior.failReason : "photo_pull_failed"
 
     const fields = [
       `"status":"${state}"`,
-      `"uploaded_bytes":${task.uploaded}`,
-      ...(state === "FAILED" ? [`"fail_reason":"${task.behavior.failReason}"`] : []),
+      ...(task.photos ? [] : [`"uploaded_bytes":${task.uploaded}`]),
+      ...(state === "FAILED" ? [`"fail_reason":"${reason}"`] : []),
       // Written as a raw JSON number past 2^53, as TikTok does.
       `"publicaly_available_post_id":[${state === "PUBLISH_COMPLETE" && task.postId ? task.postId : ""}]`,
     ]
@@ -400,9 +507,13 @@ export const tiktokFake = (deps: Deps) => {
     if (caller instanceof Response) return caller
     const b = deps.behaviorOf(caller.handle)
 
-    if (route === "POST /v2/post/publish/creator_info/query/") return creator(caller.handle, b)
+    if (route === "POST /v2/post/publish/creator_info/query/") return lacks(caller.scopes, "video.publish") ?? creator(caller.handle, b)
 
-    if (route === "POST /v2/post/publish/video/init/") return init(req, caller.handle, b)
+    if (route === "POST /v2/post/publish/video/init/") return init(req, caller, b, "video", false)
+
+    if (route === "POST /v2/post/publish/inbox/video/init/") return init(req, caller, b, "video", true)
+
+    if (route === "POST /v2/post/publish/content/init/") return init(req, caller, b, "photo", false)
 
     if (route === "POST /v2/post/publish/status/fetch/") return status(req, caller.handle)
 

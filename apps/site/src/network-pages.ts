@@ -45,9 +45,10 @@ const videoRows = (rules: NetworkRules): ReadonlyArray<readonly [string, string]
 
 const imageRows = (rules: NetworkRules): ReadonlyArray<readonly [string, string]> =>
   rules.maxImages === 0
-    ? [["Images", "Not accepted. TikTok takes video only."]]
+    ? [["Images", `Not accepted. ${rules.label} takes video only.`]]
     : [
-        ["Images", `Up to ${Math.min(rules.maxImages, 4)} per post${rules.requiresMedia ? ", and the post needs an image or a video" : ""}`],
+        // Composer pages show a post's first four; TikTok's photo carousel takes more.
+        ["Images", `Up to ${rules.photoMaxChars ? rules.maxImages : Math.min(rules.maxImages, 4)} per post${rules.requiresMedia ? ", and the post needs an image or a video" : ""}`],
         ["Image types", imageTypes(rules)],
         ["Image file size", `Up to ${size(rules.imageBytes)}`],
         ...(rules.imageAspect ? [["Image shape", `${rules.imageAspect.label} (width to height)`] as const] : []),
@@ -57,7 +58,7 @@ const limitsTable = (id: Id, copy: Copy) => {
   const rules = rulesFor(id)
 
   const rows: ReadonlyArray<readonly [string, string]> = [
-    ["Text", `Up to ${rules.maxChars.toLocaleString("en")} characters. ${copy.counted}`],
+    ["Text", `Up to ${rules.maxChars.toLocaleString("en")} characters${rules.photoMaxChars ? ` (${rules.photoMaxChars.toLocaleString("en")} on a photo post)` : ""}. ${copy.counted}`],
     ...imageRows(rules),
     ...videoRows(rules),
     ["Threads of follow-up posts", THREADS.has(id) ? "Yes, each part a reply to the one before, sent at once, after a wait, or once the post gets enough likes or comments" : COMMENTS.has(id) ? "Yes, as comments under the post, sent at once, after a wait, or once it gets enough likes or comments" : "No, PostJr sends the first part only"],
@@ -162,8 +163,8 @@ const COPY: Record<Id, Copy> = {
   tiktok: {
     title: "Schedule TikTok Videos | PostJr",
     description: "Schedule TikTok videos from one calendar. PostJr sets the privacy and interaction choices TikTok requires and publishes with nothing open. 7 days free.",
-    headline: "Schedule TikTok videos",
-    lede: "Upload a video, choose who can see it, and pick a time. PostJr trims and compresses the file in your browser and sends it to TikTok when the time comes.",
+    headline: "Schedule TikTok videos and photos",
+    lede: "Upload a video or photos, choose who can see it, and pick a time. PostJr trims and compresses the file in your browser and sends it to TikTok when the time comes.",
     counted: "The caption is TikTok's title field.",
     does: [
       "Asks for the choices TikTok requires on every post: who can see it, whether comments, duets and stitches are allowed, and the disclosure for promotional content.",
@@ -171,13 +172,14 @@ const COPY: Record<Id, Copy> = {
       "Trims, crops and compresses video in your browser, so the file that goes up is within TikTok's limits.",
     ],
     know: [
-      "PostJr posts video only to TikTok. Photo posts are not supported.",
+      "A post is one video or a photo carousel of up to 35 JPEG or WebP photos, not both. TikTok takes photos up to 1080p and 20 MB each.",
+      "You can also send a draft to your TikTok inbox. PostJr shows it as sent to the inbox, not published: you finish the post in the TikTok app. Sending drafts needs one more permission when you connect.",
       "TikTok does not let apps delete a post. Deleting it in PostJr marks it Deleted in PostJr and gives you the link to delete it in TikTok.",
       "TikTok shows posts made through an app it has not audited to you alone. PostJr's TikTok app is waiting for that audit, so posts stay private for now.",
       "TikTok connects the account signed in on TikTok in your browser. To connect another account, choose Switch account on the TikTok screen.",
     ],
     faq: [
-      ["Can I schedule TikTok photo posts with PostJr?", "No. PostJr sends video to TikTok."],
+      ["Can I schedule TikTok photo posts with PostJr?", "Yes. Add up to 35 JPEG or WebP photos and PostJr sends them to TikTok as a carousel. Photo posts take a title, a description and comments; Duet and Stitch do not apply."],
       ["Who can see a video posted through PostJr?", "You choose the visibility on each post from the options your account offers. Until TikTok has audited PostJr's app, TikTok shows these posts only to you."],
       ["How long can a TikTok video be?", "Up to 10 minutes, and no more than your own account allows. PostJr reads your account's limit before it publishes."],
     ],

@@ -82,6 +82,7 @@ const child = spawn("bun", [
     TIKTOK_CLIENT_SECRET: "fake-tiktok-secret",
     // Only tiktok-webhook.spec.ts starts an instance that expects TikTok's events; the others poll fast.
     TIKTOK_WEBHOOKS: process.env.E2E_TIKTOK_WEBHOOKS ?? "",
+    TIKTOK_INBOX: "true",
     X_CLIENT_ID: "fake-x-client",
     X_CLIENT_SECRET: "fake-x-secret",
     LINKEDIN_CLIENT_ID: "fake-linkedin-client",
