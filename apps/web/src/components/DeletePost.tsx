@@ -2,7 +2,7 @@ import type { DeletePostsResult, ManualDeletion as ManualDeletionSchema, Post, P
 import { CANNOT_DELETE, type Network } from "@postjr/domain/networks"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { api, messageOf } from "../api.ts"
-import { NETWORK_LABELS } from "../format.ts"
+import { excerpt, NETWORK_LABELS } from "../format.ts"
 import { Button } from "../ui/button.tsx"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
 import { toast } from "../ui/toast.tsx"
@@ -164,6 +164,8 @@ const STAYS = "The post stays in PostJr, marked Deleted."
  * not-yet-sent copies are cancelled and every live copy on a network whose API can delete is deleted there; the copies on Instagram and
  * TikTok are listed afterwards (`DeleteReport`) to delete by hand. A post never published is removed from PostJr. It is refused only while
  * a copy is still publishing. `copies` lets the dialog say beforehand what happens where.
+ * A post with a copy on a network offers two choices: "Delete from social media" (the post stays, marked Deleted) and "Delete everywhere"
+ * (the same, and the server removes the post once no copy is on a network). The "…" menu and the calendar's trash open this one dialog.
  * Once every copy is deleted (`isDeleted`), the same dialog offers "Remove from PostJr" instead.
  */
 export const DeletePostDialog = (props: { postId: string; copies?: ReadonlyArray<Publication>; open: boolean; onOpenChange: (open: boolean) => void; onDeleted: () => void }) => {
@@ -171,17 +173,28 @@ export const DeletePostDialog = (props: { postId: string; copies?: ReadonlyArray
   const [error, setError] = createSignal<string | null>(null)
   const removing = () => isDeleted(props.copies ?? [])
 
+  const [live, byHand] = [() => (props.copies ?? []).filter(isLive).map((c) => c.network), () => (props.copies ?? []).filter(isMarkable).map((c) => c.network)]
+  // A post with a copy on a network gets two choices; one with nothing there is simply deleted.
+  const onNetworks = () => live().length + byHand().length > 0
+
+  const hand = () => `${listOf(byHand())} ${new Set(byHand()).size > 1 ? "don't" : "doesn't"} let apps delete posts, so you delete ${byHand().length > 1 ? "those" : "it"} there by hand.`
+
+  /** What "Delete from social media" does: what happens on each network, then that the post stays. */
   const sentence = () => {
     if (removing()) return "Its copies are already deleted from the networks. This removes the post and its history from PostJr, and cannot be undone."
-    const [live, byHand] = [(props.copies ?? []).filter(isLive).map((c) => c.network), (props.copies ?? []).filter(isMarkable).map((c) => c.network)]
-    const hand = `${listOf(byHand)} ${new Set(byHand).size > 1 ? "don't" : "doesn't"} let apps delete posts, so you delete ${byHand.length > 1 ? "those" : "it"} there by hand.`
 
-    if (live.length > 0) return `PostJr deletes it from ${listOf(live)}${byHand.length > 0 ? `; ${hand}` : "."} ${STAYS}`
+    if (live().length > 0) return `PostJr deletes it from ${listOf(live())}${byHand().length > 0 ? `; ${hand()}` : "."} ${STAYS}`
 
-    return byHand.length > 0 ? `${hand[0]!.toUpperCase()}${hand.slice(1)} ${STAYS}` : "It is deleted from PostJr. This cannot be undone."
+    return byHand().length > 0 ? `${hand()[0]!.toUpperCase()}${hand().slice(1)} ${STAYS}` : "It is deleted from PostJr. This cannot be undone."
   }
 
-  const remove = async () => {
+  /** What "Delete everywhere" does on top: the post leaves PostJr when the last copy is gone from its network. */
+  const everywhere = () =>
+    byHand().length > 0
+      ? `The same, and the post leaves PostJr once ${listOf(byHand())} ${new Set(byHand()).size > 1 ? "are" : "is"} deleted there and marked as deleted here.`
+      : "The same, and the post leaves PostJr once it is gone from every network."
+
+  const remove = async (thenRemove = false) => {
     setBusy(true)
     setError(null)
 
@@ -193,7 +206,7 @@ export const DeletePostDialog = (props: { postId: string; copies?: ReadonlyArray
         return
       }
 
-      const [result] = (await api.deletePosts([props.postId], true)).results
+      const [result] = (await api.deletePosts([props.postId], true, thenRemove)).results
 
       if (result?.status === "refused") setError(result.message ?? "Refused.")
       else {
@@ -218,12 +231,26 @@ export const DeletePostDialog = (props: { postId: string; copies?: ReadonlyArray
       <DialogContent role="alertdialog" class="w-[min(400px,calc(100vw-2rem))]">
         <DialogHeader>
           <DialogTitle>{removing() ? "Remove this post from PostJr?" : "Delete this post?"}</DialogTitle>
-          <DialogDescription>{sentence()}</DialogDescription>
+          <Show when={!removing() && onNetworks()} fallback={<DialogDescription>{sentence()}</DialogDescription>}>
+            <DialogDescription>{excerpt(props.copies![0]!.text, 80)}</DialogDescription>
+          </Show>
         </DialogHeader>
+        <Show when={!removing() && onNetworks()}>
+          <div class="t-body grid gap-2">
+            <p><span class="font-medium">Delete from social media.</span> {sentence()}</p>
+            <p><span class="font-medium">Delete everywhere.</span> {everywhere()}</p>
+          </div>
+        </Show>
         <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
         <DialogFooter>
           <DialogClose variant="secondary" disabled={busy()}>Keep</DialogClose>
-          <Button variant="destructive" type="button" pending={busy()} onClick={remove}>{removing() ? "Remove" : "Delete"}</Button>
+          <Show
+            when={!removing() && onNetworks()}
+            fallback={<Button variant="destructive" type="button" pending={busy()} onClick={() => remove()}>{removing() ? "Remove" : "Delete"}</Button>}
+          >
+            <Button variant="secondary" type="button" disabled={busy()} onClick={() => remove()}>Delete from social media</Button>
+            <Button variant="destructive" type="button" pending={busy()} onClick={() => remove(true)}>Delete everywhere</Button>
+          </Show>
         </DialogFooter>
       </DialogContent>
     </Dialog>

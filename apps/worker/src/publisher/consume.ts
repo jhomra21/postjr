@@ -8,6 +8,7 @@ import { all, batch, first, run, stmt } from "../db.ts"
 import { env } from "../env.ts"
 import { announce, armBefore } from "../events.ts"
 import { hasObject, imagesOf, videoOf } from "../media.ts"
+import { removeWhenDeleted } from "../post-deletion.ts"
 import { PUBLICATION_SELECT, partsOf, type PublicationRow, snapshotOf } from "../publications.ts"
 import { sentText } from "../short-links.ts"
 import { attempt as attemptWebhook } from "../webhook-delivery.ts"
@@ -605,6 +606,7 @@ const deleteFromNetwork = (publicationId: string, lease: string) =>
     }
 
     yield* finish(null, null)
+    yield* removeWhenDeleted(row.workspace_id, [row.post_id])
   })
 
 const FAILURE_CODES = { RateLimited: "rate_limited", Unauthorized: "unauthorized", Ambiguous: "ambiguous" } as const

@@ -292,8 +292,8 @@ export const api = {
   deleteFromNetworks: (input: typeof DeleteFromNetworksInput.Type) =>
     mutate(CONTENT, () => run((c) => c.publications.deleteMany({ payload: input }))),
   /** Like deletePost, does not wait for lists to refresh, so an editor can leave first. */
-  deletePosts: async (postIds: ReadonlyArray<string>, fromNetworks = false) => {
-    const result = await run((c) => c.posts.deleteMany({ payload: { postIds, fromNetworks } }))
+  deletePosts: async (postIds: ReadonlyArray<string>, fromNetworks = false, thenRemove = false) => {
+    const result = await run((c) => c.posts.deleteMany({ payload: { postIds, fromNetworks, thenRemove } }))
     refresh(LISTS)
 
     return result

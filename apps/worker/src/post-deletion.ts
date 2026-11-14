@@ -77,6 +77,24 @@ const removePosts = (workspaceId: string, postIds: ReadonlyArray<string>) =>
     yield* announceRemoved(workspaceId, postIds)
   })
 
+/**
+ * Removes, of these posts, those marked to leave PostJr once deleted (`remove_when_deleted`) that no copy keeps any more. Called wherever a
+ * copy stops keeping its post: a network deletion that succeeded, a copy marked deleted, a delete that found nothing left. A post the
+ * publisher claimed meanwhile stays; the next copy to be deleted tries again. Returns the ids removed.
+ */
+export const removeWhenDeleted = (workspaceId: string, postIds: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const ready = (yield* all<{ id: string }>(
+      `SELECT id FROM post WHERE workspace_id = ?1 AND remove_when_deleted = 1 AND id IN (SELECT value FROM json_each(?2))
+       AND NOT EXISTS (SELECT 1 FROM publication WHERE post_id = post.id AND ${KEEPS_POST})`,
+      workspaceId, JSON.stringify(postIds),
+    )).map((r) => r.id)
+
+    if (ready.length === 0 || Result.isFailure(yield* Effect.result(removePosts(workspaceId, ready)))) return []
+
+    return ready
+  })
+
 /** Same predicate and error as posts.ts postRow, with the one column this module needs. */
 const mustExist = (workspaceId: string, postId: string) =>
   first<{ id: string }>("SELECT id FROM post WHERE workspace_id = ?1 AND id = ?2", workspaceId, postId).pipe(
@@ -128,8 +146,13 @@ const everPublished = (postIds: ReadonlyArray<string>) =>
  * so the owner can delete it by hand, and it never holds the post. A post
  * still publishing is always refused, so nothing is deleted from under the
  * publisher.
+ *
+ * `thenRemove` (with `fromNetworks`) also marks each kept post to leave PostJr
+ * once no copy keeps it (`removeWhenDeleted`). A copy on a network that cannot
+ * delete is then not marked deleted here: it keeps the post until the owner
+ * deletes it by hand and marks it.
  */
-export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>, fromNetworks: boolean) =>
+export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>, fromNetworks: boolean, thenRemove = false) =>
   Effect.gen(function* () {
     const ids = [...new Set(postIds)]
 
@@ -165,7 +188,7 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
       }
     }
 
-    if (undeletable.length > 0) {
+    if (undeletable.length > 0 && !thenRemove) {
       yield* run(
         "UPDATE publication SET deletion = 'deleted', error_code = NULL, error_message = NULL, updated_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))",
         JSON.stringify(undeletable), Date.now(),
@@ -180,7 +203,7 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
       // The new mutation token makes an edit or schedule that was already under way fail instead of scheduling the post again.
       const [, cancelled] = yield* Effect.promise(() =>
         env.DB.batch<{ id: string }>([
-          stmt("UPDATE post SET mutation_key = NULL, mutation_token = ?2 WHERE id IN (SELECT value FROM json_each(?1))", keptList, ulid()),
+          stmt("UPDATE post SET mutation_key = NULL, mutation_token = ?2, remove_when_deleted = ?3 WHERE id IN (SELECT value FROM json_each(?1))", keptList, ulid(), thenRemove ? 1 : null),
           stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE post_id IN (SELECT value FROM json_each(?1)) AND state = 'scheduled' RETURNING id", keptList, now),
         ]),
       )
@@ -190,6 +213,9 @@ export const deletePosts = (workspaceId: string, postIds: ReadonlyArray<string>,
     }
 
     const deleted = new Set<string>()
+
+    // Nothing may keep a post that has no copy on a network any more: it leaves at once.
+    if (thenRemove) for (const id of yield* removeWhenDeleted(workspaceId, kept)) deleted.add(id)
 
     if (removable.length > 0) {
       // One batch for all; if a publication was claimed meanwhile it rolls back, so retry one by one.

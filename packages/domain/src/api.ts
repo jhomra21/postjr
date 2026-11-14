@@ -655,8 +655,11 @@ export const BulkCreateBriefResult = Schema.Struct({
   results: Schema.Array(Schema.Struct({ index: Schema.Finite, post: Schema.optional(PostBrief), error: Schema.optional(BatchError) })),
 })
 
-/** Up to 100 posts. `fromNetworks` deletes the live copies of a published post from its networks and keeps the post. */
-export const DeletePostsInput = Schema.Struct({ postIds: Schema.Array(Schema.String), fromNetworks: Schema.optional(Schema.Boolean) })
+/**
+ * Up to 100 posts. `fromNetworks` deletes the live copies of a published post from its networks and keeps the post. With `thenRemove` as
+ * well, the post is removed from PostJr once no copy of it is still on a network.
+ */
+export const DeletePostsInput = Schema.Struct({ postIds: Schema.Array(Schema.String), fromNetworks: Schema.optional(Schema.Boolean), thenRemove: Schema.optional(Schema.Boolean) })
 
 /**
  * A live copy on a network whose API cannot delete posts. PostJr no longer lists it; the owner deletes it there by hand at `url`
@@ -1154,7 +1157,7 @@ export class Posts extends HttpApiGroup.make("posts")
   .add(
     HttpApiEndpoint.post("deleteMany", "/posts/delete", { payload: DeletePostsInput, success: DeletePostsResult, error: Invalid }).annotateMerge(doc(
       "Delete posts",
-      "Deletes up to 100 PostJr posts and their scheduled publications. Without `fromNetworks`, a post still live on a network is refused and the networks are never touched; with it, a post that was published is kept (\"kept\"): its scheduled copies are cancelled and its live copies are deleted from the networks, and its copies read deleted. Remove it from PostJr afterwards with DELETE /v1/posts/:id. A post that was never published is removed (\"removed\"). A post still publishing is always refused. A copy on a network that cannot delete posts (Instagram, TikTok) never blocks it: with `fromNetworks` the copy is marked deleted in PostJr only and listed in the result's `manual` with its `url`, for the owner to delete by hand (TikTok gives only the profile's URL); `deletedFrom` lists the networks deleted through their APIs. Without `fromNetworks`, such a copy keeps the post until it is marked deleted. A copy marked published by its link alone has no network id, so it stays on its network and does not hold the post.",
+      "Deletes up to 100 PostJr posts and their scheduled publications. Without `fromNetworks`, a post still live on a network is refused and the networks are never touched; with it, a post that was published is kept (\"kept\"): its scheduled copies are cancelled and its live copies are deleted from the networks, and its copies read deleted. Remove it from PostJr afterwards with DELETE /v1/posts/:id. A post that was never published is removed (\"removed\"). A post still publishing is always refused. A copy on a network that cannot delete posts (Instagram, TikTok) never blocks it: with `fromNetworks` the copy is marked deleted in PostJr only and listed in the result's `manual` with its `url`, for the owner to delete by hand (TikTok gives only the profile's URL); `deletedFrom` lists the networks deleted through their APIs. Without `fromNetworks`, such a copy keeps the post until it is marked deleted. A copy marked published by its link alone has no network id, so it stays on its network and does not hold the post. With `thenRemove` (and `fromNetworks`) the post is also removed from PostJr as soon as no copy of it is still on a network: at once if none is, else when the last network deletion succeeds or the last copy on Instagram or TikTok is marked deleted (those copies are then not marked for you). A failed network deletion leaves the post in place.",
     )),
   )
   .add(

@@ -680,6 +680,40 @@ nav:not([data-own-current]) a[data-active] svg {
     }
   }
 
+  /* The calendar's trash rises 8px and fades in while a post is dragged; visibility keeps it out of reach (and the tab order) once gone. Reduced motion: fade only. */
+  [data-slot="trash"] {
+    opacity: 0;
+    translate: 0 8px;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 150ms var(--ease-out),
+      translate 150ms var(--ease-out),
+      scale 150ms var(--ease-out),
+      background-color 150ms var(--ease-out),
+      visibility 150ms;
+  }
+  [data-slot="trash"][data-open] {
+    opacity: 1;
+    translate: 0 0;
+    visibility: visible;
+    pointer-events: auto;
+  }
+  [data-slot="trash"] [data-slot="trash-icon"] {
+    transition: scale 150ms var(--ease-out);
+  }
+  [data-slot="trash"][data-over] [data-slot="trash-icon"] {
+    scale: 1.1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="trash"] {
+      translate: none;
+    }
+    [data-slot="trash"] [data-slot="trash-icon"] {
+      transition: none;
+    }
+  }
+
   [data-slot="toast"] {
     animation: toast-in 300ms var(--ease-out) both;
   }
