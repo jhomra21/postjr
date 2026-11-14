@@ -236,7 +236,8 @@ test("while the data loads each page keeps its title and shows the rows' skeleto
     await route.continue()
   })
 
-  for (const [path, title] of [["/agenda", "Agenda"], ["/calendar", "Calendar"], ["/history", "History"]] as const) {
+  // The calendar draws its own frame instead (calendar-load.spec.ts).
+  for (const [path, title] of [["/agenda", "Agenda"], ["/history", "History"]] as const) {
     await page.goto(path)
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible()
     const skeletons = page.getByRole("main").getByRole("status", { name: "Loading" })

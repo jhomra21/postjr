@@ -1,0 +1,2076 @@
+{
+  "label": "calendar-load",
+  "frozenAt": "2031-03-12T10:00:00.000Z",
+  "summary": {
+    "perScreen": {
+      "calendar-week-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 14,
+        "typePairs": 6,
+        "overlap": 0
+      },
+      "agenda-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 4,
+        "typePairs": 5,
+        "overlap": 0
+      },
+      "composer-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 2,
+        "typePairs": 6,
+        "overlap": 0
+      },
+      "history-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 2,
+        "typePairs": 5,
+        "overlap": 0
+      },
+      "accounts-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 1,
+        "typePairs": 5,
+        "overlap": 0
+      },
+      "settings-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 1,
+        "typePairs": 5,
+        "overlap": 0
+      },
+      "review-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 0,
+        "typePairs": 6,
+        "overlap": 0
+      },
+      "composer-media-view-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 2,
+        "typePairs": 7,
+        "overlap": 0
+      },
+      "composer-accounts-open-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 2,
+        "typePairs": 6,
+        "overlap": 0
+      },
+      "calendar-more-open-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 14,
+        "typePairs": 6,
+        "overlap": 0
+      },
+      "agenda-menu-open-1440": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": null,
+        "truncatedEssential": 0,
+        "truncatedText": 4,
+        "typePairs": 5,
+        "overlap": 0
+      },
+      "calendar-week-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 5,
+        "typePairs": 4,
+        "overlap": 0
+      },
+      "agenda-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 4,
+        "typePairs": 4,
+        "overlap": 0
+      },
+      "composer-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 0,
+        "typePairs": 6,
+        "overlap": 0
+      },
+      "history-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 3,
+        "typePairs": 4,
+        "overlap": 0
+      },
+      "accounts-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 0,
+        "typePairs": 4,
+        "overlap": 0
+      },
+      "settings-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 0,
+        "typePairs": 4,
+        "overlap": 0
+      },
+      "review-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 0,
+        "typePairs": 6,
+        "overlap": 0
+      },
+      "composer-media-view-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 0,
+        "typePairs": 6,
+        "overlap": 0
+      },
+      "composer-accounts-open-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 0,
+        "typePairs": 7,
+        "overlap": 0
+      },
+      "review-decision-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 0,
+        "typePairs": 6,
+        "overlap": 0
+      },
+      "agenda-menu-open-390": {
+        "contrastBelowLimit": 0,
+        "overflowElements": 0,
+        "documentWiderThanViewport": false,
+        "smallTapTargets": 0,
+        "truncatedEssential": 0,
+        "truncatedText": 4,
+        "typePairs": 4,
+        "overlap": 0
+      }
+    },
+    "totals": {
+      "screens": 22,
+      "contrastBelowLimit": 0,
+      "overflowElements": 0,
+      "documentsWiderThanViewport": 0,
+      "smallTapTargets": 0,
+      "truncatedEssential": 0,
+      "truncatedText": 62,
+      "overlap": 0
+    }
+  },
+  "screens": [
+    {
+      "screen": "calendar-week",
+      "theme": "light",
+      "width": 1440,
+      "file": "calendar-week-1440.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 109,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 14,
+        "items": [
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.flex-1 > a.line-clamp-2.break-words",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 184,
+            "clientWidth": 184,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Reminder: office hours are tomorrow at 15:00 UTC. Bring your",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 120,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "New on the blog: how we test a scheduler without waiting for",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 100,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Launch day. Two years of work, one button. Come and see what",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 100,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Good morning from the studio. Coffee first, then the queue.",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 80,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Posting our weekly roundup now.",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 40,
+            "clientHeight": 20
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 120,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "A small thing that made a big difference: showing the time z",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 120,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Good morning. One thing to do today: schedule next week.",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 80,
+            "clientHeight": 20
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Launch day. Two years of work, one button. Come and see what",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 100,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Q2 launch announcement: the new calendar, review links and r",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 140,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "We rebuilt the scheduler from the ground up this quarter, an",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 540,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "新機能のお知らせ 🎉 予約投稿がもっと見やすくなりました。ぜひ試してみてください！ ✨🚀",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 100,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Weekend project: a dashboard for our own posting habits.",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 60,
+            "clientHeight": 40
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 6,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 76
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 16
+          },
+          {
+            "pair": "14px/20px",
+            "elements": 13
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 8
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 5
+          },
+          {
+            "pair": "28px/32px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "agenda",
+      "theme": "light",
+      "width": 1440,
+      "file": "agenda-1440.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 75,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 4,
+        "items": [
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.flex-1 > a.line-clamp-2.break-words",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 184,
+            "clientWidth": 184,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "We rebuilt the scheduler from the ground up this quarter, an",
+            "scrollWidth": 702,
+            "clientWidth": 702,
+            "scrollHeight": 132,
+            "clientHeight": 66
+          },
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "Idea: a short thread on what we got wrong in the first versi",
+            "scrollWidth": 190,
+            "clientWidth": 190,
+            "scrollHeight": 88,
+            "clientHeight": 66
+          },
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "Big news from the studio: we are opening the doors on Friday",
+            "scrollWidth": 190,
+            "clientWidth": 190,
+            "scrollHeight": 132,
+            "clientHeight": 66
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 5,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 77
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 42
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 13
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 2
+          },
+          {
+            "pair": "28px/32px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "composer",
+      "theme": "light",
+      "width": 1440,
+      "file": "composer-1440.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 58,
+        "unknownBackground": 2,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 2,
+        "items": [
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.flex-1 > a.line-clamp-2.break-words",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 184,
+            "clientWidth": 184,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "article[data-testid=canvas-note] > header.flex.cursor-grab > span.min-w-0.flex-1",
+            "text": "launch-notes.md",
+            "scrollWidth": 110,
+            "clientWidth": 81,
+            "scrollHeight": 18,
+            "clientHeight": 18
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 6,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 41
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 5
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 4
+          },
+          {
+            "pair": "15px/20px",
+            "elements": 4
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 3
+          },
+          {
+            "pair": "28px/32px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "history",
+      "theme": "light",
+      "width": 1440,
+      "file": "history-1440.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 85,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 2,
+        "items": [
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.flex-1 > a.line-clamp-2.break-words",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 184,
+            "clientWidth": 184,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "We rebuilt the scheduler from the ground up this quarter, an",
+            "scrollWidth": 717,
+            "clientWidth": 717,
+            "scrollHeight": 132,
+            "clientHeight": 66
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 5,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 74
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 15
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 3
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 2
+          },
+          {
+            "pair": "28px/32px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "accounts",
+      "theme": "light",
+      "width": 1440,
+      "file": "accounts-1440.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 72,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 1,
+        "items": [
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.flex-1 > a.line-clamp-2.break-words",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 184,
+            "clientWidth": 184,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 5,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 48
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 17
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 4
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 2
+          },
+          {
+            "pair": "28px/32px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "settings",
+      "theme": "light",
+      "width": 1440,
+      "file": "settings-1440.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 45,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 1,
+        "items": [
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.flex-1 > a.line-clamp-2.break-words",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 184,
+            "clientWidth": 184,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 5,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 24
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 14
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 4
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 2
+          },
+          {
+            "pair": "28px/32px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "review",
+      "theme": "light",
+      "width": 1440,
+      "file": "review-1440.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 25,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 0,
+        "items": []
+      },
+      "typePairs": {
+        "count": 6,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 15
+          },
+          {
+            "pair": "15px/20px",
+            "elements": 4
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 3
+          },
+          {
+            "pair": "28px/32px",
+            "elements": 1
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 1
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "composer-media-view",
+      "theme": "light",
+      "width": 1440,
+      "file": "composer-media-view-1440.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 62,
+        "unknownBackground": 2,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 2,
+        "items": [
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.flex-1 > a.line-clamp-2.break-words",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 184,
+            "clientWidth": 184,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "article[data-testid=canvas-note] > header.flex.cursor-grab > span.min-w-0.flex-1",
+            "text": "launch-notes.md",
+            "scrollWidth": 110,
+            "clientWidth": 81,
+            "scrollHeight": 18,
+            "clientHeight": 18
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 7,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 44
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 5
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 4
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 4
+          },
+          {
+            "pair": "15px/20px",
+            "elements": 4
+          },
+          {
+            "pair": "28px/32px",
+            "elements": 1
+          },
+          {
+            "pair": "16px/24px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "composer-accounts-open",
+      "theme": "light",
+      "width": 1440,
+      "file": "composer-accounts-open-1440.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 74,
+        "unknownBackground": 2,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 2,
+        "items": [
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.flex-1 > a.line-clamp-2.break-words",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 184,
+            "clientWidth": 184,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "article[data-testid=canvas-note] > header.flex.cursor-grab > span.min-w-0.flex-1",
+            "text": "launch-notes.md",
+            "scrollWidth": 110,
+            "clientWidth": 81,
+            "scrollHeight": 18,
+            "clientHeight": 18
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 6,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 50
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 11
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 5
+          },
+          {
+            "pair": "15px/20px",
+            "elements": 4
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 3
+          },
+          {
+            "pair": "28px/32px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "calendar-more-open",
+      "theme": "light",
+      "width": 1440,
+      "file": "calendar-more-open-1440.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 115,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 14,
+        "items": [
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.flex-1 > a.line-clamp-2.break-words",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 184,
+            "clientWidth": 184,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Reminder: office hours are tomorrow at 15:00 UTC. Bring your",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 120,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "New on the blog: how we test a scheduler without waiting for",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 100,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Launch day. Two years of work, one button. Come and see what",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 100,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Good morning from the studio. Coffee first, then the queue.",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 80,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Posting our weekly roundup now.",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 40,
+            "clientHeight": 20
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 120,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "A small thing that made a big difference: showing the time z",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 120,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Good morning. One thing to do today: schedule next week.",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 80,
+            "clientHeight": 20
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Launch day. Two years of work, one button. Come and see what",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 100,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Q2 launch announcement: the new calendar, review links and r",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 140,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "We rebuilt the scheduler from the ground up this quarter, an",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 540,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "新機能のお知らせ 🎉 予約投稿がもっと見やすくなりました。ぜひ試してみてください！ ✨🚀",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 100,
+            "clientHeight": 40
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.flex.items-start > a.t-post.min-w-0",
+            "text": "Weekend project: a dashboard for our own posting habits.",
+            "scrollWidth": 139,
+            "clientWidth": 139,
+            "scrollHeight": 60,
+            "clientHeight": 40
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 6,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 80
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 16
+          },
+          {
+            "pair": "14px/20px",
+            "elements": 13
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 9
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 6
+          },
+          {
+            "pair": "28px/32px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "agenda-menu-open",
+      "theme": "light",
+      "width": 1440,
+      "file": "agenda-menu-open-1440.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 78,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 4,
+        "items": [
+          {
+            "selector": "div[data-testid=next-departure] > div.min-w-0.flex-1 > a.line-clamp-2.break-words",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 184,
+            "clientWidth": 184,
+            "scrollHeight": 72,
+            "clientHeight": 36
+          },
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "We rebuilt the scheduler from the ground up this quarter, an",
+            "scrollWidth": 702,
+            "clientWidth": 702,
+            "scrollHeight": 132,
+            "clientHeight": 66
+          },
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "Idea: a short thread on what we got wrong in the first versi",
+            "scrollWidth": 190,
+            "clientWidth": 190,
+            "scrollHeight": 88,
+            "clientHeight": 66
+          },
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "Big news from the studio: we are opening the doors on Friday",
+            "scrollWidth": 190,
+            "clientWidth": 190,
+            "scrollHeight": 132,
+            "clientHeight": 66
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 5,
+        "pairs": [
+          {
+            "pair": "13px/18px",
+            "elements": 77
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 45
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 13
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 2
+          },
+          {
+            "pair": "28px/32px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 1440,
+        "viewportWidth": 1440,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": null
+    },
+    {
+      "screen": "calendar-week",
+      "theme": "light",
+      "width": 390,
+      "file": "calendar-week-390.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 50,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 5,
+        "items": [
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Behind the scenes: our release checklist is 11 lines long an",
+            "scrollWidth": 338,
+            "clientWidth": 338,
+            "scrollHeight": 66,
+            "clientHeight": 44
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "A small thing that made a big difference: showing the time z",
+            "scrollWidth": 338,
+            "clientWidth": 338,
+            "scrollHeight": 66,
+            "clientHeight": 44
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Launch day. Two years of work, one button. Come and see what",
+            "scrollWidth": 284,
+            "clientWidth": 284,
+            "scrollHeight": 66,
+            "clientHeight": 44
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "Q2 launch announcement: the new calendar, review links and r",
+            "scrollWidth": 284,
+            "clientWidth": 284,
+            "scrollHeight": 88,
+            "clientHeight": 44
+          },
+          {
+            "selector": "div[data-testid=calendar-post] > div.col-span-2.flex > a.col-span-2.font-medium",
+            "text": "We rebuilt the scheduler from the ground up this quarter, an",
+            "scrollWidth": 338,
+            "clientWidth": 338,
+            "scrollHeight": 242,
+            "clientHeight": 44
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 4,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 70
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 11
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 6
+          },
+          {
+            "pair": "24px/30px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 37,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "agenda",
+      "theme": "light",
+      "width": 390,
+      "file": "agenda-390.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 27,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 4,
+        "items": [
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "Q2 launch announcement: the new calendar, review links and r",
+            "scrollWidth": 260,
+            "clientWidth": 260,
+            "scrollHeight": 88,
+            "clientHeight": 66
+          },
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "We rebuilt the scheduler from the ground up this quarter, an",
+            "scrollWidth": 272,
+            "clientWidth": 272,
+            "scrollHeight": 308,
+            "clientHeight": 66
+          },
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "Shipping notes for the week: calendar drag and drop, faster ",
+            "scrollWidth": 272,
+            "clientWidth": 272,
+            "scrollHeight": 88,
+            "clientHeight": 66
+          },
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "Tuesday tip: write the first line for the feed, not for the ",
+            "scrollWidth": 272,
+            "clientWidth": 272,
+            "scrollHeight": 88,
+            "clientHeight": 66
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 4,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 55
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 32
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 12
+          },
+          {
+            "pair": "24px/30px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 32,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "composer",
+      "theme": "light",
+      "width": 390,
+      "file": "composer-390.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 18,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 0,
+        "items": []
+      },
+      "typePairs": {
+        "count": 6,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 26
+          },
+          {
+            "pair": "15px/20px",
+            "elements": 4
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 1
+          },
+          {
+            "pair": "24px/30px",
+            "elements": 1
+          },
+          {
+            "pair": "16px/24px",
+            "elements": 1
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 23,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "history",
+      "theme": "light",
+      "width": 390,
+      "file": "history-390.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 22,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 3,
+        "items": [
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "Tuesday tip: write the first line for the feed, not for the ",
+            "scrollWidth": 272,
+            "clientWidth": 272,
+            "scrollHeight": 88,
+            "clientHeight": 66
+          },
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "We rebuilt the scheduler from the ground up this quarter, an",
+            "scrollWidth": 272,
+            "clientWidth": 272,
+            "scrollHeight": 308,
+            "clientHeight": 66
+          },
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "Shipping notes for the week: calendar drag and drop, faster ",
+            "scrollWidth": 272,
+            "clientWidth": 272,
+            "scrollHeight": 88,
+            "clientHeight": 66
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 4,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 45
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 10
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 2
+          },
+          {
+            "pair": "24px/30px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 27,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "accounts",
+      "theme": "light",
+      "width": 390,
+      "file": "accounts-390.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 37,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 0,
+        "items": []
+      },
+      "typePairs": {
+        "count": 4,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 35
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 12
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 4
+          },
+          {
+            "pair": "24px/30px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 19,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "settings",
+      "theme": "light",
+      "width": 390,
+      "file": "settings-390.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 21,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 0,
+        "items": []
+      },
+      "typePairs": {
+        "count": 4,
+        "pairs": [
+          {
+            "pair": "15px/22px",
+            "elements": 9
+          },
+          {
+            "pair": "14px/20px",
+            "elements": 7
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 5
+          },
+          {
+            "pair": "24px/30px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 9,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "review",
+      "theme": "light",
+      "width": 390,
+      "file": "review-390.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 18,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 0,
+        "items": []
+      },
+      "typePairs": {
+        "count": 6,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 18
+          },
+          {
+            "pair": "15px/20px",
+            "elements": 4
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 3
+          },
+          {
+            "pair": "24px/30px",
+            "elements": 1
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 1
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 10,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "composer-media-view",
+      "theme": "light",
+      "width": 390,
+      "file": "composer-media-view-390.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 19,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 0,
+        "items": []
+      },
+      "typePairs": {
+        "count": 6,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 29
+          },
+          {
+            "pair": "15px/20px",
+            "elements": 4
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 2
+          },
+          {
+            "pair": "16px/24px",
+            "elements": 2
+          },
+          {
+            "pair": "24px/30px",
+            "elements": 1
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 26,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "composer-accounts-open",
+      "theme": "light",
+      "width": 390,
+      "file": "composer-accounts-open-390.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 35,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 0,
+        "items": []
+      },
+      "typePairs": {
+        "count": 7,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 36
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 6
+          },
+          {
+            "pair": "15px/20px",
+            "elements": 4
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 2
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 1
+          },
+          {
+            "pair": "24px/30px",
+            "elements": 1
+          },
+          {
+            "pair": "16px/24px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 30,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "review-decision",
+      "theme": "light",
+      "width": 390,
+      "file": "review-decision-390.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 12,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 0,
+        "items": []
+      },
+      "typePairs": {
+        "count": 6,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 18
+          },
+          {
+            "pair": "15px/20px",
+            "elements": 4
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 3
+          },
+          {
+            "pair": "24px/30px",
+            "elements": 1
+          },
+          {
+            "pair": "11px/14px",
+            "elements": 1
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 8,
+        "small": 0,
+        "items": []
+      }
+    },
+    {
+      "screen": "agenda-menu-open",
+      "theme": "light",
+      "width": 390,
+      "file": "agenda-menu-open-390.png",
+      "overlap": {
+        "count": 0,
+        "items": []
+      },
+      "contrast": {
+        "checked": 30,
+        "unknownBackground": 0,
+        "failing": 0,
+        "items": []
+      },
+      "truncatedEssential": {
+        "count": 0,
+        "items": []
+      },
+      "truncatedText": {
+        "count": 4,
+        "items": [
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "Q2 launch announcement: the new calendar, review links and r",
+            "scrollWidth": 260,
+            "clientWidth": 260,
+            "scrollHeight": 88,
+            "clientHeight": 66
+          },
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "We rebuilt the scheduler from the ground up this quarter, an",
+            "scrollWidth": 272,
+            "clientWidth": 272,
+            "scrollHeight": 308,
+            "clientHeight": 66
+          },
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "Shipping notes for the week: calendar drag and drop, faster ",
+            "scrollWidth": 272,
+            "clientWidth": 272,
+            "scrollHeight": 88,
+            "clientHeight": 66
+          },
+          {
+            "selector": "div > div > div > p.t-task.wrap-anywhere",
+            "text": "Tuesday tip: write the first line for the feed, not for the ",
+            "scrollWidth": 272,
+            "clientWidth": 272,
+            "scrollHeight": 88,
+            "clientHeight": 66
+          }
+        ]
+      },
+      "typePairs": {
+        "count": 4,
+        "pairs": [
+          {
+            "pair": "14px/20px",
+            "elements": 55
+          },
+          {
+            "pair": "15px/22px",
+            "elements": 35
+          },
+          {
+            "pair": "16px/22px",
+            "elements": 12
+          },
+          {
+            "pair": "24px/30px",
+            "elements": 1
+          }
+        ]
+      },
+      "overflow": {
+        "documentWider": false,
+        "documentWidth": 390,
+        "viewportWidth": 390,
+        "elements": 0,
+        "items": []
+      },
+      "tapTargets": {
+        "checked": 35,
+        "small": 0,
+        "items": []
+      }
+    }
+  ]
+}

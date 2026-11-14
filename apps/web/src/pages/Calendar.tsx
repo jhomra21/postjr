@@ -1,4 +1,4 @@
-import type { Publication } from "@postjr/domain/api"
+﻿import type { Publication } from "@postjr/domain/api"
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, getChannels, getGroups, getPublicationsBetween, messageWithProblems } from "../api.ts"
@@ -6,7 +6,7 @@ import { type CalendarFilter, CalendarFilterMenu, loadFilter, matches, saveFilte
 import { Icon } from "../components/Icons.tsx"
 import { AccountSet, Avatar } from "../components/Account.tsx"
 import { type Fact, Facts } from "../components/Facts.tsx"
-import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
+import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { ViewSwitch } from "../components/ViewSwitch.tsx"
 import { PostActions } from "../components/PostActions.tsx"
 import { PostThumb } from "../components/PostThumb.tsx"
@@ -21,6 +21,7 @@ import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
 import { Button } from "../ui/button.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
+import { Skeleton } from "../ui/skeleton.tsx"
 import { toast } from "../ui/toast.tsx"
 
 /** A post's copies that go out together, as one block on the calendar. */
@@ -62,7 +63,7 @@ const MIN_HOURS = 8
 
 /**
  * Pixels per hour in the week view: the grid stretches or squeezes between these to fill the room, so a fitted week needs no scrolling.
- * At 52 a working day (07:00 to a 17:00 card's end) fits a 1440×900 window; posts closer than a card's smallest height share a stack instead.
+ * At 52 a working day (07:00 to a 17:00 card's end) fits a 1440Ã—900 window; posts closer than a card's smallest height share a stack instead.
  */
 const ROW = 64
 const ROW_MIN = 52
@@ -220,6 +221,25 @@ const DRAG_TYPE = "application/x-postjr-block"
 const byKey = (b: Block) => b.key
 
 /**
+ * The answer of an async read as a plain signal: undefined until it arrives, then the last answer while a later read (the next month) is in
+ * flight. An effect waits for its data without suspending, so the grid draws from the address alone and only the posts wait.
+ */
+const useSettled = <T,>(read: () => T) => {
+  const [value, setValue] = createSignal<Awaited<T>>()
+  // The read runs in a memo, which starts it once per change of its inputs. Called with an argument-free arrow: a memo passes its last value, which would make a second cache key.
+  const answered = createMemo(read)
+  createEffect(answered, (answer) => {
+    // SAFETY: the effect runs only once `read` has settled, so `answer` is the awaited value; the typings keep the promise type.
+    setValue(() => answer as Awaited<T>)
+  })
+
+  return value
+}
+
+/** A post-shaped placeholder inside a day cell or column while the posts load. */
+const CellSkeleton = (props: { class?: string; style?: Record<string, string> }) => <Skeleton class={["rounded-field", props.class]} style={props.style} data-testid="calendar-skeleton" />
+
+/**
  * The time a "+" on `day` hands to Compose: 09:00, or the next full hour when
  * that has passed. None for a day with no such time left (it is past, or today
  * after 23:00), since a time that has passed would publish at once.
@@ -274,12 +294,14 @@ const CalendarPage = () => {
   const cells = createMemo(() => (view() === "month" ? monthCells(anchor()) : Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor()), i))))
   const from = () => cells()[0]!.getTime()
   const to = () => addDays(cells().at(-1)!, 1).getTime()
-  const publications = createMemo(() => getPublicationsBetween(from(), to()))
-  const channels = createMemo(() => getChannels())
+  const publications = useSettled(() => getPublicationsBetween(from(), to()))
+  const channels = useSettled(() => getChannels())
   const accountOf = useAccountOf()
-  const groups = createMemo(() => getGroups())
+  const groups = useSettled(() => getGroups())
+  // Posts are drawn once both reads are in; until then the grid shows skeletons in its cells.
+  const ready = () => publications() !== undefined && channels() !== undefined
   const [chosen, setChosen] = createSignal(loadFilter())
-  const filter = createMemo(() => withinAccounts(chosen(), channels()))
+  const filter = createMemo(() => withinAccounts(chosen(), channels() ?? []))
 
   const setFilter = (next: CalendarFilter) => {
     setChosen(next)
@@ -288,12 +310,14 @@ const CalendarPage = () => {
 
   const [pending, setPending] = createSignal<{ key: string; dueAt: number } | null>(null)
   const [dragging, setDragging] = createSignal<string | null>(null)
+  // The day under the pointer during a drag: the one cell or column that is tinted.
+  const [over, setOver] = createSignal<string | null>(null)
   const narrow = useNarrow()
   // The clock the now line and "today" use: read when the data arrives, never on a timer.
   const now = createMemo(() => (publications(), new Date()))
 
-  const all = createMemo(() => toBlocks(publications()))
-  const superseded = createMemo(() => supersededIn(publications()))
+  const all = createMemo(() => (ready() ? toBlocks(publications()!) : []))
+  const superseded = createMemo(() => supersededIn(publications() ?? []))
   // A move is shown where it was dropped until the refetch lands, then the old block is gone and the move with it.
   createEffect(
     () => {
@@ -343,6 +367,8 @@ const CalendarPage = () => {
       ...(reviewing > 0 ? [{ value: reviewing, label: "awaiting approval", tone: "strong" as const }] : []),
     ]
 
+    // The line keeps its height while the posts load, so the grid under it does not move when the count appears.
+    if (!ready()) return <span class="invisible">0 posts</span>
     const posts: Fact = { value: shown.length, label: `${shown.length === 1 ? "post" : "posts"}${narrow() ? "" : ` this ${view()}`}` }
 
     // A phone gets two intentional lines: the count, then the states.
@@ -440,10 +466,20 @@ const CalendarPage = () => {
     if (e.dataTransfer) e.dataTransfer.dropEffect = "move"
   }
 
+  // dragenter and dragleave also fire for the children a cell holds; a leave that stays inside the cell is not a leave.
+  const enter = (day: Date) => {
+    if (dragging() !== null && day.getTime() >= startOfDay(Date.now()).getTime()) setOver(isoDay(day))
+  }
+
+  const leave = (e: DragEvent, day: Date) => {
+    if (!(e.relatedTarget instanceof Node && e.currentTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) && over() === isoDay(day)) setOver(null)
+  }
+
   const dropped = (e: DragEvent, dueAt: number) => {
     e.preventDefault()
     const key = e.dataTransfer?.getData(DRAG_TYPE) || dragging()
     setDragging(null)
+    setOver(null)
 
     if (key) void drop(key, dueAt)
   }
@@ -467,7 +503,7 @@ const CalendarPage = () => {
         title={`${props.block.text}\n${props.block.visible.map((c) => c.handle).join(", ")}`}
         draggable={props.block.draggable ? "true" : "false"}
         onDragStart={(e) => dragStart(e, props.block)}
-        onDragEnd={() => setDragging(null)}
+        onDragEnd={() => (setDragging(null), setOver(null))}
         data-testid="calendar-post"
         data-post={props.block.postId}
         data-due={props.block.dueAt}
@@ -559,11 +595,13 @@ const CalendarPage = () => {
                   <div
                     class={[
                       "flex min-w-0 flex-col gap-0.5 overflow-y-auto border-r border-rule p-1.5 pb-1 last:border-r-0",
-                      { "bg-weekend": isWeekend(day), "bg-sea-soft/40": dragging() !== null && day.getTime() >= startOfDay(now().getTime()).getTime() },
+                      { "bg-weekend": isWeekend(day), "bg-sea-soft": over() === isoDay(day) },
                     ]}
                     data-row
                     data-testid="calendar-day"
                     data-date={isoDay(day)}
+                    onDragEnter={() => enter(day)}
+                    onDragLeave={(e) => leave(e, day)}
                     onDragOver={accept}
                     onDrop={(e) => {
                       const key = e.dataTransfer?.getData(DRAG_TYPE) || dragging()
@@ -591,6 +629,8 @@ const CalendarPage = () => {
                         <AddOnDay day={day} />
                       </span>
                     </div>
+                    {/* One placeholder on about a third of the days (a stripe, not a checkerboard), until the posts arrive. */}
+                    <Show when={!ready() && day.getDate() % 3 === 0}><CellSkeleton class="h-10" /></Show>
                     <For each={on(day).slice(0, fits())} keyed={byKey}>{(b) => <Event block={b()} kind="month" />}</For>
                   </div>
                 )}
@@ -722,7 +762,7 @@ const CalendarPage = () => {
       )
     }
 
-    /** The one link for posts a column does not draw, in text: "+1 · 17:00 Mastodon" for one post, "+2 at 11:30" or "+2 from 11:30" for more, "+2 · 1 failed" when some failed. It opens a list of the posts it hides, failures first, with each full title, accounts and state in words. */
+    /** The one link for posts a column does not draw, in text: "+1 Â· 17:00 Mastodon" for one post, "+2 at 11:30" or "+2 from 11:30" for more, "+2 Â· 1 failed" when some failed. It opens a list of the posts it hides, failures first, with each full title, accounts and state in words. */
     const MoreOnDay = (props: { day: Date; blocks: ReadonlyArray<Block> }) => {
       const hidden = () => props.blocks
       const isFailed = isFailing
@@ -733,7 +773,7 @@ const CalendarPage = () => {
       const urgentWords = () => [[failed(), "failed"], [going(), "publishing"], [awaiting(), "awaiting approval"]].flatMap(([n, w]) => (n ? [`${n} ${w}`] : [])).join(", ")
       const listed = () => hidden().toSorted((a, c) => urgency(a) - urgency(c))
       const when = () => (hidden().every((b) => b.dueAt === hidden()[0]!.dueAt) ? "at" : "from")
-      const what = () => (hidden().length === 1 ? `· ${formatTime(hidden()[0]!.dueAt)}` : `${when()} ${formatTime(hidden()[0]!.dueAt)}`)
+      const what = () => (hidden().length === 1 ? `Â· ${formatTime(hidden()[0]!.dueAt)}` : `${when()} ${formatTime(hidden()[0]!.dueAt)}`)
       const logo = () => (!urgent() && hidden().length === 1 ? accountOf(hidden()[0]!.visible[0]!) : undefined)
 
       // The list is 360px wide, wider than a column: it opens toward the side with fewer failed cards below the pill, and never off the grid.
@@ -766,15 +806,15 @@ const CalendarPage = () => {
         >
           <span class="inline-flex min-w-0 flex-wrap items-center gap-x-1">
             <span>+{hidden().length} more {!urgent() && what()}</span>
-            <Show when={failed() > 0}><span class="text-rust-ink">· {failed()} failed</span></Show>
-            <Show when={going() > 0}><span class="font-medium text-foreground">· {going()} publishing</span></Show>
-            <Show when={awaiting() > 0}><span class="font-medium text-foreground">· {awaiting()} awaiting approval</span></Show>
+            <Show when={failed() > 0}><span class="text-rust-ink">Â· {failed()} failed</span></Show>
+            <Show when={going() > 0}><span class="font-medium text-foreground">Â· {going()} publishing</span></Show>
+            <Show when={awaiting() > 0}><span class="font-medium text-foreground">Â· {awaiting()} awaiting approval</span></Show>
             <Show when={logo()}>{(c) => <Avatar channel={c()} size="xs" decorative />}</Show>
           </span>
         </PopoverTrigger>
         {/* Below the pill, 360px wide and no taller than the screen: its rows are clamped like the Agenda's, so it never climbs over the title and toolbar. */}
         <PopoverContent align={side()} class="w-[360px]! max-h-[min(480px,calc(100vh-2rem))]!" aria-label={`Posts on ${formatWeekday(props.day)} ${formatDayMonth(props.day)}`} data-testid="calendar-lane-list">
-          <h3 class="t-head px-2 pt-1.5 pb-1">{formatDayHeading(props.day)} · {props.blocks.length} more {props.blocks.length === 1 ? "post" : "posts"}</h3>
+          <h3 class="t-head px-2 pt-1.5 pb-1">{formatDayHeading(props.day)} Â· {props.blocks.length} more {props.blocks.length === 1 ? "post" : "posts"}</h3>
           <ul>
             <For each={listed()} keyed={byKey}>
               {(b) => (
@@ -798,7 +838,7 @@ const CalendarPage = () => {
       <div class="flex flex-1 flex-col overflow-hidden card-surface" data-testid="calendar-week">
         {/* Same tracks and the same scrollbar gutter as the body below, so each header sits over its column. */}
         <div class={["grid overflow-y-hidden border-b border-border", WEEK_TRACKS, GUTTER]}>
-          {/* The gutter is 56px: a long zone shows its offset ("UTC−06:00"), the full name in the title. */}
+          {/* The gutter is 56px: a long zone shows its offset ("UTCâˆ’06:00"), the full name in the title. */}
           <span class="t-micro flex items-end justify-end px-1 pb-2 text-right text-faint" title={zoneLabel()} data-testid="zone"><span>Times in {zoneName()?.slice(0, 3)}<wbr />{zoneName()?.slice(3)}</span></span>
           <For each={cells()}>
             {(d) => (
@@ -855,15 +895,21 @@ const CalendarPage = () => {
               </Show>
             </div>
             <For each={cells()}>
-              {(day) => (
+              {(day, i) => (
                 <div
-                  class={["relative border-l border-rule", { "bg-weekend": isWeekend(day), "bg-primary/[.04]": sameDay(day, now()) }]}
+                  class={["relative border-l border-rule", { "bg-weekend": isWeekend(day), "bg-primary/[.04]": sameDay(day, now()), "bg-sea-soft": over() === isoDay(day) }]}
                   data-testid="calendar-column"
                   data-date={isoDay(day)}
+                  onDragEnter={() => enter(day)}
+                  onDragLeave={(e) => leave(e, day)}
                   onDragOver={accept}
                   onDrop={(e) => dropped(e, timeAt(day, e.clientY - e.currentTarget.getBoundingClientRect().top))}
                 >
                   <For each={hours()}>{(h) => <i class="absolute right-0 left-0 h-px bg-rule" style={{ top: `${(h - scale().first) * scale().row}px` }} />}</For>
+                  {/* Cards wait in a few columns at different hours, until the posts arrive. */}
+                  <Show when={!ready() && i() % 3 !== 2}>
+                    <CellSkeleton class="absolute right-1 left-1 z-[2] h-[72px]" style={{ top: `${scale().row * (1 + (i() % 3) * 2)}px` }} />
+                  </Show>
                   <Column day={day} />
                   <Show when={sameDay(day, now()) && nowShown()}>
                     <div class="absolute right-0 left-0 z-[1] h-0.5 -translate-y-px bg-primary before:absolute before:top-1/2 before:left-0.5 before:size-1.5 before:-translate-y-1/2 before:rounded-full before:bg-primary" style={{ top: `${y(now())}px` }} data-testid="now-line" />
@@ -952,19 +998,19 @@ const CalendarPage = () => {
         <Show when={past().length > 0}>
           <button class="t-meta flex min-h-11 w-full items-center justify-between rounded-card border border-border px-card font-medium text-muted-foreground" type="button" onClick={() => setShowPast(true)}>
             <span>
-              Earlier this week · {past().length} {past().length === 1 ? "day" : "days"} · {pastPosts()} {pastPosts() === 1 ? "post" : "posts"}
-              <Show when={pastFailed() > 0}>{" "}· <span class="text-rust-ink">{pastFailed()} failed</span></Show>
+              Earlier this week Â· {past().length} {past().length === 1 ? "day" : "days"} Â· {pastPosts()} {pastPosts() === 1 ? "post" : "posts"}
+              <Show when={pastFailed() > 0}>{" "}Â· <span class="text-rust-ink">{pastFailed()} failed</span></Show>
             </span>
             <Icon name="chevron" />
           </button>
         </Show>
-        <For each={shown()} fallback={<p class="t-body text-muted-foreground">{past().length > 0 ? "Nothing more this week." : "Nothing on these days."}</p>}>
+        <For each={shown()} fallback={ready() ? <p class="t-body text-muted-foreground">{past().length > 0 ? "Nothing more this week." : "Nothing on these days."}</p> : <CellSkeleton class="h-[76px]" />}>
           {(day) => (
             <section class="scroll-mt-3" id={dayId(day)}>
               <h2 class="mb-1 t-head">
                 {dayLabel(day, now())}
-                <span class="t-meta font-normal text-muted-foreground"> · {on(day).length} {on(day).length === 1 ? "post" : "posts"}</span>
-                <Show when={failedOn(day) > 0}><span class="t-meta font-normal text-rust-ink"> · {failedOn(day)} failed</span></Show>
+                <span class="t-meta font-normal text-muted-foreground"> Â· {on(day).length} {on(day).length === 1 ? "post" : "posts"}</span>
+                <Show when={failedOn(day) > 0}><span class="t-meta font-normal text-rust-ink"> Â· {failedOn(day)} failed</span></Show>
               </h2>
               <Show when={on(day).length === 0}><p class="t-body text-muted-foreground">Nothing scheduled.</p></Show>
               <div class="divide-y divide-rule border-y border-rule">
@@ -980,12 +1026,12 @@ const CalendarPage = () => {
   // Functions: a node sits in one place only, and these are drawn in the header's title row on a phone and its controls otherwise.
   // Beside the title on a phone they have no border, so the 44px target's own empty space is the gap between glyph and title; a bordered button would touch it.
   const arrow = () => (narrow() ? "ghost" : "secondary")
-  const prev = () => <Button variant={arrow()} size="icon" class="t-head" type="button" aria-label="Previous" aria-keyshortcuts="ArrowLeft" title="Previous (←)" onClick={() => step(-1)}>‹</Button>
-  const next = () => <Button variant={arrow()} size="icon" class="t-head" type="button" aria-label="Next" aria-keyshortcuts="ArrowRight" title="Next (→)" onClick={() => step(1)}>›</Button>
+  const prev = () => <Button variant={arrow()} size="icon" class="t-head" type="button" aria-label="Previous" aria-keyshortcuts="ArrowLeft" title="Previous (â†)" onClick={() => step(-1)}>â€¹</Button>
+  const next = () => <Button variant={arrow()} size="icon" class="t-head" type="button" aria-label="Next" aria-keyshortcuts="ArrowRight" title="Next (â†’)" onClick={() => step(1)}>â€º</Button>
 
   return (
     <div class={["flex flex-col", { "h-screen": !narrow() }]}>
-      {/* A phone reads "‹ Mar 10 – 16 ›" with the view menu and the filter on the same row; Today moves into the view menu. */}
+      {/* A phone reads "â€¹ Mar 10 â€“ 16 â€º" with the view menu and the filter on the same row; Today moves into the view menu. */}
       {/* A week over a new year is too long for the title row with the controls beside it: they take their own row under it. */}
       <PageHeader inline={!(narrow() && view() !== "month" && cells()[0]!.getFullYear() !== cells()[6]!.getFullYear())} title={title()} finding={facts()} before={narrow() ? prev() : undefined} after={narrow() ? next() : undefined}>
         <Show when={!narrow()}>
@@ -993,7 +1039,7 @@ const CalendarPage = () => {
           <Button variant="secondary" type="button" aria-keyshortcuts="T" title={view() === "week" ? "Today, at the current time (T)" : "Today (T)"} onClick={view() === "week" ? jumpToNow : today}>Today</Button>
           {next()}
         </Show>
-        <CalendarFilterMenu channels={channels()} groups={groups()} value={filter()} onChange={setFilter} />
+        <CalendarFilterMenu channels={channels() ?? []} groups={groups() ?? []} value={filter()} onChange={setFilter} />
         {/* Last, as on the Agenda: the view switch keeps the same place at the header's right edge in every view. */}
         <ViewSwitch current={view()} at={at()} onToday={narrow() ? today : undefined} />
       </PageHeader>
@@ -1006,8 +1052,4 @@ const CalendarPage = () => {
   )
 }
 
-export const Calendar = () => (
-  <PageLoading title="Calendar">
-    <CalendarPage />
-  </PageLoading>
-)
+export const Calendar = CalendarPage
