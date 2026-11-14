@@ -14,7 +14,7 @@
  * COMPOSE_PHONE_LABEL=before keeps the frames of a run on unfixed code beside the fixed ones.
  */
 import { fileURLToPath } from "node:url"
-import { type BrowserContext, devices, type Page, webkit } from "@playwright/test"
+import { devices, type Page, webkit } from "@playwright/test"
 import { connectFake, expect, ownerState, test, unique } from "../support.ts"
 
 const label = process.env.COMPOSE_PHONE_LABEL ?? "after"
@@ -22,23 +22,24 @@ const frames = fileURLToPath(new URL("../results/compose-phone/", import.meta.ur
 
 const shot = (page: Page, name: string) => page.screenshot({ path: `${frames}${label}-${name}.png` })
 
-const phone = async (baseURL: string) => {
-  const browser = await webkit.launch()
-  const context: BrowserContext = await browser.newContext({
-    ...devices["iPhone 14"],
-    baseURL,
-    storageState: ownerState(),
-    viewport: { width: 390, height: 844 },
-  })
+/** An iPhone-sized WebKit page signed in as the owner. The browser closes even when an assertion fails, so a failure ends the test instead of hanging it. */
+const phoneTest = test.extend<{ phone: Page }>({
+  phone: async ({ baseURL }, use) => {
+    const browser = await webkit.launch()
 
-  return { browser, context, page: await context.newPage() }
-}
+    try {
+      const context = await browser.newContext({ ...devices["iPhone 14"], baseURL, storageState: ownerState(), viewport: { width: 390, height: 844 } })
+      await use(await context.newPage())
+    } finally {
+      await browser.close()
+    }
+  },
+})
 
-test("ticking accounts in the phone menu does not move the card behind it", async ({ baseURL, request }) => {
+phoneTest("ticking accounts in the phone menu does not move the card behind it", async ({ phone: page, request }) => {
   const handles = [unique("pick"), unique("pick"), unique("pick")]
 
   for (const handle of handles) await connectFake(request, handle)
-  const { browser, context, page } = await phone(baseURL!)
   await page.goto("/compose")
   const row = page.getByTestId("to-row")
   await expect(row).toBeVisible()
@@ -65,15 +66,12 @@ test("ticking accounts in the phone menu does not move the card behind it", asyn
   for (const handle of handles) await expect(row.getByRole("button", { name: /Add recipient/ }).getByText(handle, { exact: true })).toBeVisible()
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
   await shot(page, "3-closed")
-  await context.close()
-  await browser.close()
 })
 
-test("an untouched draft lists no requirement problems, and a real problem is listed once", async ({ baseURL, request }) => {
+phoneTest("an untouched draft lists no requirement problems, and a real problem is listed once", async ({ phone: page, request }) => {
   const handles = [unique("req"), unique("req"), unique("req")]
 
   for (const handle of handles) await connectFake(request, handle)
-  const { browser, context, page } = await phone(baseURL!)
   await page.goto("/compose")
   await page.getByRole("button", { name: /Choose accounts/ }).tap()
   const menu = page.getByRole("dialog", { name: "Accounts and groups" })
@@ -93,13 +91,10 @@ test("an untouched draft lists no requirement problems, and a real problem is li
   await expect(issues.locator("li")).toHaveCount(1)
   await expect(issues.locator("li").first()).toContainText(handles.join(", "))
   await shot(page, "5-over-limit")
-  await context.close()
-  await browser.close()
 })
 
-test("the send bar steps aside while a text field has focus and returns on blur", async ({ baseURL, request }) => {
+phoneTest("the send bar steps aside while a text field has focus and returns on blur", async ({ phone: page, request }) => {
   await connectFake(request, unique("bar"))
-  const { browser, context, page } = await phone(baseURL!)
   await page.goto("/compose")
   const bar = page.getByTestId("send-bar")
   await expect(bar).toBeVisible()
@@ -113,14 +108,12 @@ test("the send bar steps aside while a text field has focus and returns on blur"
   expect(await bar.evaluate((el) => el.previousElementSibling?.getBoundingClientRect().height ?? 0)).toBeGreaterThan(40)
   await text.blur()
   await expect(bar).toBeVisible()
-  await context.close()
-  await browser.close()
 })
-test("Choose a time opens from its own button, above the send bar, without scrolling the page", async ({ baseURL, request }) => {
+
+phoneTest("Choose a time opens from its own button, above the send bar, without scrolling the page", async ({ phone: page, request }) => {
   const handles = [unique("when"), unique("when")]
 
   for (const handle of handles) await connectFake(request, handle)
-  const { browser, context, page } = await phone(baseURL!)
   await page.goto("/compose")
   await page.getByLabel("Text", { exact: true }).fill(Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join("\n"))
   await page.getByRole("button", { name: /Choose accounts/ }).tap()
@@ -130,6 +123,8 @@ test("Choose a time opens from its own button, above the send bar, without scrol
   await menu.getByRole("button", { name: /^Done/ }).tap()
   await expect(menu).toBeHidden()
   await page.getByLabel("Text", { exact: true }).blur()
+  // The first autosave gives the draft its address; scrolling before it lands would be undone by it.
+  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   const choose = page.getByRole("button", { name: "Choose a time", exact: true })
   await expect(choose).toBeInViewport()
@@ -166,6 +161,59 @@ test("Choose a time opens from its own button, above the send bar, without scrol
   const pill = (await page.getByTestId("send-time").boundingBox())!
   const open = (await panel.boundingBox())!
   expect(Math.min(Math.abs(open.y - (pill.y + pill.height)), Math.abs(open.y + open.height - pill.y)), "next to the pill").toBeLessThanOrEqual(12)
-  await context.close()
-  await browser.close()
+})
+
+phoneTest("a popover closes through a closing state, then leaves nothing clickable", async ({ phone: page, request }) => {
+  await connectFake(request, unique("exit"))
+  await page.goto("/compose")
+  await page.getByRole("button", { name: /Choose accounts/ }).tap()
+  const menu = page.getByRole("dialog", { name: "Accounts and groups" })
+  await expect(menu).toHaveAttribute("data-state", "open")
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+  // Record every state the panel passes through, and how it looks while it leaves, on the panel itself.
+  const panelSelector = "[data-slot=popover-content][aria-label='Accounts and groups']"
+  await menu.evaluate((el) => {
+    const states: Array<string> = []
+    const opacity: Array<number> = []
+    const blocked: Array<boolean> = []
+    const probe = { states, opacity, blocked }
+    new MutationObserver(() => states.push(el.dataset.state ?? "")).observe(el, { attributes: true, attributeFilter: ["data-state"] })
+
+    const sample = () => {
+      if (!el.matches(":popover-open")) return
+
+      if (el.dataset.state === "closed") {
+        const style = getComputedStyle(el)
+        opacity.push(Number(style.opacity))
+        blocked.push(style.pointerEvents === "none")
+        el.dataset.probe = JSON.stringify(probe)
+      }
+
+      requestAnimationFrame(sample)
+    }
+
+    requestAnimationFrame(sample)
+  })
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+  const left = page.locator(panelSelector)
+  const probe = JSON.parse((await left.getAttribute("data-probe")) ?? "{}")
+  expect(probe.states, "a closing state before removal").toEqual(["closed"])
+  expect(probe.opacity.length, "frames drawn while it left").toBeGreaterThan(0)
+  expect(Math.min(...probe.opacity), "it fades").toBeLessThan(1)
+  expect(probe.blocked.every(Boolean), "nothing in it takes a tap while it leaves").toBe(true)
+  expect(await left.evaluate((el) => el.matches(":popover-open")), "left the top layer").toBe(false)
+
+  // Reduced motion keeps the fade and drops the movement.
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.getByRole("button", { name: /Choose accounts/ }).tap()
+  await expect(menu).toHaveAttribute("data-state", "open")
+  await menu.evaluate((el) => {
+    new MutationObserver(() => {
+      if (el.dataset.state === "closed") el.dataset.reducedScale = getComputedStyle(el).scale
+    }).observe(el, { attributes: true, attributeFilter: ["data-state"] })
+  })
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+  await expect(left, "no scaling under reduced motion").toHaveAttribute("data-reduced-scale", "none")
 })
