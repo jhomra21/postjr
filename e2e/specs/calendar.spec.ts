@@ -79,7 +79,11 @@ test("a scheduled post sits on its day in Month and Week, and the week starts on
   const columns = page.locator("[data-testid=calendar-week] [data-testid=calendar-column]")
   await expect(columns).toHaveCount(7)
   expect(await columns.first().getAttribute("data-date")).toBe(dateKey(weekStart(Date.now())))
-  await expect(page.getByTestId("now-line")).toBeVisible()
+  // The line is drawn only inside the hours the grid shows, which may start after midnight.
+  const hourLabels = await page.locator("[data-testid=calendar-week]").getByText(/^\d{2}:00$/).allTextContents()
+  const firstHour = Math.min(...hourLabels.map((label) => Number(label.slice(0, 2))))
+
+  if (new Date().getHours() >= firstHour) await expect(page.getByTestId("now-line")).toBeVisible()
 
   if (due >= weekStart(Date.now()) + 7 * DAY) await page.getByRole("button", { name: "Next" }).click()
   await expect(page.locator(`[data-testid=calendar-column][data-date="${dateKey(due)}"]`).filter({ has: block(page, post.id) })).toHaveCount(1)
