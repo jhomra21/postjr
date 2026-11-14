@@ -11,7 +11,14 @@
  *   when the server confirms and the live update arrives, or the grid is rebuilt then (the card's element is replaced)
  * - a drop on a day changes the clock time (Month)
  * - every future day is tinted during a drag instead of the day under the pointer
- * - a published or failed card can be dragged, or shows a grab cursor
+ * - only the words start a drag: a press on a card's time or logo does nothing, selects text, or drags the link's address
+ * - a day before today is tinted or accepts a drop during a drag
+ * - Month's insertion line is missing, sits at the wrong place among a day's cards, or lacks the time
+ * - Week's dashed outline is missing, or shows a time that is not the snapped 15 minutes under the pointer
+ * - a published post dropped on a day moves, changes before a choice is made, or opens nothing
+ * - Post again schedules the copy on an account that is no longer connected, hides that it was left out,
+ *   changes the original post, or "Make changes" does not open the new draft
+ * - the dragged card keeps full opacity, or the drag image is a link instead of the card
  * - on a tall screen the week's hours stop short of the bottom, leaving the frame empty under them
  * - Today switches Month to Week, or does not mark today's cell
  */
@@ -45,6 +52,8 @@ const dragTo = async (page: Page, source: Locator, x: number, y: number) => {
   await source.hover()
   await page.mouse.down()
   await page.mouse.move(x, y, { steps: 8 })
+  // A move that enters a new element raises dragenter; dragover follows on the next move, as it does while a real pointer travels or rests.
+  await page.mouse.move(x + 1, y, { steps: 2 })
 }
 
 const centre = async (target: Locator) => {
@@ -155,7 +164,7 @@ test("Month: a real mouse drag moves the card at once, keeps its clock time, and
   // Only the cell under the pointer is tinted, and the card says it is being dragged.
   await expect(day(page, target)).toHaveClass(/bg-sea-soft/)
   await expect(page.locator("[data-testid=calendar-day].bg-sea-soft\\/40, [data-testid=calendar-day][class*='bg-sea-soft']")).toHaveCount(1)
-  await expect(card).toHaveClass(/opacity-60/)
+  await expect(card).toHaveClass(/opacity-40/)
   await page.screenshot({ path: test.info().outputPath("calendar-month-dragging.png") })
   await page.mouse.up()
   await expect(day(page, target).filter({ has: block(page, post.id) })).toHaveCount(1)
@@ -208,22 +217,216 @@ test("Week: a real mouse drag onto another day's column moves the card", async (
 
 })
 
-test("a published card cannot be dragged and shows no grab cursor", async ({ page, request }) => {
-  const handle = unique("fixed")
+const showOnly = async (page: Page, ...handles: Array<string>) => {
+  await page.getByRole("button", { name: /^Filter/ }).click()
+
+  for (const handle of handles) await page.getByRole("checkbox", { name: handle }).check()
+  await page.keyboard.press("Escape")
+}
+
+const AT = (days: number, hour: number, minute = 0) => dayStart(days) + hour * 3_600_000 + minute * 60_000
+
+test("Month: a press on the card's time or logo starts the drag, and the card dims while it moves", async ({ page, request }) => {
+  const handle = unique("whole")
   const channel = await connectFake(request, handle)
-  const post = await createPost(request, `Already out ${handle}`)
-  const due = dayStart(MONDAY + 2) + 9 * 3_600_000
-  const { publications } = await schedule(request, post.id, [channel.id], due)
+  const byTime = await createPost(request, `Dragged by its time ${handle}`)
+  const byLogo = await createPost(request, `Dragged by its logo ${handle}`)
+  await schedule(request, byTime.id, [channel.id], AT(MONDAY + 1, 14, 15))
+  await schedule(request, byLogo.id, [channel.id], AT(MONDAY + 2, 10, 30))
+
+  await page.goto(`/calendar?at=${dateKey(AT(MONDAY + 1, 14))}`)
+  await showOnly(page, handle)
+  await expect(block(page, byTime.id)).toBeVisible()
+  await expect(block(page, byLogo.id)).toBeVisible()
+  await expect(block(page, byTime.id)).toHaveCSS("user-select", "none")
+
+  const first = day(page, dayStart(MONDAY + 4))
+  await dragTo(page, block(page, byTime.id).getByText("14:15"), (await centre(first)).x, (await centre(first)).y)
+  await expect(block(page, byTime.id)).toHaveClass(/opacity-40/)
+  await page.screenshot({ path: test.info().outputPath("calendar-drag-from-time.png") })
+  await page.mouse.up()
+  await expect(first.filter({ has: block(page, byTime.id) })).toHaveCount(1)
+
+  const second = day(page, dayStart(MONDAY + 5))
+  await dragTo(page, block(page, byLogo.id).getByRole("group"), (await centre(second)).x, (await centre(second)).y)
+  await page.mouse.up()
+  await expect(second.filter({ has: block(page, byLogo.id) })).toHaveCount(1)
+  await expect(page).toHaveURL(/\/calendar/)
+
+  const moved = await json(await request.get(`/v1/posts/${byLogo.id}`), Post)
+  expect(moved.publications.find((p) => p.state === "scheduled")!.dueAt).toBe(AT(MONDAY + 5, 10, 30))
+})
+
+test("Month: a day before today is not tinted and takes no drop", async ({ page, request }) => {
+  const handle = unique("past")
+  const channel = await connectFake(request, handle)
+  const post = await createPost(request, `Cannot go back ${handle}`)
+  const due = AT(1, 11)
+  await schedule(request, post.id, [channel.id], due)
+
+  await page.goto("/calendar")
+  await showOnly(page, handle)
+  await expect(block(page, post.id)).toBeVisible()
+
+  const yesterday = day(page, dayStart(-1))
+  await dragTo(page, block(page, post.id), (await centre(yesterday)).x, (await centre(yesterday)).y)
+  await expect(page.locator("[data-testid=calendar-day][class*='bg-sea-soft']")).toHaveCount(0)
+  await expect(page.getByTestId("drop-marker")).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath("calendar-drag-before-today.png") })
+  await page.mouse.up()
+  await expect(yesterday.filter({ has: block(page, post.id) })).toHaveCount(0)
+  await expect(block(page, post.id)).not.toHaveClass(/opacity-40/)
+
+  const kept = await json(await request.get(`/v1/posts/${post.id}`), Post)
+  expect(kept.publications.find((p) => p.state === "scheduled")!.dueAt).toBe(due)
+})
+
+test("Month: a line with the time marks where the card sorts among the day's cards", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 1300 })
+  const handle = unique("line")
+  const channel = await connectFake(request, handle)
+  const early = await createPost(request, `Early ${handle}`)
+  const late = await createPost(request, `Late ${handle}`)
+  const mover = await createPost(request, `Mover ${handle}`)
+  await schedule(request, early.id, [channel.id], AT(MONDAY + 3, 9))
+  await schedule(request, late.id, [channel.id], AT(MONDAY + 3, 16))
+  await schedule(request, mover.id, [channel.id], AT(MONDAY + 1, 12, 30))
+
+  await page.goto(`/calendar?at=${dateKey(AT(MONDAY + 1, 12))}`)
+  await showOnly(page, handle)
+  await expect(block(page, late.id)).toBeVisible()
+  const target = day(page, dayStart(MONDAY + 3))
+  await dragTo(page, block(page, mover.id), (await centre(target)).x, (await centre(target)).y)
+
+  const line = page.getByTestId("drop-marker")
+  await expect(line).toHaveCount(1)
+  await expect(line).toContainText("12:30")
+  await expect(target).toContainText("12:30")
+  const [above, mark, below] = await Promise.all([block(page, early.id).boundingBox(), line.boundingBox(), block(page, late.id).boundingBox()])
+  expect(mark!.y).toBeGreaterThan(above!.y + above!.height - 1)
+  expect(mark!.y + mark!.height).toBeLessThan(below!.y + 1)
+  await page.screenshot({ path: test.info().outputPath("calendar-month-line.png") })
+  await page.mouse.up()
+  await expect(page.getByTestId("drop-marker")).toHaveCount(0)
+})
+
+test("Week: a dashed outline at the snapped time follows the pointer", async ({ page, request }) => {
+  const handle = unique("outline")
+  const channel = await connectFake(request, handle)
+  const post = await createPost(request, `Outline ${handle}`)
+  await schedule(request, post.id, [channel.id], AT(MONDAY + 1, 10))
+  const target = dayStart(MONDAY + 3)
+
+  await page.goto(`/calendar/week?at=${dateKey(target)}`)
+  await showOnly(page, handle)
+  await expect(block(page, post.id)).toBeVisible()
+  const grid = page.getByTestId("calendar-week")
+  const eleven = (await grid.getByText("11:00", { exact: true }).first().boundingBox())!
+  const twelve = (await grid.getByText("12:00", { exact: true }).first().boundingBox())!
+  const row = twelve.y - eleven.y
+  const columnBox = (await column(page, target).boundingBox())!
+  // 24 minutes past 11:00 snaps to 11:30.
+  await dragTo(page, block(page, post.id), columnBox.x + columnBox.width / 2, eleven.y + eleven.height / 2 + row * 0.4)
+
+  const outline = page.getByTestId("drop-marker")
+  await expect(outline).toHaveCount(1)
+  await expect(outline).toContainText("11:30")
+  await expect(outline).toHaveAttribute("data-at", String(target + 11.5 * 3_600_000))
+  await expect(outline).toHaveCSS("border-top-style", "dashed")
+  await page.screenshot({ path: test.info().outputPath("calendar-week-outline.png") })
+  await page.mouse.up()
+  await expect(outline).toHaveCount(0)
+})
+
+/** A published post on one or more accounts, shown alone on the calendar. */
+const publishedPost = async (request: Parameters<typeof connectFake>[0], handles: Array<string>, due: number) => {
+  const channels = await Promise.all(handles.map((h) => connectFake(request, h)))
+  const post = await createPost(request, `Out already ${handles[0]}`)
+  const { publications } = await schedule(request, post.id, channels.map((c) => c.id), due)
   await tick(request, due)
-  await untilState(request, publications[0]!.id, ["published"])
+
+  for (const p of publications) await untilState(request, p.id, ["published"])
+
+  return { post, channels }
+}
+
+test("a published card dropped on a future day opens Post again, and Post as is schedules a copy there", async ({ page, request }) => {
+  const handle = unique("again")
+  const due = AT(MONDAY + 2, 9)
+  const { post } = await publishedPost(request, [handle], due)
+  const target = dayStart(MONDAY + 4)
 
   await page.goto(`/calendar?at=${dateKey(due)}`)
-  await page.getByRole("button", { name: /^Filter/ }).click()
-  await page.getByRole("checkbox", { name: handle }).check()
-  await page.keyboard.press("Escape")
+  await showOnly(page, handle)
   await expect(block(page, post.id)).toHaveAttribute("data-state", "published")
-  await expect(block(page, post.id)).toHaveAttribute("draggable", "false")
-  await expect(block(page, post.id)).not.toHaveCSS("cursor", "grab")
+  await expect(block(page, post.id)).toHaveAttribute("draggable", "true")
+  await expect(block(page, post.id)).toHaveCSS("cursor", "grab")
+
+  await dragTo(page, block(page, post.id), (await centre(day(page, target))).x, (await centre(day(page, target))).y)
+  await expect(day(page, target)).toHaveClass(/bg-sea-soft/)
+  await page.mouse.up()
+
+  const dialog = page.getByRole("dialog", { name: "Post again" })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText("Out already")
+  await expect(dialog).toContainText(handle)
+  // Nothing has changed before a choice is made.
+  await expect(day(page, target).getByTestId("calendar-post")).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath("calendar-post-again-dialog.png") })
+
+  await dialog.getByRole("button", { name: "Post as is" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(day(page, target).locator("[data-testid=calendar-post][data-state=scheduled]")).toHaveCount(1)
+  await expect(day(page, target).getByTestId("calendar-post")).toContainText("09:00")
+  await expect(day(page, due).locator(`[data-testid=calendar-post][data-post="${post.id}"]`)).toHaveAttribute("data-state", "published")
+  await page.screenshot({ path: test.info().outputPath("calendar-post-again-done.png") })
+})
+
+test("Post again: Make changes opens the copy as a draft and schedules nothing", async ({ page, request }) => {
+  const handle = unique("edit")
+  const due = AT(MONDAY + 2, 9)
+  const { post } = await publishedPost(request, [handle], due)
+  const target = dayStart(MONDAY + 4)
+
+  await page.goto(`/calendar?at=${dateKey(due)}`)
+  await showOnly(page, handle)
+  await expect(block(page, post.id)).toBeVisible()
+  await dragTo(page, block(page, post.id), (await centre(day(page, target))).x, (await centre(day(page, target))).y)
+  await page.mouse.up()
+  await page.getByRole("dialog", { name: "Post again" }).getByRole("button", { name: "Make changes" }).click()
+
+  await expect(page).toHaveURL(/\/posts\/[0-9A-Z]{26}$/)
+  expect(page.url()).not.toContain(post.id)
+  await expect(page.getByText(`Out already ${handle}`).first()).toBeVisible()
+  const original = await json(await request.get(`/v1/posts/${post.id}`), Post)
+  expect(original.publications.map((p) => p.state)).toEqual(["published"])
+})
+
+test("Post again: an account that is no longer connected is named and left out", async ({ page, request }) => {
+  const kept = unique("kept")
+  const gone = unique("gone")
+  const due = AT(MONDAY + 2, 9)
+  const { post, channels } = await publishedPost(request, [kept, gone], due)
+  expect((await request.delete(`/v1/channels/${channels[1]!.id}`)).ok()).toBe(true)
+  const target = dayStart(MONDAY + 4)
+
+  await page.goto(`/calendar?at=${dateKey(due)}`)
+  await showOnly(page, kept)
+  await expect(block(page, post.id)).toBeVisible()
+  await dragTo(page, block(page, post.id), (await centre(day(page, target))).x, (await centre(day(page, target))).y)
+  await page.mouse.up()
+
+  const dialog = page.getByRole("dialog", { name: "Post again" })
+  await expect(dialog.locator("li[data-status=disconnected]")).toContainText(gone)
+  await expect(dialog.locator("li[data-status=disconnected]")).toContainText("No longer connected")
+  await expect(dialog.getByRole("link", { name: /Connect it again in Accounts/ })).toHaveAttribute("href", "/accounts")
+  await page.screenshot({ path: test.info().outputPath("calendar-post-again-disconnected.png") })
+
+  await dialog.getByRole("button", { name: "Post as is" }).click()
+  const copy = day(page, target).locator("[data-testid=calendar-post][data-state=scheduled]")
+  await expect(copy).toHaveCount(1)
+  await expect(copy).toHaveAttribute("title", new RegExp(kept))
+  await expect(copy).not.toHaveAttribute("title", new RegExp(gone))
 })
 
 test("timing: a fresh load of /calendar at 1440 reports when the grid and the posts are visible", async ({ page, request }) => {

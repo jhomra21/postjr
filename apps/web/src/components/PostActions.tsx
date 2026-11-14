@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web"
 import { useNavigate } from "@solidjs/router"
 import { createSignal, For, Show } from "solid-js"
 import { api, messageWithProblems } from "../api.ts"
+import { copyPost } from "../copyPost.ts"
 import { excerpt, fixLabel, formatDateTime, toLocalInput } from "../format.ts"
 import { Button, buttonVariants } from "../ui/button.tsx"
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
@@ -127,8 +128,7 @@ export const PostActions = (props: {
     setDuplicating(true)
 
     try {
-      const { body, media, thread, canvas, notes, attachedNotes, variants, channelIds } = await api.post(first().postId)
-      navigate(`/posts/${(await api.createPost({ body, media, thread, canvas, notes, attachedNotes, variants, channelIds })).id}`)
+      navigate(`/posts/${(await copyPost(first().postId)).id}`)
     } catch (e) {
       failedToast("Could not duplicate")(e)
       setDuplicating(false)

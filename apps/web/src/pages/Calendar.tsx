@@ -9,6 +9,7 @@ import { type Fact, Facts } from "../components/Facts.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { ViewSwitch } from "../components/ViewSwitch.tsx"
 import { PostActions } from "../components/PostActions.tsx"
+import { PostAgain } from "../components/PostAgain.tsx"
 import { PostThumb } from "../components/PostThumb.tsx"
 import { useAccountOf } from "../components/PublicationItem.tsx"
 import { PartCount } from "../components/PartCount.tsx"
@@ -29,8 +30,21 @@ interface Block extends CopyGroup {
   /** The copies the filter lets through: what the block draws. Its menu and drag still act on all `copies`. */
   readonly visible: ReadonlyArray<Publication>
   readonly state: ShownState
-  /** Only copies still waiting can move; a published or failed copy stays where it happened. */
-  readonly draggable: boolean
+  /** What a pick-up does: "move" reschedules copies that are all waiting; "again" posts a copy of one with none waiting; null is not draggable, and `why` says so. */
+  readonly drag: "move" | "again" | null
+  readonly why?: string
+}
+
+const dragOf = (copies: ReadonlyArray<Publication>): Pick<Block, "drag" | "why"> => {
+  if (copies.some((c) => c.betweenParts)) return { drag: null, why: "Another part of this thread is still waiting, it can't be moved" }
+
+  if (copies.some((c) => c.state === "claimed" || c.state === "publishing" || c.state === "processing")) return { drag: null, why: "Publishing now, it can't be moved" }
+
+  if (copies.every(isScheduled)) return { drag: "move" }
+
+  if (copies.some(isScheduled)) return { drag: null, why: "Move the scheduled copies from Move to… in its menu" }
+
+  return { drag: "again" }
 }
 
 const toBlocks = (publications: ReadonlyArray<Publication>) =>
@@ -38,8 +52,23 @@ const toBlocks = (publications: ReadonlyArray<Publication>) =>
     ...group,
     visible: group.copies,
     state: worstState(group.copies),
-    draggable: group.copies.every(isScheduled),
+    ...dragOf(group.copies),
   }))
+
+/** The day's date at another instant's clock time: adding elapsed milliseconds would land an hour off on a day that changes clocks. */
+const sameClock = (day: Date, ms: number) => {
+  const at = new Date(ms)
+
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), at.getHours(), at.getMinutes(), at.getSeconds(), at.getMilliseconds()).getTime()
+}
+
+/** Where a dragged post would land: Month's line says it in a label, Week's outline draws it. "passed" when that time is behind now. */
+const DropTime = (props: { at: number }) => (
+  <span class={["t-meta shrink-0 font-medium", props.at <= Date.now() ? "text-muted-foreground" : "text-primary-hover"]}>
+    {formatTime(props.at)}
+    {props.at <= Date.now() ? " passed" : ""}
+  </span>
+)
 
 const FILL: Record<ShownState, string> = {
   scheduled: "bg-white",
@@ -312,6 +341,10 @@ const CalendarPage = () => {
   const [dragging, setDragging] = createSignal<string | null>(null)
   // The day under the pointer during a drag: the one cell or column that is tinted.
   const [over, setOver] = createSignal<string | null>(null)
+  // Where the dragged post would land in that day; null on its own slot. Month draws a line there, Week a dashed outline.
+  const [marker, setMarker] = createSignal<{ day: string; at: number } | null>(null)
+  // A done post dropped on a day: the Post again dialog asks what to do with it.
+  const [again, setAgain] = createSignal<{ copies: ReadonlyArray<Publication>; dueAt: number } | null>(null)
   const narrow = useNarrow()
   // The clock the now line and "today" use: read when the data arrives, never on a timer.
   const now = createMemo(() => (publications(), new Date()))
@@ -345,7 +378,7 @@ const CalendarPage = () => {
 
   // The first draggable block this browser shows says that it can be dragged; a phone's day list has no drag.
   createEffect(
-    () => !narrow() && blocks().some((b) => b.draggable),
+    () => !narrow() && blocks().some((b) => b.drag === "move"),
     (draggable) => {
       if (!draggable || readStored(DRAG_HINT_KEY)) return
       writeStored(DRAG_HINT_KEY, "1")
@@ -448,11 +481,11 @@ const CalendarPage = () => {
   const drop = async (key: string, dueAt: number) => {
     const block = all().find((b) => b.key === key)
 
-    if (!block?.draggable) return
+    if (!block?.drag || dueAt === block.dueAt) return
+
+    if (block.drag === "again") return setAgain({ copies: block.copies, dueAt })
 
     if (dueAt <= Date.now()) return refused("That time has already passed. Drop the post on a later time.")
-
-    if (dueAt === block.dueAt) return
     setPending({ key, dueAt })
 
     try {
@@ -464,34 +497,79 @@ const CalendarPage = () => {
     }
   }
 
+  const dragged = () => all().find((b) => b.key === dragging())
+
+  // The browser's own drag image would be taken after the card dims; a copy kept off screen until the drag ends is lifted and fully drawn.
+  let ghost: HTMLElement | undefined
+
+  const endDrag = () => {
+    ghost?.remove()
+    ghost = undefined
+    setDragging(null)
+    setOver(null)
+    setMarker(null)
+  }
+
   const dragStart = (e: DragEvent, block: Block) => {
+    // A link inside the card is draggable by itself; a card that cannot move must not turn into a dragged address.
+    if (!block.drag || !(e.currentTarget instanceof HTMLElement)) return e.preventDefault()
+    const card = e.currentTarget
+    const box = card.getBoundingClientRect()
+    // SAFETY: cloneNode of an element is an element.
+    const copy = card.cloneNode(true) as HTMLElement
+    copy.style.cssText = `position:fixed;top:-10000px;left:0;width:${box.width}px;opacity:.92;background:var(--color-card);box-shadow:0 8px 24px rgba(31,42,55,.28);`
+
+    for (const el of [copy, ...copy.querySelectorAll("[data-testid]")]) el.removeAttribute("data-testid")
+    document.body.append(copy)
+    ghost = copy
+    e.dataTransfer?.setDragImage(copy, e.clientX - box.left, e.clientY - box.top)
     e.dataTransfer?.setData(DRAG_TYPE, block.key)
 
     if (e.dataTransfer) e.dataTransfer.effectAllowed = "move"
     setDragging(block.key)
   }
 
-  const accept = (e: DragEvent) => {
-    if (dragging() === null) return
+  // A cell must accept the drag as soon as it is entered, children included: left uncancelled, the browser aims the drag at the page and stops sending dragover to the cell.
+  const enter = (e: DragEvent) => {
+    if (dragging() !== null) e.preventDefault()
+  }
+
+  /** Over a day at `at`: tints it and marks the spot, unless the day is before today, where the pointer says "not allowed" and a drop does nothing. */
+  const accept = (e: DragEvent, day: Date, at: number) => {
+    const block = dragged()
+
+    if (!block) return
+
+    if (day.getTime() < startOfDay(Date.now()).getTime()) {
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "none"
+      setOver(null)
+      setMarker(null)
+
+      return
+    }
+
     e.preventDefault()
 
     if (e.dataTransfer) e.dataTransfer.dropEffect = "move"
+    setOver(isoDay(day))
+    const own = at === block.dueAt
+
+    if (own) setMarker(null)
+    else if (marker()?.day !== isoDay(day) || marker()?.at !== at) setMarker({ day: isoDay(day), at })
   }
 
-  // dragenter and dragleave also fire for the children a cell holds; a leave that stays inside the cell is not a leave.
-  const enter = (day: Date) => {
-    if (dragging() !== null && day.getTime() >= startOfDay(Date.now()).getTime()) setOver(isoDay(day))
-  }
-
+  // dragleave also fires for the children a cell holds; a leave that stays inside the cell is not a leave.
   const leave = (e: DragEvent, day: Date) => {
-    if (!(e.relatedTarget instanceof Node && e.currentTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) && over() === isoDay(day)) setOver(null)
+    if (!(e.relatedTarget instanceof Node && e.currentTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) && over() === isoDay(day)) {
+      setOver(null)
+      setMarker(null)
+    }
   }
 
   const dropped = (e: DragEvent, dueAt: number) => {
     e.preventDefault()
     const key = e.dataTransfer?.getData(DRAG_TYPE) || dragging()
-    setDragging(null)
-    setOver(null)
+    endDrag()
 
     if (key) void drop(key, dueAt)
   }
@@ -510,12 +588,13 @@ const CalendarPage = () => {
           "transition-opacity duration-150 ease-(--ease-out) rounded-field",
           props.kind === "week" ? "@container flex flex-col gap-0.5 px-1 py-1" : "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 px-1.5 py-1",
           fill(props.block),
-          { "cursor-grab active:cursor-grabbing": props.block.draggable, "opacity-60": pending()?.key === props.block.key || dragging() === props.block.key },
+          "select-none",
+          { "cursor-grab active:cursor-grabbing": props.block.drag !== null, "opacity-60": pending()?.key === props.block.key, "opacity-40": dragging() === props.block.key },
         ]}
-        title={`${props.block.text}\n${props.block.visible.map((c) => c.handle).join(", ")}`}
-        draggable={props.block.draggable ? "true" : "false"}
+        title={[props.block.text, props.block.visible.map((c) => c.handle).join(", "), props.block.why].filter(Boolean).join("\n")}
+        draggable={props.block.drag !== null && !narrow() ? "true" : "false"}
         onDragStart={(e) => dragStart(e, props.block)}
-        onDragEnd={() => (setDragging(null), setOver(null))}
+        onDragEnd={endDrag}
         data-testid="calendar-post"
         data-post={props.block.postId}
         data-due={props.block.dueAt}
@@ -543,7 +622,6 @@ const CalendarPage = () => {
                 <a
                   class={["col-span-2 font-medium", narrow() ? "t-task line-clamp-2 min-w-0 flex-1 break-words after:absolute after:inset-0" : "t-meta truncate [@media(hover:none)]:pr-12"]}
                   href={`/posts/${props.block.postId}`}
-                  draggable={false}
                 >
                   {props.block.text}
                 </a>
@@ -565,7 +643,7 @@ const CalendarPage = () => {
           </span>
           <AccountSet channels={accounts()} stacked={props.size === "full"} logosOnly={props.size !== "full"} />
           <div class="flex items-start gap-1.5">
-            <a class={["t-post min-w-0 flex-1 break-words", TITLE_CLAMP[props.size ?? "full"]]} href={`/posts/${props.block.postId}`} draggable={false}>{props.block.text}</a>
+            <a class={["t-post min-w-0 flex-1 break-words", TITLE_CLAMP[props.size ?? "full"]]} href={`/posts/${props.block.postId}`}>{props.block.text}</a>
             <PostThumb size="xs" media={props.block.copies[0]?.media} />
           </div>
         </Show>
@@ -591,6 +669,24 @@ const CalendarPage = () => {
     onCleanup(() => observer.disconnect())
   }
 
+  /** The slot in `day`'s drawn cards where the dragged post would sort, or -1 when the line is not in this day. */
+  const markAt = (day: Date) => {
+    const m = marker()
+
+    if (m?.day !== isoDay(day)) return -1
+    const shown = on(day).slice(0, fits())
+    const next = shown.findIndex((b) => b.dueAt > m.at)
+
+    return next < 0 ? shown.length : next
+  }
+
+  const MonthMark = (props: { at: number }) => (
+    <div class="pointer-events-none flex items-center gap-1.5" data-testid="drop-marker" data-at={props.at}>
+      <DropTime at={props.at} />
+      <i class="h-0.5 flex-1 rounded-full bg-primary" />
+    </div>
+  )
+
   const MonthGrid = () => (
     <div class="grid min-h-0 flex-1 grid-rows-[auto_1fr] overflow-hidden card-surface" data-testid="calendar-month">
       <div class="grid grid-cols-7 border-b border-border">
@@ -613,18 +709,19 @@ const CalendarPage = () => {
                     data-today={sameDay(day, now()) ? "" : undefined}
                     data-testid="calendar-day"
                     data-date={isoDay(day)}
-                    onDragEnter={() => enter(day)}
+                    onDragEnter={enter}
                     onDragLeave={(e) => leave(e, day)}
-                    onDragOver={accept}
+                    onDragOver={(e) => {
+                      const block = dragged()
+
+                      if (block) accept(e, day, sameClock(day, block.dueAt))
+                    }}
                     onDrop={(e) => {
                       const key = e.dataTransfer?.getData(DRAG_TYPE) || dragging()
                       const block = key ? all().find((b) => b.key === key) : undefined
 
-                      // A drop on a day keeps the block's clock time; adding elapsed milliseconds would land an hour off on a day that changes clocks.
-                      if (block) {
-                        const at = new Date(block.dueAt)
-                        dropped(e, new Date(day.getFullYear(), day.getMonth(), day.getDate(), at.getHours(), at.getMinutes(), at.getSeconds(), at.getMilliseconds()).getTime())
-                      }
+                      // A drop on a day keeps the block's clock time.
+                      if (block) dropped(e, sameClock(day, block.dueAt))
                     }}
                   >
                     <div class="mb-0.5 flex items-center justify-between">
@@ -644,7 +741,16 @@ const CalendarPage = () => {
                     </div>
                     {/* One placeholder on about a third of the days (a stripe, not a checkerboard), until the posts arrive. */}
                     <Show when={!ready() && day.getDate() % 3 === 0}><CellSkeleton class="h-10" /></Show>
-                    <For each={on(day).slice(0, fits())} keyed={byKey}>{(b) => <Event block={b()} kind="month" />}</For>
+                    {/* The line goes before the first card that sorts after the dropped time; a time in the fold sits under the last card drawn, since "+N more" is in the header row. */}
+                    <For each={on(day).slice(0, fits())} keyed={byKey}>
+                      {(b, i) => (
+                        <>
+                          <Show when={markAt(day) === i()}><MonthMark at={marker()!.at} /></Show>
+                          <Event block={b()} kind="month" />
+                        </>
+                      )}
+                    </For>
+                    <Show when={markAt(day) === Math.min(on(day).length, fits())}><MonthMark at={marker()!.at} /></Show>
                   </div>
                 )}
               </For>
@@ -926,9 +1032,9 @@ const CalendarPage = () => {
                   data-today={sameDay(day, now()) ? "" : undefined}
                   data-testid="calendar-column"
                   data-date={isoDay(day)}
-                  onDragEnter={() => enter(day)}
+                  onDragEnter={enter}
                   onDragLeave={(e) => leave(e, day)}
-                  onDragOver={accept}
+                  onDragOver={(e) => accept(e, day, timeAt(day, e.clientY - e.currentTarget.getBoundingClientRect().top))}
                   onDrop={(e) => dropped(e, timeAt(day, e.clientY - e.currentTarget.getBoundingClientRect().top))}
                 >
                   <For each={hours()}>{(h) => <i class="absolute right-0 left-0 h-px bg-rule" style={{ top: `${(h - scale().first) * scale().row}px` }} />}</For>
@@ -937,6 +1043,18 @@ const CalendarPage = () => {
                     <CellSkeleton class="absolute right-1 left-1 z-[2] h-[72px]" style={{ top: `${scale().row * (1 + (i() % 3) * 2)}px` }} />
                   </Show>
                   <Column day={day} />
+                  <Show when={marker()?.day === isoDay(day) ? marker() : undefined}>
+                    {(m) => (
+                      <div
+                        class="pointer-events-none absolute right-1 left-1 z-[3] rounded-field border-2 border-dashed border-primary px-1.5 py-0.5"
+                        style={{ top: `${y(new Date(m().at))}px`, height: `${minHeight(dragged()!)}px` }}
+                        data-testid="drop-marker"
+                        data-at={m().at}
+                      >
+                        <DropTime at={m().at} />
+                      </div>
+                    )}
+                  </Show>
                   <Show when={sameDay(day, now()) && nowShown()}>
                     <div class="absolute right-0 left-0 z-[1] h-0.5 -translate-y-px bg-primary before:absolute before:top-1/2 before:left-0.5 before:size-1.5 before:-translate-y-1/2 before:rounded-full before:bg-primary" style={{ top: `${y(now())}px` }} data-testid="now-line" />
                   </Show>
@@ -1074,6 +1192,7 @@ const CalendarPage = () => {
           <DayList />
         </Show>
       </PageBody>
+      <Show when={again()}>{(a) => <PostAgain copies={a().copies} dueAt={a().dueAt} channels={channels() ?? []} onClose={() => setAgain(null)} />}</Show>
     </div>
   )
 }
