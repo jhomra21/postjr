@@ -1,15 +1,18 @@
 /**
- * The account menu.
+ * The account menu and the phone's day strip.
  *
  * Failure modes guarded against:
  * - the account menu opens exactly over the "Next scheduled post" card, with the same width and surface, so it reads as that card changing
  * - on desktop (expanded or the icon rail) it opens over the sidebar instead of beside it, or not level with the trigger
  * - Sign out sits outside the screen or under another element, so it cannot be tapped
+ * - a phone's day in the week strip does nothing except when it has posts, or is not marked as the chosen one
+ * - tapping the chosen day again leaves the list stuck on one day
  *
  * Screenshots: results/calendar-menu/.
  */
 import { expect, type Locator, type Page } from "@playwright/test"
-import { connectFake, openAccountMenu, ownerState, settled, test, unique } from "../support.ts"
+import { connectFake, createPost, openAccountMenu, ownerState, schedule, settled, test, unique } from "../support.ts"
+import { dateKey, dayStart, local } from "../dates.ts"
 
 const SHOTS = "results/calendar-menu"
 
@@ -89,5 +92,52 @@ test("the account menu in the phone's sheet is a raised menu above the trigger, 
 
   await checkMenu(page, "top")
   await page.screenshot({ path: `${SHOTS}/menu-390.png` })
+  await context.close()
+})
+
+/** The Monday of the week holding `ms`, plus `n` days, as a 10:00 local time. */
+const weekday = (ms: number, n: number) => {
+  const d = new Date(ms)
+  const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7) + n)
+
+  return local(`${dateKey(monday.getTime())}T10:00`)
+}
+
+test("on a phone each day in the week strip picks that day, and picking it again shows the week", async ({ browser, baseURL, request }) => {
+  const handle = unique("strip")
+  const channel = await connectFake(request, handle)
+  const anchor = dayStart(45)
+  const [tuesday, thursday] = [weekday(anchor, 1), weekday(anchor, 3)]
+  const [a, b] = await Promise.all([createPost(request, `Tuesday ${handle}`), createPost(request, `Thursday ${handle}`)])
+  await Promise.all([schedule(request, a.id, [channel.id], tuesday), schedule(request, b.id, [channel.id], thursday)])
+
+  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 } })
+  const page = await context.newPage()
+  await page.goto(`/calendar/week?at=${dateKey(anchor)}`)
+  const strip = page.getByTestId("calendar-days")
+  const day = (name: RegExp) => strip.getByRole("button", { name })
+  const list = page.getByTestId("calendar-list")
+  const post = (name: string) => list.getByRole("link", { name, exact: true })
+  await expect(post(`Tuesday ${handle}`)).toBeVisible()
+  await expect(post(`Thursday ${handle}`)).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}/strip-390-week.png` })
+
+  await day(/^Thu /).click()
+  await expect(day(/^Thu /)).toHaveAttribute("aria-pressed", "true")
+  await expect(day(/^Tue /)).toHaveAttribute("aria-pressed", "false")
+  await expect(post(`Thursday ${handle}`)).toBeVisible()
+  await expect(post(`Tuesday ${handle}`)).toHaveCount(0)
+  await page.screenshot({ path: `${SHOTS}/strip-390-thursday.png` })
+
+  // A day without posts is still a day: it says so instead of doing nothing.
+  await day(/^Wed /).click()
+  await expect(day(/^Wed /)).toHaveAttribute("aria-pressed", "true")
+  await expect(list.getByText("Nothing scheduled.")).toBeVisible()
+  await expect(post(`Thursday ${handle}`)).toHaveCount(0)
+
+  await day(/^Wed /).click()
+  await expect(day(/^Wed /)).toHaveAttribute("aria-pressed", "false")
+  await expect(post(`Tuesday ${handle}`)).toBeVisible()
+  await expect(post(`Thursday ${handle}`)).toBeVisible()
   await context.close()
 })
