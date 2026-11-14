@@ -334,6 +334,12 @@ interface Audit {
   readonly wider: ReadonlyArray<string>
   readonly pastEdge: ReadonlyArray<string>
   readonly clippedHeight: number
+  /** The page's main column scrolls sideways: something in it is wider than the screen. */
+  readonly mainWider: boolean
+  /** Handles and other essential text that run past the card, row or dialog that holds them. */
+  readonly spilled: ReadonlyArray<string>
+  /** List rows drawn over the row before them. */
+  readonly overlapped: ReadonlyArray<string>
 }
 
 /** What a shot looks like to the machine: boxes narrower than their text, elements past the right edge, and clamped text. Serialised into the page. */
@@ -364,7 +370,40 @@ const auditPage = (): Audit => {
     if (cs.overflowY !== "visible" && el.scrollHeight - el.clientHeight > 1 && !scrolls) clippedHeight++
   }
 
-  return { documentWider: document.documentElement.scrollWidth > innerWidth, wider, pastEdge, clippedHeight }
+  const spilled: Array<string> = []
+
+  for (const el of document.querySelectorAll("[data-essential]")) {
+    const holder = el.parentElement?.closest("li, [data-testid=calendar-post], dialog, [role=dialog], [role=alertdialog]")
+
+    if (!holder || !el.checkVisibility() || holder.closest("[aria-hidden=true], [data-state=closed]")) continue
+    const [inner, outer] = [el.getBoundingClientRect(), holder.getBoundingClientRect()]
+
+    if (inner.width > 0 && inner.right > outer.right + 1 && spilled.length < 25) spilled.push(`${label(el)} right=${Math.round(inner.right)}>${Math.round(outer.right)}`)
+  }
+
+  const overlapped: Array<string> = []
+
+  for (const list of document.querySelectorAll("ul")) {
+    const rows = [...list.children].filter((row) => row.checkVisibility())
+
+    for (let i = 1; i < rows.length; i++) {
+      const [above, below] = [rows[i - 1]!.getBoundingClientRect(), rows[i]!.getBoundingClientRect()]
+
+      // Rows side by side (a wrapping list) share a top; only a row under another can be drawn over it.
+      const stacked = below.left < above.right - 1 && above.left < below.right - 1 && below.top > above.top + 1
+
+      if (stacked && below.top < above.bottom - 1 && below.height > 2 && overlapped.length < 25) overlapped.push(`${label(rows[i]!)} top=${Math.round(below.top)}<${Math.round(above.bottom)}`)
+    }
+  }
+
+  // A button of fixed height whose words wrap past it print over what is below.
+  for (const el of document.querySelectorAll("button")) {
+    if (el.checkVisibility() && getComputedStyle(el).overflowY === "visible" && el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1 && overlapped.length < 25) overlapped.push(`${label(el)} text ${el.scrollHeight}>${el.clientHeight}`)
+  }
+
+  const main = document.querySelector("main")
+
+  return { documentWider: document.documentElement.scrollWidth > innerWidth, wider, pastEdge, clippedHeight, mainWider: main !== null && main.scrollWidth > innerWidth + 1, spilled, overlapped }
 }
 
 /** The page is in: fonts and drawn images loaded. */
@@ -389,6 +428,8 @@ const run = async (browser: Browser, baseURL: string, state: StateName) => {
 
   const audits: Array<{ shot: string } & Audit & { errors: ReadonlyArray<string> }> = []
   const notes: Array<string> = []
+  /** Regressions the audit measured; any one fails the run. */
+  const broken: Array<string> = []
 
   for (const vp of VIEWPORTS) {
     const context = await browser.newContext({
@@ -430,7 +471,21 @@ const run = async (browser: Browser, baseURL: string, state: StateName) => {
       const height = await page.evaluate(() => document.documentElement.scrollHeight)
       const clip = full ? { x: 0, y: 0, width: vp.width, height: Math.min(height, 6_000) } : undefined
       await page.screenshot({ path: test.info().outputPath(`${name}.png`), animations: "disabled", caret: "hide", fullPage: full, clip })
-      audits.push({ shot: name, ...(await page.evaluate(auditPage)), errors: errors.splice(0) })
+      const audit = await page.evaluate(auditPage)
+      audits.push({ shot: name, ...audit, errors: errors.splice(0) })
+
+      if (audit.mainWider) broken.push(`${name}: main is wider than the screen`)
+
+      if (audit.wider.some((w) => w.startsWith("main "))) broken.push(`${name}: main scrolls sideways: ${audit.wider.filter((w) => w.startsWith("main ")).join("; ")}`)
+
+      if (audit.overlapped.length > 0) broken.push(`${name}: rows overlap: ${audit.overlapped.join("; ")}`)
+
+      if (audit.spilled.length > 0) broken.push(`${name}: text runs past its box: ${audit.spilled.join("; ")}`)
+
+      // A handle that cannot break pushes its calendar column or card wider than the day it sits in.
+      if (audit.wider.some((w) => /^\w+\[calendar-(column|post)\]/.test(w))) broken.push(`${name}: a calendar card is wider than its column: ${audit.wider.filter((w) => /^\w+\[calendar-(column|post)\]/.test(w)).join("; ")}`)
+
+      if (audit.pastEdge.length > 0 && !vp.zoom) broken.push(`${name}: past the right edge: ${audit.pastEdge.join("; ")}`)
     }
 
     const attempt = async (label: string, step: () => Promise<void>) => {
@@ -460,16 +515,30 @@ const run = async (browser: Browser, baseURL: string, state: StateName) => {
 
     await attempt("agenda-delete-dialog", async () => {
       await open("/agenda", "[data-testid=draft]")
+
+      // A blank draft and a whitespace-only one read the same.
+      if (state === "worst" && !vp.phone) {
+        const blank = await page.getByTestId("draft").filter({ hasText: /^\s*No text\s*Saved/ }).count()
+
+        if (blank !== 2) broken.push(`${vp.label}: ${blank} drafts read "No text", expected the blank and the whitespace-only one`)
+      }
+
       await page.getByTestId("draft").first().getByRole("button", { name: /^Actions for draft/ }).click()
       await page.getByRole("menuitem", { name: "Delete" }).click()
       const confirm = page.locator("dialog[open], [role=dialog], [role=alertdialog]").first()
       await confirm.waitFor({ timeout: 5_000 }).catch(() => notes.push(`${vp.label} delete: no dialog opened after Delete`))
+      const named = (await page.getByRole("alertdialog").getByTestId("delete-post-name").textContent({ timeout: 3_000 }).catch(() => null))?.trim() ?? ""
+
+      if (named === "" || named.length > 61) broken.push(`${vp.label}: the delete dialog names the post as "${named}"`)
       await shot("delete-dialog", false)
     })
 
     await attempt("history", async () => {
       await open("/history", "[data-testid=publication]")
       await shot("history")
+
+      // With nothing delivered there is nothing to count by account: no empty card.
+      if (state === "empty" && (await page.getByTestId("history-accounts").count()) > 0) broken.push(`${vp.label}: "Deliveries by account" is drawn with no deliveries`)
       await page.getByRole("searchbox").or(page.getByPlaceholder(/search/i)).first().fill("https://example.com")
       await shot("history-search", false)
     })
@@ -477,12 +546,31 @@ const run = async (browser: Browser, baseURL: string, state: StateName) => {
     await attempt("accounts", async () => {
       await open("/accounts", "[data-testid=channel], [data-testid=addable]")
       await shot("accounts")
+
+      // Each Connect button is whole, inside its row, and says its network.
+      const cut = await page.getByTestId("addable").evaluateAll((rows) => rows.flatMap((row) => {
+        const button = row.querySelector("button")
+
+        if (!button) return []
+        const [inner, outer] = [button.getBoundingClientRect(), row.getBoundingClientRect()]
+
+        return button.scrollWidth > button.clientWidth + 1 || inner.right > outer.right + 1 || !/^Connect \S/.test(button.textContent ?? "") ? [row.textContent ?? ""] : []
+      }))
+
+      if (cut.length > 0) broken.push(`${vp.label}: Connect buttons cut or unnamed: ${cut.join("; ")}`)
     })
 
     for (const [section, label] of [["", "settings-account"], ["security", "settings-security"], ["publishing", "settings-publishing"], ["billing", "settings-billing"], ["developer", "settings-developer"]] as const) {
       await attempt(label, async () => {
         await open(section ? `/settings?section=${section}` : "/settings", "h1")
         await shot(label)
+
+        // A webhook address is shown short, with the whole one in its title.
+        if (section === "developer") {
+          const long = await page.getByTestId("webhook-url").evaluateAll((els) => els.filter((el) => (el.textContent ?? "").length > 61 || (el.getAttribute("title") ?? "").length < (el.textContent ?? "").length - 1).map((el) => (el.textContent ?? "").slice(0, 40)))
+
+          if (long.length > 0) broken.push(`${vp.label}: webhook addresses shown past 60 characters: ${long.join("; ")}`)
+        }
       })
     }
 
@@ -518,6 +606,16 @@ const run = async (browser: Browser, baseURL: string, state: StateName) => {
       await page.getByRole("listbox", { name: "Results" }).waitFor({ timeout: 5_000 })
       await shot("palette-many-results", false)
       await search.fill("https://example.com")
+
+      // A URL typed in full finds the posts that hold it, and "No matches" never shows while the search is still out.
+      if (state === "worst" || state === "huge") {
+        if ((await page.getByText("No matches").count()) > 0) broken.push(`${vp.label}: the palette said "No matches" before its search answered`)
+
+        const found = await page.getByRole("option").filter({ hasText: "Read the whole thread" }).or(page.getByRole("option").filter({ hasText: "on one day" })).first().waitFor({ timeout: 5_000 }).then(() => true, () => false)
+
+        if (!found) broken.push(`${vp.label}: the palette found no post for a URL that 12 posts hold`)
+      }
+
       await shot("palette-url-results", false)
       await page.keyboard.press("Escape")
     })
@@ -583,6 +681,7 @@ const run = async (browser: Browser, baseURL: string, state: StateName) => {
   await writeFile(test.info().outputPath(`notes-${state}.json`), JSON.stringify(notes, null, 2))
   console.log(`break-ui ${state}: shots in ${test.info().outputDir}; ${notes.length} soft misses`)
   expect(audits.flatMap((a) => a.errors), "page errors").toEqual([])
+  expect(broken, "measured regressions").toEqual([])
 }
 
 for (const state of ["empty", "one", "worst", "huge"] as const) {

@@ -82,13 +82,23 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
   // The list opens on the recent posts; typing asks the server for matching ones once typing pauses. The palette
   // never waits for them. Each new search, and closing the palette, cancels the one before.
   const [posts, setPosts] = createSignal<ReadonlyArray<Post>>([])
+  // The query `posts` answers. Until it catches up with what is typed, the list holds the previous search's posts, which cannot match: "No matches" would be wrong.
+  const [answered, setAnswered] = createSignal("")
 
   createEffect(
     () => query().trim(),
     (text) => {
       const search = new AbortController()
+
+      const settle = () => {
+        if (!search.signal.aborted) setAnswered(text)
+      }
+
       // A debounce, cleared by the next keystroke and when the palette closes; the opening list needs none.
-      const timer = setTimeout(() => void findPosts(text, search.signal).then((found) => !search.signal.aborted && setPosts(found), () => undefined), text ? SEARCH_PAUSE_MS : 0)
+      const timer = setTimeout(
+        () => void findPosts(text, search.signal).then((found) => !search.signal.aborted && setPosts(found), () => undefined).then(settle),
+        text ? SEARCH_PAUSE_MS : 0,
+      )
 
       return () => {
         clearTimeout(timer)
@@ -269,7 +279,7 @@ const Palette = (props: { onClose: () => void; onToggleSidebar?: () => void }) =
             </div>
           )}
         </For>
-        <Show when={flat().length === 0}>
+        <Show when={flat().length === 0 && answered() === query().trim()}>
           <p class="px-3 py-6 text-center t-meta text-muted-foreground" role="status">No matches</p>
         </Show>
       </div>

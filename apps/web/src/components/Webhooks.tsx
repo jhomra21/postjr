@@ -10,6 +10,9 @@ import { Input } from "../ui/input.tsx"
 import { SecretDialog } from "./SecretDialog.tsx"
 import { SettingRow, SettingsCard } from "./SettingsCard.tsx"
 
+/** A row shows this much of an address (the whole one is in its title and in the delete dialog); an address can be 2,048 characters. */
+const URL_SHOWN = 60
+
 const lastDelivery = (w: WebhookEndpoint) =>
   w.lastAttemptAt === null ? "No delivery yet" : `Last attempt ${formatDateTime(w.lastAttemptAt)}${w.lastStatus === null ? "" : ` · HTTP ${w.lastStatus}`}`
 
@@ -23,7 +26,7 @@ const WebhookRow = (props: { readonly webhook: WebhookEndpoint }) => {
   return (
     <li data-testid="webhook" data-status={w().status}>
       <SettingRow
-        label={<span data-testid="webhook-url">{w().url}</span>}
+        label={<span class="wrap-anywhere" data-testid="webhook-url" title={w().url}>{w().url.length > URL_SHOWN ? `${w().url.slice(0, URL_SHOWN)}…` : w().url}</span>}
         help={<><code>{w().secretHint}…</code> · {lastDelivery(w())}</>}
       >
         <div class="space-y-2">

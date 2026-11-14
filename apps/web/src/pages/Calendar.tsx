@@ -722,7 +722,7 @@ const CalendarPage = () => {
           // The outline marks the card a press would pick up; only where a pointer hovers, and not while a drag is on.
           "outline outline-1 outline-transparent outline-offset-0 transition-[opacity,outline-color] duration-120 ease-(--ease-out) rounded-field",
           { "[@media(hover:hover)]:hover:outline-primary/45": dragging() === null },
-          props.kind === "week" ? "@container flex flex-col gap-0.5 px-1 py-1" : "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 px-1.5 py-1",
+          props.kind === "week" ? "@container flex flex-col gap-0.5 px-1 py-1" : "@container grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 px-1.5 py-1",
           fill(props.block),
           "select-none",
           { "cursor-grab active:cursor-grabbing": props.block.drag !== null, "opacity-60": props.block.drag === "move" && moves().has(moveKey(props.block)), "opacity-40": dragging() === props.block.key },
@@ -751,7 +751,7 @@ const CalendarPage = () => {
                 <Show when={props.kind === "month"}>
                   <span class="flex min-w-0 shrink-[3] items-center overflow-hidden"><AccountSet channels={accounts()} logosOnly /></span>
                 </Show>
-                <PostChip copies={props.block.visible} truncate={!narrow()} />
+                <PostChip copies={props.block.visible} truncate={!narrow()} small={!narrow()} />
               </span>
               {/* The title shares its row with the post's picture on a phone's card (48px). */}
               <div class={narrow() ? "col-span-2 flex items-start gap-1.5" : "contents"}>
@@ -1360,6 +1360,7 @@ const CalendarPage = () => {
         {(b) => (
           <DeletePostDialog
             postId={b().postId}
+            text={b().text}
             copies={b().copies}
             open
             onOpenChange={(open) => !open && setTrashing(null)}

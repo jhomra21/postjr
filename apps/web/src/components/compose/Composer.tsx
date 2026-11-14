@@ -418,7 +418,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
           <For each={markable()} keyed={byId}>{(p) => <MarkDeleted publication={p()} />}</For>
         </div>
       </Show>
-      <DeletePostDialog postId={id} copies={copies()} open={deleting()} onOpenChange={setDeleting} onDeleted={() => navigate("/agenda")} />
+      <DeletePostDialog postId={id} text={draft.body} copies={copies()} open={deleting()} onOpenChange={setDeleting} onDeleted={() => navigate("/agenda")} />
 
       <Show when={narrow()}>{whenField({})}</Show>
 

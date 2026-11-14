@@ -210,7 +210,7 @@ const reconnectOf = (channel?: Channel): ReadonlyArray<MenuAction> => (channel?.
 const AttentionMeta = (props: { publication: Publication; account: AccountChannel }) => (
   // On a phone the handle wraps rather than truncates: it says which account failed.
   <div class="t-meta flex min-w-0 flex-wrap items-center gap-x-1.5 text-muted-foreground">
-    <Account channel={props.account} size="sm" label class="shrink [&>span:last-child]:whitespace-normal [&>span:last-child]:wrap-anywhere" />
+    <Account channel={props.account} size="sm" label class="shrink" />
     <Badge variant={STATE_BADGES[shownState(props.publication)]} data-essential>{STATE_LABELS[shownState(props.publication)]}</Badge>
     <span class="t-meta shrink-0 whitespace-nowrap max-sm:hidden" data-essential>{props.publication.state === "failed" ? "" : "since "}{formatDateTime(props.publication.updatedAt)}</span>
   </div>
@@ -302,7 +302,7 @@ const DraftMenu = (props: { post: Post }) => {
         ]}
         class="[@media(pointer:coarse)]:size-11!"
       />
-      <DeletePostDialog postId={props.post.id} open={deleting()} onOpenChange={setDeleting} onDeleted={() => setDeleting(false)} />
+      <DeletePostDialog postId={props.post.id} text={props.post.body} open={deleting()} onOpenChange={setDeleting} onDeleted={() => setDeleting(false)} />
     </>
   )
 }
@@ -330,7 +330,7 @@ const Drafts = (props: { drafts: ReadonlyArray<Post>; posts: Pages<Post>; select
           {(post) => (
             <li class="border-t border-rule py-2 first:border-t-0" data-row tabindex="-1" data-testid="draft">
               <PostEntry
-                text={post().body || "No text"}
+                text={post().body}
                 parts={post().thread.length + 1}
                 href={`/posts/${post().id}`}
                 lead={

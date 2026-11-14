@@ -54,7 +54,7 @@ export const PostChip = (props: { copies: Copies; truncate?: boolean; small?: bo
     <Badge
       variant={chip().variant}
       small={props.small}
-      class={props.truncate && "min-w-0 shrink!"}
+      class={props.truncate && !(props.small && chip().short) && "min-w-0 shrink!"}
       title={chip().label}
       data-testid={chip().review ? "review-badge" : "state-chip"}
       data-review={review()}

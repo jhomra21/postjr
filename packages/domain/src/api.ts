@@ -113,6 +113,10 @@ export const LIMITS = {
   /** Channels one post, variant list, schedule or group names: a workspace has a few. */
   channels: 100,
   nameChars: 200,
+  /** An account's handle as a network gives it: a Mastodon `@user@server` can reach 320. Longer is clamped when the account is saved. */
+  handleChars: 320,
+  /** An account's display name; longer is clamped when the account is saved. */
+  displayNameChars: 100,
   /** Parts after the first in one thread. */
   threadParts: 24,
   /** Longest wait before a thread part: 7 days. */

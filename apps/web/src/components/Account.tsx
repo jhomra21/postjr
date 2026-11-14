@@ -87,13 +87,14 @@ export const Avatar = (props: { readonly channel: AccountChannel; readonly size?
 
 /**
  * An account in a row: the avatar, then its words. `label` writes the handle; `children` write anything else (a name over a handle).
- * The text column takes the room that is left and truncates, so put the full text in a `title`.
+ * The text column takes the room that is left and wraps: a handle is never cut, so a long one takes more lines. Only the sidebar, whose
+ * rows cannot grow, passes `truncate`: it ends in an ellipsis and the full handle is in a `title`.
  */
-export const Account = (props: { readonly channel: AccountChannel; readonly size?: AccountSize; readonly label?: boolean; readonly children?: JSX.Element; readonly class?: string }) => (
+export const Account = (props: { readonly channel: AccountChannel; readonly size?: AccountSize; readonly label?: boolean; readonly children?: JSX.Element; readonly class?: string; readonly truncate?: boolean }) => (
   <span class={`inline-flex min-w-0 items-center gap-2.5 ${props.class ?? ""}`}>
     <Avatar channel={props.channel} size={props.size} decorative={props.label === true || props.children !== undefined} />
     <Show when={props.children ?? props.label}>
-      <span class="min-w-0 flex-1 truncate" title={props.children === undefined ? props.channel.handle : undefined} data-essential>
+      <span class={`min-w-0 flex-1 ${props.truncate ? "truncate" : "wrap-anywhere"}`} title={props.truncate && props.children === undefined ? props.channel.handle : undefined} data-essential>
         {props.children ?? props.channel.handle}
       </span>
     </Show>
@@ -117,7 +118,7 @@ export const AccountSet = (props: { readonly channels: ReadonlyArray<AccountChan
           <For each={shown()}>{(c, i) => <span class={i() < 2 ? "flex" : props.logosOnly ? "hidden" : "flex @max-[130px]:hidden"}><Avatar channel={c} size="xs" decorative /></span>}</For>
           <Show when={count() > 2}><span class={`tabular-nums ${props.logosOnly ? "" : "hidden @max-[130px]:inline"}`} aria-hidden="true">+{count() - 2}</span></Show>
         </span>
-        <span class={`min-w-0 ${props.stacked ? "basis-full" : "break-words"} ${props.logosOnly ? "hidden" : "@max-[130px]:hidden"}`} data-essential>
+        <span class={`min-w-0 wrap-anywhere ${props.stacked ? "basis-full" : ""} ${props.logosOnly ? "hidden" : "@max-[130px]:hidden"}`} data-essential>
           {/* A stacked handle that is too long for its line breaks after the "@", never inside the name or the domain. */}
           <Show when={props.stacked ? /^([^@]+@)(.+)$/.exec(props.channels[0]!.handle) : null} fallback={props.channels[0]!.handle}>{(m) => <>{m()[1]}<wbr />{m()[2]}</>}</Show>
           <Show when={count() > 1}>{" "}<span class="whitespace-nowrap tabular-nums" aria-hidden="true">+{count() - 1}</span></Show>

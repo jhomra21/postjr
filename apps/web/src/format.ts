@@ -331,6 +331,9 @@ export const excerpt = (text: string, length = 80) => {
   return `${(space > 0 ? clean.slice(0, space) : clean).replace(/[\s.,;:!?-]+$/, "")}…`
 }
 
+/** A post named by its first words for a dialog: about 60 characters, and "No text" for a blank one. */
+export const postName = (text: string) => (text.trim() ? excerpt(text, 60) : "No text")
+
 /** The times a Schedule chip offers, in the browser's zone. */
 export const QUICK_TIMES = ["In 1 hour", "Tomorrow 9:00", "Next Monday 9:00"] as const
 

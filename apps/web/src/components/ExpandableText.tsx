@@ -19,7 +19,7 @@ export const ExpandableText = (props: { readonly text: string; readonly href: st
 
   return (
     <>
-      <p class={["t-task wrap-anywhere whitespace-pre-wrap", open() ? undefined : CLAMP[props.lines ?? 2]]} ref={observe}><a href={props.href}>{props.text}</a></p>
+      <p class={["t-task wrap-anywhere whitespace-pre-wrap", open() ? undefined : CLAMP[props.lines ?? 2]]} ref={observe}><a href={props.href}>{props.text.trim() ? props.text : "No text"}</a></p>
       <Show when={cut()}>
         <button
           class="t-meta relative z-10 -mx-1 inline-flex min-h-6 items-center rounded-field px-1 font-medium text-primary-hover hover:underline [@media(pointer:coarse)]:min-h-11"

@@ -94,7 +94,7 @@ export const PostAgain = (props: { copies: ReadonlyArray<Publication>; dueAt: nu
         <ul class="grid gap-2" aria-label="Accounts">
           <For each={accounts()}>
             {(a) => (
-              <li class="flex flex-wrap items-center gap-x-3 gap-y-0.5" data-status={a.status}>
+              <li class="flex max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5" data-status={a.status}>
                 <Account channel={a.channel} size="sm" label class={a.status === "disconnected" ? "text-muted-foreground" : ""} />
                 <Show when={a.status === "needs_reconnect"}>
                   <span class="t-meta inline-flex items-center gap-1.5 text-ochre-ink"><i class="size-[7px] rounded-full bg-ochre" />Needs reconnecting · <a class="font-medium underline underline-offset-[3px]" href="/accounts">Reconnect</a>, left out of Post as is</span>
