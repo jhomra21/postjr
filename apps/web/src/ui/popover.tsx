@@ -50,11 +50,29 @@ const place = (anchor: HTMLElement | undefined, panel: HTMLElement, align: Align
   panel.style.left = `${Math.min(Math.max(EDGE, left), window.innerWidth - p.width - EDGE)}px`
 }
 
-export const Popover = (props: { readonly children: JSX.Element; readonly onOpenChange?: (open: boolean) => void }) => {
+export const Popover = (props: {
+  readonly children: JSX.Element
+  readonly onOpenChange?: (open: boolean) => void
+  /** Hands the parent a function that opens the panel from another element than the trigger (the phone's send bar), and closes it when that element asks again. */
+  readonly opener?: (openFrom: (from: HTMLElement) => void) => void
+}) => {
   const id = `popover-${createUniqueId()}`
   const [open, setOpen] = createSignal(false)
   const [anchor, setAnchor] = createSignal<HTMLElement>()
   createEffect(open, (value) => props.onOpenChange?.(value), { defer: true })
+
+  // Only the anchor carries the name, so CSS anchoring never has two elements to choose from.
+  createEffect(anchor, (el) => {
+    el?.style.setProperty("anchor-name", `--${id}`)
+
+    return () => el?.style.removeProperty("anchor-name")
+  })
+
+  props.opener?.((from) => {
+    if (open() && anchor() === from) return setOpen(false)
+    setAnchor(from)
+    setOpen(true)
+  })
 
   return <PopoverContext value={{ id, open, setOpen, anchor, setAnchor }}>{props.children}</PopoverContext>
 }
@@ -68,10 +86,7 @@ export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement
     <button
       data-slot="popover-trigger"
       type="button"
-      ref={(el) => {
-        el.style.setProperty("anchor-name", `--${popover.id}`)
-        popover.setAnchor(el)
-      }}
+      ref={(el) => popover.setAnchor(el)}
       aria-haspopup="dialog"
       aria-expanded={popover.open() ? "true" : "false"}
       aria-controls={popover.id}
@@ -79,12 +94,14 @@ export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement
       onPointerEnter={(event) => {
         if (!props.hover || event.pointerType !== "mouse" || popover.open()) return
         openedByHover = true
+        popover.setAnchor(event.currentTarget)
         popover.setOpen(true)
       }}
       onClick={(event) => {
         // The click that follows a hover keeps the panel the hover opened; a later click closes it.
         const keep = openedByHover && popover.open()
         openedByHover = false
+        popover.setAnchor(event.currentTarget)
 
         if (!keep) popover.setOpen(!popover.open())
 
@@ -119,12 +136,6 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
       panel.dataset.state = "closed"
       panel.showPopover()
     }
-
-    // A control opened from elsewhere (a send bar button) can sit off screen; bring it to the top so the panel opens below it, in view.
-    const anchorEdge = popover.anchor()?.getBoundingClientRect()
-    const seen = visibleArea()
-
-    if (anchorEdge && (anchorEdge.top < seen.top || anchorEdge.bottom > seen.bottom)) popover.anchor()?.scrollIntoView({ block: "start", behavior: "instant" })
 
     // CSS anchoring measures the layout viewport; with the keyboard up the panel is placed by hand inside the visible one.
     const reposition = () => {

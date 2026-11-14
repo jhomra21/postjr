@@ -37,7 +37,7 @@ export const useKeyboardInset = () => {
 }
 
 const isTextField = (element: EventTarget | null) =>
-  element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "reset", "file", "range", "color", "image"].includes(element.type))
+  element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "reset", "file", "range", "color", "image", "date", "datetime-local", "time", "month", "week"].includes(element.type))
 
 /**
  * True while a field that takes typing has focus. On a phone that is when the keyboard is up or on its way, before

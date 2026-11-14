@@ -116,3 +116,56 @@ test("the send bar steps aside while a text field has focus and returns on blur"
   await context.close()
   await browser.close()
 })
+test("Choose a time opens from its own button, above the send bar, without scrolling the page", async ({ baseURL, request }) => {
+  const handles = [unique("when"), unique("when")]
+
+  for (const handle of handles) await connectFake(request, handle)
+  const { browser, context, page } = await phone(baseURL!)
+  await page.goto("/compose")
+  await page.getByLabel("Text", { exact: true }).fill(Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join("\n"))
+  await page.getByRole("button", { name: /Choose accounts/ }).tap()
+  const menu = page.getByRole("dialog", { name: "Accounts and groups" })
+
+  for (const handle of handles) await menu.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await menu.getByRole("button", { name: /^Done/ }).tap()
+  await expect(menu).toBeHidden()
+  await page.getByLabel("Text", { exact: true }).blur()
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  const choose = page.getByRole("button", { name: "Choose a time", exact: true })
+  await expect(choose).toBeInViewport()
+  const scrolled = await page.evaluate(() => window.scrollY)
+  await shot(page, "8-footer")
+  await choose.tap()
+  const panel = page.getByRole("dialog", { name: "When to post" })
+  await expect(panel).toHaveAttribute("data-state", "open")
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+  expect(await page.evaluate(() => window.scrollY), "the page stayed where it was").toBe(scrolled)
+  await page.getByRole("radio", { name: /Schedule/ }).check()
+  const field = page.getByLabel("Publish at")
+  await expect(field).toBeVisible()
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+  await shot(page, "9-from-footer")
+  const view = page.viewportSize()!
+  const box = (await panel.boundingBox())!
+  const button = (await choose.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(view.width)
+  expect(box.y + box.height, "the panel sits above the button").toBeLessThanOrEqual(button.y)
+  expect(button.y - (box.y + box.height), "and close to it").toBeLessThanOrEqual(12)
+  expect(await panel.evaluate((el) => getComputedStyle(el).transformOrigin.split(" ")[1]), "growing from its bottom edge").not.toBe("0px")
+  await field.fill("2030-06-01T09:30")
+  await page.keyboard.press("Escape")
+  await expect(panel).toBeHidden()
+  await expect(page.getByRole("button", { name: /^Schedule · Sat 09:30$/ })).toBeVisible()
+
+  // The When control in the page opens the same panel beside itself.
+  await page.getByTestId("send-time").evaluate((el) => el.scrollIntoView({ block: "center" }))
+  await page.getByTestId("send-time").tap()
+  await expect(panel).toHaveAttribute("data-state", "open")
+  const pill = (await page.getByTestId("send-time").boundingBox())!
+  const open = (await panel.boundingBox())!
+  expect(Math.min(Math.abs(open.y - (pill.y + pill.height)), Math.abs(open.y + open.height - pill.y)), "next to the pill").toBeLessThanOrEqual(12)
+  await context.close()
+  await browser.close()
+})

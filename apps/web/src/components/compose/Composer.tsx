@@ -84,7 +84,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
   /** Versions that cannot be sent as they are; the disclosure says so while closed. */
   const failing = () => selectedChannels().filter((c) => statusOf(c, draft)?.level === "error").length
 
-  let openWhen: (() => void) | undefined
+  let openWhen: ((from: HTMLElement) => void) | undefined
 
   const whenField = (extra: { bare?: boolean; block?: boolean; class?: string }) => (
     <WhenField
@@ -109,7 +109,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
       reason={holdup()}
       repeat={draft.repeat}
       onPublish={() => void save(true)}
-      onChooseTime={() => openWhen?.()}
+      onChooseTime={(from) => openWhen?.(from)}
     />
   )
 
