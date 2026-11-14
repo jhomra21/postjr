@@ -12,7 +12,8 @@ import { FerryMark } from "./Marks.tsx"
 import { useAccountOf } from "./PublicationItem.tsx"
 import { buttonVariants } from "../ui/button.tsx"
 import { Kbd } from "../ui/kbd.tsx"
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
+import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
+import { Separator } from "../ui/separator.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
 import { Tooltip, TooltipContent, TooltipLink, TooltipTrigger } from "../ui/tooltip.tsx"
 
@@ -207,8 +208,12 @@ const Departures = () => {
   )
 }
 
-const User = () => {
+const menuItem = "flex h-9 w-full items-center gap-2 rounded-field px-2.5 t-body hover:bg-accent focus-visible:bg-accent"
+
+/** `side`: beside the sidebar on desktop; above the trigger in the phone's Sheet, which has no room beside it. */
+const User = (props: { side: "right" | "top" }) => {
   const me = createMemo(() => getMe())
+  const initial = () => me().name.slice(0, 1).toUpperCase()
 
   return (
     <Popover>
@@ -216,7 +221,7 @@ const User = () => {
         class={`mt-3 flex min-h-10 w-full items-center gap-2.5 rounded-field px-1.5 py-1 text-left t-meta hover:bg-accent/60 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0`}
         aria-label="Account menu"
       >
-        <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent t-meta font-semibold text-foreground">{me().name.slice(0, 1).toUpperCase()}</span>
+        <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent t-meta font-semibold text-foreground">{initial()}</span>
         <span class={`min-w-0 flex-1 ${railOnly}`}>
           <span class="block truncate">{me().name}</span>
           {/* One line, cut with an ellipsis: the full address is in the title and the account menu. */}
@@ -224,9 +229,25 @@ const User = () => {
         </span>
         <Icon name="chevron" class={`text-muted-foreground ${railOnly}`} />
       </PopoverTrigger>
-      <PopoverContent class="w-[anchor-size(width)]! min-w-44" aria-label="Account">
-        <div class="t-meta truncate px-2.5 pt-1.5 pb-1 text-muted-foreground">{me().email}</div>
-        <button class="flex h-8 w-full items-center rounded-field px-2.5 t-body hover:bg-accent" type="button" onClick={signOut}>Sign out</button>
+      {/* A raised menu, not a card: the border and the larger shadow keep it apart from the departure card it can sit over on a phone. */}
+      <PopoverContent side={props.side} class="w-max min-w-56 max-w-72 shadow-[0_12px_36px_rgba(31,42,55,.28)]" aria-label="Account">
+        <div class="flex items-center gap-2.5 px-2.5 py-2">
+          <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent t-body font-semibold">{initial()}</span>
+          <span class="min-w-0 flex-1">
+            <span class="block t-body font-semibold wrap-anywhere">{me().name}</span>
+            <span class="block t-meta text-muted-foreground wrap-anywhere">{me().email}</span>
+          </span>
+        </div>
+        <Separator class="my-1" />
+        <a class={menuItem} href="/settings" onClick={(e) => closeMenu(e.currentTarget)}>
+          <Icon name="settings" class="text-muted-foreground" />
+          Settings
+        </a>
+        <Separator class="my-1" />
+        <button class={menuItem} type="button" onClick={signOut}>
+          <Icon name="signOut" class="text-muted-foreground" />
+          Sign out
+        </button>
       </PopoverContent>
     </Popover>
   )
@@ -346,7 +367,7 @@ export const Sidebar = (props: SidebarProps) => {
           <Loading fallback={<SidebarSkeleton />}>
             <Accounts />
             <Departures />
-            <User />
+            <User side={props.onToggle ? "right" : "top"} />
           </Loading>
         </LoadFailed>
       </aside>

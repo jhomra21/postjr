@@ -545,6 +545,11 @@ nav:not([data-own-current]) a[data-active] svg {
   [data-slot="popover-content"][data-align="end"] {
     --ox: right;
   }
+  [data-slot="popover-content"][data-side="right"] {
+    --out: -4px 0;
+    --ox: left;
+    --oy: bottom;
+  }
   :is([data-slot="popover-content"], [data-slot="slash-menu"])[data-state="closed"] {
     opacity: 0;
     scale: 0.96;

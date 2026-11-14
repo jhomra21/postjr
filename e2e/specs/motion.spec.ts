@@ -84,7 +84,7 @@ const scenario = async (browser: Browser, baseURL: string | undefined, viewport:
 
 const TOGGLE = '[aria-label="Toggle sidebar"]'
 
-test("the account menu opens in its final place, as wide as its trigger, with only a short fade and scale", async ({ browser, baseURL, request }) => {
+test("the account menu opens in its final place, beside its trigger, with only a short fade and scale", async ({ browser, baseURL, request }) => {
   await connectFake(request, unique("motion"))
   await scenario(browser, baseURL, { width: 1440, height: 900 }, "account-menu-1440", async (page) => {
     await page.goto("/calendar")
@@ -93,11 +93,11 @@ test("the account menu opens in its final place, as wide as its trigger, with on
     save("account-menu-1440", frames)
     expect(frames.length).toBeGreaterThan(5)
     const last = frames.at(-1)!
-    expect(Math.abs(last.width - last.trigger)).toBeLessThan(1)
-    expect(Math.abs(last.left - last.triggerLeft)).toBeLessThan(1)
+    // Beside the sidebar, never over it.
+    expect(last.left).toBeGreaterThanOrEqual(last.triggerLeft + last.trigger)
 
     for (const f of frames) {
-      expect(Math.abs(f.left - last.left), `left at ${f.t}`).toBeLessThan(1)
+      expect(Math.abs(f.left - last.left), `left at ${f.t}`).toBeLessThan(5)
       expect(Math.abs(f.bottom - last.bottom), `bottom at ${f.t}`).toBeLessThanOrEqual(5)
       expect(f.width / last.width).toBeGreaterThan(0.95)
     }
