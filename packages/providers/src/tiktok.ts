@@ -43,6 +43,10 @@ export interface TikTokConfig {
   readonly authHost: string
   /** How often to ask TikTok about a processing video; e2e runs shorten it. */
   readonly checkMs?: number
+  /** The app's webhook callback URL is set in TikTok's portal, so events report outcomes and polling is a backstop (see `postCheckMs`). */
+  readonly webhooks?: boolean
+  /** How long the backstop waits once webhooks are on; e2e runs shorten it. */
+  readonly webhookCheckMs?: number
   /** One timeout for every call, uploads included; e2e runs shorten it. */
   readonly timeoutMs?: number
   /** The largest file sent as one chunk; e2e runs scale it down with the fake network's chunk rules. */
@@ -51,6 +55,9 @@ export interface TikTokConfig {
 
 const SCOPES = "user.info.basic,video.publish"
 const CHECK_MS = 30_000
+
+/** With webhooks on, a check waits this long: TikTok's event (worker/src/tiktok-webhook.ts) triggers the early check, so polling only covers an event that was lost. */
+const WEBHOOK_CHECK_MS = 60_000
 const DAY = 24 * 60 * 60_000
 
 /** upload_url lasts an hour from init. The attempt stops a little before, processing included. */
@@ -223,6 +230,8 @@ const publishedOf = (ref: Ref, postId: string | undefined): Published => ({
 export const tiktokAdapter = (config: TikTokConfig): Adapter => {
   const checkMs = config.checkMs ?? CHECK_MS
   const singleChunkMax = config.singleChunkMaxBytes ?? SINGLE_CHUNK_MAX_BYTES
+  /** Only the wait for TikTok's verdict stretches; chunk and resync checks still go at `checkMs`, since no event reports an upload's progress. */
+  const postCheckMs = config.webhooks ? (config.webhookCheckMs ?? WEBHOOK_CHECK_MS) : undefined
 
   /**
    * One call to TikTok's API, judged by its body as well as its status. A success whose body is not the
@@ -287,7 +296,7 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
       case "FAILED":
         return Effect.fail(failed(s.fail_reason))
       default:
-        return Effect.succeed(later({ ...ref, next: ref.total }, "post", checkMs))
+        return Effect.succeed(later({ ...ref, next: ref.total }, "post", postCheckMs ?? checkMs))
     }
   }
 
@@ -311,7 +320,7 @@ export const tiktokAdapter = (config: TikTokConfig): Adapter => {
       if (Result.isFailure(sent)) return again
       const answer = sent.success.status
 
-      if (answer === 201) return later({ ...ref, next: ref.total }, "post", Math.ceil(checkMs / 3))
+      if (answer === 201) return later({ ...ref, next: ref.total }, "post", postCheckMs ?? Math.ceil(checkMs / 3))
 
       if (answer === 206) return later({ ...ref, next: ref.next + 1 }, "media", 0)
 

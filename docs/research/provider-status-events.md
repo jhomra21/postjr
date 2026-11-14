@@ -39,6 +39,22 @@ TikTok's rules (webhooks overview): one callback URL per app in the TikTok devel
 
 Effect: for TikTok, the delayed-queue ladder becomes one backstop message. The real-time path (webhook, then `WorkspaceEvents.notify`) already exists for the browser.
 
+## Built (2026-11-14): TikTok webhook
+
+`POST /v1/tiktok/webhook` (`apps/worker/src/tiktok-webhook.ts`), public like the Stripe webhook. Verified against developers.tiktok.com/doc/webhooks-verification and webhooks-events: the body is `{client_key, event, create_time, user_openid, content}` with `content` a JSON string holding `publish_id`; `TikTok-Signature: t=<seconds>,s=<hex>`, the hex an HMAC-SHA256 of `<t>.<raw body>` under the client secret. PostJr checks the signature in constant time and refuses a timestamp more than 5 minutes off with 401.
+
+- An event never decides an outcome. For `post.publish.complete`, `.failed` and `.publicly_available` it finds the `processing` publication whose newest attempt holds that `publish_id` (and whose channel's `external_id` is the event's `user_openid`) and queues the same `check` message the poller sends. The check reads TikTok's status and settles through `publisher/consume.ts`, so state changes stay in one place and a forged or replayed event can only cause one status read. Other events and unknown publish ids get 200 and change nothing, so TikTok does not retry them.
+- Repeats are harmless: the check is fenced on `check_count`.
+- Polling is the backstop. With `TIKTOK_WEBHOOKS=true` the wait for TikTok's verdict is 60 s (instead of 10 s after the last chunk, then 30 s); chunk and resync checks are unchanged, since no event reports upload progress. Without the setting nothing changes.
+- e2e: `e2e/specs/tiktok-webhook.spec.ts` (a second instance with `TIKTOK_WEBHOOKS=true` and an 8 s backstop; events signed by `e2e/fake/tiktok-events.ts`).
+
+### What the owner sets
+
+1. In the TikTok developer portal, open the app, then Webhooks (Products > Webhooks), and set the callback URL to `https://app.postjr.com/v1/tiktok/webhook`. TikTok subscribes the app to all events once a URL is set. The app's client secret, already `TIKTOK_CLIENT_SECRET`, signs the events.
+2. Use the portal's test button if it offers one: a correctly signed test event is answered 200.
+3. Only after step 1 works, set `TIKTOK_WEBHOOKS=true` in `.env.prod` and deploy. If it is set without the callback URL, posts still finish, but each waits for the 60 s poll.
+4. Live check not yet done: that a real `post.publish.complete` for a private (`SELF_ONLY`) post is sent (TikTok documents `publicly_available` only for public posts); if it is not, the 60 s poll finishes those posts.
+
 ## Why the others stay on polling
 
 - Threads' `publish` webhook arrives after our publish call returns the media id, so it adds no information. It also needs advanced access, App Review and a verified business. The state we poll for (container ready to publish) has no event.
