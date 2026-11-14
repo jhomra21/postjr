@@ -103,14 +103,24 @@ const SignedIn = (props: { children?: JSX.Element }) => {
   )
 }
 
+/**
+ * Public pages need no session, so they never wait for one. They follow the router's location, not the address at load: a link between
+ * them (Privacy, Terms, Deleting your data) navigates in the page, and the page shown has to change with it.
+ */
 export const App = (props: { children?: JSX.Element }) => {
-  // Public pages need no session, so they never wait for one.
-  const Legal = legalPage(location.pathname)
+  const route = useLocation()
+  const legal = createMemo(() => legalPage(route.pathname))
+  const token = createMemo(() => reviewToken(route.pathname))
 
-  if (Legal) return <Legal />
-  const token = reviewToken(location.pathname)
+  return (
+    <Show when={legal()} keyed fallback={<Show when={token()} keyed fallback={<Private>{props.children}</Private>}>{(t) => <ReviewPage token={t} />}</Show>}>
+      {(Legal) => <Legal />}
+    </Show>
+  )
+}
 
-  if (token) return <ReviewPage token={token} />
+const Private = (props: { children?: JSX.Element }) => {
+  const route = useLocation()
   const session = useSession()
   // Passkey attempts refetch even a signed-out session. Keep the form and its
   // errors mounted after the initial load instead of resetting them on refetch.
@@ -120,7 +130,7 @@ export const App = (props: { children?: JSX.Element }) => {
     <Show when={ready()} fallback={<PageSkeleton />}>
       {/* A reset link works even in a browser signed in to some account; the reset signs every session out. */}
       <Show when={session().data && !resetLink()} fallback={<Loading><SignIn /></Loading>}>
-        <Show when={location.pathname === "/agent-consent"} fallback={<SignedIn>{props.children}</SignedIn>}>
+        <Show when={route.pathname === "/agent-consent"} fallback={<SignedIn>{props.children}</SignedIn>}>
           <LoadFailed>
             <Loading fallback={<Skeleton class="mx-auto mt-16 h-64 max-w-sm md:mt-24" />}><AgentConsent /></Loading>
           </LoadFailed>
