@@ -1,9 +1,11 @@
 import type { Channel } from "@postjr/domain/api"
+import { X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
 import type { JSX } from "@solidjs/web"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
-import type { Draft } from "../../compose/draft.ts"
+import { type Draft, mediaOf } from "../../compose/draft.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { Button, buttonVariants } from "../../ui/button.tsx"
+import { Input } from "../../ui/input.tsx"
 import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../../ui/popover.tsx"
 import { Avatar } from "../Account.tsx"
 import { Icon } from "../Icons.tsx"
@@ -29,6 +31,7 @@ export const CopyHeading = (props: {
   custom: boolean
   channels: ReadonlyArray<Channel>
   overrides: Draft["overrides"]
+  mediaOverrides: Draft["mediaOverrides"]
   onCustomize: (id: string) => void
   /** The post's own actions, at the end of the header. */
   children?: JSX.Element
@@ -60,7 +63,7 @@ export const CopyHeading = (props: {
             >
               <Avatar channel={c} size="sm" decorative />
               <span class="min-w-0 truncate">{channelName(c)}</span>
-              <Show when={props.overrides[c.id] !== undefined}><CustomMark /><span class="sr-only">Custom copy</span></Show>
+              <Show when={props.overrides[c.id] !== undefined || props.mediaOverrides[c.id] !== undefined}><CustomMark /><span class="sr-only">Custom copy</span></Show>
             </button>
           )}
         </For>
@@ -88,10 +91,12 @@ export const CopyTabs = (props: {
   copyId: () => string | undefined
   onTab: (id: string) => void
   overrides: Draft["overrides"]
+  mediaOverrides: Draft["mediaOverrides"]
   tiktok: Draft["tiktok"]
+  xCommunity: Draft["xCommunity"]
 }) => {
   const current = () => props.copyId() ?? "all"
-  const tabs = createMemo(() => props.channels.filter((c) => props.overrides[c.id] !== undefined || c.network === "tiktok" || c.id === props.copyId()))
+  const tabs = createMemo(() => props.channels.filter((c) => props.overrides[c.id] !== undefined || props.mediaOverrides[c.id] !== undefined || props.xCommunity[c.id] !== undefined || c.network === "tiktok" || c.id === props.copyId()))
 
   /** Networks with more than one tabbed account: only those tabs need the handle to tell them apart. */
   const shared = createMemo(() => {
@@ -172,7 +177,7 @@ export const CopyTabs = (props: {
           <Avatar channel={c} size="sm" decorative />
           <span class="shrink-0">{NETWORK_LABELS[c.network]}</span>
           <span class={shared().has(c.network) ? "min-w-0 truncate font-normal opacity-80" : "sr-only"}>{c.handle}</span>
-          <Show when={props.overrides[c.id] !== undefined}>
+          <Show when={props.overrides[c.id] !== undefined || props.mediaOverrides[c.id] !== undefined}>
             <CustomMark />
             <span class="sr-only">Custom copy</span>
           </Show>
@@ -203,9 +208,20 @@ export const ChannelCopy = (props: {
   draft: Draft
   onOverride: (text: string | null) => void
   onTikTok: (patch: Partial<TikTokDraft>) => void
+  /** An X account's X Community as typed; empty removes it. */
+  onXCommunity: (text: string) => void
+  /** True starts the account's own media from the shared media; false returns it to the shared media. */
+  onOwnMedia: (own: boolean) => void
   onKeyDown: (e: KeyboardEvent) => void
 }) => {
   const override = () => props.draft.overrides[props.channel.id]
+  const ownMedia = () => props.draft.mediaOverrides[props.channel.id]
+
+  const xCommunityBad = () => {
+    const text = props.draft.xCommunity[props.channel.id]
+
+    return !!text && xCommunityIdOf(text) === null
+  }
 
   return (
     <div class="flex min-h-0 flex-1 flex-col" data-testid={`variant-${props.channel.id}`}>
@@ -236,12 +252,47 @@ export const ChannelCopy = (props: {
           </button>
         </div>
       </Show>
+      <div class="t-meta flex flex-wrap items-center gap-x-3 px-4 pb-3 text-muted-foreground" data-testid={`variant-media-${props.channel.id}`}>
+        <Show
+          when={ownMedia()}
+          fallback={
+            <>
+              <button class="link [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => props.onOwnMedia(true)}>Use different media</button>
+              <span>Posts the shared media.</span>
+            </>
+          }
+        >
+          {(own) => (
+            <>
+              <button class="link [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => props.onOwnMedia(false)}>Use shared media</button>
+              <span>{own().length === 0 ? "No media for this account. Attach media to give it its own." : "Only this account gets the media below."}</span>
+            </>
+          )}
+        </Show>
+      </div>
+      <Show when={props.channel.network === "x"}>
+        <div class="px-4 pb-3" data-testid={`x-community-${props.channel.id}`}>
+          <label class="label" for={`x-community-field-${props.channel.id}`}>X Community</label>
+          <Input
+            id={`x-community-field-${props.channel.id}`}
+            class="mt-1"
+            placeholder="Community link or number"
+            value={props.draft.xCommunity[props.channel.id] ?? ""}
+            aria-invalid={xCommunityBad() ? "true" : undefined}
+            aria-describedby={`x-community-help-${props.channel.id}`}
+            onInput={(e) => props.onXCommunity(e.currentTarget.value)}
+          />
+          <p id={`x-community-help-${props.channel.id}`} class={`t-meta mt-1 ${xCommunityBad() ? "text-rust-ink" : "text-muted-foreground"}`}>
+            {xCommunityBad() ? X_COMMUNITY_PROBLEM : "Every post from this account goes to this community. Leave empty to post to your followers."}
+          </p>
+        </div>
+      </Show>
       <Show when={props.channel.network === "tiktok"}>
         <div class="px-4 pb-3">
           <TikTokPanel
             channel={props.channel}
             draft={props.draft.tiktok[props.channel.id] ?? tiktokDraft()}
-            videoMs={props.draft.media.find((m) => m.kind === "video")?.durationMs ?? null}
+            videoMs={mediaOf(props.draft, props.channel.id).find((m) => m.kind === "video")?.durationMs ?? null}
             onChange={props.onTikTok}
           />
         </div>

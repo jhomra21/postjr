@@ -1,4 +1,5 @@
 import { Conflict, type CreateGroupInput, type Group, Invalid, NotFound, type UpdateGroupInput } from "@postjr/domain/api"
+import { X_COMMUNITY_PROBLEM, xCommunityIdOf } from "@postjr/domain/networks"
 import { Effect } from "effect"
 import { ulid } from "ulid"
 import { all, batch, first, stmt } from "./db.ts"
@@ -9,10 +10,14 @@ interface GroupRow {
   readonly name: string
   readonly publish_target: number
   readonly position: number
+  readonly starting_text: string | null
+  readonly starting_variants_json: string
   readonly revision: number
   readonly created_at: number
   readonly updated_at: number
 }
+
+type StartingVariants = Group["startingVariants"]
 
 /** Members of the workspace's groups in each group's order, leaving out channels that were disconnected since. */
 const MEMBERS = `SELECT m.group_id, m.channel_id FROM channel_group_member m
@@ -25,6 +30,9 @@ const toGroup = (row: GroupRow, channelIds: ReadonlyArray<string>): Group => ({
   publishTarget: row.publish_target === 1,
   position: row.position,
   channelIds,
+  startingText: row.starting_text,
+  // SAFETY: starting_variants_json holds what createGroup and updateGroup wrote with JSON.stringify of schema-checked variants. A member that left has no starting text.
+  startingVariants: (JSON.parse(row.starting_variants_json) as StartingVariants).filter((v) => channelIds.includes(v.channelId)),
   revision: row.revision,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
@@ -77,6 +85,32 @@ const checkMembers = (workspaceId: string, channelIds: ReadonlyArray<string>) =>
     return ids
   })
 
+/** Each member's own starting text, once per channel (the last wins); a channel outside the group is refused. */
+const checkStarting = (members: ReadonlyArray<string>, variants: StartingVariants) =>
+  Effect.gen(function* () {
+    const outside = variants.filter((v) => !members.includes(v.channelId)).map((v) => v.channelId)
+
+    if (outside.length > 0) {
+      return yield* new Invalid({
+        message: "Starting text can only be set for members of the group.",
+        problems: Object.fromEntries(outside.map((id) => [id, ["Not a member of this group."]])),
+      })
+    }
+
+    const badCommunity = variants.filter((v) => v.xCommunityId && xCommunityIdOf(v.xCommunityId) === null)
+
+    if (badCommunity.length > 0) {
+      return yield* new Invalid({
+        message: "Not an X Community.",
+        problems: Object.fromEntries(badCommunity.map((v) => [v.channelId, [X_COMMUNITY_PROBLEM]])),
+      })
+    }
+
+    // Saved as the number, and an entry with nothing in it is dropped.
+    return [...new Map(variants.map((v) => [v.channelId, { channelId: v.channelId, body: v.body, ...(v.xCommunityId && { xCommunityId: xCommunityIdOf(v.xCommunityId)! }) }])).values()]
+      .filter((v) => v.body !== null || v.xCommunityId !== undefined)
+  })
+
 /** Replaces the members, fenced on the write token that only the winning write stored, so an edit that lost the race changes nothing. */
 const memberStatements = (groupId: string, token: string, channelIds: ReadonlyArray<string>) => [
   stmt("DELETE FROM channel_group_member WHERE group_id = ?1 AND EXISTS (SELECT 1 FROM channel_group WHERE id = ?1 AND write_token = ?2)", groupId, token),
@@ -92,18 +126,25 @@ export const createGroup = (workspaceId: string, input: typeof CreateGroupInput.
   Effect.gen(function* () {
     const channelIds = yield* checkMembers(workspaceId, input.channelIds ?? [])
     const position = input.position ?? (yield* first<{ n: number }>("SELECT COALESCE(MAX(position), -1) + 1 AS n FROM channel_group WHERE workspace_id = ?1", workspaceId))!.n
-    const id = ulid()
+    const variants = yield* checkStarting(channelIds, input.startingVariants ?? [])
     const now = Date.now()
+
+    const row: GroupRow = {
+      id: ulid(), workspace_id: workspaceId, name: input.name, publish_target: input.publishTarget ? 1 : 0, position,
+      starting_text: input.startingText ?? null, starting_variants_json: JSON.stringify(variants), revision: 1, created_at: now, updated_at: now,
+    }
+
     const token = ulid()
     yield* batch([
       stmt(
-        "INSERT INTO channel_group (id, workspace_id, name, publish_target, position, revision, write_token, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, 1, ?7, ?6, ?6)",
-        id, workspaceId, input.name, input.publishTarget ? 1 : 0, position, now, token,
+        `INSERT INTO channel_group (id, workspace_id, name, publish_target, position, starting_text, starting_variants_json, revision, write_token, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?9, ?8, ?8)`,
+        row.id, workspaceId, row.name, row.publish_target, position, row.starting_text, row.starting_variants_json, row.created_at, token,
       ),
-      ...memberStatements(id, token, channelIds),
+      ...memberStatements(row.id, token, channelIds),
     ])
 
-    return toGroup({ id, workspace_id: workspaceId, name: input.name, publish_target: input.publishTarget ? 1 : 0, position, revision: 1, created_at: now, updated_at: now }, channelIds)
+    return toGroup(row, channelIds)
   })
 
 export const updateGroup = (workspaceId: string, id: string, input: typeof UpdateGroupInput.Type) =>
@@ -113,13 +154,17 @@ export const updateGroup = (workspaceId: string, id: string, input: typeof Updat
 
     if (input.expectedRevision !== undefined && input.expectedRevision !== row.revision) return yield* stale
     const channelIds = input.channelIds === undefined ? undefined : yield* checkMembers(workspaceId, input.channelIds)
+    const members = channelIds ?? (input.startingVariants ? (yield* getGroup(workspaceId, id)).channelIds : [])
+    const variants = input.startingVariants === undefined ? undefined : yield* checkStarting(members, input.startingVariants)
     const token = ulid()
 
     const [changed] = yield* batch([
       stmt(
         `UPDATE channel_group SET name = COALESCE(?3, name), publish_target = COALESCE(?4, publish_target), position = COALESCE(?5, position),
+           starting_text = CASE WHEN ?10 THEN ?11 ELSE starting_text END, starting_variants_json = COALESCE(?12, starting_variants_json),
            revision = ?6, write_token = ?9, updated_at = ?7 WHERE id = ?1 AND workspace_id = ?2 AND revision = ?8`,
         id, workspaceId, input.name ?? null, input.publishTarget === undefined ? null : input.publishTarget ? 1 : 0, input.position ?? null, row.revision + 1, Date.now(), row.revision, token,
+        input.startingText === undefined ? 0 : 1, input.startingText ?? null, variants ? JSON.stringify(variants) : null,
       ),
       ...(channelIds ? memberStatements(id, token, channelIds) : []),
     ])

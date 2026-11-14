@@ -1,5 +1,5 @@
 import type { Channel } from "@postjr/domain/api"
-import { copyOf, type Draft, issuesOf, roomOf, rulesOf } from "./draft.ts"
+import { copyOf, type Draft, issuesOf, mediaOf, roomOf, rulesOf } from "./draft.ts"
 
 /** What a preview or a row says about its account when something is wrong; a healthy version says nothing. */
 export interface PreviewStatus {
@@ -15,7 +15,7 @@ export const roomLeft = (channel: Channel, draft: Draft) => roomOf(draft, channe
 
 /** Instagram frames the first image between 4:5 and 1.91:1; anything else is cropped to the nearer shape. */
 const cropWarning = (channel: Channel, draft: Draft) => {
-  const first = draft.media[0]
+  const first = mediaOf(draft, channel.id)[0]
 
   if (channel.network !== "instagram" || first?.kind !== "image") return null
   const ratio = first.width / first.height
@@ -25,7 +25,7 @@ const cropWarning = (channel: Channel, draft: Draft) => {
 
 export const statusOf = (channel: Channel, draft: Draft): PreviewStatus | null => {
   // Nothing written yet is not a fault to flag on a fresh composer.
-  if (copyOf(draft, channel.id).trim() === "" && draft.media.length === 0) return null
+  if (copyOf(draft, channel.id).trim() === "" && mediaOf(draft, channel.id).length === 0) return null
   const over = overBy(channel, draft)
 
   if (over > 0) return { level: "error", text: `Over by ${over}` }
