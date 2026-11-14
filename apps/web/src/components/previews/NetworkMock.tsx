@@ -265,7 +265,6 @@ const LinkedInMock = (props: { readonly m: MockProps }) => (
       <Face m={props.m} px={48} />
       <div class="min-w-0 flex-1">
         <div class="t-body font-semibold wrap-anywhere">{props.m.name}</div>
-        <div class="t-meta text-[#00000099]">Your headline</div>
         <div class="t-meta flex items-center gap-1 text-[#00000099]">now · <Glyph name="globe" class="size-3.5" /><span class="sr-only">Public</span></div>
       </div>
       <Glyph name="more" class="size-5 text-[#00000099]" />
