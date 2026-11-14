@@ -12,11 +12,15 @@ import { Invalid, Post } from "../../packages/domain/src/api.ts"
 import { connectVia } from "../oauth.ts"
 import { connectFake, json, unique } from "../support.ts"
 
-const counts = async (request: Parameters<typeof connectFake>[0]) => {
-  const posts = await json(await request.get("/v1/posts?limit=200"), Schema.Array(Post))
-  const publications = await json(await request.get("/v1/publications?limit=500"), Schema.Array(Schema.Unknown))
+/**
+ * What a write would change, read so it does not depend on how many posts the shared workspace already holds (a capped
+ * list stops growing once it is full): the newest post, and the copies headed to this test's own accounts.
+ */
+const counts = async (request: Parameters<typeof connectFake>[0], channelIds: ReadonlyArray<string>) => {
+  const [newest] = await json(await request.get("/v1/posts?limit=1"), Schema.Array(Post))
+  const publications = await json(await request.get("/v1/publications?limit=500"), Schema.Array(Schema.Struct({ channelId: Schema.String })))
 
-  return [posts.length, publications.length]
+  return [newest?.id ?? null, publications.filter((p) => channelIds.includes(p.channelId)).length] as const
 }
 
 const CheckResult = Schema.Struct({
@@ -30,6 +34,7 @@ test("check_post matches scheduling validation without writing", async ({ reques
   const xId = await connectVia(request, "x", unique("check-x"))
   const instagramId = await connectVia(request, "instagram", unique("check-ig"))
   const tiktokId = await connectVia(request, "tiktok", unique("check-tt"))
+  const mine = [fakeA.id, fakeB.id, xId, instagramId, tiktokId]
 
   const cases = [
     { name: "X weighted limit", input: { body: "x".repeat(281), schedule: { channelIds: [xId] } }, field: xId },
@@ -39,7 +44,7 @@ test("check_post matches scheduling validation without writing", async ({ reques
   ]
 
   for (const item of cases) {
-    const before = await counts(request)
+    const before = await counts(request, mine)
     const checked = await request.post("/v1/posts/check", { data: item.input })
     expect(checked.ok(), await checked.text()).toBe(true)
     const result = await json(checked, CheckResult)
@@ -52,7 +57,7 @@ test("check_post matches scheduling validation without writing", async ({ reques
     expect(saved.status(), item.name).toBe(422)
     const error = await json(saved, Invalid)
     expect(error.problems?.[item.field]).toEqual(messages)
-    expect(await counts(request)).toEqual(before)
+    expect(await counts(request, mine)).toEqual(before)
   }
 
   const withNotes = {
@@ -62,7 +67,7 @@ test("check_post matches scheduling validation without writing", async ({ reques
     schedule: { channelIds: [fakeA.id, fakeB.id] },
   }
 
-  const before = await counts(request)
+  const before = await counts(request, mine)
 
   const valid = await json(await request.post("/v1/posts/check", { data: withNotes }), Schema.Struct({
     channels: Schema.Array(Schema.Struct({ channelId: Schema.String, network: Schema.String, text: Schema.String, length: Schema.Finite, limit: Schema.Finite, problems: Schema.Array(Schema.String) })),
@@ -72,9 +77,9 @@ test("check_post matches scheduling validation without writing", async ({ reques
   expect(valid.channels.map((channel) => channel.text)).toEqual(["Base\n\nappendix", "Base\n\nappendix"])
   expect(valid.channels.map((channel) => channel.problems)).toEqual([[], []])
   expect(valid.problems).toEqual({})
-  expect(await counts(request)).toEqual(before)
+  expect(await counts(request, mine)).toEqual(before)
 
   const posted = await json(await request.post("/v1/posts", { data: withNotes }), Post)
   expect(posted.publications.map((publication) => publication.text)).toEqual(["Base\n\nappendix", "Base\n\nappendix"])
-  expect(await counts(request)).toEqual([before[0]! + 1, before[1]! + 2])
+  expect(await counts(request, mine)).toEqual([posted.id, before[1] + 2])
 })
