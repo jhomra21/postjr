@@ -212,7 +212,7 @@ export const featuresPage = (): Page => ({
 
       <section aria-labelledby="threads">
         <h2 id="threads">Threads and recurring posts</h2>
-        <p>On X, Bluesky and Mastodon you can write a thread, with an optional wait between parts. A post can repeat daily, weekly or monthly in a time zone you choose, and end on a date or after a number of posts.</p>
+        <p>On X, Bluesky, Mastodon and Threads you can write a thread; on Instagram the later parts become your first comments. The rest goes out at once, after a wait, or once the first post gets the likes or comments you choose. A post can repeat daily, weekly or monthly in a time zone you choose, and end on a date or after a number of posts.</p>
       </section>
 
       <section aria-labelledby="media">

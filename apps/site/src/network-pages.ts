@@ -1,4 +1,4 @@
-import { rulesFor, THREADS, VIDEO_TARGET, type Network, type NetworkRules } from "@postjr/domain/networks"
+import { COMMENTS, rulesFor, THREADS, VIDEO_TARGET, type Network, type NetworkRules } from "@postjr/domain/networks"
 import { esc, logo } from "./layout.ts"
 import { NETWORK_PAGES } from "./networks.ts"
 import { APP, type Faq, type Page } from "./page.ts"
@@ -60,7 +60,7 @@ const limitsTable = (id: Id, copy: Copy) => {
     ["Text", `Up to ${rules.maxChars.toLocaleString("en")} characters. ${copy.counted}`],
     ...imageRows(rules),
     ...videoRows(rules),
-    ["Threads of follow-up posts", THREADS.has(id) ? "Yes, with an optional wait between parts" : "No, PostJr sends the first part only"],
+    ["Threads of follow-up posts", THREADS.has(id) ? "Yes, each part a reply to the one before, sent at once, after a wait, or once the post gets enough likes or comments" : COMMENTS.has(id) ? "Yes, as comments under the post, sent at once, after a wait, or once it gets enough likes or comments" : "No, PostJr sends the first part only"],
   ]
 
   return `<div class="table-wrap"><table><caption class="sr-only">Limits PostJr checks for ${esc(rules.label)}</caption><thead><tr><th scope="col">What</th><th scope="col">Limit</th></tr></thead><tbody>${rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${esc(v)}</td></tr>`).join("")}</tbody></table></div>`
@@ -75,7 +75,7 @@ const COPY: Record<Id, Copy> = {
     counted: "A link counts as 23 characters, and characters such as Chinese, Japanese and Korean count double, as X counts them.",
     does: [
       "Shows the X preview next to your text, so a cut-off line or a wrong image is visible before it goes out.",
-      "Sends a thread: write the first post and each follow-up, and choose how long to wait between parts, from a minute to 7 days.",
+      "Sends a thread: write the first post and each follow-up, and send the rest at once, after a wait, or once the first post gets enough likes or comments.",
       "Warns when a post breaks an X rule, such as more than one $cashtag in a post sent through the API.",
       "Sends a post to an X Community when you paste the community's link.",
       "Deletes a published post from X, from the calendar or through the API.",
@@ -87,7 +87,7 @@ const COPY: Record<Id, Copy> = {
     ],
     faq: [
       ["How many characters can an X post have in PostJr?", "280. A link counts as 23 characters whatever its length, and characters outside the Latin ranges count double, as in X's own counter."],
-      ["Can I schedule an X thread?", "Yes. Add follow-up parts under the first post. PostJr sends each as a reply to the one before it, and you can set a wait between parts."],
+      ["Can I schedule an X thread?", "Yes. Add follow-up parts under the first post. PostJr sends each as a reply to the one before it, at once, after a wait, or once the first post reaches the likes or comments you choose."],
       ["Does PostJr publish when my computer is off?", "Yes. Publishing runs on Cloudflare, so nothing has to be open on your side."],
     ],
   },
@@ -172,7 +172,7 @@ const COPY: Record<Id, Copy> = {
     ],
     know: [
       "PostJr posts video only to TikTok. Photo posts are not supported.",
-      "TikTok does not let apps delete a post. Delete it in TikTok, then mark it deleted in PostJr.",
+      "TikTok does not let apps delete a post. Deleting it in PostJr removes it from PostJr and gives you the link to delete it in TikTok.",
       "TikTok shows posts made through an app it has not audited to you alone. PostJr's TikTok app is waiting for that audit, so posts stay private for now.",
       "TikTok connects the account signed in on TikTok in your browser. To connect another account, choose Switch account on the TikTok screen.",
     ],
@@ -196,7 +196,7 @@ const COPY: Record<Id, Copy> = {
     ],
     know: [
       "Threads connects the account signed in on threads.com in your browser. To connect another account, sign out there first or use a private window.",
-      "PostJr sends the first part of a thread only. Reply chains on Threads are not supported yet.",
+      "Sends a thread as a chain of replies, at once, after a wait you choose.",
     ],
     faq: [
       ["When will PostJr support Threads?", "When Meta approves PostJr's app. The Threads connection is built, and Meta's review is the step that remains. We cannot give a date."],
@@ -219,8 +219,8 @@ const COPY: Record<Id, Copy> = {
     know: [
       "Instagram posts need an image or a video. A text-only post cannot be sent.",
       "You need a professional account (Business or Creator). No Facebook Page is needed.",
-      "Instagram does not let apps delete a post. Delete it in Instagram, then mark it deleted in PostJr.",
-      "PostJr sends the first part of a thread only.",
+      "Instagram does not let apps delete a post. Deleting it in PostJr removes it from PostJr and gives you the link to delete it in Instagram.",
+      "Later parts of a post go out as your first comments under it, at once, after a wait, or once it gets enough likes or comments.",
     ],
     faq: [
       ["When will PostJr support Instagram?", "When Meta approves PostJr's app. The Instagram connection is built, and Meta's review is the step that remains. We cannot give a date."],

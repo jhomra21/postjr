@@ -49,7 +49,7 @@ const BUFFER_ROWS: ReadonlyArray<Row> = [
   ["Pricing model", "One flat plan: $29 a month for 6 accounts", "Per channel: Free, Essentials from $5 a month and Team from $10 a month for each channel, when billed yearly"],
   ["Free plan", "No. 7-day trial, card required", "Yes. 3 channels, 10 scheduled posts per channel. Paid plans have a 14-day trial"],
   ["Networks", "X, Bluesky, Mastodon, LinkedIn profiles, TikTok. Threads and Instagram coming soon", "Bluesky, Facebook, Google Business Profile, Instagram, LinkedIn, Mastodon, Pinterest, Threads, TikTok, X, YouTube"],
-  ["Threads of posts", "X, Bluesky and Mastodon, with a wait between parts", "X, Bluesky, Threads and Mastodon. 1 on Free, unlimited on paid plans"],
+  ["Threads of posts", "X, Bluesky, Mastodon and Threads, plus first comments on Instagram; sent at once, after a wait, or at a like or comment count", "X, Bluesky, Threads and Mastodon. 1 on Free, unlimited on paid plans"],
   ["Calendar and drafts", "Yes", "Yes, on every plan"],
   ["Approval", "A review link lets someone without an account approve a post or ask for changes", "Approval workflows for your team, on the Team plan only"],
   ["Team members", "One owner per workspace", "1 user on Free and Essentials, unlimited on Team"],
