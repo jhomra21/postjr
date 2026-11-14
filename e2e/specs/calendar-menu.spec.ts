@@ -1,5 +1,5 @@
 /**
- * The account menu and the phone's day strip.
+ * The account menu, the phone's day strip and the view menu's Today entry.
  *
  * Failure modes guarded against:
  * - the account menu opens exactly over the "Next scheduled post" card, with the same width and surface, so it reads as that card changing
@@ -7,6 +7,8 @@
  * - Sign out sits outside the screen or under another element, so it cannot be tapped
  * - a phone's day in the week strip does nothing except when it has posts, or is not marked as the chosen one
  * - tapping the chosen day again leaves the list stuck on one day
+ * - Today in the phone's view menu changes nothing (it is already the current period), leaves the menu open, or leaves another week or month on screen
+ * - Today on desktop leaves another week on screen
  *
  * Screenshots: results/calendar-menu/.
  */
@@ -140,4 +142,55 @@ test("on a phone each day in the week strip picks that day, and picking it again
   await expect(post(`Tuesday ${handle}`)).toBeVisible()
   await expect(post(`Thursday ${handle}`)).toBeVisible()
   await context.close()
+})
+
+const thisMonth = new Date().toLocaleString("en-US", { month: "long", year: "numeric" })
+
+test("Today in the phone's view menu returns to this week with today picked, and to this month", async ({ browser, baseURL, request }) => {
+  await connectFake(request, unique("today-phone"))
+  const context = await browser.newContext({ baseURL, storageState: ownerState(), viewport: { width: 390, height: 800 } })
+  const page = await context.newPage()
+  const todayEntry = page.getByRole("button", { name: "Today", exact: true })
+
+  await page.goto(`/calendar/week?at=${dateKey(dayStart(45))}`)
+  await page.getByRole("button", { name: "View: Week" }).click()
+  await todayEntry.click()
+  await expect(todayEntry).toBeHidden()
+  await expect(page).not.toHaveURL(/at=/)
+  const todayDate = String(new Date().getDate())
+  await expect(page.getByTestId("calendar-days").getByRole("button", { pressed: true })).toContainText(todayDate)
+  await page.screenshot({ path: `${SHOTS}/today-390-week.png` })
+
+  // Already in the current week: the entry still answers, by picking today again.
+  await page.getByTestId("calendar-days").getByRole("button", { pressed: true }).click()
+  await page.getByRole("button", { name: "View: Week" }).click()
+  await todayEntry.click()
+  await expect(page.getByTestId("calendar-days").getByRole("button", { pressed: true })).toContainText(todayDate)
+
+  await page.goto(`/calendar?at=${dateKey(dayStart(70))}`)
+  await expect(page.getByRole("heading", { name: thisMonth })).toHaveCount(0)
+  await page.getByRole("button", { name: "View: Month" }).click()
+  await todayEntry.click()
+  await expect(todayEntry).toBeHidden()
+  await expect(page).not.toHaveURL(/at=/)
+  await expect(page.getByRole("heading", { name: thisMonth })).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}/today-390-month.png` })
+  await context.close()
+})
+
+test("Today on desktop leaves another week and another month for the current one", async ({ page, request }) => {
+  await connectFake(request, unique("today-desktop"))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const today = page.getByRole("button", { name: "Today", exact: true })
+
+  await page.goto(`/calendar/week?at=${dateKey(dayStart(45))}`)
+  await today.click()
+  await expect(page).not.toHaveURL(/at=/)
+  await page.screenshot({ path: `${SHOTS}/today-1440-week.png` })
+
+  await page.goto(`/calendar?at=${dateKey(dayStart(70))}`)
+  await today.click()
+  await expect(page).not.toHaveURL(/at=/)
+  await expect(page.getByRole("heading", { name: thisMonth })).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}/today-1440-month.png` })
 })

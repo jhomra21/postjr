@@ -361,7 +361,16 @@ const CalendarPage = () => {
   const step = (by: number) => setAnchor(view() === "month" ? new Date(anchor().getFullYear(), anchor().getMonth() + by, 1) : addDays(anchor(), 7 * by))
   // A phone's week shows the one day picked in its strip, or every day with posts when none is; a day outside the shown week is no pick.
   const [picked, setPicked] = createSignal<string>()
-  const today = () => setSearch({ at: undefined })
+  // Where a phone's month list scrolls once the month containing it is shown.
+  const [scrollTarget, setScrollTarget] = createSignal<Date>()
+
+  /** Today's period in the current view: the week with today picked, or the month scrolled to today. The one path for the button, the T key and the phone's view menu. */
+  const today = () => {
+    const day = startOfDay(Date.now())
+    setSearch({ at: undefined })
+    setPicked(view() === "week" ? isoDay(day) : undefined)
+    setScrollTarget(narrow() && view() === "month" ? day : undefined)
+  }
 
   const navigate = useNavigate()
   usePageKeys({
@@ -896,6 +905,21 @@ const CalendarPage = () => {
 
     const dayId = (d: Date) => `day-${isoDay(d)}`
 
+    // A month list scrolls to today, or to the next day that has posts; the effect waits until the month holding today is the one shown.
+    createEffect(
+      () => {
+        const day = scrollTarget()
+
+        return day && cells().some((d) => sameDay(d, day)) ? day : undefined
+      },
+      (day) => {
+        if (!day) return
+        setScrollTarget(undefined)
+        const target = withPosts().find((x) => x.getTime() >= day.getTime())
+
+        if (target) document.getElementById(dayId(target))?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
+      },
+    )
 
     return (
       <div class="space-y-3" data-testid="calendar-list">
