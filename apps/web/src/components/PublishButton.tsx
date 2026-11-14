@@ -59,16 +59,16 @@ export const WhenField = (props: {
   onRepeat: (next: RepeatDraft) => void
   onWhen: (when: When) => void
   onAt: (at: string) => void
-  /** Hands the parent a function that opens the control, for the primary action while no time is chosen. */
-  openRef?: (open: () => void) => void
+  /** Hands the parent a function that opens the control from the element that asked (the primary action while no time is chosen), so the panel grows from that element. */
+  openRef?: (open: (from: HTMLElement) => void) => void
 }) => {
   const repeating = () => props.when === "later" && props.repeat.frequency !== "none"
   const rule = () => ruleOf(props.repeat, props.at)
 
   return (
-  <div ref={(el) => props.openRef?.(() => el.querySelector("button")?.click())} class={["flex min-w-0 items-center gap-2", props.class]}>
+  <div class={["flex min-w-0 items-center gap-2", props.class]}>
     <Show when={!props.bare}><span class="t-meta text-muted-foreground">When</span></Show>
-    <Popover>
+    <Popover opener={props.openRef}>
       <PopoverTrigger
         class={`t-meta inline-flex h-9 min-w-0 items-center gap-1.5 rounded-field border border-control bg-card px-3 font-medium whitespace-nowrap tabular-nums hover:bg-accent [@media(pointer:coarse)]:h-11 ${props.block ? "w-full justify-between" : ""}`}
         aria-label="Choose when to post"
@@ -145,8 +145,8 @@ export const PublishButton = (props: {
   class?: string
   repeat: RepeatDraft
   onPublish: () => void
-  /** Opens the When control; the action while no time is chosen. */
-  onChooseTime: () => void
+  /** Opens the When control from this button; the action while no time is chosen. */
+  onChooseTime: (from: HTMLElement) => void
 }) => {
   const repeating = () => props.when === "later" && props.repeat.frequency !== "none"
   const rule = () => ruleOf(props.repeat, props.at)
@@ -164,7 +164,7 @@ export const PublishButton = (props: {
       type="button"
       disabled={props.disabled || (props.when === "later" && !unset() && passed(props.at)) || (repeating() && !unset() && rule().problem !== undefined)}
       title={props.disabled ? props.reason : unset() ? "Pick when this goes out" : props.when === "now" ? undefined : `Schedule for ${slot(props.at)}${repeating() && rule().rule ? `, ${describeRule(rule().rule!)}` : ""}`}
-      onClick={() => (unset() ? props.onChooseTime() : props.onPublish())}
+      onClick={(event) => (unset() ? props.onChooseTime(event.currentTarget) : props.onPublish())}
     >
       <Show when={!unset()} fallback={<><Icon name="clock" />Choose a time</>}>
         <Show when={props.when === "later"} fallback="Publish now">

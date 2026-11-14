@@ -63,10 +63,29 @@ const place = (anchor: HTMLElement | undefined, panel: HTMLElement, align: Align
   panel.style.left = `${Math.min(Math.max(EDGE, left), window.innerWidth - p.width - EDGE)}px`
 }
 
-export const Popover = (props: { readonly children: JSX.Element }) => {
+export const Popover = (props: {
+  readonly children: JSX.Element
+  readonly onOpenChange?: (open: boolean) => void
+  /** Hands the parent a function that opens the panel from another element than the trigger (the phone's send bar), and closes it when that element asks again. */
+  readonly opener?: (openFrom: (from: HTMLElement) => void) => void
+}) => {
   const id = `popover-${createUniqueId()}`
   const [open, setOpen] = createSignal(false)
   const [anchor, setAnchor] = createSignal<HTMLElement>()
+  createEffect(open, (value) => props.onOpenChange?.(value), { defer: true })
+
+  // Only the anchor carries the name, so CSS anchoring never has two elements to choose from.
+  createEffect(anchor, (el) => {
+    el?.style.setProperty("anchor-name", `--${id}`)
+
+    return () => el?.style.removeProperty("anchor-name")
+  })
+
+  props.opener?.((from) => {
+    if (open() && anchor() === from) return setOpen(false)
+    setAnchor(from)
+    setOpen(true)
+  })
 
   return <PopoverContext value={{ id, open, setOpen, anchor, setAnchor }}>{props.children}</PopoverContext>
 }
@@ -80,10 +99,7 @@ export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement
     <button
       data-slot="popover-trigger"
       type="button"
-      ref={(el) => {
-        el.style.setProperty("anchor-name", `--${popover.id}`)
-        popover.setAnchor(el)
-      }}
+      ref={(el) => popover.setAnchor(el)}
       aria-haspopup="dialog"
       aria-expanded={popover.open() ? "true" : "false"}
       aria-controls={popover.id}
@@ -91,12 +107,14 @@ export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement
       onPointerEnter={(event) => {
         if (!props.hover || event.pointerType !== "mouse" || popover.open()) return
         openedByHover = true
+        popover.setAnchor(event.currentTarget)
         popover.setOpen(true)
       }}
       onClick={(event) => {
         // The click that follows a hover keeps the panel the hover opened; a later click closes it.
         const keep = openedByHover && popover.open()
         openedByHover = false
+        popover.setAnchor(event.currentTarget)
 
         if (!keep) popover.setOpen(!popover.open())
 
@@ -141,12 +159,6 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
       panel.showPopover()
     }
 
-    // A control opened from elsewhere (a send bar button) can sit off screen; bring it to the top so the panel opens below it, in view.
-    const anchorEdge = popover.anchor()?.getBoundingClientRect()
-    const seen = visibleArea()
-
-    if (anchorEdge && (anchorEdge.top < seen.top || anchorEdge.bottom > seen.bottom)) popover.anchor()?.scrollIntoView({ block: "start", behavior: "instant" })
-
     // CSS anchoring measures the layout viewport; with the keyboard up the panel is placed by hand inside the visible one.
     const reposition = () => {
       const manual = !ANCHORED || clipped()
@@ -172,11 +184,13 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
     // Light dismiss by hand: the browser's would hide the panel at once, and Safari could not animate that.
     const dismiss = () => popover.setOpen(false)
 
+    // A modal opened from the panel owns dismiss until it closes. One the panel sits in (the phone's menu sheet) does not: tapping out or Escape closes the panel first, through its exit.
+    const modalOpen = () => [...document.querySelectorAll("dialog[open]")].some((dialog) => !dialog.contains(panel))
+
     const outside = (event: PointerEvent) => {
       if (!(event.target instanceof Node) || panel.contains(event.target) || popover.anchor()?.contains(event.target)) return
 
-      // A modal opened inside this popover owns dismiss until it closes.
-      if (document.querySelector("dialog[open]")) return
+      if (modalOpen()) return
 
       dismiss()
     }
@@ -184,7 +198,7 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
     const escape = (event: KeyboardEvent) => {
       const panels = document.querySelectorAll("[data-slot=popover-content][data-state=open]")
 
-      if (event.key !== "Escape" || event.defaultPrevented || panels[panels.length - 1] !== panel || document.querySelector("dialog[open]")) return
+      if (event.key !== "Escape" || event.defaultPrevented || panels[panels.length - 1] !== panel || modalOpen()) return
 
       event.preventDefault()
       event.stopPropagation()

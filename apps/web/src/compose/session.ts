@@ -1,4 +1,4 @@
-import { type Group, MAX_NOTES, type Media, type Note, type Post } from "@postjr/domain/api"
+import { type Channel, type Group, MAX_NOTES, type Media, type Note, type Post } from "@postjr/domain/api"
 import { type Network } from "@postjr/domain/networks"
 import { useNavigate, useSearchParams } from "@solidjs/router"
 import { Array as Arr } from "effect"
@@ -15,7 +15,7 @@ import { tiktokDraft, type TikTokDraft } from "../components/TikTokSettings.tsx"
 import { NOTE_SIZE } from "./canvas-items.ts"
 import { createComposerMedia } from "./composer-media.ts"
 import { openSession } from "./autosave.ts"
-import { reorderIndex, type Draft, type DraftMedia, issuesOf, roomOf, rulesOf, timeChosen, toContent, toMedia } from "./draft.ts"
+import { blankOf, reorderIndex, type Draft, type DraftMedia, issuesOf, roomOf, rulesOf, timeChosen, toContent, toMedia } from "./draft.ts"
 import { sendPost } from "./publish.ts"
 import { fromRule, noRepeat, ruleOf } from "./repeat.ts"
 import { createSlashMenu } from "./slash-menu.ts"
@@ -402,15 +402,28 @@ export const createComposer = (props: ComposerProps) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !blocked() && selectedChannels().length > 0 && timeChosen(draft.when, draft.at)) void save(true)
   }
 
-  const issues = () =>
-    selectedChannels().flatMap((c) => [...issuesOf(c, draft), ...(problems()[c.id] ?? [])].map((issue) => ({ channel: c, handle: c.handle, issue })))
+  /** Everything that keeps an account's version from being sent, with the account it is about. */
+  const blockers = () =>
+    selectedChannels().flatMap((c) => [...issuesOf(c, draft), ...(problems()[c.id] ?? [])].map((issue) => ({ channel: c, issue })))
+
+  /** Whether any chosen account has words or media: a blank draft lacks them by definition, so its card has nothing to report yet. */
+  const started = () => selectedChannels().some((c) => !blankOf(draft, c))
+
+  /** What the card lists: nothing while the draft is blank, then each distinct problem once, with every account it is about. */
+  const issues = () => {
+    const accounts = new Map<string, Array<Channel>>()
+
+    if (started()) for (const { channel, issue } of blockers()) accounts.set(issue, [...(accounts.get(issue) ?? []), channel])
+
+    return [...accounts].map(([issue, channels]) => ({ channels, issue }))
+  }
 
   /** Why Publish is off, in words, or undefined while it is on. */
   const holdup = () => {
     if (selectedChannels().length === 0) return "Choose an account to post to."
-    const first = issues()[0]
+    const first = blockers()[0]
 
-    return first ? `${first.handle}: ${first.issue}` : undefined
+    return first ? `${first.channel.handle}: ${first.issue}` : undefined
   }
 
   const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true

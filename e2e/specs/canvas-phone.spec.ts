@@ -151,7 +151,7 @@ test("on a phone one preview is whole and the others are rows; a row opens to ed
   await context.close()
 })
 
-test("with the keyboard open the focused text box and the Publish button stay above it", async ({ browser, baseURL, request }) => {
+test("with the keyboard open the focused text box stays above it and the send bar steps aside", async ({ browser, baseURL, request }) => {
   const handle = unique("keys")
   await connectFake(request, handle)
   const { context, page } = await phone(browser, baseURL)
@@ -169,13 +169,6 @@ test("with the keyboard open the focused text box and the Publish button stay ab
     return viewport.offsetTop + viewport.height - document.querySelector("textarea[aria-label='Text']")!.getBoundingClientRect().bottom
   })
 
-  const publishRoom = () => page.evaluate(() => {
-    const viewport = window.visualViewport!
-    const button = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Choose a time")!
-
-    return viewport.offsetTop + viewport.height - button.getBoundingClientRect().bottom
-  })
-
   // The stand-in from phone() is a plain object, so its height can be set.
   await page.evaluate((covered) => {
     const viewport = window.visualViewport!
@@ -184,9 +177,8 @@ test("with the keyboard open the focused text box and the Publish button stay ab
   }, keyboard)
   // The focused text box scrolled up above the keyboard.
   await expect.poll(fieldRoom).toBeGreaterThanOrEqual(0)
-  // The page scrolls far enough that the buttons below it land above the keyboard too.
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-  await expect.poll(publishRoom).toBeGreaterThanOrEqual(0)
+  // The send bar would float mid-screen on iOS, so it is out of sight while typing.
+  await expect(page.getByTestId("send-bar")).toBeHidden()
   await page.screenshot({ path: test.info().outputPath("phone-keyboard.png") })
 
   // Keyboard closed: the extra room goes away.

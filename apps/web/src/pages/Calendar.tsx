@@ -15,7 +15,7 @@ import { PartCount } from "../components/PartCount.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { inReview, PostChip } from "../components/ReviewBadge.tsx"
 import { type CopyGroup, groupCopies, supersededIn } from "../copies.ts"
-import { addDays, dayLabel, formatDayHeading, isScheduled, formatDayMonth, formatDayRange, formatMonth, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, type ShownState, startOfWeek, worstState, zoneLabel, zoneName } from "../format.ts"
+import { addDays, dayLabel, formatDayHeading, isScheduled, formatDayMonth, formatDayRange, formatDayRangeShort, formatMonth, formatMonthShort, formatTime, formatWeekday, isWeekend, monthCells, sameDay, startOfDay, type ShownState, startOfWeek, worstState, zoneLabel, zoneName } from "../format.ts"
 import { usePageKeys } from "../keys.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
@@ -356,7 +356,7 @@ const CalendarPage = () => {
     )
   }
 
-  const title = () => (view() === "month" ? formatMonth(anchor()) : formatDayRange(cells()[0]!, cells()[6]!))
+  const title = () => (view() === "month" ? (narrow() ? formatMonthShort : formatMonth)(anchor()) : (narrow() ? formatDayRangeShort : formatDayRange)(cells()[0]!, cells()[6]!))
 
   const step = (by: number) => setAnchor(view() === "month" ? new Date(anchor().getFullYear(), anchor().getMonth() + by, 1) : addDays(anchor(), 7 * by))
   // A phone's week shows the one day picked in its strip, or every day with posts when none is; a day outside the shown week is no pick.
@@ -986,7 +986,8 @@ const CalendarPage = () => {
   return (
     <div class={["flex flex-col", { "h-screen": !narrow() }]}>
       {/* A phone reads "‹ Mar 10 – 16 ›" with the view menu and the filter on the same row; Today moves into the view menu. */}
-      <PageHeader inline title={title()} finding={facts()} before={narrow() ? prev() : undefined} after={narrow() ? next() : undefined}>
+      {/* A week over a new year is too long for the title row with the controls beside it: they take their own row under it. */}
+      <PageHeader inline={!(narrow() && view() !== "month" && cells()[0]!.getFullYear() !== cells()[6]!.getFullYear())} title={title()} finding={facts()} before={narrow() ? prev() : undefined} after={narrow() ? next() : undefined}>
         <Show when={!narrow()}>
           {prev()}
           <Button variant="secondary" type="button" aria-keyshortcuts="T" title={view() === "week" ? "Today, at the current time (T)" : "Today (T)"} onClick={view() === "week" ? jumpToNow : today}>Today</Button>

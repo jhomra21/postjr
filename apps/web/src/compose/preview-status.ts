@@ -1,5 +1,5 @@
 import type { Channel } from "@postjr/domain/api"
-import { copyOf, type Draft, issuesOf, mediaOf, roomOf, rulesOf } from "./draft.ts"
+import { blankOf, type Draft, issuesOf, mediaOf, roomOf, rulesOf } from "./draft.ts"
 
 /** What a preview or a row says about its account when something is wrong; a healthy version says nothing. */
 export interface PreviewStatus {
@@ -25,7 +25,7 @@ const cropWarning = (channel: Channel, draft: Draft) => {
 
 export const statusOf = (channel: Channel, draft: Draft): PreviewStatus | null => {
   // Nothing written yet is not a fault to flag on a fresh composer.
-  if (copyOf(draft, channel.id).trim() === "" && mediaOf(draft, channel.id).length === 0) return null
+  if (blankOf(draft, channel)) return null
   const over = overBy(channel, draft)
 
   if (over > 0) return { level: "error", text: `Over by ${over}` }

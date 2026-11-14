@@ -1,5 +1,5 @@
 import type { Channel, Group } from "@postjr/domain/api"
-import { createEffect, For, Show } from "solid-js"
+import { createEffect, createSignal, For, Show } from "solid-js"
 import { NETWORK_LABELS } from "../format.ts"
 import { closeMenu, Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { useNarrow } from "../viewport.ts"
@@ -29,6 +29,8 @@ export const AccountPicker = (props: {
   groups: ReadonlyArray<{ group: Group; members: ReadonlyArray<string> }>
   onToggle: (id: string) => void
   onToggleGroup: (group: Group, members: ReadonlyArray<string>) => void
+  /** A phone's menu opened or closed; what sits above the row holds still while it is open. */
+  onPicking?: (picking: boolean) => void
 }) => {
   const narrow = useNarrow()
   const chosen = (id: string) => props.selected.some((c) => c.id === id)
@@ -107,29 +109,41 @@ export const AccountPicker = (props: {
   )
 
   /** A phone's whole row is one button that opens the menu: compact chips, then "+ Add account". Removal is the menu's checkbox. */
+  /** What the phone's row shows while its menu is open: the choice as it stood on opening, so ticking accounts moves nothing behind the menu. The row catches up when the menu closes. */
+  const [frozen, setFrozen] = createSignal<ReadonlyArray<Channel> | null>(null)
+  const shown = () => frozen() ?? props.selected
+
   const phoneRow = () => (
-    <Popover>
+    <Popover
+      onOpenChange={(open) => {
+        setFrozen(open ? props.selected : null)
+        props.onPicking?.(open)
+      }}
+    >
       <PopoverTrigger class="flex min-h-11 min-w-0 flex-1 flex-col gap-1.5 text-left">
         <span class="flex w-full items-center justify-between gap-2">
           <span class="t-meta text-muted-foreground">To</span>
           <span class="t-meta inline-flex h-8 items-center gap-1 rounded-field border border-dashed border-input px-3 text-muted-foreground">
             <Icon name="plus" class="size-3" />
-            {triggerWord()}
+            {shown().length === 0 ? "Choose accounts" : "Add recipient"}
           </span>
         </span>
-        <Show when={props.selected.length > 0}>
-          <span class="flex w-full flex-wrap items-center gap-1.5">
-            <For each={props.selected.slice(0, CHIPS_SHOWN)}>
-              {(channel) => (
-                <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-field border border-control bg-card px-1">
-                  <Avatar channel={channel} size="xs" decorative />
-                  <span class="min-w-0 font-medium wrap-anywhere" data-essential>{channel.handle}</span>
-                </span>
-              )}
-            </For>
-            <Show when={props.selected.length > CHIPS_SHOWN}>
-              <span class="t-meta inline-flex h-8 items-center rounded-field border border-control bg-card px-2.5 font-medium tabular-nums">+{props.selected.length - CHIPS_SHOWN}</span>
-            </Show>
+        <Show when={shown().length > 0}>
+          {/* The first row of chips opens its height rather than pushing what follows in one frame. */}
+          <span class="grid w-full grid-rows-[1fr] transition-[grid-template-rows] duration-150 ease-(--ease-out) starting:grid-rows-[0fr] motion-reduce:transition-none">
+            <span class="flex min-h-0 flex-wrap items-center gap-1.5 overflow-hidden">
+              <For each={shown().slice(0, CHIPS_SHOWN)}>
+                {(channel) => (
+                  <span class="t-meta inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-field border border-control bg-card px-1">
+                    <Avatar channel={channel} size="xs" decorative />
+                    <span class="min-w-0 font-medium wrap-anywhere" data-essential>{channel.handle}</span>
+                  </span>
+                )}
+              </For>
+              <Show when={shown().length > CHIPS_SHOWN}>
+                <span class="t-meta inline-flex h-8 items-center rounded-field border border-control bg-card px-2.5 font-medium tabular-nums">+{shown().length - CHIPS_SHOWN}</span>
+              </Show>
+            </span>
           </span>
         </Show>
       </PopoverTrigger>

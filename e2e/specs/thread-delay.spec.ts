@@ -195,6 +195,8 @@ test("the composer sets a wait per part, and the rows say how far a thread got a
       await page.getByLabel("Minutes before part 3").fill("90")
       await expect(page.getByLabel("Minutes before part 3")).toHaveValue("90")
 
+      // The phone's send bar is out of sight while a field has focus.
+      await page.locator(":focus").blur()
       await page.getByRole("button", { name: "Save draft" }).click()
       await expect(page.getByText("Draft saved")).toBeVisible()
       const saved = await json(await request.get(`/v1/posts/${new URL(page.url()).pathname.split("/").at(-1)}`), Post)

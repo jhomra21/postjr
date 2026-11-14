@@ -216,6 +216,8 @@ test("the composer adds parts to a thread, lists them numbered, previews the cha
       const preview = page.getByTestId(/^preview-/).first().getByRole("list", { name: "Thread" })
       await expect(preview.getByRole("listitem")).toHaveText([/The launch, in three parts/, /First, the calendar/, /Last, every part/])
 
+      // The phone's send bar is out of sight while a field has focus.
+      await page.locator(":focus").blur()
       await page.getByRole("button", { name: "Save draft" }).click()
       await expect(page.getByText("Draft saved")).toBeVisible()
       const saved = await json(await request.get(`/v1/posts/${new URL(page.url()).pathname.split("/").at(-1)}`), Post)

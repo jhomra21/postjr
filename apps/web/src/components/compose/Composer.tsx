@@ -24,6 +24,7 @@ import { Switch } from "../../ui/switch.tsx"
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip.tsx"
 import { createPresence } from "../../ui/presence.ts"
 import type { Composer as ComposerSession } from "../../compose/session.ts"
+import { useTextFocus } from "../../viewport.ts"
 
 const MEDIA_ACCEPT = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
 const TEXT_ACCEPT = "text/plain,text/markdown,.txt,.md"
@@ -59,7 +60,12 @@ export const Composer = (props: { composer: ComposerSession }) => {
   const [previewsOpen, setPreviewsOpen] = createSignal(window.innerHeight >= 800)
   /** The phone's send bar, measured: the spacer under the page is as tall as the bar is. */
   const [barHeight, setBarHeight] = createSignal(0)
+  const textFocused = useTextFocus()
+  /** While the keyboard is up the bar is out of sight: iOS keeps fixed elements in the layout viewport, so a bar docked to the keyboard floats mid-screen over the editor. It returns on blur. */
+  const typing = () => textFocused() || keyboard() > 0
   const [reviewing, setReviewing] = createSignal(false)
+  /** How many accounts were chosen when the phone's menu opened, while it is open: the link above the To card keeps to it so the card does not move under the menu. */
+  const [pickedCount, setPickedCount] = createSignal<number | null>(null)
 
   /** Delivery details are one summary line that opens what X will cost and the shortcuts. */
   const [detailsOpen, setDetailsOpen] = createSignal(false)
@@ -77,7 +83,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
   /** Versions that cannot be sent as they are; the disclosure says so while closed. */
   const failing = () => selectedChannels().filter((c) => statusOf(c, draft)?.level === "error").length
 
-  let openWhen: (() => void) | undefined
+  let openWhen: ((from: HTMLElement) => void) | undefined
 
   const whenField = (extra: { bare?: boolean; block?: boolean; class?: string }) => (
     <WhenField
@@ -102,7 +108,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
       reason={holdup()}
       repeat={draft.repeat}
       onPublish={() => void save(true)}
-      onChooseTime={() => openWhen?.()}
+      onChooseTime={(from) => openWhen?.(from)}
     />
   )
 
@@ -123,7 +129,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
     <div class="space-y-3 md:pointer-events-auto">
       <Show when={narrow()}>
         <div class="flex flex-wrap items-center justify-between gap-x-3">
-          <Show when={selectedChannels().length > 0}>
+          <Show when={(pickedCount() ?? selectedChannels().length) > 0}>
             <a
               class="link t-meta inline-flex min-h-11 items-center"
               href="#phone-previews"
@@ -165,7 +171,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
       >
         {/* Who gets it: the card's first row, on the text's 16px inset. */}
         <div class="px-4 pt-3 pb-1.5">
-          <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} />
+          <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} onPicking={(picking) => setPickedCount(picking ? selectedChannels().length : null)} />
           {/* The group's text never lands on words already typed; with text in the draft it waits here as a choice. */}
           <Show when={offered()}>
             {(group) => (
@@ -284,13 +290,19 @@ export const Composer = (props: { composer: ComposerSession }) => {
         <Show when={issues().length > 0}>
           <ul class="t-meta space-y-1 px-4 pb-3 wrap-anywhere text-rust-ink" data-testid="issues">
             <For each={issues()}>
-              {({ channel, handle, issue }, i) => (
+              {({ channels, issue }, i) => (
                 <li>
-                  {handle}: {issue}
+                  {channels.map((c) => c.handle).join(", ")}: {issue}
                   {/* The fix leads: said once per account, on its first problem. */}
-                  <Show when={mediaNeedOf(channel, draft) && issues().findIndex((x) => x.channel.id === channel.id) === i()}>
-                    {" "}<button class="link [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => addMediaFor(channel.id)}>{mediaNeedOf(channel, draft) === "video" ? "Add video" : "Add image or video"}</button>
-                  </Show>
+                  <For each={channels.filter((c) => mediaNeedOf(c, draft) && issues().findIndex((x) => x.channels.includes(c)) === i())}>
+                    {(channel) => (
+                      <>
+                        {" "}<button class="link [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => addMediaFor(channel.id)}>
+                          {mediaNeedOf(channel, draft) === "video" ? "Add video" : "Add image or video"}{channels.length > 1 ? ` for ${channel.handle}` : ""}
+                        </button>
+                      </>
+                    )}
+                  </For>
                 </li>
               )}
             </For>
@@ -468,7 +480,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
         </div>
       </Show>
 
-      {/* A phone's send bar stays in reach and rides above the keyboard: one row, Save draft and the primary action; the time is the field above the previews. The spacer takes the bar's measured height. */}
+      {/* A phone's send bar stays in reach at the foot of the screen, and steps aside while the keyboard is up: one row, Save draft and the primary action; the time is the field above the previews. The spacer takes the bar's measured height. */}
       <Show when={narrow()}>
         <div style={{ height: `${barHeight()}px` }} aria-hidden="true" />
         <div
@@ -477,8 +489,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
             observer.observe(bar)
             onCleanup(() => observer.disconnect())
           }}
-          class="fixed inset-x-0 z-20 flex items-center gap-2 border-t border-border bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-          style={{ bottom: `${keyboard()}px` }}
+          class={["fixed inset-x-0 bottom-0 z-20 flex items-center gap-2 border-t border-border bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]", typing() && "invisible"]}
           data-testid="send-bar"
         >
           {saveDraft()}
