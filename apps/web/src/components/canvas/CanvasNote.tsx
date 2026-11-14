@@ -12,8 +12,8 @@ export const CanvasNote = (props: {
   onAdd: () => void
   onRemove: () => void
   onDropToPost: () => void
-  /** A move finished: a drag at once, a key press after a pause (so a held key is one save). */
-  onMoved: (now: boolean) => void
+  /** A move finished (a drag, or a key press): the composer saves the new arrangement after a pause, so a held key is one save. */
+  onMoved: () => void
 }) => {
   let header: HTMLElement | undefined
   // The card's box scales with the canvas; its text is counter-zoomed so it stays 13/18 on screen when zoomed out.
@@ -35,7 +35,7 @@ export const CanvasNote = (props: {
           props.onDropToPost()
         }
 
-        props.onMoved(true)
+        props.onMoved()
       },
     }))
   })
@@ -48,7 +48,7 @@ export const CanvasNote = (props: {
     if (!d) return
     e.preventDefault()
     props.onMove(props.item.x + d[0], props.item.y + d[1])
-    props.onMoved(false)
+    props.onMoved()
   }
 
   return <article tabindex="0" aria-label={`Note ${props.note.name} on the canvas${props.inPost ? ", in the post" : ""}`} class="absolute flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-[0_1px_2px_rgba(31,42,55,.06)] outline-2 outline-offset-2 outline-transparent focus-visible:outline-ring" style={{ left: `${props.item.x}px`, top: `${props.item.y}px`, width: `${props.item.w}px`, height: `${props.item.h}px`, "z-index": props.item.z }} data-testid="canvas-note" onKeyDown={onKeyDown}>

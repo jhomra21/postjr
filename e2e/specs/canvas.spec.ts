@@ -155,7 +155,7 @@ test("Ctrl+wheel zooms around the pointer, dragging the background pans, a doubl
   const canvasOf = async () => (await json(await request.get(`/v1/posts/${id}`), Post)).canvas[0]
   expect(await canvasOf()).toMatchObject({ x: 100, y: 100 })
 
-  // Dragging the item itself moves it in world pixels (screen pixels over the fitted zoom) and saves once the pointer lifts.
+  // Dragging the item itself moves it in world pixels (screen pixels over the fitted zoom) and saves after the pointer lifts.
   const zoom = Number(await page.getByTestId("stage").getAttribute("data-zoom"))
   expect(zoom).toBeGreaterThan(0)
   const fitted = await box(item)
@@ -164,9 +164,10 @@ test("Ctrl+wheel zooms around the pointer, dragging the background pans, a doubl
   await page.mouse.move(fitted.x + fitted.width / 2 - 25, fitted.y + fitted.height / 2 - 15, { steps: 3 })
   await page.mouse.move(fitted.x + fitted.width / 2 - 50, fitted.y + fitted.height / 2 - 30, { steps: 3 })
   await page.mouse.up()
-  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
   const dragged = { x: Math.round(100 - 50 / zoom), y: Math.round(100 - 30 / zoom) }
-  expect(await canvasOf()).toMatchObject(dragged)
+  await expect.poll(canvasOf).toMatchObject(dragged)
+  // Rearranging is not an edit of the post: the save goes out without the "Saving…" indicator.
+  await expect(page.getByTestId("save-state")).toHaveCount(0)
 
   // The keyboard moves the focused item by 8 world pixels, 64 with Shift, and saves once the keys pause.
   await item.click()
@@ -315,7 +316,7 @@ test("an item dragged past the stage's foot stays in reach", async ({ page, requ
   await page.mouse.move(start.x + 40, start.y + 400, { steps: 6 })
   await page.mouse.move(start.x + 40, 880, { steps: 6 })
   await page.mouse.up()
-  await expect(page.getByTestId("save-state")).toHaveText("All changes saved")
+  await expect.poll(async () => (await json(await request.get(`/v1/posts/${id}`), Post)).canvas[0]!.y).toBeGreaterThan(100)
   const dragged = await box(item)
   expect(dragged.y).toBeLessThanOrEqual(stage.y + stage.height - 90)
   await page.screenshot({ path: `${SHOTS}/drag-clamped-1440.png` })

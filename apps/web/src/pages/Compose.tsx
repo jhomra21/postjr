@@ -110,7 +110,7 @@ const Compose = (props: ComposerProps & {
                   inPost={inPost(item.assetId)}
                   zoom={() => camera().z}
                   onMove={(x, y) => moveItem(itemIndex(), x, y)}
-                  onMoved={(now) => (now ? session.now() : session.soon())}
+                  onMoved={session.arrange}
                   onDragAt={onCanvasDragAt}
                   onDrop={(e) => onCanvasDrop(item.assetId, e)}
                   onAdd={() => void addToPost(item.assetId)}
@@ -128,7 +128,7 @@ const Compose = (props: ComposerProps & {
                   onEdit={(text) => editNote(item.noteId, text)}
                   onAdd={() => attachNote(item.noteId)}
                   onRemove={() => removeItem(itemIndex())}
-                  onMoved={(now) => (now ? session.now() : session.soon())}
+                  onMoved={session.arrange}
                   onDropToPost={() => attachNote(item.noteId)} />
               }}
             </For>

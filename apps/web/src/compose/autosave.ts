@@ -35,6 +35,11 @@ export interface Session {
   readonly hold: () => void
   /** Save now, as the canvas does for each edit (a dropped file needs a post row to belong to). */
   readonly now: () => void
+  /**
+   * The canvas was rearranged: where things sit is kept with the post, but it is not the post's content, so it saves after the
+   * same pause without saying "Saving…". A failure still shows, and a content edit owed at the same time is reported as usual.
+   */
+  readonly arrange: () => void
   /** Sends what is owed and answers once the session is idle; false when the last save failed or the post was edited elsewhere. */
   readonly settle: () => Promise<boolean>
   /** Waits for the autosave in flight, which carries the revision an explicit save edits; none starts until the returned function is called. */
@@ -98,17 +103,20 @@ export const openSession = (id: string, options: Options): Session => {
    */
   let queued: number | null = null
   let tickets = 0
+  /** The save owed carries only a rearranged canvas: it runs without moving the indicator. A content edit makes it loud again. */
+  let quiet = false
 
   const owed = () => timer !== undefined || queued !== null
 
   let wrote = false
 
-  const landed = (next: number) => {
+  const landed = (next: number, silent = false) => {
     wrote = true
     failures = 0
     current = next
     setRevision(next)
-    setState(owed() ? "saving" : "saved")
+
+    if (!silent || state() === "saving" || state() === "failed") setState(owed() && !quiet ? "saving" : "saved")
   }
 
   /** Nothing is left to send: the session ends, and a cached copy of the post from before its saves is stale. */
@@ -165,7 +173,7 @@ export const openSession = (id: string, options: Options): Session => {
     failures += 1
   }
 
-  const send = async (ticket: number) => {
+  const sendTicket = async (ticket: number, silent: boolean) => {
     if (queued === ticket) queued = null
 
     if (state() === "conflict") return
@@ -180,7 +188,7 @@ export const openSession = (id: string, options: Options): Session => {
         ? await api.createPost({ ...content, id }, POST_LIST, keepalive)
         : await api.updatePost(id, { ...content, expectedRevision: base }, POST_LIST, keepalive)
 
-      landed(post.revision)
+      landed(post.revision, silent)
 
       if (base === null) created?.(post.id)
     } catch (cause) {
@@ -188,14 +196,23 @@ export const openSession = (id: string, options: Options): Session => {
     }
   }
 
-  const now = () => {
+  const send = (silent: boolean) => {
     clearTimer()
 
     if (state() === "conflict" || queued !== null) return
     const ticket = ++tickets
     queued = ticket
-    setState("saving")
-    void enqueue(() => send(ticket))
+
+    if (!silent) setState("saving")
+    void enqueue(() => sendTicket(ticket, silent))
+  }
+
+  /** Sends what is owed, quietly when all it carries is a rearranged canvas. */
+  const flushOwed = () => send(quiet)
+
+  const now = () => {
+    quiet = false
+    send(false)
   }
 
   /** The network is back: a save that failed goes out now instead of waiting out its back-off. */
@@ -207,7 +224,7 @@ export const openSession = (id: string, options: Options): Session => {
   const flush = () => {
     if (timer === undefined && state() !== "failed") return
     leaving = true
-    now()
+    flushOwed()
   }
 
   const hidden = () => {
@@ -225,18 +242,30 @@ export const openSession = (id: string, options: Options): Session => {
     soon: () => {
       if (state() === "conflict") return
       clearTimer()
+      quiet = false
       setState("saving")
       // Timer justified: the pause that ends a burst of typing; cleared when a save starts and when the composer leaves.
-      timer = setTimeout(now, IDLE_MS)
+      timer = setTimeout(flushOwed, IDLE_MS)
+    },
+    arrange: () => {
+      if (state() === "conflict") return
+      // Quiet only when nothing louder is already owed.
+      const louder = timer !== undefined && !quiet
+      clearTimer()
+      quiet = !louder
+      // Timer justified: the same pause as typing, so a burst of moves is one save; cleared when a save starts and when the composer leaves.
+      timer = setTimeout(flushOwed, IDLE_MS)
     },
     hold: () => {
       clearTimer()
 
       if (state() === "saving" && !owed() && jobs === 0) setState("idle")
+
+      quiet = false
     },
     now,
     settle: async () => {
-      if (timer !== undefined) now()
+      if (timer !== undefined) flushOwed()
       await idle()
 
       return state() !== "failed" && state() !== "conflict"
@@ -256,7 +285,7 @@ export const openSession = (id: string, options: Options): Session => {
       attached = false
       created = undefined
 
-      if (timer !== undefined) now()
+      if (timer !== undefined) flushOwed()
 
       if (jobs === 0) end()
     },

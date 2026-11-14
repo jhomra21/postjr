@@ -420,8 +420,10 @@ export const createComposer = (props: ComposerProps) => {
 
   // The canvas saves through its own handlers, as each edit lands; everything else in the payload autosaves after a pause.
   // An open slash menu holds the draft: its command text is not the post until Enter runs it or Escape keeps it.
+  // A memo, so a canvas move (which rebuilds the same text) does not count as an edit: an effect runs whenever its source recomputes.
+  const saved = createMemo(() => (slashMenu.state() === null ? JSON.stringify(input(), (key, value) => (key === "canvas" ? undefined : value)) : null))
   createEffect(
-    () => (slashMenu.state() === null ? JSON.stringify(input(), (key, value) => (key === "canvas" ? undefined : value)) : null),
+    saved,
     (changed) => {
       if (changed === null) session.hold()
       else if (session.revision() !== null || hasContent()) session.soon()

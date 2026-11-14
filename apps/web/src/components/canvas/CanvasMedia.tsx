@@ -20,8 +20,8 @@ export const CanvasMedia = (props: {
   readonly inPost: boolean
   readonly zoom: () => number
   readonly onMove: (x: number, y: number) => void
-  /** A move finished: a drag at once, a key press after a pause (so a held key is one save). */
-  readonly onMoved: (now: boolean) => void
+  /** A move finished (a drag, or a key press): the composer saves the new arrangement after a pause, so a held key is one save. */
+  readonly onMoved: () => void
   /** Where the pointer is while the item is dragged, for targets off the stage; null once it lifts. */
   readonly onDragAt: (e: PointerEvent | null) => void
   /** The pointer lifted after a drag: true when a target off the stage took the asset. */
@@ -44,7 +44,7 @@ export const CanvasMedia = (props: {
         if (!dragged) return
 
         if (props.onDrop(e)) props.onMove(origin.x, origin.y)
-        else props.onMoved(true)
+        else props.onMoved()
       },
     }))
   })
@@ -64,7 +64,7 @@ export const CanvasMedia = (props: {
     if (!d) return
     e.preventDefault()
     props.onMove(props.item.x + d[0], props.item.y + d[1])
-    props.onMoved(false)
+    props.onMoved()
   }
 
   return (
