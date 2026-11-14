@@ -77,7 +77,6 @@ const child = spawn("bun", [
     THREADS_APP_SECRET: "fake-threads-secret",
     INSTAGRAM_APP_ID: "fake-instagram-app",
     INSTAGRAM_APP_SECRET: "fake-instagram-secret",
-    INSTAGRAM_CONFIG_ID: "fake-instagram-config",
     TIKTOK_CLIENT_KEY: "fake-tiktok-key",
     TIKTOK_CLIENT_SECRET: "fake-tiktok-secret",
     X_CLIENT_ID: "fake-x-client",

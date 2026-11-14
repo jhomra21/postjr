@@ -1,21 +1,20 @@
 /**
- * The fake network's copy of the Instagram API with Facebook Login, under
- * /instagram/v27.0 (the consent dialog and the Graph API share the prefix).
+ * The fake network's copy of the Instagram API with Instagram Login, under
+ * /instagram (the consent page, api.instagram.com and graph.instagram.com
+ * share the prefix; the Graph calls live under /v27.0).
  * PostJr's real Instagram adapter talks to it in e2e runs.
  *
- * - GET dialog/oauth needs the app id and the login configuration's id, and
- *   refuses `scope`, which Facebook Login for Business does not take.
- * - The code is traded for a short-lived token, then fb_exchange_token gives
- *   a long-lived one; sending a long-lived token again is the refresh.
- * - /me/accounts lists one Page without Instagram and `igAccounts` Pages
- *   with one; the first account belongs to the handle.
+ * - GET oauth/authorize needs the app id and exactly the two business scopes.
+ * - POST oauth/access_token trades the code for a short-lived token;
+ *   GET access_token (ig_exchange_token) gives a long-lived one and
+ *   GET refresh_access_token (ig_refresh_token) renews it.
+ * - /me answers the app-scoped id `ig-<handle>`, which Meta's callbacks sign.
  * - Containers check what Instagram checks (JPEG only, caption length, no
  *   caption on carousel items, REELS for video, no alt text on Reels) and
  *   fetch their media when created.
  * - media_publish refuses a container that is not FINISHED with 2207027,
  *   and follows the handle's `publish` mode with Instagram's own codes.
- * - `canDelete: false` answers deletes with code 10, as when the
- *   instagram_manage_contents permission was not granted.
+ * - There is no delete: Meta offers it to Facebook Login only.
  */
 import { consent, type Fetched, graphError, mediaFetcher, type MetaPost, type ReceiptEntry, tokenStore } from "./meta.ts"
 
@@ -26,8 +25,6 @@ export interface InstagramBehavior {
   readonly processResult: "finished" | "error"
   readonly tokenTtlS: number
   readonly quotaTotal: number
-  readonly igAccounts: number
-  readonly canDelete: boolean
 }
 
 interface Container {
@@ -52,20 +49,17 @@ interface Deps {
 
 const APP_ID = "fake-instagram-app"
 const APP_SECRET = "fake-instagram-secret"
-const CONFIG_ID = "fake-instagram-config"
+const SCOPES = "instagram_business_basic,instagram_business_content_publish"
 const DAY = 24 * 60 * 60 * 1000
-
-/** The Instagram user id of a handle's account. */
-const igUserOf = (handle: string) => `ig-${handle}`
 
 export const instagramFake = (deps: Deps) => {
   let posts: Array<MetaPost> = []
   const containers = new Map<string, Container>()
 
-  // Facebook appends #_=_ to its redirects and explains a refusal in extra parameters.
+  // Instagram appends #_ to the code and explains a refusal in extra parameters.
   const pages = consent({
-    label: "Instagram", decide: `http://127.0.0.1:${deps.port}/instagram/v27.0/dialog/decide`, fragment: "#_=_",
-    denied: { error_code: "200", error_description: "Permissions error", error_reason: "user_denied" },
+    label: "Instagram", decide: `http://127.0.0.1:${deps.port}/instagram/oauth/decide`, fragment: "#_",
+    denied: { error_reason: "user_denied", error_description: "The user denied your request" },
   })
 
   /** short token -> handle. */
@@ -123,7 +117,7 @@ export const instagramFake = (deps: Deps) => {
     const kind = type === "CAROUSEL" || type === "REELS" ? type : "IMAGE"
     containers.set(id, { id, handle: owner, type: kind, carouselItem, caption, media, children, readyAt: Date.now() + b.processMs, result: b.processResult, postId: null })
     deps.receipt({
-      method: "POST", path: `/instagram/v27.0/${igUserOf(owner)}/media`, handle: owner, mediaType: type, carouselItem, caption: params.has("caption"),
+      method: "POST", path: "/instagram/v27.0/me/media", handle: owner, mediaType: type, carouselItem, caption: params.has("caption"),
       altText: params.get("alt_text"), shareToFeed: params.get("share_to_feed"), status: 200,
     })
 
@@ -135,8 +129,7 @@ export const instagramFake = (deps: Deps) => {
 
     if (!c || c.handle !== owner || c.carouselItem) return graphError(100, "Unknown container.")
     const status = statusOf(c)
-    const path = `/instagram/v27.0/${igUserOf(owner)}/media_publish`
-    deps.receipt({ method: "POST", path, handle: owner, mode: b.publish, container: status, status: status === "FINISHED" ? 200 : 400 })
+    deps.receipt({ method: "POST", path: "/instagram/v27.0/me/media_publish", handle: owner, mode: b.publish, container: status, status: status === "FINISHED" ? 200 : 400 })
 
     if (status !== "FINISHED") return graphError(9007, "The media is not ready for publishing, please wait for a moment.", 400, 2207027)
 
@@ -161,102 +154,85 @@ export const instagramFake = (deps: Deps) => {
   }
 
   const handle = async (req: Request, url: URL): Promise<Response> => {
-    const path = url.pathname.slice("/instagram/v27.0".length)
+    const path = url.pathname.slice("/instagram".length)
     const route = `${req.method} ${path}`
     const params = req.method === "POST" ? new URLSearchParams(await req.text()) : url.searchParams
     const token = params.get("access_token")
 
-    if (route === "GET /dialog/oauth") {
+    if (route === "GET /oauth/authorize") {
       const q = url.searchParams
 
-      if (q.get("client_id") !== APP_ID || q.get("config_id") !== CONFIG_ID) return new Response("Unknown app or login configuration", { status: 400 })
+      if (q.get("client_id") !== APP_ID) return new Response("Unknown app", { status: 400 })
 
-      if (q.has("scope") || q.get("response_type") !== "code") return new Response("Facebook Login for Business takes config_id and response_type=code, not scope", { status: 400 })
+      if (q.get("scope") !== SCOPES || q.get("response_type") !== "code") return new Response("Business Login takes response_type=code and the instagram_business_basic and instagram_business_content_publish scopes", { status: 400 })
 
       return pages.authorize(url)
     }
 
-    if (route === "GET /dialog/decide") return pages.decide(url)
+    if (route === "GET /oauth/decide") return pages.decide(url)
 
-    if (route === "GET /oauth/access_token") {
-      if (params.get("client_id") !== APP_ID || params.get("client_secret") !== APP_SECRET) return graphError(101, "Error validating application.")
-
-      if (params.get("grant_type") === "fb_exchange_token") {
-        const sent = params.get("fb_exchange_token")
-        const short = shortTokens.get(sent ?? "")
-
-        if (short) {
-          shortTokens.delete(sent!)
-
-          return tokens.issue(short)
-        }
-
-        const owner = tokens.who(sent)
-        const refused = owner instanceof Response
-        deps.receipt({ method: req.method, path: url.pathname, grant: "fb_exchange_token", from: "long-lived", handle: refused ? null : owner, status: refused ? 400 : 200 })
-
-        return refused ? owner : tokens.issue(owner)
+    if (route === "POST /oauth/access_token") {
+      if (params.get("client_id") !== APP_ID || params.get("client_secret") !== APP_SECRET || params.get("grant_type") !== "authorization_code") {
+        return Response.json({ error_type: "OAuthException", code: 400, error_message: "Invalid client or grant" }, { status: 400 })
       }
 
       const owner = pages.take(params.get("code"))?.handle
 
-      if (!owner || !params.get("redirect_uri")?.endsWith("/v1/channels/oauth/instagram/callback")) return graphError(100, "Invalid code or redirect URI.")
+      if (!owner || !params.get("redirect_uri")?.endsWith("/v1/channels/oauth/instagram/callback")) {
+        return Response.json({ error_type: "OAuthException", code: 400, error_message: "Matching code was not found or was already used" }, { status: 400 })
+      }
+
       const short = `short-${++counter}`
       shortTokens.set(short, owner)
 
-      return Response.json({ access_token: short, token_type: "bearer", expires_in: 3600 })
+      return Response.json({ access_token: short, user_id: `ig-${owner}`, permissions: SCOPES })
+    }
+
+    if (route === "GET /access_token") {
+      const short = shortTokens.get(token ?? "")
+
+      if (params.get("grant_type") !== "ig_exchange_token" || params.get("client_secret") !== APP_SECRET || !short) return graphError(190, "Error validating access token.")
+      shortTokens.delete(token!)
+
+      return tokens.issue(short)
+    }
+
+    if (route === "GET /refresh_access_token") {
+      const owner = tokens.who(token)
+      const refused = owner instanceof Response
+      deps.receipt({ method: req.method, path: url.pathname, grant: "ig_refresh_token", from: "long-lived", handle: refused ? null : owner, status: refused ? 400 : 200 })
+
+      if (params.get("grant_type") !== "ig_refresh_token") return graphError(100, "Unsupported grant type.")
+
+      return refused ? owner : tokens.issue(owner)
     }
 
     const owner = tokens.who(token)
 
     if (owner instanceof Response) return owner
     const b = deps.behaviorOf(owner)
-    const ig = igUserOf(owner)
 
-    // The Facebook user's app-scoped id, which Meta's callbacks use: `fb-<handle>`.
-    if (route === "GET /me") return Response.json({ id: `fb-${owner}` })
+    // The app-scoped id, which Meta's callbacks sign.
+    if (route === "GET /v27.0/me") return Response.json({ id: `ig-${owner}`, username: owner, name: `Fake ${owner}` })
 
-    if (route === "GET /me/accounts") {
-      const linked = Array.from({ length: b.igAccounts }, (_, i) => ({
-        id: `page-${i + 1}-${owner}`, name: `Fake page ${i + 1}`, instagram_business_account: { id: i === 0 ? ig : `${ig}-${i + 1}` },
-      }))
-
-      return Response.json({ data: [{ id: `page-0-${owner}`, name: "Page without Instagram" }, ...linked] })
-    }
-
-    if (route === `GET /${ig}`) return Response.json({ id: ig, username: owner, name: `Fake ${owner}` })
-
-    if (route === `GET /${ig}/content_publishing_limit`) {
+    if (route === "GET /v27.0/me/content_publishing_limit") {
       const used = posts.filter((p) => p.handle === owner && p.createdAt > Date.now() - DAY).length
 
       return Response.json({ data: [{ quota_usage: used, config: { quota_total: b.quotaTotal, quota_duration: 86400 } }] })
     }
 
-    if (route === `POST /${ig}/media`) return createContainer(owner, params, b)
+    if (route === "POST /v27.0/me/media") return createContainer(owner, params, b)
 
-    if (route === `POST /${ig}/media_publish`) return publish(req, owner, params, b)
+    if (route === "POST /v27.0/me/media_publish") return publish(req, owner, params, b)
 
-    if (route === `GET /${ig}/media`) {
+    if (route === "GET /v27.0/me/media") {
       if (b.readback === "down") return graphError(2, "Service temporarily unavailable", 500)
       const since = Number(params.get("since") ?? 0) * 1000
 
       return Response.json({ data: posts.filter((p) => p.handle === owner && p.createdAt >= since).map((p) => ({ id: p.id, caption: p.text, permalink: p.url, timestamp: new Date(p.createdAt).toISOString() })) })
     }
 
-    const object = path.match(/^\/([^/]+)$/)?.[1]
-
-    if (object && req.method === "DELETE") {
-      const index = posts.findIndex((p) => p.id === object && p.handle === owner)
-      const status = !b.canDelete ? 403 : index === -1 ? 400 : 200
-      deps.receipt({ method: req.method, path: url.pathname, handle: owner, status })
-
-      if (!b.canDelete) return graphError(10, "Application does not have permission for this action.", 403)
-
-      if (index === -1) return graphError(100, "Unsupported delete request. Object does not exist.", 400, 33)
-      posts.splice(index, 1)
-
-      return Response.json({ success: true, deleted_id: object })
-    }
+    const object = path.match(/^\/v27\.0\/([^/]+)$/)?.[1]
 
     if (object && req.method === "GET") {
       const c = containers.get(object)

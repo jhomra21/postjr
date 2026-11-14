@@ -6,7 +6,7 @@ import { all, batch, first, stmt } from "./db.ts"
 import { env } from "./env.ts"
 
 /**
- * Meta's two callbacks for each of its apps (Threads, and Instagram through Facebook Login): "deauthorize" when a
+ * Meta's two callbacks for each of its apps (Threads, and Instagram through Instagram Login): "deauthorize" when a
  * person removes the app, "data deletion" when they also ask for their data to go. Both are POSTs of a form with a
  * `signed_request`: `<signature>.<payload>`, both base64url, the signature an HMAC-SHA256 of the encoded payload under
  * the app secret. Each app has its own secret, so each has its own routes.
@@ -31,9 +31,6 @@ export const metaCallbackAt = (pathname: string) => CALLBACKS.get(pathname)
 export const DELETION_STATUS_PATH = "/v1/meta/deletions/"
 
 const secretOf = (network: MetaNetwork) => (network === "threads" ? env.THREADS_APP_SECRET : env.INSTAGRAM_APP_SECRET)
-
-/** The column the signed user id is compared with. Threads' is the Threads user id the channel is stored under; Instagram's is the Facebook user, kept in meta_user_id at connect. */
-const MATCH_COLUMN = { threads: "external_id", instagram: "meta_user_id" } as const
 
 const Payload = Schema.Struct({ algorithm: Schema.String })
 
@@ -76,9 +73,9 @@ const signedUserId = async (signedRequest: string, secret: string) => {
 
 const reply = (status: number, body: Readonly<Record<string, string | number | boolean>>) => Response.json(body, { status })
 
-/** The channels of this person on this app, whatever their status: a disconnected one may still hold what must go. */
+/** The channels of this person on this app, whatever their status: a disconnected one may still hold what must go. Both apps store the app-scoped user id Meta signs as the channel's external id. */
 const channelsOf = (network: MetaNetwork, userId: string) =>
-  all<{ id: string; workspace_id: string }>(`SELECT id, workspace_id FROM channel WHERE network = ?1 AND ${MATCH_COLUMN[network]} = ?2`, network, userId)
+  all<{ id: string; workspace_id: string }>("SELECT id, workspace_id FROM channel WHERE network = ?1 AND external_id = ?2", network, userId)
 
 /** Reconnect is asked for and the tokens are dropped: the credentials are replaced by an empty set, which every later check refuses. */
 const deauthorize = (rows: ReadonlyArray<{ id: string; workspace_id: string }>, now: number) =>

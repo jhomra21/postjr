@@ -27,12 +27,11 @@ export interface Env {
   readonly THREADS_APP_ID?: string
   readonly THREADS_APP_SECRET?: string
   /**
-   * Instagram, through Facebook Login for Business: the Meta app's own id and secret (App settings > Basic, not an
-   * "Instagram app ID"), and the login configuration's id, which is not secret. Instagram is offered only when all three are set.
+   * Instagram, through Instagram Login: the Instagram app ID and Instagram app secret of the "Instagram API with
+   * Instagram login" use case (not the Meta app's own id). Instagram is offered only when both are set.
    */
   readonly INSTAGRAM_APP_ID?: string
   readonly INSTAGRAM_APP_SECRET?: string
-  readonly INSTAGRAM_CONFIG_ID?: string
   /** The TikTok developer app's client key and secret (Login Kit and Content Posting API). TikTok is offered only when both are set. */
   readonly TIKTOK_CLIENT_KEY?: string
   readonly TIKTOK_CLIENT_SECRET?: string

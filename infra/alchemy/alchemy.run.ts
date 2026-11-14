@@ -90,7 +90,6 @@ export default Alchemy.Stack(
         THREADS_APP_SECRET: optional("THREADS_APP_SECRET"),
         INSTAGRAM_APP_ID: optional("INSTAGRAM_APP_ID"),
         INSTAGRAM_APP_SECRET: optional("INSTAGRAM_APP_SECRET"),
-        INSTAGRAM_CONFIG_ID: optional("INSTAGRAM_CONFIG_ID"),
         TIKTOK_CLIENT_KEY: optional("TIKTOK_CLIENT_KEY"),
         TIKTOK_CLIENT_SECRET: optional("TIKTOK_CLIENT_SECRET"),
         X_CLIENT_ID: optional("X_CLIENT_ID"),

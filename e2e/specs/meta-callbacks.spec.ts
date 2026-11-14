@@ -7,7 +7,7 @@
  * - a request with a wrong, tampered, missing or unsigned `signed_request` is acted on, or answers anything but 400
  * - one app's secret is accepted on the other app's routes
  * - a deauthorize leaves the channel active or keeps its tokens, or a deletion leaves the channel, its name or its ids behind
- * - Instagram's callbacks look for the Instagram account's id instead of the Facebook user's, so they never find the channel
+ * - Instagram's callbacks match the wrong id, so they never find the channel, or find another person's
  * - a repeated callback fails, or a person PostJr never knew gets an error instead of a code (Meta retries and expects success)
  * - the status URL Meta was given does not open a page saying the deletion is complete, or says so for a code PostJr never issued
  * - a reconnect after a deauthorize does not bring the channel back
@@ -113,25 +113,25 @@ test("a Threads data deletion erases the channel, answers a code, and the status
   expect((await request.get("/v1/meta/deletions/never-issued")).status()).toBe(404)
 })
 
-test("Instagram's callbacks find the channel by the Facebook user, not the Instagram account", async ({ request }) => {
+test("Instagram's callbacks find the channel by the Instagram user id Meta signs", async ({ request }) => {
   const handle = unique("meta-ig")
   const id = await connectVia(request, "instagram", handle)
 
-  // The Instagram account's own id is a different number from the one Meta signs: nothing matches it.
-  expect((await call(request, "instagram", "deauthorize", sign(SECRETS.instagram, `ig-${handle}`))).status()).toBe(200)
+  // Another person's id matches nothing.
+  expect((await call(request, "instagram", "deauthorize", sign(SECRETS.instagram, `ig-nobody-${handle}`))).status()).toBe(200)
   expect((await channelOf(request, id))?.status).toBe("active")
 
-  const facebookUser = sign(SECRETS.instagram, `fb-${handle}`)
-  expect((await call(request, "instagram", "deauthorize", facebookUser)).status()).toBe(200)
+  const instagramUser = sign(SECRETS.instagram, `ig-${handle}`)
+  expect((await call(request, "instagram", "deauthorize", instagramUser)).status()).toBe(200)
   expect(await channelOf(request, id)).toMatchObject({ status: "needs_reconnect", handle: `@${handle}` })
   expect(await connectVia(request, "instagram", handle)).toBe(id)
   expect((await channelOf(request, id))?.status).toBe("active")
 
-  const deleted = await json(await call(request, "instagram", "delete", facebookUser), Deletion)
+  const deleted = await json(await call(request, "instagram", "delete", instagramUser), Deletion)
   expect(await channelOf(request, id)).toBeUndefined()
   expect(await (await request.get(`/v1/meta/deletions/${deleted.confirmation_code}`)).json()).toMatchObject({ network: "instagram", channels: 1 })
 
-  const repeat = await call(request, "instagram", "delete", facebookUser)
+  const repeat = await call(request, "instagram", "delete", instagramUser)
   expect(repeat.status()).toBe(200)
   expect(await (await request.get(`/v1/meta/deletions/${(await json(repeat, Deletion)).confirmation_code}`)).json()).toMatchObject({ channels: 0 })
 })

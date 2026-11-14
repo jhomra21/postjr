@@ -9,7 +9,7 @@ export type Network = (typeof Networks)[number]
  * the network's own app and then marks it deleted in PostJr; until then it
  * keeps its PostJr post.
  */
-export const CANNOT_DELETE: ReadonlySet<Network> = new Set(["tiktok"])
+export const CANNOT_DELETE: ReadonlySet<Network> = new Set(["tiktok", "instagram"])
 
 /**
  * Networks whose sign-in ends on a fixed date and cannot be renewed (LinkedIn: 60 days, refresh tokens only for its
@@ -43,7 +43,7 @@ const ACCOUNT_HINTS: Partial<Record<Network, string>> = {
   tiktok: "TikTok connects the account this browser is signed in to. For another account, choose Switch account on the TikTok screen.",
   x: "X connects the account signed in on x.com in this browser. For another account, switch accounts or sign out on x.com first.",
   threads: "Threads connects the account signed in on threads.com in this browser. For another account, sign out there first or use a private window.",
-  instagram: "Facebook shows the Instagram accounts your Facebook account manages. Tick only the one to connect.",
+  instagram: "Instagram connects the account signed in on instagram.com in this browser. It must be a professional (Business or Creator) account. For another account, sign out there first.",
   mastodon: "Mastodon connects the account signed in on that server in this browser. For another account, sign out there first.",
   linkedin: "LinkedIn connects the account signed in on linkedin.com in this browser. For another account, sign out there first. LinkedIn asks you to connect again every 60 days.",
 }

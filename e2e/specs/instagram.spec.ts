@@ -1,6 +1,6 @@
 /**
  * Instagram, through PostJr's real Instagram adapter talking to the fake
- * network's copy of the Instagram API with Facebook Login
+ * network's copy of the Instagram API with Instagram Login
  * (e2e/fake/instagram.ts).
  *
  * fixtures/square.jpg (96x96) and fixtures/tall.jpg (64x128) are solid
@@ -9,8 +9,7 @@
  *   ffmpeg -f lavfi -i color=c=0x2d7991:s=64x128 -frames:v 1 -q:v 2 tall.jpg
  *
  * Failure modes guarded against:
- * - the consent URL lacks config_id or carries scope, a denied or replayed consent connects, or the token reaches the browser
- * - a sign-in that shares no Instagram account, or several, connects one anyway
+ * - the consent URL lacks the two business scopes or carries a Facebook Login config_id, a denied or replayed consent connects, or the token reaches the browser
  * - media_publish is called before the container is FINISHED
  * - a post publishes twice, or not at all, when the publish call's answer is lost or it never arrived
  * - media reaches Instagram other than as stored, with location, or the public link is stored anywhere
@@ -18,7 +17,7 @@
  * - a full quota or the daily limit (code 9) is taken for a rejection, spam (2207051) is retried, or code -1 is taken for a rejection
  * - processing errors keep Meta's links in the stored message
  * - a token close to expiry is not refreshed, or a revoked one is mistaken for a rejected post
- * - deleting does not delete, or a missing delete permission looks like anything but a reason to reconnect
+ * - PostJr calls a delete Meta does not offer on Instagram Login, or a copy cannot be marked deleted
  * - posts Instagram refuses (text only, over 2200 characters, 31 hashtags, 21 mentions, PNG, outside 4:5 to 1.91:1, 5 images, a video under 3 s) are accepted
  */
 import { postNow, addAccounts, expect, test, type APIRequestContext, receiptsFile } from "../support.ts"
@@ -28,7 +27,7 @@ import { readFileSync } from "node:fs"
 import { Channel, Health } from "../../packages/domain/src/api.ts"
 import { chooseNetwork, createPost, fakeFor, fakePosts, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
 import { CLIP_MP4 as CLIP, fixture, uploadImage, uploadVideo } from "../fixtures.ts"
-import { connectVia, consentAs, maintain, startUrl } from "../oauth.ts"
+import { connectVia, maintain, startUrl } from "../oauth.ts"
 
 const upload = async (request: APIRequestContext, name: string, mime: string) => (await uploadImage(request, fixture(name), mime)).id
 
@@ -70,12 +69,13 @@ const untilRetried = async (request: APIRequestContext, id: string) => {
   return publication(request, id)
 }
 
-test("an Instagram account connects through Facebook's dialog, and only one shared account connects", async ({ page, request }) => {
+test("an Instagram account connects through Instagram Login", async ({ page, request }) => {
   const consent = await startUrl(request, "instagram")
-  expect(consent.pathname).toBe("/instagram/v27.0/dialog/oauth")
-  expect(consent.searchParams.get("config_id")).toBe("fake-instagram-config")
+  expect(consent.pathname).toBe("/instagram/oauth/authorize")
+  expect(consent.searchParams.get("client_id")).toBe("fake-instagram-app")
   expect(consent.searchParams.get("response_type")).toBe("code")
-  expect(consent.searchParams.has("scope")).toBe(false)
+  expect(consent.searchParams.get("scope")).toBe("instagram_business_basic,instagram_business_content_publish")
+  expect(consent.searchParams.has("config_id")).toBe(false)
   expect((await json(await request.get("/v1/health"), Health)).networks.instagram).toBe(true)
 
   const handle = unique("ig-ui")
@@ -101,15 +101,6 @@ test("an Instagram account connects through Facebook's dialog, and only one shar
   const callback = new URL((await request.get(again.toString(), { maxRedirects: 0 })).headers().location!)
   expect((await request.get(callback.pathname + callback.search, { maxRedirects: 0 })).headers().location).toContain("connected=")
   expect((await request.get(callback.pathname + callback.search, { maxRedirects: 0 })).headers().location).toContain("error=")
-
-  const none = unique("ig-none")
-  await fakeFor(request, none, { igAccounts: 0 })
-  expect((await consentAs(request, "instagram", none)).get("error")).toContain("No Instagram professional account is linked")
-  const several = unique("ig-several")
-  await fakeFor(request, several, { igAccounts: 2 })
-  expect((await consentAs(request, "instagram", several)).get("error")).toContain("You shared 2 Instagram accounts")
-  const after = await json(await request.get("/v1/channels"), Schema.Array(Channel))
-  expect(after.map((c) => c.handle)).not.toContain(`@${several}`)
 })
 
 test("an image, a carousel and a Reel publish once each, with the media Instagram fetched intact", async ({ request }) => {
@@ -218,7 +209,7 @@ test("a full quota and the daily limit wait, spam is refused once, a token close
   expect((await json(check, Channel)).status).toBe("needs_reconnect")
 })
 
-test("the rules refuse what Instagram would, and deleting removes posts or asks to reconnect for permission", async ({ request }) => {
+test("the rules refuse what Instagram would, and a published copy is marked deleted, not deleted through the API", async ({ request }) => {
   const handle = unique("ig-del")
   const channelId = await connectVia(request, "instagram", handle)
   const square = { assetId: await upload(request, "square.jpg", "image/jpeg"), alt: "A square" }
@@ -244,33 +235,17 @@ test("the rules refuse what Instagram would, and deleting removes posts or asks 
   expect((await request.post(`/v1/posts/${emails.id}/schedule`, { data: { channelIds: [channelId] } })).ok()).toBe(true)
   await expect.poll(async () => (await fakePosts(request, handle)).length).toBe(1)
 
-  const single = await publishNow(request, channelId, "Delete me", [square])
-  const carousel = await publishNow(request, channelId, "Delete the album", [square, square])
-  await untilState(request, single, ["published"])
-  await untilState(request, carousel, ["published"])
+  // Meta's delete call is for Facebook Login only: PostJr refuses to try, and the owner marks the copy deleted after deleting it in Instagram.
+  const published = await publishNow(request, channelId, "Delete me in Instagram", [square])
+  await untilState(request, published, ["published"])
+  const refusal = await request.post(`/v1/publications/${published}/delete`)
+  expect(refusal.status()).toBe(409)
+  expect(JSON.stringify(await refusal.json())).toContain("Instagram doesn't let apps delete posts")
+  expect((await publication(request, published)).deletion).toBeNull()
+  expect((await fakePosts(request, handle)).map((p) => p.text)).toContain("Delete me in Instagram")
 
-  for (const id of [single, carousel]) {
-    expect((await request.post(`/v1/publications/${id}/delete`)).ok()).toBe(true)
-    await expect.poll(async () => (await publication(request, id)).deletion).toBe("deleted")
-  }
-
-  expect((await request.post(`/v1/publications/${single}/delete`)).status()).toBe(409)
-  expect((await fakePosts(request, handle)).map((p) => p.text)).not.toContain("Delete me")
-
-  // Without the delete permission the post stays, and reconnecting with it lets the deletion through.
-  const kept = await publishNow(request, channelId, "Keep me for now", [square])
-  await untilState(request, kept, ["published"])
-  await fakeFor(request, handle, { canDelete: false })
-  expect((await request.post(`/v1/publications/${kept}/delete`)).ok()).toBe(true)
-  await expect.poll(async () => (await publication(request, kept)).deletion).toBe("failed")
-  const channels = await json(await request.get("/v1/channels"), Schema.Array(Channel))
-  expect(channels.find((c) => c.id === channelId)!.status).toBe("needs_reconnect")
-  expect((await fakePosts(request, handle)).map((p) => p.text)).toContain("Keep me for now")
-  await fakeFor(request, handle, { canDelete: true })
-  expect(await connectVia(request, "instagram", handle)).toBe(channelId)
-  expect((await request.post(`/v1/publications/${kept}/delete`)).ok()).toBe(true)
-  await expect.poll(async () => (await publication(request, kept)).deletion).toBe("deleted")
-  expect((await fakePosts(request, handle)).map((p) => p.text)).toEqual([expect.stringContaining("me0@example.com")])
+  expect((await request.post(`/v1/publications/${published}/mark-deleted`)).ok()).toBe(true)
+  expect((await publication(request, published)).deletion).toBe("deleted")
 })
 
 test("a photo cropped to Portrait (4:5) in the composer stays within Instagram's aspect range and publishes", async ({ page, request }) => {
