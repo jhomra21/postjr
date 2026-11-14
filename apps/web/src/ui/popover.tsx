@@ -184,11 +184,13 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
     // Light dismiss by hand: the browser's would hide the panel at once, and Safari could not animate that.
     const dismiss = () => popover.setOpen(false)
 
+    // A modal opened from the panel owns dismiss until it closes. One the panel sits in (the phone's menu sheet) does not: tapping out or Escape closes the panel first, through its exit.
+    const modalOpen = () => [...document.querySelectorAll("dialog[open]")].some((dialog) => !dialog.contains(panel))
+
     const outside = (event: PointerEvent) => {
       if (!(event.target instanceof Node) || panel.contains(event.target) || popover.anchor()?.contains(event.target)) return
 
-      // A modal opened inside this popover owns dismiss until it closes.
-      if (document.querySelector("dialog[open]")) return
+      if (modalOpen()) return
 
       dismiss()
     }
@@ -196,7 +198,7 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
     const escape = (event: KeyboardEvent) => {
       const panels = document.querySelectorAll("[data-slot=popover-content][data-state=open]")
 
-      if (event.key !== "Escape" || event.defaultPrevented || panels[panels.length - 1] !== panel || document.querySelector("dialog[open]")) return
+      if (event.key !== "Escape" || event.defaultPrevented || panels[panels.length - 1] !== panel || modalOpen()) return
 
       event.preventDefault()
       event.stopPropagation()
