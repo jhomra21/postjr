@@ -57,8 +57,7 @@ export const Preview = (props: {
   const edited = () => props.custom ?? props.draft.overrides[props.channel.id] !== undefined
   /** TikTok's "who can see it" is chosen in this card's footer, so it is not also an error line. */
   const privacyHere = () => props.onTikTok !== undefined && network() === "tiktok"
-  const issues = () =>
-    props.onText && !blankOf(props.draft, props.channel) ? issuesOf(props.channel, props.draft).filter((issue) => !privacyHere() || issue !== tiktokProblems(undefined)[0]) : []
+  const issues = () => (props.onText && !blankOf(props.draft, props.channel) ? issuesOf(props.channel, props.draft).filter((issue) => !privacyHere() || issue !== tiktokProblems(undefined)[0]) : [])
   /** What is wrong, said once in the header; numbers live in the editor's footer. A reviewer's card has none. */
   const status = () => (props.onText ? statusOf(props.channel, props.draft) : null)
   const failing = () => status()?.level === "error"
