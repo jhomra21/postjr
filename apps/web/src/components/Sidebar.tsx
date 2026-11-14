@@ -134,9 +134,10 @@ const Accounts = () => {
           aria-controls="sidebar-accounts"
           onClick={() => setOpen(!open())}
         >
+          {/* The chevron leads, where every row's icon is, so it stays on the rail's centre line as the column narrows. */}
+          <Icon name="chevron" class={`shrink-0 transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${open() ? "rotate-180" : ""}`} />
           <span class={text}>Accounts · {channels().length}</span>
           <Show when={broken() && !open()}><i class="h-[7px] w-[7px] shrink-0 rounded-full bg-ochre" title="An account needs reconnecting" /></Show>
-          <Icon name="chevron" class={`shrink-0 transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${open() ? "rotate-180" : ""}`} />
         </button>
       </Show>
       {/* Hidden, not removed: opening the list then costs no rebuild. */}
@@ -377,8 +378,8 @@ export const Sidebar = (props: SidebarProps) => {
 }
 
 /**
- * The collapse button, level with the PostJr mark and always to its right: inside the open column at its right end, just past the rail's
- * edge when collapsed. It glides between the two with the column (same duration and curve as App's grid), so it never jumps.
+ * The collapse button: level with the PostJr mark at the open column's right end, and under the mark in the rail, on the rail's centre line
+ * (the header row is tall enough for both). It glides between the two with the column (same duration and curve as App's grid), so it never jumps.
  */
 export const SidebarToggle = (props: { collapsed: boolean; onToggle: () => void }) => (
   <Tooltip>
@@ -387,11 +388,10 @@ export const SidebarToggle = (props: { collapsed: boolean; onToggle: () => void 
         variant: "ghost",
         size: "icon-sm",
         class: [
-          // `fixed!`: the button base is `relative`; fixed also lets it sit past the rail's edge, outside the column's clipping.
-          "fixed! top-[19px] left-0 z-30 transition-[translate,background-color,color] duration-250 ease-(--ease-drawer) motion-reduce:transition-none",
-          // 24px wide: beside the 48px rail it ends at 74px, clear of a page title that starts at 76px.
-          "size-6!",
-          props.collapsed ? "translate-x-[50px]" : "translate-x-[186px]",
+          // `fixed!`: the button base is `relative`; fixed keeps it out of the column's clipping while it travels.
+          "fixed! top-[19px] left-0 z-30 size-6! transition-[translate,background-color,color] duration-250 ease-(--ease-drawer) motion-reduce:transition-none",
+          // Open: the column's right end, level with the mark. Rail: centred on 24px, under the mark (which ends at 44px).
+          props.collapsed ? "translate-x-[12px] translate-y-[30px]" : "translate-x-[186px] translate-y-0",
         ],
       })}
       type="button"

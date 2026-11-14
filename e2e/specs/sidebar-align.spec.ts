@@ -17,6 +17,7 @@ const ICONS: Array<[name: string, selector: string]> = [
   ["search", "button[aria-label='Search'] svg"],
   ["calendar", "nav a[href='/calendar'] svg"],
   ["settings", "nav a[href='/settings'] svg"],
+  ["accounts fold", "button[aria-controls=sidebar-accounts] svg"],
   ["account", "[data-testid=sidebar-account] > span > span:first-child"],
   ["connect", "[data-testid=sidebar-connect] svg"],
   ["menu", "button[aria-label='Account menu'] > span:first-child"],
@@ -26,10 +27,12 @@ const ICONS: Array<[name: string, selector: string]> = [
 test("every sidebar icon sits on one centre line, and collapsing moves none of them", async ({ browser, baseURL }) => {
   const { context, request, page } = await freshUser(browser, baseURL!)
 
-  for (const label of ["align-a", "align-b"]) await connectFake(request, unique(label))
+  // Four accounts: past three the list folds behind "Accounts · 4", whose chevron is measured too; it is opened, as the owner had it.
+  for (const label of ["align-a", "align-b", "align-c", "align-d"]) await connectFake(request, unique(label))
   await page.goto("/calendar")
   await expect(page.getByRole("button", { name: "Account menu" })).toContainText("@")
-  await expect(page.getByTestId("sidebar-account")).toHaveCount(2)
+  await page.locator("aside[data-state] button[aria-controls=sidebar-accounts]").click()
+  await expect(page.getByTestId("sidebar-account")).toHaveCount(4)
   await expect(page.getByTestId("next-departure")).toBeVisible()
 
   const measure = () =>
@@ -58,15 +61,14 @@ test("every sidebar icon sits on one centre line, and collapsing moves none of t
 
   for (const [name, at] of Object.entries(rail)) {
     expect(at.w * at.opacity, `${name} is drawn`).toBeGreaterThan(0)
-    expect(Math.abs(at.cy - open[name]!.cy), `${name} moved up or down`).toBeLessThanOrEqual(1)
+    expect(Math.abs(at.cx - 24), `${name} centre in the rail ${at.cx}`).toBeLessThanOrEqual(1)
 
-    if (name !== "toggle") expect(Math.abs(at.cx - 24), `${name} centre in the rail ${at.cx}`).toBeLessThanOrEqual(1)
+    if (name !== "toggle") expect(Math.abs(at.cy - open[name]!.cy), `${name} moved up or down`).toBeLessThanOrEqual(1)
   }
 
-  // Just past the 48px rail's edge, still to the mark's right.
-  expect(rail.toggle!.cx - rail.toggle!.w / 2, "the toggle sits beside the rail, not on it").toBeGreaterThanOrEqual(48)
-  const title = await page.getByRole("heading", { level: 1 }).boundingBox()
-  expect(rail.toggle!.cx + 12, "the toggle overlaps the page title").toBeLessThanOrEqual(title!.x)
+  // In the rail the toggle stands under the mark, clear of it and of New post.
+  expect(rail.toggle!.cy - 12, "the toggle overlaps the mark").toBeGreaterThanOrEqual(rail.mark!.cy + 13)
+  expect(rail.toggle!.cy + 12, "the toggle overlaps New post").toBeLessThanOrEqual(rail["new post"]!.cy - 17)
   expect(Math.abs(rail.menu!.bottom - open.menu!.bottom)).toBeLessThanOrEqual(1)
 
   // Hovering the header hides neither the mark nor the toggle.
