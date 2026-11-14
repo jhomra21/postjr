@@ -260,7 +260,7 @@ test("the same flow through REST, MCP and the CLI gives the same results", async
     { channels: true },
     { stale: { error: "Conflict" } },
     { fromNetworks: ["pending"] },
-    { deleted: ["deleted"] },
+    { deleted: ["removed"] },
     { revoked: { error: "Unauthorized" } },
   ])
 })

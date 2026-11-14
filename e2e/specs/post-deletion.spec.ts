@@ -127,6 +127,6 @@ test("a copy marked published by its link does not keep its post", async ({ requ
   expect(await publication(request, publications[0]!.id)).toMatchObject({ state: "published", externalId: null })
 
   const response = await request.post("/v1/posts/delete", { data: { postIds: [post.id], fromNetworks: true } })
-  expect((await json(response, DeletePostsResult)).results).toEqual([{ postId: post.id, status: "deleted" }])
+  expect((await json(response, DeletePostsResult)).results).toEqual([{ postId: post.id, status: "removed" }])
   expect((await request.get(`/v1/posts/${post.id}`)).status()).toBe(404)
 })

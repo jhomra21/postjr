@@ -6,6 +6,7 @@ import { NETWORK_LABELS } from "../format.ts"
 import { Button } from "../ui/button.tsx"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog.tsx"
 import { toast } from "../ui/toast.tsx"
+import type { MenuAction } from "./ActionMenu.tsx"
 
 /** Live on a network whose API can delete it: published, or a thread with some parts out (deleting removes them and sends no more). */
 export const isLive = (p: Publication) =>
@@ -15,11 +16,27 @@ export const isLive = (p: Publication) =>
 export const isMarkable = (p: Publication) => p.state === "published" && CANNOT_DELETE.has(p.network) && p.deletion !== "deleted"
 
 /**
- * Nothing of the post is on a network or headed there: what DELETE /v1/posts/:id accepts.
+ * A post that never reached a network and has nothing headed there. A copy that was on a network and is deleted now is history, not a draft.
  * An occurrence of a series is never a draft: skipping or ending it leaves a post the series owns, not one the user left unfinished.
  */
 export const isDraft = (post: Post) =>
-  post.seriesId === null && post.publications.every((p) => p.state === "failed" || p.state === "cancelled" || (p.state === "published" && p.deletion === "deleted"))
+  post.seriesId === null && post.publications.every((p) => (p.state === "failed" || p.state === "cancelled") && p.deletion === null)
+
+/**
+ * A post that was published and has nothing left on a network or headed there: its copies read "Deleted". Delete no longer applies;
+ * the post can only be removed from PostJr (DELETE /v1/posts/:id).
+ */
+export const isDeleted = (copies: ReadonlyArray<Publication>) =>
+  copies.some((p) => p.deletion === "deleted") &&
+  copies.every((p) => (p.deletion === null || p.deletion === "deleted") && !isLive(p) && !isMarkable(p) && (p.state === "failed" || p.state === "cancelled" || p.state === "published"))
+
+/** The "Delete" entry of a post's menu, or "Remove from PostJr" once its copies are all deleted: one place for every menu that offers it. */
+export const deleteAction = (copies: ReadonlyArray<Publication>, onSelect: () => void): MenuAction => ({
+  label: isDeleted(copies) ? "Remove from PostJr" : "Delete",
+  destructive: true,
+  separated: true,
+  onSelect,
+})
 
 /** What every "Drafts" list and count shows: a draft with a failed copy is under Needs attention instead, so it is not counted twice. */
 export const isListedDraft = (post: Post) => isDraft(post) && !post.publications.some((p) => p.state === "failed")
@@ -140,22 +157,28 @@ export const DeleteReport = () => (
   </Dialog>
 )
 
+const STAYS = "The post stays in PostJr, marked Deleted."
+
 /**
- * A post's delete, confirmed in a dialog from any row's "…" menu and the editor's. It removes the post from PostJr, its not-yet-sent
- * copies, and every live copy on a network whose API can delete; the copies on Instagram and TikTok are listed afterwards (`DeleteReport`)
- * to delete by hand. It is refused only while a copy is still publishing. `copies` lets the dialog say beforehand what happens where.
+ * A post's delete, confirmed in a dialog from any row's "…" menu and the editor's. A post that was published is kept, marked Deleted: its
+ * not-yet-sent copies are cancelled and every live copy on a network whose API can delete is deleted there; the copies on Instagram and
+ * TikTok are listed afterwards (`DeleteReport`) to delete by hand. A post never published is removed from PostJr. It is refused only while
+ * a copy is still publishing. `copies` lets the dialog say beforehand what happens where.
+ * Once every copy is deleted (`isDeleted`), the same dialog offers "Remove from PostJr" instead.
  */
 export const DeletePostDialog = (props: { postId: string; copies?: ReadonlyArray<Publication>; open: boolean; onOpenChange: (open: boolean) => void; onDeleted: () => void }) => {
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
+  const removing = () => isDeleted(props.copies ?? [])
 
   const sentence = () => {
+    if (removing()) return "Its copies are already deleted from the networks. This removes the post and its history from PostJr, and cannot be undone."
     const [live, byHand] = [(props.copies ?? []).filter(isLive).map((c) => c.network), (props.copies ?? []).filter(isMarkable).map((c) => c.network)]
     const hand = `${listOf(byHand)} ${new Set(byHand).size > 1 ? "don't" : "doesn't"} let apps delete posts, so you delete ${byHand.length > 1 ? "those" : "it"} there by hand.`
 
-    if (live.length > 0) return `PostJr deletes it from ${listOf(live)}${byHand.length > 0 ? `; ${hand}` : "."}`
+    if (live.length > 0) return `PostJr deletes it from ${listOf(live)}${byHand.length > 0 ? `; ${hand}` : "."} ${STAYS}`
 
-    return byHand.length > 0 ? `${hand[0]!.toUpperCase()}${hand.slice(1)}` : "It is deleted from PostJr. This cannot be undone."
+    return byHand.length > 0 ? `${hand[0]!.toUpperCase()}${hand.slice(1)} ${STAYS}` : "It is deleted from PostJr. This cannot be undone."
   }
 
   const remove = async () => {
@@ -163,6 +186,13 @@ export const DeletePostDialog = (props: { postId: string; copies?: ReadonlyArray
     setError(null)
 
     try {
+      if (removing()) {
+        await api.deletePost(props.postId)
+        props.onDeleted()
+
+        return
+      }
+
       const [result] = (await api.deletePosts([props.postId], true)).results
 
       if (result?.status === "refused") setError(result.message ?? "Refused.")
@@ -187,13 +217,13 @@ export const DeletePostDialog = (props: { postId: string; copies?: ReadonlyArray
     >
       <DialogContent role="alertdialog" class="w-[min(400px,calc(100vw-2rem))]">
         <DialogHeader>
-          <DialogTitle>Delete this post?</DialogTitle>
+          <DialogTitle>{removing() ? "Remove this post from PostJr?" : "Delete this post?"}</DialogTitle>
           <DialogDescription>{sentence()}</DialogDescription>
         </DialogHeader>
         <Show when={error()}>{(message) => <p class="t-meta text-rust-ink" role="alert">{message()}</p>}</Show>
         <DialogFooter>
           <DialogClose variant="secondary" disabled={busy()}>Keep</DialogClose>
-          <Button variant="destructive" type="button" pending={busy()} onClick={remove}>Delete</Button>
+          <Button variant="destructive" type="button" pending={busy()} onClick={remove}>{removing() ? "Remove" : "Delete"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

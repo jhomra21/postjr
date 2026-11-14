@@ -3,7 +3,7 @@ import { createSignal, For, onCleanup, Show } from "solid-js"
 import { AccountPicker } from "../AccountPicker.tsx"
 import { MediaStrip } from "../canvas/MediaStrip.tsx"
 import { ActionMenu } from "../ActionMenu.tsx"
-import { DeletePostDialog } from "../DeletePost.tsx"
+import { deleteAction, DeletePostDialog } from "../DeletePost.tsx"
 import { bodyClass, ChannelCopy, CopyHeading, CopyTabs } from "./CopyTabs.tsx"
 import { Counter } from "./Counter.tsx"
 import { MediaRow } from "./MediaRow.tsx"
@@ -196,7 +196,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
               label="Post actions"
               actions={[
                 ...(narrow() ? [{ label: "Ask a client to approve…", onSelect: () => setReviewing(true) }] : []),
-                { label: "Delete", destructive: true, separated: true, onSelect: () => setDeleting(true) },
+                deleteAction(copies(), () => setDeleting(true)),
               ]}
             />
           </Show>

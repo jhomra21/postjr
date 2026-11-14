@@ -516,5 +516,4 @@ Schema.encodeExit(Schema.toCodecJson(Post))({
   ],
   createdAt: 0,
   updatedAt: 0,
-  deleteRequestedAt: null,
 })

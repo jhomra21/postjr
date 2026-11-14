@@ -9,7 +9,7 @@ import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, Dial
 import { Input } from "../ui/input.tsx"
 import { toast } from "../ui/toast.tsx"
 import { ActionMenu, byLabel, type MenuAction } from "./ActionMenu.tsx"
-import { DeletePostDialog } from "./DeletePost.tsx"
+import { deleteAction, DeletePostDialog } from "./DeletePost.tsx"
 
 const failedToast = (title: string) => (cause: unknown) => void toast({ title, description: messageWithProblems(cause) })
 
@@ -173,7 +173,7 @@ export const PostActions = (props: {
         : []),
       ...(props.extra ?? []),
       // Deletes the whole post, so a single copy's line inside a multi-copy post (only="copy") leaves it to the post's own row.
-      ...(props.only === "copy" ? [] : [{ label: "Delete", destructive: true, separated: true, onSelect: () => setDeleting(true) }]),
+      ...(props.only === "copy" ? [] : [deleteAction(props.copies, () => setDeleting(true))]),
     ]
   }
 
