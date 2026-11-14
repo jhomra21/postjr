@@ -18,7 +18,7 @@
 import type { APIResponse } from "@playwright/test"
 import { Schema } from "effect"
 import { BulkCreateResult, Post, Publication } from "../../packages/domain/src/api.ts"
-import { connectFake, createPost, expect, freshUser, json, later, test, unique, type APIRequestContext, type Page } from "../support.ts"
+import { connectFake, createPost, expect, freshUser, json, later, quietEvents, test, unique, type APIRequestContext, type Page } from "../support.ts"
 
 const NEXT = "x-next-cursor"
 
@@ -153,7 +153,7 @@ test("Load more reads one page after the cursor, and a row edited during it show
   const ids = await postsIn(request, 205, "Rail row")
 
   // Refreshes come only when the test asks for one.
-  await page.route("**/v1/events", (route) => route.abort())
+  const events = await quietEvents(page)
   let beforeRead: (() => Promise<void>) | undefined
 
   await page.route("**/v1/posts?*", async (route) => {
@@ -180,7 +180,7 @@ test("Load more reads one page after the cursor, and a row edited during it show
   expect(reads[0]!.get("offset")).toBeNull()
 
   // The refresh a live event starts: the first page returns, and the loaded pages are read again from its end.
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  events.hint()
   await expect(rail.locator(`[data-post="${oldest}"]`)).toHaveCount(1)
   await expect(rail.getByTestId("draft-row")).toHaveCount(205)
   await expect(rail.getByTestId("draft-row").first()).toHaveAttribute("data-post", oldest)
@@ -288,7 +288,7 @@ test("a post saved while Load more is in flight shows once, and Load more still 
   const { context, request, page } = await freshUser(browser, baseURL!)
   const ids = await postsIn(request, 205, "Held read")
 
-  await page.route("**/v1/events", (route) => route.abort())
+  const events = await quietEvents(page)
   // The first Load more read is held until a newer post has refreshed the first page.
   let arrived = () => {}
   const heldRead = new Promise<void>((resolve) => (arrived = resolve))
@@ -315,7 +315,7 @@ test("a post saved while Load more is in flight shows once, and Load more still 
   await heldRead
 
   const newest = await createPost(request, "Newest while paging")
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  events.hint()
   await expect(rail.locator(`[data-post="${newest.id}"]`)).toHaveCount(1)
 
   const answered = page.waitForResponse((r) => r.url().includes("cursor="))

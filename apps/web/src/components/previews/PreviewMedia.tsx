@@ -1,16 +1,23 @@
+import type { JSX } from "@solidjs/web"
 import { For, Show } from "solid-js"
 import type { DraftMedia } from "../../compose/draft.ts"
 import { useNarrow } from "../../viewport.ts"
 
-/** One attachment, filling its tile; alt text is on the element, as a network would carry it. */
-const Tile = (props: { readonly media: DraftMedia; readonly class?: string; readonly whole?: boolean }) => (
-  <Show when={props.media.kind === "video"} fallback={<img src={props.media.url} alt={props.media.alt} class={`size-full ${props.whole ? "object-contain" : "object-cover"} ${props.class ?? ""}`} />}>
-    <video src={props.media.url} preload="metadata" controls muted class={`size-full bg-black object-contain ${props.class ?? ""}`} />
-  </Show>
+/** One attachment, filling its tile; alt text is on the element, as a network would carry it. `badge` adds the "ALT" pill the networks that show one draw on a described image. */
+export const Tile = (props: { readonly media: DraftMedia; readonly class?: string; readonly whole?: boolean; readonly badge?: boolean; readonly screen?: boolean }) => (
+  <div class={`relative size-full ${props.class ?? ""}`}>
+    <Show when={props.media.kind === "video"} fallback={<img src={props.media.url} alt={props.media.alt} class={`size-full ${props.whole ? "object-contain" : "object-cover"}`} />}>
+      {/* `screen`: a video filling a phone screen that has its own buttons over it, so no player controls. */}
+      <video src={props.media.url} preload="metadata" controls={!props.screen} muted class={`size-full bg-black ${props.screen ? "object-cover" : "object-contain"}`} />
+    </Show>
+    <Show when={props.badge && props.media.kind === "image" && props.media.alt !== ""}>
+      <span class="t-micro pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1 font-bold text-white" data-testid="alt-badge">ALT</span>
+    </Show>
+  </div>
 )
 
 /** Tallest a single image is drawn, in rem, by where the card sits: the canvas stacks 256px cards over the stage and cannot spare much; the composer's column has room; the review page inspects (352px, 320px on a phone, scaling the whole image down to fit, so the media does not push the decision or the other versions off the screen). */
-const MAX_REM = { canvas: 7, column: 10, inspect: 22 } as const
+const MAX_REM = { canvas: 9, column: 24, inspect: 22 } as const
 const PHONE_INSPECT_REM = 20
 
 export type MediaPlace = keyof typeof MAX_REM
@@ -27,7 +34,13 @@ const frameStyle = (place: MediaPlace, aspect: number, capRem: number) => ({
 /** The shape of the attachment, width over height; 16:9 while a file's size is unknown. */
 const naturalAspect = (m: DraftMedia) => (m.width > 0 && m.height > 0 ? m.width / m.height : 16 / 9)
 
-type GridNetwork = "x" | "bluesky" | "mastodon"
+type GridNetwork = "x" | "bluesky" | "mastodon" | "linkedin"
+
+/** The corners each network gives its media: X rounds 16px, Bluesky and Mastodon 8px, LinkedIn runs the picture to the post's edges. */
+const RADIUS: Record<GridNetwork, string> = { x: "rounded-2xl", bluesky: "rounded-lg", mastodon: "rounded-lg", linkedin: "" }
+
+/** Networks that mark a described image with "ALT". */
+const ALT_BADGE: Record<GridNetwork, boolean> = { x: true, bluesky: true, mastodon: true, linkedin: false }
 
 /**
  * What each network draws for one image, from its own source or help page:
@@ -42,6 +55,8 @@ const SINGLE_ASPECT: Record<GridNetwork, (natural: number) => number> = {
   x: (a) => Math.min(2, Math.max(0.75, a)),
   bluesky: (a) => Math.max(0.5, a),
   mastodon: (a) => a,
+  // LinkedIn draws the image whole between 4:5 and 1.91:1.
+  linkedin: (a) => Math.min(1.91, Math.max(0.8, a)),
 }
 
 /** The box of a group of images, width over height: Mastodon's gallery is 3:2, X's is 16:9, Bluesky's is square for two and three, 3:2 cells in a 2×2 for four. */
@@ -49,6 +64,7 @@ const GROUP_ASPECT: Record<GridNetwork, (count: number) => number> = {
   x: () => 16 / 9,
   bluesky: (count) => (count === 4 ? 3 / 2 : 1),
   mastodon: () => 3 / 2,
+  linkedin: () => 1,
 }
 
 /**
@@ -59,27 +75,28 @@ const GROUP_ASPECT: Record<GridNetwork, (count: number) => number> = {
  */
 export const MediaGrid = (props: { readonly media: ReadonlyArray<DraftMedia>; readonly network: string; readonly place: MediaPlace }) => {
   const shown = () => props.media.slice(0, 4)
-  const rules = (): GridNetwork => (props.network === "x" || props.network === "bluesky" ? props.network : "mastodon")
+  const rules = (): GridNetwork => (props.network === "x" || props.network === "bluesky" || props.network === "linkedin" ? props.network : "mastodon")
   const narrow = useNarrow()
   const cap = () => capRem(props.place, narrow())
+  const badge = () => ALT_BADGE[rules()]
 
   return (
     <Show when={shown().length > 0}>
-      <div class="mx-3 mb-3">
+      <div>
         <Show
           when={shown().length === 1}
           fallback={
             <div
-              class={`grid gap-0.5 overflow-hidden rounded-lg bg-muted grid-cols-2 ${shown().length > 2 ? "grid-rows-2" : ""}`}
+              class={`grid gap-0.5 overflow-hidden bg-muted grid-cols-2 ${RADIUS[rules()]} ${shown().length > 2 ? "grid-rows-2" : ""}`}
               style={{ "aspect-ratio": `${GROUP_ASPECT[rules()](shown().length)}` }}
             >
-              <For each={shown()}>{(m, i) => <Tile media={m} class={shown().length === 3 && i() === 0 ? "row-span-2" : ""} />}</For>
+              <For each={shown()}>{(m, i) => <Tile media={m} badge={badge()} class={shown().length === 3 && i() === 0 ? "row-span-2" : ""} />}</For>
             </div>
           }
         >
           {/* Sized from the height cap, so a tall image narrows instead of growing the card. */}
-          <div class="overflow-hidden rounded-lg bg-muted" style={frameStyle(props.place, SINGLE_ASPECT[rules()](naturalAspect(shown()[0]!)), cap())}>
-            <Tile media={shown()[0]!} whole={props.place === "inspect"} />
+          <div class={`overflow-hidden bg-muted ${RADIUS[rules()]}`} style={frameStyle(props.place, SINGLE_ASPECT[rules()](naturalAspect(shown()[0]!)), cap())}>
+            <Tile media={shown()[0]!} badge={badge()} whole={props.place === "inspect"} />
           </div>
           <Show when={props.place === "inspect" && shown()[0]!.kind === "image"}>
             <a class="link t-meta mt-1.5 inline-flex items-center [@media(hover:none)]:min-h-11" href={shown()[0]!.url} target="_blank" rel="noreferrer">View full image</a>
@@ -90,24 +107,29 @@ export const MediaGrid = (props: { readonly media: ReadonlyArray<DraftMedia>; re
   )
 }
 
-/** Threads: a horizontal strip, one attachment after another. */
-export const Carousel = (props: { readonly media: ReadonlyArray<DraftMedia> }) => (
+/** Tallest a Threads attachment is drawn, in rem, by place. */
+const CAROUSEL_REM = { canvas: 9, column: 14, inspect: 20 } as const
+
+/** Threads: a horizontal strip of attachments at their own shape (0.6 to 1.5), one after another, with 12px corners. */
+export const Carousel = (props: { readonly media: ReadonlyArray<DraftMedia>; readonly place: MediaPlace }) => (
   <Show when={props.media.length > 0}>
-    <div class="mb-3 flex gap-1.5 overflow-x-auto px-3">
-      <For each={props.media}>{(m) => <div class="size-24 shrink-0 overflow-hidden rounded-lg bg-muted"><Tile media={m} /></div>}</For>
+    <div class="flex gap-1.5 overflow-x-auto">
+      <For each={props.media}>
+        {(m) => (
+          <div class="max-w-full shrink-0 overflow-hidden rounded-xl bg-muted" style={{ height: `${CAROUSEL_REM[props.place]}rem`, "aspect-ratio": `${Math.min(1.5, Math.max(0.6, naturalAspect(m)))}` }}>
+            <Tile media={m} badge />
+          </div>
+        )}
+      </For>
     </div>
   </Show>
 )
 
-const FRAME_HEIGHT_REM = 12
-
-/** The review page's frame stands as tall as a single image does. */
-const frameHeightRem = (place: MediaPlace, narrow: boolean) => (place === "inspect" ? capRem(place, narrow) : FRAME_HEIGHT_REM)
-
 /**
  * Instagram: the first attachment in a frame clamped to the shapes the
- * network takes (4:5 to 1.91:1), dots under a carousel, a square placeholder
- * when there is nothing yet. A video reads as a Reel.
+ * network takes (4:5 to 1.91:1) and as wide as the post, as the feed draws it
+ * (the review page narrows it to its height cap), dots under a carousel, a
+ * square placeholder when there is nothing yet. A video takes the feed's 4:5.
  */
 export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia>; readonly place: MediaPlace }) => {
   const first = () => props.media[0]
@@ -118,36 +140,42 @@ export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia
 
     if (!m) return 1
 
-    if (m.kind === "video") return 9 / 16
+    if (m.kind === "video") return 4 / 5
 
     return Math.min(1.91, Math.max(0.8, m.width / m.height))
   }
 
   return (
-    <div class="px-3">
-      {/* Sized from the height cap, so the frame hugs the media's shape instead of sitting in a wide band. */}
-      <div class="mx-auto overflow-hidden rounded-lg bg-muted" style={frameStyle(props.place, aspect(), frameHeightRem(props.place, narrow()))}>
+    <div>
+      <div class="relative mx-auto overflow-hidden bg-muted" style={props.place === "inspect" ? frameStyle(props.place, aspect(), capRem(props.place, narrow())) : { "aspect-ratio": `${aspect()}` }}>
         <Show when={first()} fallback={<div class="t-meta flex size-full items-center justify-center text-muted-foreground">No image yet</div>}>{(m) => <Tile media={m()} whole={props.place === "inspect"} />}</Show>
+        <Show when={props.media.length > 1}>
+          <span class="t-micro pointer-events-none absolute top-2.5 right-2.5 rounded-full bg-black/70 px-2 py-0.5 font-semibold text-white">1/{props.media.length}</span>
+        </Show>
       </div>
       <Show when={props.place === "inspect" && first()?.kind === "image"}>
         <a class="link t-meta mt-1.5 inline-flex items-center [@media(hover:none)]:min-h-11" href={first()!.url} target="_blank" rel="noreferrer">View full image</a>
       </Show>
       <Show when={props.media.length > 1}>
-        <div class="flex justify-center gap-1 py-1.5">
-          <For each={props.media}>{(_, i) => <i class={`size-1.5 rounded-full ${i() === 0 ? "bg-primary" : "bg-control"}`} />}</For>
+        <div class="flex justify-center gap-1 pt-2.5" aria-hidden="true">
+          <For each={props.media}>{(_, i) => <i class={`size-1.5 rounded-full ${i() === 0 ? "bg-[#0095f6]" : "bg-[#c7c7c7]"}`} />}</For>
         </div>
       </Show>
     </div>
   )
 }
 
-/** TikTok: a 9:16 phone frame with the one video. */
-export const TikTokFrame = (props: { readonly media: ReadonlyArray<DraftMedia> }) => {
+/** Tallest a TikTok video is drawn, in rem, by place. */
+const TIKTOK_REM = { canvas: 18, column: 28, inspect: 28 } as const
+
+/** TikTok: the one video as a 9:16 phone screen; the caption, sound line and buttons go over it as `children`. */
+export const TikTokFrame = (props: { readonly media: ReadonlyArray<DraftMedia>; readonly place: MediaPlace; readonly children: JSX.Element }) => {
   const video = () => props.media.find((m) => m.kind === "video")
 
   return (
-    <div class="mx-auto my-2 aspect-[9/16] h-40 overflow-hidden rounded-lg bg-[#111]">
-      <Show when={video()} fallback={<div class="t-meta flex size-full items-center justify-center text-white/60">No video yet</div>}>{(m) => <Tile media={m()} />}</Show>
+    <div class="relative mx-auto aspect-[9/16] overflow-hidden rounded-xl bg-[#111]" style={{ width: `min(100%, ${(9 / 16) * TIKTOK_REM[props.place]}rem)` }}>
+      <Show when={video()} fallback={<div class="t-meta flex size-full items-center justify-center text-white/70">No video yet</div>}>{(m) => <Tile media={m()} screen />}</Show>
+      {props.children}
     </div>
   )
 }

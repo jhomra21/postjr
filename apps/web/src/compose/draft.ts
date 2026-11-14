@@ -88,6 +88,16 @@ export const mediaOf = (draft: Draft, channelId: string) => draft.mediaOverrides
 
 export const rulesOf = (channel: Channel) => rulesFor(channel.network, channel.limits)
 
+/** What a network that insists on media is missing: "video" where it takes no images, "media" where an image or a video would do; null when it has what it needs. */
+export const mediaNeedOf = (channel: Channel, draft: Draft): "video" | "media" | null => {
+  const rules = rulesOf(channel)
+  const media = mediaOf(draft, channel.id)
+
+  if (!rules.requiresMedia || media.some((m) => m.kind === "video")) return null
+
+  return rules.maxImages === 0 ? "video" : media.length === 0 ? "media" : null
+}
+
 /**
  * The text one account posts: its own copy once edited, the shared text until
  * then. The copy tabs, the previews and every counter resolve a copy here, so

@@ -1,9 +1,10 @@
-﻿import { type Client, makeClient, toProblem } from "@postjr/client"
+import { type Client, makeClient, toProblem } from "@postjr/client"
 import { type ApiKey, type BillingStatus, type Channel, type CreateFeedInput, type CreateGroupInput, type CreatePostInput, type CreateReviewLinkInput, type DeleteFromNetworksInput, type Feed, Feed as FeedSchema, type FeedBrief, type Group, type Health as HealthSchema, type Me, type Media, NEXT_CURSOR, type OAuthNetwork, Post as PostSchema, PostBrief, Publication as PublicationSchema, PublicationBrief, PublicationDetail, type Post, type Publication, type PublicReview, Review as ReviewSchema, type ReviewBrief, type ReviewCommentInput, type ReviewDecisionInput, SEARCH_CHARS, type UpdateFeedInput, type UpdateGroupInput, type UpdatePostInput, type WebhookEndpoint } from "@postjr/domain/api"
-import { query, revalidate } from "@solidjs/router"
+import { query } from "@solidjs/router"
 import { Array as Arr, Effect, Schema } from "effect"
 import { createMemo } from "solid-js"
 import { FetchHttpClient, type HttpClientResponse } from "effect/http"
+import { keyOf, mark, refresh, remember, seed } from "./freshness.ts"
 import { type Page, usePages } from "./paging.ts"
 
 export type { Pages } from "./paging.ts"
@@ -72,13 +73,17 @@ export interface VideoFacts {
   readonly durationMs: number
 }
 
-export const getHealth = query((): Promise<Health> => run((c) => c.system.health()), "health")
-export const getMe = query((): Promise<Me> => run((c) => c.account.me()), "me")
+/** A query whose answer is kept until freshness.ts says it may have changed, not only for the router's five seconds. */
+const kept = <Args extends ReadonlyArray<unknown>, T>(read: (...args: Args) => Promise<T>, name: string) =>
+  query((...args: Args) => remember(keyOf(name, args), () => read(...args)), name)
+
+export const getHealth = kept((): Promise<Health> => run((c) => c.system.health()), "health")
+export const getMe = kept((): Promise<Me> => run((c) => c.account.me()), "me")
 
 /** The plan's state and what it allows. A "billing" live event refetches it. */
-export const getBilling = query((): Promise<BillingStatus> => run((c) => c.billing.status()), "billing")
+export const getBilling = kept((): Promise<BillingStatus> => run((c) => c.billing.status()), "billing")
 
-export const getChannels = query((): Promise<ReadonlyArray<Channel>> => run((c) => c.channels.list()), "channels")
+export const getChannels = kept((): Promise<ReadonlyArray<Channel>> => run((c) => c.channels.list()), "channels")
 
 const fullPost = <E>(effect: Effect.Effect<Post | typeof PostBrief.Type, E>) =>
   Effect.map(effect, (post) => Schema.decodeUnknownSync(PostSchema)(post))
@@ -90,12 +95,13 @@ const fullReview = <E>(effect: Effect.Effect<Review | typeof ReviewBrief.Type, E
   Effect.map(effect, (review) => Schema.decodeUnknownSync(ReviewSchema)(review))
 
 /** One post's review: its state, links, comments and decisions. Live events refetch it under the key "review". */
-export const getReview = query((id: string): Promise<Review> => run((c) => fullReview(c.reviews.get({ params: { id }, query: {} }))), "review")
+export const getReview = kept((id: string): Promise<Review> => run((c) => fullReview(c.reviews.get({ params: { id }, query: {} }))), "review")
 
 /** What the review page shows for a link's token. No session is involved; a 404 means the link is unknown, revoked or expired. */
 export const getPublicReview = query((token: string): Promise<typeof PublicReview.Type> => run((c) => c.reviewPublic.page({ params: { token } })), "public-review")
 
-export const getPost = query((id: string): Promise<Post> => run((c) => fullPost(c.posts.get({ params: { id }, query: {} }))), "post")
+/** A post's detail is the same row a posts list holds, and fetchPosts seeds it from there. */
+export const getPost = kept((id: string): Promise<Post> => run((c) => fullPost(c.posts.get({ params: { id }, query: {} }))), "post")
 export const getMedia = query((id: string): Promise<Media> => run((c) => c.media.get({ params: { id } })), "media")
 
 /** Rows per request of the lists that load more on demand (the API's cap for posts), and per request of the lists read to their end (the cap for publications). */
@@ -111,10 +117,17 @@ const SEARCH_RESULTS = 8
 
 const toPage = <T>([rows, response]: readonly [ReadonlyArray<T>, HttpClientResponse.HttpClientResponse]): Page<T> => ({ rows, next: response.headers[NEXT_CURSOR] ?? null })
 
-const fetchPosts = (query: { readonly limit: number; readonly cursor?: string | undefined; readonly q?: string | undefined }, signal?: AbortSignal) =>
-  run((c) => Effect.map(c.posts.list({ query: { ...query, view: undefined }, responseMode: "decoded-and-response" }), ([rows, response]) =>
+const fetchPosts = (query: { readonly limit: number; readonly cursor?: string | undefined; readonly q?: string | undefined }, signal?: AbortSignal) => {
+  const since = mark()
+
+  return run((c) => Effect.map(c.posts.list({ query: { ...query, view: undefined }, responseMode: "decoded-and-response" }), ([rows, response]) =>
     [rows.map((post) => Schema.decodeUnknownSync(PostSchema)(post)), response] as const,
-  ), false, signal).then(toPage)
+  ), false, signal).then(([rows, response]) => {
+    for (const post of rows) seed(since, keyOf("post", [post.id]), post)
+
+    return toPage([rows, response])
+  })
+}
 
 const fetchPublications = (query: { readonly limit: number; readonly state?: string; readonly from?: number; readonly to?: number; readonly cursor?: string | undefined }) =>
   run((c) => Effect.map(c.publications.list({ query: { ...query, view: undefined }, responseMode: "decoded-and-response" }), ([rows, response]) =>
@@ -155,10 +168,10 @@ const RANGE = `${PUBLICATIONS}-range`
 export const IN_FLIGHT_LISTS = [UPCOMING, RANGE]
 
 /** The first page of copies in these states, newest due time first. */
-export const getPublications = query((states: string): Promise<ReadonlyArray<Publication>> => fetchPublications({ state: states, limit: LIST_PAGE }).then((page) => page.rows), PUBLICATIONS)
+export const getPublications = kept((states: string): Promise<ReadonlyArray<Publication>> => fetchPublications({ state: states, limit: LIST_PAGE }).then((page) => page.rows), PUBLICATIONS)
 
 /** Every copy in these states. */
-export const getAllPublications = query((states: string): Promise<ReadonlyArray<Publication>> => readAll((cursor) => fetchPublications({ state: states, cursor, limit: PAGE })), "publications-all")
+export const getAllPublications = kept((states: string): Promise<ReadonlyArray<Publication>> => readAll((cursor) => fetchPublications({ state: states, cursor, limit: PAGE })), "publications-all")
 
 /** Copies that did not go out or need a look: what the Agenda lists under "Needs attention". Call inside a component, under a Loading boundary. */
 export const useAttentionCount = () => {
@@ -176,7 +189,7 @@ const UPCOMING_STATES = "scheduled,claimed,publishing,processing"
  * out: each move cancels the old ones. Its key starts with the publication
  * prefix, so live events refetch it too.
  */
-export const getPublicationsBetween = query(
+export const getPublicationsBetween = kept(
   (from: number, to: number): Promise<ReadonlyArray<Publication>> => readAll((cursor) => fetchPublications({ from, to, state: CALENDAR_STATES, cursor, limit: PAGE })),
   RANGE,
 )
@@ -185,37 +198,37 @@ export const getPublicationsBetween = query(
  * Every copy still to go. The list answers newest due first, so a cut at the
  * first page would drop the nearest departures: the Agenda reads them all.
  */
-export const getUpcoming = query(
+export const getUpcoming = kept(
   (): Promise<ReadonlyArray<Publication>> => readAll((cursor) => fetchPublications({ state: UPCOMING_STATES, cursor, limit: PAGE })),
   UPCOMING,
 )
 
-export const getGroups = query((): Promise<ReadonlyArray<Group>> => run((c) => c.groups.list()), "groups")
+export const getGroups = kept((): Promise<ReadonlyArray<Group>> => run((c) => c.groups.list()), "groups")
 
 /** A TikTok channel's posting options, read from TikTok each time the composer shows them, as TikTok requires. */
 export const getTikTokCreator = query((channelId: string) => run((c) => c.channels.tiktok({ params: { id: channelId } })), "tiktok-creator")
-export const getApiKeys = query((): Promise<ReadonlyArray<ApiKey>> => run((c) => c.account.listKeys()), "api-keys")
-export const getWebhooks = query((): Promise<ReadonlyArray<WebhookEndpoint>> => run((c) => c.webhooks.list()), "webhooks")
+export const getApiKeys = kept((): Promise<ReadonlyArray<ApiKey>> => run((c) => c.account.listKeys()), "api-keys")
+export const getWebhooks = kept((): Promise<ReadonlyArray<WebhookEndpoint>> => run((c) => c.webhooks.list()), "webhooks")
 
 const fullFeed = <E>(effect: Effect.Effect<Feed | typeof FeedBrief.Type, E>) => Effect.map(effect, (feed) => Schema.decodeUnknownSync(FeedSchema)(feed))
 
-export const getFeeds = query(
+export const getFeeds = kept(
   (): Promise<ReadonlyArray<Feed>> => run((c) => Effect.map(c.feeds.list({ query: {} }), (feeds) => feeds.map((feed) => Schema.decodeUnknownSync(FeedSchema)(feed)))),
   "feeds",
 )
 
 /** The post edited last, or null when there is none: what the first-run card needs, without a page of posts. The key keeps the posts prefix, so live events refetch it. */
-export const getLatestPost = query((): Promise<Post | null> => fetchPosts({ limit: 1 }).then((page) => page.rows[0] ?? null), "posts-latest")
+export const getLatestPost = kept((): Promise<Post | null> => fetchPosts({ limit: 1 }).then((page) => page.rows[0] ?? null), "posts-latest")
 
 /** Whether any copy exists, in any state a calendar draws; one row is enough to say so. */
-export const getHasCopies = query((): Promise<boolean> => fetchPublications({ state: CALENDAR_STATES, limit: 1 }).then((page) => page.rows.length > 0), `${PUBLICATIONS}-any`)
+export const getHasCopies = kept((): Promise<boolean> => fetchPublications({ state: CALENDAR_STATES, limit: 1 }).then((page) => page.rows.length > 0), `${PUBLICATIONS}-any`)
 
 /** What the palette lists: the few newest posts when `text` is empty, else the newest ones whose text holds it, found by the server in one request that `signal` cancels. */
 export const findPosts = (text: string, signal: AbortSignal): Promise<ReadonlyArray<Post>> =>
   fetchPosts(text ? { q: text.slice(0, SEARCH_CHARS), limit: SEARCH_RESULTS } : { limit: RECENT_POSTS }, signal).then((page) => page.rows)
 
-const getPostsPage = query((): Promise<Page<Post>> => fetchPosts({ limit: LIST_PAGE }), "posts-page")
-const getPublicationsPage = query((states: string): Promise<Page<Publication>> => fetchPublications({ state: states, limit: LIST_PAGE }), "publications-page")
+const getPostsPage = kept((): Promise<Page<Post>> => fetchPosts({ limit: LIST_PAGE }), "posts-page")
+const getPublicationsPage = kept((states: string): Promise<Page<Publication>> => fetchPublications({ state: states, limit: LIST_PAGE }), "publications-page")
 
 export const usePostPages = () => usePages(getPostsPage, (cursor) => fetchPosts({ cursor, limit: LIST_PAGE }))
 
@@ -224,7 +237,7 @@ export const usePublicationPages = (states: string) => usePages(() => getPublica
 const mutate = async <T>(keys: ReadonlyArray<string>, run: () => Promise<T>) => {
   const result = await run()
   // revalidate starts the refetches and returns at once.
-  revalidate([...keys])
+  refresh(keys)
 
   return result
 }
@@ -266,7 +279,7 @@ export const api = {
    */
   deletePost: async (id: string) => {
     await run((c) => c.posts.delete({ params: { id } }))
-    revalidate(LISTS)
+    refresh(LISTS)
   },
   resolve: (id: string, resolution: { url: string } | { retry: true } | { cancel: true }) =>
     mutate(CONTENT, () => run((c) => c.publications.resolve({ params: { id }, payload: resolution }))),
@@ -277,7 +290,7 @@ export const api = {
   /** Like deletePost, does not wait for lists to refresh, so an editor can leave first. */
   deletePosts: async (postIds: ReadonlyArray<string>, fromNetworks = false) => {
     const result = await run((c) => c.posts.deleteMany({ payload: { postIds, fromNetworks } }))
-    revalidate(LISTS)
+    refresh(LISTS)
 
     return result
   },
@@ -289,7 +302,7 @@ export const api = {
   comment: (token: string, input: typeof ReviewCommentInput.Type) => mutate(["public-review"], () => run((c) => c.reviewPublic.comment({ params: { token }, payload: input }))),
   /** A refused decision (the post changed meanwhile) refreshes the page too, so the reviewer reads what changed. */
   decide: (token: string, input: typeof ReviewDecisionInput.Type) =>
-    run((c) => c.reviewPublic.decide({ params: { token }, payload: input })).finally(() => revalidate(["public-review"])),
+    run((c) => c.reviewPublic.decide({ params: { token }, payload: input })).finally(() => refresh(["public-review"])),
   upload: (file: Blob, video?: VideoFacts) =>
     run((c) => c.media.upload(file, { contentType: file.type || "application/octet-stream", ...video })),
   describe: (id: string, frame: Blob | undefined, language: string) => run((c) => c.media.describe(id, { frame, language })),

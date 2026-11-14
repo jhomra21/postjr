@@ -18,7 +18,7 @@ import { ReviewPanel } from "../ReviewPanel.tsx"
 import { byId, MarkDeleted } from "../PublicationItem.tsx"
 import { tiktokDraft } from "../TikTokSettings.tsx"
 import { AUTOSAVE_LABELS } from "../../compose/autosave.ts"
-import { copyOf, mediaOf, timeChosen } from "../../compose/draft.ts"
+import { copyOf, mediaNeedOf, mediaOf, timeChosen } from "../../compose/draft.ts"
 import { overBy, statusOf } from "../../compose/preview-status.ts"
 import { Button, buttonVariants } from "../../ui/button.tsx"
 import { Switch } from "../../ui/switch.tsx"
@@ -41,7 +41,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
     pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
     slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting, active,
     targets, move, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setBodyInput, setFileInput,
-    openFilePicker, keyboard, addPart, editPart, delayPart, removePart, listOf, useOwnMedia, setAlt, removeMedia, offered, setOffered, useStarting,
+    openFilePicker, keyboard, addPart, editPart, delayPart, removePart, listOf, useOwnMedia, addMediaFor, shareOwnMedia, setAlt, removeMedia, offered, setOffered, useStarting,
   } = props.composer
 
   /** The editor's panel; a phone scrolls back up to it from a preview. */
@@ -263,6 +263,11 @@ export const Composer = (props: { composer: ComposerSession }) => {
                 }}
                 onXCommunity={(text) => setDraft((d) => void (text === "" ? delete d.xCommunity[channelId] : (d.xCommunity[channelId] = text)))}
                 onTikTok={(patch) => setDraft((d) => void (d.tiktok[channelId] = { ...(d.tiktok[channelId] ?? tiktokDraft()), ...patch }))}
+                onShareMedia={() => {
+                  shareOwnMedia(channelId)
+
+                  if (draft.overrides[channelId] === undefined && !keepsTab(channelId)) editVersion("all")
+                }}
                 onOwnMedia={(own) => {
                   useOwnMedia(channelId, own)
 
@@ -285,7 +290,23 @@ export const Composer = (props: { composer: ComposerSession }) => {
 
         <Show when={issues().length > 0}>
           <ul class="t-meta space-y-1 px-4 pb-3 wrap-anywhere text-rust-ink" data-testid="issues">
-            <For each={issues()}>{({ handles, issue }) => <li>{handles.join(", ")}: {issue}</li>}</For>
+            <For each={issues()}>
+              {({ channels, issue }, i) => (
+                <li>
+                  {channels.map((c) => c.handle).join(", ")}: {issue}
+                  {/* The fix leads: said once per account, on its first problem. */}
+                  <For each={channels.filter((c) => mediaNeedOf(c, draft) && issues().findIndex((x) => x.channels.includes(c)) === i())}>
+                    {(channel) => (
+                      <>
+                        {" "}<button class="link [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => addMediaFor(channel.id)}>
+                          {mediaNeedOf(channel, draft) === "video" ? "Add video" : "Add image or video"}{channels.length > 1 ? ` for ${channel.handle}` : ""}
+                        </button>
+                      </>
+                    )}
+                  </For>
+                </li>
+              )}
+            </For>
           </ul>
         </Show>
 
@@ -452,6 +473,8 @@ export const Composer = (props: { composer: ComposerSession }) => {
               copyId={copyId}
               onText={setOverride}
               onEdit={(channelId) => { editVersion(channelId); editor?.scrollIntoView({ block: "center" }) }}
+              onAddMedia={addMediaFor}
+              onShareMedia={shareOwnMedia}
             />
           </Show>
         </div>

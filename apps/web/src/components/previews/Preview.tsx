@@ -1,17 +1,19 @@
 import type { Channel } from "@postjr/domain/api"
 import { For, Show } from "solid-js"
-import { blankOf, type Draft, followUpsOf, issuesOf, mediaOf, rulesOf } from "../../compose/draft.ts"
+import { blankOf, type Draft, followUpsOf, issuesOf, mediaNeedOf, mediaOf, rulesOf } from "../../compose/draft.ts"
 import { fittingLength, overBy, statusOf } from "../../compose/preview-status.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { CustomMark } from "../compose/CopyTabs.tsx"
 import { Icon } from "../Icons.tsx"
 import { Avatar } from "../Account.tsx"
 import { AccountMark } from "../Marks.tsx"
-import { Carousel, InstagramFrame, MediaGrid, TikTokFrame } from "./PreviewMedia.tsx"
+import { MOCKED, NetworkMock } from "./NetworkMock.tsx"
+import { MediaGrid } from "./PreviewMedia.tsx"
 
 /**
- * One account's post the way its network shows it: name and handle, the text
- * with its line breaks, the attachments in the network's framing, and the
+ * One account's post the way its network shows it (`NetworkMock`; the test
+ * network gets a plain card): name and handle, the text with its line breaks,
+ * the attachments in the network's framing, and the
  * network's counter and problems from the same rules the composer uses. The
  * text is never edited here: "Edit this version" switches the editor to this
  * account's text, and "Reset to shared" returns an own copy to the shared
@@ -35,6 +37,10 @@ export const Preview = (props: {
   readonly onText?: (text: string | null) => void
   /** Switches the editor to this account's text. */
   readonly onEdit?: () => void
+  /** Opens the media picker for this account's own media; offered while the network lacks the media it needs. */
+  readonly onAddMedia?: () => void
+  /** Moves this account's own media to the shared media. */
+  readonly onShareMedia?: () => void
   /** The review page's view: images at their network's shape up to 360px tall, with a link to the whole image. */
   readonly inspect?: boolean
   /** Sits under a strip of tabs: the card's top edge is the strip's bottom, so its top corners are square. */
@@ -62,12 +68,22 @@ export const Preview = (props: {
   /** What the network takes: a video-only network shows no images. */
   const media = () => mediaOf(props.draft, props.channel.id).filter((m) => m.kind === "video" || rules().maxImages > 0)
 
+  const need = () => (props.onText ? mediaNeedOf(props.channel, props.draft) : null)
+
+  /** Media this account has on its own, different from the shared media: it can become everyone's. */
+  const sharable = () => {
+    const own = props.draft.mediaOverrides[props.channel.id]
+
+    return props.onShareMedia !== undefined && own !== undefined && own.length > 0 && own.map((m) => m.assetId).join() !== props.draft.media.map((m) => m.assetId).join()
+  }
+
   /** Some networks store the handle with its @ already; Mastodon adds the server; LinkedIn's is the member's name. */
   const handle = () => {
     if (props.channel.network === "linkedin") return props.channel.handle
     const at = props.channel.handle.startsWith("@") ? props.channel.handle : `@${props.channel.handle}`
 
-    return props.channel.network === "mastodon" && props.channel.instanceDomain ? `${at}@${props.channel.instanceDomain}` : at
+    // A Mastodon handle that already names its server is left as it is.
+    return props.channel.network === "mastodon" && props.channel.instanceDomain && !at.includes("@", 1) ? `${at}@${props.channel.instanceDomain}` : at
   }
 
   const network = () => props.channel.network
@@ -76,6 +92,11 @@ export const Preview = (props: {
   const folded = () => props.collapsible === true && !open()
   /** Every network shows the same header, avatar then name over handle, so cards side by side start alike. A folded phone row is the handle alone. */
   const named = () => !props.collapsible
+  const mocked = () => MOCKED.has(network())
+  const place = () => (props.inspect ? "inspect" : props.fill ? "column" : "canvas")
+  /** The mock draws the account itself, so an open card's header only names the network and carries the status. */
+  const slim = () => mocked() && !props.collapsible
+  const headed = () => !slim() || !props.attached || status() !== null || props.eyebrow !== undefined
 
   const identity = (
     <>
@@ -126,15 +147,23 @@ export const Preview = (props: {
       data-status={status()?.level ?? "ok"}
     >
       <Show when={props.eyebrow}><div class={`t-meta px-3 pt-2.5 font-medium text-muted-foreground ${failing() ? "rounded-t-card bg-rust-bg" : ""}`}>{props.eyebrow}</div></Show>
-      <header class={`flex shrink-0 items-center gap-2.5 px-3 ${folded() ? "py-2.5 [@media(pointer:coarse)]:py-0" : props.eyebrow ? "pt-1.5" : "pt-3"} ${failing() ? `bg-rust-bg pb-2.5 ${props.eyebrow ? "" : "rounded-t-card"}` : ""}`}>
+      <header hidden={!headed()} class={`flex shrink-0 items-center gap-2.5 px-3 ${folded() ? "py-2.5 [@media(pointer:coarse)]:py-0" : props.eyebrow ? "pt-1.5" : "pt-3"} ${failing() ? `bg-rust-bg pb-2.5 ${props.eyebrow ? "" : "rounded-t-card"}` : ""}`}>
         <Show
           when={props.collapsible}
           fallback={
-            <>
-              {identity}
-              {/* Under a strip of network tabs the tab already shows the logo. */}
+            <Show
+              when={slim()}
+              fallback={
+                <>
+                  {identity}
+                  {/* Under a strip of network tabs the tab already shows the logo. */}
+                  <Show when={!props.attached}><AccountMark network={network()} size={14} /></Show>
+                </>
+              }
+            >
               <Show when={!props.attached}><AccountMark network={network()} size={14} /></Show>
-            </>
+              <span class="t-meta min-w-0 flex-1 text-muted-foreground">{props.attached ? "" : `${NETWORK_LABELS[network()]} preview`}</span>
+            </Show>
           }
         >
           <button class="flex min-w-0 flex-1 items-center gap-2.5 text-left [@media(pointer:coarse)]:min-h-11" type="button" aria-expanded={open() ? "true" : "false"} aria-label={`Preview for ${channelName(props.channel)}`} onClick={props.onToggle}>
@@ -151,23 +180,28 @@ export const Preview = (props: {
         </Show>
       </header>
       <Show when={!folded()}>
-        <Show when={network() === "instagram"}>
-          <div class="mt-2 shrink-0"><InstagramFrame media={media()} place={props.inspect ? "inspect" : props.fill ? "column" : "canvas"} /></div>
+        <Show when={mocked()} fallback={body}>
+          {/* Each network's light theme is white, never the app's cream. */}
+          <div class="shrink-0 bg-white">
+            <NetworkMock
+              channel={props.channel}
+              handle={handle()}
+              name={props.channel.displayName ?? props.channel.handle.replace(/^@/, "")}
+              text={shown()}
+              split={split()}
+              label={`Text for ${channelName(props.channel)}`}
+              followUps={followUps().map((part) => part.body)}
+              media={media()}
+              place={place()}
+            />
+          </div>
         </Show>
-        <Show when={network() === "tiktok"}><div class="shrink-0"><TikTokFrame media={media()} /></div></Show>
-        {body}
         <For each={props.draft.attachedNotes.map((id) => props.draft.notes.find((note) => note.id === id)).filter((note) => note !== undefined)}>
           {(note) => <section class="t-meta mx-3 mb-2 shrink-0 rounded-md border border-rule bg-background px-2 py-1.5" aria-label={`From ${note.name}`}><div class="mb-1 font-medium text-muted-foreground">From {note.name}</div><p class="whitespace-pre-wrap">{note.text}</p></section>}
         </For>
-        <Show when={network() === "threads"}><div class="shrink-0"><Carousel media={media()} /></div></Show>
-        <Show when={!["instagram", "tiktok", "threads"].includes(network())}><div class="shrink-0"><MediaGrid media={media()} network={network()} place={props.inspect ? "inspect" : props.fill ? "column" : "canvas"} /></div></Show>
-        <Show when={network() === "linkedin"}>
-          <div class="t-meta flex shrink-0 justify-between border-t border-rule px-3 py-1.5 text-muted-foreground" aria-hidden="true">
-            <span>Like</span><span>Comment</span><span>Repost</span><span>Send</span>
-          </div>
-        </Show>
-        {/* The chain: each part is a reply to the one above it. A network without threads posts the first part only, and says so. */}
-        <Show when={followUps().length > 0}>
+        <Show when={!mocked() && media().length > 0}><div class="mx-3 mb-3 shrink-0"><MediaGrid media={media()} network={network()} place={place()} /></div></Show>
+        {/* The chain: each part is a reply to the one above it. A network without threads posts the first part only, and says so. The mocks draw their own chain. */}
+        <Show when={!mocked() && followUps().length > 0}>
           <ol class="mt-1 shrink-0 border-t border-rule" aria-label="Thread">
             <For each={followUps()}>
               {(part, i) => (
@@ -185,6 +219,9 @@ export const Preview = (props: {
         <Show when={issues().length > 0}>
           <div class="t-meta space-y-0.5 px-3 pb-2 text-rust-ink">
             <For each={issues()}>{(issue) => <p>{issue}</p>}</For>
+            <Show when={props.onAddMedia && need()}>
+              <button class="link font-medium [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onAddMedia}>{need() === "video" ? "Add video" : "Add image or video"}</button>
+            </Show>
           </div>
         </Show>
         {/* The header names the network beside the author; the footer holds only what an open card can do or say about its copy. */}
@@ -196,6 +233,11 @@ export const Preview = (props: {
             <button class="ml-auto rounded-field px-1.5 py-0.5 font-medium text-foreground hover:bg-accent [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onEdit}>
               Edit this version
             </button>
+            <Show when={sharable()}>
+              <button class="rounded-field px-1.5 py-0.5 font-medium text-foreground hover:bg-accent [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onShareMedia}>
+                Use for all accounts
+              </button>
+            </Show>
             <Show when={edited()}>
               <button class="rounded-field bg-ochre-soft px-2 py-0.5 font-medium text-ochre-ink hover:bg-ochre/20 [@media(pointer:coarse)]:min-h-11" type="button" aria-label={`Reset ${props.channel.handle} to the shared text`} onClick={() => props.onText?.(null)}>
                 Reset to shared

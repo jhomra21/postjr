@@ -205,6 +205,16 @@
   font-size: 11px;
   line-height: 14px;
 }
+/* t-mock 14/20: the words LinkedIn, Instagram and TikTok set a post in, where t-body's 15/22 is X's size. */
+@utility t-mock {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+}
+/* The mock of a network's post (components/previews/NetworkMock.tsx) is set in the system fonts the networks' own apps fall back to, with the type roles above for sizes. */
+@utility mock-font {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
 /*
  * Spacing: steps of 4, 8, 12, 16, 24. `p-card` is the padding inside a card
  * (16px), `gap-row` the gap between rows in a list (8px).
@@ -544,6 +554,11 @@ nav:not([data-own-current]) a[data-active] svg {
   }
   [data-slot="popover-content"][data-align="end"] {
     --ox: right;
+  }
+  [data-slot="popover-content"][data-side="right"] {
+    --out: -4px 0;
+    --ox: left;
+    --oy: bottom;
   }
   :is([data-slot="popover-content"], [data-slot="slash-menu"])[data-state="closed"] {
     opacity: 0;

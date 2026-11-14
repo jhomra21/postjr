@@ -17,7 +17,7 @@
 import type { APIResponse } from "@playwright/test"
 import { Schema } from "effect"
 import { BulkCreateResult, Post } from "../../packages/domain/src/api.ts"
-import { connectFake, createPost, expect, freshUser, json, later, MINUTE, test, unique, type APIRequestContext } from "../support.ts"
+import { connectFake, createPost, expect, freshUser, json, later, MINUTE, quietEvents, test, unique, type APIRequestContext } from "../support.ts"
 
 /** Schedules `count` posts, one minute apart from `first`, in bulk requests of up to 20; answers their ids. */
 const scheduleMany = async (request: APIRequestContext, channelId: string, count: number, first: number, prefix: string) => {
@@ -102,7 +102,7 @@ test("Load more shows a draft that moved to the top after the first page was rea
 
   // A live event would refetch the first page, and a refetch that lands while Load more is in flight drops that read; the refresh comes when the test asks for it.
   // page.route does not intercept a WebSocket, so the socket must be mocked: the real one delivers the edit below as an event.
-  await page.routeWebSocket("**/v1/events", () => {})
+  const events = await quietEvents(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/compose")
   const rail = page.getByTestId("drafts-rail")
@@ -121,7 +121,7 @@ test("Load more shows a draft that moved to the top after the first page was rea
   // The next page starts after the last row held, so the moved draft is not in it; the refresh a live event starts brings it to the top.
   await rail.getByRole("button", { name: "Load more" }).click()
   await expect(rail.getByTestId("draft-row")).toHaveCount(204)
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  events.hint()
   await expect(rail.getByTestId("draft-row")).toHaveCount(205)
   await expect(rail.locator(`[data-post="${oldest.id}"]`)).toHaveCount(1)
 

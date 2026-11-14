@@ -1,4 +1,4 @@
-import { type Group, MAX_NOTES, type Media, type Note, type Post } from "@postjr/domain/api"
+import { type Channel, type Group, MAX_NOTES, type Media, type Note, type Post } from "@postjr/domain/api"
 import { type Network } from "@postjr/domain/networks"
 import { useNavigate, useSearchParams } from "@solidjs/router"
 import { Array as Arr } from "effect"
@@ -231,6 +231,29 @@ export const createComposer = (props: ComposerProps) => {
       else delete d.mediaOverrides[channelId]
     })
 
+  /**
+   * The file picker for one account's own media: the account's tab opens on its own list (empty if it had none, since
+   * the shared media is what it cannot post) and the same picker as the paperclip opens over it.
+   */
+  const addMediaFor = (channelId: string) => {
+    slashMenu.close()
+    setDraft((d) => void (d.mediaOverrides[channelId] ??= []))
+    setTab(channelId)
+    // The picker reads its accept list and the attach reads the tab's list, so both must be current before it opens.
+    flush()
+    fileInput.click()
+  }
+
+  /** Moves an account's own media to the shared media, so every account without media of its own posts it. */
+  const shareOwnMedia = (channelId: string) =>
+    setDraft((d) => {
+      const own = d.mediaOverrides[channelId]
+
+      if (!own) return
+      d.media = own.map((m) => ({ ...m }))
+      delete d.mediaOverrides[channelId]
+    })
+
   const setAlt = (index: number, text: string) => setDraft((d) => void (listOf(d)[index]!.alt = text))
   const removeMedia = (index: number) => setDraft((d) => void listOf(d).splice(index, 1))
 
@@ -379,18 +402,18 @@ export const createComposer = (props: ComposerProps) => {
 
   /** Everything that keeps an account's version from being sent, with the account it is about. */
   const blockers = () =>
-    selectedChannels().flatMap((c) => [...issuesOf(c, draft), ...(problems()[c.id] ?? [])].map((issue) => ({ handle: c.handle, issue })))
+    selectedChannels().flatMap((c) => [...issuesOf(c, draft), ...(problems()[c.id] ?? [])].map((issue) => ({ channel: c, issue })))
 
   /** Whether any chosen account has words or media: a blank draft lacks them by definition, so its card has nothing to report yet. */
   const started = () => selectedChannels().some((c) => !blankOf(draft, c))
 
   /** What the card lists: nothing while the draft is blank, then each distinct problem once, with every account it is about. */
   const issues = () => {
-    const accounts = new Map<string, Array<string>>()
+    const accounts = new Map<string, Array<Channel>>()
 
-    if (started()) for (const { handle, issue } of blockers()) accounts.set(issue, [...(accounts.get(issue) ?? []), handle])
+    if (started()) for (const { channel, issue } of blockers()) accounts.set(issue, [...(accounts.get(issue) ?? []), channel])
 
-    return [...accounts].map(([issue, handles]) => ({ handles, issue }))
+    return [...accounts].map(([issue, channels]) => ({ channels, issue }))
   }
 
   /** Why Publish is off, in words, or undefined while it is on. */
@@ -398,7 +421,7 @@ export const createComposer = (props: ComposerProps) => {
     if (selectedChannels().length === 0) return "Choose an account to post to."
     const first = blockers()[0]
 
-    return first ? `${first.handle}: ${first.issue}` : undefined
+    return first ? `${first.channel.handle}: ${first.issue}` : undefined
   }
 
   const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true
@@ -480,7 +503,7 @@ export const createComposer = (props: ComposerProps) => {
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, addPart, editPart, delayPart, removePart, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
-    listOf, useOwnMedia, setAlt, removeMedia, offered, setOffered, useStarting,
+    listOf, useOwnMedia, addMediaFor, shareOwnMedia, setAlt, removeMedia, offered, setOffered, useStarting,
     bodyInput: () => bodyInput, mediaFull, openFilePicker: () => fileInput.click(),
   }
 }

@@ -26,18 +26,22 @@ const EDGE = 8
 
 type Align = "start" | "end"
 
+/** Where the panel opens: under the trigger (flipping above when short of room), above it, or beside it with its bottom edge level with the trigger's. */
+type Side = "bottom" | "top" | "right"
+
 /** True while the visible area is smaller than the layout viewport, where CSS anchoring would place a panel behind the keyboard. */
 const clipped = () => window.innerHeight - visibleArea().bottom > 1
 
 /** Caps the panel at the room on its roomier side of the anchor, so it fits one side and scrolls inside itself. */
-const fit = (anchor: HTMLElement | undefined, panel: HTMLElement) => {
+const fit = (anchor: HTMLElement | undefined, panel: HTMLElement, side: Side) => {
   if (!anchor) return
   const a = anchor.getBoundingClientRect()
   const area = visibleArea()
-  panel.style.maxHeight = `${Math.max(96, Math.max(area.bottom - a.bottom, a.top - area.top) - GAP - EDGE)}px`
+  const room = side === "right" ? a.bottom - area.top : Math.max(area.bottom - a.bottom, a.top - area.top) - GAP
+  panel.style.maxHeight = `${Math.max(96, room - EDGE)}px`
 }
 
-const place = (anchor: HTMLElement | undefined, panel: HTMLElement, align: Align) => {
+const place = (anchor: HTMLElement | undefined, panel: HTMLElement, align: Align, side: Side) => {
   if (!anchor) return
   const a = anchor.getBoundingClientRect()
   const p = panel.getBoundingClientRect()
@@ -45,7 +49,16 @@ const place = (anchor: HTMLElement | undefined, panel: HTMLElement, align: Align
   const below = a.bottom + GAP
   panel.style.inset = "auto"
   panel.style.margin = "0"
-  panel.style.top = `${below + p.height <= area.bottom ? below : Math.max(area.top + EDGE, a.top - p.height - GAP)}px`
+
+  if (side === "right") {
+    panel.style.top = `${Math.max(area.top + EDGE, a.bottom - p.height)}px`
+    panel.style.left = `${Math.min(a.right + GAP, window.innerWidth - p.width - EDGE)}px`
+
+    return
+  }
+
+  const fitsBelow = side === "bottom" && below + p.height <= area.bottom
+  panel.style.top = `${fitsBelow ? below : Math.max(area.top + EDGE, a.top - p.height - GAP)}px`
   const left = align === "start" ? a.left : a.right - p.width
   panel.style.left = `${Math.min(Math.max(EDGE, left), window.innerWidth - p.width - EDGE)}px`
 }
@@ -111,11 +124,20 @@ export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement
   )
 }
 
-export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { readonly align?: Align }) => {
+export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { readonly align?: Align; readonly side?: Side }) => {
   const popover = useContext(PopoverContext)
   const align = () => props.align ?? "start"
+  const side = () => props.side ?? "bottom"
   let panel!: HTMLDivElement
-  const anchoredStyle = () => (ANCHORED ? `position-anchor: --${popover.id}; position-area: bottom span-${align() === "start" ? "right" : "left"}; position-try-fallbacks: flip-block; inset: auto; margin: ${GAP}px 0` : "")
+
+  const anchoredStyle = () => {
+    if (!ANCHORED) return ""
+
+    const area = side() === "right" ? "right span-top" : `${side()} span-${align() === "start" ? "right" : "left"}`
+    const margin = side() === "right" ? `0 ${GAP}px` : `${GAP}px 0`
+
+    return `position-anchor: --${popover.id}; position-area: ${area}; position-try-fallbacks: ${side() === "right" ? "flip-inline" : "flip-block"}; inset: auto; margin: ${margin}`
+  }
 
   createEffect(popover.open, (open) => {
     if (!open) {
@@ -141,16 +163,18 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
     const reposition = () => {
       const manual = !ANCHORED || clipped()
       panel.style.cssText = manual ? "" : anchoredStyle()
-      fit(popover.anchor(), panel)
+      fit(popover.anchor(), panel, side())
 
-      if (manual) place(popover.anchor(), panel, align())
+      if (manual) place(popover.anchor(), panel, align(), side())
     }
 
     reposition()
     window.visualViewport?.addEventListener("resize", reposition)
 
+    // The side it really landed on, which differs from the requested one when it flipped; the open transition grows from there.
     const anchorBox = popover.anchor()?.getBoundingClientRect()
-    panel.dataset.side = anchorBox && panel.getBoundingClientRect().bottom <= anchorBox.top ? "top" : "bottom"
+    const landed = panel.getBoundingClientRect()
+    panel.dataset.side = !anchorBox ? "bottom" : landed.left >= anchorBox.right ? "right" : landed.bottom <= anchorBox.top ? "top" : "bottom"
 
     // Flush the closed style with its side, then open: the transition runs from the trigger's edge, nothing else moves.
     if (entering) void getComputedStyle(panel).opacity
@@ -210,7 +234,7 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
         panel = node
         node.style.cssText = anchoredStyle()
       }}
-      {...omit(props, "class", "align")}
+      {...omit(props, "class", "align", "side")}
       class={["fixed m-0 w-max max-w-[calc(100vw-1rem)] overflow-y-auto rounded-card border border-border bg-popover p-1.5 text-popover-foreground shadow-[0_8px_28px_rgba(31,42,55,.16)]", props.class]}
     />
   )

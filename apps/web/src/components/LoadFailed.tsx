@@ -1,7 +1,8 @@
 import type { JSX } from "@solidjs/web"
-import { revalidate, useLocation } from "@solidjs/router"
+import { useLocation } from "@solidjs/router"
 import { createEffect, Errored } from "solid-js"
 import { friendlyError } from "../form.ts"
+import { refresh } from "../freshness.ts"
 import { Button } from "../ui/button.tsx"
 
 const Failure = (props: { error: unknown; reset: () => void; compact: boolean }) => {
@@ -27,7 +28,7 @@ const Failure = (props: { error: unknown; reset: () => void; compact: boolean })
         variant="secondary"
         size={props.compact ? "sm" : undefined}
         onClick={() => {
-          revalidate()
+          refresh()
           props.reset()
         }}
       >
