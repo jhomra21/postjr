@@ -6,7 +6,7 @@
  * - collapsing moves an icon sideways or up and down, or the account menu leaves the bottom
  * - the toggle leaves the mark's right side or its height in either state, hides behind the mark, or vanishes on hover
  */
-import { connectFake, expect, test, unique } from "../support.ts"
+import { connectFake, expect, freshUser, test, unique } from "../support.ts"
 
 /** The toggle is outside the column (it sits beside its edge), so it is looked up from the body. */
 const TOGGLE: [name: string, selector: string] = ["toggle", "body button[aria-label='Toggle sidebar'] svg"]
@@ -22,15 +22,15 @@ const ICONS: Array<[name: string, selector: string]> = [
   ["menu", "button[aria-label='Account menu'] > span:first-child"],
 ]
 
-test("every sidebar icon sits on one centre line, and collapsing moves none of them", async ({ page, request }) => {
-  await connectFake(request, unique("align"))
-  await page.setViewportSize({ width: 1440, height: 900 })
+// A workspace of its own, with a few accounts as a person has: the shared one holds dozens, so its sidebar overflows and scrolls.
+test("every sidebar icon sits on one centre line, and collapsing moves none of them", async ({ browser, baseURL }) => {
+  const { context, request, page } = await freshUser(browser, baseURL!)
+
+  for (const label of ["align-a", "align-b"]) await connectFake(request, unique(label))
   await page.goto("/calendar")
   await expect(page.getByRole("button", { name: "Account menu" })).toContainText("@")
-  // The shared workspace has more accounts than the sidebar lists at once: open the fold, as the owner had it.
-  const fold = page.locator("aside[data-state] button[aria-controls=sidebar-accounts]")
-
-  if (await fold.count()) await fold.click()
+  await expect(page.getByTestId("sidebar-account")).toHaveCount(2)
+  await expect(page.getByTestId("next-departure")).toBeVisible()
 
   const measure = () =>
     page.evaluate((icons) => Object.fromEntries(icons.map(([name, selector]) => {
@@ -74,4 +74,5 @@ test("every sidebar icon sits on one centre line, and collapsing moves none of t
   const hovered = await measure()
   expect([hovered.mark!.opacity, hovered.toggle!.opacity]).toEqual([1, 1])
   await page.screenshot({ path: test.info().outputPath("rail.png"), clip: { x: 0, y: 0, width: 260, height: 900 } })
+  await context.close()
 })

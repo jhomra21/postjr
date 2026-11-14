@@ -367,7 +367,7 @@ test("the month or week is in the address: it survives a reload, Back returns to
   await expect(heading).toHaveText(month(2))
   await page.goBack()
   await expect(heading).toHaveText(month(1))
-  await page.getByRole("link", { name: "Week" }).click()
+  await page.getByRole("link", { name: "Week", exact: true }).click()
   await expect(page).toHaveURL(/\/calendar\/week\?at=\d{4}-\d{2}-01$/)
   await page.getByRole("button", { name: "Today" }).click()
   await expect(page).toHaveURL(/\/calendar\/week$/)
