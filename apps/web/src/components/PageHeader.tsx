@@ -13,9 +13,10 @@ export const PageHeader = (props: { title: string; finding?: JSX.Element; before
     <header class={`flex flex-wrap items-start justify-between gap-x-2 gap-y-3 px-5 pt-5 pb-3 md:gap-x-4 md:px-7 md:pt-[22px] ${props.narrow === "split" ? "page-split" : props.narrow === "rail" ? "page-rail" : props.narrow ? "page-narrow" : ""} ${props.inline ? "max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-1 max-md:gap-y-0 max-md:pt-3" : ""}`}>
       {/* An inline phone grid takes the title row, the wave and the facts line as its own cells (`contents`), so the controls sit beside the title and the facts run the full width under both. */}
       <div class={`min-w-0 ${props.inline ? "max-md:contents" : ""}`}>
-        <div class="flex items-center gap-1 max-md:col-start-1 max-md:row-start-1 max-md:gap-0">
+        <div class="flex min-w-0 items-center gap-1 max-md:col-start-1 max-md:row-start-1 max-md:gap-0">
           {props.before}
-          <h1 class={`title ${props.inline ? "max-md:whitespace-nowrap" : ""}`}>{props.title}</h1>
+          {/* On a phone the title keeps one line and gives way (an ellipsis) before it runs under the controls; pages pass a shorter title there. */}
+          <h1 class={`title ${props.inline ? "max-md:min-w-0 max-md:truncate" : ""}`}>{props.title}</h1>
           {props.after}
         </div>
         {/* Three of the wave's 28px tiles: an accent under the title itself, so it never lands under the page's controls. */}

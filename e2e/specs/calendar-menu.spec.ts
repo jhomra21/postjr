@@ -145,6 +145,7 @@ test("on a phone each day in the week strip picks that day, and picking it again
 })
 
 const thisMonth = new Date().toLocaleString("en-US", { month: "long", year: "numeric" })
+const thisMonthShort = new Date().toLocaleString("en-US", { month: "short", year: "numeric" })
 
 test("Today in the phone's view menu returns to this week with today picked, and to this month", async ({ browser, baseURL, request }) => {
   await connectFake(request, unique("today-phone"))
@@ -168,13 +169,31 @@ test("Today in the phone's view menu returns to this week with today picked, and
   await expect(page.getByTestId("calendar-days").getByRole("button", { pressed: true })).toContainText(todayDate)
 
   await page.goto(`/calendar?at=${dateKey(dayStart(70))}`)
-  await expect(page.getByRole("heading", { name: thisMonth })).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: thisMonthShort })).toHaveCount(0)
   await page.getByRole("button", { name: "View: Month" }).click()
   await todayEntry.click()
   await expect(todayEntry).toBeHidden()
   await expect(page).not.toHaveURL(/at=/)
-  await expect(page.getByRole("heading", { name: thisMonth })).toBeVisible()
+  const heading = page.getByRole("heading", { name: thisMonthShort })
+  await expect(heading).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/today-390-month.png` })
+
+  // The title is whole (nothing cut by its own width) and ends before the first control.
+  expect(await heading.evaluate((el) => el.scrollWidth <= el.clientWidth), "the month is not cut off").toBe(true)
+  const titleBox = await box(heading)
+  const controls = [page.getByRole("button", { name: /^View:/ }), page.getByRole("button", { name: /filter/i })]
+
+  for (const control of controls) expect(overlaps(titleBox, await box(control)), "the title does not run under a control").toBe(false)
+
+  // A week over a new year says days alone, and still fits.
+  await page.goto("/calendar/week?at=2026-12-30")
+  const range = page.getByRole("heading", { name: "Dec 28 – Jan 3" })
+  await expect(range).toBeVisible()
+  expect(await range.evaluate((el) => el.scrollWidth <= el.clientWidth), "the week is not cut off").toBe(true)
+
+  for (const control of controls) expect(overlaps(await box(range), await box(control)), "the controls are not under the week").toBe(false)
+
+  await page.screenshot({ path: `${SHOTS}/week-390-new-year.png` })
   await context.close()
 })
 
