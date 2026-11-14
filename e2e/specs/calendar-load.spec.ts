@@ -21,6 +21,7 @@
  * - the dragged card keeps full opacity, or the drag image is a link instead of the card
  * - on a tall screen the week's hours stop short of the bottom, leaving the frame empty under them
  * - Today switches Month to Week, or does not mark today's cell
+ * - the now line and its time stay where the page first drew them while the clock moves on
  */
 import { Post } from "../../packages/domain/src/api.ts"
 import { expect, type Locator, test, type Page } from "../support.ts"
@@ -478,4 +479,19 @@ test("Today keeps Month and marks today's cell", async ({ page }) => {
   await expect(cell).toHaveCount(1)
   await expect.poll(() => cell.evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0)
   await page.screenshot({ path: test.info().outputPath("calendar-today-flash.png") })
+})
+
+test("Week: the now line and its time move with the clock while the page stays open", async ({ page }) => {
+  await page.clock.install({ time: dayStart(0) + 11 * 3_600_000 + 58 * 60_000 + 30_000 })
+  await page.goto("/calendar/week")
+  const label = page.getByTestId("now-label")
+  await expect(label).toHaveText("11:58")
+  const before = (await page.getByTestId("now-line").boundingBox())!
+
+  await page.clock.runFor(31_000)
+  await expect(label).toHaveText("11:59")
+  await page.clock.runFor(60_000)
+  await expect(label).toHaveText("12:00")
+  const after = (await page.getByTestId("now-line").boundingBox())!
+  expect(after.y, "the line moved down").toBeGreaterThan(before.y)
 })

@@ -20,6 +20,7 @@ import { addDays, dayLabel, formatDayHeading, isScheduled, formatDayMonth, forma
 import { usePageKeys } from "../keys.ts"
 import { readStored, writeStored } from "../storage.ts"
 import { useNarrow } from "../viewport.ts"
+import { useMinute } from "../clock.ts"
 import { Button } from "../ui/button.tsx"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx"
 import { Skeleton } from "../ui/skeleton.tsx"
@@ -346,8 +347,8 @@ const CalendarPage = () => {
   // A done post dropped on a day: the Post again dialog asks what to do with it.
   const [again, setAgain] = createSignal<{ copies: ReadonlyArray<Publication>; dueAt: number } | null>(null)
   const narrow = useNarrow()
-  // The clock the now line and "today" use: read when the data arrives, never on a timer.
-  const now = createMemo(() => (publications(), new Date()))
+  // The clock the now line and "today" use: it moves each minute while the page is open.
+  const now = useMinute()
 
   const all = createMemo(() => (ready() ? toBlocks(publications()!) : []))
   const superseded = createMemo(() => supersededIn(publications() ?? []))
@@ -1022,7 +1023,7 @@ const CalendarPage = () => {
               {/* The hour the "now" label sits on is left out, so the two never print over each other. */}
               <For each={hours().filter((h) => !nowShown() || Math.abs((h - scale().first) * scale().row - y(now())) >= NOW_CLEAR)}>{(h) => <span class="absolute right-2 -translate-y-[7px] t-micro text-muted-foreground" style={{ top: `${(h - scale().first) * scale().row}px` }}>{String(h).padStart(2, "0")}:00</span>}</For>
               <Show when={nowShown()}>
-                <span class="absolute right-0 -translate-y-[7px] rounded-l-field bg-primary pr-2 pl-1 t-micro font-semibold text-primary-foreground" style={{ top: `${y(now())}px` }}>{formatTime(now().getTime())}</span>
+                <span class="absolute right-0 -translate-y-[7px] rounded-l-field bg-primary pr-2 pl-1 t-micro font-semibold text-primary-foreground" style={{ top: `${y(now())}px` }} data-testid="now-label">{formatTime(now().getTime())}</span>
               </Show>
             </div>
             <For each={cells()}>
