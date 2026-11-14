@@ -68,7 +68,7 @@ for (const viewport of WIDTHS) {
     const confirm = page.getByRole("alertdialog", { name: "Delete this post?" })
     await expect(confirm).toContainText("PostJr deletes it from X; Instagram and TikTok don't let apps delete posts, so you delete those there by hand.")
     await shot(page, "confirm", viewport.width)
-    await confirm.getByRole("button", { name: "Delete", exact: true }).click()
+    await confirm.getByRole("button", { name: "Delete from social media" }).click()
 
     const report = page.getByRole("alertdialog", { name: "Delete these on Instagram and TikTok" })
     await expect(report).toContainText("Deleting from X. Instagram and TikTok don't let apps delete posts: delete them there.")
@@ -151,7 +151,7 @@ test("a network that refuses its deletion shows Failed with Retry, and the other
   const block = page.getByTestId("post-block").filter({ hasText: `One network refuses ${a}` })
   await block.getByRole("button", { name: /^Actions for/ }).first().click()
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click()
-  await page.getByRole("alertdialog", { name: "Delete this post?" }).getByRole("button", { name: "Delete", exact: true }).click()
+  await page.getByRole("alertdialog", { name: "Delete this post?" }).getByRole("button", { name: "Delete from social media" }).click()
 
   await expect.poll(async () => (await publication(request, idA)).deletion, { timeout: 30_000 }).toBe("failed")
   await expect.poll(async () => (await publication(request, idB)).deletion, { timeout: 30_000 }).toBe("deleted")

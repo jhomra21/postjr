@@ -40,7 +40,7 @@ import { objectResponse } from "./stored-file.ts"
 import { type AssetRow } from "./media.ts"
 import { storeUpload } from "./media-upload.ts"
 import { mediaFromUrl } from "./media-from-url.ts"
-import { deletePost, deletePosts } from "./post-deletion.ts"
+import { deletePost, deletePosts, removeWhenDeleted } from "./post-deletion.ts"
 import { cancelPost, checkPost, createPost, createPosts, getPost, listPosts, schedulePost, updatePost } from "./posts.ts"
 import { claim } from "./publisher/cron.ts"
 import { addComment, createReviewLink, decide, getReview, openReview, resolveComment, revokeReviewLink, setNeedsApproval, toBriefReview } from "./review.ts"
@@ -365,7 +365,7 @@ const PostsLive = HttpApiBuilder.group(Api, "posts", (h) =>
     .handle("bulk", ({ payload }) => inWorkspace((workspaceId) =>
       Effect.map(createPosts(workspaceId, payload.posts), (result) => payload.view === "brief" ? toBriefBulk(result) : result),
     ))
-    .handle("deleteMany", ({ payload }) => inWorkspace((workspaceId) => deletePosts(workspaceId, payload.postIds, payload.fromNetworks ?? false))),
+    .handle("deleteMany", ({ payload }) => inWorkspace((workspaceId) => deletePosts(workspaceId, payload.postIds, payload.fromNetworks ?? false, payload.thenRemove ?? false))),
 )
 
 // ---------------------------------------------------------------- review
@@ -434,7 +434,16 @@ const PublicationsLive = HttpApiBuilder.group(Api, "publications", (h) =>
     .handle("delete", ({ params }) =>
       inWorkspace((workspaceId) => Effect.andThen(requestDeletion(workspaceId, params.id), getPublicationDetail(workspaceId, params.id))),
     )
-    .handle("markDeleted", ({ params }) => inWorkspace((workspaceId) => markDeleted(workspaceId, params.id)))
+    .handle("markDeleted", ({ params }) =>
+      inWorkspace((workspaceId) =>
+        Effect.gen(function* () {
+          const marked = yield* markDeleted(workspaceId, params.id)
+          yield* removeWhenDeleted(workspaceId, [marked.postId])
+
+          return marked
+        }),
+      ),
+    )
     .handle("deleteMany", ({ payload }) => inWorkspace((workspaceId) => deleteFromNetworks(workspaceId, payload))),
 )
 

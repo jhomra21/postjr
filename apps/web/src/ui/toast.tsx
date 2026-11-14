@@ -19,6 +19,8 @@ export interface ToastInput {
   readonly departure?: "scheduled" | "published"
   /** Where "View" goes. */
   readonly href?: string
+  /** A button after the words, such as Undo. The toast stays longer so there is time to reach it. */
+  readonly action?: { readonly label: string; readonly onClick: () => void }
   readonly duration?: number
 }
 
@@ -28,6 +30,7 @@ interface ToastItem extends ToastInput {
 }
 
 const DURATION_MS = 6000
+const ACTION_DURATION_MS = 10_000
 
 const [toasts, setToasts] = createSignal<ReadonlyArray<ToastItem>>([])
 const timers = new Map<number, ReturnType<typeof setTimeout>>()
@@ -42,7 +45,7 @@ const hold = (id: number) => {
 const release = (item: ToastItem) => {
   hold(item.id)
 
-  if (!item.closing) timers.set(item.id, setTimeout(() => dismiss(item.id), item.duration ?? DURATION_MS))
+  if (!item.closing) timers.set(item.id, setTimeout(() => dismiss(item.id), item.duration ?? (item.action ? ACTION_DURATION_MS : DURATION_MS)))
 }
 
 /** Starts the exit animation; the element leaves when it ends. */
@@ -126,6 +129,20 @@ const Toast = (props: { readonly item: ToastItem }) => {
       </div>
       <Show when={t().href}>
         {(href) => <a class={buttonVariants({ variant: "ghost", size: "sm" })} href={href()} onClick={() => dismiss(t().id)}>View</a>}
+      </Show>
+      <Show when={t().action}>
+        {(action) => (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              dismiss(t().id)
+              action().onClick()
+            }}
+          >
+            {action().label}
+          </Button>
+        )}
       </Show>
       <Button variant="ghost" size="icon-sm" aria-label="Dismiss" onClick={() => dismiss(t().id)}>
         <Icon name="close" />

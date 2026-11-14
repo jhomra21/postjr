@@ -2,6 +2,8 @@ import type { Publication } from "@postjr/domain/api"
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import { api, getChannels, getGroups, getPublicationsBetween, messageWithProblems } from "../api.ts"
+import { copyOf } from "../copyPost.ts"
+import { DeletePostDialog, isDeleted, isLive, isMarkable } from "../components/DeletePost.tsx"
 import { type CalendarFilter, CalendarFilterMenu, loadFilter, matches, saveFilter, withinAccounts } from "../components/CalendarFilter.tsx"
 import { Icon } from "../components/Icons.tsx"
 import { AccountSet, Avatar } from "../components/Account.tsx"
@@ -31,8 +33,12 @@ interface Block extends CopyGroup {
   /** The copies the filter lets through: what the block draws. Its menu and drag still act on all `copies`. */
   readonly visible: ReadonlyArray<Publication>
   readonly state: ShownState
-  /** What a pick-up does: "move" reschedules copies that are all waiting; "again" posts a copy of one with none waiting; null is not draggable, and `why` says so. */
-  readonly drag: "move" | "again" | null
+  /**
+   * What a pick-up does: "move" reschedules copies that are all waiting; "again" posts a copy of one with none waiting; "trash" (waiting copies
+   * mixed with done ones) can only be dropped on the trash, and a day refuses it with `why`; null is not draggable, and `why` says so. A post
+   * that is publishing is never picked up, so the trash never has to refuse one.
+   */
+  readonly drag: "move" | "again" | "trash" | null
   readonly why?: string
 }
 
@@ -43,7 +49,7 @@ const dragOf = (copies: ReadonlyArray<Publication>): Pick<Block, "drag" | "why">
 
   if (copies.every(isScheduled)) return { drag: "move" }
 
-  if (copies.some(isScheduled)) return { drag: null, why: "Move the scheduled copies from Move to… in its menu" }
+  if (copies.some(isScheduled)) return { drag: "trash", why: "Move the scheduled copies from Move to… in its menu" }
 
   return { drag: "again" }
 }
@@ -342,6 +348,9 @@ const CalendarPage = () => {
   const [over, setOver] = createSignal<string | null>(null)
   // Where the dragged post would land in that day; null on its own slot. Month draws a line there, Week a dashed outline.
   const [marker, setMarker] = createSignal<{ day: string; at: number } | null>(null)
+  // The trash that shows while a post is dragged: whether the pointer is on it, and the live post whose delete dialog is open.
+  const [overTrash, setOverTrash] = createSignal(false)
+  const [trashing, setTrashing] = createSignal<Block | null>(null)
   // A done post dropped on a day: the Post again dialog asks what to do with it.
   const [again, setAgain] = createSignal<{ copies: ReadonlyArray<Publication>; dueAt: number } | null>(null)
   const narrow = useNarrow()
@@ -481,7 +490,7 @@ const CalendarPage = () => {
 
     const id = block && moveKey(block)
 
-    if (!block?.drag || !id || dueAt === (moves().get(id) ?? block.dueAt)) return
+    if (!block?.drag || block.drag === "trash" || !id || dueAt === (moves().get(id) ?? block.dueAt)) return
 
     if (block.drag === "again") return setAgain({ copies: block.copies, dueAt })
 
@@ -522,6 +531,7 @@ const CalendarPage = () => {
     setDragging(null)
     setOver(null)
     setMarker(null)
+    setOverTrash(false)
   }
 
   const dragStart = (e: DragEvent, block: Block) => {
@@ -554,7 +564,8 @@ const CalendarPage = () => {
 
     if (!block) return
 
-    if (day.getTime() < startOfDay(Date.now()).getTime()) {
+    // A day is refused for a block that can only go to the trash, and for a day that has passed.
+    if (block.drag === "trash" || day.getTime() < startOfDay(Date.now()).getTime()) {
       if (e.dataTransfer) e.dataTransfer.dropEffect = "none"
       setOver(null)
       setMarker(null)
@@ -580,12 +591,91 @@ const CalendarPage = () => {
     }
   }
 
+  // Over the trash no day is tinted and no insertion marker shows.
+  const overTheTrash = (e: DragEvent) => {
+    if (dragging() === null) return
+    e.preventDefault()
+
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move"
+    setOver(null)
+    setMarker(null)
+    setOverTrash(true)
+  }
+
+  const leaveTrash = (e: DragEvent) => {
+    if (!(e.relatedTarget instanceof Node && e.currentTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setOverTrash(false)
+  }
+
+  const droppedOnTrash = (e: DragEvent) => {
+    e.preventDefault()
+    const key = e.dataTransfer?.getData(DRAG_TYPE) || dragging()
+    endDrag()
+
+    if (key) void throwAway(key)
+  }
+
   const dropped = (e: DragEvent, dueAt: number) => {
     e.preventDefault()
     const key = e.dataTransfer?.getData(DRAG_TYPE) || dragging()
     endDrag()
 
     if (key) void drop(key, dueAt)
+  }
+
+  /** What a drop on the trash does to a block, in the words the trash shows while the block is over it. */
+  const trashPlan = (block: Block) => {
+    if (isDeleted(block.copies)) return { kind: "remove", label: "Remove from PostJr" } as const
+
+    if (block.copies.some((c) => isLive(c) || isMarkable(c))) return { kind: "ask", label: "Delete…" } as const
+
+    return { kind: "delete", label: "Delete post" } as const
+  }
+
+  const trashLabel = () => {
+    const block = dragged()
+
+    return overTrash() && block ? trashPlan(block).label : "Drop to delete"
+  }
+
+  const failedToDelete = (description: string) => void toast({ title: "Could not delete the post", description })
+
+  /** Deletes a post that nothing keeps on a network. Undo makes a new post from what was read before: scheduled again when it still can be, else a draft. */
+  const deleteWithUndo = async (block: Block) => {
+    try {
+      const saved = await api.post(block.postId)
+      const [result] = (await api.deletePosts([block.postId])).results
+
+      if (result?.status === "refused") return failedToDelete(result.message ?? "Refused.")
+      const reschedule = block.copies.every(isScheduled) && block.dueAt > Date.now()
+
+      toast({
+        title: "Post deleted",
+        action: {
+          label: "Undo",
+          onClick: () => void copyOf(saved, reschedule ? { channelIds: block.copies.map((c) => c.channelId), dueAt: block.dueAt } : {}).catch((e) => failedToDelete(messageWithProblems(e))),
+        },
+      })
+    } catch (e) {
+      failedToDelete(messageWithProblems(e))
+    }
+  }
+
+  const throwAway = async (key: string) => {
+    const block = all().find((b) => b.key === key)
+
+    if (!block) return
+    const plan = trashPlan(block)
+
+    if (plan.kind === "ask") return setTrashing(block)
+
+    if (plan.kind === "delete") return deleteWithUndo(block)
+
+    try {
+      await api.deletePost(block.postId)
+      toast({ title: "Removed from PostJr" })
+    } catch (e) {
+      failedToDelete(messageWithProblems(e))
+    }
   }
 
   // The wrapper is not draggable: the menu and its dialog sit beside the block, so a text field in the dialog is not inside a drag source.
@@ -1188,7 +1278,7 @@ const CalendarPage = () => {
   const next = () => <Button variant={arrow()} size="icon" class="t-head" type="button" aria-label="Next" aria-keyshortcuts="ArrowRight" title="Next (→)" onClick={() => step(1)}>›</Button>
 
   return (
-    <div class={["flex flex-col", { "h-screen": !narrow() }]}>
+    <div class={["relative flex flex-col", { "h-screen": !narrow() }]}>
       {/* A phone reads "‹ Mar 10 – 16 ›" with the view menu and the filter on the same row; Today moves into the view menu. */}
       {/* A week over a new year is too long for the title row with the controls beside it: they take their own row under it. */}
       <PageHeader inline={!(narrow() && view() !== "month" && cells()[0]!.getFullYear() !== cells()[6]!.getFullYear())} title={title()} finding={facts()} before={narrow() ? prev() : undefined} after={narrow() ? next() : undefined}>
@@ -1206,6 +1296,40 @@ const CalendarPage = () => {
           <DayList />
         </Show>
       </PageBody>
+      {/* The trash exists only while a post is dragged on a desktop; it is always drawn so it can slide in and out, and hidden (not tabbable, not a drop target) otherwise. */}
+      <Show when={!narrow()}>
+        <div class="pointer-events-none absolute inset-x-0 bottom-6 z-20 flex justify-center">
+          <div
+            data-slot="trash"
+            data-testid="calendar-trash"
+            data-open={dragging() !== null || undefined}
+            data-over={overTrash() || undefined}
+            aria-hidden={dragging() === null ? "true" : undefined}
+            class={[
+              "flex h-14 items-center gap-2.5 rounded-full px-6 shadow-[0_10px_30px_rgba(31,42,55,.14),0_0_0_1px_var(--color-border)]",
+              overTrash() ? "bg-rust-soft text-rust-ink" : "bg-card text-card-foreground",
+            ]}
+            onDragEnter={enter}
+            onDragOver={overTheTrash}
+            onDragLeave={leaveTrash}
+            onDrop={droppedOnTrash}
+          >
+            <span data-slot="trash-icon" class="inline-flex"><Icon name="trash" class="size-5" /></span>
+            <span class="t-control">{trashLabel()}</span>
+          </div>
+        </div>
+      </Show>
+      <Show when={trashing()}>
+        {(b) => (
+          <DeletePostDialog
+            postId={b().postId}
+            copies={b().copies}
+            open
+            onOpenChange={(open) => !open && setTrashing(null)}
+            onDeleted={() => setTrashing(null)}
+          />
+        )}
+      </Show>
       <Show when={again()}>{(a) => <PostAgain copies={a().copies} dueAt={a().dueAt} channels={channels() ?? []} onClose={() => setAgain(null)} />}</Show>
     </div>
   )

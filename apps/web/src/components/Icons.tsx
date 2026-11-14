@@ -11,6 +11,7 @@ const PATHS = {
   filter: () => <path d="M2.5 4h11M4.5 8h7M6.5 12h3" />,
   close: () => <path d="M4 4l8 8M12 4l-8 8" />,
   plus: () => <path d="M8 3v10M3 8h10" />,
+  trash: () => <path d="M2.5 4.5h11M6 4.5V3h4v1.5M4 4.5l.6 8.5h6.8l.6-8.5M6.7 7v4M9.3 7v4" />,
   check: () => <path d="M3 8.5l3 3 7-7" />,
   clock: () => <><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3.2l2.2 1.3" /></>,
   paperclip: () => <path d="M13 7.5 8 12.5a3 3 0 0 1-4.2-4.2l5.2-5.2a2 2 0 0 1 2.8 2.8L6.7 11a1 1 0 0 1-1.4-1.4L10 5" />,

@@ -61,7 +61,7 @@ for (const viewport of WIDTHS) {
     const confirm = page.getByRole("alertdialog", { name: "Delete this post?" })
     await expect(confirm).toContainText("PostJr deletes it from X; Instagram doesn't let apps delete posts, so you delete it there by hand. The post stays in PostJr, marked Deleted.")
     await shot(page, "delete-dialog", viewport.width)
-    await confirm.getByRole("button", { name: "Delete", exact: true }).click()
+    await confirm.getByRole("button", { name: "Delete from social media" }).click()
     await page.getByRole("alertdialog", { name: "Delete these on Instagram" }).getByRole("button", { name: "Done" }).click()
 
     for (const c of copies) await expect.poll(async () => (await publication(request, c.id)).deletion, { timeout: 30_000 }).toBe("deleted")

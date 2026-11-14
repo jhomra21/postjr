@@ -211,7 +211,7 @@ test("the web app selects several drafts or publications and acts on them togeth
   await page.goto(`/posts/${everywhere.postId}`)
   await page.getByRole("button", { name: "Post actions" }).click()
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click()
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete from social media" }).click()
   await expect(page.getByRole("heading", { name: "Agenda" })).toBeVisible()
   await expect.poll(async () => (await publication(request, everywhere.publicationIds[0]!)).deletion, { timeout: 20_000 }).toBe("deleted")
   expect((await request.get(`/v1/posts/${everywhere.postId}`)).status()).toBe(200)
