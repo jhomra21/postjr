@@ -100,9 +100,13 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
       })
     }
 
-    panel.dataset.state = "open"
+    // A panel that is not shown yet starts closed: its side is only known once it is placed, and the open transition must start from values that already use it.
+    const entering = !panel.matches(":popover-open")
 
-    if (!panel.matches(":popover-open")) panel.showPopover()
+    if (entering) {
+      panel.dataset.state = "closed"
+      panel.showPopover()
+    }
 
     // CSS anchoring measures the layout viewport; with the keyboard up the panel is placed by hand inside the visible one.
     const reposition = () => {
@@ -118,6 +122,10 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
 
     const anchorBox = popover.anchor()?.getBoundingClientRect()
     panel.dataset.side = anchorBox && panel.getBoundingClientRect().bottom <= anchorBox.top ? "top" : "bottom"
+
+    // Flush the closed style with its side, then open: the transition runs from the trigger's edge, nothing else moves.
+    if (entering) void getComputedStyle(panel).opacity
+    panel.dataset.state = "open"
     document.dispatchEvent(new CustomEvent("popover-open", { detail: panel }))
 
     // Light dismiss by hand: the browser's would hide the panel at once, and Safari could not animate that.

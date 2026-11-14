@@ -34,6 +34,12 @@ const SignedIn = (props: { children?: JSX.Element }) => {
   const [open, setOpen] = createSignal(false)
   const [paletteOpen, setPaletteOpen] = createSignal(false)
   const [collapsed, toggleSidebar] = createSidebarState()
+  // The rail layout (labels gone, icons centred) is drawn once the column has finished closing, so the shrinking column clips the full sidebar
+  // instead of the labels vanishing first; opening switches at once and the column reveals it. Without a transition nothing would end, so it follows at once.
+  const [railed, setRailed] = createSignal(collapsed())
+  createEffect(collapsed, (now) => {
+    if (!now || matchMedia("(prefers-reduced-motion: reduce)").matches) setRailed(now)
+  })
   useShortcuts({
     palette: () => setPaletteOpen(!paletteOpen()),
     // The phone has no rail to collapse.
@@ -49,12 +55,15 @@ const SignedIn = (props: { children?: JSX.Element }) => {
   )
 
   return (
-    <div class={["min-h-screen md:grid", collapsed() ? "md:grid-cols-[3rem_minmax(0,1fr)]" : "md:grid-cols-[220px_minmax(0,1fr)]"]}>
+    <div
+      class={["min-h-screen md:grid md:transition-[grid-template-columns] md:duration-250 md:ease-(--ease-drawer) md:motion-reduce:transition-none", collapsed() ? "md:grid-cols-[3rem_minmax(0,1fr)]" : "md:grid-cols-[220px_minmax(0,1fr)]"]}
+      onTransitionEnd={(e) => e.target === e.currentTarget && e.propertyName === "grid-template-columns" && setRailed(collapsed())}
+    >
       <Show
         when={narrow()}
         fallback={
-          <div class="sticky top-0 h-screen self-start overflow-y-auto">
-            <Sidebar collapsed={collapsed()} onToggle={toggleSidebar} onSearch={() => setPaletteOpen(true)} />
+          <div class="sticky top-0 h-screen self-start overflow-x-hidden overflow-y-auto">
+            <Sidebar collapsed={railed()} onToggle={toggleSidebar} onSearch={() => setPaletteOpen(true)} />
           </div>
         }
       >

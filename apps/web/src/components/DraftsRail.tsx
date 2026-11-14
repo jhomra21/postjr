@@ -1,5 +1,5 @@
 import type { Channel, Post } from "@postjr/domain/api"
-import { createMemo, createSignal, For, Loading, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Loading, Show } from "solid-js"
 import { getChannels, type Pages, usePostPages } from "../api.ts"
 import { dayLabel, excerpt, formatTime, sameDay, startOfDay } from "../format.ts"
 import { readStored, writeStored } from "../storage.ts"
@@ -135,38 +135,62 @@ export const DraftsRail = (props: {
 }) => {
   const posts = usePostPages()
 
+  const list = () => (
+    <Loading fallback={<Skeleton class="mx-3 h-10" />}>
+      <List posts={posts} current={props.current} onOpen={props.onOpen} />
+    </Loading>
+  )
+
+  // A closed desktop rail stays in the page until its width has eased to 0; without a transition nothing would end, so it goes at once.
+  const [mounted, setMounted] = createSignal(props.open)
+  // Only a rail opened after the page loaded eases in from 0; one open on load is simply there.
+  let loaded = false
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (open) setMounted(true)
+      else if (matchMedia("(prefers-reduced-motion: reduce)").matches) setMounted(false)
+
+      loaded = true
+    },
+  )
+
   return (
-    <Show when={props.narrow || props.open}>
-      <aside
-        class={["shrink-0", props.narrow ? "px-5" : "flex w-[272px] flex-col border-r border-rule bg-background md:h-dvh"]}
-        aria-label="Drafts"
-        data-testid="drafts-rail"
-        data-state={props.open ? "open" : "closed"}
-      >
-        <Show when={!props.narrow}>
-          <div class="flex items-center gap-1.5 px-3 pt-3 pb-2">
-            <button
-              class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "[@media(hover:none)]:size-11" })}
-              type="button"
-              aria-label="Hide drafts"
-              aria-expanded="true"
-              onClick={props.onToggle}
-            >
-              <Icon name="panel" />
-            </button>
-            <span class="t-meta font-semibold">Drafts</span>
-            <Loading fallback={<Skeleton class="h-3 w-4" />}>
-              <span class={countBadge} aria-label="Drafts count">
-                <Count posts={posts} />
-              </span>
-            </Loading>
+    <Show
+      when={props.narrow}
+      fallback={
+        <Show when={props.open || mounted()}>
+          {/* The column's width eases between 272px and 0 while the panel keeps its full width, so nothing inside reflows. */}
+          <div
+            class={["shrink-0 overflow-hidden transition-[width] duration-250 ease-(--ease-drawer) motion-reduce:transition-none", props.open ? "w-[272px]" : "w-0", props.open && loaded && "starting:w-0"]}
+            onTransitionEnd={(e) => e.target === e.currentTarget && !props.open && setMounted(false)}
+          >
+          <aside class="flex w-[272px] flex-col border-r border-rule bg-background md:h-dvh" aria-label="Drafts" data-testid="drafts-rail" data-state={props.open ? "open" : "closed"}>
+            <div class="flex items-center gap-1.5 px-3 pt-3 pb-2">
+              <button
+                class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "[@media(hover:none)]:size-11" })}
+                type="button"
+                aria-label="Hide drafts"
+                aria-expanded="true"
+                onClick={props.onToggle}
+              >
+                <Icon name="panel" />
+              </button>
+              <span class="t-meta font-semibold">Drafts</span>
+              <Loading fallback={<Skeleton class="h-3 w-4" />}>
+                <span class={countBadge} aria-label="Drafts count">
+                  <Count posts={posts} />
+                </span>
+              </Loading>
+            </div>
+            {list()}
+          </aside>
           </div>
         </Show>
-        <Show when={props.open}>
-          <Loading fallback={<Skeleton class="mx-3 h-10" />}>
-            <List posts={posts} current={props.current} onOpen={props.onOpen} />
-          </Loading>
-        </Show>
+      }
+    >
+      <aside class="shrink-0 px-5" aria-label="Drafts" data-testid="drafts-rail" data-state={props.open ? "open" : "closed"}>
+        <Show when={props.open}>{list()}</Show>
       </aside>
     </Show>
   )
