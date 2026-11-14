@@ -114,6 +114,12 @@ export interface Counts {
   readonly replies: number
 }
 
+export interface CountsManyInput {
+  readonly credentials: Credentials
+  /** At most 100 ids; a post the network no longer has is missing from the answer. */
+  readonly externalIds: ReadonlyArray<string>
+}
+
 export interface CountsInput {
   readonly credentials: Credentials
   /** Published.externalId of the post to read. */
@@ -223,6 +229,8 @@ export interface Adapter {
   readonly delete: (input: DeleteInput) => Effect.Effect<void, PublishError>
   /** Reads a published post's likes and replies. Only networks in PART_COUNTS have it, and only for the counts listed there. */
   readonly counts?: (input: CountsInput) => Effect.Effect<Counts, PublishError>
+  /** Reads many posts in one request, for a network that bills each request or post read (X). Takes the place of `counts`. */
+  readonly countsMany?: (input: CountsManyInput) => Effect.Effect<ReadonlyMap<string, Counts>, PublishError>
   readonly refresh?: (credentials: Credentials) => Effect.Effect<StoredCredentials, Unauthorized | Ambiguous | RateLimited>
   readonly health: (credentials: Credentials) => Effect.Effect<HealthResult>
   /** TikTok only: the account's posting options, which the composer shows before each post. */

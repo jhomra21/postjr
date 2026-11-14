@@ -298,11 +298,11 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
         return unknown(matches.length === 0 ? "Instagram published the post but it is not in the account's recent posts yet." : "Several recent Instagram posts have the same caption.")
       }).pipe(Effect.catch((e) => Effect.succeed(unknown(`Could not ask Instagram: ${e.message}`)))),
 
-    // like_count is part of instagram_basic. comments_count is left unread: PostJr does not hold the comment permission for it.
+    // like_count and comments_count are fields of the media object that instagram_basic reads.
     counts: (input) =>
       Effect.map(
-        call(Schema.Struct({ like_count: Schema.optional(Schema.Finite) }), withQuery(`${api}/${input.externalId}`, { fields: "like_count", access_token: credentialsOf(input.credentials).token })),
-        (r) => ({ likes: r.like_count ?? 0, replies: 0 }),
+        call(Schema.Struct({ like_count: Schema.optional(Schema.Finite), comments_count: Schema.optional(Schema.Finite) }), withQuery(`${api}/${input.externalId}`, { fields: "like_count,comments_count", access_token: credentialsOf(input.credentials).token })),
+        (r) => ({ likes: r.like_count ?? 0, replies: r.comments_count ?? 0 }),
       ),
 
     // Never called: the API refuses to delete copies on networks in CANNOT_DELETE.

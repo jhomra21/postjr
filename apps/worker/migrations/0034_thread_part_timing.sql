@@ -5,3 +5,8 @@
 ALTER TABLE publication ADD COLUMN gate_checks INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE publication ADD COLUMN gate_since INTEGER;
 ALTER TABLE publication ADD COLUMN parts_note TEXT;
+-- What the last look read of the first post, and the time that look was due. Posts on one account due within a minute of each other
+-- share a look (X bills per post read): a post whose look is due within a minute of gate_look_at reads nothing and uses these.
+ALTER TABLE publication ADD COLUMN gate_likes INTEGER;
+ALTER TABLE publication ADD COLUMN gate_replies INTEGER;
+ALTER TABLE publication ADD COLUMN gate_look_at INTEGER;

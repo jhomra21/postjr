@@ -35,6 +35,9 @@ export interface PublicationRow {
   /** A part waiting for the first post's counts: when the wait began (null otherwise), and how many looks it has had. */
   readonly gate_since: number | null
   readonly gate_checks: number
+  readonly gate_likes: number | null
+  readonly gate_replies: number | null
+  readonly gate_look_at: number | null
   /** Why the rest of the thread was not sent, on a copy that is published all the same. */
   readonly parts_note: string | null
   readonly external_id: string | null

@@ -18,6 +18,9 @@ import { delaySeconds, type Message } from "./messages.ts"
 /** One provider interaction (publish or resume) may take this long before it counts as ambiguous. */
 const PROVIDER_BUDGET_MS = 60_000
 
+/** Posts on one X account whose looks are due within this window of each other are read in one request, and the answer is reused. It compares due times, not the clock, so the test clock can step through looks. */
+const SHARED_LOOK_MS = 60_000
+
 /**
  * A message that found its channel busy retries after 10, 20, 30, 40 and 50
  * seconds, which outlasts a lease left behind by a crashed invocation
@@ -293,15 +296,46 @@ const gate = (row: PublicationRow, claimToken: string, lease: string) =>
     const read = yield* Effect.gen(function* () {
       if (channel.status !== "active") return { stop: `${channel.handle} needs reconnecting, so PostJr cannot read this post's likes.` }
 
-      if (!adapter.counts || !root) return { stop: `${channel.network} does not let PostJr read this post's likes.` }
+      if (!(adapter.counts || adapter.countsMany) || !root) return { stop: `${channel.network} does not let PostJr read this post's likes.` }
 
+      // Another post's look on this account read this one a moment ago: use that, read nothing.
+      if (row.gate_look_at !== null && Math.abs(row.due_at - row.gate_look_at) < SHARED_LOOK_MS) return { counts: { likes: row.gate_likes ?? 0, replies: row.gate_replies ?? 0 } }
       const credentials = yield* freshCredentials(adapter, channel, lease)
 
       // A refresh that failed tells nothing about the post: look again later.
       if (Result.isFailure(credentials)) return { counts: null }
-      const answer = yield* withTokenRetry(adapter, channel.id, lease, credentials.success, (c) => bounded(adapter.counts!({ credentials: c, externalId: root.external_id })))
 
-      if (Result.isSuccess(answer.result)) return { counts: answer.result.success ?? null }
+      // A network that bills per post read is asked for every post of the account that is waiting and due about now, in one request.
+      const watched = adapter.countsMany
+        ? yield* all<{ id: string; external_id: string }>(
+            `SELECT p.id, t.external_id FROM publication p JOIN publication_part t ON t.publication_id = p.id AND t.idx = 0
+             WHERE p.channel_id = ?1 AND p.gate_since IS NOT NULL AND p.state IN ('scheduled', 'claimed') AND p.due_at <= ?2 + ?3
+               AND (p.gate_look_at IS NULL OR ABS(p.due_at - p.gate_look_at) >= ?3) ORDER BY p.due_at LIMIT 100`,
+            channel.id, row.due_at, SHARED_LOOK_MS,
+          )
+        : []
+
+      const answer = yield* withTokenRetry(adapter, channel.id, lease, credentials.success, (c) =>
+        adapter.countsMany
+          ? bounded(adapter.countsMany({ credentials: c, externalIds: [...new Set([root.external_id, ...watched.map((w) => w.external_id)])] }))
+          : Effect.map(bounded(adapter.counts!({ credentials: c, externalId: root.external_id })), (counts) => new Map([[root.external_id, counts]])),
+      )
+
+      if (Result.isSuccess(answer.result)) {
+        const found = answer.result.success
+
+        // Every post the request covered keeps what was read, so its own look inside the window reads nothing.
+        yield* batch(
+          [{ id: row.id, external_id: root.external_id }, ...watched].flatMap((w) => {
+            const counts = found.get(w.external_id)
+
+            return counts ? [stmt("UPDATE publication SET gate_likes = ?2, gate_replies = ?3, gate_look_at = ?4 WHERE id = ?1", w.id, counts.likes, counts.replies, row.due_at)] : []
+          }),
+        )
+
+        return { counts: found.get(root.external_id) ?? null }
+      }
+
       const e = answer.result.failure
 
       return e instanceof Rejected || e instanceof Unauthorized ? { stop: `PostJr could not read this post's likes: ${e.message}` } : { counts: null }

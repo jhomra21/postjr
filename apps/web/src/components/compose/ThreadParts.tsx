@@ -62,7 +62,7 @@ const PartWhen = (props: { readonly number: number; readonly value: Timing; read
         <For each={PRESET_DELAYS}>{(minutes) => <option value={String(minutes)}>{delayLabel(minutes)}</option>}</For>
         <option value="custom">Custom</option>
         <Show when={props.reads.likes || props.value.minLikes > 0}><option value="likes">When it reaches likes</option></Show>
-        <Show when={props.reads.replies || props.value.minReplies > 0}><option value="replies">When it gets replies</option></Show>
+        <Show when={props.reads.replies || props.value.minReplies > 0}><option value="replies">When it gets comments</option></Show>
       </select>
       <Show when={mode() === "custom"}>
         <Input
@@ -86,7 +86,7 @@ const PartWhen = (props: { readonly number: number; readonly value: Timing; read
         <CountField label={`Likes before part ${props.number}`} value={props.value.minLikes} unit="likes" onChange={(minLikes) => props.onChange({ ...RIGHT_AWAY, minLikes })} />
       </Show>
       <Show when={mode() === "replies"}>
-        <CountField label={`Replies before part ${props.number}`} value={props.value.minReplies} unit="replies" onChange={(minReplies) => props.onChange({ ...RIGHT_AWAY, minReplies })} />
+        <CountField label={`Comments before part ${props.number}`} value={props.value.minReplies} unit="comments" onChange={(minReplies) => props.onChange({ ...RIGHT_AWAY, minReplies })} />
       </Show>
     </div>
   )
@@ -131,8 +131,6 @@ export const ThreadParts = (props: {
   readonly onTimeRest: (timing: Timing) => void
   /** Accounts chosen that take part 1 only, by network name: they are told so here. */
   readonly leftOut: ReadonlyArray<string>
-  /** The dearest a wait for likes can cost on X, in cents per post, when an X account is chosen. */
-  readonly xLikesCost: number | null
   readonly onRemove: (index: number) => void
   readonly onAdd: () => void
   readonly onKeyDown: (e: KeyboardEvent) => void
@@ -176,8 +174,7 @@ export const ThreadParts = (props: {
         <SendRest parts={props.parts} reads={props.reads} onChange={props.onTimeRest} />
         <Show when={props.parts.some((part) => part.minLikes > 0 || part.minReplies > 0)}>
           <p class="t-meta px-4 pb-2 text-muted-foreground" data-testid="count-wait-note">
-            PostJr checks the first post's counts after 5 minutes, 15 minutes, 1 hour, 3 hours, 6 hours, then every 12 hours, and stops after 7 days. It does not send the part if the count is not reached.
-            <Show when={props.xLikesCost !== null}> Estimated X cost: up to {props.xLikesCost}¢ per post for these checks.</Show>
+            PostJr checks the first post's counts often at first (after 2 minutes, 5, 15, 30, then every hour or so) and stops after 7 days. It does not send the part if the count is not reached.
           </p>
         </Show>
         <Show when={props.leftOut.length > 0}>

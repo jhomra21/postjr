@@ -518,15 +518,18 @@ export const xFake = (deps: Deps) => {
     const deletion = /^DELETE \/2\/tweets\/(\d+)$/.exec(route)
 
     if (deletion) return remove(req, caller, deletion[1]!)
-    const lookup = /^GET \/2\/tweets\/(\d+)$/.exec(route)
-    const found = lookup ? posts.find((p) => p.id === lookup[1] && p.handle === caller) : undefined
 
-    if (lookup) {
-      deps.receipt({ method: req.method, path: "/x/tweets/read", handle: caller, postId: lookup[1], status: found ? 200 : 404 })
+    if (route === "GET /2/tweets") {
+      const ids = (url.searchParams.get("ids") ?? "").split(",").filter(Boolean)
+      const found = posts.filter((p) => ids.includes(p.id) && p.handle === caller)
+      // One receipt per request, with the ids asked for: X bills each post a read returns.
+      deps.receipt({ method: req.method, path: "/x/tweets/read", handle: caller, postIds: ids, status: 200 })
+      const missing = ids.filter((id) => !found.some((p) => p.id === id))
 
-      return found
-        ? Response.json({ data: { id: found.id, text: found.xText, public_metrics: { like_count: deps.countsOf(found.id).likes, reply_count: deps.countsOf(found.id).replies } } })
-        : problem(404, "Not Found Error", `Could not find tweet with id: [${lookup[1]}].`, "https://api.x.com/2/problems/resource-not-found")
+      return Response.json({
+        ...(found.length > 0 && { data: found.map((p) => ({ id: p.id, text: p.xText, public_metrics: { like_count: deps.countsOf(p.id).likes, reply_count: deps.countsOf(p.id).replies } })) }),
+        ...(missing.length > 0 && { errors: missing.map((id) => ({ resource_id: id, title: "Not Found Error", detail: `Could not find tweet with id: [${id}].` })) }),
+      })
     }
 
     return problem(404, "Not Found", `Unknown X route ${route}`)

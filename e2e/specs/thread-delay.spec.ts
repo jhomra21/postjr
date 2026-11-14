@@ -189,7 +189,7 @@ test("the composer sets a wait per part, and the rows say how far a thread got a
       // The default is right after; the menu offers the presets and a custom number of minutes.
       const when2 = page.getByLabel("When to post part 2")
       await expect(when2).toHaveValue("0")
-      await expect(when2.locator("option")).toHaveText(["Right away", "After 5 min", "After 15 min", "After 1 h", "After 3 h", "After 1 d", "Custom", "When it reaches likes", "When it gets replies"])
+      await expect(when2.locator("option")).toHaveText(["Right away", "After 5 min", "After 15 min", "After 1 h", "After 3 h", "After 1 d", "Custom", "When it reaches likes", "When it gets comments"])
       await when2.selectOption("60")
       await page.getByLabel("When to post part 3").selectOption("custom")
       await page.getByLabel("Minutes before part 3").fill("90")

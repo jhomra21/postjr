@@ -1,4 +1,4 @@
-import { sendsParts, X_WAIT_CENTS } from "@postjr/domain/networks"
+import { sendsParts } from "@postjr/domain/networks"
 import { xCostCents } from "@postjr/domain/text"
 import { createSignal, For, onCleanup, Show } from "solid-js"
 import { AccountPicker } from "../AccountPicker.tsx"
@@ -293,7 +293,6 @@ export const Composer = (props: { composer: ComposerSession }) => {
           onTime={timePart}
           onTimeRest={timeRest}
           leftOut={[...new Set(selectedChannels().filter((c) => !sendsParts(c.network)).map((c) => NETWORK_LABELS[c.network]))]}
-          xLikesCost={xAccounts().length > 0 && draft.thread.some((part) => part.minLikes > 0 || part.minReplies > 0) ? X_WAIT_CENTS : null}
           onRemove={removePart}
           onAdd={addPart}
           onKeyDown={shortcut}

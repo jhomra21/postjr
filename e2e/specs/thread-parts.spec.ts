@@ -14,12 +14,12 @@
  * - the wait restarts after the part went out, or the check count never moves (so the 7 days never end)
  */
 import { Schema } from "effect"
-import { mkdirSync } from "node:fs"
+import { mkdirSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { Channel, Post } from "../../packages/domain/src/api.ts"
 import { fixture, uploadImage } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
-import { addAccounts, expect, FAKE, fakeFor, fakePostsOf, json, MINUTE, ownerState, publication, tick, test, unique, untilState, type APIRequestContext } from "../support.ts"
+import { addAccounts, expect, FAKE, fakeFor, fakePostsOf, json, MINUTE, ownerState, publication, receiptsFile, tick, test, unique, untilState, type APIRequestContext } from "../support.ts"
 
 const DAY = 24 * 60 * MINUTE
 
@@ -250,4 +250,61 @@ test("the composer sets when the rest goes, for the post and per account; previe
       await context.close()
     }
   }
+})
+
+const Read = Schema.Struct({ path: Schema.String, handle: Schema.String, postIds: Schema.Array(Schema.String) })
+
+/** The post reads X took for a handle: one entry per request, each with the ids it asked for. */
+const xReads = (handle: string) =>
+  readFileSync(receiptsFile(), "utf8").split("\n").filter(Boolean).flatMap((line) => {
+    const read: unknown = JSON.parse(line)
+
+    return Schema.is(Read)(read) && read.path === "/x/tweets/read" && read.handle === handle ? [read.postIds] : []
+  })
+
+test("X reads every waiting post of an account in one request, reads none that waits for nothing, and stops once a part is sent", async ({ request }) => {
+  const handle = unique("parts-x")
+  const channelId = await connectVia(request, "x", handle)
+  const tag = unique("t")
+
+  const ids = [
+    await publishNow(request, channelId, `A ${tag}`, [{ body: `A rest ${tag}`, minLikes: 5 }]),
+    await publishNow(request, channelId, `B ${tag}`, [{ body: `B rest ${tag}`, minLikes: 5 }]),
+    await publishNow(request, channelId, `C ${tag}`, [{ body: `C rest ${tag}`, minLikes: 5 }]),
+  ]
+
+  const plain = await publishNow(request, channelId, `Plain ${tag}`, [{ body: `Plain rest ${tag}`, delayMinutes: 30 }])
+  await Promise.all([...ids, plain].map((id) => untilWaiting(request, id)))
+  const Sent = Schema.Struct({ id: Schema.String, handle: Schema.String, text: Schema.String })
+  const posts = (await fakePostsOf(request, handle, Sent)).filter((p) => p.text.includes(tag))
+  const idOf = (letter: string) => posts.find((p) => p.text.startsWith(`${letter} `))!.id
+  const [a, b, c] = [idOf("A"), idOf("B"), idOf("C")]
+
+  // Nothing is read before the first look.
+  expect(xReads(handle)).toEqual([])
+
+  // The first look (2 minutes on) reads the three posts in one request; the post that waits only on a timer is not in it.
+  await tick(request, Date.now() + 3 * MINUTE)
+  await expect.poll(async () => Promise.all(ids.map(async (id) => (await publication(request, id)).gateChecks))).toEqual([1, 1, 1])
+  expect(xReads(handle).map((r) => [...r].sort())).toEqual([[a, b, c].sort()])
+
+  // One post reaches its likes: its part goes, and the other two use what that look read instead of reading again.
+  await raise(request, a, 5)
+  await tick(request, Date.now() + 2 * 60 * MINUTE)
+  await untilState(request, ids[0]!, ["published"])
+  await expect.poll(async () => Promise.all(ids.slice(1).map(async (id) => (await publication(request, id)).gateChecks))).toEqual([2, 2])
+  expect(xReads(handle)).toHaveLength(2)
+
+  // The post that is done is no longer asked for.
+  await raise(request, b, 5)
+  await raise(request, c, 5)
+  await tick(request, Date.now() + 4 * 60 * MINUTE)
+  await Promise.all(ids.map((id) => untilState(request, id, ["published"])))
+  const reads = xReads(handle)
+  expect(reads).toHaveLength(3)
+  expect([...reads[2]!].sort()).toEqual([b, c].sort())
+
+  // Every trigger has fired: later ticks read nothing.
+  await tick(request, Date.now() + 3 * DAY)
+  expect(xReads(handle)).toHaveLength(3)
 })
