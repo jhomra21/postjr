@@ -86,6 +86,7 @@ export const makeClient = (options: ClientOptions) =>
     return {
       system: group("system"),
       account: group("account"),
+      support: group("support"),
       billing: group("billing"),
       channels: group("channels"),
       groups: group("groups"),

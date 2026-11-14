@@ -1518,9 +1518,38 @@ export class Billing extends HttpApiGroup.make("billing")
   )
   .middleware(Authenticated) {}
 
+export const SUPPORT = { messageChars: 5000, pageChars: 500, contextChars: 300, perHour: 10 } as const
+
+export const SupportKind = Schema.Literals(["bug", "question", "idea"])
+
+const SupportContext = Schema.Struct({
+  build: Schema.optional(Schema.String.check(Schema.isMaxLength(SUPPORT.contextChars))),
+  userAgent: Schema.optional(Schema.String.check(Schema.isMaxLength(SUPPORT.contextChars))),
+  viewport: Schema.optional(Schema.String.check(Schema.isMaxLength(SUPPORT.contextChars))),
+})
+
+export const SupportRequestInput = Schema.Struct({
+  kind: SupportKind,
+  message: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(SUPPORT.messageChars)),
+  page: Schema.optional(Schema.String.check(Schema.isMaxLength(SUPPORT.pageChars))),
+  context: Schema.optional(SupportContext),
+})
+
+export const SupportReceipt = Schema.Struct({ id: Schema.String, receivedAt: Millis })
+
+export class Support extends HttpApiGroup.make("support")
+  .add(
+    HttpApiEndpoint.post("send", "/support", { payload: SupportRequestInput, success: SupportReceipt, error: [Invalid, TooManyRequests] }).annotateMerge(doc(
+      "Contact support",
+      `Sends a bug report (\`bug\`), a question (\`question\`) or an idea (\`idea\`) to the people who run PostJr. \`message\` is 1 to ${SUPPORT.messageChars} characters; \`page\` (the path the person was on, max ${SUPPORT.pageChars}) and \`context\` (build, userAgent, viewport) are optional. The request is stored, then emailed to the support inbox with the caller's email as Reply-To, so the answer comes by email. Never put tokens or passwords in \`message\`. The call answers 200 with an \`id\` and \`receivedAt\` even when the email could not be sent. At most ${SUPPORT.perHour} per user per hour, then 429; a blank message is 422.`,
+    )),
+  )
+  .middleware(Authenticated) {}
+
 export class Api extends HttpApi.make("postjr")
   .add(System)
   .add(Account)
+  .add(Support)
   .add(Billing)
   .add(Channels)
   .add(Groups)
