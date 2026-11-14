@@ -196,7 +196,7 @@ const COPY: Record<Id, Copy> = {
     ],
     know: [
       "Threads connects the account signed in on threads.com in your browser. To connect another account, sign out there first or use a private window.",
-      "Sends a thread as a chain of replies, at once, after a wait you choose.",
+      "Sends a thread as a chain of replies, at once, after a wait you choose, or once the first post has the likes or replies you set.",
     ],
     faq: [
       ["When will PostJr support Threads?", "When Meta approves PostJr's app. The Threads connection is built, and Meta's review is the step that remains. We cannot give a date."],

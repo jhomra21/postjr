@@ -207,7 +207,7 @@ const createPost = (key: string | null, handle: string, content: Content) => {
 const metrics = new Map<string, Counts>()
 const countsOf = (id: string): Counts => metrics.get(id) ?? { likes: 0, replies: 0 }
 
-const threads = threadsFake({ behaviorOf, receipt, hang, port })
+const threads = threadsFake({ behaviorOf, receipt, hang, port, countsOf })
 const instagram = instagramFake({ behaviorOf, receipt, hang, port, countsOf })
 const tiktok = tiktokFake({ behaviorOf, receipt, hang, port })
 const x = xFake({ behaviorOf, receipt, hang, port, countsOf })

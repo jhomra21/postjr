@@ -37,14 +37,16 @@ export const COMMENTS: ReadonlySet<Network> = new Set(["instagram"])
 export const sendsParts = (network: Network) => THREADS.has(network) || COMMENTS.has(network)
 
 /**
- * What PostJr can read of a published post with the scopes it asks for, so a later part can wait for it. Threads needs
- * threads_manage_insights, Instagram's comment count and LinkedIn's counts need scopes PostJr does not hold.
+ * What PostJr can read of a published post with the scopes it asks for, so a later part can wait for it. Threads reads
+ * likes and replies with threads_manage_insights, Instagram reads them as media fields. LinkedIn's counts need
+ * r_member_social_feed, which PostJr does not hold.
  */
 export const PART_COUNTS: Partial<Record<Network, ReadonlyArray<"likes" | "replies">>> = {
   bluesky: ["likes", "replies"],
   mastodon: ["likes", "replies"],
   x: ["likes", "replies"],
   instagram: ["likes", "replies"],
+  threads: ["likes", "replies"],
 }
 
 /** How a later part is timed: right away, a wait after the part before it, or a wait for the first post's likes or replies. */

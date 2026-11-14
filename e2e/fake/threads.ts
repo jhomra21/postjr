@@ -12,7 +12,7 @@
  * - threads_publish follows the handle's `publish` mode at the risky moment.
  * - Errors use Graph's envelope with HTTP 400, as Meta does.
  */
-import { consent, type Fetched, graphError, mediaFetcher, type MetaPost, type ReceiptEntry, tokenStore } from "./meta.ts"
+import { consent, type Counts, type Fetched, graphError, mediaFetcher, type MetaPost, type ReceiptEntry, tokenStore } from "./meta.ts"
 
 export interface ThreadsBehavior {
   readonly publish: "ok" | "timeout-before" | "timeout-after" | "rate-limit" | "reject" | "unauthorized" | "error"
@@ -43,6 +43,7 @@ interface Deps {
   readonly receipt: (entry: ReceiptEntry) => void
   readonly hang: (req: Request) => Promise<Response>
   readonly port: number
+  readonly countsOf: (id: string) => Counts
 }
 
 const APP_ID = "fake-threads-app"
@@ -187,6 +188,18 @@ export const threadsFake = (deps: Deps) => {
       const since = Number(params.get("since") ?? 0) * 1000
 
       return Response.json({ data: posts.filter((p) => p.handle === owner && p.createdAt >= since).map((p) => ({ id: p.id, permalink: p.url, text: p.text, timestamp: new Date(p.createdAt).toISOString() })) })
+    }
+
+    const insights = api.match(/^\/([^/]+)\/insights$/)?.[1]
+
+    if (insights && req.method === "GET") {
+      const post = posts.find((p) => p.id === insights && p.handle === owner)
+
+      if (!post) return graphError(100, "Object does not exist.", 400, 33)
+      const counts = deps.countsOf(post.id)
+      const asked = (params.get("metric") ?? "").split(",")
+
+      return Response.json({ data: asked.filter((m) => m === "likes" || m === "replies").map((name) => ({ name, period: "lifetime", values: [{ value: name === "likes" ? counts.likes : counts.replies }], id: `${post.id}/insights/${name}/lifetime` })) })
     }
 
     const object = api.match(/^\/([^/]+)$/)?.[1]

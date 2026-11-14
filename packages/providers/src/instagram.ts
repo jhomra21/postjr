@@ -298,7 +298,7 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
         return unknown(matches.length === 0 ? "Instagram published the post but it is not in the account's recent posts yet." : "Several recent Instagram posts have the same caption.")
       }).pipe(Effect.catch((e) => Effect.succeed(unknown(`Could not ask Instagram: ${e.message}`)))),
 
-    // like_count and comments_count are fields of the media object that instagram_basic reads.
+    // like_count and comments_count are fields of the media object, read with the login configuration's instagram permissions.
     counts: (input) =>
       Effect.map(
         call(Schema.Struct({ like_count: Schema.optional(Schema.Finite), comments_count: Schema.optional(Schema.Finite) }), withQuery(`${api}/${input.externalId}`, { fields: "like_count,comments_count", access_token: credentialsOf(input.credentials).token })),

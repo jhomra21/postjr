@@ -10,7 +10,7 @@
  * - a delayed part goes out before its wait is over
  * - Instagram parts after the first are separate posts, are out of order, or are not on the post they answer
  * - a comment Instagram refuses marks the published post failed
- * - a network that cannot read counts accepts a likes wait it can never check
+ * - a Threads part ignores its likes wait, or reads the wrong metric, or never goes when the likes arrive
  * - the wait restarts after the part went out, or the check count never moves (so the 7 days never end)
  */
 import { Schema } from "effect"
@@ -125,18 +125,33 @@ test("a part that waits 5 minutes does not go before then, and goes on its own a
   expect((await sentBy(request, account.handle)).map((p) => p.text)).toEqual([`Main ${tag}`, `Rest ${tag}`])
 })
 
-test("a network that cannot read counts says so, and sends the part right away", async ({ request }) => {
+test("a Threads part waits for likes read from the post's insights, and goes as a reply when they arrive", async ({ request }) => {
   const handle = unique("parts-threads")
   const channelId = await connectVia(request, "threads", handle)
   const checked = await request.post("/v1/posts/check", { data: { body: "Main", thread: [{ body: "Rest", minLikes: 3 }], channelIds: [channelId] } })
   expect(checked.ok(), await checked.text()).toBe(true)
   const { channels } = await json(checked, Schema.Struct({ channels: Schema.Array(Schema.Struct({ notes: Schema.Array(Schema.String) })) }))
-  expect(channels[0]!.notes.join(" ")).toContain("does not let PostJr read this post's counts")
+  expect(channels[0]!.notes.join(" ")).not.toContain("counts")
 
   const tag = unique("t")
   const id = await publishNow(request, channelId, `Main ${tag}`, [{ body: `Rest ${tag}`, minLikes: 3 }])
-  await untilState(request, id, ["published"])
-  expect((await sentBy(request, handle)).map((p) => p.text)).toEqual([`Main ${tag}`, `Rest ${tag}`])
+  const waiting = await untilWaiting(request, id)
+  expect(waiting.partPlan.map((p) => p.minLikes)).toEqual([null, 3])
+  const [main] = await sentBy(request, handle)
+
+  await raise(request, main!.id, 2)
+  await tick(request, Date.now() + 10 * MINUTE)
+  await expect.poll(async () => (await publication(request, id)).gateChecks).toBe(1)
+  expect((await publication(request, id)).state).toBe("scheduled")
+  expect(await sentBy(request, handle)).toHaveLength(1)
+
+  await raise(request, main!.id, 3)
+  await tick(request, Date.now() + 30 * MINUTE)
+  const done = await untilState(request, id, ["published"])
+  const sent = await sentBy(request, handle)
+  expect(sent.map((p) => p.text)).toEqual([`Main ${tag}`, `Rest ${tag}`])
+  expect(sent[1]!.replyTo).toBe(main!.id)
+  expect(done.partsNote).toBeNull()
 })
 
 test("Instagram sends the later parts as comments on the post, in order", async ({ request }) => {
