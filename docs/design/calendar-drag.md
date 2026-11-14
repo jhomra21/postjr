@@ -58,3 +58,25 @@ Media and content are checked by the server when the new post is saved (it answe
 ## Moves (unchanged rules)
 
 A drop of a scheduled block on a time already passed is refused with the toast "That time has already passed". The move is optimistic: the card sits in the new day with `data-pending` until the server confirms, and returns if the server refuses.
+
+## Trash while dragging (2026-11-14)
+
+The owner asked for a trash can to throw a dragged post into: "if the post has already been deleted from social media … it'll remove it from PostJr, and if it hasn't been removed from social media it'll show a dialog … delete it just from social media or from both … and the same for any posts that are scheduled".
+
+**Where:** while a drag is in progress (desktop only), a trash target appears, fixed at the bottom centre of the calendar frame, 56px tall pill with a trash icon and "Drop to delete". It slides up 8px and fades in over 150ms (ease-out) when the drag starts, and back on drag end; reduced motion: fade only. Hovering it with a post: rust tint (the one rust use outside failures, since this is destructive), icon slightly larger (scale 1.1), label changes to what the drop will do ("Remove from PostJr", "Delete…", "Delete post"). No day is tinted and no insertion marker shows while over the trash.
+
+**What a drop does, by block:**
+
+| Block (all copies) | Label over the trash | Drop |
+| --- | --- | --- |
+| Every copy deleted from its network (`isDeleted`) | Remove from PostJr | Removes the post at once (`api.deletePost`); toast "Removed from PostJr" |
+| Scheduled only (never sent) | Delete post | Deletes at once (`api.deletePosts([id])`); toast "Post deleted" with **Undo**, which recreates the post with the same content and schedule (content captured before the delete). |
+| Failed / cancelled only, nothing live (a draft-like post) | Delete post | Same as scheduled, Undo recreates it as a draft |
+| Some copy live on a network (`isLive` or `isMarkable`) | Delete… | Opens the dialog below; nothing happens until a choice |
+| Any copy publishing now, or a thread part waiting | — | The trash shows "Can't delete while publishing" and refuses the drop (`dropEffect = "none"`) |
+
+**Delete dialog for a live post:** title "Delete this post?", the post's first line, then two choices and Cancel:
+- **Delete from social media** (secondary): today's Delete: removes the live copies from their networks, cancels any scheduled ones, and keeps the post in PostJr marked Deleted. Copies on networks that can't be deleted by apps are listed afterwards (`DeleteReport`).
+- **Delete everywhere** (destructive): the same, and the post is then removed from PostJr once every copy is gone from its network. Network deletion runs in the background, so the server records the wish on the post and removes it when the last copy that keeps it is deleted or marked deleted. If a copy has to be deleted by hand (Instagram, TikTok), the dialog says the post leaves PostJr once that is done and marked. If a network deletion fails, the post stays, showing the failure, and the wish stays recorded.
+
+Both choices say beforehand, per network, what happens (reuse `DeletePostDialog`'s sentence logic). The same dialog replaces the "…" menu's Delete for a live post, so the menu and the trash ask the same question.
