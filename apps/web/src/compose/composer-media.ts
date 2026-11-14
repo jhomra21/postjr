@@ -168,11 +168,13 @@ export const createComposerMedia = (deps: {
       } catch (e) {
         if (cancelled.aborted) return
         const message = messageOf(e)
-        setError(message)
 
-        // A new file has nothing stored to fall back on, so it stays as a failed tile with Retry; a failed edit leaves the stored asset as it was.
+        // A new file has nothing stored to fall back on, so it stays as a failed tile with Retry, which says so itself; a failed edit leaves the stored asset as it was and says why above.
         if (everyMedia(draft).find((m) => m.assetId === assetId)?.work?.fresh) work(assetId, { state: "failed", error: message })
-        else patch(assetId, (item) => void (item.work = undefined))
+        else {
+          setError(message)
+          patch(assetId, (item) => void (item.work = undefined))
+        }
       } finally {
         release()
       }

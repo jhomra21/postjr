@@ -184,10 +184,11 @@ const EditTools = (props: { item: DraftMedia; index: number; onEdit: (edits: Edi
 
   return <>
     <div class="flex flex-wrap items-end gap-2">
-      <label class="sr-only" for={`crop-${id()}`}>Crop</label>
-      <select id={`crop-${id()}`} class={`${inputClass} w-auto`} aria-label="Crop" value={crop()} onChange={(e) => chooseCrop(CROP_PRESETS.find((p) => p.id === e.currentTarget.value)?.id ?? "original")}>
-        <For each={CROP_PRESETS}>{(p) => <option value={p.id}>{p.label}</option>}</For>
-      </select>
+      <label class="t-meta flex flex-col gap-0.5" for={`crop-${id()}`}>Crop
+        <select id={`crop-${id()}`} class={`${inputClass} w-auto`} value={crop()} onChange={(e) => chooseCrop(CROP_PRESETS.find((p) => p.id === e.currentTarget.value)?.id ?? "original")}>
+          <For each={CROP_PRESETS}>{(p) => <option value={p.id}>{p.label}</option>}</For>
+        </select>
+      </label>
       <Show when={video()}>
         <label class="t-meta flex flex-col gap-0.5" for={`rate-${id()}`}>Frame rate
           <select id={`rate-${id()}`} class={`${inputClass} w-auto`} value={rate()} onChange={(e) => setRate(e.currentTarget.value === "30" ? "30" : "original")}>
