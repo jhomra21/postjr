@@ -205,6 +205,10 @@
   font-size: 11px;
   line-height: 14px;
 }
+/* The mock of a network's post (components/previews/NetworkMock.tsx) is set in the system fonts the networks' own apps fall back to, with the type roles above for sizes. */
+@utility mock-font {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
 /*
  * Spacing: steps of 4, 8, 12, 16, 24. `p-card` is the padding inside a card
  * (16px), `gap-row` the gap between rows in a list (8px).

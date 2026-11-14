@@ -7,11 +7,13 @@ import { CustomMark } from "../compose/CopyTabs.tsx"
 import { Icon } from "../Icons.tsx"
 import { Avatar } from "../Account.tsx"
 import { AccountMark } from "../Marks.tsx"
-import { Carousel, InstagramFrame, MediaGrid, TikTokFrame } from "./PreviewMedia.tsx"
+import { MOCKED, NetworkMock } from "./NetworkMock.tsx"
+import { MediaGrid } from "./PreviewMedia.tsx"
 
 /**
- * One account's post the way its network shows it: name and handle, the text
- * with its line breaks, the attachments in the network's framing, and the
+ * One account's post the way its network shows it (`NetworkMock`; the test
+ * network gets a plain card): name and handle, the text with its line breaks,
+ * the attachments in the network's framing, and the
  * network's counter and problems from the same rules the composer uses. The
  * text is never edited here: "Edit this version" switches the editor to this
  * account's text, and "Reset to shared" returns an own copy to the shared
@@ -67,7 +69,8 @@ export const Preview = (props: {
     if (props.channel.network === "linkedin") return props.channel.handle
     const at = props.channel.handle.startsWith("@") ? props.channel.handle : `@${props.channel.handle}`
 
-    return props.channel.network === "mastodon" && props.channel.instanceDomain ? `${at}@${props.channel.instanceDomain}` : at
+    // A Mastodon handle that already names its server is left as it is.
+    return props.channel.network === "mastodon" && props.channel.instanceDomain && !at.includes("@", 1) ? `${at}@${props.channel.instanceDomain}` : at
   }
 
   const network = () => props.channel.network
@@ -76,6 +79,11 @@ export const Preview = (props: {
   const folded = () => props.collapsible === true && !open()
   /** Every network shows the same header, avatar then name over handle, so cards side by side start alike. A folded phone row is the handle alone. */
   const named = () => !props.collapsible
+  const mocked = () => MOCKED.has(network())
+  const place = () => (props.inspect ? "inspect" : props.fill ? "column" : "canvas")
+  /** The mock draws the account itself, so an open card's header only names the network and carries the status. */
+  const slim = () => mocked() && !props.collapsible
+  const headed = () => !slim() || !props.attached || status() !== null || props.eyebrow !== undefined
 
   const identity = (
     <>
@@ -126,15 +134,23 @@ export const Preview = (props: {
       data-status={status()?.level ?? "ok"}
     >
       <Show when={props.eyebrow}><div class={`t-meta px-3 pt-2.5 font-medium text-muted-foreground ${failing() ? "rounded-t-card bg-rust-bg" : ""}`}>{props.eyebrow}</div></Show>
-      <header class={`flex shrink-0 items-center gap-2.5 px-3 ${folded() ? "py-2.5 [@media(pointer:coarse)]:py-0" : props.eyebrow ? "pt-1.5" : "pt-3"} ${failing() ? `bg-rust-bg pb-2.5 ${props.eyebrow ? "" : "rounded-t-card"}` : ""}`}>
+      <header hidden={!headed()} class={`flex shrink-0 items-center gap-2.5 px-3 ${folded() ? "py-2.5 [@media(pointer:coarse)]:py-0" : props.eyebrow ? "pt-1.5" : "pt-3"} ${failing() ? `bg-rust-bg pb-2.5 ${props.eyebrow ? "" : "rounded-t-card"}` : ""}`}>
         <Show
           when={props.collapsible}
           fallback={
-            <>
-              {identity}
-              {/* Under a strip of network tabs the tab already shows the logo. */}
+            <Show
+              when={slim()}
+              fallback={
+                <>
+                  {identity}
+                  {/* Under a strip of network tabs the tab already shows the logo. */}
+                  <Show when={!props.attached}><AccountMark network={network()} size={14} /></Show>
+                </>
+              }
+            >
               <Show when={!props.attached}><AccountMark network={network()} size={14} /></Show>
-            </>
+              <span class="t-meta min-w-0 flex-1 text-muted-foreground">{props.attached ? "" : `${NETWORK_LABELS[network()]} preview`}</span>
+            </Show>
           }
         >
           <button class="flex min-w-0 flex-1 items-center gap-2.5 text-left [@media(pointer:coarse)]:min-h-11" type="button" aria-expanded={open() ? "true" : "false"} aria-label={`Preview for ${channelName(props.channel)}`} onClick={props.onToggle}>
@@ -151,23 +167,27 @@ export const Preview = (props: {
         </Show>
       </header>
       <Show when={!folded()}>
-        <Show when={network() === "instagram"}>
-          <div class="mt-2 shrink-0"><InstagramFrame media={media()} place={props.inspect ? "inspect" : props.fill ? "column" : "canvas"} /></div>
+        <Show when={mocked()} fallback={body}>
+          <div class="shrink-0">
+            <NetworkMock
+              channel={props.channel}
+              handle={handle()}
+              name={props.channel.displayName ?? props.channel.handle.replace(/^@/, "")}
+              text={shown()}
+              split={split()}
+              label={`Text for ${channelName(props.channel)}`}
+              followUps={followUps().map((part) => part.body)}
+              media={media()}
+              place={place()}
+            />
+          </div>
         </Show>
-        <Show when={network() === "tiktok"}><div class="shrink-0"><TikTokFrame media={media()} /></div></Show>
-        {body}
         <For each={props.draft.attachedNotes.map((id) => props.draft.notes.find((note) => note.id === id)).filter((note) => note !== undefined)}>
           {(note) => <section class="t-meta mx-3 mb-2 shrink-0 rounded-md border border-rule bg-background px-2 py-1.5" aria-label={`From ${note.name}`}><div class="mb-1 font-medium text-muted-foreground">From {note.name}</div><p class="whitespace-pre-wrap">{note.text}</p></section>}
         </For>
-        <Show when={network() === "threads"}><div class="shrink-0"><Carousel media={media()} /></div></Show>
-        <Show when={!["instagram", "tiktok", "threads"].includes(network())}><div class="shrink-0"><MediaGrid media={media()} network={network()} place={props.inspect ? "inspect" : props.fill ? "column" : "canvas"} /></div></Show>
-        <Show when={network() === "linkedin"}>
-          <div class="t-meta flex shrink-0 justify-between border-t border-rule px-3 py-1.5 text-muted-foreground" aria-hidden="true">
-            <span>Like</span><span>Comment</span><span>Repost</span><span>Send</span>
-          </div>
-        </Show>
-        {/* The chain: each part is a reply to the one above it. A network without threads posts the first part only, and says so. */}
-        <Show when={followUps().length > 0}>
+        <Show when={!mocked() && media().length > 0}><div class="mx-3 mb-3 shrink-0"><MediaGrid media={media()} network={network()} place={place()} /></div></Show>
+        {/* The chain: each part is a reply to the one above it. A network without threads posts the first part only, and says so. The mocks draw their own chain. */}
+        <Show when={!mocked() && followUps().length > 0}>
           <ol class="mt-1 shrink-0 border-t border-rule" aria-label="Thread">
             <For each={followUps()}>
               {(part, i) => (

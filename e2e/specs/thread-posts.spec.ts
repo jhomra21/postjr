@@ -212,9 +212,9 @@ test("the composer adds parts to a thread, lists them numbered, previews the cha
       const parts = page.getByTestId("thread-part")
       await expect(parts).toHaveCount(2)
 
-      // The preview shows the chain after part 1, numbered from 2.
+      // The preview shows the chain as the network does: part 1, then each reply under it, in order.
       const preview = page.getByTestId(/^preview-/).first().getByRole("list", { name: "Thread" })
-      await expect(preview.getByRole("listitem")).toHaveText([/2\s*First, the calendar/, /3\s*Last, every part/])
+      await expect(preview.getByRole("listitem")).toHaveText([/The launch, in three parts/, /First, the calendar/, /Last, every part/])
 
       await page.getByRole("button", { name: "Save draft" }).click()
       await expect(page.getByText("Draft saved")).toBeVisible()
