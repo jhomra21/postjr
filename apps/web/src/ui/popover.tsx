@@ -50,10 +50,11 @@ const place = (anchor: HTMLElement | undefined, panel: HTMLElement, align: Align
   panel.style.left = `${Math.min(Math.max(EDGE, left), window.innerWidth - p.width - EDGE)}px`
 }
 
-export const Popover = (props: { readonly children: JSX.Element }) => {
+export const Popover = (props: { readonly children: JSX.Element; readonly onOpenChange?: (open: boolean) => void }) => {
   const id = `popover-${createUniqueId()}`
   const [open, setOpen] = createSignal(false)
   const [anchor, setAnchor] = createSignal<HTMLElement>()
+  createEffect(open, (value) => props.onOpenChange?.(value), { defer: true })
 
   return <PopoverContext value={{ id, open, setOpen, anchor, setAnchor }}>{props.children}</PopoverContext>
 }

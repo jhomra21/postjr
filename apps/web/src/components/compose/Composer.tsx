@@ -61,6 +61,8 @@ export const Composer = (props: { composer: ComposerSession }) => {
   /** The phone's send bar, measured: the spacer under the page is as tall as the bar is. */
   const [barHeight, setBarHeight] = createSignal(0)
   const [reviewing, setReviewing] = createSignal(false)
+  /** How many accounts were chosen when the phone's menu opened, while it is open: the link above the To card keeps to it so the card does not move under the menu. */
+  const [pickedCount, setPickedCount] = createSignal<number | null>(null)
 
   /** Delivery details are one summary line that opens what X will cost and the shortcuts. */
   const [detailsOpen, setDetailsOpen] = createSignal(false)
@@ -124,7 +126,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
     <div class="space-y-3 md:pointer-events-auto">
       <Show when={narrow()}>
         <div class="flex flex-wrap items-center justify-between gap-x-3">
-          <Show when={selectedChannels().length > 0}>
+          <Show when={(pickedCount() ?? selectedChannels().length) > 0}>
             <a
               class="link t-meta inline-flex min-h-11 items-center"
               href="#phone-previews"
@@ -166,7 +168,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
       >
         {/* Who gets it: the card's first row, on the text's 16px inset. */}
         <div class="px-4 pt-3 pb-1.5">
-          <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} />
+          <AccountPicker active={active()} selected={selectedChannels()} groups={targets()} onToggle={toggle} onToggleGroup={toggleGroup} onPicking={(picking) => setPickedCount(picking ? selectedChannels().length : null)} />
           {/* The group's text never lands on words already typed; with text in the draft it waits here as a choice. */}
           <Show when={offered()}>
             {(group) => (
