@@ -12,7 +12,6 @@ import {
   RateLimited,
   Rejected,
   type Step,
-  type StoredCredentials,
   unhealthy,
   unknown,
   wait,
@@ -22,24 +21,28 @@ import { cannotDeleteMessage } from "@postjr/domain/networks"
 import { form, graph, PublishingLimit, quotaUsedUp, withoutLinks, withQuery } from "./meta.ts"
 
 /**
- * Instagram, through the Instagram API with Instagram Login (Business Login
- * for Instagram, developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login).
- * The owner signs in with Instagram, with no Facebook Page involved, and
- * PostJr keeps the long-lived Instagram user token. Meta's delete call exists
- * only for Facebook Login, so Instagram copies are deleted in Instagram.
+ * Instagram, through the Instagram API with Unified Login
+ * (developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login).
+ * The owner signs in with Instagram or Facebook, picks a business portfolio
+ * and one Instagram professional account, and needs no Facebook Page. The
+ * login configuration (a Facebook Login for Business one, see `configId`)
+ * makes the code trade for a Business Integration System User token, which
+ * belongs to the portfolio, and the account is found through
+ * /me/assigned_instagram_accounts. Meta's delete call is documented for
+ * Facebook Login only, so Instagram copies are deleted in Instagram.
  * Posting is two calls, as on Threads: create a media container, which
  * Instagram fills from PostJr's expiring public links, then publish it once
  * it is FINISHED.
  */
 export interface InstagramConfig {
-  /** The Instagram app's id and secret (App Dashboard > Instagram > API setup with Instagram login > Business login settings). */
+  /** The Meta app's own id and secret (App settings > Basic), not an "Instagram app ID". */
   readonly appId: string
   readonly appSecret: string
-  /** https://graph.instagram.com, or the fake network's /instagram in e2e. */
+  /** The Unified Login configuration. It, not a scope list, sets the permissions, assets and token type. */
+  readonly configId: string
+  /** https://graph.facebook.com, or the fake network's /instagram in e2e. */
   readonly graphHost: string
-  /** https://api.instagram.com, where the authorization code is traded. */
-  readonly apiHost: string
-  /** https://www.instagram.com, where the consent page lives. */
+  /** https://www.facebook.com, where the login dialog lives. */
   readonly authHost: string
   /** How often to check a processing container; e2e runs shorten it. */
   readonly checkMs?: number
@@ -48,8 +51,6 @@ export interface InstagramConfig {
 }
 
 const VERSION = "v27.0"
-
-const SCOPES = "instagram_business_basic,instagram_business_content_publish"
 
 /** Containers are checked about once a minute, as Meta advises. */
 const CHECK_MS = 60_000
@@ -64,6 +65,7 @@ const NOT_READY = "2207027"
 
 type InstagramCredentials = {
   readonly token: string
+  readonly igUserId: string
   readonly username: string
 }
 
@@ -78,10 +80,10 @@ interface Ref {
 /** What Instagram answers, as far as this adapter reads it. */
 const IgUser = Schema.Struct({ id: Schema.String, username: Schema.String, name: Schema.optional(Schema.String), profile_picture_url: Schema.optional(Schema.String) })
 const Id = Schema.Struct({ id: Schema.String })
-const AccessToken = Schema.Struct({ access_token: Schema.String })
-const LongToken = Schema.Struct({ access_token: Schema.String, expires_in: Schema.Finite })
 
-/** The app-scoped id is the channel's external id: it is the user id Meta's deauthorize and data-deletion callbacks sign. */
+/** A system-user token may carry no expiry, depending on the configuration. */
+const Token = Schema.Struct({ access_token: Schema.String, expires_in: Schema.optional(Schema.Finite) })
+
 const profileOf = (user: typeof IgUser.Type): Profile => ({
   externalId: user.id,
   handle: `@${user.username}`,
@@ -98,23 +100,11 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
   const call = <S extends Schema.Decoder<unknown>>(schema: S, url: string, init?: RequestInit, timeoutMs?: number) =>
     graph(schema, url, init, config.timeoutMs ?? timeoutMs)
 
-  /** `me` is the account the token belongs to, so no id besides the app-scoped one is kept. */
-  const me = (token: string) => call(IgUser, withQuery(`${api}/me`, { fields: "id,username,name,profile_picture_url", access_token: token }))
-
-  /** A token for 60 days: the short-lived one traded for a long-lived one, or a long-lived one refreshed (at least 24 hours old, not expired). */
-  const longLived = (token: string) =>
-    call(LongToken, withQuery(`${config.graphHost}/access_token`, { grant_type: "ig_exchange_token", client_secret: config.appSecret, access_token: token }))
-
-  const refreshed = (token: string) =>
-    call(LongToken, withQuery(`${config.graphHost}/refresh_access_token`, { grant_type: "ig_refresh_token", access_token: token }))
-
-  const stored = (long: typeof LongToken.Type, username: string): StoredCredentials => ({
-    data: { token: long.access_token, username } satisfies InstagramCredentials,
-    accessExpiresAt: Date.now() + long.expires_in * 1000,
-  })
+  const user = (token: string, igUserId: string) =>
+    call(IgUser, withQuery(`${api}/${igUserId}`, { fields: "id,username,name,profile_picture_url", access_token: token }))
 
   const container = (c: InstagramCredentials, params: Readonly<Record<string, string | number | boolean | undefined>>) =>
-    Effect.map(call(Id, `${api}/me/media`, form({ ...params, access_token: c.token })), (r) => r.id)
+    Effect.map(call(Id, `${api}/${c.igUserId}/media`, form({ ...params, access_token: c.token })), (r) => r.id)
 
   /** The URL of a published post; falls back to the profile, since the post is live either way. */
   const permalink = (c: InstagramCredentials, mediaId: string) =>
@@ -139,7 +129,7 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
 
       switch (status.status_code) {
         case "FINISHED": {
-          const published = yield* call(Id, `${api}/me/media_publish`, form({ creation_id: ref.container, access_token: c.token }), UPLOAD_TIMEOUT_MS).pipe(
+          const published = yield* call(Id, `${api}/${c.igUserId}/media_publish`, form({ creation_id: ref.container, access_token: c.token }), UPLOAD_TIMEOUT_MS).pipe(
             Effect.catchIf((e) => e instanceof Rejected && e.code === NOT_READY, () => Effect.succeed(null)),
           )
 
@@ -163,28 +153,48 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
     network: "instagram",
 
     oauth: {
-      // response_type=code keeps the token off the browser.
+      // A system-user token needs response_type=code. prompt=login shows both the Instagram and the Facebook login, even to someone already signed in to Facebook.
       authorizeUrl: ({ state, redirectUri }) =>
-        withQuery(`${config.authHost}/oauth/authorize`, { client_id: config.appId, redirect_uri: redirectUri, scope: SCOPES, response_type: "code", state }),
+        withQuery(`${config.authHost}/dialog/oauth`, { client_id: config.appId, redirect_uri: redirectUri, state, response_type: "code", config_id: config.configId, prompt: "login" }),
       exchange: ({ code, redirectUri }) =>
         Effect.gen(function* () {
-          const short = yield* call(
-            AccessToken,
-            `${config.apiHost}/oauth/access_token`,
-            form({ client_id: config.appId, client_secret: config.appSecret, grant_type: "authorization_code", redirect_uri: redirectUri, code: code.replace(/#_$/, "") }),
+          const token = yield* call(Token, withQuery(`${api}/oauth/access_token`, { client_id: config.appId, client_secret: config.appSecret, redirect_uri: redirectUri, code }))
+
+          // With this token `/me` is the system user, not the Instagram account; the accounts the person shared are listed separately.
+          const shared = yield* call(
+            Schema.Struct({ data: Schema.optional(Schema.Array(IgUser)) }),
+            withQuery(`${api}/me/assigned_instagram_accounts`, { fields: "id,username,name,profile_picture_url", access_token: token.access_token }),
           )
 
-          const long = yield* longLived(short.access_token)
-          const profile = yield* me(long.access_token)
+          const accounts = shared.data ?? []
 
-          return { stored: stored(long, profile.username), profile: profileOf(profile) }
+          if (accounts.length === 0) {
+            return yield* new Rejected({ code: "no_instagram_account", message: "Instagram shared no professional account. Choose a Business or Creator account in the dialog, then connect again." })
+          }
+
+          // Connecting one account per sign-in needs no picker and never guesses which account was meant.
+          if (accounts.length > 1) {
+            return yield* new Rejected({ code: "several_instagram_accounts", message: `You shared ${accounts.length} Instagram accounts. Connect again and choose only one in the dialog.` })
+          }
+
+          const account = accounts[0]!
+          // Meta's deauthorize and data-deletion callbacks name this app-scoped id, not the Instagram account.
+          const owner = yield* call(Id, withQuery(`${api}/me`, { fields: "id", access_token: token.access_token }))
+
+          return {
+            stored: {
+              data: { token: token.access_token, igUserId: account.id, username: account.username } satisfies InstagramCredentials,
+              accessExpiresAt: token.expires_in === undefined ? null : Date.now() + token.expires_in * 1000,
+            },
+            profile: { ...profileOf(account), metaUserId: owner.id },
+          }
         }),
     },
 
     publish: (input) =>
       Effect.gen(function* () {
         const c = credentialsOf(input.credentials)
-        const limit = yield* call(PublishingLimit, withQuery(`${api}/me/content_publishing_limit`, { fields: "quota_usage,config", access_token: c.token }))
+        const limit = yield* call(PublishingLimit, withQuery(`${api}/${c.igUserId}/content_publishing_limit`, { fields: "quota_usage,config", access_token: c.token }))
 
         if (quotaUsedUp(limit)) {
           return yield* new RateLimited({ retryAt: Date.now() + 60 * 60_000, message: "This Instagram account used its posts for the last 24 hours." })
@@ -237,7 +247,7 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
 
         const recent = yield* call(
           Schema.Struct({ data: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, permalink: Schema.optional(Schema.String), caption: Schema.optional(Schema.String) }))) }),
-          withQuery(`${api}/me/media`, { fields: "id,caption,permalink,timestamp", since, access_token: c.token }),
+          withQuery(`${api}/${c.igUserId}/media`, { fields: "id,caption,permalink,timestamp", since, access_token: c.token }),
         )
 
         const matches = (recent.data ?? []).filter((p) => (p.caption ?? "") === input.text)
@@ -254,22 +264,11 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
     // Never called: the API refuses to delete copies on networks in CANNOT_DELETE.
     delete: () => Effect.fail(new Rejected({ code: "delete_unsupported", message: cannotDeleteMessage("instagram") })),
 
-    refresh: (credentials) =>
-      Effect.gen(function* () {
-        const { token, username } = credentialsOf(credentials)
-
-        const long = yield* refreshed(token).pipe(
-          // A refusal (a token under 24 hours old, say) is not a broken channel: the current token works until it expires.
-          Effect.catchTag("Rejected", (e) => Effect.fail(new Ambiguous({ message: e.message }))),
-        )
-
-        return stored(long, username)
-      }),
-
+    // No refresh: a system-user token is meant not to expire, and Meta's management call for the 60-day variant needs business_management.
     health: (credentials) => {
       const c = credentialsOf(credentials)
 
-      return me(c.token).pipe(
+      return user(c.token, c.igUserId).pipe(
         Effect.map((u) => healthy(profileOf(u))),
         Effect.catch((e) => Effect.succeed(unhealthy(e.message))),
       )

@@ -79,6 +79,8 @@ interface Behavior {
   /** Threads and Instagram: how long a new token lasts, and the 24-hour post quota. */
   readonly tokenTtlS: number
   readonly quotaTotal: number
+  /** Instagram: how many Instagram accounts the login shares (one is connectable). */
+  readonly igAccounts: number
   /** TikTok and X: the scopes a consent grants; null grants what PostJr asks for. */
   readonly scopes: string | null
   /**
@@ -153,7 +155,7 @@ mkdirSync(dirname(receiptsFile), { recursive: true })
 
 const DEFAULT: Behavior = {
   publish: "ok", readback: "ok", retryInMs: 1000, delayMs: 0, processMs: 0, processResult: "finished", describe: "ok", describeDelayMs: 0, describeHold: "", healthDelayMs: 0, refreshDelayMs: 0,
-  tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250,
+  tokenTtlS: 60 * 24 * 60 * 60, quotaTotal: 250, igAccounts: 1,
   scopes: null, account: "private", audited: false, maxDurationSec: 600, creatorError: null, dailyCap: 15,
   upload: "ok", failReason: "file_format_check_failed", refreshTtlS: 180 * 24 * 60 * 60,
   lagMs: 0, backdateMs: 0, xUpload: "ok", credits: "ok", rejectNth: 0,

@@ -1,14 +1,17 @@
 /**
- * The fake network's copy of the Instagram API with Instagram Login, under
- * /instagram (the consent page, api.instagram.com and graph.instagram.com
- * share the prefix; the Graph calls live under /v27.0).
+ * The fake network's copy of the Instagram API with Unified Login, under
+ * /instagram (the login dialog and the Graph API share the prefix; the Graph
+ * calls live under /v27.0).
  * PostJr's real Instagram adapter talks to it in e2e runs.
  *
- * - GET oauth/authorize needs the app id and exactly the two business scopes.
- * - POST oauth/access_token trades the code for a short-lived token;
- *   GET access_token (ig_exchange_token) gives a long-lived one and
- *   GET refresh_access_token (ig_refresh_token) renews it.
- * - /me answers the app-scoped id `ig-<handle>`, which Meta's callbacks sign.
+ * - GET dialog/oauth needs the app id and the login configuration's id, and
+ *   refuses `scope`: the configuration holds the permissions.
+ * - GET oauth/access_token trades the code for a system-user token with no
+ *   expiry; there is no refresh.
+ * - /me is the system user `su-<handle>`, which Meta's callbacks sign. The
+ *   Instagram accounts it was given are listed by /me/assigned_instagram_accounts
+ *   (`igAccounts` of them, the first is `ig-<handle>`), and Graph calls name
+ *   the account in the path.
  * - Containers check what Instagram checks (JPEG only, caption length, no
  *   caption on carousel items, REELS for video, no alt text on Reels) and
  *   fetch their media when created.
@@ -25,6 +28,7 @@ export interface InstagramBehavior {
   readonly processResult: "finished" | "error"
   readonly tokenTtlS: number
   readonly quotaTotal: number
+  readonly igAccounts: number
 }
 
 interface Container {
@@ -49,21 +53,22 @@ interface Deps {
 
 const APP_ID = "fake-instagram-app"
 const APP_SECRET = "fake-instagram-secret"
-const SCOPES = "instagram_business_basic,instagram_business_content_publish"
+const CONFIG_ID = "fake-instagram-config"
+
+/** The Instagram professional account's id, as it appears in Graph paths. */
+const igOf = (handle: string) => `ig-${handle}`
+
 const DAY = 24 * 60 * 60 * 1000
 
 export const instagramFake = (deps: Deps) => {
   let posts: Array<MetaPost> = []
   const containers = new Map<string, Container>()
 
-  // Instagram appends #_ to the code and explains a refusal in extra parameters.
   const pages = consent({
-    label: "Instagram", decide: `http://127.0.0.1:${deps.port}/instagram/oauth/decide`, fragment: "#_",
-    denied: { error_reason: "user_denied", error_description: "The user denied your request" },
+    label: "Instagram", decide: `http://127.0.0.1:${deps.port}/instagram/dialog/decide`, fragment: "#_=_",
+    denied: { error_code: "200", error_description: "Permissions error", error_reason: "user_denied" },
   })
 
-  /** short token -> handle. */
-  const shortTokens = new Map<string, string>()
   const tokens = tokenStore(deps.behaviorOf)
   const fetchMedia = mediaFetcher(deps.receipt, "/instagram/fetch")
   let counter = 0
@@ -117,7 +122,7 @@ export const instagramFake = (deps: Deps) => {
     const kind = type === "CAROUSEL" || type === "REELS" ? type : "IMAGE"
     containers.set(id, { id, handle: owner, type: kind, carouselItem, caption, media, children, readyAt: Date.now() + b.processMs, result: b.processResult, postId: null })
     deps.receipt({
-      method: "POST", path: "/instagram/v27.0/me/media", handle: owner, mediaType: type, carouselItem, caption: params.has("caption"),
+      method: "POST", path: `/instagram/v27.0/${igOf(owner)}/media`, handle: owner, mediaType: type, carouselItem, caption: params.has("caption"),
       altText: params.get("alt_text"), shareToFeed: params.get("share_to_feed"), status: 200,
     })
 
@@ -129,7 +134,7 @@ export const instagramFake = (deps: Deps) => {
 
     if (!c || c.handle !== owner || c.carouselItem) return graphError(100, "Unknown container.")
     const status = statusOf(c)
-    deps.receipt({ method: "POST", path: "/instagram/v27.0/me/media_publish", handle: owner, mode: b.publish, container: status, status: status === "FINISHED" ? 200 : 400 })
+    deps.receipt({ method: "POST", path: `/instagram/v27.0/${igOf(owner)}/media_publish`, handle: owner, mode: b.publish, container: status, status: status === "FINISHED" ? 200 : 400 })
 
     if (status !== "FINISHED") return graphError(9007, "The media is not ready for publishing, please wait for a moment.", 400, 2207027)
 
@@ -159,73 +164,59 @@ export const instagramFake = (deps: Deps) => {
     const params = req.method === "POST" ? new URLSearchParams(await req.text()) : url.searchParams
     const token = params.get("access_token")
 
-    if (route === "GET /oauth/authorize") {
+    if (route === "GET /dialog/oauth") {
       const q = url.searchParams
 
-      if (q.get("client_id") !== APP_ID) return new Response("Unknown app", { status: 400 })
+      if (q.get("client_id") !== APP_ID || q.get("config_id") !== CONFIG_ID) return new Response("Unknown app or login configuration", { status: 400 })
 
-      if (q.get("scope") !== SCOPES || q.get("response_type") !== "code") return new Response("Business Login takes response_type=code and the instagram_business_basic and instagram_business_content_publish scopes", { status: 400 })
+      if (q.has("scope") || q.get("response_type") !== "code") return new Response("Unified Login takes config_id and response_type=code, not scope", { status: 400 })
 
       return pages.authorize(url)
     }
 
-    if (route === "GET /oauth/decide") return pages.decide(url)
+    if (route === "GET /dialog/decide") return pages.decide(url)
 
-    if (route === "POST /oauth/access_token") {
-      if (params.get("client_id") !== APP_ID || params.get("client_secret") !== APP_SECRET || params.get("grant_type") !== "authorization_code") {
-        return Response.json({ error_type: "OAuthException", code: 400, error_message: "Invalid client or grant" }, { status: 400 })
-      }
-
+    if (route === "GET /v27.0/oauth/access_token") {
+      if (params.get("client_id") !== APP_ID || params.get("client_secret") !== APP_SECRET) return graphError(101, "Error validating application.")
       const owner = pages.take(params.get("code"))?.handle
 
-      if (!owner || !params.get("redirect_uri")?.endsWith("/v1/channels/oauth/instagram/callback")) {
-        return Response.json({ error_type: "OAuthException", code: 400, error_message: "Matching code was not found or was already used" }, { status: 400 })
-      }
+      if (!owner || !params.get("redirect_uri")?.endsWith("/v1/channels/oauth/instagram/callback")) return graphError(100, "Invalid code or redirect URI.")
 
-      const short = `short-${++counter}`
-      shortTokens.set(short, owner)
+      // A system-user token, which the configuration lets live without an expiry.
+      // SAFETY: tokenStore.issue answers { access_token, token_type, expires_in }.
+      const { access_token } = (await tokens.issue(owner).json()) as { access_token: string }
 
-      return Response.json({ access_token: short, user_id: `ig-${owner}`, permissions: SCOPES })
-    }
-
-    if (route === "GET /access_token") {
-      const short = shortTokens.get(token ?? "")
-
-      if (params.get("grant_type") !== "ig_exchange_token" || params.get("client_secret") !== APP_SECRET || !short) return graphError(190, "Error validating access token.")
-      shortTokens.delete(token!)
-
-      return tokens.issue(short)
-    }
-
-    if (route === "GET /refresh_access_token") {
-      const owner = tokens.who(token)
-      const refused = owner instanceof Response
-      deps.receipt({ method: req.method, path: url.pathname, grant: "ig_refresh_token", from: "long-lived", handle: refused ? null : owner, status: refused ? 400 : 200 })
-
-      if (params.get("grant_type") !== "ig_refresh_token") return graphError(100, "Unsupported grant type.")
-
-      return refused ? owner : tokens.issue(owner)
+      return Response.json({ access_token, token_type: "bearer" })
     }
 
     const owner = tokens.who(token)
 
     if (owner instanceof Response) return owner
     const b = deps.behaviorOf(owner)
+    const ig = igOf(owner)
 
-    // The app-scoped id, which Meta's callbacks sign.
-    if (route === "GET /v27.0/me") return Response.json({ id: `ig-${owner}`, username: owner, name: `Fake ${owner}` })
+    // The system user of the portfolio, not the Instagram account: Meta's callbacks sign this id.
+    if (route === "GET /v27.0/me") return Response.json({ id: `su-${owner}` })
 
-    if (route === "GET /v27.0/me/content_publishing_limit") {
+    if (route === "GET /v27.0/me/assigned_instagram_accounts") {
+      const shared = Array.from({ length: b.igAccounts }, (_, i) => ({ id: i === 0 ? ig : `${ig}-${i + 1}`, username: i === 0 ? owner : `${owner}-${i + 1}`, name: `Fake ${owner}` }))
+
+      return Response.json({ data: shared })
+    }
+
+    if (route === `GET /v27.0/${ig}`) return Response.json({ id: ig, username: owner, name: `Fake ${owner}` })
+
+    if (route === `GET /v27.0/${ig}/content_publishing_limit`) {
       const used = posts.filter((p) => p.handle === owner && p.createdAt > Date.now() - DAY).length
 
       return Response.json({ data: [{ quota_usage: used, config: { quota_total: b.quotaTotal, quota_duration: 86400 } }] })
     }
 
-    if (route === "POST /v27.0/me/media") return createContainer(owner, params, b)
+    if (route === `POST /v27.0/${ig}/media`) return createContainer(owner, params, b)
 
-    if (route === "POST /v27.0/me/media_publish") return publish(req, owner, params, b)
+    if (route === `POST /v27.0/${ig}/media_publish`) return publish(req, owner, params, b)
 
-    if (route === "GET /v27.0/me/media") {
+    if (route === `GET /v27.0/${ig}/media`) {
       if (b.readback === "down") return graphError(2, "Service temporarily unavailable", 500)
       const since = Number(params.get("since") ?? 0) * 1000
 
@@ -261,7 +252,6 @@ export const instagramFake = (deps: Deps) => {
       posts = []
       containers.clear()
       pages.clear()
-      shortTokens.clear()
       tokens.clear()
     },
   }

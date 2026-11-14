@@ -174,6 +174,8 @@ export interface FakeBehavior {
   /** Threads and Instagram: how long a newly issued token lasts, in seconds, and the 24-hour post quota. */
   readonly tokenTtlS?: number
   readonly quotaTotal?: number
+  /** Instagram: how many Instagram accounts the login shares (default 1). */
+  readonly igAccounts?: number
   /** TikTok and X: the scopes a consent grants (by default what PostJr asks for). */
   readonly scopes?: string
   /** TikTok: see e2e/fake/tiktok.ts. */

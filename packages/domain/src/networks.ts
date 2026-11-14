@@ -43,7 +43,7 @@ const ACCOUNT_HINTS: Partial<Record<Network, string>> = {
   tiktok: "TikTok connects the account this browser is signed in to. For another account, choose Switch account on the TikTok screen.",
   x: "X connects the account signed in on x.com in this browser. For another account, switch accounts or sign out on x.com first.",
   threads: "Threads connects the account signed in on threads.com in this browser. For another account, sign out there first or use a private window.",
-  instagram: "Instagram connects the account signed in on instagram.com in this browser. It must be a professional (Business or Creator) account. For another account, sign out there first.",
+  instagram: "Instagram needs a professional (Business or Creator) account; no Facebook Page is needed. Sign in with Instagram or Facebook, choose your business portfolio, and share one Instagram account.",
   mastodon: "Mastodon connects the account signed in on that server in this browser. For another account, sign out there first.",
   linkedin: "LinkedIn connects the account signed in on linkedin.com in this browser. For another account, sign out there first. LinkedIn asks you to connect again every 60 days.",
 }

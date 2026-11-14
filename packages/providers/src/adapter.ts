@@ -18,6 +18,8 @@ export interface Profile {
   readonly handle: string
   readonly displayName: string | null
   readonly avatarUrl: string | null
+  /** The id Meta's callbacks name the person by, when it is not `externalId` (Instagram: the system user's app-scoped id). */
+  readonly metaUserId?: string
 }
 
 /**

@@ -18,7 +18,9 @@ export const registry = adapters({
   fakeProviderUrl: env.FAKE_PROVIDER_URL,
   fakeTimeoutMs: env.FAKE_PROVIDER_TIMEOUT_MS ? Number(env.FAKE_PROVIDER_TIMEOUT_MS) : undefined,
   threads: metaLive && env.THREADS_APP_ID && env.THREADS_APP_SECRET ? { id: env.THREADS_APP_ID, secret: env.THREADS_APP_SECRET } : undefined,
-  instagram: metaLive && env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET ? { id: env.INSTAGRAM_APP_ID, secret: env.INSTAGRAM_APP_SECRET } : undefined,
+  instagram: metaLive && env.INSTAGRAM_APP_ID && env.INSTAGRAM_APP_SECRET && env.INSTAGRAM_CONFIG_ID
+    ? { id: env.INSTAGRAM_APP_ID, secret: env.INSTAGRAM_APP_SECRET, configId: env.INSTAGRAM_CONFIG_ID }
+    : undefined,
   tiktok: env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET ? { id: env.TIKTOK_CLIENT_KEY, secret: env.TIKTOK_CLIENT_SECRET } : undefined,
   x: env.X_CLIENT_ID && env.X_CLIENT_SECRET ? { id: env.X_CLIENT_ID, secret: env.X_CLIENT_SECRET } : undefined,
   linkedin: env.LINKEDIN_CLIENT_ID && env.LINKEDIN_CLIENT_SECRET ? { id: env.LINKEDIN_CLIENT_ID, secret: env.LINKEDIN_CLIENT_SECRET } : undefined,
@@ -182,12 +184,13 @@ export const upsertChannel = (o: {
     // The count is part of the statement, so two sign-ins at the last free place cannot both land.
     const written = yield* run(
       `INSERT INTO channel (id, workspace_id, network, external_id, handle, display_name, avatar_url, instance_domain,
-         credentials_ct, access_expires_at, status, last_checked_at, created_at, updated_at)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'active', ?11, ?11, ?11 WHERE (${COUNTED_ACCOUNTS_SQL}) < ?12
+         credentials_ct, access_expires_at, status, last_checked_at, created_at, updated_at, meta_user_id)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'active', ?11, ?11, ?11, ?13 WHERE (${COUNTED_ACCOUNTS_SQL}) < ?12
        ON CONFLICT (id) DO UPDATE SET handle = ?5, display_name = ?6, avatar_url = ?7, credentials_ct = ?9,
-         access_expires_at = ?10, status = 'active', last_error = NULL, last_checked_at = ?11, updated_at = ?11, credential_version = credential_version + 1`,
+         access_expires_at = ?10, status = 'active', last_error = NULL, last_checked_at = ?11, updated_at = ?11, credential_version = credential_version + 1,
+         meta_user_id = coalesce(?13, meta_user_id)`,
       id, o.workspaceId, o.network, o.profile.externalId, o.profile.handle, o.profile.displayName, o.profile.avatarUrl,
-      o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now, limit,
+      o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now, limit, o.profile.metaUserId ?? null,
     )
 
     if (written === 0) return yield* new PlanRequired({ message: ACCOUNT_LIMIT_MESSAGE, reason: "account_limit" })
@@ -287,7 +290,7 @@ export const tiktokCreator = (workspaceId: string, channelId: string) =>
   })
 
 /** What a data-deletion request also takes from the row: the account's name, picture and ids from the network. */
-const FORGET_PROFILE = ", external_id = 'deleted-' || id, handle = 'Deleted account', display_name = NULL, avatar_url = NULL"
+const FORGET_PROFILE = ", external_id = 'deleted-' || id, handle = 'Deleted account', display_name = NULL, avatar_url = NULL, meta_user_id = NULL"
 
 /** The statements that disconnect a channel; `forget` also erases what the network told PostJr about the account. */
 export const disconnectStatements = (channelId: string, now: number, forget = false) =>

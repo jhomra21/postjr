@@ -21,8 +21,8 @@ export interface AdapterConfig {
   readonly fakeTimeoutMs?: number | undefined
   /** Networks that need the owner's own developer app are available only when it is configured. */
   readonly threads?: AppCredentials | undefined
-  /** The Instagram app's id and secret (the "Instagram API with Instagram login" use case, not the Meta app's own). */
-  readonly instagram?: AppCredentials | undefined
+  /** The Meta app's id and secret, and its Instagram API with Unified Login configuration. */
+  readonly instagram?: (AppCredentials & { readonly configId: string }) | undefined
   /** The TikTok app's client key and client secret. */
   readonly tiktok?: AppCredentials | undefined
   /** The X app's OAuth 2.0 client id and client secret. */
@@ -55,9 +55,9 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
     all.push(instagramAdapter({
       appId: config.instagram.id,
       appSecret: config.instagram.secret,
-      graphHost: fake ? `${fake}/instagram` : "https://graph.instagram.com",
-      apiHost: fake ? `${fake}/instagram` : "https://api.instagram.com",
-      authHost: fake ? `${fake}/instagram` : "https://www.instagram.com",
+      configId: config.instagram.configId,
+      graphHost: fake ? `${fake}/instagram` : "https://graph.facebook.com",
+      authHost: fake ? `${fake}/instagram` : "https://www.facebook.com",
       ...quick,
     }))
   }

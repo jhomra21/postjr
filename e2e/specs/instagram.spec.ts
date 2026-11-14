@@ -1,6 +1,6 @@
 /**
  * Instagram, through PostJr's real Instagram adapter talking to the fake
- * network's copy of the Instagram API with Instagram Login
+ * network's copy of the Instagram API with Unified Login
  * (e2e/fake/instagram.ts).
  *
  * fixtures/square.jpg (96x96) and fixtures/tall.jpg (64x128) are solid
@@ -9,15 +9,16 @@
  *   ffmpeg -f lavfi -i color=c=0x2d7991:s=64x128 -frames:v 1 -q:v 2 tall.jpg
  *
  * Failure modes guarded against:
- * - the consent URL lacks the two business scopes or carries a Facebook Login config_id, a denied or replayed consent connects, or the token reaches the browser
+ * - the consent URL lacks the login configuration or carries a scope list, a denied or replayed consent connects, or the token reaches the browser
+ * - a login that shares no Instagram account, or several, connects, or the system user is taken for the account (Graph calls must name the account)
  * - media_publish is called before the container is FINISHED
  * - a post publishes twice, or not at all, when the publish call's answer is lost or it never arrived
  * - media reaches Instagram other than as stored, with location, or the public link is stored anywhere
  * - carousel items carry a caption, a Reel is sent as VIDEO or with alt text, or images lose their alt text
  * - a full quota or the daily limit (code 9) is taken for a rejection, spam (2207051) is retried, or code -1 is taken for a rejection
  * - processing errors keep Meta's links in the stored message
- * - a token close to expiry is not refreshed, or a revoked one is mistaken for a rejected post
- * - PostJr calls a delete Meta does not offer on Instagram Login, or a copy cannot be marked deleted
+ * - a revoked token is mistaken for a rejected post
+ * - PostJr calls a delete Meta does not document for Unified Login, or a copy cannot be marked deleted
  * - posts Instagram refuses (text only, over 2200 characters, 31 hashtags, 21 mentions, PNG, outside 4:5 to 1.91:1, 5 images, a video under 3 s) are accepted
  */
 import { postNow, addAccounts, expect, test, type APIRequestContext, receiptsFile } from "../support.ts"
@@ -27,7 +28,7 @@ import { readFileSync } from "node:fs"
 import { Channel, Health } from "../../packages/domain/src/api.ts"
 import { chooseNetwork, createPost, fakeFor, fakePosts, fakePostsOf, json, jsonLine, publication, Receipt, schedule, tick, unique, untilState } from "../support.ts"
 import { CLIP_MP4 as CLIP, fixture, uploadImage, uploadVideo } from "../fixtures.ts"
-import { connectVia, maintain, startUrl } from "../oauth.ts"
+import { connectVia, startUrl } from "../oauth.ts"
 
 const upload = async (request: APIRequestContext, name: string, mime: string) => (await uploadImage(request, fixture(name), mime)).id
 
@@ -69,14 +70,24 @@ const untilRetried = async (request: APIRequestContext, id: string) => {
   return publication(request, id)
 }
 
-test("an Instagram account connects through Instagram Login", async ({ page, request }) => {
+test("an Instagram account connects through Unified Login", async ({ page, request }) => {
   const consent = await startUrl(request, "instagram")
-  expect(consent.pathname).toBe("/instagram/oauth/authorize")
+  expect(consent.pathname).toBe("/instagram/dialog/oauth")
   expect(consent.searchParams.get("client_id")).toBe("fake-instagram-app")
   expect(consent.searchParams.get("response_type")).toBe("code")
-  expect(consent.searchParams.get("scope")).toBe("instagram_business_basic,instagram_business_content_publish")
-  expect(consent.searchParams.has("config_id")).toBe(false)
+  expect(consent.searchParams.get("config_id")).toBe("fake-instagram-config")
+  expect(consent.searchParams.has("scope")).toBe(false)
   expect((await json(await request.get("/v1/health"), Health)).networks.instagram).toBe(true)
+
+  // A login that shares no Instagram account, or several, connects nothing.
+  for (const igAccounts of [0, 2]) {
+    const shared = unique(`ig-shared${igAccounts}`)
+    await fakeFor(request, shared, { igAccounts })
+    const refused = await startUrl(request, "instagram")
+    refused.searchParams.set("__handle", shared)
+    const callback = new URL((await request.get(refused.toString(), { maxRedirects: 0 })).headers().location!)
+    expect((await request.get(callback.pathname + callback.search, { maxRedirects: 0 })).headers().location).toContain("error=")
+  }
 
   const handle = unique("ig-ui")
   await page.goto("/channels")
@@ -178,7 +189,7 @@ test("a lost answer is found, one that never arrived is retried, code -1 is retr
   expect(failed.errorMessage).not.toContain("http")
 })
 
-test("a full quota and the daily limit wait, spam is refused once, a token close to expiry is refreshed and a revoked one asks to reconnect", async ({ request }) => {
+test("a full quota and the daily limit wait, spam is refused once, a revoked token asks to reconnect", async ({ request }) => {
   const handle = unique("ig-limits")
   const channelId = await connectVia(request, "instagram", handle)
   const image = [{ assetId: await upload(request, "square.jpg", "image/jpeg"), alt: "A square" }]
@@ -196,13 +207,6 @@ test("a full quota and the daily limit wait, spam is refused once, a token close
   expect(spam.errorCode).toBe("2207051")
   expect(spam.attemptCount).toBe(1)
   expect(await fakePosts(request, handle)).toHaveLength(0)
-
-  // A token with three days left is refreshed by the daily run.
-  const soon = unique("ig-soon")
-  await fakeFor(request, soon, { tokenTtlS: 3 * 24 * 60 * 60 })
-  await connectVia(request, "instagram", soon)
-  await maintain(request, Date.now())
-  await expect.poll(() => receipts(soon).some((r) => r.from === "long-lived" && r.status === 200)).toBe(true)
 
   await fakeFor(request, handle, { publish: "unauthorized" })
   const check = await request.post(`/v1/channels/${channelId}/check`)
@@ -235,7 +239,7 @@ test("the rules refuse what Instagram would, and a published copy is marked dele
   expect((await request.post(`/v1/posts/${emails.id}/schedule`, { data: { channelIds: [channelId] } })).ok()).toBe(true)
   await expect.poll(async () => (await fakePosts(request, handle)).length).toBe(1)
 
-  // Meta's delete call is for Facebook Login only: PostJr refuses to try, and the owner marks the copy deleted after deleting it in Instagram.
+  // Meta documents its delete call for Facebook Login only: PostJr refuses to try, and the owner marks the copy deleted after deleting it in Instagram.
   const published = await publishNow(request, channelId, "Delete me in Instagram", [square])
   await untilState(request, published, ["published"])
   const refusal = await request.post(`/v1/publications/${published}/delete`)
