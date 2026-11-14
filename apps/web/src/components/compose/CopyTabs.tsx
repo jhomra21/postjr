@@ -212,6 +212,8 @@ export const ChannelCopy = (props: {
   onXCommunity: (text: string) => void
   /** True starts the account's own media from the shared media; false returns it to the shared media. */
   onOwnMedia: (own: boolean) => void
+  /** Moves the account's own media to the shared media. */
+  onShareMedia: () => void
   onKeyDown: (e: KeyboardEvent) => void
 }) => {
   const override = () => props.draft.overrides[props.channel.id]
@@ -265,6 +267,7 @@ export const ChannelCopy = (props: {
           {(own) => (
             <>
               <button class="link [@media(pointer:coarse)]:min-h-11" type="button" onClick={() => props.onOwnMedia(false)}>Use shared media</button>
+              <Show when={own().length > 0}><button class="link [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onShareMedia}>Use for all accounts</button></Show>
               <span>{own().length === 0 ? "No media for this account. Attach media to give it its own." : "Only this account gets the media below."}</span>
             </>
           )}

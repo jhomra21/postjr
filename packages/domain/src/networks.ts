@@ -369,17 +369,19 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
   if (extra) problems.push(extra)
 
   if (images.length > rules.maxImages) problems.push(rules.maxImages === 0 ? `${rules.label} takes video only.` : `${rules.label} allows ${rules.maxImages} images.`)
+  // A network that takes no images has said so above; format, size and shape limits for them would only repeat it.
+  const imageChecks = rules.maxImages === 0 ? [] : images
   const accepted = rules.imageMimes
 
-  if (accepted && images.some((i) => !accepted.has(i.mime))) {
+  if (accepted && imageChecks.some((i) => !accepted.has(i.mime))) {
     problems.push(`${rules.label} takes ${[...accepted].map((m) => m.slice("image/".length).toUpperCase()).join(" or ")} images.`)
   }
 
-  const heavy = images.find((i) => i.bytes > rules.imageBytes)
+  const heavy = imageChecks.find((i) => i.bytes > rules.imageBytes)
 
   if (heavy) problems.push(`${rules.label} allows images up to ${size(rules.imageBytes)}; one is ${size(heavy.bytes)}.`)
 
-  const tooBig = images.find((i) => {
+  const tooBig = imageChecks.find((i) => {
     const cap = i.mime === "image/gif" ? rules.gifPixels : rules.imagePixels
 
     return cap !== null && i.width * i.height > cap
@@ -387,7 +389,7 @@ export const validateVariant = (rules: NetworkRules, text: string, media: Readon
 
   if (tooBig) problems.push(`${rules.label} does not take a ${tooBig.width}×${tooBig.height} ${tooBig.mime === "image/gif" ? "GIF" : "image"}; make it smaller.`)
   const aspect = rules.imageAspect
-  const outsideAspect = aspect && images.find((i) => i.width / i.height < aspect.min || i.width / i.height > aspect.max)
+  const outsideAspect = aspect && imageChecks.find((i) => i.width / i.height < aspect.min || i.width / i.height > aspect.max)
 
   if (aspect && outsideAspect) problems.push(`${rules.label} takes images from ${aspect.label}; one is ${outsideAspect.width}×${outsideAspect.height}.`)
 
