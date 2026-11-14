@@ -58,8 +58,10 @@ export const Popover = (props: { readonly children: JSX.Element }) => {
   return <PopoverContext value={{ id, open, setOpen, anchor, setAnchor }}>{props.children}</PopoverContext>
 }
 
-export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => {
+/** `hover` also opens the panel under a mouse pointer; a touch or pen tap only opens it by the click. */
+export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { readonly hover?: boolean }) => {
   const popover = useContext(PopoverContext)
+  let openedByHover = false
 
   return (
     <button
@@ -72,9 +74,18 @@ export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement
       aria-haspopup="dialog"
       aria-expanded={popover.open() ? "true" : "false"}
       aria-controls={popover.id}
-      {...omit(props, "onClick")}
+      {...omit(props, "onClick", "hover")}
+      onPointerEnter={(event) => {
+        if (!props.hover || event.pointerType !== "mouse" || popover.open()) return
+        openedByHover = true
+        popover.setOpen(true)
+      }}
       onClick={(event) => {
-        popover.setOpen(!popover.open())
+        // The click that follows a hover keeps the panel the hover opened; a later click closes it.
+        const keep = openedByHover && popover.open()
+        openedByHover = false
+
+        if (!keep) popover.setOpen(!popover.open())
 
         if (Predicate.isFunction(props.onClick)) props.onClick(event)
       }}
