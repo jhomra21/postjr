@@ -35,7 +35,7 @@ const X_COST_NOTE = "Each post spends this PostJr's X API credits: about 1.5¢, 
 export const Composer = (props: { composer: ComposerSession }) => {
   const {
     editNote, toggleNote, removeNote, moveNote, id, navigate, draft, setDraft, files, error, refused, busy, publishing,
-    picked, setPicked, setTab, altOpen, setAltOpen, noteOpen, setNoteOpen, dragging, setDragging, dropping,
+    picked, setPicked, setTab, altOpen, setAltOpen, crop, canCrop, noteOpen, setNoteOpen, dragging, setDragging, dropping,
     narrow, selectedChannels, copyId, mediaFull, altIndex, blocked, toggle, toggleGroup,
     pickInput, attach, save, session, addFiles, retryDescribe, removeItem, addToStrip, inPost, togglePost, setOverride,
     slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting, active,
@@ -340,6 +340,8 @@ export const Composer = (props: { composer: ComposerSession }) => {
           altIndex={altIndex}
           onToggleAlt={(assetId) => setAltOpen(altOpen() === assetId ? null : assetId)}
           onAlt={setAlt}
+          canCrop={canCrop}
+          onCrop={(assetId, preset) => void crop(assetId, preset)}
           onRetryDescribe={(assetId) => void retryDescribe(assetId)}
           onMove={move}
           onRemove={removeMedia}

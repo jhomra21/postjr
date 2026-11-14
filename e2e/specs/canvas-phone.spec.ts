@@ -287,12 +287,11 @@ test("phone controls have a 44 px touch target", async ({ browser, baseURL, requ
   await addAccounts(page, handle)
   const strip = page.getByTestId("media-strip")
   await strip.getByRole("button", { name: "Image 1 on the canvas", exact: true }).tap()
-  await expect(page.getByRole("button", { name: "Alt text for image 1" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Edit image 1" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Post actions" })).toBeVisible()
 
   const controls = [
-    page.getByRole("button", { name: "Alt text for image 1" }),
-    page.getByRole("button", { name: "Remove image 1", exact: true }),
+    page.getByRole("button", { name: "Edit image 1" }),
     strip.getByRole("button", { name: "Remove image 1 from the canvas" }),
     page.getByRole("button", { name: "Customize per account" }),
     page.getByRole("button", { name: "Show drafts" }),
@@ -317,12 +316,10 @@ test("phone controls have a 44 px touch target", async ({ browser, baseURL, requ
 
   expect(missed.flat()).toEqual([])
 
-  // Alt and Remove are two separate 44 px squares on the thumbnail, 8 px apart, so neither takes the other's taps.
-  const alt = (await page.getByRole("button", { name: "Alt text for image 1" }).boundingBox())!
-  const remove = (await page.getByRole("button", { name: "Remove image 1", exact: true }).boundingBox())!
-  expect(Math.min(alt.width, alt.height, remove.width, remove.height)).toBeGreaterThanOrEqual(44)
-  const gap = Math.max(remove.x - (alt.x + alt.width), alt.x - (remove.x + remove.width), remove.y + remove.height <= alt.y ? alt.y - (remove.y + remove.height) : -Infinity, alt.y + alt.height <= remove.y ? remove.y - (alt.y + alt.height) : -Infinity)
-  expect(gap).toBeGreaterThanOrEqual(8)
+  // The tools open by a tap on the thumbnail and each is at least 44 px tall. Opening them focuses the alt field, which sends the keyboard-open layout, so they come last.
+  await page.getByRole("button", { name: "Edit image 1" }).tap()
+
+  for (const name of ["View image 1", "Remove image 1"]) expect((await page.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await page.screenshot({ path: "results/round3-compose/phone-touch-targets-390.png", fullPage: true })
   await context.close()
 })

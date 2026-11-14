@@ -30,7 +30,7 @@ test("attachment badges, keyboard reorder, removal, and note editing", async ({ 
     { name: "second.png", mimeType: "image/png", buffer: LANDSCAPE_PNG },
   ])
   await page.getByLabel("Text", { exact: true }).fill(Array.from({ length: 12 }, (_, i) => `Tall composer line ${i + 1}`).join("\n"))
-  await expect(page.getByRole("button", { name: "Alt text for image 1" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Edit image 1" })).toBeVisible()
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveCount(0)
   await designShot(page, "attachments", "row-two-images.png")
 
@@ -41,7 +41,7 @@ test("attachment badges, keyboard reorder, removal, and note editing", async ({ 
   await editor.fill("Edited note text")
   await page.getByLabel("Text", { exact: true }).fill(Array.from({ length: 12 }, (_, i) => `Tall composer line ${i + 1}`).join("\n"))
 
-  const badge = page.getByRole("button", { name: "Alt text for image 1" })
+  const badge = page.getByRole("button", { name: "Edit image 1" })
   await badge.click()
   await expect(page.getByRole("textbox", { name: "Alt text" })).toBeVisible()
   await designShot(page, "attachments", "panel-open.png")
@@ -51,11 +51,11 @@ test("attachment badges, keyboard reorder, removal, and note editing", async ({ 
 
   await badge.focus()
   await badge.press("Alt+ArrowRight")
-  await expect(page.getByRole("button", { name: "Alt text for image 2" })).toBeFocused()
+  await expect(page.getByRole("button", { name: "Edit image 2" })).toBeFocused()
 
   await expect(page.locator('[data-testid^="preview-"]').getByText("Edited note text")).toBeVisible()
   await designShot(page, "attachments", "row-with-note.png")
-  await page.getByRole("button", { name: "Alt text for image 2" }).hover()
+  await page.getByRole("button", { name: "Edit image 2" }).click()
   await page.getByRole("button", { name: "Remove image 2" }).click()
   await expect(page.locator('[aria-label="Media in the post"] li')).toHaveCount(1)
 
@@ -138,7 +138,7 @@ test("Alt+Arrow reorders media in the saved post", async ({ page, request }) => 
   const post = await createPost(request, "Keyboard order", [{ assetId: first.id, alt: "First" }, { assetId: second.id, alt: "Second" }])
   await page.goto(`/posts/${post.id}`)
   await addAccounts(page, handle)
-  await page.getByRole("button", { name: "Alt text for image 1" }).focus()
+  await page.getByRole("button", { name: "Edit image 1" }).focus()
   await page.keyboard.press("Alt+ArrowRight")
   await expect(page.getByText("Image 2 of 2")).toBeAttached()
   await page.getByRole("button", { name: "Save draft" }).click()
@@ -155,15 +155,14 @@ test("a failed description shows on the badge, and Retry in the editor asks agai
   await page.goto("/compose")
   await addAccounts(page, handle)
   await page.locator('input[type="file"]').setInputFiles({ name: "failing.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
-  await page.getByRole("button", { name: "Use image" }).click()
-  const badge = page.getByRole("button", { name: "Alt text for image 1" })
+  const badge = page.getByRole("button", { name: "Edit image 1" })
   await expect(badge).toHaveText("Alt failed")
   await badge.click()
   await expect(page.getByRole("status").filter({ hasText: "could not be written" })).toBeVisible()
   await designShot(page, "attachments", "badge-failed-state.png")
   failing = false
   await page.getByRole("button", { name: "Retry", exact: true }).click()
-  await expect(badge).toHaveText("Alt text")
+  await expect(badge.getByTestId("alt-reminder")).toHaveCount(0)
   await expect(page.getByRole("textbox", { name: "Alt text" })).not.toHaveValue("")
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0)
 })
@@ -181,10 +180,9 @@ test("an uploading image shows its describing badge without opening the editor",
   try {
     await addAccounts(page, handle)
     await page.locator('input[type="file"]').setInputFiles({ name: "describing.jpg", mimeType: "image/jpeg", buffer: SQUARE_JPG })
-    await page.getByRole("button", { name: "Use image" }).click()
     await describeArrived(request, hold)
-    const badge = page.getByRole("button", { name: "Alt text for image 1" })
-    await expect(badge).toHaveText("Alt text…")
+    const badge = page.getByRole("button", { name: "Edit image 1" })
+    await expect(badge).toHaveText("Alt…")
     await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveCount(0)
     await expect(page.locator('[aria-label="Media in the post"] img')).toHaveJSProperty("complete", true)
     await designShot(page, "attachments", "badge-describing-state.png")

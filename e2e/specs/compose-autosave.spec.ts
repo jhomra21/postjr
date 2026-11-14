@@ -104,8 +104,7 @@ test("typing, copies, media and accounts autosave; the first save gives the draf
 
   // An attachment, once its alt text has arrived.
   await page.locator('input[type="file"]').setInputFiles({ name: "square.jpg", mimeType: "image/jpeg", buffer: JPG })
-  await page.getByRole("button", { name: "Use image" }).click()
-  await page.getByRole("button", { name: "Alt text for image 1" }).click()
+  await page.getByRole("button", { name: "Edit image 1" }).click()
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.")
   await expect(state(page)).toHaveText("All changes saved")
   expect((await saved(request, id)).media).toHaveLength(1)

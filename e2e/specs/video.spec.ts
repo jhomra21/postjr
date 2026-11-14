@@ -136,7 +136,7 @@ test("the composer trims and crops a video in the browser before it uploads", as
   await editor.getByLabel("Trim end (seconds)").fill("2")
   await editor.getByRole("button", { name: "Use video" }).click()
   await expect(page.locator("li video")).toHaveCount(1, { timeout: 60_000 })
-  await page.getByRole("button", { name: "Alt text for video 1" }).click()
+  await page.getByRole("button", { name: "Edit video 1" }).click()
   await expect(page.getByRole("textbox", { name: "Alt text" })).toHaveValue("A fake description of the image.", { timeout: 60_000 })
   await page.screenshot({ path: test.info().outputPath("compose-video.png"), fullPage: true })
   await postNow(page)
