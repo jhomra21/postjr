@@ -37,8 +37,8 @@ const SignedIn = (props: { children?: JSX.Element }) => {
   const [open, setOpen] = createSignal(false)
   const [paletteOpen, setPaletteOpen] = createSignal(false)
   const [collapsed, toggleSidebar] = createSidebarState()
-  // The rail layout (labels gone, icons centred) is drawn once the column has finished closing, so the shrinking column clips the full sidebar
-  // instead of the labels vanishing first; opening switches at once and the column reveals it. Without a transition nothing would end, so it follows at once.
+  // On collapse the rail state follows once the column has closed, so the shrinking column clips the labels in place instead of them vanishing
+  // first; on expand it switches at once and the column reveals them. Without a transition nothing would end, so it follows at once.
   const [railed, setRailed] = createSignal(collapsed())
   createEffect(collapsed, (now) => {
     if (!now || matchMedia("(prefers-reduced-motion: reduce)").matches) setRailed(now)

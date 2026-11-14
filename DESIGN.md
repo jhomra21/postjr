@@ -69,6 +69,9 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 
 ## Interaction
 
+- **Collapsing the sidebar to its icon rail moves nothing: every icon keeps its place (16px from the left edge, the same height), the account menu stays at the bottom, and the column clips the labels as it narrows. In the rail the toggle shows over the PostJr mark on hover or focus.**
+  Why: icons that re-centred, a header that stacked into two rows and an account menu that rose to the middle made the sidebar jump on every toggle.
+  <!-- 2026-11-14: "it moves the user info button up instead of leaving it at the bottom ... Check how shadcn original is ... the animation looks weird ... things pop in" -->
 - **On a phone, New post is a 44px icon button in the top bar beside Search. Nothing floats over the content.**
   Why: a floating button covers row menus and states while the list scrolls.
   <!-- 2026-11-12: "Yes, move it to the top bar"; why confirmed by the owner -->

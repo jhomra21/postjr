@@ -25,10 +25,15 @@ const NAV: ReadonlyArray<readonly [href: string, label: string, icon: IconName]>
   ["/settings", "Settings", "settings"],
 ]
 
-/** Whether the sidebar is drawn as the icon rail. The rail hides text with `group-data-[state=collapsed]/sidebar`, but keeps it for screen readers where a name is needed. */
+/**
+ * Whether the sidebar is drawn as the icon rail. The rail hides text with `group-data-[state=collapsed]/sidebar`, but keeps it for screen readers where a name is needed.
+ * Every icon sits 16px from the sidebar's left edge in both states (8px padding, then the row's 8px), so in the 48px rail it is already centred:
+ * collapsing narrows the rows and clips the column without moving anything, as shadcn/ui's sidebar does.
+ */
 const CollapsedContext = createContext<Accessor<boolean>>(() => false)
 
-const row = "relative flex h-[34px] items-center gap-2.5 rounded-field px-2.5 t-meta text-foreground hover:bg-accent/60 group-data-[state=collapsed]/sidebar:mx-auto group-data-[state=collapsed]/sidebar:size-9 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0"
+const rail = "group-data-[state=collapsed]/sidebar:w-8 group-data-[state=collapsed]/sidebar:overflow-hidden"
+const row = `relative flex h-[34px] items-center gap-2.5 rounded-field px-2 t-meta text-foreground hover:bg-accent/60 ${rail}`
 const text = "min-w-0 flex-1 truncate group-data-[state=collapsed]/sidebar:sr-only"
 const railOnly = "group-data-[state=collapsed]/sidebar:hidden"
 
@@ -51,7 +56,7 @@ const Quiet = (props: { children: JSX.Element }) => <Errored fallback={null}>{pr
 
 /** Where the account rows, the departure card and the account menu will land. */
 const SidebarSkeleton = () => (
-  <div class="mt-5 space-y-2 px-1 group-data-[state=collapsed]/sidebar:mt-3 group-data-[state=collapsed]/sidebar:px-0">
+  <div class="mt-5 space-y-2">
     <Skeleton class="h-[34px] rounded-field" />
     <Skeleton class="h-[34px] rounded-field" />
     <Skeleton class="h-[34px] rounded-field" />
@@ -109,14 +114,16 @@ const Accounts = () => {
   const [open, setOpen] = createSignal(false)
   const folded = () => channels().length > FOLDED_AFTER
   const broken = () => channels().some((c) => c.status === "needs_reconnect")
-  // The rail has no room for a heading, so it always lists the pictures.
-  const listed = () => collapsed() || !folded() || open()
+  // The rail lists the same rows as the column, so collapsing adds or removes nothing; a folded list keeps its chevron to open it.
+  const listed = () => !folded() || open()
 
   return (
-    <div class="mt-5 group-data-[state=collapsed]/sidebar:mt-3">
-      <Show when={folded()} fallback={<div class={`px-2.5 pb-1.5 t-meta text-muted-foreground ${railOnly}`}>Connected accounts</div>}>
+    <div class="mt-5">
+      {/* Invisible in the rail, not removed, so the rows under it keep their place. */}
+      <Show when={folded()} fallback={<div class="truncate px-2 pb-1.5 t-meta text-muted-foreground group-data-[state=collapsed]/sidebar:invisible">Connected accounts</div>}>
         <button
-          class={`${row} w-full text-left text-muted-foreground ${railOnly}`}
+          class={`${row} w-full text-left text-muted-foreground`}
+          title={collapsed() ? `Accounts · ${channels().length}` : undefined}
           type="button"
           aria-expanded={open() ? "true" : "false"}
           aria-controls="sidebar-accounts"
@@ -124,7 +131,7 @@ const Accounts = () => {
         >
           <span class={text}>Accounts · {channels().length}</span>
           <Show when={broken() && !open()}><i class="h-[7px] w-[7px] shrink-0 rounded-full bg-ochre" title="An account needs reconnecting" /></Show>
-          <Icon name="chevron" class={`transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${open() ? "rotate-180" : ""}`} />
+          <Icon name="chevron" class={`shrink-0 transition-transform duration-150 ease-(--ease-out) motion-reduce:transition-none ${open() ? "rotate-180" : ""}`} />
         </button>
       </Show>
       {/* Hidden, not removed: opening the list then costs no rebuild. */}
@@ -132,7 +139,7 @@ const Accounts = () => {
         <For each={channels()}>
           {(c) => (
             <RailLink class={row} href="/accounts" tip={c.handle} data-testid="sidebar-account" data-status={c.status}>
-              <Account channel={c} size="sm" label class="flex-1 group-data-[state=collapsed]/sidebar:flex-none group-data-[state=collapsed]/sidebar:[&>span:last-child]:sr-only" />
+              <Account channel={c} size="sm" label class="min-w-0 flex-1 group-data-[state=collapsed]/sidebar:[&>span:last-child]:sr-only" />
               <Show when={c.status === "needs_reconnect"}>
                 <i class="h-[7px] w-[7px] shrink-0 rounded-full bg-ochre group-data-[state=collapsed]/sidebar:absolute group-data-[state=collapsed]/sidebar:top-1.5 group-data-[state=collapsed]/sidebar:right-1.5" title="Needs reconnecting" />
               </Show>
@@ -169,7 +176,7 @@ const Departures = () => {
 
   return (
     <>
-      <div class="relative mt-auto rounded-card bg-card p-2.5 t-meta group-data-[state=collapsed]/sidebar:hidden" data-testid="next-departure">
+      <div class="relative rounded-card bg-card p-2.5 t-meta group-data-[state=collapsed]/sidebar:hidden" data-testid="next-departure">
         <div class={`min-w-0 flex-1 ${railOnly}`}>
           <span class="text-muted-foreground">Next scheduled post</span>
           <Show when={next()} fallback={<span class="block">Nothing scheduled</span>}>
@@ -218,11 +225,11 @@ const User = (props: { side: "right" | "top" }) => {
   return (
     <Popover>
       <PopoverTrigger
-        class={`mt-3 flex min-h-10 w-full items-center gap-2.5 rounded-field px-1.5 py-1 text-left t-meta hover:bg-accent/60 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0`}
+        class={`mt-3 flex min-h-10 w-full items-center gap-2.5 rounded-field px-1 py-1 text-left t-meta hover:bg-accent/60 ${rail}`}
         aria-label="Account menu"
       >
         <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent t-meta font-semibold text-foreground">{initial()}</span>
-        <span class={`min-w-0 flex-1 ${railOnly}`}>
+        <span class="min-w-0 flex-1 group-data-[state=collapsed]/sidebar:invisible">
           <span class="block truncate">{me().name}</span>
           {/* One line, cut with an ellipsis: the full address is in the title and the account menu. */}
           <span class="block truncate text-muted-foreground" title={me().email}>{me().email}</span>
@@ -270,13 +277,17 @@ export const Sidebar = (props: SidebarProps) => {
   return (
     <CollapsedContext value={collapsed}>
       <aside
-        class={["group/sidebar flex min-h-full flex-col px-3.5 py-[18px] data-[state=collapsed]:px-1.5 [&>*]:shrink-0", props.onToggle && "w-[220px] data-[state=collapsed]:w-12"]}
+        class={["group/sidebar flex min-h-full flex-col px-2 py-[18px] [&>*]:shrink-0", props.onToggle && "w-[220px] data-[state=collapsed]:w-12"]}
         data-state={collapsed() ? "collapsed" : "expanded"}
         onClick={(e) => e.target instanceof HTMLAnchorElement && props.onNavigate?.()}
       >
-        <div class="flex items-center gap-2.5 px-2 pb-2.5 group-data-[state=collapsed]/sidebar:flex-col group-data-[state=collapsed]/sidebar:px-0">
-          <FerryMark />
-          <div class={`min-w-0 ${railOnly}`}>
+        {/* One row in both states. In the rail the mark keeps its place and the toggle takes its spot on hover or focus, so nothing below moves. */}
+        <div class="group/head relative mb-2.5 flex items-center gap-2.5 px-[3px]">
+          <span class="transition-opacity duration-150 ease-(--ease-out) motion-reduce:transition-none group-data-[state=collapsed]/sidebar:group-hover/head:opacity-0 group-data-[state=collapsed]/sidebar:group-focus-within/head:opacity-0">
+            <FerryMark />
+          </span>
+          {/* Invisible in the rail, not removed: it sets the row's height, so the rows under it stay put. */}
+          <div class="min-w-0 group-data-[state=collapsed]/sidebar:invisible">
             <div class="font-display t-head">PostJr</div>
             <div class="t-meta mt-0.5 text-muted-foreground">Personal</div>
           </div>
@@ -284,7 +295,7 @@ export const Sidebar = (props: SidebarProps) => {
             {(toggle) => (
               <Tooltip>
                 <TooltipTrigger
-                  class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "ml-auto group-data-[state=collapsed]/sidebar:ml-0" })}
+                  class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "ml-auto transition-[background-color,color,scale,opacity] group-data-[state=collapsed]/sidebar:absolute group-data-[state=collapsed]/sidebar:top-1/2 group-data-[state=collapsed]/sidebar:left-0.5 group-data-[state=collapsed]/sidebar:-translate-y-1/2 group-data-[state=collapsed]/sidebar:opacity-0 group-data-[state=collapsed]/sidebar:group-hover/head:opacity-100 group-data-[state=collapsed]/sidebar:focus-visible:opacity-100" })}
                   type="button"
                   aria-label="Toggle sidebar"
                   aria-expanded={collapsed() ? "false" : "true"}
@@ -301,7 +312,7 @@ export const Sidebar = (props: SidebarProps) => {
           </Show>
         </div>
         <RailLink
-          class={buttonVariants({ class: "mx-1 mb-2 group-data-[state=collapsed]/sidebar:mx-auto group-data-[state=collapsed]/sidebar:size-9 group-data-[state=collapsed]/sidebar:px-0" })}
+          class={buttonVariants({ class: `mb-2 justify-start! gap-2.5! px-2! ${rail}` })}
           href="/compose"
           tip="New post"
         >
@@ -337,7 +348,7 @@ export const Sidebar = (props: SidebarProps) => {
           <For each={NAV}>
             {([href, label, icon]) => (
               <RailLink
-                class="relative flex h-[34px] items-center gap-2.5 rounded-field px-2.5 t-body text-foreground hover:bg-accent/60 group-data-[state=collapsed]/sidebar:mx-auto group-data-[state=collapsed]/sidebar:size-9 group-data-[state=collapsed]/sidebar:justify-center group-data-[state=collapsed]/sidebar:px-0"
+                class={`relative flex h-[34px] items-center gap-2.5 rounded-field px-2 t-body text-foreground hover:bg-accent/60 ${rail}`}
                 href={href}
                 tip={
                   href === "/agenda" || href === "/accounts" ? (
@@ -366,8 +377,11 @@ export const Sidebar = (props: SidebarProps) => {
         <LoadFailed compact>
           <Loading fallback={<SidebarSkeleton />}>
             <Accounts />
-            <Departures />
-            <User side={props.onToggle ? "right" : "top"} />
+            {/* Pinned to the bottom in both states: the rail drops the departure card, and the account menu stays where it was. */}
+            <div class="mt-auto pt-5">
+              <Departures />
+              <User side={props.onToggle ? "right" : "top"} />
+            </div>
           </Loading>
         </LoadFailed>
       </aside>
