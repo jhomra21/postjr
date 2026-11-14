@@ -224,15 +224,44 @@
   font-size: 15px;
   line-height: 21px;
 }
-@utility t-mock-14-21 {
-  font-size: 14px;
-  line-height: 21px;
+@utility t-mock-17-24 {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
+@utility t-mock-16-24 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
 }
 @utility t-mock-14-18 {
   font-size: 14px;
   line-height: 18px;
 }
 /* The mock of a network's post (components/previews/NetworkMock.tsx) is set in the system fonts the networks' own apps fall back to, with the type roles above for sizes. */
+@keyframes mock-marquee {
+  to {
+    translate: -50% 0;
+  }
+}
+@keyframes mock-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+/* TikTok's sound name scrolls past and its record turns; both stand still under reduced motion. */
+@utility mock-marquee {
+  animation: mock-marquee 9s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@utility mock-spin {
+  animation: mock-spin 6s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
 @utility mock-font {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }

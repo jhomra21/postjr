@@ -134,7 +134,7 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
         }
 
         if (scenario === "long") {
-          const more = preview.getByRole("button", { name: account.network === "linkedin" ? "…see more" : "… more" })
+          const more = preview.getByRole("button", { name: account.network === "linkedin" ? "…more" : "… more" })
           const cuts = account.network === "linkedin" || account.network === "instagram" || account.network === "tiktok"
           await expect(more).toHaveCount(cuts ? 1 : 0)
 
@@ -173,10 +173,10 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
 
         if (scenario !== "video" && account.network === "tiktok") await expect(preview.locator("img[alt]:not([alt=''])")).toHaveCount(0)
 
-        // Nothing sticks out of the card: not the card itself, and not a child (a horizontal strip scrolls by design).
+        // Nothing sticks out of the card: not the card itself, and not a child (a horizontal strip scrolls and TikTok's sound name scrolls by design).
         const measured = await preview.evaluate((card) => {
           const edge = card.getBoundingClientRect().right
-          const out = Array.from(card.querySelectorAll("*")).filter((el) => !el.closest(".overflow-x-auto") && el.getBoundingClientRect().right > edge + 1).length
+          const out = Array.from(card.querySelectorAll("*")).filter((el) => !el.closest(".overflow-x-auto, [data-marquee]") && el.getBoundingClientRect().right > edge + 1).length
 
           return { overflowing: out + Number(card.scrollWidth > card.clientWidth + 1), box: { width: Math.round(card.getBoundingClientRect().width), height: Math.round(card.getBoundingClientRect().height) } }
         })

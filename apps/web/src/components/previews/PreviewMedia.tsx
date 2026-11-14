@@ -41,7 +41,7 @@ const VideoTile = (props: { readonly media: DraftMedia; readonly mode: "tap" | "
       <video
         ref={(el) => { node = el }}
         data-preview-video=""
-        src={props.media.url}
+        src={`${props.media.url}#t=0.001`}
         preload="metadata"
         playsinline
         muted={loop()}
@@ -181,7 +181,7 @@ export const Carousel = (props: { readonly media: ReadonlyArray<DraftMedia>; rea
     <div class="flex gap-1.5 overflow-x-auto">
       <For each={props.media}>
         {(m) => (
-          <div class="max-w-full shrink-0 overflow-hidden rounded-xl bg-muted" style={{ height: `${CAROUSEL_REM[props.place]}rem`, "aspect-ratio": `${Math.min(1.5, Math.max(0.6, naturalAspect(m)))}` }}>
+          <div class="max-w-full shrink-0 overflow-hidden rounded-lg border border-black/15 bg-muted" style={{ height: `${CAROUSEL_REM[props.place]}rem`, "aspect-ratio": `${Math.min(1.5, Math.max(0.6, naturalAspect(m)))}` }}>
             <Tile media={m} badge />
           </div>
         )}
@@ -207,7 +207,7 @@ export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia
 
     if (m.kind === "video") return 4 / 5
 
-    return Math.min(1.91, Math.max(0.8, m.width / m.height))
+    return Math.min(1.91, Math.max(0.8, naturalAspect(m)))
   }
 
   return (
@@ -231,14 +231,14 @@ export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia
 }
 
 /** Tallest a TikTok video is drawn, in rem, by place. */
-const TIKTOK_REM = { canvas: 18, column: 28, inspect: 28 } as const
+const TIKTOK_REM = { canvas: 20, column: 32, inspect: 32 } as const
 
 /** TikTok: the one video as a 9:16 phone screen; the caption, sound line and buttons go over it as `children`. */
 export const TikTokFrame = (props: { readonly media: ReadonlyArray<DraftMedia>; readonly place: MediaPlace; readonly children: JSX.Element }) => {
   const video = () => props.media.find((m) => m.kind === "video")
 
   return (
-    <div class="relative mx-auto aspect-[9/16] overflow-hidden rounded-xl bg-[#111]" style={{ width: `min(100%, ${(9 / 16) * TIKTOK_REM[props.place]}rem)` }}>
+    <div class="relative mx-auto aspect-[9/16] overflow-hidden rounded-xl bg-black" style={{ width: `min(100%, ${(9 / 16) * TIKTOK_REM[props.place]}rem)` }}>
       <Show when={video()} fallback={<div class="t-meta flex size-full items-center justify-center text-white/70">No video yet</div>}>{(m) => <Tile media={m()} loop />}</Show>
       {props.children}
     </div>
