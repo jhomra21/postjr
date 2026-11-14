@@ -12,6 +12,7 @@ import { agentConsentDetails } from "./mcp-consent.ts"
 import { PUBLIC_MEDIA_PATH, servePublicMedia } from "./public-media.ts"
 import { consumeBatch } from "./publisher/consume.ts"
 import { followShortLink, SHORT_LINK_PATH } from "./short-links.ts"
+import { handleTikTokWebhook } from "./tiktok-webhook.ts"
 import { MAINTENANCE_CRON } from "@postjr/domain/publication"
 import { tick } from "./publisher/cron.ts"
 import type { Message } from "./publisher/messages.ts"
@@ -77,6 +78,9 @@ const handlers = {
 
     // Stripe's signature is the authorization; the raw body must reach it untouched, so this is not part of the API contract.
     if (pathname === "/v1/billing/webhook" && request.method === "POST") return Effect.runPromise(handleWebhook(request))
+
+    // TikTok's signed publish events; the signature is the authorization, and they only ask the publisher to look again.
+    if (pathname === "/v1/tiktok/webhook" && request.method === "POST") return Effect.runPromise(handleTikTokWebhook(request))
 
     // Meta's signed callbacks and the public status of a deletion request; the signature is the authorization, so these are not part of the API contract either.
     const metaCallback = request.method === "POST" ? metaCallbackAt(pathname) : undefined

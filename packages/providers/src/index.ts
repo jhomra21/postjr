@@ -23,8 +23,8 @@ export interface AdapterConfig {
   readonly threads?: AppCredentials | undefined
   /** The Meta app's id and secret, and its Instagram API with Unified Login configuration. */
   readonly instagram?: (AppCredentials & { readonly configId: string }) | undefined
-  /** The TikTok app's client key and client secret. */
-  readonly tiktok?: AppCredentials | undefined
+  /** The TikTok app's client key and client secret; `webhooks` once its callback URL is set, which lets status checks wait longer. */
+  readonly tiktok?: (AppCredentials & { readonly webhooks: boolean }) | undefined
   /** The X app's OAuth 2.0 client id and client secret. */
   readonly x?: AppCredentials | undefined
   /** The LinkedIn app's client id and primary client secret. */
@@ -69,6 +69,9 @@ export const adapters = (config: AdapterConfig): ReadonlyMap<Network, Adapter> =
       apiHost: fake ? `${fake}/tiktok` : "https://open.tiktokapis.com",
       authHost: fake ? `${fake}/tiktok` : "https://www.tiktok.com",
       ...quick,
+      // Slower than the fake's 1-second checks, so an e2e run can tell an event from a poll.
+      webhooks: config.tiktok.webhooks,
+      webhookCheckMs: fake ? 8000 : undefined,
       // The fake network scales TikTok's MB down to 6,250 bytes (e2e/fake/tiktok.ts), so its 64 MB is 400,000 bytes.
       singleChunkMaxBytes: fake ? 400_000 : undefined,
     }))
