@@ -21,7 +21,7 @@ const NOTES: Partial<Record<Network, string>> = {
 
 const note = (network: Network) => [NOTES[network], accountHint(network)].filter(Boolean).join(" ")
 
-const oauthNetwork = (n: Network): typeof OAuthNetwork.Type | undefined => (n === "threads" || n === "instagram" || n === "tiktok" || n === "x" ? n : undefined)
+const oauthNetwork = (n: Network): typeof OAuthNetwork.Type | undefined => (n === "threads" || n === "instagram" || n === "tiktok" || n === "x" || n === "linkedin" ? n : undefined)
 
 const BlueskyForm = (props: { done: () => void }) => {
   const { busy, error, refused, run } = useAction()
@@ -131,7 +131,7 @@ const ConnectForm = (props: { network: Network; done: () => void }) => (
 
 /**
  * The button that connects an account. A network that signs in on its own page
- * (Threads, Instagram, TikTok, X) goes there straight from its button or its
+ * (Threads, Instagram, TikTok, X, LinkedIn) goes there straight from its button or its
  * item in the list; Bluesky, Mastodon and the test network ask for a handle or
  * server first, in a Sheet.
  */

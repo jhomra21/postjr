@@ -82,6 +82,8 @@ const child = spawn("bun", [
     TIKTOK_CLIENT_SECRET: "fake-tiktok-secret",
     X_CLIENT_ID: "fake-x-client",
     X_CLIENT_SECRET: "fake-x-secret",
+    LINKEDIN_CLIENT_ID: "fake-linkedin-client",
+    LINKEDIN_CLIENT_SECRET: "fake-linkedin-secret",
     // Mail goes to the fake network's SMTP server, 200 ports above its HTTP port.
     MAIL_FROM: "PostJr <auth@postjr.test>",
     SMTP_HOST: "127.0.0.1",

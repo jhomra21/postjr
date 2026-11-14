@@ -1,6 +1,6 @@
 import { type Channel, ConnectFailed, NotFound, PlanRequired } from "@postjr/domain/api"
 import { ACCOUNT_LIMIT_MESSAGE } from "@postjr/domain/billing"
-import { MASTODON_DEFAULTS, type MastodonInstanceLimits, type Network, rulesFor } from "@postjr/domain/networks"
+import { EXPIRING_SIGN_IN, MASTODON_DEFAULTS, type MastodonInstanceLimits, type Network, rulesFor } from "@postjr/domain/networks"
 import { adapters } from "@postjr/providers"
 import { type Adapter, type Credentials, type Profile, type StoredCredentials, Unauthorized } from "@postjr/providers/adapter"
 import { Effect, Result } from "effect"
@@ -23,6 +23,7 @@ export const registry = adapters({
     : undefined,
   tiktok: env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET ? { id: env.TIKTOK_CLIENT_KEY, secret: env.TIKTOK_CLIENT_SECRET } : undefined,
   x: env.X_CLIENT_ID && env.X_CLIENT_SECRET ? { id: env.X_CLIENT_ID, secret: env.X_CLIENT_SECRET } : undefined,
+  linkedin: env.LINKEDIN_CLIENT_ID && env.LINKEDIN_CLIENT_SECRET ? { id: env.LINKEDIN_CLIENT_ID, secret: env.LINKEDIN_CLIENT_SECRET } : undefined,
 })
 
 export const adapterFor = (network: Network) => {
@@ -83,6 +84,7 @@ export const toChannel = (row: ChannelRow): Channel => ({
   status: row.status,
   lastCheckedAt: row.last_checked_at,
   lastError: row.last_error,
+  reconnectBy: EXPIRING_SIGN_IN.has(row.network) ? row.access_expires_at : null,
   limits: limitsOf(row),
 })
 

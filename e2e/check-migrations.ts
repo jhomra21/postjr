@@ -34,6 +34,13 @@ const seed = new Map([
   ["0011_tiktok.sql", `
     INSERT INTO channel (id, workspace_id, network, external_id, handle, credentials_ct, status, created_at, updated_at)
       VALUES ('c2', 'w1', 'tiktok', 'open-1', '@bob', x'01', 'active', 0, 0);`],
+  // Group members cascade from channel, so a rebuild of channel (0030) must put them back.
+  ["0013_channel_group.sql", `
+    INSERT INTO channel_group (id, workspace_id, name, position, write_token, created_at, updated_at) VALUES ('g1', 'w1', 'Everyone', 0, 't', 0, 0);
+    INSERT INTO channel_group_member (group_id, channel_id, position) VALUES ('g1', 'c1', 0), ('g1', 'c2', 1);`],
+  ["0030_linkedin.sql", `
+    INSERT INTO channel (id, workspace_id, network, external_id, handle, credentials_ct, status, created_at, updated_at)
+      VALUES ('c3', 'w1', 'linkedin', 'sub-1', 'Carol', x'01', 'active', 0, 0);`],
 ])
 
 for (const file of files) {
@@ -51,9 +58,10 @@ const attempts = db.query<{ n: number }, []>("SELECT count(*) AS n FROM publish_
 const publications = db.query<{ n: number }, []>("SELECT count(*) AS n FROM publication").get()
 const images = db.query<{ n: number }, []>("SELECT count(*) AS n FROM media_asset WHERE kind = 'image' AND sha256 = 'abc'").get()
 const channels = db.query<{ networks: string }, []>("SELECT group_concat(network, ',') AS networks FROM (SELECT network FROM channel ORDER BY id)").get()
+const members = db.query<{ n: number }, []>("SELECT count(*) AS n FROM channel_group_member").get()
 
-if (violations.length > 0 || attempts?.n !== 1 || publications?.n !== 1 || images?.n !== 1 || channels?.networks !== "fake,tiktok") {
-  console.error("migration check failed", { violations, attempts, publications, images, channels })
+if (violations.length > 0 || attempts?.n !== 1 || publications?.n !== 1 || images?.n !== 1 || members?.n !== 2 || channels?.networks !== "fake,tiktok,linkedin") {
+  console.error("migration check failed", { violations, attempts, publications, images, members, channels })
   process.exit(1)
 }
 
@@ -138,7 +146,7 @@ console.log("a claim fences its post")
 // Channels that existed before the credential version start at 0, and a new one cannot omit it.
 const versions = db.query<{ v: number }, []>("SELECT credential_version AS v FROM channel ORDER BY id").all().map((r) => r.v)
 
-if (versions.join() !== "0,0") {
+if (versions.join() !== "0,0,0") {
   console.error("channels that predate the credential version must start at 0", versions)
   process.exit(1)
 }
