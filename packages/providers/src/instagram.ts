@@ -194,8 +194,10 @@ export const instagramAdapter = (config: InstagramConfig): Adapter => {
 
           const account = linked[0]!
           const profile = yield* user(long.access_token, account.igUserId)
+          // Meta's deauthorize and data-deletion callbacks name the Facebook user, not the Instagram account.
+          const me = yield* call(Id, withQuery(`${api}/me`, { fields: "id", access_token: long.access_token }))
 
-          return { stored: stored(long, { ...account, username: profile.username }), profile: profileOf(profile) }
+          return { stored: stored(long, { ...account, username: profile.username }), profile: { ...profileOf(profile), metaUserId: me.id } }
         }),
     },
 

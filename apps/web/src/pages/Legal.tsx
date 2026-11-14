@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web"
+import { createMemo, Errored, Loading } from "solid-js"
 
 /**
  * Public pages the networks' developer apps link to (Meta and TikTok require
@@ -52,13 +53,44 @@ const Terms = () => (
   </Page>
 )
 
-const DataDeletion = () => (
+/** What Meta's data-deletion callback hands the person: a code that opens this answer. */
+const DeletionStatus = (props: { code: string }) => {
+  const request = createMemo(async () => {
+    const response = await fetch(`/v1/meta/deletions/${encodeURIComponent(props.code)}`)
+
+    if (!response.ok) throw new Error("not found")
+
+    // SAFETY: the Worker's deletionStatus (apps/worker/src/meta-callbacks.ts) answers exactly these fields.
+    return (await response.json()) as { network: string; requestedAt: number }
+  })
+
+  return (
+    <Page title="Deletion request">
+      <Errored fallback={<p role="alert">There is no deletion request with the code <strong>{props.code}</strong>. Check the code you were given.</p>}>
+        <Loading fallback={<p class="text-muted-foreground">Checking…</p>}>
+          <>
+            <p role="status">Your deletion request <strong>{props.code}</strong> is complete. PostJr removed the tokens, name and picture it held for your {request().network === "instagram" ? "Instagram" : "Threads"} account on {new Date(request().requestedAt).toLocaleDateString("en", { dateStyle: "long" })}.</p>
+            <p>Posts that were already published stay on the network; delete them there. More in <a class="underline" href="/data-deletion">Deleting your data</a>.</p>
+          </>
+        </Loading>
+      </Errored>
+    </Page>
+  )
+}
+
+const DataDeletion = () => {
+  const code = new URLSearchParams(location.search).get("code")
+
+  return code ? <DeletionStatus code={code} /> : <DataDeletionHelp />
+}
+
+const DataDeletionHelp = () => (
   <Page title="Deleting your data">
     <ul class="list-disc space-y-1 pl-5">
       <li><strong>Everything:</strong> sign in, open Settings, and use Delete account. It removes your account, connected accounts and their tokens, posts, media and API keys at once.</li>
       <li><strong>One connected account:</strong> on Accounts, disconnect it. PostJr deletes its tokens.</li>
       <li><strong>Posts on a network:</strong> delete them from PostJr before deleting your account, or on the network itself. Some networks do not let apps delete posts; PostJr says so where that applies.</li>
-      <li><strong>PostJr's access on the network:</strong> you can also remove it there, in the network's settings for connected apps.</li>
+      <li><strong>PostJr's access on the network:</strong> you can also remove it there, in the network's settings for connected apps. Removing PostJr from Threads, Facebook or Instagram tells PostJr to ask for a reconnect and drop the tokens; asking the network to delete your data there makes PostJr erase the account's tokens, name and picture, and gives you a code that opens a status page.</li>
     </ul>
   </Page>
 )

@@ -4,6 +4,7 @@ import { auth, resolveCaller } from "./caller.ts"
 import { env } from "./env.ts"
 import { apiHandler } from "./http.ts"
 import { sendMail } from "./mail.ts"
+import { DELETION_STATUS_PATH, deletionStatus, handleMetaCallback, metaCallbackAt } from "./meta-callbacks.ts"
 import { meterHandlers } from "./meter.ts"
 import { handleMcp } from "./mcp.ts"
 import { agentConsentDetails } from "./mcp-consent.ts"
@@ -64,6 +65,13 @@ const handlers = {
 
     // Stripe's signature is the authorization; the raw body must reach it untouched, so this is not part of the API contract.
     if (pathname === "/v1/billing/webhook" && request.method === "POST") return Effect.runPromise(handleWebhook(request))
+
+    // Meta's signed callbacks and the public status of a deletion request; the signature is the authorization, so these are not part of the API contract either.
+    const metaCallback = request.method === "POST" ? metaCallbackAt(pathname) : undefined
+
+    if (metaCallback) return Effect.runPromise(handleMetaCallback(request, metaCallback))
+
+    if (pathname.startsWith(DELETION_STATUS_PATH) && request.method === "GET") return Effect.runPromise(deletionStatus(pathname.slice(DELETION_STATUS_PATH.length)))
 
     // Local end-to-end runs only: alchemy refuses FAKE_PROVIDER_URL on a deploy (prod-guard.spec.ts).
     if (env.FAKE_PROVIDER_URL && pathname === "/v1/__test/mail" && request.method === "POST") return testMail(request)

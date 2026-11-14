@@ -213,6 +213,9 @@ export const instagramFake = (deps: Deps) => {
     const b = deps.behaviorOf(owner)
     const ig = igUserOf(owner)
 
+    // The Facebook user's app-scoped id, which Meta's callbacks use: `fb-<handle>`.
+    if (route === "GET /me") return Response.json({ id: `fb-${owner}` })
+
     if (route === "GET /me/accounts") {
       const linked = Array.from({ length: b.igAccounts }, (_, i) => ({
         id: `page-${i + 1}-${owner}`, name: `Fake page ${i + 1}`, instagram_business_account: { id: i === 0 ? ig : `${ig}-${i + 1}` },
