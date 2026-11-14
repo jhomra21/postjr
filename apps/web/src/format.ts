@@ -120,6 +120,7 @@ export const NETWORK_LABELS: Record<Network, string> = {
   instagram: "Instagram",
   tiktok: "TikTok",
   x: "X",
+  linkedin: "LinkedIn",
 }
 
 /** Logo colour per network, each at 3:1 or better on cream; ink for the black-logo networks. */
@@ -131,13 +132,14 @@ export const NETWORK_COLORS: Record<Network, string> = {
   instagram: "#c2255c",
   tiktok: "#1f2a37",
   x: "#1f2a37",
+  linkedin: "#0a66c2",
 }
 
 /** Networks this instance can connect, most used first. */
 export const offeredNetworks = (health: Pick<typeof Health.Type, "networks" | "testNetwork">): ReadonlyArray<Network> => [
   "bluesky",
   "mastodon",
-  ...(["threads", "instagram", "tiktok", "x"] as const).filter((n) => health.networks[n]),
+  ...(["threads", "instagram", "tiktok", "x", "linkedin"] as const).filter((n) => health.networks[n]),
   ...(health.testNetwork ? (["fake"] as const) : []),
 ]
 

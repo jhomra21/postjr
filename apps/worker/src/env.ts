@@ -42,6 +42,12 @@ export interface Env {
    */
   readonly X_CLIENT_ID?: string
   readonly X_CLIENT_SECRET?: string
+  /**
+   * The Client ID and Primary Client Secret of the owner's LinkedIn developer app, which carries the products "Sign In with
+   * LinkedIn using OpenID Connect" and "Share on LinkedIn" and no other (personal profiles only). LinkedIn is offered only when both are set.
+   */
+  readonly LINKEDIN_CLIENT_ID?: string
+  readonly LINKEDIN_CLIENT_SECRET?: string
   /** Sender of password reset and verification mail, ASCII only, e.g. "PostJr <auth@postjr.com>". Gmail keeps it only when it is a verified send-as alias of SMTP_USER. Mail is off without it. */
   readonly MAIL_FROM?: string
   /** Stripe secret key. Billing is off without it: every workspace may connect and schedule, as before (docs/billing.md). */

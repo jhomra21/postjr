@@ -31,7 +31,7 @@ export class TooLarge extends Schema.TaggedError<TooLarge>()("TooLarge", { messa
 export class TooManyRequests extends Schema.TaggedError<TooManyRequests>()("TooManyRequests", { message: Schema.String }, { httpApiStatus: 429 }) {}
 
 /** Networks whose accounts connect through the network's own consent page. */
-export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok", "x"])
+export const OAuthNetwork = Schema.Literals(["threads", "instagram", "tiktok", "x", "linkedin"])
 
 /** The network refused a request made for the owner: a connect attempt (bad password, unknown instance), or reading an account's options. */
 export class ConnectFailed extends Schema.TaggedError<ConnectFailed>()("ConnectFailed", { message: Schema.String }, { httpApiStatus: 400 }) {}
@@ -90,6 +90,8 @@ export const Channel = Schema.Struct({
   status: ChannelStatus,
   lastCheckedAt: Nullable(Millis),
   lastError: Nullable(Schema.String),
+  /** The day the sign-in ends, on networks that cannot renew it (LinkedIn); null elsewhere. */
+  reconnectBy: Nullable(Millis),
   limits: ChannelLimits,
 })
 
@@ -877,7 +879,7 @@ export const Health = Schema.Struct({
   /** This instance can send mail, so it offers password reset and email verification. */
   mail: Schema.Boolean,
   /** Networks that need the owner's developer app, and whether this instance has it. */
-  networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean }),
+  networks: Schema.Struct({ threads: Schema.Boolean, instagram: Schema.Boolean, tiktok: Schema.Boolean, x: Schema.Boolean, linkedin: Schema.Boolean }),
   /** Meta's apps are live, so Threads and Instagram can connect. False shows them as "Coming soon". */
   metaLive: Schema.Boolean,
   /** True only in local end-to-end runs. */
@@ -964,7 +966,7 @@ export class Channels extends HttpApiGroup.make("channels")
       success: Schema.Struct({ url: Schema.String }),
       error: [ConnectFailed, PlanRequired],
     }).annotateMerge(doc(
-      "Start connecting Threads, Instagram, TikTok or X",
+      "Start connecting Threads, Instagram, TikTok, X or LinkedIn",
       `Answers the network's consent page to send the browser to. Each network signs in whoever the browser is signed in as there. Threads and Instagram are refused with a "coming soon" message until the instance's Meta apps are live (/health \`metaLive\`). ${PLAN_GATE}`,
     )),
   )

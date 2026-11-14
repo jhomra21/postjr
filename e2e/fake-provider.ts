@@ -53,6 +53,7 @@ import { stripeFake } from "./fake/stripe.ts"
 import { avatar, type Persona, SentPersona } from "./fake/persona.ts"
 import { mediaUrl } from "./fake/media-url.ts"
 import type { ReceiptEntry } from "./fake/meta.ts"
+import { linkedinFake } from "./fake/linkedin.ts"
 import { smtpFake } from "./fake/smtp.ts"
 import { threadsFake } from "./fake/threads.ts"
 import { tiktokFake } from "./fake/tiktok.ts"
@@ -205,6 +206,7 @@ const threads = threadsFake({ behaviorOf, receipt, hang, port })
 const instagram = instagramFake({ behaviorOf, receipt, hang, port })
 const tiktok = tiktokFake({ behaviorOf, receipt, hang, port })
 const x = xFake({ behaviorOf, receipt, hang, port })
+const linkedin = linkedinFake({ behaviorOf, receipt, hang, port })
 const mastodon = mastodonFake({ behaviorOf, receipt, port })
 const bluesky = blueskyFake({ behaviorOf, receipt })
 const feeds = feedsFake()
@@ -264,6 +266,7 @@ const server = Bun.serve({
       instagram.reset()
       tiktok.reset()
       x.reset()
+      linkedin.reset()
       mastodon.reset()
       bluesky.reset()
       feeds.reset()
@@ -279,7 +282,7 @@ const server = Bun.serve({
       return Response.json({ ok: true })
     }
 
-    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts(), ...mastodon.posts(), ...bluesky.posts()] })
+    if (route === "GET /__posts") return Response.json({ posts: [...posts, ...threads.posts(), ...instagram.posts(), ...tiktok.posts(), ...x.posts(), ...linkedin.posts(), ...mastodon.posts(), ...bluesky.posts()] })
 
     if (route === "POST /__mastodon/down") {
       mastodon.down(url.searchParams.get("domain") ?? "")
@@ -298,6 +301,8 @@ const server = Bun.serve({
     if (url.pathname.startsWith("/tiktok/")) return tiktok.handle(req, url)
 
     if (url.pathname.startsWith("/x/")) return x.handle(req, url)
+
+    if (url.pathname.startsWith("/linkedin/")) return linkedin.handle(req, url)
 
     if (url.pathname.startsWith("/mastodon/")) return mastodon.handle(req, url)
 

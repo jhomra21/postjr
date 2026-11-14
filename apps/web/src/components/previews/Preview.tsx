@@ -62,8 +62,9 @@ export const Preview = (props: {
   /** What the network takes: a video-only network shows no images. */
   const media = () => mediaOf(props.draft, props.channel.id).filter((m) => m.kind === "video" || rules().maxImages > 0)
 
-  /** Some networks store the handle with its @ already; Mastodon adds the server. */
+  /** Some networks store the handle with its @ already; Mastodon adds the server; LinkedIn's is the member's name. */
   const handle = () => {
+    if (props.channel.network === "linkedin") return props.channel.handle
     const at = props.channel.handle.startsWith("@") ? props.channel.handle : `@${props.channel.handle}`
 
     return props.channel.network === "mastodon" && props.channel.instanceDomain ? `${at}@${props.channel.instanceDomain}` : at
@@ -83,7 +84,8 @@ export const Preview = (props: {
         <Show when={named()}>
           <div class="t-meta truncate font-semibold">{props.channel.displayName ?? props.channel.handle.replace(/^@/, "")}</div>
         </Show>
-        <div class={`t-meta truncate ${named() ? "text-muted-foreground" : "font-semibold"}`}>{handle()}</div>
+        {/* A feed card names the member, then when and to whom the post shows. */}
+        <div class={`t-meta truncate ${named() ? "text-muted-foreground" : "font-semibold"}`}>{named() && network() === "linkedin" ? "Just now · Public" : handle()}</div>
         <Show when={props.collapsible}>
           <div class="t-meta flex items-center gap-1.5 text-muted-foreground">
             {NETWORK_LABELS[network()]}
@@ -159,6 +161,11 @@ export const Preview = (props: {
         </For>
         <Show when={network() === "threads"}><div class="shrink-0"><Carousel media={media()} /></div></Show>
         <Show when={!["instagram", "tiktok", "threads"].includes(network())}><div class="shrink-0"><MediaGrid media={media()} network={network()} place={props.inspect ? "inspect" : props.fill ? "column" : "canvas"} /></div></Show>
+        <Show when={network() === "linkedin"}>
+          <div class="t-meta flex shrink-0 justify-between border-t border-rule px-3 py-1.5 text-muted-foreground" aria-hidden="true">
+            <span>Like</span><span>Comment</span><span>Repost</span><span>Send</span>
+          </div>
+        </Show>
         {/* The chain: each part is a reply to the one above it. A network without threads posts the first part only, and says so. */}
         <Show when={followUps().length > 0}>
           <ol class="mt-1 shrink-0 border-t border-rule" aria-label="Thread">

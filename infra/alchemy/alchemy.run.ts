@@ -95,6 +95,8 @@ export default Alchemy.Stack(
         TIKTOK_CLIENT_SECRET: optional("TIKTOK_CLIENT_SECRET"),
         X_CLIENT_ID: optional("X_CLIENT_ID"),
         X_CLIENT_SECRET: optional("X_CLIENT_SECRET"),
+        LINKEDIN_CLIENT_ID: optional("LINKEDIN_CLIENT_ID"),
+        LINKEDIN_CLIENT_SECRET: optional("LINKEDIN_CLIENT_SECRET"),
         MAIL_FROM: optional("MAIL_FROM"),
         // Billing is off while STRIPE_SECRET_KEY is empty (apps/worker/src/billing.ts).
         STRIPE_SECRET_KEY: optionalSecret("STRIPE_SECRET_KEY"),

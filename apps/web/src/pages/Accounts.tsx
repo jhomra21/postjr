@@ -1,5 +1,5 @@
 import type { Channel, Group } from "@postjr/domain/api"
-import { accountHint } from "@postjr/domain/networks"
+import { accountHint, RECONNECT_NOTICE_MS } from "@postjr/domain/networks"
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { api, getChannels, getGroups, getHealth, getPublications, getUpcoming } from "../api.ts"
@@ -10,7 +10,7 @@ import { Icon } from "../components/Icons.tsx"
 import { AccountMark } from "../components/Marks.tsx"
 import { PageBody, PageHeader } from "../components/PageHeader.tsx"
 import { byId } from "../components/PublicationItem.tsx"
-import { channelName, excerpt, formatAgo, formatDateTime, isScheduled, comingSoonNetworks, NETWORK_LABELS, offeredNetworks } from "../format.ts"
+import { channelName, excerpt, formatAgo, formatDateTime, formatDayMonth, isScheduled, comingSoonNetworks, NETWORK_LABELS, offeredNetworks } from "../format.ts"
 import { field, useAction } from "../form.ts"
 import { Badge } from "../ui/badge.tsx"
 import { Button, buttonVariants } from "../ui/button.tsx"
@@ -131,6 +131,10 @@ const Row = (props: { channel: Channel; lastPost?: number; failed?: number }) =>
           <Show when={!narrow()}>{failedLink()}</Show>
           <span>{NETWORK_LABELS[c().network]}</span>
           <Show when={name()}><span data-essential>{name()}</span></Show>
+          {/* A sign-in that cannot be renewed (LinkedIn's 60 days) says when it ends, in the last week. */}
+          <Show when={!broken() && c().reconnectBy !== null && c().reconnectBy! - Date.now() <= RECONNECT_NOTICE_MS}>
+            <span data-essential class="font-medium text-ochre-ink" data-testid="account-reconnect-by">Reconnect by {formatDayMonth(new Date(c().reconnectBy!))}</span>
+          </Show>
           <Show when={!narrow() && !broken()}>{!props.failed && activity()}{scheduledLink()}</Show>
         </p>
         <Show when={narrow() && (props.failed || (!broken() && (health() !== null || scheduled().length > 0)))}>
