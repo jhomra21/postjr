@@ -281,7 +281,7 @@ export const Composer = (props: { composer: ComposerSession }) => {
 
         <Show when={issues().length > 0}>
           <ul class="t-meta space-y-1 px-4 pb-3 wrap-anywhere text-rust-ink" data-testid="issues">
-            <For each={issues()}>{({ handle, issue }) => <li>{handle}: {issue}</li>}</For>
+            <For each={issues()}>{({ handles, issue }) => <li>{handles.join(", ")}: {issue}</li>}</For>
           </ul>
         </Show>
 

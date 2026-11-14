@@ -1,6 +1,6 @@
 import type { Channel } from "@postjr/domain/api"
 import { For, Show } from "solid-js"
-import { type Draft, followUpsOf, issuesOf, mediaOf, rulesOf } from "../../compose/draft.ts"
+import { blankOf, type Draft, followUpsOf, issuesOf, mediaOf, rulesOf } from "../../compose/draft.ts"
 import { fittingLength, overBy, statusOf } from "../../compose/preview-status.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { CustomMark } from "../compose/CopyTabs.tsx"
@@ -44,7 +44,7 @@ export const Preview = (props: {
   /** The text without the attached notes, which show as their own sections under it. */
   const shown = () => props.draft.overrides[props.channel.id] ?? props.draft.body
   const edited = () => props.custom ?? props.draft.overrides[props.channel.id] !== undefined
-  const issues = () => (props.onText ? issuesOf(props.channel, props.draft) : [])
+  const issues = () => (props.onText && !blankOf(props.draft, props.channel) ? issuesOf(props.channel, props.draft) : [])
   /** What is wrong, said once in the header; numbers live in the editor's footer. A reviewer's card has none. */
   const status = () => (props.onText ? statusOf(props.channel, props.draft) : null)
   const failing = () => status()?.level === "error"

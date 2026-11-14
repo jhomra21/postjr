@@ -95,6 +95,9 @@ export const rulesOf = (channel: Channel) => rulesFor(channel.network, channel.l
  */
 export const copyOf = (draft: Draft, channelId: string) => received(draft, withNotes(draft.overrides[channelId] ?? draft.body, draft.notes, draft.attachedNotes))
 
+/** True while the account's version has neither words nor media: nothing to check yet, so nothing is a fault. */
+export const blankOf = (draft: Draft, channel: Channel) => copyOf(draft, channel.id).trim() === "" && mediaOf(draft, channel.id).length === 0
+
 /** The text as the network receives it, so every part of a thread is counted with its links shortened. */
 const received = (draft: Draft, text: string) => (draft.shortenLinks ? withShortLinks(text, window.location.origin) : text)
 

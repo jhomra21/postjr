@@ -68,3 +68,31 @@ test("ticking accounts in the phone menu does not move the card behind it", asyn
   await context.close()
   await browser.close()
 })
+
+test("an untouched draft lists no requirement problems, and a real problem is listed once", async ({ baseURL, request }) => {
+  const handles = [unique("req"), unique("req"), unique("req")]
+
+  for (const handle of handles) await connectFake(request, handle)
+  const { browser, context, page } = await phone(baseURL!)
+  await page.goto("/compose")
+  await page.getByRole("button", { name: /Choose accounts/ }).tap()
+  const menu = page.getByRole("dialog", { name: "Accounts and groups" })
+
+  for (const handle of handles) await menu.getByRole("checkbox", { name: new RegExp(handle) }).check()
+  await menu.getByRole("button", { name: /^Done/ }).tap()
+  await expect(menu).toBeHidden()
+  const issues = page.getByTestId("issues")
+  await expect(issues).toHaveCount(0)
+  await expect(page.getByText("Write something or attach media.")).toHaveCount(0)
+  await shot(page, "4-untouched")
+  // The send button keeps saying why it is off.
+  await expect(page.getByRole("button", { name: "Choose a time" })).toBeDisabled()
+  expect(await page.getByRole("button", { name: "Choose a time" }).getAttribute("title")).toContain("Write something or attach media.")
+
+  await page.getByLabel("Text", { exact: true }).fill("x".repeat(600))
+  await expect(issues.locator("li")).toHaveCount(1)
+  await expect(issues.locator("li").first()).toContainText(handles.join(", "))
+  await shot(page, "5-over-limit")
+  await context.close()
+  await browser.close()
+})
