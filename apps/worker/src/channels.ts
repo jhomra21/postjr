@@ -184,12 +184,13 @@ export const upsertChannel = (o: {
     // The count is part of the statement, so two sign-ins at the last free place cannot both land.
     const written = yield* run(
       `INSERT INTO channel (id, workspace_id, network, external_id, handle, display_name, avatar_url, instance_domain,
-         credentials_ct, access_expires_at, status, last_checked_at, created_at, updated_at)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'active', ?11, ?11, ?11 WHERE (${COUNTED_ACCOUNTS_SQL}) < ?12
+         credentials_ct, access_expires_at, status, last_checked_at, created_at, updated_at, meta_user_id)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'active', ?11, ?11, ?11, ?13 WHERE (${COUNTED_ACCOUNTS_SQL}) < ?12
        ON CONFLICT (id) DO UPDATE SET handle = ?5, display_name = ?6, avatar_url = ?7, credentials_ct = ?9,
-         access_expires_at = ?10, status = 'active', last_error = NULL, last_checked_at = ?11, updated_at = ?11, credential_version = credential_version + 1`,
+         access_expires_at = ?10, status = 'active', last_error = NULL, last_checked_at = ?11, updated_at = ?11, credential_version = credential_version + 1,
+         meta_user_id = coalesce(?13, meta_user_id)`,
       id, o.workspaceId, o.network, o.profile.externalId, o.profile.handle, o.profile.displayName, o.profile.avatarUrl,
-      o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now, limit,
+      o.instanceDomain ?? null, ct, o.stored.accessExpiresAt, now, limit, o.profile.metaUserId ?? null,
     )
 
     if (written === 0) return yield* new PlanRequired({ message: ACCOUNT_LIMIT_MESSAGE, reason: "account_limit" })
@@ -288,20 +289,23 @@ export const tiktokCreator = (workspaceId: string, channelId: string) =>
     return yield* creatorInfo(credentials.success.credentials).pipe(Effect.mapError((e) => new ConnectFailed({ message: e.message })))
   })
 
-export const disconnectChannel = (channelId: string) =>
-  Effect.gen(function* () {
-    const now = Date.now()
-    // Mastodon reuses one token per app and account, so revoking it could
-    // cut off another connection. Disconnect forgets the token instead.
-    yield* batch([
-      stmt("UPDATE channel SET status = 'disconnected', credentials_ct = x'', updated_at = ?2, credential_version = credential_version + 1 WHERE id = ?1", channelId, now),
-      stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE channel_id = ?1 AND state = 'scheduled'", channelId, now),
-      stmt("DELETE FROM channel_group_member WHERE channel_id = ?1", channelId),
-      // Parked work with nothing public yet stops too; a later reconnect must not publish it.
-      stmt(
-        `UPDATE publication SET state = 'failed', error_code = 'channel_disconnected', error_message = 'The channel was disconnected.', content_rejected = 0,
-               next_check_at = NULL, updated_at = ?2 WHERE channel_id = ?1 AND state = 'processing' AND processing_phase = 'media'`,
-        channelId, now,
-      ),
-    ])
-  })
+/** What a data-deletion request also takes from the row: the account's name, picture and ids from the network. */
+const FORGET_PROFILE = ", external_id = 'deleted-' || id, handle = 'Deleted account', display_name = NULL, avatar_url = NULL, meta_user_id = NULL"
+
+/** The statements that disconnect a channel; `forget` also erases what the network told PostJr about the account. */
+export const disconnectStatements = (channelId: string, now: number, forget = false) =>
+  // Mastodon reuses one token per app and account, so revoking it could
+  // cut off another connection. Disconnect forgets the token instead.
+  [
+    stmt(`UPDATE channel SET status = 'disconnected', credentials_ct = x'', updated_at = ?2, credential_version = credential_version + 1${forget ? FORGET_PROFILE : ""} WHERE id = ?1`, channelId, now),
+    stmt("UPDATE publication SET state = 'cancelled', updated_at = ?2 WHERE channel_id = ?1 AND state = 'scheduled'", channelId, now),
+    stmt("DELETE FROM channel_group_member WHERE channel_id = ?1", channelId),
+    // Parked work with nothing public yet stops too; a later reconnect must not publish it.
+    stmt(
+      `UPDATE publication SET state = 'failed', error_code = 'channel_disconnected', error_message = 'The channel was disconnected.', content_rejected = 0,
+             next_check_at = NULL, updated_at = ?2 WHERE channel_id = ?1 AND state = 'processing' AND processing_phase = 'media'`,
+      channelId, now,
+    ),
+  ]
+
+export const disconnectChannel = (channelId: string) => batch(disconnectStatements(channelId, Date.now()))
