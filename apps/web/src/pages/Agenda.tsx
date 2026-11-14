@@ -11,7 +11,6 @@ import { Facts } from "../components/Facts.tsx"
 import { PageBody, PageHeader, PageLoading } from "../components/PageHeader.tsx"
 import { PostActions } from "../components/PostActions.tsx"
 import { SelectToggle } from "../components/SelectToggle.tsx"
-import { ViewSwitch } from "../components/ViewSwitch.tsx"
 import { RepeatMark } from "../components/RepeatMark.tsx"
 import { AccountsToggle, byId, failureKey, PostEntry, quietCopies, ResolveUnconfirmed, useAccountOf } from "../components/PublicationItem.tsx"
 import { PostChip } from "../components/ReviewBadge.tsx"
@@ -431,17 +430,21 @@ const AgendaPage = () => {
 
   return (
     <>
-      <PageHeader inline title="Agenda" finding={facts()}>
-        {/* A phone has no drafts column; the control sits on the title row and opens the list above the days. */}
-        <Show when={phoneDrafts()}>
-          <Button variant="secondary" aria-expanded={draftsOpen() ? "true" : "false"} aria-controls="phone-drafts" onClick={() => setDraftsOpen(!draftsOpen())}>
-            Drafts · {drafts().length}{posts.more() ? "+" : ""}
-          </Button>
-        </Show>
-        <ViewSwitch current="agenda" titled />
-      </PageHeader>
       {/* Posts per account is gone: nothing it listed opens a filtered view, and the header already counts the posts. */}
-      <PageBody template="list" aside={<Show when={!empty() && !narrow()}><aside>{draftsCard()}</aside></Show>}>
+      <PageBody
+        template="list"
+        header={
+          <PageHeader inline title="Agenda" finding={facts()}>
+            {/* A phone has no drafts column; the control sits on the title row and opens the list above the days. */}
+            <Show when={phoneDrafts()}>
+              <Button variant="secondary" aria-expanded={draftsOpen() ? "true" : "false"} aria-controls="phone-drafts" onClick={() => setDraftsOpen(!draftsOpen())}>
+                Drafts · {drafts().length}{posts.more() ? "+" : ""}
+              </Button>
+            </Show>
+          </PageHeader>
+        }
+        aside={<Show when={!empty() && !narrow()}><aside>{draftsCard()}</aside></Show>}
+      >
         <FirstRun />
         <Show when={phoneDrafts() && draftsOpen()}><div id="phone-drafts">{draftsCard()}</div></Show>
         <Show when={!empty()} fallback={<p class="t-body text-muted-foreground">Nothing scheduled. <a class="link" href="/compose">Write a post</a>.</p>}>

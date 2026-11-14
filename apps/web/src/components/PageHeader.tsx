@@ -51,9 +51,23 @@ export const PageSkeleton = () => (
  * `list` is a main column with an optional `aside` of 280px from lg up (below that the aside is the page's to show or drop);
  * `narrow` is one reading column; `split` (Accounts) and `rail` (Settings) are that column, growing on a wide screen to sit beside a side column or a section rail on a wide screen; `workspace` fills the screen's height for a page that scrolls inside itself (the calendar).
  * `narrow` as a flag is `template="narrow"`.
+ * `header` (with `list`): the page's PageHeader goes in the main column, so the aside rises to the title's row instead of starting under it.
  */
-export const PageBody = (props: { class?: string; narrow?: boolean; template?: "list" | "narrow" | "split" | "rail" | "workspace"; aside?: JSX.Element; children?: JSX.Element }) => {
+export const PageBody = (props: { class?: string; narrow?: boolean; template?: "list" | "narrow" | "split" | "rail" | "workspace"; header?: JSX.Element; aside?: JSX.Element; children?: JSX.Element }) => {
   const template = () => props.template ?? (props.narrow ? "narrow" : undefined)
+
+  if (props.header && template() === "list") {
+    return (
+      <div class="max-w-[1264px] lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start lg:gap-6">
+        <div class="min-w-0">
+          {props.header}
+          <div class={["min-w-0 space-y-5 px-5 pb-7 md:px-7 lg:pr-0", props.class]}>{props.children}</div>
+        </div>
+        {/* Level with the header's top padding, and the page's right padding on the far side. */}
+        <div class="max-lg:hidden pt-[22px] pr-7">{props.aside}</div>
+      </div>
+    )
+  }
 
   return (
     <div

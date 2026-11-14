@@ -29,6 +29,9 @@ Rules for anyone building or changing PostJr's UI, with the reason for each. The
 - **A set (a post's recipients, a group's members) appears in one control. Recipients are chips that wrap to more lines, collapsing to "+N" only past 6; there is no extra text line listing the networks.**
   Why: each chip already carries its network badge; repeating the set as chips, a text line and a list makes the reader compare three copies.
   <!-- 2026-11-12: owner agreed with the recommendation (Opus r11: recipients shown three times) -->
+- **The calendar's view switch holds only calendar views (Month, Week). The Agenda is its own page, reached from the sidebar, with no view switch; its Drafts column starts level with the title.**
+  Why: a switch that also leads to a different page reads as if that page were a calendar view.
+  <!-- 2026-11-14: "If agenda isn't part of calendar, then it shouldn't be in the top right selection thing ... Agenda should remain only on the left sidebar ... you can move the drafts up" -->
 - **Every page, phone included, starts with its title (24/30 on a phone). A secondary collection such as Drafts is a control on that row, never the first heading.**
   Why: the title says what the page is for; the phone composer opening on "Drafts 6" left people unsure what they were editing.
   <!-- 2026-11-12: round 11 reviews -->

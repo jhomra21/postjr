@@ -559,7 +559,10 @@ test("capture the hill-climb screenshot set and its measured checks", async ({ b
       base: "composer",
       open: async (page: Page) => {
         await page.locator("[data-composer]").getByRole("button", { name: "Edit image 1" }).click()
-        await page.locator("[data-composer]").getByRole("button", { name: "View image 1" }).click()
+        // Centered first: a button cut off at the screen's edge is scrolled by its own focus between press and release, so the click would land beside it.
+        const view = page.locator("[data-composer]").getByRole("button", { name: "View image 1" })
+        await view.evaluate((element) => element.scrollIntoView({ block: "center" }))
+        await view.click()
         await expect(page.getByRole("dialog", { name: "Image 1" })).toBeVisible()
       },
     },

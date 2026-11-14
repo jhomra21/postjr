@@ -39,12 +39,15 @@ test("the Filter choice holds across Month, Week and Agenda and a reload, drops 
   await expect(block(page, one.id)).toBeVisible()
   await expect(block(page, two.id)).toHaveCount(0)
 
-  // Week, Agenda, and back through the sidebar: the choice is still on.
+  // Week, then Agenda and back through the sidebar: the choice is still on.
   await views(page).getByRole("link", { name: "Week" }).click()
   await expect(page).toHaveURL(/\/calendar\/week$/)
   await expect(count).toHaveText("1")
-  await views(page).getByRole("link", { name: "Agenda" }).click()
+  // The Agenda is a page in the sidebar, not one of the calendar's views.
+  await expect(views(page).getByRole("link", { name: "Agenda" })).toHaveCount(0)
+  await page.getByRole("link", { name: "Agenda", exact: true }).first().click()
   await expect(page).toHaveURL(/\/agenda$/)
+  await expect(page.getByRole("navigation", { name: "View" })).toHaveCount(0)
   await page.getByRole("link", { name: "Calendar", exact: true }).first().click()
   await expect(page).toHaveURL(/\/calendar$/)
   await expect(count).toHaveText("1")
