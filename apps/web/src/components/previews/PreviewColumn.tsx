@@ -36,6 +36,10 @@ export const PreviewColumn = (props: {
   readonly onText: (channelId: string, text: string | null) => void
   /** Switches the editor to that account's text. */
   readonly onEdit: (channelId: string) => void
+  /** Opens the media picker for that account's own media. */
+  readonly onAddMedia: (channelId: string) => void
+  /** Moves that account's own media to the shared media. */
+  readonly onShareMedia: (channelId: string) => void
   /** "phone": in the page's flow under a disclosure. "column": the heading and cards, for the parent to place beside the docked editor. */
   readonly layout: "phone" | "column"
 }) => {
@@ -144,6 +148,8 @@ export const PreviewColumn = (props: {
                     eyebrow={entry().eyebrow}
                     onText={(text) => props.onText(entry().channel.id, text)}
                     onEdit={() => props.onEdit(entry().channel.id)}
+                    onAddMedia={() => props.onAddMedia(entry().channel.id)}
+                    onShareMedia={() => props.onShareMedia(entry().channel.id)}
                   />
                 </Show>
               </div>

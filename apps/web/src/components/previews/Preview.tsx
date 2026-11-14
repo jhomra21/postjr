@@ -1,6 +1,6 @@
 import type { Channel } from "@postjr/domain/api"
 import { For, Show } from "solid-js"
-import { type Draft, followUpsOf, issuesOf, mediaOf, rulesOf } from "../../compose/draft.ts"
+import { type Draft, followUpsOf, issuesOf, mediaNeedOf, mediaOf, rulesOf } from "../../compose/draft.ts"
 import { fittingLength, overBy, statusOf } from "../../compose/preview-status.ts"
 import { channelName, NETWORK_LABELS } from "../../format.ts"
 import { CustomMark } from "../compose/CopyTabs.tsx"
@@ -37,6 +37,10 @@ export const Preview = (props: {
   readonly onText?: (text: string | null) => void
   /** Switches the editor to this account's text. */
   readonly onEdit?: () => void
+  /** Opens the media picker for this account's own media; offered while the network lacks the media it needs. */
+  readonly onAddMedia?: () => void
+  /** Moves this account's own media to the shared media. */
+  readonly onShareMedia?: () => void
   /** The review page's view: images at their network's shape up to 360px tall, with a link to the whole image. */
   readonly inspect?: boolean
   /** Sits under a strip of tabs: the card's top edge is the strip's bottom, so its top corners are square. */
@@ -63,6 +67,15 @@ export const Preview = (props: {
 
   /** What the network takes: a video-only network shows no images. */
   const media = () => mediaOf(props.draft, props.channel.id).filter((m) => m.kind === "video" || rules().maxImages > 0)
+
+  const need = () => (props.onText ? mediaNeedOf(props.channel, props.draft) : null)
+
+  /** Media this account has on its own, different from the shared media: it can become everyone's. */
+  const sharable = () => {
+    const own = props.draft.mediaOverrides[props.channel.id]
+
+    return props.onShareMedia !== undefined && own !== undefined && own.length > 0 && own.map((m) => m.assetId).join() !== props.draft.media.map((m) => m.assetId).join()
+  }
 
   /** Some networks store the handle with its @ already; Mastodon adds the server; LinkedIn's is the member's name. */
   const handle = () => {
@@ -205,6 +218,9 @@ export const Preview = (props: {
         <Show when={issues().length > 0}>
           <div class="t-meta space-y-0.5 px-3 pb-2 text-rust-ink">
             <For each={issues()}>{(issue) => <p>{issue}</p>}</For>
+            <Show when={props.onAddMedia && need()}>
+              <button class="link font-medium [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onAddMedia}>{need() === "video" ? "Add video" : "Add image or video"}</button>
+            </Show>
           </div>
         </Show>
         {/* The header names the network beside the author; the footer holds only what an open card can do or say about its copy. */}
@@ -216,6 +232,11 @@ export const Preview = (props: {
             <button class="ml-auto rounded-field px-1.5 py-0.5 font-medium text-foreground hover:bg-accent [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onEdit}>
               Edit this version
             </button>
+            <Show when={sharable()}>
+              <button class="rounded-field px-1.5 py-0.5 font-medium text-foreground hover:bg-accent [@media(pointer:coarse)]:min-h-11" type="button" onClick={props.onShareMedia}>
+                Use for all accounts
+              </button>
+            </Show>
             <Show when={edited()}>
               <button class="rounded-field bg-ochre-soft px-2 py-0.5 font-medium text-ochre-ink hover:bg-ochre/20 [@media(pointer:coarse)]:min-h-11" type="button" aria-label={`Reset ${props.channel.handle} to the shared text`} onClick={() => props.onText?.(null)}>
                 Reset to shared

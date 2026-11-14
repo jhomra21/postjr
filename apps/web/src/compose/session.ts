@@ -231,6 +231,29 @@ export const createComposer = (props: ComposerProps) => {
       else delete d.mediaOverrides[channelId]
     })
 
+  /**
+   * The file picker for one account's own media: the account's tab opens on its own list (empty if it had none, since
+   * the shared media is what it cannot post) and the same picker as the paperclip opens over it.
+   */
+  const addMediaFor = (channelId: string) => {
+    slashMenu.close()
+    setDraft((d) => void (d.mediaOverrides[channelId] ??= []))
+    setTab(channelId)
+    // The picker reads its accept list and the attach reads the tab's list, so both must be current before it opens.
+    flush()
+    fileInput.click()
+  }
+
+  /** Moves an account's own media to the shared media, so every account without media of its own posts it. */
+  const shareOwnMedia = (channelId: string) =>
+    setDraft((d) => {
+      const own = d.mediaOverrides[channelId]
+
+      if (!own) return
+      d.media = own.map((m) => ({ ...m }))
+      delete d.mediaOverrides[channelId]
+    })
+
   const setAlt = (index: number, text: string) => setDraft((d) => void (listOf(d)[index]!.alt = text))
   const removeMedia = (index: number) => setDraft((d) => void listOf(d).splice(index, 1))
 
@@ -378,7 +401,7 @@ export const createComposer = (props: ComposerProps) => {
   }
 
   const issues = () =>
-    selectedChannels().flatMap((c) => [...issuesOf(c, draft), ...(problems()[c.id] ?? [])].map((issue) => ({ handle: c.handle, issue })))
+    selectedChannels().flatMap((c) => [...issuesOf(c, draft), ...(problems()[c.id] ?? [])].map((issue) => ({ channel: c, handle: c.handle, issue })))
 
   /** Why Publish is off, in words, or undefined while it is on. */
   const holdup = () => {
@@ -467,7 +490,7 @@ export const createComposer = (props: ComposerProps) => {
     altIndex, networks, room, blocked, toggle, toggleGroup, pickInput, attach, save, session, addFiles, addToPost, retryDescribe, moveItem: moveItemInView, removeItem,
     addToStrip, inPost, togglePost, setOverride, addPart, editPart, delayPart, removePart, slashMenu, shortcut, issues, holdup, hasFiles, everywhere, markable, shortLinks, deleting, setDeleting,
     active, targets, move, onCanvasDragAt, onCanvasDrop, onDragAt, onDrop, onNoteDragAt, onNoteDrop, setStage, setBodyInput, setFileInput,
-    listOf, useOwnMedia, setAlt, removeMedia, offered, setOffered, useStarting,
+    listOf, useOwnMedia, addMediaFor, shareOwnMedia, setAlt, removeMedia, offered, setOffered, useStarting,
     bodyInput: () => bodyInput, mediaFull, openFilePicker: () => fileInput.click(),
   }
 }
