@@ -1,14 +1,79 @@
 import type { JSX } from "@solidjs/web"
-import { For, Show } from "solid-js"
+import { createSignal, For, Show } from "solid-js"
 import type { DraftMedia } from "../../compose/draft.ts"
 import { useNarrow } from "../../viewport.ts"
 
-/** One attachment, filling its tile; alt text is on the element, as a network would carry it. `badge` adds the "ALT" pill the networks that show one draw on a described image. */
-export const Tile = (props: { readonly media: DraftMedia; readonly class?: string; readonly whole?: boolean; readonly badge?: boolean; readonly screen?: boolean }) => (
+const PlayGlyph = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" class="size-6 translate-x-px fill-current"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l11-6.5a1 1 0 0 0 0-1.8l-11-6.5A1 1 0 0 0 8 5.5z" /></svg>
+)
+
+/**
+ * A video the way the network plays it. `tap` (X, Bluesky, Threads, LinkedIn, Mastodon): the first frame as the poster with a
+ * play button; a tap plays it and the player's own controls take over. `loop` (TikTok and Instagram, which draw a video
+ * full-bleed): it plays muted on a loop by itself and a tap pauses or resumes it; no controls, as the network has its own
+ * buttons over it. Neither ever autoplays with sound, and under reduced motion nothing starts until it is tapped.
+ * Starting one by tap pauses every other preview video, so only one is ever playing on purpose.
+ */
+const VideoTile = (props: { readonly media: DraftMedia; readonly mode: "tap" | "loop" }) => {
+  const [playing, setPlaying] = createSignal(false)
+  const [started, setStarted] = createSignal(false)
+  const loop = () => props.mode === "loop"
+  // Read once: the preference does not change while a preview is on screen in any way that matters here.
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches
+
+  const toggle = () => {
+    const video = node
+
+    if (!video) return
+
+    if (!video.paused) return video.pause()
+
+    for (const other of document.querySelectorAll<HTMLVideoElement>("video[data-preview-video]")) if (other !== video) other.pause()
+    setStarted(true)
+    void video.play().catch(() => setPlaying(false))
+  }
+
+  let node: HTMLVideoElement | undefined
+
+  return (
+    <>
+      {/* The fragment pins the first frame as the poster: the browser shows the frame at 0.001s while paused. */}
+      <video
+        ref={(el) => { node = el }}
+        data-preview-video=""
+        src={props.media.url}
+        preload="metadata"
+        playsinline
+        muted={loop()}
+        loop={loop()}
+        autoplay={loop() && !still}
+        controls={!loop() && started()}
+        class={`size-full bg-black ${loop() ? "object-cover" : "object-contain"}`}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+      />
+      <Show when={loop() || !started()}>
+        <button
+          type="button"
+          class="absolute inset-0 flex items-center justify-center text-white"
+          aria-label={playing() ? "Pause video" : "Play video"}
+          onClick={toggle}
+        >
+          <span class={`flex size-12 items-center justify-center rounded-full bg-black/55 transition-opacity duration-150 ease-out active:scale-[0.97] ${playing() ? "opacity-0" : "opacity-100"}`}>
+            <PlayGlyph />
+          </span>
+        </button>
+      </Show>
+    </>
+  )
+}
+
+/** One attachment, filling its tile; alt text is on the element, as a network would carry it. `badge` adds the "ALT" pill the networks that show one draw on a described image. `loop`: a video the network plays by itself (see `VideoTile`). */
+export const Tile = (props: { readonly media: DraftMedia; readonly class?: string; readonly whole?: boolean; readonly badge?: boolean; readonly loop?: boolean }) => (
   <div class={`relative size-full ${props.class ?? ""}`}>
     <Show when={props.media.kind === "video"} fallback={<img src={props.media.url} alt={props.media.alt} class={`size-full ${props.whole ? "object-contain" : "object-cover"}`} />}>
-      {/* `screen`: a video filling a phone screen that has its own buttons over it, so no player controls. */}
-      <video src={props.media.url} preload="metadata" controls={!props.screen} muted class={`size-full bg-black ${props.screen ? "object-cover" : "object-contain"}`} />
+      <VideoTile media={props.media} mode={props.loop ? "loop" : "tap"} />
     </Show>
     <Show when={props.badge && props.media.kind === "image" && props.media.alt !== ""}>
       <span class="t-micro pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1 font-bold text-white" data-testid="alt-badge">ALT</span>
@@ -148,7 +213,7 @@ export const InstagramFrame = (props: { readonly media: ReadonlyArray<DraftMedia
   return (
     <div>
       <div class="relative mx-auto overflow-hidden bg-muted" style={props.place === "inspect" ? frameStyle(props.place, aspect(), capRem(props.place, narrow())) : { "aspect-ratio": `${aspect()}` }}>
-        <Show when={first()} fallback={<div class="t-meta flex size-full items-center justify-center text-muted-foreground">No image yet</div>}>{(m) => <Tile media={m()} whole={props.place === "inspect"} />}</Show>
+        <Show when={first()} fallback={<div class="t-meta flex size-full items-center justify-center text-muted-foreground">No image yet</div>}>{(m) => <Tile media={m()} whole={props.place === "inspect"} loop />}</Show>
         <Show when={props.media.length > 1}>
           <span class="t-micro pointer-events-none absolute top-2.5 right-2.5 rounded-full bg-black/70 px-2 py-0.5 font-semibold text-white">1/{props.media.length}</span>
         </Show>
@@ -174,7 +239,7 @@ export const TikTokFrame = (props: { readonly media: ReadonlyArray<DraftMedia>; 
 
   return (
     <div class="relative mx-auto aspect-[9/16] overflow-hidden rounded-xl bg-[#111]" style={{ width: `min(100%, ${(9 / 16) * TIKTOK_REM[props.place]}rem)` }}>
-      <Show when={video()} fallback={<div class="t-meta flex size-full items-center justify-center text-white/70">No video yet</div>}>{(m) => <Tile media={m()} screen />}</Show>
+      <Show when={video()} fallback={<div class="t-meta flex size-full items-center justify-center text-white/70">No video yet</div>}>{(m) => <Tile media={m()} loop />}</Show>
       {props.children}
     </div>
   )

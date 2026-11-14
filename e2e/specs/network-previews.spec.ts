@@ -1,7 +1,7 @@
-﻿/**
+/**
  * Every network's preview drawn as that network draws a post (components/previews/NetworkMock.tsx), for a text with
  * an image, text alone, a three-part thread, a long text and a video, at 1440 and 390. Each run writes a screenshot
- * per network and a JSON receipt of what was measured to e2e/results/previews-v3/<PREVIEWS_LABEL, default "after">/, so the check repeats.
+ * per network and a JSON receipt of what was measured to e2e/results/previews-v4/<PREVIEWS_LABEL, default "after">/, so the check repeats.
  *
  * Failure modes guarded against:
  * - a network's preview is missing, or does not name the account (its handle) as the network does
@@ -20,7 +20,7 @@ import { CLIP_MP4, SQUARE_JPG, uploadImage, uploadVideo } from "../fixtures.ts"
 import { connectVia } from "../oauth.ts"
 import { addAccounts, expect, FAKE, json, test, unique, type APIRequestContext } from "../support.ts"
 
-const OUT = fileURLToPath(new URL(`../results/previews-v3/${process.env.PREVIEWS_LABEL ?? "after"}/`, import.meta.url))
+const OUT = fileURLToPath(new URL(`../results/previews-v4/${process.env.PREVIEWS_LABEL ?? "after"}/`, import.meta.url))
 const WIDTHS = [1440, 390] as const
 
 interface Account {
@@ -146,7 +146,22 @@ for (const scenario of ["text-image", "text-only", "thread", "long", "video"] as
           }
         }
 
-        if (scenario === "video" && ["x", "instagram", "tiktok"].includes(account.network)) await expect(preview.locator("video")).toHaveCount(1)
+        if (scenario === "video" && ["x", "instagram", "tiktok"].includes(account.network)) {
+          await expect(preview.locator("video")).toHaveCount(1)
+          const video = preview.locator("video")
+          const play = preview.getByRole("button", { name: /^(Play|Pause) video$/ })
+          await expect(play).toHaveCount(1)
+          // Never with sound: a video that is playing by itself is muted.
+          expect(await video.evaluate((v: HTMLVideoElement) => v.muted || v.paused)).toBe(true)
+
+          // A tap plays it and puts the player's controls up. At 390 this suite's Chromium refuses every media URL
+          // after the second navigation ("URL safety check", also before these changes), so playback is checked at 1440.
+          if (account.network === "x" && width === 1440) {
+            await play.click()
+            await expect(video).toHaveJSProperty("paused", false)
+            await expect(video).toHaveAttribute("controls", "")
+          }
+        }
 
         if (scenario === "text-only" && account.network === "tiktok") {
           await expect(preview.getByText("No video yet")).toBeVisible()

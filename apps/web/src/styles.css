@@ -211,6 +211,27 @@
   line-height: 20px;
   font-weight: 400;
 }
+/* Sizes the networks' own posts are set in, measured on their public pages (docs/research/preview-fidelity.md); only the mocks use them. */
+@utility t-mock-12 {
+  font-size: 12px;
+  line-height: 16px;
+}
+@utility t-mock-15-20 {
+  font-size: 15px;
+  line-height: 20px;
+}
+@utility t-mock-15-21 {
+  font-size: 15px;
+  line-height: 21px;
+}
+@utility t-mock-14-21 {
+  font-size: 14px;
+  line-height: 21px;
+}
+@utility t-mock-14-18 {
+  font-size: 14px;
+  line-height: 18px;
+}
 /* The mock of a network's post (components/previews/NetworkMock.tsx) is set in the system fonts the networks' own apps fall back to, with the type roles above for sizes. */
 @utility mock-font {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;

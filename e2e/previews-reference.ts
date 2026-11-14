@@ -24,7 +24,7 @@ interface Target {
   readonly parts: Readonly<Record<string, string>>
 }
 
-const TARGETS: Record<string, Target> = {
+const TARGETS = {
   x: { url: "https://platform.twitter.com/embed/Tweet.html?id=20&theme=light&hideThread=true", post: "article", parts: { name: "[data-testid=User-Name] span", text: "[data-testid=tweetText]", time: "time", avatar: "[data-testid^=UserAvatar] img" } },
   bluesky: { url: "https://bsky.app/profile/bsky.app/post/3n22yg6lg2k2f", post: "[data-testid^=postThreadItem]", parts: { name: "a[href='/profile/bsky.app'] span", text: "[data-testid=postText]", avatar: "img" } },
   mastodon: { url: "https://mastodon.social/@Mastodon/116929144390213579", post: ".detailed-status, .status", parts: { name: ".display-name__html", handle: ".display-name__account", text: ".status__content__text", avatar: ".account__avatar" } },
@@ -32,7 +32,7 @@ const TARGETS: Record<string, Target> = {
   instagram: { url: "https://www.instagram.com/p/CuE2WNQs6vH/embed/captioned/", post: ".Embed, body", parts: {} },
   linkedin: { url: "https://www.linkedin.com/embed/feed/update/urn:li:share:6898694772484112384", post: "body", parts: {} },
   tiktok: { url: "https://www.tiktok.com/embed/v2/6718335390845095173", post: "body", parts: {} },
-}
+} satisfies Record<string, Target>
 
 const measure = (root: ParentNode, parts: Readonly<Record<string, string>>) =>
   Object.fromEntries(
@@ -78,10 +78,11 @@ const frameWithPost = async (page: Page, selector: string): Promise<Frame> => {
 
 const only = process.argv.slice(2)
 const browser = await chromium.launch()
-const receipt: Record<string, unknown> = {}
+const receipt = new Map<string, object>()
+
 mkdirSync(OUT, { recursive: true })
 
-for (const [network, target] of Object.entries(TARGETS)) {
+for (const [network, target] of Object.entries<Target>(TARGETS)) {
   if (only.length > 0 && !only.includes(network)) continue
 
   for (const width of WIDTHS) {
@@ -95,11 +96,11 @@ for (const [network, target] of Object.entries(TARGETS)) {
       const frame = await frameWithPost(page, target.post)
       const numbers = await frame.evaluate(`(${measure.toString()})(document, ${JSON.stringify(target.parts)})`)
       const all = await frame.evaluate(`(${dump.toString()})(document)`)
-      receipt[`${network}-${width}`] = { url: target.url, title: await page.title(), numbers, all }
+      receipt.set(`${network}-${width}`, { url: target.url, title: await page.title(), numbers, all })
       const post = frame.locator(target.post).first()
       await ((await post.count()) > 0 && target.post !== "body" ? post : page).screenshot({ path: `${OUT}${network}-${width}.png` })
     } catch (error) {
-      receipt[`${network}-${width}`] = { url: target.url, error: String(error).slice(0, 300) }
+      receipt.set(`${network}-${width}`, { url: target.url, error: String(error).slice(0, 300) })
       await page.screenshot({ path: `${OUT}${network}-${width}.png` }).catch(() => undefined)
     }
 
@@ -108,5 +109,7 @@ for (const [network, target] of Object.entries(TARGETS)) {
 }
 
 await browser.close()
-writeFileSync(`${OUT}measurements${only.length > 0 ? `-${only.join("-")}` : ""}.json`, `${JSON.stringify(receipt, null, 2)}\n`)
-console.log(JSON.stringify(receipt, null, 2))
+
+writeFileSync(`${OUT}measurements${only.length > 0 ? `-${only.join("-")}` : ""}.json`, `${JSON.stringify(Object.fromEntries(receipt), null, 2)}\n`)
+
+console.log(JSON.stringify(Object.fromEntries(receipt), null, 2))

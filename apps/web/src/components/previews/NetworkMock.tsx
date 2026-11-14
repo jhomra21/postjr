@@ -112,7 +112,7 @@ const clipped = (text: string, clip: Clip) => {
  * is cut where the network cuts it, until the reader opens it (never while
  * part of it is marked, so the mark is not hidden).
  */
-const PostText = (props: { readonly m: MockProps; readonly part: number; readonly link: string; readonly clip?: Clip; readonly lead?: JSX.Element; readonly size?: "t-body" | "t-mock" }) => {
+const PostText = (props: { readonly m: MockProps; readonly part: number; readonly link: string; readonly clip?: Clip; readonly lead?: JSX.Element; readonly size?: "t-body" | "t-mock" | "t-mock-15-20" | "t-mock-15-21" | "t-mock-14-21" | "t-mock-14-18" }) => {
   const [open, setOpen] = createSignal(false)
   const first = () => props.part === 0
   const text = () => (first() ? props.m.text : (props.m.followUps[props.part - 1] ?? ""))
@@ -171,13 +171,13 @@ const XMock = (props: { readonly m: MockProps }) => (
       line="bg-[#cfd9de]"
       row={(part) => (
         <>
-          <div class="t-body flex flex-wrap items-baseline gap-x-1">
+          <div class="t-mock-15-20 flex flex-wrap items-baseline gap-x-1">
             <span class="font-bold wrap-anywhere">{props.m.name}</span>
             <span class="text-[#536471] wrap-anywhere">{props.m.handle}</span>
             <span class="text-[#536471]">· now</span>
             <Glyph name="more" class="ml-auto size-[18px] self-center text-[#536471]" />
           </div>
-          <PostText m={props.m} part={part} link="text-[#1478c0]" />
+          <PostText m={props.m} part={part} size="t-mock-15-20" link="text-[#006fd6]" />
           <Show when={part === 0 && props.m.media.length > 0}><div class="mt-3"><MediaGrid media={props.m.media} network="x" place={props.m.place} /></div></Show>
           {/* Reply, repost, like and views are spaced across the row; bookmark and share sit together at its end. */}
           <div class="mt-2 flex max-w-[22rem] items-center justify-between text-[#536471]">
@@ -191,18 +191,18 @@ const XMock = (props: { readonly m: MockProps }) => (
 )
 
 const ThreadsMock = (props: { readonly m: MockProps }) => (
-  <div class="mock-font px-3 pt-3 text-[#101010]">
+  <div class="mock-font px-3 pt-3 text-black">
     <Chain
       m={props.m}
       px={36}
       line="bg-[#d3d3d3]"
       row={(part) => (
         <>
-          <div class="t-body flex items-start gap-1.5">
-            <span class="min-w-0 flex-1 font-semibold wrap-anywhere">{bare(props.m.handle)} <span class="t-meta font-normal text-[#6b6b6b]">now</span></span>
+          <div class="t-mock-15-21 flex items-start gap-1.5">
+            <span class="min-w-0 flex-1 font-semibold wrap-anywhere">{bare(props.m.handle)} <span class="font-normal text-[#999]">now</span></span>
             <Glyph name="more" class="size-5 text-[#6b6b6b]" />
           </div>
-          <PostText m={props.m} part={part} link="text-[#0064e0]" />
+          <PostText m={props.m} part={part} size="t-mock-15-21" link="text-[#0064e0]" />
           <Show when={part === 0 && props.m.media.length > 0}><div class="mt-2.5"><Carousel media={props.m.media} place={props.m.place} /></div></Show>
           <Actions icons={["heart", "comment", "repost", "send"]} class="mt-2.5 gap-4" />
         </>
@@ -212,19 +212,19 @@ const ThreadsMock = (props: { readonly m: MockProps }) => (
 )
 
 const BlueskyMock = (props: { readonly m: MockProps }) => (
-  <div class="mock-font px-3 pt-3 text-[#0b0f14]">
+  <div class="mock-font px-3 pt-3 text-black">
     <Chain
       m={props.m}
       px={42}
       line="bg-[#d4dbe2]"
       row={(part) => (
         <>
-          <div class="t-body flex flex-wrap items-baseline gap-x-1">
-            <span class="font-bold wrap-anywhere">{props.m.name}</span>
-            <span class="text-[#667b99] wrap-anywhere">{props.m.handle}</span>
-            <span class="text-[#667b99]">· now</span>
+          <div class="t-mock-15-20 flex flex-wrap items-baseline gap-x-1">
+            <span class="font-semibold wrap-anywhere">{props.m.name}</span>
+            <span class="text-[#405168] wrap-anywhere">{props.m.handle}</span>
+            <span class="text-[#405168]">· now</span>
           </div>
-          <PostText m={props.m} part={part} link="text-[#0a6fd6]" />
+          <PostText m={props.m} part={part} size="t-mock-15-20" link="text-[#006aff]" />
           <Show when={part === 0 && props.m.media.length > 0}><div class="mt-2.5"><MediaGrid media={props.m.media} network="bluesky" place={props.m.place} /></div></Show>
           <Actions icons={["comment", "repost", "heart", "bookmark", "share", "more"]} class="mt-2.5 max-w-[20rem] justify-between pr-2 text-[#667b99]" size="size-[18px]" />
         </>
@@ -234,25 +234,29 @@ const BlueskyMock = (props: { readonly m: MockProps }) => (
 )
 
 const MastodonMock = (props: { readonly m: MockProps }) => (
-  <div class="mock-font px-3 pt-3 text-[#282c37]">
+  <div class="mock-font px-3 pt-3 text-[#21212c]">
     <Chain
       m={props.m}
-      px={46}
-      corners="rounded-[4px]"
+      px={40}
       line="bg-[#c0cdd9]"
       row={(part) => (
         <>
-          <div class="flex items-start gap-2">
-            <div class="min-w-0 flex-1">
-              <div class="t-body font-bold wrap-anywhere">{props.m.name}</div>
-              {/* Mastodon's address breaks before its server, never inside a word, until a name alone is too long for the line. */}
-              <div class="t-meta text-[#606984] wrap-anywhere">{props.m.handle.slice(0, props.m.handle.lastIndexOf("@"))}<wbr />{props.m.handle.slice(props.m.handle.lastIndexOf("@"))}</div>
+          {/* Mastodon 4.6: "Name • time" on one line, the address under it. */}
+          <div class="min-w-0">
+            <div class="t-body flex items-baseline gap-1.5">
+              <span class="font-bold wrap-anywhere">{props.m.name}</span>
+              <span class="flex shrink-0 items-center gap-1 text-[#21212ccc]">• now<Glyph name="globe" class="size-3.5" /><span class="sr-only">Public</span></span>
             </div>
-            <span class="t-meta flex shrink-0 items-center gap-1 text-[#606984]">now<Glyph name="globe" class="size-3.5" /><span class="sr-only">Public</span></span>
+            {/* The address breaks before its server, never inside a word, until a name alone is too long for the line. */}
+            <div class="t-mock-12 text-[#21212ccc] wrap-anywhere">{props.m.handle.slice(0, props.m.handle.lastIndexOf("@"))}<wbr />{props.m.handle.slice(props.m.handle.lastIndexOf("@"))}</div>
           </div>
-          <div class="mt-1"><PostText m={props.m} part={part} link="text-[#563acc]" /></div>
+          <div class="mt-1"><PostText m={props.m} part={part} link="text-[#47309c]" /></div>
           <Show when={part === 0 && props.m.media.length > 0}><div class="mt-2.5"><MediaGrid media={props.m.media} network="mastodon" place={props.m.place} /></div></Show>
-          <Actions icons={["reply", "repost", "star", "bookmark", "more"]} class="mt-2.5 gap-5 text-[#606984]" size="size-[18px]" />
+          {/* Reply, boost and favourite at the left; bookmark and more at the right. */}
+          <div class="mt-2.5 flex items-center text-[#21212ccc]" aria-hidden="true">
+            <Actions icons={["reply", "repost", "star"]} class="gap-6" size="size-5" />
+            <Actions icons={["bookmark", "more"]} class="ml-auto gap-6" size="size-5" />
+          </div>
         </>
       )}
     />
@@ -271,17 +275,17 @@ const LinkedInMock = (props: { readonly m: MockProps }) => (
     <div class="flex items-start gap-2 px-3 pt-3">
       <Face m={props.m} px={48} />
       <div class="min-w-0 flex-1">
-        <div class="t-mock font-semibold wrap-anywhere">{props.m.name}</div>
-        <div class="t-meta flex items-center gap-1 text-[#00000099]">now • <Glyph name="globe" class="size-3.5" /><span class="sr-only">Public</span></div>
+        <div class="t-mock-14-21 font-semibold wrap-anywhere">{props.m.name}</div>
+        <div class="t-mock-12 flex items-center gap-1 text-[#00000099]">now • <Glyph name="globe" class="size-3.5" /><span class="sr-only">Public</span></div>
       </div>
       <Glyph name="more" class="size-5 text-[#00000099]" />
     </div>
-    <div class="px-3 pt-2 pb-3"><PostText m={props.m} part={0} size="t-mock" link="font-semibold text-[#0a66c2]" clip={{ lines: 3, chars: 210, more: "…see more" }} /></div>
+    <div class="px-3 pt-2 pb-3"><PostText m={props.m} part={0} size="t-mock-14-21" link="font-semibold text-[#0a66c2]" clip={{ lines: 3, chars: 210, more: "…see more" }} /></div>
     <Show when={props.m.media.length > 0}><MediaGrid media={props.m.media} network="linkedin" place={props.m.place} /></Show>
     <div class="mt-1 flex justify-around border-t border-rule px-1 py-1.5" aria-hidden="true">
       <For each={LINKEDIN_ACTIONS}>
         {(action) => (
-          <span class="t-meta flex flex-col items-center gap-0.5 font-semibold text-[#00000099]">
+          <span class="t-mock-14-21 flex flex-col items-center gap-0.5 font-semibold text-[#00000099]">
             <Glyph name={action.icon} />
             {action.label}
           </span>
@@ -297,7 +301,7 @@ const InstagramMock = (props: { readonly m: MockProps }) => (
       <span class="rounded-full p-[2px]" style={{ background: "linear-gradient(45deg, #f9ce34, #ee2a7b, #6228d7)" }}>
         <span class="block rounded-full bg-white p-[2px]"><Face m={props.m} px={32} /></span>
       </span>
-      <span class="t-mock min-w-0 flex-1 wrap-anywhere"><span class="font-semibold">{bare(props.m.handle)}</span> <span class="text-[#737373]">• now</span></span>
+      <span class="t-mock-14-18 min-w-0 flex-1 wrap-anywhere"><span class="font-semibold">{bare(props.m.handle)}</span> <span class="text-[#737373]">• now</span></span>
       <Glyph name="more" />
     </div>
     <InstagramFrame media={props.m.media} place={props.m.place} />
@@ -306,9 +310,9 @@ const InstagramMock = (props: { readonly m: MockProps }) => (
       <Glyph name="bookmark" class="ml-auto size-6" />
     </div>
     <div class="px-3 pt-1.5 pb-3">
-      <p class="t-mock font-semibold">Be the first to like this</p>
-      <PostText m={props.m} part={0} size="t-mock" link="text-[#00376b]" lead={<span class="font-semibold">{bare(props.m.handle)} </span>} clip={{ lines: 2, chars: 125, more: "… more" }} />
-      <p class="t-mock mt-1 text-[#737373]">Add a comment…</p>
+      <p class="t-mock-14-18 font-semibold">Be the first to like this</p>
+      <PostText m={props.m} part={0} size="t-mock-14-18" link="text-[#00376b]" lead={<span class="font-semibold">{bare(props.m.handle)} </span>} clip={{ lines: 2, chars: 125, more: "… more" }} />
+      <p class="t-mock-14-18 mt-1 text-[#737373]">Add a comment…</p>
     </div>
   </div>
 )
