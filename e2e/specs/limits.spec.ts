@@ -9,6 +9,7 @@
  * - the list opens only by touch or only by hover, cannot be reached by keyboard, or does not say it is expanded
  * - on a phone the list falls outside the screen, or the trigger is under 44px
  * - the inline line changes, or a second element answers to the counter's test id
+ * - a list a hover opened stays after the pointer leaves, or closes while the pointer crosses into it; a clicked list closes on leave
  */
 import { fileURLToPath } from "node:url"
 import type { Page } from "@playwright/test"
@@ -34,10 +35,26 @@ test("hovering or tapping the counter lists every network's limit, tightest firs
   await expect(page.getByTestId("counter")).toHaveCount(1)
   await expect(trigger).toHaveAttribute("aria-expanded", "false")
 
-  // A mouse over the line opens the list, and the click that follows keeps it open.
+  // A mouse over the line opens the list; moving into the list keeps it, and leaving both closes it.
   await trigger.hover()
   await expect(list).toBeVisible()
+  await list.hover()
+  await page.waitForTimeout(300)
+  await expect(list).toBeVisible()
+  await page.mouse.move(5, 5)
+  await expect(list).toBeHidden()
+  await trigger.hover()
+  await expect(list).toBeVisible()
+  await page.mouse.move(5, 5)
+  await expect(list).toBeHidden()
+
+  // The click that follows a hover pins the list: leaving no longer closes it.
+  await trigger.hover()
   await trigger.click()
+  await page.mouse.move(5, 5)
+  await page.waitForTimeout(300)
+  await expect(list).toBeVisible()
+  await trigger.hover()
   await expect(list).toBeVisible()
   await settled(list)
   const rows = list.getByTestId("limit-row")

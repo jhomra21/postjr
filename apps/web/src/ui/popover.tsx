@@ -1,7 +1,7 @@
 // shadcn/ui's anatomy on a manual platform popover: dismiss is deferred so Safari can keep the exit in the top layer.
 import type { JSX } from "@solidjs/web"
 import { Predicate } from "effect"
-import { type Accessor, createContext, createEffect, createSignal, createUniqueId, omit, useContext } from "solid-js"
+import { type Accessor, createContext, createEffect, createSignal, createUniqueId, omit, onCleanup, useContext } from "solid-js"
 import { visibleArea } from "../viewport.ts"
 import { exitPresence } from "./presence.ts"
 
@@ -13,6 +13,8 @@ interface PopoverState {
   readonly setOpen: (open: boolean) => void
   readonly anchor: Accessor<HTMLElement | undefined>
   readonly setAnchor: (el: HTMLElement) => void
+  /** A panel a hover opened closes when the pointer leaves both the trigger and the panel; a click pins it until a click outside. */
+  readonly hover: { readonly enter: (from: HTMLElement) => void; readonly leave: () => void; readonly stay: () => void; readonly pin: () => boolean }
 }
 
 const PopoverContext = createContext<PopoverState>()
@@ -20,6 +22,9 @@ const PopoverContext = createContext<PopoverState>()
 /** Space between the trigger and the panel. */
 const GAP = 6
 const ANCHORED = typeof CSS !== "undefined" && CSS.supports("anchor-name: --x")
+
+/** How long a hover-opened panel waits after the pointer leaves, so crossing the gap from the trigger to the panel keeps it. */
+const HOVER_GRACE_MS = 120
 
 /** Space kept between a panel and the edge of what the user can see. */
 const EDGE = 8
@@ -75,6 +80,44 @@ export const Popover = (props: {
   const [anchor, setAnchor] = createSignal<HTMLElement>()
   createEffect(open, (value) => props.onOpenChange?.(value), { defer: true })
 
+  // Timer justified: the grace between leaving the trigger and reaching the panel; cleared on every enter, close and unmount.
+  let byHover = false
+  let leaving: ReturnType<typeof setTimeout> | undefined
+  const stay = () => clearTimeout(leaving)
+  onCleanup(stay)
+
+  const hover = {
+    enter: (from: HTMLElement) => {
+      stay()
+
+      if (open()) return
+      byHover = true
+      setAnchor(from)
+      setOpen(true)
+    },
+    leave: () => {
+      if (!byHover || !open()) return
+      stay()
+      leaving = setTimeout(() => byHover && setOpen(false), HOVER_GRACE_MS)
+    },
+    stay,
+    /** The click after a hover keeps the panel open and pins it; true when it did. */
+    pin: () => {
+      const pinned = byHover && open()
+      byHover = false
+      stay()
+
+      return pinned
+    },
+  }
+
+  createEffect(open, (value) => {
+    if (!value) {
+      byHover = false
+      stay()
+    }
+  })
+
   // Only the anchor carries the name, so CSS anchoring never has two elements to choose from.
   createEffect(anchor, (el) => {
     el?.style.setProperty("anchor-name", `--${id}`)
@@ -88,13 +131,12 @@ export const Popover = (props: {
     setOpen(true)
   })
 
-  return <PopoverContext value={{ id, open, setOpen, anchor, setAnchor }}>{props.children}</PopoverContext>
+  return <PopoverContext value={{ id, open, setOpen, anchor, setAnchor, hover }}>{props.children}</PopoverContext>
 }
 
 /** `hover` also opens the panel under a mouse pointer; a touch or pen tap only opens it by the click. */
 export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { readonly hover?: boolean }) => {
   const popover = useContext(PopoverContext)
-  let openedByHover = false
 
   return (
     <button
@@ -105,16 +147,11 @@ export const PopoverTrigger = (props: JSX.ButtonHTMLAttributes<HTMLButtonElement
       aria-expanded={popover.open() ? "true" : "false"}
       aria-controls={popover.id}
       {...omit(props, "onClick", "hover")}
-      onPointerEnter={(event) => {
-        if (!props.hover || event.pointerType !== "mouse" || popover.open()) return
-        openedByHover = true
-        popover.setAnchor(event.currentTarget)
-        popover.setOpen(true)
-      }}
+      onPointerEnter={(event) => props.hover && event.pointerType === "mouse" && popover.hover.enter(event.currentTarget)}
+      onPointerLeave={(event) => props.hover && event.pointerType === "mouse" && popover.hover.leave()}
       onClick={(event) => {
-        // The click that follows a hover keeps the panel the hover opened; a later click closes it.
-        const keep = openedByHover && popover.open()
-        openedByHover = false
+        // The click that follows a hover keeps the panel the hover opened, now pinned; a later click closes it.
+        const keep = popover.hover.pin()
         popover.setAnchor(event.currentTarget)
 
         if (!keep) popover.setOpen(!popover.open())
@@ -242,6 +279,8 @@ export const PopoverContent = (props: JSX.HTMLAttributes<HTMLDivElement> & { rea
         node.style.cssText = anchoredStyle()
       }}
       {...omit(props, "class", "align", "side")}
+      onPointerEnter={(event) => event.pointerType === "mouse" && popover.hover.stay()}
+      onPointerLeave={(event) => event.pointerType === "mouse" && popover.hover.leave()}
       class={["fixed m-0 w-max max-w-[calc(100vw-1rem)] overflow-y-auto rounded-card border border-border bg-popover p-1.5 text-popover-foreground shadow-[0_8px_28px_rgba(31,42,55,.16)]", props.class]}
     />
   )
